@@ -876,6 +876,19 @@ body[data-bar] .col { max-width: 1180px; padding: 0 40px; }
   #top .pack-tools { flex-wrap: wrap; row-gap: 8px; }
 }
 body[data-bar] .tx { padding-top: 24px; gap: 18px; }
+/* full width (settings → Display, rux.wide in localStorage): the conversation, composer, daily view,
+   monitor and new-thread page drop their max-widths and fill the pane, with side padding that grows a
+   little with the screen. Forms (.col.form: settings) keep their width, and so do the things that
+   read worse stretched: a user's bubble widens but stays short of the full line, agent-link cards and
+   the daily view's centered blurb keep theirs. Phones are already full width and don't change. */
+@media (min-width: 900px) {
+  body[data-wide] { --wide-pad: clamp(24px, 3vw, 56px); }
+  body[data-wide] .col:not(.form), body[data-wide][data-bar] .col:not(.form) { max-width: none; padding: 0 var(--wide-pad); }
+  body[data-wide] #ftr .composer-card, body[data-wide] .dp-f .composer-card, body[data-wide] .today .composer-card { max-width: none; }
+  body[data-wide] .today, body[data-wide] .pastday, body[data-wide] .mon-in, body[data-wide] .mon-dash, body[data-wide] .nt { max-width: none; padding-left: var(--wide-pad); padding-right: var(--wide-pad); }
+  body[data-wide] .sugg { max-width: none; }
+  body[data-wide] .ubub { max-width: min(1200px, 80%); }
+}
 .turn { gap: 16px; }
  (max-width: 899px) { body[data-bar] .col { padding: 0 16px; } }
 /* the composer on a phone (barMode in the script): a compact bar pinned to the bottom, above the
@@ -1330,12 +1343,20 @@ async function setTree(tree) {
   if (FIXTURE) return;
   try { applyPrefs(await api("PUT", "/api/prefs", { tree })); } catch (e) { applyPrefs({ tree: was }); throw e; }
 }
+// Full width: this browser's choice (rux.wide), not shared with the TUI or other devices. body[data-wide]
+// drops the content max-widths on screens 900px and up (the CSS by "full width"). The storage event
+// carries a change to the agent panel's frame and other tabs.
+const fullWidth = () => store.get("rux.wide") === "1";
+const applyWidth = () => { document.body.toggleAttribute("data-wide", fullWidth()); };
+function setFullWidth(on) { store.set("rux.wide", on ? "1" : "0"); applyWidth(); }
+applyWidth();
+addEventListener("storage", (e) => { if (e.key === "rux.wide") { applyWidth(); if (location.hash === "#/settings") showSettings(true); } });
 
 // ---------- settings: the authority's name, mascot and theme ----------
 function showSettings(keep) {
   setFoot(["settings"]);
   $("#hdr").replaceChildren(h("a", { class: "back", href: "#/", "aria-label": "Back" }, "‹"), h("span", { class: "title" }, "settings"));
-  const col = h("div", { class: "col" });
+  const col = h("div", { class: "col form" });
   const prev = keep && $("#main .col") ? $("#main").scrollTop : 0;
   $("#main").replaceChildren(col);
   // Name
@@ -1439,6 +1460,12 @@ function showSettings(keep) {
       h("div", { class: "hint", style: "margin-top:6px" }, "daily: today's lead, today's projects and threads, and earlier days one row each. all time: every project and thread. The filter at the top right of the list (y) picks it too; ",
         h("code", {}, "rux authority view all"), " from a terminal.")),
     friendsSection(),
+    h("section", { class: "psec" }, h("h2", {}, "Display"),
+      h("div", { class: "field" }, h("label", {}, "width"),
+        h("div", { class: "seg2", role: "group", "aria-label": "Content width" }, ...[["fitted", false], ["full", true]].map(([l, on]) => h("button", { type: "button", "aria-pressed": fullWidth() === on ? "true" : "false", onclick: () => {
+          setFullWidth(on); showSettings(true);
+        } }, l)))),
+      h("div", { class: "hint", style: "margin-top:6px" }, "full: conversations, the composer, the daily view and the monitor use the whole width of a wide screen. fitted keeps them to a readable column. Phones are unchanged. Kept in this browser only.")),
     h("section", { class: "psec" }, h("h2", {}, "Theme"), tBox,
       h("div", { class: "agent-tip" }, "The theme colors this app and the terminal UI everywhere at once. Agents can change it too: ",
         h("code", {}, "rux theme use matrix"), ", ", h("code", {}, "rux theme set accent=#ff8a3d"), ", ", h("code", {}, "rux theme reset"), ".")));
@@ -3165,7 +3192,7 @@ function showProjectSettings(pid) {
   setFoot(["work", projName(pid), "settings"]);
   const titleEl = h("span", { class: "title" }, "settings");
   $("#hdr").replaceChildren(h("a", { class: "back", href: "#/p/" + encodeURIComponent(pid), "aria-label": "Back" }, "‹"), titleEl);
-  const col = h("div", { class: "col" });
+  const col = h("div", { class: "col form" });
   $("#main").replaceChildren(col);
   const dBranch = h("input", { placeholder: "repo default", autocapitalize: "off", autocorrect: "off", spellcheck: "false" });
   const dPick = modelPicker({ allow: ["claude-code", "codex"] }); // project defaults carry a model and effort, not an API engine
