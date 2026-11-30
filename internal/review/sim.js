@@ -169,6 +169,7 @@
     send({ op: "keyframe" });
   }
   function openComposer(title, hint) {
+    $("toast").hidden = true;
     $("c-title").textContent = title;
     $("c-hint").textContent = hint;
     $("composer").hidden = false;
