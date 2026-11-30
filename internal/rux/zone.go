@@ -16,6 +16,7 @@ import (
 //	container:docker        Docker
 //	container:podman        Podman
 //	container               a container on any engine
+//	proxmox, proxmox-vm     an LXC container or a Linux VM on a Proxmox VE node, over Tailscale
 //	fly, railway            cloud guests, over Tailscale
 //	host                    no guest: the runner as a plain process on the host (placement.local)
 //
@@ -29,14 +30,14 @@ import (
 var zoneEngines = []struct{ zone, rox string }{{"apple", "container"}, {"docker", "docker"}, {"podman", "podman"}}
 
 // guestKinds is every kind of guest, in the order a default is picked from: local containers
-// first, then Tart VMs, then the cloud.
-var guestKinds = []string{"container:apple", "container:docker", "container:podman", "linux", "macos", "fly", "railway"}
+// first, then Tart VMs, then a Proxmox node, then the cloud.
+var guestKinds = []string{"container:apple", "container:docker", "container:podman", "linux", "macos", "proxmox", "proxmox-vm", "fly", "railway"}
 
 // allKinds adds host, which isn't a guest.
 var allKinds = append(slices.Clone(guestKinds), "host")
 
 // zoneValues is what a zone may list, for messages.
-const zoneValues = "macos, linux, container, container:apple, container:docker, container:podman, fly, railway or host"
+const zoneValues = "macos, linux, container, container:apple, container:docker, container:podman, proxmox, proxmox-vm, fly, railway or host"
 
 // parseZone checks and normalizes a zone: lower case, no duplicates, in allKinds' order, with
 // "container" standing for every engine. Values may also be comma-separated.
@@ -172,7 +173,7 @@ func parseRuntime(want string) (rt, eng string, err error) {
 		return "", "", nil
 	}
 	if !runtimes[rt] || eng != "" && rt != "container" {
-		return "", "", &reqError{400, "runtime must be container, container:apple, container:docker, container:podman, linux, macos, fly or railway"}
+		return "", "", &reqError{400, "runtime must be container, container:apple, container:docker, container:podman, linux, macos, proxmox, proxmox-vm, fly or railway"}
 	}
 	if eng != "" {
 		kind := guestKind("container", eng)

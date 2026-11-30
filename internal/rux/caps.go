@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rex-agents/r-x/internal/rox"
 	"github.com/rex-agents/r-x/internal/rux/authapi"
 )
 
@@ -38,6 +39,9 @@ var capProbe = func(timeout time.Duration, name string, args ...string) error {
 	defer cancel()
 	return exec.CommandContext(ctx, name, args...).Run()
 }
+
+// capProxmox checks rox's config reaches a Proxmox node that can run backend's guests; tests replace it.
+var capProxmox = func(backend string) error { return rox.ProxmoxReady("", backend, 15*time.Second) }
 
 // capLookPath finds a CLI; tests replace it.
 var capLookPath = exec.LookPath
@@ -114,6 +118,20 @@ func detectCaps(tailnet bool) (kinds []string, missing map[string]string) {
 		}
 		return ""
 	})
+	for _, backend := range []string{"proxmox", "proxmox-vm"} {
+		check([]string{backend}, func() string {
+			switch {
+			case capWhich("ssh-keyscan") == "":
+				return "ssh-keyscan isn't installed"
+			case !tailnet:
+				return "Proxmox guests reach rux over Tailscale, which isn't running here"
+			}
+			if err := capProxmox(backend); err != nil {
+				return "the Proxmox node isn't ready: " + err.Error()
+			}
+			return ""
+		})
+	}
 	check([]string{"railway"}, func() string {
 		cli := capWhich("railway")
 		switch {

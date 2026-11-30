@@ -270,7 +270,7 @@ func (s *server) handleFsDirs(w http.ResponseWriter, r *http.Request) {
 
 // checkDirProjectPlacement refuses what a local-directory project can't do: run on another
 // authority (the directory only exists on the one that owns it), in a guest that already
-// exists, or on a remote runtime (fly, railway), none of which can take a copy of the checkout.
+// exists, or on a remote runtime (fly, railway, proxmox), none of which can take a copy of the checkout.
 func (s *server) checkDirProjectPlacement(proj *project, req *createReq) error {
 	if proj.Authority != "" && proj.Authority != s.authName() {
 		return &reqError{400, fmt.Sprintf("project %s is a directory on authority %s; its threads run there", proj.ID, proj.Authority)}

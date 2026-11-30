@@ -226,7 +226,7 @@ var managerTools = []mcpTool{
 			"cpus":      map[string]any{"type": "integer", "minimum": 1, "description": "CPUs for the worker's guest (default: the project's, else rox's; railway guests take none)"},
 			"memory":    map[string]any{"type": "string", "pattern": "^[0-9]+[KMGTkmgt]$", "description": "memory for the worker's guest, such as 8G or 512M (default: the project's, else 4G for a container; railway guests take none)"},
 			"authority": str("run it on this authority (host) of the pack; by default the pack picks the one with the most free capacity"),
-			"runtime":   str("guest type: container, container:apple, container:docker, container:podman, linux, macos, fly or railway (default: a container, or the first type the project's zone allows; get_project shows the zone)"),
+			"runtime":   str("guest type: container, container:apple, container:docker, container:podman, linux, macos, proxmox (an LXC container on the Proxmox node), proxmox-vm (a Linux VM there), fly or railway (default: a container, or the first type the project's zone allows; get_project shows the zone)"),
 			"project":   str("the lead only: the project to start it in (its id, such as owner/repo; list_threads shows them)")}, "prompt")},
 	{"send_message", "Send a message to a worker thread, like a reply from the user. It's queued if the worker is mid-turn.",
 		obj(map[string]any{"thread_id": str("worker thread id"), "text": str("the message")}, "thread_id", "text")},

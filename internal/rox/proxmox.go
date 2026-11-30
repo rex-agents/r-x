@@ -64,7 +64,7 @@ func isProxmox(backend string) bool { _, ok := proxmoxBackends[backend]; return 
 
 // proxmoxKeys are the proxmox section's own settings, which only the launcher's config sets.
 var proxmoxKeys = []string{"url", "node", "token_file", "fingerprint", "insecure", "storage", "bridge", "vlan",
-	"pool", "disk", "template", "vm_template", "full_clone", "trust_scanned_host_key", "image"}
+	"pool", "disk", "template", "vm_template", "full_clone", "trust_scanned_host_key"}
 
 // ProxmoxSettings are the config's proxmox section, with a proxmox-vm (or other flavor's)
 // section laid over it.
@@ -244,32 +244,75 @@ func checkProxmox(p *ProxmoxSettings) error {
 		return err
 	}
 	return ui.Run("Checking the Proxmox node "+p.Node, "Proxmox node "+p.Node+" is reachable", func(s *ui.Step) error {
-		v, err := c.version()
-		if err != nil {
-			return err
+		v, err := c.nodeOnline()
+		if err == nil {
+			s.Note("Proxmox VE " + v)
 		}
-		var nodes []struct {
-			Node   string `json:"node"`
-			Status string `json:"status"`
-		}
-		if err := c.get("/nodes", nil, &nodes); err != nil {
-			return err
-		}
-		for _, n := range nodes {
-			if n.Node == p.Node {
-				if n.Status != "" && n.Status != "online" {
-					return fmt.Errorf("The Proxmox node %s is %s", p.Node, n.Status)
-				}
-				s.Note("Proxmox VE " + v)
-				return nil
-			}
-		}
-		var names []string
-		for _, n := range nodes {
-			names = append(names, n.Node)
-		}
-		return fmt.Errorf("No Proxmox node named %s. The token sees: %s", p.Node, firstNonEmpty(strings.Join(names, ", "), "none"))
+		return err
 	})
+}
+
+// nodeOnline checks the token signs in and the node is online, and returns its release.
+func (c *proxmoxClient) nodeOnline() (string, error) {
+	v, err := c.version()
+	if err != nil {
+		return "", err
+	}
+	var nodes []struct {
+		Node   string `json:"node"`
+		Status string `json:"status"`
+	}
+	if err := c.get("/nodes", nil, &nodes); err != nil {
+		return "", err
+	}
+	var names []string
+	for _, n := range nodes {
+		if n.Node == c.node {
+			if n.Status != "" && n.Status != "online" {
+				return "", fmt.Errorf("The Proxmox node %s is %s", c.node, n.Status)
+			}
+			return v, nil
+		}
+		names = append(names, n.Node)
+	}
+	return "", fmt.Errorf("No Proxmox node named %s. The token sees: %s", c.node, firstNonEmpty(strings.Join(names, ", "), "none"))
+}
+
+// ProxmoxReady checks that this machine's rox config (configPath, or the default) can launch
+// guests of a proxmox backend: the node and a template are set, the token is readable, and the
+// node's API answers within timeout. rux uses it as a capability check.
+func ProxmoxReady(configPath, backend string, timeout time.Duration) error {
+	if !isProxmox(backend) {
+		return fmt.Errorf("%s isn't a Proxmox backend", backend)
+	}
+	config, err := LoadConfig(configPath)
+	if err != nil {
+		return err
+	}
+	if _, ok := config.Data["proxmox"]; !ok {
+		return fmt.Errorf("no proxmox section in %s", config.Path)
+	}
+	section, err := proxmoxSection(config, backend)
+	if err != nil {
+		return err
+	}
+	p, err := proxmoxSettings(section, config.Path)
+	if err != nil {
+		return err
+	}
+	switch {
+	case backend == "proxmox" && p.Template == "":
+		return fmt.Errorf("set proxmox.template in %s", config.Path)
+	case backend == "proxmox-vm" && p.VMTemplate == "":
+		return fmt.Errorf("set proxmox.vm_template in %s", config.Path)
+	}
+	c, err := newProxmoxClient(p.ProxmoxConn)
+	if err != nil {
+		return err
+	}
+	c.http.Timeout = timeout
+	_, err = c.nodeOnline()
+	return err
 }
 
 func proxmoxMegabytes(g *Guest) int {

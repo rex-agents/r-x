@@ -456,3 +456,30 @@ func TestProxmoxVMTemplateByName(t *testing.T) {
 		t.Error("found a template that isn't there")
 	}
 }
+
+func TestProxmoxReadyIsRuxsCapabilityCheck(t *testing.T) {
+	f := newFakePVE(t)
+	proxmoxLauncher(t, f, nil, nil)
+	for _, backend := range []string{"proxmox", "proxmox-vm"} {
+		if err := ProxmoxReady("", backend, 5*time.Second); err != nil {
+			t.Errorf("%s: %v", backend, err)
+		}
+	}
+	if err := ProxmoxReady("", "fly", time.Second); err == nil {
+		t.Error("fly passed as a Proxmox backend")
+	}
+	// The node named in the config isn't one the token sees.
+	if err := UpdateConfig(ConfigLocation(""), func(data map[string]any) error {
+		data["proxmox"].(map[string]any)["node"] = "pve2"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ProxmoxReady("", "proxmox", 5*time.Second); err == nil || !strings.Contains(err.Error(), "No Proxmox node named pve2") {
+		t.Errorf("got %v", err)
+	}
+	isolate(t)
+	if err := ProxmoxReady("", "proxmox", time.Second); err == nil || !strings.Contains(err.Error(), "no proxmox section") {
+		t.Errorf("no config: %v", err)
+	}
+}

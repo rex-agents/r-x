@@ -103,7 +103,7 @@ type threadMeta struct {
 	Status          string    `json:"status"` // provisioning, starting, running, idle, failed, destroying, destroyed
 	Guest           string    `json:"guest"`
 	Backend         string    `json:"backend"`
-	Runtime         string    `json:"runtime,omitempty"`      // rox up's backend: container, linux, macos, fly or railway
+	Runtime         string    `json:"runtime,omitempty"`      // rox up's backend: container, linux, macos, proxmox, proxmox-vm, fly or railway
 	GuestEngine     string    `json:"guest_engine,omitempty"` // rox up --engine for a container (container, docker or podman); empty: rox's default
 	GuestKind       string    `json:"guest_kind,omitempty"`   // the guest's kind (zone.go), once known: container:docker, macos, …
 	ZoneFlag        string    `json:"zone_flag,omitempty"`    // why it runs outside its project's zone; computed, never stored
