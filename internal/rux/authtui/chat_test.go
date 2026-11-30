@@ -78,21 +78,28 @@ func TestChatStartsAMissingManager(t *testing.T) {
 	}
 }
 
-// rux agent THREAD: the thread's events through chatview, its sub-agents in the strip; tab
-// shows a sub-agent read-only, esc goes back.
+// rux agent THREAD: the thread's events through chatview, with no tabs for its sub-agents (tab
+// does nothing). rux agent THREAD/SUB shows a sub-agent read-only, and esc goes back to the thread.
 func TestChatShowsAThreadAndItsSubAgents(t *testing.T) {
 	f := newFake(t)
 	m := bootChat(t, f, Target{Thread: "t1"})
 	v := chatView(m)
-	for _, want := range []string{"Looking at the auth handler.", "Read auth.go", "esc to interrupt", "tests", "Message this thread"} {
+	for _, want := range []string{"Looking at the auth handler.", "Read auth.go", "esc to interrupt", "Message this thread"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("thread view lacks %q\n%s", want, v)
 		}
 	}
+	if strings.Contains(v, "tests") {
+		t.Errorf("the thread view shows its sub-agent's tab\n%s", v)
+	}
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyTab})
 	drive(m, cmd)
-	if m.sub == "" || !m.chat.Conv().ReadOnly || !strings.Contains(chatView(m), "read only · a sub-agent") {
-		t.Fatalf("tab didn't open the sub-agent read-only: sub %q\n%s", m.sub, chatView(m))
+	if m.sub != "" {
+		t.Fatalf("tab opened sub-agent %q", m.sub)
+	}
+	m = bootChat(t, f, Target{Thread: "t1", Sub: "s1"})
+	if m.sub != "s1" || !m.chat.Conv().ReadOnly || !strings.Contains(chatView(m), "read only · a sub-agent") {
+		t.Fatalf("rux agent t1/s1 isn't the sub-agent read-only: sub %q\n%s", m.sub, chatView(m))
 	}
 	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	drive(m, cmd)

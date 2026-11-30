@@ -115,18 +115,6 @@ func buildConv(s convSource) chatview.Conv {
 		if t.Guest != "" {
 			c.Where += " · " + t.Guest
 		}
-		if len(t.SubAgents) > 0 {
-			c.Agents = append(c.Agents, chatview.Agent{ID: "", Name: role(t), Status: t.Status})
-			for i, sa := range t.SubAgents {
-				c.Agents = append(c.Agents, chatview.Agent{ID: sa.ID, Name: cmpOr(sa.Name, sa.ID), Status: sa.Status})
-				if sa.ID == s.sub {
-					c.Sel = i + 1
-				}
-			}
-		}
-		if c.Snap.Status == harness.Working && s.sub == "" && len(c.Agents) > 0 {
-			c.Agents[0].Detail = c.Snap.Detail
-		}
 	}
 	// The composer's hint row: the harness, model and effort it runs (the defaults until it starts).
 	c.Harness, c.Model, c.Effort = "claude code", "", ""
@@ -268,11 +256,6 @@ func (m *Model) doChat(a chatview.Action) tea.Cmd {
 		id := m.convID
 		m.flash = "Interrupted " + id
 		return func() tea.Msg { return sentMsg{m.c.Interrupt(id)} }
-	case chatview.Select:
-		agents := m.chat.Conv().Agents
-		if a.Index < len(agents) {
-			return m.openConv(m.convID, agents[a.Index].ID)
-		}
 	case chatview.Send:
 		text := a.Text
 		if g := m.mgr; g != nil {
