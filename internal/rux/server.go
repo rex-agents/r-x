@@ -1900,6 +1900,7 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("POST /api/projects/{id}/archive", s.handleProjectArchive)
 	app.HandleFunc("DELETE /api/projects/{id}", s.handleProjectDelete)
 	app.HandleFunc("GET /api/repos", s.handleRepos)
+	app.HandleFunc("GET /api/github/pr", s.handlePR)
 	app.HandleFunc("GET /api/fs/dirs", s.handleFsDirs)
 	app.HandleFunc("POST /api/local/sessions", s.handleLocalSessionCreate)
 	app.HandleFunc("DELETE /api/local/sessions", s.handleLocalSessionDelete)

@@ -181,6 +181,7 @@ The TUI keeps no state of its own and reads nothing from `~/.rux`: it is only a 
 | Send a message, with any files attached | `POST /api/threads/{id}/messages` (`{"text", "files"}`: see [attaching files](screenshots-and-files.md#attaching-files-to-a-message)) |
 | New thread, with `placement` | `POST /api/threads` |
 | Start a project's manager | `POST /api/projects/{id}/manager` |
+| Agent link and pull request cards | `GET /api/links?ref=…` ([agent links](agent-links.md#api)), `GET /api/github/pr?repo=OWNER/REPO&number=N` ([pull request cards](pull-requests.md#api)) |
 | New project | `POST /api/projects` (`{"repo"}` or `{"dir"}`), picked with `GET /api/repos` and `GET /api/fs/dirs?path=&hidden=1` |
 | Notifications (web app only; the TUI has `rux authority push`) | `GET /api/push/key`, `POST/DELETE /api/push/subscribe`, `GET /api/push/devices`, `PATCH/DELETE /api/push/devices/{id}`, `POST /api/push/test`, `POST /api/push/viewing`: see [notifications](notifications.md) |
 

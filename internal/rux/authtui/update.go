@@ -16,13 +16,12 @@ import (
 
 // Update handles msg, then asks the authority about agent links the transcript drew but doesn't know.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if lm, ok := msg.(linksMsg); ok {
-		m.links.apply(lm)
+	if m.links.handle(msg) {
 		m.repaint()
-		return m, m.links.fetch(m.c)
+		return m, m.links.fetchAll(m.c)
 	}
 	mm, cmd := m.update(msg)
-	if f := m.links.fetch(m.c); f != nil {
+	if f := m.links.fetchAll(m.c); f != nil {
 		cmd = tea.Batch(cmd, f)
 	}
 	return mm, cmd

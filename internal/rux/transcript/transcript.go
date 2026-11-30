@@ -47,7 +47,10 @@ type Renderer struct {
 	// Links looks up an agent link's card (ok is false while it isn't known yet); nil draws every
 	// card unresolved. LinkSel is the focused card (-1: none) and Highlight an entry to mark (-1:
 	// none): the message a link pointed at.
-	Links     func(ref string) (authapi.AgentLink, bool)
+	Links func(ref string) (authapi.AgentLink, bool)
+	// PRs looks up a pull request's card (prs.go); ok is false while it isn't known yet. nil draws
+	// every PR card plain.
+	PRs       func(repo string, number int) (authapi.PullRequest, bool)
 	LinkSel   int
 	Highlight int
 	// Found is the links the last Render drew, in order; Offsets each entry's first line.
@@ -62,7 +65,8 @@ type Renderer struct {
 	// it's drawn from changes, so a frame of a long transcript (a spinner tick, a new event) is
 	// mostly lookups.
 	drawn    []drawnEntry
-	drawnGen int // themeGen the entries were drawn in
+	drawnGen int               // themeGen the entries were drawn in
+	prCards  map[string]string // PR cards as drawn, by what they show
 }
 
 // drawnEntry is an entry as Render drew it, and what it was drawn from.
@@ -70,6 +74,7 @@ type drawnEntry struct {
 	key   drawKey
 	block string
 	links []Link
+	prs   []authapi.PRSpan
 }
 
 // drawKey is everything an entry's block depends on besides the palette (themeGen).
@@ -134,8 +139,8 @@ func (t *Renderer) Render(snap harness.Snapshot, w int, expandAll bool, expanded
 	for i, e := range snap.Entries {
 		t.Offsets[i] = line
 		t.uiEntry = -1
-		block, links := t.draw(snap, i, e, w, expandAll || expanded[i], prefix, day)
-		if block == "" && len(links) == 0 {
+		block, links, prs := t.draw(snap, i, e, w, expandAll || expanded[i], prefix, day)
+		if block == "" && len(links) == 0 && len(prs) == 0 {
 			continue
 		}
 		if len(links) > 0 {
@@ -155,6 +160,18 @@ func (t *Renderer) Render(snap harness.Snapshot, w int, expandAll bool, expanded
 				cards = append(cards, c)
 				at += strings.Count(c, "\n") + 1
 				t.Found = append(t.Found, l)
+			}
+			card := HangIndent(strings.Join(cards, "\n"), "  ", "  ")
+			if block == "" {
+				block = card
+			} else {
+				block += "\n" + card
+			}
+		}
+		if len(prs) > 0 {
+			cards := make([]string, len(prs))
+			for j, p := range prs {
+				cards[j] = t.prCard(p, w-2)
 			}
 			card := HangIndent(strings.Join(cards, "\n"), "  ", "  ")
 			if block == "" {
@@ -183,13 +200,14 @@ func (t *Renderer) Render(snap harness.Snapshot, w int, expandAll bool, expanded
 	return strings.Join(out, "\n\n") + "\n"
 }
 
-// draw is entry i's block and links: as drawn before when nothing it depends on changed.
-func (t *Renderer) draw(snap harness.Snapshot, i int, e harness.Entry, w int, open bool, prefix, day string) (string, []Link) {
+// draw is entry i's block, links and pull requests: as drawn before when nothing it depends on
+// changed.
+func (t *Renderer) draw(snap harness.Snapshot, i int, e harness.Entry, w int, open bool, prefix, day string) (string, []Link, []authapi.PRSpan) {
 	if e.Kind == "ui" {
 		// A ui block's agent links count themselves into Found as it draws: drawn afresh.
 		t.uiEntry = i
 		t.keep(i, drawnEntry{})
-		return t.entry(snap, i, e, w, open, prefix), entryLinks(e)
+		return t.entry(snap, i, e, w, open, prefix), entryLinks(e), nil
 	}
 	k := drawKey{e: e, w: w, open: open, prefix: prefix, day: day,
 		live: snap.Status == harness.Working && i == len(snap.Entries)-1}
@@ -200,11 +218,11 @@ func (t *Renderer) draw(snap harness.Snapshot, i int, e harness.Entry, w int, op
 		k.spin = t.Spin.View()
 	}
 	if i < len(t.drawn) && t.drawn[i].key == k {
-		return t.drawn[i].block, t.drawn[i].links
+		return t.drawn[i].block, t.drawn[i].links, t.drawn[i].prs
 	}
-	d := drawnEntry{key: k, block: t.entry(snap, i, e, w, open, prefix), links: entryLinks(e)}
+	d := drawnEntry{key: k, block: t.entry(snap, i, e, w, open, prefix), links: entryLinks(e), prs: entryPRs(e)}
 	t.keep(i, d)
-	return d.block, d.links
+	return d.block, d.links, d.prs
 }
 
 // keep stores entry i as drawn.

@@ -107,3 +107,38 @@ func TestRenderersMatchTheCatalog(t *testing.T) {
 		}
 	}
 }
+
+func TestPullRequestProps(t *testing.T) {
+	for _, c := range []struct {
+		spec string
+		err  string // "" when it's fine
+	}{
+		{`{"type":"PullRequest","props":{"repo":"o/r","number":38}}`, ""},
+		{`{"type":"PullRequest","repo":"o/r","number":38}`, ""},
+		{`{"type":"PullRequest","props":{"repo":"o/r","number":"7"}}`, ""},
+		{`{"type":"PullRequest","props":{"url":"https://github.com/o/r/pull/38"}}`, ""},
+		{`{"type":"PullRequest","props":{"repo":{"$state":"/r"},"number":{"$state":"/n"}}}`, ""},
+		{`{"type":"PullRequest","props":{"repo":"o/r"}}`, "number"},
+		{`{"type":"PullRequest","props":{"repo":"o/r","number":0}}`, "number"},
+		{`{"type":"PullRequest","props":{"number":3}}`, "needs"},
+		{`{"type":"PullRequest"}`, "needs"},
+		{`{"type":"PullRequest","props":{"repo":"o r","number":3}}`, "owner/name"},
+		{`{"type":"PullRequest","props":{"url":"https://github.com/o/r/issues/38"}}`, "isn't a GitHub pull request"},
+	} {
+		_, err := Normalize([]byte(c.spec))
+		switch {
+		case c.err == "" && err != nil:
+			t.Errorf("%s: %v", c.spec, err)
+		case c.err != "" && (err == nil || !strings.Contains(err.Error(), c.err)):
+			t.Errorf("%s: error %v, want one about %q", c.spec, err, c.err)
+		}
+	}
+	flat, err := Normalize([]byte(`{"type":"PullRequest","repo":"o/r","number":38}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, _ := Parse(flat)
+	if p := d.Elements[d.Root].Props; p["repo"] != "o/r" || p["number"] != 38.0 {
+		t.Errorf("props written beside the type = %v", p)
+	}
+}

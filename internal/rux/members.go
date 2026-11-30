@@ -98,6 +98,7 @@ func (s *server) guestApp(static http.Handler) http.Handler {
 	mux.HandleFunc("GET /api/theme", s.handleTheme)
 	mux.HandleFunc("GET /api/persona", s.handlePersona)
 	mux.HandleFunc("GET /api/shared", s.handleShared)
+	mux.HandleFunc("GET /api/github/pr", s.handleFriendPR)
 	shared := func(h http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			g := guestOf(r)

@@ -805,6 +805,37 @@ body[data-bar] .back::after { content: none; }
 .linkhl { background: var(--accent-bg); box-shadow: 0 0 0 10px var(--accent-bg); border-radius: 2px; animation: linkhl 2.4s ease-out 1; }
 @keyframes linkhl { from { background: color-mix(in srgb, var(--accent) 20%, transparent); } }
 @media (max-width: 899px) { .alink { max-width: none; padding: 10px 12px; } .wnews .alink { margin-left: 0; } .alink .al-q { -webkit-line-clamp: 2; } .amsg .alinks { margin-left: -46px; } }
+/* pull request cards: the state's color on the left edge and in the pill */
+.prcard { --pr: var(--line3); display: grid; gap: 6px; max-width: 560px; padding: 11px 16px 10px; border: 1px solid var(--line3); border-left: 3px solid var(--pr); border-radius: 10px; background: var(--panel); font-size: 13px; line-height: 1.45; color: var(--text); text-decoration: none; text-align: left; min-width: 0; }
+.prcard:hover, .prcard:focus-visible { border-color: var(--accent); border-left-color: var(--pr); }
+.prcard:hover .al-o { text-decoration: underline; }
+.prcard.pr-open { --pr: var(--ok); } .prcard.pr-draft { --pr: var(--faint); } .prcard.pr-merged { --pr: var(--accent2); } .prcard.pr-closed { --pr: var(--err); }
+.prcard .pr-h { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.prcard .pr-i { flex: none; display: inline-flex; color: var(--pr); }
+.prcard.plain .pr-i { color: var(--muted); }
+.prcard .pr-r { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prcard .pr-r b { color: var(--bright); font-weight: 600; }
+.prcard .pr-s { flex: none; padding: 1px 9px; font-size: 12px; text-transform: capitalize; color: var(--pr); background: color-mix(in srgb, var(--pr) 15%, transparent); }
+.prcard.plain .pr-s { color: var(--faint); background: var(--raise); text-transform: none; }
+.prcard .pr-t { font-weight: 600; color: var(--bright); font-size: 14px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.prcard .pr-m, .prcard .pr-c, .prcard .pr-st { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--muted); font-size: 12.5px; min-width: 0; }
+.prcard .pr-m .sep { color: var(--faint); }
+.prcard .pr-mi { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.prcard .pr-br { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.prcard .pr-br code { font-family: var(--mono); font-size: 11.5px; color: var(--text); background: var(--raise); padding: 0 5px; border-radius: 4px; }
+.prcard .add { color: var(--ok); } .prcard .del { color: var(--err); }
+.prcard .pr-chip { display: inline-flex; padding: 0 8px; border-radius: 10px; font-size: 12px; background: var(--raise); color: var(--muted); white-space: nowrap; }
+.prcard .pr-chip.ok { background: var(--ok-bg); color: var(--ok); } .prcard .pr-chip.bad { background: color-mix(in srgb, var(--err) 16%, transparent); color: var(--err); } .prcard .pr-chip.warn { background: var(--warn-bg); color: var(--warn); }
+.prcard .pr-fail { color: var(--err); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 140px; }
+.prcard .pr-f { display: flex; align-items: center; gap: 10px; color: var(--faint); font-size: 12px; }
+.prcard .pr-st { flex: 1; }
+.prcard .pr-ago { color: var(--faint); font-size: 12px; }
+.prcard .pr-why { color: var(--muted); font-size: 12.5px; }
+.prcard .pr-u { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prcard .al-o { flex: none; color: var(--accent); font-size: 12.5px; }
+.user .alinks { justify-items: end; }
+.user .prcard { width: min(560px, 100%); }
+@media (max-width: 899px) { .prcard { max-width: none; padding: 9px 12px; gap: 4px; } .prcard .pr-t { font-size: 13.5px; -webkit-line-clamp: 1; } .prcard .pr-br code { font-size: 11px; } .prcard .pr-f .al-o, .prcard .pr-m .sep { display: none; } .prcard .pr-m { gap: 2px 10px; } .user .prcard { width: 100%; } }
 .diffcard { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden; font-size: 13px; }
 .diffcard .dc-h { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--line); color: var(--bright); }
 .diffcard .dc-h .n { margin-left: auto; color: var(--muted); }
@@ -3595,6 +3626,7 @@ function reviewPanel(tid, onChange) {
 // showThread shows a thread. With proj, it's that project's page: the
 // manager's conversation, under the project's open threads.
 function showThread(id, proj = null, sub = null, opts = {}) {
+  prThread = id;
   const evBase = `/api/threads/${id}` + (sub ? `/subagents/${sub}` : "");
   let meta = null, es = null, lastId = 0, closed = false, caughtUp = false;
   const main = $("#main");
@@ -4202,7 +4234,8 @@ function showThread(id, proj = null, sub = null, opts = {}) {
           s.el.classList.add("wake"); startTurn(s.el);
         } else {
           const imgs = (ev.images || []).length ? h("div", { class: "imgs" }, ...ev.images.map(u => h("img", { src: u, loading: "lazy", onclick: () => openImage(u) }))) : null, files = fileChips(ev.files);
-          startTurn(ev.text?.trim() || imgs || files ? userBubble(ev.text || null, imgs || files ? h("div", { class: "atts" }, imgs, files) : null) : h("div", { hidden: true }));
+          const prs = prCards(ev.text);
+          startTurn(ev.text?.trim() || imgs || files ? userBubble(ev.text || null, imgs || files || prs ? [imgs || files ? h("div", { class: "atts" }, imgs, files) : null, prs] : null) : h("div", { hidden: true }));
         }
         break;
       case "rux_feedback": {
@@ -4254,7 +4287,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
           const text = textOf(parts.length ? parts.filter(c => c.type !== "image") : p.content);
           if (text.trim()) s.det.append(h("pre", {}, clip(text)));
           if (s.diffCmd && !p.is_error && text.includes("diff --git")) { const dc = diffCard(s.diffCmd, text); if (dc) add(dc); }
-          if (s.nameEl.textContent === "Bash") noteCommit(text);
+          if (s.nameEl.textContent === "Bash") { noteCommit(text); if (!p.is_error) { const pc = prCards(text, 2); if (pc) add(pc); } }
           if (/^(start|read)_thread$/.test(s.nameEl.textContent) && !p.is_error) { // the worker it's about
             const wid = text.match(/^Started worker (\S+) /)?.[1] || text.match(/\(rux:thread\/([^\s)"]+)/)?.[1];
             if (wid) add(h("div", { class: "alinks" }, agentLink("thread/" + wid)));
@@ -4525,21 +4558,145 @@ function linkMark(root, id, sub) {
   box.classList.add("linkhl");
   box.scrollIntoView({ block: "center" });
 }
+// ---------- pull request cards ----------
+// A GitHub PR link (https://github.com/OWNER/REPO/pull/N) in a message, or a rux ui PullRequest,
+// is a card: repo #number, its state, title, author, base ← head, +/− and files, CI checks,
+// review and mergeability, and when it changed. Tapping opens it on GitHub. The authority fetches
+// it (GET /api/github/pr, cached ~45s); a card coming back into view, or the app coming back to
+// the front, asks again with refresh=1. Without GitHub access the card is plain, with why.
+const prCache = new Map(); // "owner/repo#n" (lower case) -> { pr, at, wait }
+var prThread = ""; // the conversation on screen: a friend may only ask about its PRs
+const PR_RE = /https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9._-]{1,100})\/pull\/(\d{1,9})(?![A-Za-z_\-])(?:\/[A-Za-z0-9._-]*)*(?:[?#][^\s<>()\[\]"'`]*)?/g;
+const PR_TRAIL = /[.,;:!?'")\]}>*_`]+$/;
+// findPRs is the PR links in s, each PR once: {repo, number, url, text (as written)}.
+function findPRs(s, max = 6) {
+  const out = [], seen = new Set();
+  for (const m of String(s || "").matchAll(PR_RE)) {
+    const n = +m[3], repo = m[1] + "/" + m[2].replace(/\.git$/, ""), k = repo.toLowerCase() + "#" + n;
+    if (!n || seen.has(k)) continue;
+    seen.add(k);
+    out.push({ repo, number: n, url: `https://github.com/${repo}/pull/${n}`, text: m[0].replace(PR_TRAIL, "") });
+    if (out.length >= max) break;
+  }
+  return out;
+}
+const prKey = (repo, n) => String(repo).toLowerCase() + "#" + n;
+function fetchPR(repo, n, refresh = false) {
+  const k = prKey(repo, n), c = prCache.get(k);
+  if (c?.wait) return c.wait;
+  const keep = c?.pr?.mergeable === "unknown" ? 5000 : refresh ? 10000 : 45000; // the authority's own TTLs
+  if (c?.pr && Date.now() - c.at < keep) return Promise.resolve(c.pr);
+  const q = new URLSearchParams({ repo, number: n });
+  if (refresh) q.set("refresh", "1");
+  if (prThread) q.set("thread", prThread);
+  const wait = (FIXTURE ? fixturePR(repo, n) : api("GET", "/api/github/pr?" + q))
+    .catch(() => ({ repo, number: n, url: `https://github.com/${repo}/pull/${n}`, error: "couldn't ask the authority" }))
+    .then(pr => {
+      const old = prCache.get(k)?.pr;
+      if (old?.state && !pr.state) pr = old; // keep what the card showed
+      prCache.set(k, { pr, at: Date.now() });
+      return pr;
+    });
+  prCache.set(k, { ...(c || {}), wait });
+  return wait;
+}
+// fixturePR is a PR for ?fixture: fixture.json's prs, else plain.
+function fixturePR(repo, n) {
+  return fetch("fixture.json").then(r => r.json()).then(f => (f.prs || {})[repo + "#" + n]
+    || { repo, number: n, url: `https://github.com/${repo}/pull/${n}`, error: "no GitHub credential on the authority (rix auth github)" });
+}
+const PR_ICON = ["M6 3v12", "M6 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "M6 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "M18 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "M18 17V9a4 4 0 0 0-4-4h-3", "M13 2l-3 3 3 3"];
+let prSeen = null; // IntersectionObserver: a card back in view refreshes
+function prCard(repo, number, text = "") {
+  const url = `https://github.com/${repo}/pull/${number}`;
+  const el = h("a", { class: "prcard", href: url, target: "_blank", rel: "noopener noreferrer", "data-pr": prKey(repo, number) });
+  el._repo = repo; el._n = number;
+  el.addEventListener("click", (e) => e.stopPropagation());
+  drawPR(el);
+  fetchPR(repo, number).then(() => drawPR(el));
+  if ("IntersectionObserver" in window) {
+    prSeen ||= new IntersectionObserver((es) => es.forEach(e => {
+      const c = e.target;
+      if (!e.isIntersecting) { c._away = true; return; }
+      if (c._away) { c._away = false; fetchPR(c._repo, c._n, true).then(() => drawPR(c)); }
+    }));
+    prSeen.observe(el);
+  }
+  return el;
+}
+function drawPR(el) {
+  const c = prCache.get(prKey(el._repo, el._n)), pr = c?.pr, known = !!pr;
+  if (pr?.mergeable === "unknown" && !el._retried) { // GitHub works it out after the first ask: once more, soon
+    el._retried = true;
+    setTimeout(() => fetchPR(el._repo, el._n, true).then(() => drawPR(el)), 6000);
+  }
+  const st = pr?.state || "";
+  el.className = "prcard" + (st ? " pr-" + st : known ? " plain" : "");
+  el.title = "open on GitHub";
+  const chip = (cls, ...kids) => h("span", { class: "pr-chip " + cls }, ...kids);
+  const head = h("div", { class: "pr-h" }, h("span", { class: "pr-i" }, ico(PR_ICON, 14)),
+    h("span", { class: "pr-r" }, (pr?.repo || el._repo) + " ", h("b", {}, "#" + el._n)),
+    h("span", { class: "pill pr-s" }, !known ? "…" : st || "GitHub"));
+  if (!st) {
+    el.replaceChildren(...[head, known && pr.error ? h("div", { class: "pr-why" }, pr.error) : null, h("div", { class: "pr-f" }, h("span", { class: "pr-u" }, el.href.replace(/^https:\/\//, "")), h("span", { class: "al-o" }, "open ↗"))].filter(Boolean));
+    return;
+  }
+  for (const k of ["additions", "deletions", "files"]) pr[k] ||= 0; // the authority leaves out zeros
+  const meta = [pr.author ? h("span", {}, pr.author) : null,
+    pr.base || pr.head ? h("span", { class: "pr-br", title: `${pr.base} ← ${pr.head}` }, h("code", {}, pr.base), " ← ", h("code", {}, pr.head)) : null,
+    pr.additions + pr.deletions + pr.files ? h("span", { class: "pr-sz" }, h("span", { class: "add" }, "+" + pr.additions), " ", h("span", { class: "del" }, "−" + pr.deletions), ` · ${pr.files} file${pr.files === 1 ? "" : "s"}`) : null].filter(Boolean);
+  const ch = pr.checks, checks = ch ? h("div", { class: "pr-c" },
+    chip("ok", "✓ " + ch.passing), ch.failing ? chip("bad", "✗ " + ch.failing) : null, ch.pending ? chip("warn", "◌ " + ch.pending) : null, ch.skipped ? chip("", ch.skipped + " skipped") : null,
+    ch.failed?.length ? h("span", { class: "pr-fail", title: ch.failed.join(", ") }, "failing: " + ch.failed.join(", ")) : null) : null;
+  const review = { approved: chip("ok", "✓ approved"), changes_requested: chip("bad", "± changes requested"), review_required: chip("warn", "○ review required") }[pr.review] || null;
+  const merge = pr.mergeable === "conflicts" ? chip("bad", "✗ conflicts") : pr.mergeable === "mergeable" ? chip("", "no conflicts") : null;
+  el.replaceChildren(...[head, h("div", { class: "pr-t" }, pr.title || ""),
+    h("div", { class: "pr-m" }, ...meta.map((m, i) => i ? h("span", { class: "pr-mi" }, h("span", { class: "sep" }, "·"), m) : m)),
+    checks,
+    h("div", { class: "pr-f" }, h("span", { class: "pr-st" }, review, merge, pr.updated ? h("span", { class: "pr-ago" }, "updated " + (ago(pr.updated) === "now" ? "just now" : ago(pr.updated) + " ago")) : null),
+      h("span", { class: "al-o" }, h("span", { class: "long" }, "open on GitHub "), "↗"))].filter(Boolean));
+}
+// prCards is the cards for the PRs text links, in a row of cards; null for none.
+function prCards(text, max = 6) {
+  const ps = findPRs(text, max);
+  return ps.length ? h("div", { class: "alinks" }, ...ps.map(p => prCard(p.repo, p.number))) : null;
+}
+// Coming back to the app: the cards on screen ask again.
+const prRefreshAll = () => {
+  if (document.hidden) return;
+  for (const el of document.querySelectorAll(".prcard")) {
+    const r = el.getBoundingClientRect();
+    if (r.bottom > 0 && r.top < innerHeight) fetchPR(el._repo, el._n, true).then(() => drawPR(el));
+  }
+};
+document.addEventListener("visibilitychange", prRefreshAll);
+setInterval(prRefreshAll, 60000);
+window.prCard = prCard;
 function md(src) {
   const frag = document.createDocumentFragment();
   // Agent links ([text](rux:REF "quote")) read as their text, accented, and their cards follow the
-  // paragraph or list they're in.
+  // paragraph or list they're in; so do GitHub pull request links, bare or [text](url), each PR once.
   let cards = [];
+  const prsSeen = new Set();
   const flush = () => { if (cards.length) frag.append(h("div", { class: "alinks" }, ...cards)); cards = []; };
-  const inline = (el, line) => line.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]\n]+\]\(rux:[^\s)]+?[.,;]*(?:\s+"[^"\n]*")?\))/).forEach((s, j) => {
+  const prLink = (url, text) => {
+    const p = findPRs(url, 1)[0];
+    if (!p) return /^https:\/\/github\.com\//.test(url) ? h("a", { class: "alink-t", href: url, target: "_blank", rel: "noopener noreferrer" }, text) : document.createTextNode(text);
+    const k = prKey(p.repo, p.number);
+    if (!prsSeen.has(k) && prsSeen.size < 6) { prsSeen.add(k); cards.push(prCard(p.repo, p.number)); }
+    return h("a", { class: "alink-t", href: p.url, target: "_blank", rel: "noopener noreferrer" }, text);
+  };
+  const inline = (el, line) => line.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]\n]+\]\(rux:[^\s)]+?[.,;]*(?:\s+"[^"\n]*")?\)|\[[^\]\n]+\]\(https?:\/\/(?:www\.)?github\.com\/[^\s)]+\)|https?:\/\/(?:www\.)?github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/pull\/\d+(?![A-Za-z_\-])(?:\/[A-Za-z0-9._-]*)*(?:[?#][^\s<>()\[\]"'`]*)?)/).forEach((s, j) => {
     if (!(j % 2)) el.append(s);
     else if (s[0] === "`") el.append(h("code", {}, s.slice(1, -1)));
-    else if (s[0] === "[") {
+    else if (s[0] === "[" && s.includes("](rux:")) {
       const m = s.match(LINK_RE), card = agentLink(m[2], { text: m[1], quote: m[3] || "" });
       cards.push(card);
       el.append(h("a", { class: "alink-t", href: "#", onclick: (e) => { e.preventDefault(); card.click(); } }, m[1]));
     }
-    else el.append(h("strong", {}, s.slice(2, -2)));
+    else if (s[0] === "[") { const m = s.match(/^\[([^\]\n]+)\]\((\S+)\)$/); el.append(prLink(m[2], m[1])); }
+    else if (s[0] === "h") { const tail = s.match(PR_TRAIL)?.[0] || "", u = s.slice(0, s.length - tail.length); el.append(prLink(u, u), tail); }
+    else { el.append(h("strong", {}, s.slice(2, -2))); for (const p of findPRs(s)) prLink(p.url, ""); }
   });
   src.split(/```[^\n]*\n?/).forEach((chunk, i) => {
     if (i % 2) { frag.append(h("pre", {}, chunk.replace(/\n$/, ""))); return; }

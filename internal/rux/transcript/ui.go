@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/rex-agents/r-x/internal/rux/authapi"
 	"github.com/rex-agents/r-x/internal/rux/uispec"
 )
 
@@ -402,6 +403,12 @@ func (r *uiRender) el(id string, w int) []string {
 		return []string{StAccent.Render("▣ ") + StText.Render(cmpOr(s("caption"), s("alt"), "image")) + StFaint.Render("  open it in the web app")}
 	case "AgentLink":
 		return strings.Split(r.t.inlineCard(Link{Ref: s("ref"), Text: s("title"), Quote: s("summary")}, w), "\n")
+	case "PullRequest":
+		repo, n, ok := authapi.ParsePRRef(s("repo"), int(num(p["number"], 0)), s("url"))
+		if !ok {
+			return []string{lipgloss.NewStyle().Foreground(Red).Render("✗ PullRequest needs repo and number, or url")}
+		}
+		return strings.Split(r.t.prCard(authapi.PRSpan{Repo: repo, Number: n, URL: authapi.PRURL(repo, n)}, w), "\n")
 	}
 	return []string{lipgloss.NewStyle().Foreground(Red).Render("✗ unknown component " + e.Type)}
 }
