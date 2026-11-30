@@ -84,7 +84,7 @@ func rootCommand(version string, updater *selfupdate.Updater) *cobra.Command {
 	add("guests", upCommand(), addCommand(), lsCommand(), lifecycleCommand("reconnect", "restore access to a guest, starting it if it stopped"),
 		lifecycleCommand("start", "start a stopped guest and restore access to it"), lifecycleCommand("stop", "stop a guest and keep it stopped until rox start"),
 		downCommand())
-	add("access", shellCommandCLI(), forwardCommand(), cpCommand(), funnelCommand(), serveCommand(), openCommand(), addRemoteHostCommand())
+	add("access", shellCommandCLI(), forwardCommand(), tunnelCommand(), cpCommand(), funnelCommand(), serveCommand(), openCommand(), addRemoteHostCommand())
 	add("setup", templateCommand(), configCommand(), serviceCommand(), skillCommand(version), selfUpdateCommand(updater), rexForwarder(), keyForwarder())
 	add("machine", execCommand(), inspectCommand(), hooksCommand())
 	return root

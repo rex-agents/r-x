@@ -76,3 +76,23 @@ conflict with another guest's funnel, a serve, or something Tailscale already se
 [above](#serve-or-funnel-not-both)). `rox funnel ls [NAME]` lists funnels only, and `--json` prints them
 the same way as `rox serve ls --json`. `rox funnel remove NAME PORT` or `--all` takes them down.
 Funneling may first need enabling in the Tailscale admin console. All three accept `-S, --host`.
+
+## rox tunnel
+
+```
+rox tunnel add NAME PORT [--json]
+rox tunnel ls [NAME] [--json]
+rox tunnel remove NAME [PORT | --all]
+```
+
+`rox tunnel add NAME PORT` opens a lasting SSH tunnel from `127.0.0.1:LOCAL` on this machine to the guest's
+port, and prints the local address (`--json`: `{"guest", "port", "local"}`). It uses no Tailscale, so only
+programs on this machine can reach it. rux's [review host](../rux/review.md) uses it to reach dev servers.
+Tunnels are saved with the guest and come back on start, reconnect and with the service, like serves and
+funnels. They also share their SSH tunnel and local port with any serve or funnel of the same guest port.
+If the old local port is taken after a restart, the tunnel moves to a new one, and its serves and funnels
+move with it. `rox tunnel ls --json` shows where it is now. Adding a tunnel that exists returns the same
+local port.
+
+`rox tunnel` works on guests of this machine only, since the local port is on the machine that runs the
+guest. For a one-off tunnel in the foreground, use [`rox forward`](shell-and-files.md#rox-forward).
