@@ -150,3 +150,32 @@ Recent Ollama releases also serve the Anthropic Messages API, so Claude Code thr
 Hosted OpenAI-compatible services work the same way with a key: `rix secret set OPENROUTER_API_KEY`
 makes the built-in **openrouter** usable (`openrouter/anthropic/claude-sonnet-4.5`), and a provider of
 your own takes `base_url`, `key` and, if it needs them, `headers`.
+
+## Gemini (Google)
+
+Gemini models run on rux's own agent loop (engine `harness`) through Google's OpenAI-compatible API.
+`gemini` is a built-in provider, so there's nothing to configure beyond the key:
+
+1. Create an API key in [Google AI Studio](https://aistudio.google.com/apikey).
+2. Store it on the authority host: `rix secret set GEMINI_API_KEY`.
+3. In the web app's model picker, choose **gemini**, then one of the models Google lists for your key.
+   Over the API, create the thread with `"provider": "gemini", "model": "MODEL"` (or
+   `"engine": "harness", "model": "gemini/MODEL"`).
+
+The thread's guest gets no Google key: it calls `/proxy/gemini` on its authority with its thread token,
+and the proxy adds `GEMINI_API_KEY` and forwards to
+`https://generativelanguage.googleapis.com/v1beta/openai`. Usage is billed to the key's Google Cloud
+project.
+
+Limits: the thread's effort setting isn't passed to Gemini (rux sends `reasoning_effort` only to
+`openai` and `openrouter`), so Gemini uses its own default thinking level. Gemini on Vertex AI, with
+Google Cloud credentials rather than an AI Studio key, isn't supported.
+
+### Antigravity and Gemini CLI
+
+rux doesn't run Google's agent CLIs as engines the way it runs Claude Code and Codex. Antigravity's CLI
+(`agy`) has a headless mode, but Google's FAQ says wrapping it in third-party agents isn't supported on
+consumer plans, and its terms treat using a Google sign-in through third-party software as grounds for
+suspension. Gemini CLI no longer accepts consumer Google sign-ins. The API key path above is the
+supported way to use Gemini from rux. (Checked 2026-11-30: [Antigravity FAQ](https://antigravity.google/docs/faq/),
+[terms](https://antigravity.google/terms).)
