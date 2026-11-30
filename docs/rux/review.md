@@ -37,8 +37,8 @@ The dev server must listen on `127.0.0.1` or `0.0.0.0` in the guest. A server th
 Node setups resolve `localhost` that way) can't be reached, and `rux review` says so. Start it with
 `--host 127.0.0.1`.
 
-`rux review again` marks the notes you sent as done and starts a new round. Reviewers see those pins as ✓, so
-they can check the changes.
+`rux review again` marks the notes you sent as done and starts a new round, on the same link. See
+[Rounds](#rounds).
 
 ## For reviewers: the overlay
 
@@ -54,6 +54,12 @@ The review link opens the agent's real app, with a small bar added at the bottom
 `Alt+R` hides the overlay, so the app can be used without it. Pins on the same page are drawn back for every
 reviewer. They follow the element they were left on, and fall back to where they were left. Reviewers see each
 other's names and comments, but never logins, browsers, or notes you dismissed.
+
+With each note the overlay records the page's address, the viewport, the scroll position, and the element
+under a pin (selector, tag, text and a snippet of HTML). On a React development build it also records the
+components around the element, innermost first, and where its JSX is, e.g. `<ProductCard> in <ProductGrid>,
+source src/ProductCard.jsx:22:7`. It reads these from React's fiber on the DOM node; `_debugSource` exists in
+React 18 and earlier. Production builds and other frameworks give no component info, and nothing is shown.
 
 The overlay lives in a closed shadow root. It's styled with a constructed stylesheet and built without
 `innerHTML`, so the app's CSS doesn't touch it, and it works on pages with a strict CSP or Trusted Types.
@@ -73,6 +79,58 @@ In the queue:
 - **Stop** ends the review.
 
 Nothing a reviewer does reaches the agent without you.
+
+Each note card shows its screenshot (tap it for full size) and, from React apps, its components and source.
+Notes are grouped by round, newest first.
+
+## Screenshots
+
+When a reviewer saves a note, the authority renders a screenshot of the page as they saw it:
+- the same address;
+- their viewport size, pixel ratio (up to 2x) and user agent, so phone layouts stay phone layouts;
+- scrolled to where they were. For a pin, the scroll keeps the element where it was on their screen, even if
+  the layout has moved since;
+- their pin, the element's outline, or their drawing, marked in red.
+
+The screenshot appears on the note a second or two later. When you send the note, its screenshot goes with
+the message as an image, up to 10 per message, and the text names it ("Screenshot: image 1 of this
+message").
+
+**Where it renders.** On the authority, with headless Chromium or Chrome (`--review-browser`, default: the
+first one found). The authority hosts every review and already reaches each app through its tunnel, so one
+browser covers every backend: Linux and macOS guests, containers and cloud guests, including guests without
+a browser. The note and the thread's files are also on the authority, so nothing goes back and forth with
+the guest.
+
+**How.** The browser opens the page through a private review listener on `127.0.0.1`, with a one-time URL.
+That listener proxies to the same app and injects a small marker script instead of the overlay. It drives
+the browser over the DevTools protocol, waits for the marker (up to 3 seconds for a single-page app's
+element to appear), and captures the viewport. Two render at a time, each with a fresh profile that is then
+deleted. The Chromium sandbox stays on unless rux runs as root on Linux.
+
+**It's a fresh load of the page.** The browser sends the reviewer's cookies for the app, so a logged-in page
+or a cart looks as it did for them. It doesn't have their `localStorage`, open menus or form input, so a note
+on a state the address doesn't capture shows the page without that state. The cookies are kept in memory for
+the render only.
+
+**No browser, no screenshot.** Without Chromium or Chrome on the authority, notes are saved as before, and the
+queue says why there are no screenshots. A render that fails (a crash, or no answer within 45 seconds)
+leaves the note with its reason in place of the picture. Reviewers never see screenshots or their
+addresses.
+
+## Rounds
+
+A review starts in round 1. When the agent has acted on the notes you sent, it runs `rux review again`:
+- notes you sent become **done**;
+- a new round starts, on the same link;
+- new notes belong to the new round.
+
+Reviewers see:
+- a banner the first time they open the review in the new round;
+- grey pins with a check for done notes, and grey `…` pins for notes still with the agent;
+- the **Notes** list grouped by round, the current one marked "now".
+
+Notes from earlier rounds that you haven't triaged stay in the queue under their round.
 
 ## Who can open a review
 
@@ -148,6 +206,7 @@ Reviews and their notes are kept in `~/.rux/reviews/reviews.json`, with up to 1,
 in `~/.rux/reviews/links.json`. The thread's transcript records these events:
 - `rux_review`: started, updated, again or stopped;
 - `rux_review_note`;
+- `rux_review_shot`: a note's screenshot is ready, or why there isn't one;
 - `rux_review_status`;
 - `rux_review_link`: made or turned off.
 
@@ -171,13 +230,17 @@ Link events never include tokens.
 ## Trying the overlay without rux
 
 `go run ./cmd/review-poc --demo` serves a sample page behind the review host on `127.0.0.1:7788`. Use
-`--target URL` for your own dev server, and `--public` to get a reviewer link instead of open access. Notes
+`--target URL` for your own dev server, and `--public` to get a reviewer link instead of open access, and `--shots DIR` to save each note's screenshot.
+The demo page carries a stand-in React fiber, so pins on its cards show component info. Notes
 are printed as the agent would get them.
 
 ## Not yet
 
-- **No screenshots with notes.** The plan is for the guest's headless Chromium to render each note at the
-  reviewer's viewport.
+- **Stronger reviewer identity.** Link reviewers are only known by the link they hold. Email sign-in or
+  OIDC (options C and D in the [research doc](../research/leaf-and-review-host.md#reviewer-identity-for-outsiders))
+  can come later, if notes need proof of who left them.
+- **Component info beyond React 18 dev builds.** React 19 dropped `_debugSource`. Vue, Svelte and the
+  rest aren't read.
 - **No iOS Simulator streaming.** See the [research doc](../research/leaf-and-review-host.md) and the
   [rox-simd spec](../research/rox-simd-spec.md).
 - **No review host inside a guest.** `rox tunnel` reaches every backend, so the authority always hosts

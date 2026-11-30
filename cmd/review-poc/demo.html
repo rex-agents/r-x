@@ -28,5 +28,19 @@
   <div class="card"><div class="img"></div><h3>Pothos</h3><div class="price">$18</div><button data-testid="buy-pothos">Add to cart</button></div>
   <div class="card"><div class="img"></div><h3>Cast-iron plant</h3><div class="price">$34</div><button data-testid="buy-cast">Add to cart</button></div>
 </section>
+<script>
+// Stands in for a React development build, which keeps a fiber on each DOM node, so the
+// overlay's component and source info can be tried here. A real React app needs nothing like it.
+(() => {
+  const ProductCard = function ProductCard() {}, ProductGrid = function ProductGrid() {}, ShopPage = function ShopPage() {};
+  document.querySelectorAll(".card").forEach((card, i) => {
+    const page = { type: ShopPage, return: null }, grid = { type: "section", return: { type: ProductGrid, return: page } };
+    const cardFiber = { type: "div", return: { type: ProductCard, return: grid }, _debugSource: { fileName: "src/ProductGrid.jsx", lineNumber: 14, columnNumber: 9 } };
+    card["__reactFiber$demo"] = cardFiber;
+    const button = card.querySelector("button");
+    button["__reactFiber$demo"] = { type: "button", return: cardFiber, _debugSource: { fileName: "src/ProductCard.jsx", lineNumber: 22, columnNumber: 7 } };
+  });
+})();
+</script>
 </body>
 </html>

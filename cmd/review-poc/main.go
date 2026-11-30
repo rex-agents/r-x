@@ -3,12 +3,14 @@
 //
 //	review-poc --target http://127.0.0.1:5173 [--listen 127.0.0.1:7788] [--public]
 //	review-poc --demo   # serves a sample shop page as the target
+//	review-poc --demo --shots /tmp/shots   # and saves a screenshot of each note
 //
 // Without --public anyone who can reach the listener reviews (local mode). With --public it
 // prints a one-device reviewer link instead. Each note is printed as the agent would get it.
 package main
 
 import (
+	"context"
 	_ "embed"
 	"flag"
 	"fmt"
@@ -32,6 +34,7 @@ func main() {
 	listen := flag.String("listen", "127.0.0.1:7788", "address to serve the review host on")
 	public := flag.Bool("public", false, "require a reviewer link (as on a funnel) instead of trusting everyone")
 	demo := flag.Bool("demo", false, "serve a sample page as the target")
+	shots := flag.String("shots", "", "save a screenshot of each note in this directory (needs Chromium or Chrome)")
 	flag.Parse()
 
 	if *demo {
@@ -69,6 +72,35 @@ func main() {
 		h = &review.Host{Mode: review.Public, Reviews: mem, Sessions: links}
 		link = "http://" + *listen + review.Prefix + "r/" + token
 	}
+	if *shots != "" {
+		browser := review.FindBrowser()
+		if browser == "" {
+			log.Fatal("--shots needs Chromium or Chrome")
+		}
+		h.Shots = pocShots{dir: *shots, r: review.NewRenderer(browser, mem)}
+	}
 	fmt.Printf("review host for %s\nopen: %s\n", up, link)
 	log.Fatal(http.ListenAndServe(*listen, h))
+}
+
+// pocShots saves each note's screenshot as DIR/NOTE.png.
+type pocShots struct {
+	dir string
+	r   *review.Renderer
+}
+
+func (s pocShots) NoteAdded(f review.Feedback, cookies []*http.Cookie) {
+	go func() {
+		png, err := s.r.Render(context.Background(), f, cookies)
+		if err != nil {
+			log.Printf("screenshot of %s: %v", f.ID, err)
+			return
+		}
+		p := filepath.Join(s.dir, f.ID+".png")
+		if err := os.WriteFile(p, png, 0o644); err != nil {
+			log.Print(err)
+			return
+		}
+		fmt.Printf("screenshot of %s: %s\n", f.ID, p)
+	}()
 }

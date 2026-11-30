@@ -59,7 +59,7 @@ func newReviewRig(t *testing.T) *reviewRig {
 		return 8443, "https://mac.tail1.ts.net:8443/", nil
 	}
 	s.reviews = h
-	rig.tailnet = httptest.NewServer(&review.Host{Mode: review.Tailnet, Reviews: h})
+	rig.tailnet = httptest.NewServer(&review.Host{Mode: review.Tailnet, Reviews: h, Shots: h})
 	rig.public = httptest.NewServer(&review.Host{Mode: review.Public, Reviews: h, Sessions: h.links})
 	t.Cleanup(rig.tailnet.Close)
 	t.Cleanup(rig.public.Close)
@@ -371,5 +371,145 @@ func TestReviewCLIAgainstAuthority(t *testing.T) {
 	vs = rig.s.reviews.threadViews("t1")
 	if vs[0].Round != 1 || !vs[0].Stopped {
 		t.Fatalf("after again and stop: %+v", vs[0])
+	}
+}
+
+func TestReviewScreenshotsAndRounds(t *testing.T) {
+	rig := newReviewRig(t)
+	h, c := rig.s.reviews, http.DefaultClient
+	png := []byte("\x89PNG\r\n\x1a\nfake")
+	type call struct {
+		note    review.Feedback
+		cookies []*http.Cookie
+	}
+	calls := make(chan call, 4)
+	fail := false
+	h.render = func(_ context.Context, f review.Feedback, cookies []*http.Cookie) ([]byte, error) {
+		calls <- call{f, cookies}
+		if fail {
+			return nil, errors.New("chromium crashed")
+		}
+		return png, nil
+	}
+	var v reviewView
+	rcall(t, c, "POST", rig.app.URL+"/review?thread=t1", agent, `{"port":5173}`, &v)
+	sam := map[string]string{"Tailscale-User-Login": "sam@example.com", "Tailscale-User-Name": "Sam", "Cookie": "cart=3"}
+	reviewer := jarClient()
+	rcall(t, reviewer, "GET", rig.tailnet.URL+review.Prefix+"t/"+v.ID, sam, "", nil)
+	note := func(comment string) {
+		t.Helper()
+		if code := rcall(t, reviewer, "POST", rig.tailnet.URL+review.Prefix+"feedback", sam,
+			`{"kind":"pin","comment":"`+comment+`","url":"https://x/shop","viewport":{"w":390,"h":844,"dpr":3},"scroll":{"x":0,"y":300}}`, nil); code != 201 {
+			t.Fatalf("note: %d", code)
+		}
+	}
+	queue := func() (q struct {
+		Notes    []review.Feedback
+		ShotsOff string `json:"shots_off"`
+	}) {
+		rcall(t, c, "GET", rig.app.URL+"/api/threads/t1/reviews", nil, "", &q)
+		return q
+	}
+	waitShot := func() map[string]any {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+			if evs := rig.events("rux_review_shot"); len(evs) > 0 {
+				return evs[len(evs)-1]
+			}
+		}
+		t.Fatal("no rux_review_shot event")
+		return nil
+	}
+
+	note("Make it green")
+	got := <-calls
+	if got.note.Scroll == nil || got.note.Scroll.Y != 300 || got.note.Review != v.ID || len(got.cookies) != 1 || got.cookies[0].String() != "cart=3" {
+		t.Fatalf("render got %+v %v", got.note, got.cookies)
+	}
+	ev := waitShot()
+	q := queue()
+	if n := q.Notes[0]; n.Shot == "" || n.Shot != ev["url"] || n.ShotNote != "" || q.ShotsOff != "" {
+		t.Fatalf("note after its screenshot: %+v (%v)", n, ev)
+	}
+
+	// The developer sends it: the screenshot goes with the message, as its first image.
+	fr := dialRunner(t, rig.runner, true)
+	drainPrompt(t, fr)
+	rcall(t, c, "POST", rig.app.URL+"/api/threads/t1/review-notes/send", nil, `{"notes":["`+q.Notes[0].ID+`"]}`, nil)
+	select {
+	case msg := <-fr.user:
+		if len(msg.Files) != 1 || string(msg.Files[0].Data) != string(png) || msg.Files[0].Mime != "image/png" ||
+			!strings.Contains(msg.Text, "Screenshot: image 1 of this message") {
+			t.Fatalf("message %q with %d files", msg.Text, len(msg.Files))
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the agent got no message")
+	}
+
+	// A failed render leaves the note, saying why there's no picture.
+	fail = true
+	rig.th.mu.Lock()
+	rig.th.events = nil
+	rig.th.mu.Unlock()
+	note("Footer typo")
+	<-calls
+	if ev := waitShot(); ev["error"] != "no screenshot: chromium crashed" {
+		t.Errorf("failed shot event %v", ev)
+	}
+	if n := queue().Notes[1]; n.Shot != "" || n.ShotNote != "no screenshot: chromium crashed" || n.Status != review.StatusNew {
+		t.Errorf("note after a failed render: %+v", n)
+	}
+
+	// The agent made changes: round 2. Reviewers see the sent note done, and new notes are round 2's.
+	rcall(t, c, "POST", rig.app.URL+"/review/"+v.ID+"/again?thread=t1", agent, "", nil)
+	h.render = nil
+	note("Better now")
+	var seen []review.Feedback
+	rcall(t, reviewer, "GET", rig.tailnet.URL+review.Prefix+"feedback", sam, "", &seen)
+	if len(seen) != 3 || seen[0].Status != review.StatusDone || seen[0].Round != 0 || seen[2].Round != 1 || seen[0].Shot != "" {
+		t.Fatalf("reviewer sees %+v", seen)
+	}
+	var me map[string]any
+	rcall(t, reviewer, "GET", rig.tailnet.URL+review.Prefix+"me", sam, "", &me)
+	if me["round"] != float64(1) {
+		t.Errorf("me %v", me)
+	}
+	if n := queue().Notes[2]; n.ShotNote != "" {
+		t.Errorf("no renderer, yet %+v", n)
+	}
+
+	// Screenshots still rendering when rux stops are given up on when it starts.
+	h.mu.Lock()
+	h.recs[0].Notes[2].ShotNote = shotRendering
+	h.saveLocked()
+	h.mu.Unlock()
+	h2, err := newReviewHub(rig.s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := h2.recs[0].Notes[2]; n.ShotNote == shotRendering || n.ShotNote == "" {
+		t.Errorf("after a restart: %q", n.ShotNote)
+	}
+}
+
+func TestReviewShotsLimitAndScope(t *testing.T) {
+	_, th, _ := testServer(t)
+	data := []byte("png")
+	var notes []review.Feedback
+	for i := 0; i < maxShotsPerSend+2; i++ {
+		s := &server{}
+		u, err := s.storeAssetBytes(th, data, "review-n.png")
+		if err != nil {
+			t.Fatal(err)
+		}
+		notes = append(notes, review.Feedback{ID: strconv.Itoa(i), Shot: u})
+	}
+	notes = append(notes[:1], append([]review.Feedback{{ID: "other", Shot: "/api/threads/t2/assets/001-x.png"}}, notes[1:]...)...)
+	files := reviewShots(th, notes)
+	if len(files) != maxShotsPerSend {
+		t.Fatalf("%d files", len(files))
+	}
+	if notes[1].Shot != "" || notes[len(notes)-1].Shot != "" || notes[0].Shot == "" {
+		t.Errorf("shots kept on %+v", notes)
 	}
 }

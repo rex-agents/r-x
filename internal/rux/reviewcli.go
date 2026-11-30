@@ -290,7 +290,7 @@ func reviewList() {
 		return
 	}
 	for _, v := range vs {
-		state := fmt.Sprintf("round %d", v.Round)
+		state := fmt.Sprintf("round %d", v.Round+1)
 		if v.Stopped {
 			state = "stopped"
 		}
@@ -344,5 +344,5 @@ func reviewAgain(args []string) {
 	if err := reviewRequest("POST", "/"+url.PathEscape(id)+"/again", nil, &v); err != nil {
 		reviewFail(err)
 	}
-	fmt.Printf("review %s is on round %d; notes you were sent are marked done. End your turn: new notes come from the developer.\n", v.ID, v.Round)
+	fmt.Printf("review %s is on round %d; notes you were sent are marked done, and reviewers see them checked off. End your turn: new notes come from the developer.\n", v.ID, v.Round+1)
 }

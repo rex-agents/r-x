@@ -252,6 +252,7 @@ Open the `https://<machine>.<tailnet>.ts.net` URL on your phone, then Share → 
 | `--review-https PORTS` | `8443,7443,9443` | tailnet HTTPS ports to try for reviews |
 | `--review-public-https PORTS` | `10000,8443,443` | Funnel ports to try for reviewer links |
 | `--review-allow LOGINS` | `--allow-user`, else the tailnet | tailnet logins that may review; `tailnet` for anyone on it |
+| `--review-browser PATH` | the first Chromium or Chrome found | renders [note screenshots](review.md#screenshots); `none` turns them off |
 
 Guests run the Linux `rux` for their architecture. A release build downloads it from its own release
 the first time a guest asks, checks it against `checksums.txt`, and caches it in `~/.rux/runner/`.
