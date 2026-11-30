@@ -16,6 +16,8 @@ rox runs `PROVIDER hook EVENT NAME` (`ROX_BIN` is set to rox's path) with the gu
 and reads one JSON reply from the last JSON line of stdout.
 `launch.credentials: false` (from `rox up --credentials=false`) tells the hook to push no agent credentials; the Git agent and setup sync still happen.
 
+`launch.accounts` (from `rox up --account claude=work`) is `{agent: account}`: the hook records it for the guest and pushes those [named accounts](../rix/accounts.md)' credentials, never the default's in place of a missing one.
+
 | Event | When | Providers do |
 | --- | --- | --- |
 | `pre-fetch` | rox reads the branch (name is `-`) | rix lends an SSH agent until rox closes stdin |

@@ -200,6 +200,31 @@ the checkout.
 
 Managers also have a `thread_stats` tool, and answer "how's it going?" with a [dashboard](rich-ui.md). Project settings is also where you turn [actions](actions.md) on.
 
+### Model accounts
+
+Opt-in: this appears only once rix has a [named model account](../rix/accounts.md) (`rix auth claude --account work`,
+`rix secret set GEMINI_API_KEY --account research`, …). A project can then choose, per model provider, which
+account its new threads use; a provider it doesn't list uses the default account.
+
+- **App:** project settings → *model accounts*, a picker per provider that has at least one named account.
+- **CLI:** `rux project accounts [PROJECT]` shows them; `rux project accounts web anthropic=work openai=client-x`
+  sets them (`anthropic=default` drops one), `--clear` goes back to the defaults, `--json` prints the project.
+- **API:** `PATCH /api/projects/{id}` with `{"accounts": {"anthropic": "work"}}` replaces the whole choice (`{}` clears
+  it); `GET /api/projects/{id}` returns it; `GET /api/accounts` lists the named accounts this authority's rix has,
+  `{"providers": {"anthropic": ["work"], "gemini": ["research"]}}` (empty when there are none).
+
+Keys are the model proxy's provider names: `anthropic` (Claude Code threads and `anthropic/…` harness models), `openai`
+(Codex threads), `gemini`, `openrouter`, or any provider in `harness.json` that has a `key`. Where this authority's
+own rix is the vault, a name rix doesn't have is refused; with the pack's vault host it's checked when used.
+
+**Pinned per thread.** A thread records its accounts when it's created (`accounts` on the thread, shown as e.g.
+`claude · work` in the app's thread header and details, the thread lists, the TUI's composer row, and `list_threads` /
+`read_thread`). Changing the project affects new threads only. The project's manager uses the project's accounts,
+and the workers it or the lead starts get the project's accounts at that moment; a worker's own sub-agents use its
+accounts. The lead uses the defaults. There's no per-thread choice: the create API ignores `accounts`. See the
+[model proxy](credentials.md#named-accounts) for how a request finds the credential, and the
+[monitor](authority-tui.md#monitor) for spend by account.
+
 ## The lead agent
 
 Above the projects is your **lead agent**: the authority's own agent, on the leader node at the top

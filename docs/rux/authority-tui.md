@@ -204,6 +204,14 @@ render, so both show the same thing:
   from Anthropic's usage endpoint (what Claude Code's `/usage` shows). That needs the credential in
   rix to be a subscription token with the `user:profile` scope; otherwise the card says why.
 - **Activity**: agent turns per day for two weeks and per project. (No spend: on a subscription the per-turn price is an API estimate, which misleads.)
+- **Spend by account** (only once a [named model account](../rix/accounts.md) exists, in this authority's rix or
+  pinned by any thread in the pack): a tile and a row per provider and account (`claude · work`, `claude · default`,
+  `gemini · research`) with cost today, over the last 7 days (today included) and all time, and the thread count;
+  then each thread's 7-day cost beside its account and authority. It covers every thread in the pack: each authority
+  counts its threads' cost in its own local days and reports `cost_today` / `cost_week` on its thread summaries.
+  The figure is Claude Code's reported cost, an API-price estimate (on a subscription it isn't what you pay), which is
+  why the Activity card shows none. The rux harness engine reports 0 and Codex reports nothing, so their threads read
+  **not tracked**, never $0; a `*` marks an account where only some threads are tracked.
 - **Connections**: your devices (the web app and TUIs holding the pack feed), the hosts they reach,
   and each host's guests, live links animated.
 - **Hosts**: a card each, with CPU and memory for the last six hours and the guest slots in use,

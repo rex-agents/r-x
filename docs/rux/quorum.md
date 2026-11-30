@@ -76,6 +76,21 @@ rux quorum policy deny laptop github
 
 Edit the policy on the vault host. Names are `github`, `claude`, `codex`, the credential names `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and `OPENAI_API_KEY`, any secret from `rix secret set NAME`, and `ssh-agent` for the Git key relay. `*` allows everything.
 
+**Named model accounts.** A thread pinned to a [named account](../rix/accounts.md) asks the vault host for
+`NAME@ACCOUNT` (`ANTHROPIC_API_KEY@work`, `CLAUDE_CODE_OAUTH_TOKEN@work`, `OPENAI_API_KEY@client-x`,
+`GEMINI_API_KEY@research`), answered from that account in the vault host's rix and never from the default.
+The names above keep meaning the default account, and new members get only those: allow an account explicitly.
+`PROVIDER@ACCOUNT` allows a model provider's credentials in that account (`anthropic@work` covers
+`ANTHROPIC_API_KEY@work`, `CLAUDE_CODE_OAUTH_TOKEN@work` and `claude@work`; `openai@client-x` covers
+`OPENAI_API_KEY@client-x` and `codex@client-x`); any other secret's account is allowed by its full name:
+
+```sh
+rux quorum policy allow laptop anthropic@work GEMINI_API_KEY@research
+```
+
+The audit log records the full name, so it shows which account each thread used. The project's account choice
+travels with a thread placed on another authority, so it runs with the accounts its project chose where it was started.
+
 ### Audit
 
 Every request to the vault host is appended to `~/.rux/quorum-audit.jsonl`: time, member, thread, secret name and result (`ok`, `denied`, `missing`, `error`). Secret values are never logged.

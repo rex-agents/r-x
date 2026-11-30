@@ -77,6 +77,22 @@ requests to whatever listens on `localhost:11434` (Ollama) and `localhost:1234` 
 authority host, and to any `base_url` in its `harness.json`, at any path under it. Don't point a provider
 at a service you wouldn't let your threads use.
 
+### Named accounts
+
+With [named model accounts](../rix/accounts.md) in rix, a [project](projects-and-managers.md#model-accounts)
+can choose one per provider (`{"anthropic": "work", "gemini": "research"}`). Each thread pins its project's
+choice when it starts (`accounts` on the thread), and the proxy resolves every request **thread → account →
+credential**: the `local` source reads that account's `ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN` secrets,
+then its `rix auth claude --account` file (`OPENAI_API_KEY`, then `rix auth codex --account --api-key`, for
+openai; `rix secret get --account NAME KEY` for any other provider). A named account never falls back to the
+default's credential or to the authority's environment: when it's missing the proxy answers 502 naming provider
+and account (`rux has no anthropic@work credential for this thread: … Add it with: rix auth claude --account work`).
+A provider the thread pins no account for uses the default, as before. Cached keys are per account.
+
+A named Codex account that is a ChatGPT login (`--auth-file`) can't be used through the proxy, which needs an
+API key, the same as the default today; give the account `--api-key` for proxied threads. Claude Code threads
+use the `anthropic` account, Codex threads `openai`, harness threads their model's provider.
+
 ### Vault sources
 
 The `local` vault source reads this host's rix, first match wins: `rix secret get` of
@@ -86,7 +102,7 @@ is `rix secret get KEY`, then the environment. Keys are held in
 memory for 10 minutes and never written to disk. The `leader` vault source asks the pack's vault host
 over the quorum link, under its [policy and audit](quorum.md#policy); it is the default for threads
 in a pack. When the vault source can't give a key (vault host unreachable, denied, missing), the proxy
-answers 502 with the reason. Turn the proxy off with `--model-proxy=false`.
+answers 502 with the reason. Turn the proxy off with `--model-proxy=false`. Without the proxy, rix signs the guest's agent in itself, and rux passes the thread's anthropic and openai accounts to `rox up --account claude=NAME --account codex=NAME`.
 
 Thread and sub-agent guests are launched with `rox up --credentials=false --no-git-agent`.
 `--credentials=false` sets `launch.credentials: false` in the hook payload ([contract](../rox/rix-contract.md)),

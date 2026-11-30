@@ -56,6 +56,7 @@ with [`rix apply`](pushing-to-guests.md).
 | [`rix auth claude\|codex\|github`](credentials.md) | store a credential |
 | [`rix sync set\|show`](agent-setup-sync.md) | choose what of this machine's agent setup guests get |
 | [`rix secret set\|ls\|rm\|import\|get`](named-secrets.md) | named secrets for rux actions |
+| [`rix account ls\|rm`](accounts.md) | named model accounts beside the default credentials (`rix auth … --account`, `rix secret set … --account`) |
 | [`rix credential github`](github-access.md) | print the GitHub token, for tools |
 | [`rix apply NAME\|--all`](pushing-to-guests.md) | push credentials and agent setup into running guests |
 | [`rix status [NAME]`](status.md) | each guest's credentials, Git agent and last sync |
@@ -74,6 +75,7 @@ with [`rix apply`](pushing-to-guests.md).
 | [Credentials](credentials.md) | Claude Code and Codex sign-in |
 | [Agent setup sync](agent-setup-sync.md) | copying skills, instructions, MCP servers and settings into guests |
 | [Named secrets](named-secrets.md) | secrets for rux actions |
+| [Named model accounts](accounts.md) | extra Claude, Codex and API-key accounts that rux projects choose between |
 | [GitHub access](github-access.md) | the GitHub token served to tools |
 | [Pushing to running guests](pushing-to-guests.md) | `rix apply` |
 | [Status](status.md) | `rix status` |

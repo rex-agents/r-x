@@ -130,7 +130,13 @@ func (s *server) accountsCard(threads []authapi.ThreadSummary, named map[string]
 		if len(tiles) < 6 {
 			tiles = append(tiles, el("Stat", P{"label": a.Label, "value": value, "sub": sub, "tone": tone}))
 		}
-		rows = append(rows, P{"account": a.Label, "today": spendText(a.Today, a), "week": spendText(a.Week, a), "total": spendText(a.Total, a),
+		dash := func(v float64) string { // narrow columns: "not tracked" once, in the 7 days column
+			if a.Untracked == a.Threads {
+				return "–"
+			}
+			return spendText(v, a)
+		}
+		rows = append(rows, P{"account": a.Label, "today": dash(a.Today), "week": spendText(a.Week, a), "total": dash(a.Total),
 			"threads": fmt.Sprint(a.Threads)})
 	}
 	// Each thread's cost beside its account: the week's biggest first.
