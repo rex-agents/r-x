@@ -1510,7 +1510,8 @@ func (s *server) provisionRox(t *thread) {
 	if runtime == "container" && m.GuestEngine != "" {
 		args = append(args, "--engine", m.GuestEngine) // the project's zone names the engine
 	}
-	args = append(args, "--", "bash", "-lc", s.runnerCommand(&m, runtime))
+	// The runner isn't the command after --: rox runs that in a Rex session, when the guest
+	// has Rex, and a session ties the runner to Rex. rux starts it itself once the guest is up.
 	err := s.runLoggedIn(t, dir, s.roxBin, args, func(line string) {
 		if name := guestNameRe.FindString(line); name != "" {
 			t.mu.Lock()
@@ -1538,7 +1539,18 @@ func (s *server) provisionRox(t *thread) {
 		}
 		return
 	}
-	if !connected {
+	t.mu.Unlock()
+	if guest == "" {
+		s.failStart(t, m, "rox up finished but didn't say which guest it started, so there's nowhere to start the runner; check rox ls")
+		return
+	}
+	t.event(ruxEv("rux_setup", "text", "starting the runner in "+guest))
+	if out, err := exec.Command(s.roxBin, "exec", guest, "--", "sh", "-c", s.runnerScript(&m, runtime, runnerLog(&m))).CombinedOutput(); err != nil {
+		s.failStart(t, m, fmt.Sprintf("couldn't start the runner in %s: %s", guest, outputLine(string(out), err)))
+		return
+	}
+	t.mu.Lock()
+	if !t.meta.Connected {
 		t.setStatusLocked("starting")
 	}
 	t.mu.Unlock()
@@ -1546,19 +1558,101 @@ func (s *server) provisionRox(t *thread) {
 	s.watchConnect(t)
 }
 
+// failStart fails a thread whose guest came up but whose runner couldn't start, and tells the
+// parent that started it, if any.
+func (s *server) failStart(t *thread, m threadMeta, why string) {
+	t.mu.Lock()
+	t.appendLocked("rux", 0, ruxEv("rux_error", "text", why))
+	connected := t.meta.Connected
+	if !connected {
+		t.setStatusLocked("failed")
+	}
+	t.mu.Unlock()
+	if m.Parent != "" && !connected {
+		s.wakeParent(m.Parent, m.ParentAuthority, fmt.Sprintf("%sworker %s (%q) failed to start: %s", wakePrefix, m.ID, m.Title, why))
+	}
+}
+
+// runnerLog is the runner's log in the guest: one per thread when threads share the guest.
+func runnerLog(m *threadMeta) string {
+	if m.SharedGuest {
+		return "$HOME/.rux/runner-" + m.ID + ".log"
+	}
+	return "$HOME/.rux/runner.log"
+}
+
+// runnerScript starts the thread's runner in the background in its guest, with the agents'
+// environment, logging to log. It runs through rox exec, which needs nothing but SSH (no Rex),
+// and returns as soon as the runner is started.
+func (s *server) runnerScript(m *threadMeta, runtime, log string) string {
+	return loadAgentEnv + `mkdir -p "$HOME/.rux"; nohup bash -lc ` + shQuote(s.runnerCommand(m, runtime)) +
+		` >>"` + log + `" 2>&1 </dev/null &`
+}
+
 func (s *server) watchConnect(t *thread) {
-	time.Sleep(2 * time.Minute)
+	time.Sleep(connectWait)
 	m := t.view()
 	if m.Connected || m.Status != "starting" {
 		return
 	}
-	hint := s.guestNetHint(guestRuntime(&m), m.Guest) // runs rox, so not under t.mu
+	// Both run rox, so not under t.mu.
+	why := s.runnerDiagnosis(m.Guest, runnerLog(&m))
+	hint := s.guestNetHint(guestRuntime(&m), m.Guest)
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if !t.meta.Connected && t.meta.Status == "starting" {
 		t.appendLocked("rux", 0, ruxEv("rux_error", "text",
-			fmt.Sprintf("the guest's runner hasn't connected after 2 minutes; %s. Check it can reach this host on that port (rox shell %s)", hint, t.meta.Guest)))
+			fmt.Sprintf("the guest's runner hasn't connected after 2 minutes; %s%s. Check it can reach this host on that port (rox shell %s)", why, hint, t.meta.Guest)))
 	}
+}
+
+// connectWait is how long a started runner has to connect before rux says so.
+var connectWait = 2 * time.Minute
+
+// runnerDiagnosis says what the guest shows of a runner that hasn't connected: whether its
+// log exists, whether the runner was ever downloaded, and the log's last line. It's empty
+// when the guest can't be asked.
+func (s *server) runnerDiagnosis(guest, log string) string {
+	if guest == "" || s.roxBin == "" {
+		return ""
+	}
+	probe := `log="` + log + `"; if [ -x "$HOME/.local/bin/rux-runner" ]; then echo bin=yes; else echo bin=no; fi; ` +
+		`if [ -f "$log" ]; then echo log=yes; tail -n 20 "$log"; else echo log=no; fi`
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, s.roxBin, "exec", guest, "--", "sh", "-c", probe).Output()
+	if err != nil {
+		return ""
+	}
+	return diagnoseRunner(string(out), log)
+}
+
+// diagnoseRunner reads runnerDiagnosis's probe output.
+func diagnoseRunner(out, log string) string {
+	lines := strings.Split(strings.TrimSpace(ansiRe.ReplaceAllString(out, "")), "\n")
+	if len(lines) < 2 {
+		return ""
+	}
+	bin, haveLog, rest := lines[0] == "bin=yes", lines[1] == "log=yes", lines[2:]
+	shown := strings.Replace(log, "$HOME", "~", 1)
+	last := ""
+	for i := len(rest) - 1; i >= 0; i-- {
+		if l := strings.TrimSpace(rest[i]); l != "" {
+			last = l
+			break
+		}
+	}
+	switch {
+	case !haveLog:
+		return "the runner never started in the guest (there's no " + shown + "); "
+	case !bin && last != "":
+		return "the guest never downloaded the runner from this host (" + shown + " ends: " + last + "); "
+	case !bin:
+		return "the guest never downloaded the runner from this host; "
+	case last != "":
+		return "the runner's log " + shown + " ends: " + last + "; "
+	}
+	return ""
 }
 
 // runLogged runs a command, streaming its output into the thread as rux_setup events.

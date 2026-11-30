@@ -16,8 +16,11 @@ rox up [container|linux|macos|fly|railway] [flags] [-- COMMAND...]
 
 Starts and provisions a new guest. Inside a Git checkout it also clones the project; use
 `--no-project` for a bare guest. Everything after `--` runs as the command of the project's Rex
-session (kept open when it exits), which needs the [rox-rex hook](rex-hook.md); without it rox says so and
-the command doesn't run.
+session (kept open when it exits) when the [rox-rex hook](rex-hook.md) makes one. With no session (no
+rox-rex, or a guest without Rex, such as one from a macOS template made without `--with-rex`), rox runs
+it as `rox exec` would: over SSH in the foreground, from the project's checkout (else the guest's home),
+with its output streamed. Then `rox up` exits with the command's status. `rox add NAME -- COMMAND` does the same. On another host (`-S`),
+the command's output arrives when it finishes.
 
 | Flag | Meaning |
 | --- | --- |

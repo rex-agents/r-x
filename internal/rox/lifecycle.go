@@ -458,9 +458,12 @@ func Up(o *UpOptions) error {
 			return err
 		}
 	}
-	postProvision(g, project, sortedAgents(versions), launch)
+	command := postProvision(g, project, sortedAgents(versions), launch)
 	describeGuest(g, project)
 	l.Unlock()
+	if err := runCommand(g, project, command); err != nil {
+		return err
+	}
 	if o.OpenShell {
 		return openShell(g, project)
 	}
@@ -533,8 +536,9 @@ func bootGuest(g *Guest, hostKey string, boot time.Duration, versions map[string
 }
 
 // postProvision tells the hooks the project (or, without one, the guest) is set up. A provider
-// that keeps sessions answers with one, which rox records.
-func postProvision(g *Guest, p *Project, fresh []string, base *contract.Launch) {
+// that keeps sessions answers with one, which rox records, and runs the command after -- in it.
+// Without a session nothing ran the command, so postProvision returns it for runCommand.
+func postProvision(g *Guest, p *Project, fresh []string, base *contract.Launch) []string {
 	launch := *base
 	launch.NewAgents = fresh
 	if p != nil {
@@ -553,9 +557,40 @@ func postProvision(g *Guest, p *Project, fresh []string, base *contract.Launch) 
 		}
 		g.MustSave()
 	}
-	if len(launch.Command) > 0 && (reply == nil || reply.Session == "") {
-		ui.Warn("Didn't run the command after --: it runs in a session, which needs the rox-rex hook. Run it with rox exec %s -- COMMAND", g.Name)
+	if reply != nil && reply.Session != "" {
+		return nil
 	}
+	return launch.Command
+}
+
+// runCommand runs the command after -- that no Rex session took, as rox exec would: over SSH,
+// in the foreground, from the project's checkout (else the guest's home), with its output
+// streamed and its exit status becoming rox's. The guest's lock is already released, so a
+// long-running command doesn't block other rox commands on the guest.
+func runCommand(g *Guest, p *Project, argv []string) error {
+	if len(argv) == 0 {
+		return nil
+	}
+	dir := g.Home()
+	if p != nil && p.Workspace != "" {
+		dir = p.Workspace
+	}
+	ui.Info("Running the command after -- in %s %s", ui.Bold(g.Name), ui.Muted("· no Rex session took it, so it runs here like rox exec"))
+	script := `cd -- "$1" 2>/dev/null || cd; shift; exec "$@"`
+	cmd := remoteCommand(g, append([]string{"sh", "-c", script, "rox", dir}, argv...), "", false)
+	result, err := sys.Try(sys.Cmd{Argv: cmd, Passthrough: true})
+	if err != nil {
+		return fmt.Errorf("Couldn't run the command after -- in %s: %w", g.Name, err)
+	}
+	if result.Code != 0 {
+		why := ""
+		if result.Code == 255 {
+			why = " (255 is also SSH's status when it can't reach the guest)"
+		}
+		ui.Failure(fmt.Errorf("The command after -- exited with status %d in %s%s", result.Code, g.Name, why))
+		return exitCode(result.Code)
+	}
+	return nil
 }
 
 // provisionProject clones a project into a ready guest and runs its hook.
@@ -794,6 +829,7 @@ func Add(name string, o *UpOptions) error {
 	}
 	var project *Project
 	var g *Guest
+	var command []string
 	err = withGuest(name, false, func(guest *Guest) error {
 		g = guest
 		if g.Stopped {
@@ -824,11 +860,14 @@ func Add(name string, o *UpOptions) error {
 		}
 		addLaunch := o.launch("")
 		addLaunch.Config, addLaunch.Command = o.Config, o.Command
-		postProvision(g, project, fresh, addLaunch)
+		command = postProvision(g, project, fresh, addLaunch)
 		describeGuest(g, project)
 		return nil
 	})
 	if err != nil {
+		return err
+	}
+	if err := runCommand(g, project, command); err != nil {
 		return err
 	}
 	if o.OpenShell {

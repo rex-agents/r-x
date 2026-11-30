@@ -116,7 +116,7 @@ func TestThreadResourcesReachRox(t *testing.T) {
 	}
 	waitFor(t, "rox up", func() bool { return strings.Contains(readLog(log), "up ") })
 	args := readLog(log)
-	if !strings.Contains(args, "up container --no-project") || !strings.Contains(args, "--cpus 4 --memory 8G ") {
+	if !strings.Contains(args, "up container --no-project") || !strings.Contains(args, "--cpus 4 --memory 8G\n") {
 		t.Errorf("rox up args:\n%s", args)
 	}
 	if strings.Contains(args, "--memory 1g") {
@@ -168,7 +168,7 @@ func TestThreadResourcesProjectDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "rox up", func() bool { return strings.Contains(readLog(log), "up ") })
-	if args := readLog(log); !strings.Contains(args, "--cpus 2 --memory 3G ") {
+	if args := readLog(log); !strings.Contains(args, "--cpus 2 --memory 3G\n") {
 		t.Errorf("rox up args:\n%s", args)
 	}
 	if m := th.view(); m.CPUs != 2 || m.Memory != "3G" {
@@ -239,7 +239,7 @@ func TestStartThreadToolResources(t *testing.T) {
 	if _, err := call("start_thread", map[string]any{"prompt": "heavy", "title": "heavy", "cpus": 4, "memory": "8G"}); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "the worker's rox up", func() bool { return strings.Contains(readLog(log), "--cpus 4 --memory 8G ") })
+	waitFor(t, "the worker's rox up", func() bool { return strings.Contains(readLog(log), "--cpus 4 --memory 8G\n") })
 	text, err := call("list_threads", nil)
 	if err != nil || !strings.Contains(text, `"heavy" · `) || !strings.Contains(text, "4 CPUs, 8G memory") {
 		t.Errorf("list_threads: %v\n%s", err, text)
@@ -331,7 +331,7 @@ func TestThreadResourcesPlacedRemotely(t *testing.T) {
 	if th := b.s.get(tb["id"].(string)); th == nil || th.view().CPUs != 1 || th.view().Memory != "512M" {
 		t.Fatalf("thread on b: %+v", th)
 	}
-	waitFor(t, "rox up on b", func() bool { return strings.Contains(readLog(log), "--cpus 1 --memory 512M ") })
+	waitFor(t, "rox up on b", func() bool { return strings.Contains(readLog(log), "--cpus 1 --memory 512M\n") })
 
 	// A sub-agent started from a, on b, gets a's project defaults, which b doesn't have.
 	st, ta := a.createThread(t, `{"repo":"acme/app","prompt":"parent","placement":{"authority":"a"}}`)
@@ -359,7 +359,7 @@ func TestThreadResourcesPlacedRemotely(t *testing.T) {
 	if m := child.view(); m.CPUs != 1 || m.Memory != "768M" {
 		t.Errorf("child's size: %d %q", m.CPUs, m.Memory)
 	}
-	waitFor(t, "the child's rox up", func() bool { return strings.Contains(readLog(log), "--cpus 1 --memory 768M ") })
+	waitFor(t, "the child's rox up", func() bool { return strings.Contains(readLog(log), "--cpus 1 --memory 768M\n") })
 
 	// Too big for every authority, pinned or not: a clear error, and no guest.
 	for _, body := range []string{`{"prompt":"x","cpus":100000,"placement":{"authority":"b"}}`, `{"prompt":"x","memory":"100000T"}`} {
@@ -465,7 +465,7 @@ func TestZonedResourcesPlacedRemotely(t *testing.T) {
 		t.Fatalf("placed: %d %v", st, out)
 	}
 	waitFor(t, "rox up on b", func() bool { return strings.Contains(readLog(log), "up linux") })
-	if args := readLog(log); !strings.Contains(args, "--cpus 1 --memory 512M ") || countCalls(log, "up") != 1 {
+	if args := readLog(log); !strings.Contains(args, "--cpus 1 --memory 512M\n") || countCalls(log, "up") != 1 {
 		t.Errorf("rox up on b: %s", args)
 	}
 }
@@ -519,7 +519,7 @@ func TestProjectIDPlacedRemotely(t *testing.T) {
 		t.Fatalf("placed by project id: %d %v", st, out)
 	}
 	waitFor(t, "rox up on b", func() bool { return strings.Contains(readLog(log), "up linux") })
-	if args := readLog(log); !strings.Contains(args, "--cpus 1 --memory 512M ") || !strings.Contains(args, "dev") {
+	if args := readLog(log); !strings.Contains(args, "--cpus 1 --memory 512M\n") {
 		t.Errorf("rox up on b: %s", args)
 	}
 	b.s.mu.Lock()

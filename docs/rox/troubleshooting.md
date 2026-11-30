@@ -58,5 +58,7 @@ Common rox errors and what to do about them. Run any command with `-v` to see wh
   machine or run in a Rex terminal. See [Rex, as a hook](rex-hook.md).
 - **`Could not reach HOST over SSH`** — `-S HOST` is an SSH destination (`ssh HOST rox ls` must work without a prompt) with rox
   on its PATH; for Rex hosts set `"host_transport": "rox-rex"`.
-- **`The command after -- didn't run`** — it runs in a Rex session, which needs rox-rex; use `rox exec NAME -- COMMAND`.
+- **`The command after -- exited with status N`**: without a Rex session, rox runs the command over SSH in the
+  foreground, like `rox exec`, and `rox up` exits with its status. Status 255 can also mean SSH lost the guest. For a
+  Rex session instead, macOS guests need a template made with `rox template macos --with-rex`.
 - **Anything else** — `rox -v COMMAND` streams the output of every tool rox runs.

@@ -122,7 +122,9 @@ func TestPostProvisionRecordsSessionOnlyFromAProvider(t *testing.T) {
 	readyRecord(t)
 	g, _ := LoadGuest(sampleName)
 	p := g.Projects[0]
-	postProvision(g, p, nil, &contract.Launch{Command: []string{"make", "dev"}})
+	if left := postProvision(g, p, nil, &contract.Launch{Command: []string{"make", "dev"}}); strings.Join(left, " ") != "make dev" {
+		t.Errorf("without a provider the command should be left to run, got %q", left)
+	}
 	if p.SessionID != "" {
 		t.Errorf("session %q without a provider", p.SessionID)
 	}
@@ -133,7 +135,9 @@ func TestPostProvisionRecordsSessionOnlyFromAProvider(t *testing.T) {
 		}
 		return sys.Result{}
 	}
-	postProvision(g, p, nil, &contract.Launch{})
+	if left := postProvision(g, p, nil, &contract.Launch{Command: []string{"make", "dev"}}); left != nil {
+		t.Errorf("the session ran the command, but rox would run it again: %q", left)
+	}
 	if p.SessionID != "session:7" || g.TailnetName != "g.ts.net" {
 		t.Errorf("session %q tailnet %q", p.SessionID, g.TailnetName)
 	}
@@ -141,6 +145,49 @@ func TestPostProvisionRecordsSessionOnlyFromAProvider(t *testing.T) {
 	postProvision(g, nil, nil, &contract.Launch{})
 	if g.SessionID != "session:7" {
 		t.Errorf("guest session %q", g.SessionID)
+	}
+}
+
+// A hook that answers without a session, as rox-rex does for a guest without Rex (a macOS
+// template made without --with-rex), leaves the command to rox, which runs it like rox exec.
+func TestCommandRunsOverSSHWhenNoSessionTakesIt(t *testing.T) {
+	fake := noRex(t, nil)
+	fake.Tools["rox-rex"] = true
+	code := 0
+	fake.Handle = func(c sys.Call) sys.Result {
+		switch {
+		case strings.Contains(c.Line(), "rox-rex hook post-provision"):
+			return sys.Result{Stdout: `{"schema":1,"warnings":["Rex isn't installed in the guest. rox-rex skipped Rex there"]}` + "\n"}
+		case c.Argv[0] == "ssh" && strings.Contains(c.Line(), "make dev"):
+			return sys.Result{Code: code}
+		}
+		return sys.Result{}
+	}
+	readyRecord(t)
+	g, _ := LoadGuest(sampleName)
+	p := g.Projects[0]
+	left := postProvision(g, p, nil, &contract.Launch{Command: []string{"make", "dev"}})
+	if strings.Join(left, " ") != "make dev" || p.SessionID != "" {
+		t.Fatalf("left %q, session %q", left, p.SessionID)
+	}
+	if err := runCommand(g, p, left); err != nil {
+		t.Fatal(err)
+	}
+	ran := fake.Ran("make dev")
+	if len(ran) != 1 || ran[0].Argv[0] != "ssh" || !strings.Contains(ran[0].Line(), "/home/workspace/web") || !strings.Contains(ran[0].Line(), "-T") {
+		t.Errorf("command %+v", ran)
+	}
+	// Its exit status becomes rox's, so a caller such as rux sees the failure.
+	code = 7
+	err := runCommand(g, nil, left)
+	if status, ok := ExitStatus(err); !ok || status != 7 {
+		t.Errorf("err %v, status %d", err, status)
+	}
+	if ran := fake.Ran("make dev"); !strings.Contains(ran[len(ran)-1].Line(), "/home/workspace ") {
+		t.Errorf("without a project the command should start in the guest's home: %s", ran[len(ran)-1].Line())
+	}
+	if err := runCommand(g, p, nil); err != nil || len(fake.Ran("make dev")) != 2 {
+		t.Errorf("no command still ran something: %v", err)
 	}
 }
 

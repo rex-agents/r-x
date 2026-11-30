@@ -277,8 +277,11 @@ peers connect. The Thunderbolt bridge (`bridge0`) never counts.
 `--guest-cidrs` replaces the default allowlist, vmnet bridges included; loopback is always allowed.
 Each thread also has its own token.
 
-If a guest's runner hasn't connected after 2 minutes, the thread says which address the guest was
-told to dial, the guest's own address, and whether the runner listener refuses it.
+rux starts each guest's runner with `rox exec` once `rox up` finishes, so guests need SSH but not Rex. If that
+fails, the thread fails at once with rox's message. If the runner started but hasn't connected after 2
+minutes, the thread says whether the guest ever downloaded the runner, and quotes the last line of its log
+(`~/.rux/runner.log`). It also says which address the guest was told to dial, the guest's own address, and
+whether the runner listener refuses it.
 
 ### Testing without Rox
 
