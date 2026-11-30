@@ -1,0 +1,28 @@
+flowchart TD
+  internet["<b>Public internet</b>"]
+  phone["<b>Your devices on the tailnet</b><br/>(+ friends you share the machine with)"]
+  peer["<b>Other authorities</b> in your pack"]
+
+  subgraph host["Host: trusted, runs as you"]
+    direction TB
+    tss["<b>tailscale serve / funnel</b><br/>(the host's own Tailscale)"]
+    web["<b>web app</b> 127.0.0.1:7700<br/>--allow-user = your login"]
+    sock["<b>authority.sock</b> (0600) + loopback<br/>only way to local dirs and<br/>local session tokens"]
+    ql["<b>quorum listener</b> :7710<br/>per-member bearer credential"]
+    gl["<b>guest listener</b> :7701<br/>source-IP allow-list<br/>+ per-thread token"]
+  end
+
+  subgraph guests["Guests: untrusted (treat like your own shell)"]
+    direction LR
+    local["<b>local</b><br/>container · Tart VM<br/>host network, no tailnet"]
+    cloud["<b>cloud</b><br/>Fly · Railway<br/>joined to your tailnet"]
+  end
+
+  phone -->|HTTPS| tss
+  internet -.->|"only a rox funnel port<br/>(opt-in, public)"| tss
+  tss --> web
+  web ~~~ sock
+  peer --> ql
+  sock ~~~ gl
+  local -->|"container gateway<br/>--guest-cidrs"| gl
+  cloud -->|"tailnet<br/>100.64.0.0/10"| gl

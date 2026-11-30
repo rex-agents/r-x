@@ -1,0 +1,13 @@
+flowchart TD
+  leader["<b>pack leader</b><br/>places work, Raft term fences it<br/>aggregates host reports"]
+  member["<b>member authority</b><br/>owns its own threads and guests"]
+  vault["<b>vault host</b><br/>its rix serves the pack<br/>starts as creator, never moves on its own"]
+  audit["<b>~/.rux/quorum-audit.jsonl</b><br/>time · member · thread · name · result<br/>(never the value)"]
+  ownrix["<b>member's own rix</b>"]
+  guests["<b>member's guests</b><br/>model proxy + thread token,<br/>never a model key"]
+
+  leader <-->|"placement + term ↓<br/>host report every 2 s ↑"| member
+  member <-->|"vault: leader<br/>ask by name ↓ · value if policy allows ↑<br/>kept in RAM 10 min"| vault
+  vault --> audit
+  member -.->|"vault: local"| ownrix
+  member --> guests

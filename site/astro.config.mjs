@@ -19,6 +19,7 @@ export default defineConfig({
           items: [
             { label: 'Installation', slug: 'getting-started/installation' },
             { label: 'Quick start', slug: 'getting-started/quick-start' },
+            { label: 'How rux, rox and rix fit together', slug: 'architecture' },
           ],
         },
         { label: 'Using rux', items: [{ autogenerate: { directory: 'rux' } }] },
