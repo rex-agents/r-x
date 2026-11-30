@@ -936,6 +936,8 @@ addEventListener("message", (e) => {
   if (e.origin !== location.origin || !PANEL) return;
   if (e.data?.rux === "focus") $("#ftr textarea")?.focus();
 });
+// The home keeps its route in step with the panel: a sub-agent opened here shows in its URL.
+if (PANEL) addEventListener("hashchange", () => parent.postMessage({ rux: "panel-at", hash: location.hash }, location.origin));
 const $ = (s, el = document) => el.querySelector(s);
 function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
@@ -1260,8 +1262,10 @@ async function loadTheme() {
 // "all" shows every project and thread for all time.
 let prefs = { tree: store.get("rux.tree") === "focused" ? "focused" : "all", view: store.get("rux.view") === "all" ? "all" : "daily" };
 let onPrefs = () => {}; // the open pack view redraws
+let viewOverride = null; // the filter a #/home route asked for, over prefs.view, until you pick one
+let homeNav = "replace"; // how the home's next change of selection lands in history: "push" for a click, else "replace"
 const treeFocused = () => prefs.tree === "focused";
-const dailyOn = () => prefs.view !== "all";
+const dailyOn = () => (viewOverride || prefs.view) !== "all";
 function applyPrefs(p) {
   const tree = p?.tree === "focused" ? "focused" : p?.tree === "all" ? "all" : prefs.tree;
   const view = p?.view === "all" ? "all" : p?.view === "daily" ? "daily" : prefs.view; // an older authority has no view: keep ours
@@ -1272,6 +1276,8 @@ function applyPrefs(p) {
 }
 async function setListView(view) {
   const was = prefs.view;
+  viewOverride = null; homeNav = "push"; // picked here: the pref, not the link's filter
+  if (prefs.view === view) onPrefs(); // the pref stands, but the list was showing the link's
   applyPrefs({ view });
   if (FIXTURE) return;
   try { applyPrefs(await api("PUT", "/api/prefs", { view })); } catch (e) { applyPrefs({ view: was }); throw e; }
@@ -1482,7 +1488,41 @@ function friendsSection() {
 // ---------- routing ----------
 let cleanup = () => {};
 let lastWork = "#/";
+// The WORK home's own routes: what the list (or tree) has selected, so a reload, back and forward and a
+// shared link show the same thing. They mirror the full-pane routes under #/home:
+//   #/home/lead · #/home/today          the lead: its conversation, or (daily) the today pane
+//   #/home/p/ID                         a project
+//   #/home/t/ID[/s/SUB]                 a thread (today's, in the daily list), with a sub-agent open in the panel
+//   #/home/day/DATE[/t/ID[/s/SUB]]      an earlier day, or a thread in that day's rows
+// then ?view=daily|all (the list's filter, for this tab: it doesn't change the saved pref) and
+// &layout=tree. #/ is the home as it was last left. Anything that doesn't parse is the home too.
+function homeRoute(hash) {
+  if (!hash || hash === "#" || hash === "#/") return {};
+  const m = hash.match(/^#\/home(\/[^?]*)?(?:\?(.*))?$/);
+  if (!m) return null;
+  const seg = (m[1] || "").split("/").slice(1).map(s => { try { return decodeURIComponent(s); } catch { return s; } });
+  const q = new URLSearchParams(m[2] || ""), r = { view: q.get("view") === "all" ? "all" : q.get("view") === "daily" ? "daily" : null, layout: q.get("layout") === "tree" ? "tree" : "list", kind: "leader", overview: false };
+  const thread = (i) => { if (seg[i] === "t" && seg[i + 1]) { r.kind = "thread"; r.thread = seg[i + 1]; if (seg[i + 2] === "s" && seg[i + 3]) r.sub = seg[i + 3]; } };
+  if (seg[0] === "today") r.overview = true;
+  else if (seg[0] === "p" && seg.length > 1) { r.kind = "project"; r.project = seg[1]; }
+  else if (seg[0] === "day" && /^\d{4}-\d\d-\d\d$/.test(seg[1] || "")) { r.kind = "day"; r.day = seg[1]; thread(2); }
+  else thread(0);
+  return r;
+}
+let homeLive = null; // the open home redraws for a route of its own, rather than starting over
+function applyHome(r) {
+  if (!r.kind) return; // #/: as it was
+  viewOverride = r.view; packView = r.layout;
+  packSel = { ...packSel, kind: r.kind, thread: r.thread || null, sub: r.sub || null, day: r.day || null, overview: r.overview,
+    project: r.kind === "project" ? r.project : r.kind === "thread" ? undefined : packSel.project };
+  if (r.kind === "thread" && r.day && !daysOpen.has(r.day)) { daysOpen.add(r.day); saveOpen(); }
+}
 function route() {
+  const home = isGuest() || PANEL ? null : homeRoute(location.hash);
+  if (home && homeLive && document.body.dataset.view === "pack") { // back, forward or a link within the home
+    linkTrail = []; linkNav = false; lastWork = location.hash || "#/";
+    applyHome(home); homeLive(); return;
+  }
   cleanup(); cleanup = () => {};
   if (!linkNav) linkTrail = []; // gone somewhere by other means: no way back along links
   linkNav = false;
@@ -1505,13 +1545,16 @@ function route() {
   $("#sb-set")?.classList.toggle("sel", location.hash === "#/settings");
   $("#topset")?.classList.toggle("sel", location.hash === "#/settings");
   if (mode === "monitor") { document.body.dataset.view = "monitor"; showMonitor(); return; }
-  if (!location.hash || location.hash === "#/" || location.hash === "#") {
+  if (!location.hash || location.hash === "#/" || location.hash === "#" || home) {
     if (PANEL) { document.body.dataset.view = "thread"; $("#hdr").replaceChildren(); $("#main").replaceChildren(h("div", { class: "empty" }, "nothing to show")); return; }
+    if (home) applyHome(home);
     document.body.dataset.view = "pack"; showPack(); return;
   }
   // Everything else fills the pane; the tree keeps its place on what was opened, so esc lands there.
-  if (m) packSel = { ...packSel, kind: "thread", thread: currentId, project: undefined };
+  if (m) packSel = { ...packSel, kind: "thread", thread: currentId, sub: m[2] ? decodeURIComponent(m[2]) : null, project: undefined, day: packSel.thread === currentId ? packSel.day : null };
   else if (pm) packSel = { ...packSel, kind: "project", project: currentProject, thread: null };
+  else if (dm) packSel = { ...packSel, kind: "day", day: dm[1], thread: null };
+  else if (location.hash === "#/today") packSel = { ...packSel, kind: "leader", overview: true, thread: null, day: null };
   if (m) { document.body.dataset.view = "thread"; showThread(currentId, null, m[2] ? decodeURIComponent(m[2]) : null); }
   else if (pm && pm[2]) { document.body.dataset.view = "project"; showProjectSettings(currentProject); }
   else if (pm) { document.body.dataset.view = "project"; showProject(currentProject); }
@@ -1648,7 +1691,7 @@ function showPack() {
     onSent: (id) => { pendingLead = pendingLead || id; packSel = { ...packSel, kind: "leader", overview: false, day: null }; draw(); },
     onOpenDay: (date) => { daysOpen.add(date); saveOpen(); select("day", null, null, date); },
     onOpenThread: (id, date) => select("thread", allThreads(packState).find(t => t.id === id)?.project ?? null, id, date),
-    onBack: () => { packSel = { ...packSel, kind: "leader", overview: true, day: null }; draw(); },
+    onBack: () => { packSel = { ...packSel, kind: "leader", overview: true, day: null }; homeNav = "push"; draw(); },
     onFull: () => openCur(),
   });
   function updatePanel() {
@@ -1667,21 +1710,28 @@ function showPack() {
     }
     if (pane) { pane.stop(); pane = null; paneKey = ""; paneBox.replaceChildren(); }
     const lead = todaysLead();
-    const target = k === "leader" ? (lead ? "#/t/" + encodeURIComponent(lead.id) : "#/lead") : k === "thread" ? "#/t/" + encodeURIComponent(packSel.thread) : canOpenProject(g) ? "#/p/" + encodeURIComponent(g.id) : null;
+    const target = k === "leader" ? (lead ? "#/t/" + encodeURIComponent(lead.id) : "#/lead") : k === "thread" ? "#/t/" + encodeURIComponent(packSel.thread) + (packSel.sub ? "/s/" + encodeURIComponent(packSel.sub) : "") : canOpenProject(g) ? "#/p/" + encodeURIComponent(g.id) : null;
     panelTitle.textContent = k === "leader" ? "lead" : k === "thread" ? (g?.threads.find(t => t.id === packSel.thread)?.title || "thread") : projName(g?.id) + (g?.manager ? " · manager" : "");
     frame.hidden = !target; panelEmpty.hidden = !!target;
     const base = "/?panel" + (daily() ? "&bar" : "") + (FIXTURE ? "&fixture" : "");
     if (!target || (target === panelAt && base === frameBase)) return;
     panelAt = target;
     if (!frame.getAttribute("src") || base !== frameBase) { frameBase = base; frame.src = base + target; }
-    else try { frame.contentWindow.location.hash = target; } catch { frame.src = base + target; }
+    else try { frame.contentWindow.location.replace(base + target); } catch { frame.src = base + target; } // replace: the panel's moves aren't steps of the tab's history
   }
   const talk = () => { if (!paneBox.hidden && pane) return pane.focus(); if (frame.hidden) return openCur(); frame.focus(); frame.contentWindow?.postMessage({ rux: "focus" }, location.origin); };
   const onPanelMsg = (e) => {
     if (e.origin !== location.origin) return;
     if (e.data?.rux === "panel-esc") { window.focus(); body.querySelector('.lrow[aria-pressed="true"]')?.focus({ preventScroll: true }); }
     else if (e.data?.rux === "panel-full") openCur();
-    else if (e.data?.rux === "panel-back") { packSel = { ...packSel, kind: "leader", overview: true, thread: null, day: null }; draw(); }
+    else if (e.data?.rux === "panel-back") { packSel = { ...packSel, kind: "leader", overview: true, thread: null, day: null }; homeNav = "push"; draw(); }
+    else if (e.data?.rux === "panel-at" && e.source === frame.contentWindow) { // the panel opened a sub-agent of the selected thread, or went back from one
+      const m = String(e.data.hash || "").match(/^#\/t\/([^/]+)(?:\/s\/(.+))?$/);
+      if (!m || packSel.kind !== "thread" || decodeURIComponent(m[1]) !== packSel.thread) return;
+      const sub = m[2] ? decodeURIComponent(m[2]) : null;
+      if (sub === (packSel.sub || null)) return;
+      packSel = { ...packSel, sub }; panelAt = e.data.hash; draw(); // replace: the panel's own navigation is already the step in history
+    }
   };
   addEventListener("message", onPanelMsg);
   const tv = h("div", { class: "tv" }), tw = h("div", { class: "tw" }), svg = document.createElementNS(SVGNS, "svg");
@@ -1703,7 +1753,8 @@ function showPack() {
   const visible = (t) => packArchived || (t.status !== "archived" && !t.archived);
   const selKey = () => packSel.kind === "leader" ? "leader" : packSel.kind === "project" ? "p:" + packSel.project : packSel.kind === "day" ? "d:" + packSel.day
     : "t:" + packSel.thread + (daily() && packSel.day ? "@" + packSel.day : "");
-  const select = (kind, projectId, threadId, day = null) => { packSel = { ...packSel, kind, project: projectId ?? packSel.project, thread: threadId ?? null, day, overview: kind === "leader" ? packSel.overview : false }; draw(); };
+  let keyNav = false; // a move by key replaces the route rather than adding to history
+  const select = (kind, projectId, threadId, day = null) => { packSel = { ...packSel, kind, project: projectId ?? packSel.project, thread: threadId ?? null, sub: null, day, overview: kind === "leader" ? packSel.overview : false }; homeNav = keyNav ? "replace" : "push"; draw(); };
   const canOpenProject = (g) => g && (g.manager || projects.some(x => x.id === g.id));
   const openCur = () => {
     if (!model) return;
@@ -1716,9 +1767,9 @@ function showPack() {
       if (canOpenProject(g)) open("project", g.id);
       else if (g?.threads.length) select("thread", g.id, g.threads[0].id); // scratch: nothing to open, so into its threads
     }
-    else if (packSel.thread) open("thread", packSel.thread);
+    else if (packSel.thread) location.hash = "#/t/" + encodeURIComponent(packSel.thread) + (packSel.sub ? "/s/" + encodeURIComponent(packSel.sub) : "");
   };
-  const setView = (v) => { packView = v; store.set("rux.packview", v); draw(); };
+  const setView = (v) => { packView = v; store.set("rux.packview", v); homeNav = "push"; draw(); };
   onPrefs = () => { pan = { x: 0, y: 0 }; draw(); };
   // Daily: earlier days fold open and shut (kept like the folded projects); the filter picks the view.
   const toggleDay = (date) => { if (daysOpen.has(date)) daysOpen.delete(date); else daysOpen.add(date); saveOpen(); select("day", null, null, date); };
@@ -1738,7 +1789,8 @@ function showPack() {
 
   // ←↑↓→ walk the tree; enter opens. In the tree ↑↓ stay on one level; in the list they walk the rows,
   // and ← → also fold and unfold a project.
-  function onKey(e) {
+  function onKey(e) { keyNav = true; try { onKeyNow(e); } finally { keyNav = false; } }
+  function onKeyNow(e) {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || typingIn(e.target) || document.querySelector(".lightbox")) return;
     const t = e.target, onCard = t === document.body || t?.matches?.(".pcard, .lrow, .tv");
     if (!model || !onCard) return;
@@ -1866,7 +1918,8 @@ function showPack() {
     tw.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
     zoomLbl.textContent = Math.round(s * 100) + "%";
   }
-  cleanup = () => { onPrefs = () => {}; onDay = () => {}; pane?.stop(); stop(); clearInterval(tick); clearInterval(daysTick); clearTimeout(daysSoon); document.removeEventListener("click", onDocClick); toolBox.removeEventListener("closefilt", onCloseFilt); removeEventListener("keydown", onKey); removeEventListener("pointermove", onMove); removeEventListener("pointerup", onUp); removeEventListener("pointercancel", onUp); removeEventListener("resize", onResize); removeEventListener("click", onClickCtl); removeEventListener("message", onPanelMsg); };
+  homeLive = () => { lastMode = ""; draw(); };
+  cleanup = () => { homeLive = null; onPrefs = () => {}; onDay = () => {}; pane?.stop(); stop(); clearInterval(tick); clearInterval(daysTick); clearTimeout(daysSoon); document.removeEventListener("click", onDocClick); toolBox.removeEventListener("closefilt", onCloseFilt); removeEventListener("keydown", onKey); removeEventListener("pointermove", onMove); removeEventListener("pointerup", onUp); removeEventListener("pointercancel", onUp); removeEventListener("resize", onResize); removeEventListener("click", onClickCtl); removeEventListener("message", onPanelMsg); };
   setFoot(["…"], []);
 
   function draw() {
@@ -1875,24 +1928,25 @@ function showPack() {
   }
   function drawNow() {
     const p = packState;
-    if (!p) { body.replaceChildren(h("div", { class: "empty" }, "connecting…")); return; }
+    if (!p) { body.replaceChildren(h("div", { class: "empty" }, "connecting…")); homeNav = "replace"; return; }
     const auths = p.authorities || [], all = allThreads(p);
     const groups = packProjects(p).map(g => ({ ...g, threads: g.workers.filter(visible) }));
     const isDaily = daily();
     if (isDaily) { // daily: the selection is a row of the daily list; a thread opened by link finds its day
       if (packSel.kind === "thread" && !all.some(t => t.id === packSel.thread)) packSel = { ...packSel, kind: "leader", thread: null };
+      if (packSel.kind === "thread" && daysState && packSel.day && !daysState.days.find(d => d.date === packSel.day)?.threads.some(t => t.id === packSel.thread)) packSel.day = null; // not that day's: find its own
       if (packSel.kind === "thread" && daysState && !packSel.day) {
         const d = daysState.days.find(x => x.threads.some(t => t.id === packSel.thread));
         if (d) { packSel.day = d.date; if (d.date !== daysState.today) daysOpen.add(d.date); }
       }
-      if (packSel.kind === "day" && daysState && !daysState.days.some(d => d.date === packSel.day)) packSel = { ...packSel, kind: "leader", day: null };
+      if (packSel.kind === "day" && daysState && (packSel.day === daysState.today || !daysState.days.some(d => d.date === packSel.day))) packSel = { ...packSel, kind: "leader", overview: packSel.day === daysState.today, day: null };
       if (packSel.kind === "project" && !groups.some(g => g.id === packSel.project)) packSel.kind = "leader";
     } else {
     if (packSel.kind === "day") packSel = { ...packSel, kind: "leader", day: null };
     if (packSel.kind === "thread" && packSel.thread) { // opened by link: find where it sits in the tree
       const t = all.find(x => x.id === packSel.thread), pt = t?.parent && all.find(x => x.id === t.parent && x.kind !== "manager");
       if (t?.kind === "manager") packSel = { ...packSel, kind: "project", project: t.project || "", thread: null };
-      else if (t) packSel = { ...packSel, project: t.project || "", thread: pt ? pt.id : t.id };
+      else if (t) packSel = { ...packSel, project: t.project || "", thread: pt ? pt.id : t.id, sub: pt ? null : packSel.sub };
     }
     if (!groups.some(g => g.id === packSel.project)) packSel.project = (groups.find(g => g.manager) || groups[0])?.id ?? null;
     const s0 = groups.find(g => g.id === packSel.project);
@@ -1910,8 +1964,8 @@ function showPack() {
       !p.vault_ok ? h("div", { class: "pack-banner err" }, "vault unreachable: cached keys work until their TTL, new credentialed work will fail") : null,
       !live ? h("div", { class: "pack-banner warn" }, "live feed disconnected, reconnecting…") : null].filter(Boolean));
     const seg = (v, label) => h("button", { type: "button", "aria-pressed": packView === v ? "true" : "false", onclick: () => setView(v) }, label);
-    const fopt = (v, label, sub) => h("button", { type: "button", role: "radio", "aria-checked": prefs.view === v ? "true" : "false", onclick: () => { filterOpen = false; setListView(v).catch(err => alert(err.message)); } },
-      h("span", { class: "ck" }, prefs.view === v ? ico("M5 12l5 5L20 7", 13, { "stroke-width": 2.4 }) : ""), h("span", {}, label, h("small", {}, sub)));
+    const fopt = (v, label, sub) => h("button", { type: "button", role: "radio", "aria-checked": (dailyOn() ? "daily" : "all") === v ? "true" : "false", onclick: () => { filterOpen = false; setListView(v).catch(err => alert(err.message)); } },
+      h("span", { class: "ck" }, (dailyOn() ? "daily" : "all") === v ? ico("M5 12l5 5L20 7", 13, { "stroke-width": 2.4 }) : ""), h("span", {}, label, h("small", {}, sub)));
     toolBox.replaceChildren(...[
       mode === "list" ? h("div", { class: "filt" },
         h("button", { type: "button", "aria-haspopup": "menu", "aria-expanded": filterOpen ? "true" : "false", title: "what the list shows (y)", onclick: () => toggleFilter() },
@@ -1960,7 +2014,20 @@ function showPack() {
       [["←↑↓→", "move"], ...(split() ? [["enter", "talk"], ["f", "full screen"]] : [["enter", "open"]]), ["esc", "back here"], ["v", mode === "tree" ? "list" : "tree"], ["z", treeFocused() ? "show all" : "focus"], ...(mode === "tree" ? [["+ −", "zoom"]] : []), ["n", "new thread"], ["p", "new project"], ["m", "monitor"], [",", "settings"]]);
     if (split()) updatePanel();
     lastSel = key; lastMode = mode;
+    syncHome();
 
+    // The route says what's selected: a click adds it to history, anything else (a key, a correction) replaces it.
+    function syncHome() {
+      const how = homeNav; homeNav = "replace";
+      const thread = () => "t/" + encodeURIComponent(packSel.thread) + (packSel.sub ? "/s/" + encodeURIComponent(packSel.sub) : "");
+      const path = k === "leader" ? (isDaily && leaderPane() ? "today" : "lead") : k === "project" ? "p/" + encodeURIComponent(packSel.project ?? "")
+        : k === "day" ? "day/" + packSel.day
+        : (isDaily && packSel.day && packSel.day !== daysState?.today ? "day/" + packSel.day + "/" : "") + thread();
+      const want = "#/home/" + path + "?view=" + (dailyOn() ? "daily" : "all") + (mode === "tree" ? "&layout=tree" : "");
+      if (location.hash === want || !homeRoute(location.hash)) return;
+      history[how === "push" && location.hash && location.hash !== "#/" ? "pushState" : "replaceState"](null, "", want);
+      lastWork = want;
+    }
     function drawTree() {
       const { cw, ch, gx, gy, gg } = TREE, col = (i) => i * (cw + gx);
       const nodes = [], links = [];
@@ -2028,7 +2095,7 @@ function showPack() {
       sec(h("b", {}, "today"), h("span", {}, td?.short || ""));
       const leadMeta = `${!lead ? "fresh session" : lead.status === "running" ? "working" : lead.status === "idle" ? "session ready" : lead.status} · ${all.filter(isWorking).length}/${all.length} threads working`;
       row("leader", { kind: "leader" }, "l0", k === "leader", lead ? packDot(lead.status) : leaderDot, [leadName, h("span", { class: "tag" }, "today's lead")], leadMeta,
-        () => phone ? (location.hash = lead ? "#/t/" + encodeURIComponent(lead.id) : "#/today") : k === "leader" && todaysLead() ? (packSel.overview = !packSel.overview, draw()) : select("leader"));
+        () => phone ? (location.hash = lead ? "#/t/" + encodeURIComponent(lead.id) : "#/today") : k === "leader" && todaysLead() ? (packSel.overview = !packSel.overview, homeNav = "push", draw()) : select("leader"));
       if (!ds) { rows.push(h("div", { class: "dnone" }, "loading days…")); }
       else {
         sec("today's projects");
