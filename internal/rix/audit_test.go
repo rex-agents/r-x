@@ -214,7 +214,7 @@ func TestStopAgentChecksIdentity(t *testing.T) {
 	sock := agentSocket(name)
 	var signaled []int
 	signalProcess = func(pid int, _ syscall.Signal) error { signaled = append(signaled, pid); return nil }
-	defer func() { signalProcess = syscall.Kill }()
+	defer func() { signalProcess = sys.Signal }()
 	agent := "ssh-agent -D -a " + sock
 	for _, tc := range []struct {
 		name         string
@@ -669,7 +669,7 @@ func TestLegacyAgentOwnershipIsExact(t *testing.T) {
 	sock := agentSocket(name)
 	var signaled int
 	signalProcess = func(int, syscall.Signal) error { signaled++; return nil }
-	defer func() { signalProcess = syscall.Kill }()
+	defer func() { signalProcess = sys.Signal }()
 	for command, want := range map[string]bool{
 		"ssh-agent -D -a " + sock:            true,
 		"/usr/bin/ssh-agent -D -a " + sock:   true,

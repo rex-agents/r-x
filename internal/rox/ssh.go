@@ -43,7 +43,11 @@ func remoteCommand(g *Guest, argv []string, agent string, tty bool) []string {
 	if tty {
 		mode = "-t"
 	}
-	return append(sshCommand(g, mode, "-S", "none", "-o", forwarding), sys.Quote(argv...))
+	base := sshCommand(g, mode, "-S", "none", "-o", forwarding)
+	if isWindowsGuest(g) {
+		return append(base, windowsCommand(argv))
+	}
+	return append(base, sys.Quote(argv...))
 }
 
 // guestRun runs argv in the guest and returns its stdout.
@@ -59,7 +63,13 @@ type stageOpts struct {
 // guestStage pipes the bootstrap script into the guest and runs one of its stages.
 func guestStage(g *Guest, stage string, opts stageOpts, args ...string) (string, error) {
 	argv := remoteCommand(g, append([]string{"bash", "-s", "--", stage}, args...), opts.Agent, false)
-	result, err := sys.Try(sys.Cmd{Argv: argv, Input: assets.Bootstrap(), Timeout: opts.Timeout})
+	input := assets.Bootstrap()
+	if isWindowsGuest(g) {
+		var command string
+		command, input = windowsStage(stage, args)
+		argv = append(argv[:len(argv)-1], command)
+	}
+	result, err := sys.Try(sys.Cmd{Argv: argv, Input: input, Timeout: opts.Timeout})
 	if err != nil {
 		return "", err
 	}
@@ -99,11 +109,19 @@ func pinHost(g *Guest, key string) error {
 // checkGuestOS waits for an SSH login and checks the guest runs the system its backend expects.
 func checkGuestOS(g *Guest, timeout time.Duration) error {
 	system, err := sys.WaitFor(timeout, "guest SSH login", func() (string, bool, error) {
+		if isWindowsGuest(g) {
+			cmd := remoteCommand(g, nil, "", false)
+			out, err := sys.OutputWith(sys.Cmd{Argv: append(cmd[:len(cmd)-1], powershellEncoded(windowsProbe)), Timeout: 15 * time.Second})
+			return out, err == nil && out != "", err
+		}
 		out, err := guestRun(g, []string{"uname", "-s"}, "", 8*time.Second)
 		return out, err == nil && out != "", err
 	})
 	if err != nil {
 		return err
+	}
+	if isWindowsGuest(g) {
+		return checkWindowsOS(g, system)
 	}
 	expected := "Linux"
 	if g.Backend == "macos" {

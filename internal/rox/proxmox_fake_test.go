@@ -73,6 +73,9 @@ type fakePVE struct {
 	NoHostKeyLog bool
 	// FailTask makes tasks of this type (such as vzcreate or qmclone) fail.
 	FailTask string
+	// Extra answers a backend's own requests first, such as the Windows VMs' ISO uploads, and
+	// reports whether it did. It runs with mu held.
+	Extra func(w http.ResponseWriter, r *http.Request, path string, params url.Values) bool
 }
 
 func newFakePVE(t *testing.T) *fakePVE {
@@ -169,6 +172,9 @@ func (f *fakePVE) serve(w http.ResponseWriter, r *http.Request) {
 	if !strings.Contains(path, "/tasks/") {
 		f.Requests = append(f.Requests, fakeRequest{Method: r.Method, Path: path, Params: params})
 	}
+	if f.Extra != nil && f.Extra(w, r, path, params) {
+		return
+	}
 	reply := func(data any) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
 	}
@@ -250,6 +256,13 @@ func (f *fakePVE) serve(w http.ResponseWriter, r *http.Request) {
 		reply(cfg)
 	case action == "/config" && (r.Method == http.MethodPut || r.Method == http.MethodPost):
 		for k := range params {
+			if k == "delete" {
+				// Proxmox removes the listed settings, such as drives, rather than setting "delete".
+				for _, d := range strings.Split(params.Get(k), ",") {
+					delete(g.Config, d)
+				}
+				continue
+			}
 			g.Config[k] = params.Get(k)
 		}
 		reply(nil)

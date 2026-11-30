@@ -10,9 +10,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
+
+	"github.com/rex-agents/r-x/internal/sys"
 
 	"github.com/coder/websocket"
 )
@@ -110,7 +111,7 @@ func TestHandoffHoldsMessagesUntilTheHarnessLetsGo(t *testing.T) {
 	// attach takes the lock; a release then has to wait for it.
 	lf, _ := os.OpenFile(r.nativeFile("lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	defer lf.Close()
-	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := sys.Flock(lf, false); err != nil {
 		t.Fatal(err)
 	}
 	os.WriteFile(r.nativeFile("attached"), []byte("1\n"), 0o600)
@@ -120,7 +121,7 @@ func TestHandoffHoldsMessagesUntilTheHarnessLetsGo(t *testing.T) {
 		t.Fatalf("released under an attached harness: %v", ev)
 	}
 	// The harness exits: the runner hands the session back by itself.
-	syscall.Flock(int(lf.Fd()), syscall.LOCK_UN)
+	sys.Funlock(lf)
 	waitNative(t, "the handback", func() bool { return !r.handedOff() })
 	if ev := lastNative(t, r); ev["state"] != "released" || ev["why"] != "the native harness exited" {
 		t.Errorf("handback %v", ev)

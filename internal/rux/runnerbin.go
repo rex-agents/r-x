@@ -29,10 +29,13 @@ func guestArch(s string) string {
 	}
 }
 
-// guestOS maps uname -s or GOOS to the release's OS names.
+// guestOS maps uname -s, GOOS or Windows' %OS% (Windows_NT) to the release's OS names.
 func guestOS(s string) string {
-	if strings.EqualFold(strings.TrimSpace(s), "darwin") {
+	switch s = strings.ToLower(strings.TrimSpace(s)); {
+	case s == "darwin":
 		return "darwin"
+	case s == "windows", s == "windows_nt", strings.HasPrefix(s, "mingw"), strings.HasPrefix(s, "msys"):
+		return "windows"
 	}
 	return "linux"
 }
@@ -45,6 +48,9 @@ func (s *server) runnerCandidates(goos, arch string) []string {
 		return []string{s.runnerBin}
 	}
 	name := "rux-" + goos + "-" + arch
+	if goos == "windows" {
+		name += ".exe"
+	}
 	return []string{
 		filepath.Join(filepath.Dir(s.selfBin), name),
 		filepath.Join(s.dataDir, "runner", Version, name),
@@ -93,7 +99,7 @@ func (s *server) runnerVersions() map[string]bool {
 	}
 	versionMu.Lock()
 	defer versionMu.Unlock()
-	for _, target := range [][2]string{{"linux", "arm64"}, {"linux", "amd64"}, {"darwin", "arm64"}, {"darwin", "amd64"}} {
+	for _, target := range [][2]string{{"linux", "arm64"}, {"linux", "amd64"}, {"darwin", "arm64"}, {"darwin", "amd64"}, {"windows", "amd64"}} {
 		for _, p := range s.runnerCandidates(target[0], target[1]) {
 			info, err := os.Stat(p)
 			if err != nil {

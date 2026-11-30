@@ -132,6 +132,23 @@ func detectCaps(tailnet bool) (kinds []string, missing map[string]string) {
 			return ""
 		})
 	}
+	// rox installs and reaches Windows guests, but a thread's runner in one is a prototype that
+	// hasn't run on Windows: see docs/research/windows-guests.md. Until it has, rux offers the
+	// runtime only to an authority started with RUX_EXPERIMENTAL_WINDOWS=1.
+	check([]string{windowsRuntime}, func() string {
+		switch {
+		case os.Getenv("RUX_EXPERIMENTAL_WINDOWS") != "1":
+			return "rux threads in Windows guests are experimental; start rux serve with RUX_EXPERIMENTAL_WINDOWS=1 to try them (see docs/research/windows-guests.md)"
+		case capWhich("ssh-keyscan") == "":
+			return "ssh-keyscan isn't installed"
+		case !tailnet:
+			return "Proxmox guests reach rux over Tailscale, which isn't running here"
+		}
+		if err := capProxmox(windowsRuntime); err != nil {
+			return "the Proxmox node isn't ready: " + err.Error()
+		}
+		return ""
+	})
 	check([]string{"railway"}, func() string {
 		cli := capWhich("railway")
 		switch {

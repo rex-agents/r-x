@@ -9,8 +9,9 @@ import (
 	"regexp"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
+
+	"github.com/rex-agents/r-x/internal/sys"
 )
 
 // Codex runs OpenAI's Codex CLI headless (codex exec --json) as an agent's engine, signed
@@ -60,7 +61,7 @@ func (c *Codex) Close() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.cmd != nil && c.cmd.Process != nil {
-		_ = syscall.Kill(-c.cmd.Process.Pid, syscall.SIGTERM)
+		_ = sys.KillGroup(c.cmd.Process.Pid, false)
 	}
 }
 
@@ -101,7 +102,7 @@ func (c *Codex) RunTurn(ctx context.Context, text string, s Sink) (string, error
 		text = c.System + "\n\n---\n\n" + text
 	}
 	cmd := c.Command(args)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.SysProcAttr = sys.GroupAttr()
 	cmd.Stdin = strings.NewReader(text)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -116,8 +117,8 @@ func (c *Codex) RunTurn(ctx context.Context, text string, s Sink) (string, error
 	c.cmd = cmd
 	c.mu.Unlock()
 	stop := context.AfterFunc(ctx, func() {
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
-		time.AfterFunc(3*time.Second, func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) })
+		_ = sys.KillGroup(cmd.Process.Pid, false)
+		time.AfterFunc(3*time.Second, func() { _ = sys.KillGroup(cmd.Process.Pid, true) })
 	})
 	defer stop()
 

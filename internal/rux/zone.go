@@ -31,7 +31,7 @@ var zoneEngines = []struct{ zone, rox string }{{"apple", "container"}, {"docker"
 
 // guestKinds is every kind of guest, in the order a default is picked from: local containers
 // first, then Tart VMs, then a Proxmox node, then the cloud.
-var guestKinds = []string{"container:apple", "container:docker", "container:podman", "linux", "macos", "proxmox", "proxmox-vm", "fly", "railway"}
+var guestKinds = []string{"container:apple", "container:docker", "container:podman", "linux", "macos", "proxmox", "proxmox-vm", "fly", "railway", "proxmox-windows"}
 
 // allKinds adds host, which isn't a guest.
 var allKinds = append(slices.Clone(guestKinds), "host")

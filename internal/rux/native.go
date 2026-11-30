@@ -12,8 +12,9 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
+
+	"github.com/rex-agents/r-x/internal/sys"
 )
 
 // Native handoff: a thread's agent in its own harness (Claude Code or Codex), run
@@ -407,10 +408,10 @@ func nativeAttached(path string) bool {
 		return false
 	}
 	defer f.Close()
-	if syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+	if sys.Flock(f, false) != nil {
 		return true
 	}
-	syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+	sys.Funlock(f)
 	return false
 }
 
@@ -438,7 +439,7 @@ func runAttach(args []string) {
 	}
 	locked := false
 	for i := 0; i < 30 && !locked; i++ { // the runner's check takes the lock for an instant
-		locked = syscall.Flock(int(lf.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil
+		locked = sys.Flock(lf, false) == nil
 		if !locked {
 			time.Sleep(100 * time.Millisecond)
 		}
@@ -471,7 +472,7 @@ func runAttach(args []string) {
 		}
 	}
 	os.Remove(filepath.Join(*state, "native.attached"))
-	syscall.Flock(int(lf.Fd()), syscall.LOCK_UN)
+	sys.Funlock(lf)
 	fmt.Fprintf(os.Stderr, "\n\x1b[2mrux · handed thread %s back to rux.\x1b[0m\n", l.Thread)
 	os.Exit(code)
 }

@@ -18,6 +18,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rex-agents/r-x/internal/sys"
+
 	"github.com/rex-agents/r-x/internal/rux/authapi"
 )
 
@@ -152,7 +154,7 @@ func readPid(dir string) int {
 		return 0
 	}
 	pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
-	if pid <= 0 || syscall.Kill(pid, 0) != nil {
+	if pid <= 0 || sys.Signal(pid, 0) != nil {
 		return 0
 	}
 	return pid
@@ -225,7 +227,7 @@ func startAuthority(dir string, args []string) (string, error) {
 	cmd := exec.Command(exe, append([]string{"authority", "start", "--foreground"}, args...)...)
 	cmd.Stdout, cmd.Stderr = logf, logf
 	cmd.Env = append(os.Environ(), "RUX_HOME="+dir)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.SysProcAttr = sys.DetachAttr()
 	if err := cmd.Start(); err != nil {
 		return "", err
 	}
@@ -266,11 +268,11 @@ func stopAuthority(dir string) error {
 		os.Remove(authorityPath(dir, "pid"))
 		return nil
 	}
-	if err := syscall.Kill(pid, syscall.SIGTERM); err != nil {
+	if err := sys.Signal(pid, syscall.SIGTERM); err != nil {
 		return err
 	}
 	for i := 0; i < 100; i++ {
-		if syscall.Kill(pid, 0) != nil {
+		if sys.Signal(pid, 0) != nil {
 			fmt.Println("authority stopped")
 			return nil
 		}

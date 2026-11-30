@@ -68,8 +68,8 @@ func PrivateDir(dir string) (string, error) {
 	if err != nil {
 		return dir, err
 	}
-	st, _ := info.Sys().(*syscall.Stat_t)
-	if info.Mode()&os.ModeSymlink != 0 || (st != nil && int(st.Uid) != os.Getuid()) || info.Mode().Perm()&0o077 != 0 {
+	uid, known := FileOwner(info)
+	if info.Mode()&os.ModeSymlink != 0 || (known && uid != os.Getuid()) || info.Mode().Perm()&0o077 != 0 {
 		return dir, fmt.Errorf("Expected a private directory owned by the current user at %s", dir)
 	}
 	return dir, nil
@@ -211,15 +211,8 @@ func lock(path string, wait bool) (*Lock, error) {
 	if err != nil {
 		return nil, err
 	}
-	how := syscall.LOCK_EX
-	if !wait {
-		how |= syscall.LOCK_NB
-	}
-	if err := syscall.Flock(int(f.Fd()), how); err != nil {
+	if err := Flock(f, wait); err != nil {
 		f.Close()
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, ErrBusy
-		}
 		return nil, err
 	}
 	return &Lock{f: f}, nil
@@ -228,7 +221,7 @@ func lock(path string, wait bool) (*Lock, error) {
 // Unlock releases the lock.
 func (l *Lock) Unlock() {
 	if l != nil && l.f != nil {
-		_ = syscall.Flock(int(l.f.Fd()), syscall.LOCK_UN)
+		_ = Funlock(l.f)
 		l.f.Close()
 		l.f = nil
 	}
@@ -292,14 +285,14 @@ func PidAlive(path string) bool {
 	if err != nil {
 		return false
 	}
-	err = syscall.Kill(pid, 0)
+	err = Signal(pid, 0)
 	return err == nil || errors.Is(err, syscall.EPERM)
 }
 
 // KillPid stops the process in a pid file and removes the file.
 func KillPid(path string) {
 	if pid, err := readPid(path); err == nil {
-		_ = syscall.Kill(pid, syscall.SIGTERM)
+		_ = Signal(pid, syscall.SIGTERM)
 	}
 	_ = os.Remove(path)
 }

@@ -14,6 +14,8 @@ install:
 	# The Linux rux that rux serve hands to guests, beside rux.
 	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o $(BIN)/rux-linux-arm64 ./cmd/rux
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o $(BIN)/rux-linux-amd64 ./cmd/rux
+	# The Windows runner, for proxmox-windows guests (experimental: docs/research/windows-guests.md).
+	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o $(BIN)/rux-windows-amd64.exe ./cmd/rux
 
 test:
 	go test ./...

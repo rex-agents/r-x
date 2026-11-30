@@ -16,14 +16,14 @@ import (
 // network. Fly.io, Railway and Proxmox guests reach it over the tailnet, so rux starts them with
 // Tailscale and tells their runner the host's tailnet name.
 
-var runtimes = map[string]bool{"container": true, "linux": true, "macos": true, "proxmox": true, "proxmox-vm": true, "fly": true, "railway": true}
+var runtimes = map[string]bool{"container": true, "linux": true, "macos": true, "proxmox": true, "proxmox-vm": true, "fly": true, "railway": true, "proxmox-windows": true}
 
 var guestNameOK = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
 // remoteRuntime guests run off this machine and reach rux over the tailnet: Fly.io and Railway,
 // and Proxmox VE guests (an LXC container or a VM on a node rox drives through its API).
 func remoteRuntime(r string) bool {
-	return r == "fly" || r == "railway" || r == "proxmox" || r == "proxmox-vm"
+	return r == "fly" || r == "railway" || r == "proxmox" || r == "proxmox-vm" || r == "proxmox-windows"
 }
 
 // Tailnet ranges, which guests on Fly or Railway connect from.

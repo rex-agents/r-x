@@ -20,7 +20,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/rex-agents/r-x/internal/sys"
@@ -198,7 +197,7 @@ func download(url string, w io.Writer) error {
 // blocker says why this binary can't replace itself, or "" when it can.
 func blocker(self string) string {
 	dir := filepath.Dir(self)
-	if syscall.Access(dir, 2) != nil {
+	if !sys.Writable(dir) {
 		return fmt.Sprintf("Can't write to %s. Reinstall from %s or with your package manager", dir, Releases)
 	}
 	if strings.Contains(self, "/Cellar/") || strings.Contains(self, "/homebrew/") {
@@ -320,7 +319,7 @@ func (u *Updater) Auto(argv []string) {
 		u.After(latest)
 	}
 	os.Setenv(env, latest)
-	_ = syscall.Exec(self, append([]string{self}, argv...), os.Environ())
+	_ = sys.ExecReplace(self, append([]string{self}, argv...), os.Environ())
 }
 
 // SelfUpdate is the self-update command.

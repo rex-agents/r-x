@@ -1,0 +1,151 @@
+# Written by rox. Windows runs this once, at the automatic first logon autounattend.xml sets up,
+# from the answer disc ($Media). It makes the install a rox guest and writes the ready marker,
+# which rox reads through the QEMU guest agent. A failure writes C:\ProgramData\rox\failed instead.
+param([string]$Media)
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$rox = 'C:\ProgramData\rox'
+New-Item -ItemType Directory -Force -Path $rox | Out-Null
+Start-Transcript -Path "$rox\setup.log" -Append | Out-Null
+$user = {{ps .User}}
+
+function Step([string]$what) {
+  Write-Host "rox: $what"
+  Set-Content -Path "$rox\step" -Value $what -Encoding ascii
+}
+
+function Download([string]$url, [string]$name) {
+  $local = if ($Media) { Join-Path $Media $name } else { '' }
+  $out = Join-Path $env:TEMP $name
+  if ($local -and (Test-Path $local)) { Copy-Item $local $out -Force } else { Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $out }
+  return $out
+}
+
+function Install-Msi([string]$msi) {
+  $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList '/i', "`"$msi`"", '/qn', '/norestart'
+  if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw "msiexec $msi exited with $($p.ExitCode)" }
+}
+
+# Owner-only ACLs by SID, as group names are localized: Administrators, SYSTEM, and optionally the user.
+function Lock-File([string]$path, [string]$owner) {
+  $grants = @('/grant', '*S-1-5-32-544:F', '/grant', '*S-1-5-18:F')
+  if ($owner) { $grants += @('/grant', "${owner}:F") }
+  & icacls.exe $path /inheritance:r @grants | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "icacls $path failed" }
+}
+
+try {
+  Remove-Item -Force -ErrorAction SilentlyContinue "$rox\ready", "$rox\failed"
+
+  Step 'virtio guest tools and the QEMU guest agent'
+  if (-not (Get-Service QEMU-GA -ErrorAction SilentlyContinue)) {
+    $roots = Get-PSDrive -PSProvider FileSystem | ForEach-Object { $_.Root }
+    $tools = $roots | ForEach-Object { Join-Path $_ 'virtio-win-guest-tools.exe' } | Where-Object { Test-Path $_ } | Select-Object -First 1
+    $agent = $roots | ForEach-Object { Join-Path $_ 'guest-agent\qemu-ga-x86_64.msi' } | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if ($tools) {
+      Start-Process -Wait -FilePath $tools -ArgumentList '/install', '/passive', '/norestart'
+    }
+    if (-not (Get-Service QEMU-GA -ErrorAction SilentlyContinue)) {
+      if (-not $agent) { throw 'No virtio-win disc with the QEMU guest agent found' }
+      Install-Msi $agent
+    }
+  }
+  Set-Service QEMU-GA -StartupType Automatic
+  Start-Service QEMU-GA
+
+  Step 'OpenSSH Server'
+  if (-not (Get-Service sshd -ErrorAction SilentlyContinue)) {
+    try {
+      Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0 | Out-Null
+    } catch {
+      Write-Host "rox: the OpenSSH.Server capability failed ($_), installing Win32-OpenSSH"
+    }
+  }
+  if (-not (Get-Service sshd -ErrorAction SilentlyContinue)) {
+    Install-Msi (Download {{ps .OpenSSHMSI}} 'openssh.msi')
+  }
+{{- if not .SkipGit}}
+
+  # Claude Code's Bash tool runs in Git for Windows' bash.
+  Step 'Git for Windows'
+  if (-not (Test-Path 'C:\Program Files\Git\bin\bash.exe')) {
+    $git = Download {{ps .GitInstaller}} 'git-setup.exe'
+    $p = Start-Process -Wait -PassThru -FilePath $git -ArgumentList '/VERYSILENT', '/NORESTART', '/NOCANCEL', '/SP-', '/SUPPRESSMSGBOXES'
+    if ($p.ExitCode -ne 0) { throw "The Git for Windows installer exited with $($p.ExitCode)" }
+  }
+{{- end}}
+{{- if eq .Shell "pwsh"}}
+
+  Step 'PowerShell 7'
+  if (-not (Test-Path {{ps (shellPath "pwsh")}})) { Install-Msi (Download {{ps .PwshMSI}} 'pwsh.msi') }
+{{- end}}
+
+  Step 'SSH keys and default shell'
+  $keys = @(
+{{- range $i, $k := .AuthorizedKeys}}{{if $i}},{{end}}
+    {{ps $k}}
+{{- end}}
+  ) -join "`n"
+  New-Item -ItemType Directory -Force -Path 'C:\ProgramData\ssh' | Out-Null
+  # sshd_config's "Match Group administrators" reads this file for every administrator.
+  $admin = 'C:\ProgramData\ssh\administrators_authorized_keys'
+  [IO.File]::WriteAllText($admin, $keys + "`n")
+  Lock-File $admin ''
+  $profileDir = "C:\Users\$user"
+  New-Item -ItemType Directory -Force -Path "$profileDir\.ssh" | Out-Null
+  [IO.File]::WriteAllText("$profileDir\.ssh\authorized_keys", $keys + "`n")
+  Lock-File "$profileDir\.ssh\authorized_keys" $user
+  New-Item -Path 'HKLM:\SOFTWARE\OpenSSH' -Force | Out-Null
+  New-ItemProperty -Path 'HKLM:\SOFTWARE\OpenSSH' -Name DefaultShell -Value {{ps (shellPath .Shell)}} -PropertyType String -Force | Out-Null
+
+  Step 'firewall'
+  Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Private -ErrorAction SilentlyContinue
+  if (-not (Get-NetFirewallRule -Name 'rox-sshd' -ErrorAction SilentlyContinue)) {
+    New-NetFirewallRule -Name 'rox-sshd' -DisplayName 'rox OpenSSH Server' -Direction Inbound -Protocol TCP -LocalPort 22 -Action Allow -Profile Any | Out-Null
+  }
+
+  Step 'starting sshd'
+  Set-Service sshd -StartupType Automatic
+  Restart-Service sshd -Force
+  # sshd makes its host keys at its first start.
+  $deadline = (Get-Date).AddSeconds(90)
+  while (-not (Test-Path {{ps .HostKeyFile}})) {
+    if ((Get-Date) -gt $deadline) { throw 'sshd did not create its ed25519 host key' }
+    Start-Sleep -Seconds 2
+  }
+
+  Step 'housekeeping'
+  Set-LocalUser -Name $user -PasswordNeverExpires $true
+  $winlogon = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+  Set-ItemProperty -Path $winlogon -Name AutoAdminLogon -Value '0'
+  Remove-ItemProperty -Path $winlogon -Name DefaultPassword -ErrorAction SilentlyContinue
+  & powercfg.exe /hibernate off
+  & powercfg.exe /change standby-timeout-ac 0
+  & powercfg.exe /change monitor-timeout-ac 0
+{{- if .Extra}}
+
+  Step 'extra setup'
+{{.Extra}}
+{{- end}}
+{{- if .Template}}
+
+  # A template's clones bring their own keys and make their own host keys at first start.
+  Step 'generalizing for a template'
+  Stop-Service sshd
+  Remove-Item -Force $admin, "$profileDir\.ssh\authorized_keys"
+  Remove-Item -Force -ErrorAction SilentlyContinue 'C:\ProgramData\ssh\ssh_host_*'
+  # A cached answer file in Panther would override the clone's answer disc.
+  Remove-Item -Force -ErrorAction SilentlyContinue 'C:\Windows\Panther\unattend.xml', 'C:\Windows\Panther\autounattend.xml'
+  Set-Content -Path "$rox\ready" -Value 'template' -Encoding ascii
+  Stop-Transcript | Out-Null
+  & "$env:WINDIR\System32\Sysprep\sysprep.exe" /generalize /oobe /shutdown /quiet
+{{- else}}
+
+  Step 'ready'
+  Set-Content -Path "$rox\ready" -Value 'ok' -Encoding ascii
+{{- end}}
+} catch {
+  Set-Content -Path "$rox\failed" -Value ("$(Get-Content "$rox\step" -ErrorAction SilentlyContinue): $_") -Encoding ascii
+  throw
+}

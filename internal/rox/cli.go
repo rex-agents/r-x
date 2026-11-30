@@ -551,12 +551,16 @@ func templateCommand() *cobra.Command {
 	var host string
 	var boot int
 	c := &cobra.Command{
-		Use:   "template macos|linux",
-		Short: "prepare a Tart template and point the config at it",
+		Use:   "template macos|linux|proxmox-windows",
+		Short: "prepare a Tart template, or a Proxmox Windows template VM, and point the config at it",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			if args[0] != "macos" && args[0] != "linux" {
-				return errors.New("Choose macos or linux")
+			if args[0] == proxmoxWindowsName && host == "" {
+				o.Backend, o.BootTimeout = args[0], time.Duration(boot)*time.Second
+				return PrepareWindowsTemplate(o)
+			}
+			if args[0] != "macos" && args[0] != "linux" && args[0] != proxmoxWindowsName {
+				return errors.New("Choose macos, linux or proxmox-windows")
 			}
 			if o.Distro != "" {
 				if _, ok := LinuxTemplateBases[o.Distro]; !ok {

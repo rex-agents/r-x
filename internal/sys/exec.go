@@ -207,7 +207,7 @@ func (Real) Detach(c Cmd, log string) (Process, error) {
 	cmd := exec.Command(c.Argv[0], c.Argv[1:]...)
 	cmd.Dir = c.Dir
 	cmd.Env = environ(c.Env, c.Unset)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.SysProcAttr = DetachAttr()
 	if c.Stdin != nil {
 		cmd.Stdin = c.Stdin
 	}
@@ -239,7 +239,7 @@ func (Real) Replace(argv []string, env map[string]string) error {
 	if err != nil {
 		return fmt.Errorf("could not find %s on PATH", argv[0])
 	}
-	return syscall.Exec(path, argv, environ(env, nil))
+	return ExecReplace(path, argv, environ(env, nil))
 }
 
 func (Real) LookPath(name string) (string, error) { return exec.LookPath(name) }

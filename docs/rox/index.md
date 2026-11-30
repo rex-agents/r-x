@@ -30,6 +30,7 @@ rox up ──▶ backend (container, Tart, Fly, Railway, Proxmox) ──▶ sshd
 | `fly` | a Fly Machine with a volume |
 | `railway` | a Railway sandbox |
 | `proxmox`, `proxmox-vm` | an LXC container or a Linux VM on a Proxmox VE node |
+| `proxmox-windows` | a Windows 11 or 10 VM on a Proxmox VE node (experimental) |
 
 Details are in [Guests and backends](guests-and-backends.md).
 

@@ -1484,7 +1484,10 @@ func (s *server) provisionRox(t *thread) {
 	if runtime == "container" && m.GuestEngine != "" {
 		args = append(args, "--engine", m.GuestEngine) // the project's zone names the engine
 	}
-	args = append(args, "--", "bash", "-lc", s.runnerCommand(&m, s.advertiseFor(runtime)))
+	if runtime != windowsRuntime {
+		// A Windows guest has no Rex session to run this in; startWindowsRunner starts its runner below.
+		args = append(args, "--", "bash", "-lc", s.runnerCommand(&m, s.advertiseFor(runtime)))
+	}
 	err := s.runLoggedIn(t, dir, s.roxBin, args, func(line string) {
 		if name := guestNameRe.FindString(line); name != "" {
 			t.mu.Lock()
@@ -1516,6 +1519,15 @@ func (s *server) provisionRox(t *thread) {
 		t.setStatusLocked("starting")
 	}
 	t.mu.Unlock()
+	if runtime == windowsRuntime {
+		if err := s.startWindowsRunner(t, m, guest); err != nil {
+			t.mu.Lock()
+			t.appendLocked("rux", 0, ruxEv("rux_error", "text", err.Error()))
+			t.setStatusLocked("failed")
+			t.mu.Unlock()
+			return
+		}
+	}
 	go s.learnGuestKind(t) // for zone flags, when rox picked the engine
 	s.watchConnect(t)
 }
