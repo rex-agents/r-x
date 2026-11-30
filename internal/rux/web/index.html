@@ -3141,9 +3141,15 @@ function showThread(id, proj = null, sub = null) {
   }
   const atBottom = () => main.scrollHeight - main.scrollTop - main.clientHeight < 80;
   // Each message starts a turn: the message, then its work (tool steps, which
-  // fold into one line when the turn ends), then the reply. Claude handles
-  // queued messages in order, so output goes to the oldest unfinished turn.
+  // fold into one line when the turn ends), then the reply. Output goes to the
+  // newest turn, so it always shows below the last message sent before it: the
+  // runner hands a message to the agent as soon as it's sent, and Claude Code
+  // takes one sent mid-turn into the running turn (one result for both), so
+  // results don't pair off with messages. A result ends every open turn; if the
+  // agent did keep a message for a turn of its own, that turn's output opens a
+  // continuation (owed counts the messages a result may still owe a turn).
   const turns = [];
+  let owed = 0;
   let newReply = null, curEv = 0, curTs = 0;
   // Unseen: everything Claude says or shows after the last event you saw in
   // this thread gets a marker that fades once it has been on screen.
@@ -3257,7 +3263,7 @@ function showThread(id, proj = null, sub = null) {
     const stick = caughtUp && atBottom() && !firstUnseenBelow();
     if (el?.dataset && !el.dataset.ev) el.dataset.ev = curEv;
     if (el?.dataset && !el.dataset.ts && curTs) el.dataset.ts = curTs;
-    (turns[0]?.work || renderInto).append(el);
+    (turns[turns.length - 1]?.work || renderInto).append(el);
     if (isGuest() && pinnable(el)) pin(el);
     if (visibleKinds(el)) markNew(el);
     if (stick) main.scrollTop = main.scrollHeight;
@@ -3293,6 +3299,12 @@ function showThread(id, proj = null, sub = null) {
     if (summary && !final) t.el.append(summary);
     if (unseen.size && steps.length) saveUnseen(); // the folded steps no longer count
     if (caughtUp) syncPill();
+  }
+  // endTurns: a result. It ends every open turn, and its summary goes on the newest.
+  function endTurns(summary) {
+    owed = Math.max(turns.length - 1, 0);
+    while (turns.length > 1) endTurn(null);
+    endTurn(summary);
   }
   main.addEventListener("scroll", () => { if (newReply) syncPill(); });
   const onVisSeen = () => { if (!document.hidden) for (const el of unseen) { io.unobserve(el); io.observe(el); } };
@@ -3498,6 +3510,7 @@ function showThread(id, proj = null, sub = null) {
           if (caughtUp && atBottom()) main.scrollTop = main.scrollHeight; }
         break;
       case "rux_user":
+        owed = 0; // a new message: whatever comes next answers it
         if (ev.mid) { announced.add(ev.mid); queued.get(ev.mid)?.remove(); queued.delete(ev.mid); }
         if (ev.text.startsWith("[rux] ")) {
           const m = ev.text.match(/^\[rux\] worker \S+ \("(.*?)"\)(?::| )(.*?)(?:\. Its last message|$)/m);
@@ -3539,8 +3552,10 @@ function showThread(id, proj = null, sub = null) {
       case "rux_exit":
         if (ev.code) add(h("div", { class: "err-line" }, `claude exited (${ev.code})`));
         while (turns.length) endTurn(null); // no results are coming for these
+        owed = 0;
         break;
       case "assistant":
+        if (!turns.length && owed > 0) { owed--; startTurn(h("div", { hidden: true })); } // a message the last result didn't answer
         for (const p of ev.message?.content || []) {
           if (p.type === "text" && p.text.trim()) { const el = h("div", { class: "text" }, md(p.text)); el._src = p.text; noteCommit(p.text); add(el); }
           else if (p.type === "thinking" && p.thinking) add(step("thinking", "", [h("pre", {}, p.thinking)], "~").el);
@@ -3578,7 +3593,7 @@ function showThread(id, proj = null, sub = null) {
         if (ev.duration_ms) bits.push(Math.round(ev.duration_ms / 1000) + "s");
         if (ev.num_turns) bits.push(ev.num_turns + (ev.num_turns === 1 ? " turn" : " turns"));
         if (curModel) bits.push(shortModel(curModel));
-        endTurn(bits.length ? h("div", { class: "done" }, bits.join(" · ")) : null);
+        endTurns(bits.length ? h("div", { class: "done" }, bits.join(" · ")) : null);
         break;
       }
     }
@@ -3622,13 +3637,14 @@ function showThread(id, proj = null, sub = null) {
     try {
       const pg = await api("GET", pageURL({ before: firstId, min: 150 }));
       // Render the page on its own: its turns are complete, so close them all.
-      const saved = { turns: turns.splice(0), setup, stderr, ws, curModel, curEv, curTs };
+      const saved = { turns: turns.splice(0), owed, setup, stderr, ws, curModel, curEv, curTs };
+      owed = 0;
       const box = h("div", { class: "older" });
       renderInto = box; setup = stderr = ws = null;
       for (const se of pg.events) { curEv = se.id; curTs = se.ts; render(se.ev || {}); }
       while (turns.length) endTurn(null);
       turns.push(...saved.turns); renderInto = tx;
-      ({ setup, stderr, ws, curModel, curEv, curTs } = saved);
+      ({ owed, setup, stderr, ws, curModel, curEv, curTs } = saved);
       const h0 = main.scrollHeight, top0 = main.scrollTop;
       earlier.after(box);
       main.scrollTop = top0 + (main.scrollHeight - h0); // stay where you were
