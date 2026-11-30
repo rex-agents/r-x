@@ -108,7 +108,9 @@ type pushHub struct {
 	delay   time.Duration
 	retry   time.Duration          // pushGoneRetry; tests shorten it
 	sent    func(authapi.PushNote) // tests: called after a note is delivered locally
-	sending sync.WaitGroup         // pushSend calls in flight (tests wait for them before cleanup)
+	// sending counts notes held for the debounce or a retry, and pushSend calls in flight: all
+	// that can still write devices.json (tests wait for it before cleanup).
+	sending sync.WaitGroup
 }
 
 func (s *server) pushes() *pushHub {
@@ -473,7 +475,9 @@ func (h *pushHub) queue(n authapi.PushNote, flush func(authapi.PushNote)) {
 	}
 	p := &pushPending{note: n}
 	h.pending[n.Thread] = p
+	h.sending.Add(1)
 	p.timer = time.AfterFunc(h.delay, func() {
+		defer h.sending.Done()
 		h.mu.Lock()
 		note := p.note
 		delete(h.pending, n.Thread)
@@ -631,7 +635,9 @@ func (s *server) pushSend(n authapi.PushNote, to []*pushDevice) []authapi.PushRe
 	h.saveLocked()
 	h.mu.Unlock()
 	for _, id := range retry {
+		h.sending.Add(1)
 		time.AfterFunc(h.retry, func() {
+			defer h.sending.Done()
 			h.mu.Lock()
 			d := h.find(id)
 			h.mu.Unlock()

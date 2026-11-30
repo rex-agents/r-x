@@ -188,8 +188,9 @@ picks the guest type, within the project's [zone](projects-and-managers.md#zonin
 
 `cpus` is a positive whole number and `memory` a size such as `8G` or `512M` (a number and `K`, `M`, `G`
 or `T`, as `rox up --memory` takes it). They go to `rox up` as `--cpus` and `--memory`, only when set.
-Unset, a thread gets what it got before: `--memory` from `rux serve --memory` (4G) for a container, and
-rox's own defaults (and the repo's `.rox.json`) otherwise. A [project](projects-and-managers.md) can set
+Unset, a thread gets the repo's `.rox.json` value for its runtime, if the branch sets one (see
+[the repo's .rox.json and .rox.sh](projects-and-managers.md#the-repos-roxjson-and-roxsh)). Otherwise a
+container gets `--memory` from `rux serve --memory` (4G), and other runtimes get rox's own defaults. A [project](projects-and-managers.md) can set
 defaults for both, used where a thread leaves them unset.
 
 The size is saved with the thread (`cpus` and `memory` in `/api/threads`, the thread's `ThreadSummary` in
@@ -283,8 +284,11 @@ peers connect. The Thunderbolt bridge (`bridge0`) never counts.
 `--guest-cidrs` replaces the default allowlist, vmnet bridges included; loopback is always allowed.
 Each thread also has its own token.
 
-If a guest's runner hasn't connected after 2 minutes, the thread says which address the guest was
-told to dial, the guest's own address, and whether the runner listener refuses it.
+rux starts each guest's runner with `rox exec` once `rox up` finishes, so guests need SSH but not Rex. If that
+fails, the thread fails at once with rox's message. If the runner started but hasn't connected after 2
+minutes, the thread says whether the guest ever downloaded the runner, and quotes the last line of its log
+(`~/.rux/runner.log`). It also says which address the guest was told to dial, the guest's own address, and
+whether the runner listener refuses it.
 
 ### Testing without Rox
 

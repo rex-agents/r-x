@@ -303,7 +303,9 @@ func TestDirProjectThreadUsesLocalCopy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "rox up", func() bool { return strings.Contains(readLog(log), "up ") })
+	waitFor(t, "rox up and the runner", func() bool {
+		return strings.Contains(readLog(log), "up ") && strings.Contains(readLog(log), "--thread "+th.meta.ID)
+	})
 	line := strings.TrimSpace(readLog(log))
 	cwd, args, _ := strings.Cut(line, "|")
 	if r, _ := filepath.EvalSymlinks(cwd); r != co {
@@ -335,8 +337,10 @@ func TestDirProjectThreadUsesLocalCopy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "second rox up", func() bool { return strings.Count(readLog(log), "up container --local") == 2 })
-	if !strings.Contains(readLog(log), "--role 'manager'") || mgr.meta.LocalDir != co {
+	waitFor(t, "second rox up and its runner", func() bool {
+		return strings.Count(readLog(log), "up container --local") == 2 && strings.Contains(readLog(log), `--role '\''manager'\''`)
+	})
+	if !strings.Contains(readLog(log), `--role '\''manager'\''`) || mgr.meta.LocalDir != co {
 		t.Errorf("manager: %s", readLog(log))
 	}
 

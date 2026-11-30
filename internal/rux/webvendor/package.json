@@ -1,0 +1,22 @@
+{
+  "name": "rux-web-vendor",
+  "private": true,
+  "description": "The prosemirror bundle for the rux web app's composer: build.sh writes ../web/vendor/prosemirror.js",
+  "license": "MIT",
+  "dependencies": {
+    "markdown-it": "15.0.3",
+    "prosemirror-commands": "1.7.2",
+    "prosemirror-history": "1.5.2",
+    "prosemirror-inputrules": "1.7.0",
+    "prosemirror-keymap": "1.2.3",
+    "prosemirror-markdown": "1.14.0",
+    "prosemirror-model": "1.25.13",
+    "prosemirror-schema-list": "1.6.1",
+    "prosemirror-state": "1.4.4",
+    "prosemirror-transform": "1.12.7",
+    "prosemirror-view": "1.44.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

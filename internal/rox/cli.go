@@ -103,6 +103,8 @@ func projectFlags(c *cobra.Command, o *UpOptions) {
 	f.StringArrayVar(&o.GitKeys, "git-key", nil, "Git SSH identity for rix to use (repeatable)")
 	f.StringVar(&o.GitKnownHosts, "git-known-hosts", "", "known_hosts file for Git SSH servers")
 	f.BoolVar(&o.NoHook, "no-hook", false, "skip the project's .rox.sh")
+	f.BoolVar(&o.HookOutput, "hook-output", false, "show .rox.sh's output as it runs")
+	f.BoolVar(&o.CloneHere, "clone-here", false, "fetch the project on this machine, with rix's GitHub token for GitHub over HTTPS, and copy it into the guest, which needs no Git access of its own")
 	f.BoolVar(&o.Local, "local", false, "copy this checkout's unpushed commits and uncommitted files into the guest")
 	f.BoolVar(&o.OpenShell, "open-shell", false, "open a shell for the guest where a hook provider shows one (rox-rex: the Rex app or a Guest tab), or run rox shell here")
 	f.StringVar(&o.Agents, "agents", "", "agent CLIs to install for this launch, such as claude,codex or claude=1.2.3")
@@ -550,13 +552,20 @@ func templateCommand() *cobra.Command {
 	o := &TemplateOptions{}
 	var host string
 	var boot int
+	var asJSON bool
 	c := &cobra.Command{
-		Use:   "template macos|linux",
-		Short: "prepare a Tart template and point the config at it",
+		Use:   "template macos|linux|ls",
+		Short: "prepare a Tart template and point the config at it, or list them",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			if args[0] != "macos" && args[0] != "linux" {
-				return errors.New("Choose macos or linux")
+			if args[0] == "ls" && host == "" {
+				return ListTemplates(o.Config, asJSON)
+			}
+			if asJSON && args[0] != "ls" {
+				return errors.New("--json is for rox template ls")
+			}
+			if args[0] != "macos" && args[0] != "linux" && args[0] != "ls" {
+				return errors.New("Choose macos or linux, or ls to list templates")
 			}
 			if o.Distro != "" {
 				if _, ok := LinuxTemplateBases[o.Distro]; !ok {
@@ -580,10 +589,12 @@ func templateCommand() *cobra.Command {
 	f := c.Flags()
 	f.StringVarP(&host, "host", "S", "", "prepare it on this remote host")
 	f.StringVar(&o.Config, "config", "", "config file on the machine that runs the guests")
-	f.StringVar(&o.Name, "name", "", "template name; defaults to macos.image or rox-macos, or rox-DISTRO")
+	f.StringVar(&o.Name, "name", "", "template name; defaults to macos.image or rox-macos (rox-macos-xcode with --xcode), or rox-DISTRO")
 	f.StringVar(&o.Base, "base", "", "Tart image to clone the template from")
 	f.StringVar(&o.Distro, "distro", "", "Linux distribution: ubuntu (default), debian, fedora or arch")
-	f.BoolVar(&o.Default, "default", false, "make this the linux image even when another one is configured")
+	f.BoolVar(&o.Default, "default", false, "make this the image rox up macos|linux starts even when another one is configured")
+	f.BoolVar(&o.Xcode, "xcode", false, "a macOS template with Xcode and the iOS Simulator; the base defaults to "+DefaultXcodeTemplateBase)
+	f.BoolVar(&asJSON, "json", false, `with ls: print {"schema": 1, "macos": [...], "linux": "..."} as JSON`)
 	f.BoolVar(&o.WithRex, "with-rex", false, "also install Rex in the template, for guests that use the rox-rex hook")
 	f.StringVar(&o.RexChannel, "rex-channel", "", "Rex channel for a Linux template with --with-rex: stable, preview or snapshot")
 	f.StringVar(&o.BasePassword, "base-password", DefaultBasePassword, "the base image's login password, which rox replaces")

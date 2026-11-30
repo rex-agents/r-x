@@ -144,6 +144,18 @@ func TestAnyThreadSpawnsSubAgents(t *testing.T) {
 	if child.meta.Engine != "harness" || child.meta.Model != "anthropic/claude-sonnet-5-5" || child.meta.Project != pid {
 		t.Errorf("child = %+v", child.meta)
 	}
+	// The child's guest fails to start (there's no rox), in the background: its last write is the
+	// wake-up it queues for the parent. Wait for it, so nothing writes to the data dir as it goes.
+	waitFor(t, "the child's start to fail", func() bool {
+		agent.mu.Lock()
+		defer agent.mu.Unlock()
+		for _, it := range agent.outbox {
+			if strings.Contains(it.Msg.Text, "failed to start") {
+				return child.view().Status == "failed"
+			}
+		}
+		return false
+	})
 	// It shows up in the parent's subagents, and only the parent manages it.
 	var sub int
 	for _, ts := range s.threadSummaries() {

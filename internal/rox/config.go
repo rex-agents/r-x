@@ -133,7 +133,7 @@ var ProjectKeys = map[string][]string{
 }
 
 // LauncherKeys describe the launch machine, so only its own config may set them.
-var LauncherKeys = []string{"engine", "user", "identity", "host_key", "git_keys", "git_known_hosts", "tailscale", "git_agent"}
+var LauncherKeys = []string{"engine", "user", "identity", "host_key", "templates", "git_keys", "git_known_hosts", "tailscale", "git_agent"}
 
 // CloudKeys are the fly and railway sections' own settings.
 var CloudKeys = map[string][]string{

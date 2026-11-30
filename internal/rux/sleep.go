@@ -168,9 +168,7 @@ func (s *server) wakeThread(t *thread, m threadMeta) {
 	}
 	// The runner died with the guest. It takes a lock on its state, so a second copy, such
 	// as one the guest's Rex restores, exits at once.
-	script := loadAgentEnv +
-		`mkdir -p "$HOME/.rux"; nohup bash -lc ` + shQuote(s.runnerCommand(&m, guestRuntime(&m))) +
-		` >>"$HOME/.rux/runner.log" 2>&1 </dev/null &`
+	script := s.runnerScript(&m, guestRuntime(&m), "$HOME/.rux/runner.log")
 	if out, err := exec.Command(s.roxBin, "exec", m.Guest, "--", "sh", "-c", script).CombinedOutput(); err != nil {
 		fail("couldn't restart the runner", out, err)
 		return

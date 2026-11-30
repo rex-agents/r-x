@@ -215,6 +215,11 @@ func Stream(line string) {
 	writeLine("    " + styleFaint.Render("┆ "+truncate(StripANSI(strings.TrimRight(line, "\r\n")), 200)))
 }
 
+// Output prints a line of a subprocess's output that the user asked to see, verbose or not.
+func Output(line string) {
+	writeLine("    " + styleFaint.Render("┆ "+truncate(StripANSI(strings.TrimRight(line, "\r\n")), 200)))
+}
+
 func padRight(s string, n int) string {
 	visible := len([]rune(StripANSI(s)))
 	if visible >= n {

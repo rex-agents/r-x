@@ -24,7 +24,8 @@ rox-rex reaches guests only through `rox exec` and reads them from the hook's re
 socket is a relay: each connection to `rex.sock` in the guest's runtime folder runs `rex dial-stdio`
 in the guest through `rox exec`. Its state is `rex.json` in the guest's state folder.
 
-Without rox-rex: `rox up -- COMMAND` warns that the command didn't run (use `rox exec`), the
+Without rox-rex, or for a guest without Rex: `rox up -- COMMAND` runs the command over SSH in the
+foreground, like `rox exec`, and exits with its status (see [rox up](creating-guests.md#rox-up)). Without rox-rex, the
 `tailscale` setting is ignored with a warning, and `rox open NAME` and `--open-shell` run
 `rox shell`.
 

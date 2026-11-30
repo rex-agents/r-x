@@ -29,7 +29,8 @@ Workers push branches; only you merge.
 There are two ways, both in the [authority TUI](authority-tui.md#new-project) (`p` on the nav view):
 
 - **From GitHub**: pick one of your repositories, or type owner/name or a URL. `POST /api/projects {"repo": "acme/web"}`
-  makes the project (or returns the existing one). Every thread clones the repo in its own guest.
+  makes the project (or returns the existing one). Every thread clones the repo in its own guest, set up
+  by the repo's [`.rox.json` and `.rox.sh`](#the-repos-roxjson-and-roxsh) when it has them.
 - **From a local directory** on the authority's machine: `POST /api/projects {"dir": "/Users/you/code/app"}`.
   The directory must be inside your home directory and the root of a git checkout, with at least one commit,
   a branch checked out and a remote. rux never runs `git init` or changes the directory; the error says what
@@ -55,6 +56,45 @@ started with `rox up RUNTIME --local`, run inside the directory. That means:
 - Threads for the project always run on the authority that owns the directory. In a pack, a request for the
   project is placed there whatever the leader would choose, and one pinned to another authority is refused.
 
+### The repo's .rox.json and .rox.sh
+
+A thread in a repo project gets the setup `rox up` would give that repo. When the thread starts, the
+authority looks for rox's [project files](../rox/project-settings.md) at the tip of the thread's branch
+(or the default branch). It does a shallow fetch of just the commit and its trees, plus `.rox.json` itself,
+using the same GitHub token the guest gets, so private repos work too.
+
+- **Neither file:** nothing changes. rux starts an empty guest (`rox up RUNTIME --no-project`) and the
+  runner clones the repo into `~/work/NAME`.
+- **`.rox.json`, `.rox.sh` or both:** rux runs `rox up RUNTIME --project NAME --repo URL --branch BRANCH --clone-here --hook-output --no-git-agent`.
+  rox fetches the branch on the authority and copies it into the guest as a Git bundle
+  ([`--clone-here`](../rox/creating-guests.md#rox-up)), so the guest still gets no SSH keys or token while
+  it's set up. rox then applies `.rox.json` (image, CPUs, memory, prebuild, agents), and either runs
+  `.rox.sh` or uses the project image it was baked into. A changed `.rox.sh` rebuilds that image, as it
+  does for `rox up`. The runner works in rox's checkout, `~/NAME`. The setup log says which files it found.
+- **`.rox.sh`'s output** streams into the thread's setup log. If it fails, so does the thread, with the
+  error `rox up failed: the project's .rox.sh failed on BRANCH…`, and the guest is kept for `rox shell`, as
+  rox does. A `.rox.json` that rox rejects fails the thread with rox's message.
+- **In an existing guest** (`guest`), rux adds the branch with `rox add GUEST --project rux-THREAD --clone-here --no-agents …`.
+  The checkout lands in `~/rux-THREAD`, and `.rox.sh` runs there.
+- **If the authority can't read the branch** (a network error, or no access), the thread starts as if it had
+  neither file, and the setup log says why.
+
+What wins when settings disagree:
+
+1. What rux sets wins over `.rox.json`. That covers the thread's `cpus` and `memory`, the project's
+   resource defaults in rux, the runtime (from the request or the project's [zone](#zoning-a-project)) and
+   the zone's container engine. `.rox.json`'s `backend` is therefore never used, because rux always names the runtime.
+2. `.rox.json` wins over rux's built-in defaults. A `.rox.json` that sets `memory` for the thread's runtime
+   replaces `rux serve --memory` (4G for containers). This also holds for local-directory projects.
+3. Agents add up: rox installs the thread's agent and any agents `.rox.json` lists.
+4. Settings that only make sense on your own machine never reach a thread. `.rox.local.json` isn't read,
+   because rux runs rox outside any checkout. rox itself rejects launcher-only keys in `.rox.json`, such as
+   `engine`, `user` or `identity`.
+
+Sub-agents started with `rux agent` already get all of this, because they run a full `rox up --repo` with
+your own Git access. Local-directory projects get it through `--local` (see above), except that no project
+image is used.
+
 Adding a local directory, and the directory browser behind the picker (`GET /api/fs/dirs`), is only allowed
 from the machine itself: over the authority's unix socket or from loopback. A request that came through
 `tailscale serve` (or any proxy that sets `Tailscale-User-Login`, `X-Forwarded-For` or `Forwarded`), or from
@@ -69,7 +109,8 @@ for containers, the engine:
 | --- | --- |
 | `container` | a container on any engine |
 | `container:apple`, `container:docker`, `container:podman` | a container on that engine (rox's engine `container` is Apple's) |
-| `linux`, `macos` | a Tart VM (Apple Silicon Macs) |
+| `linux`, `macos` | a Tart VM (Apple Silicon Macs). `macos` covers `macos:xcode` too, as `container` covers every engine |
+| `macos:xcode` | a Tart macOS VM from the authority's Xcode template, for the iOS Simulator ([iOS guests](../rox/templates.md#ios-guests)) |
 | `fly`, `railway` | a cloud guest, over Tailscale |
 | `host` | no guest: the runner runs unsandboxed on the authority's machine (`placement.local`) |
 
@@ -101,6 +142,8 @@ expose it.
 Every authority checks which of these it can run, at startup and every 10 minutes:
 
 - `macos`, `linux`: Apple Silicon, with `tart` installed and `tart list` working.
+- `macos:xcode`: `macos`, and a macOS template marked `xcode` in rox's config (`rox template ls --json`;
+  build one with `rox template macos --xcode`). Without one, `rux authority caps` says so.
 - `container:apple`: Apple Silicon, with Apple's `container` CLI installed.
 - `container:docker`, `container:podman`: the engine installed and running (`docker info`, `podman info`).
 - `fly`, `railway`: the CLI installed, signed in (`fly auth whoami`, `railway whoami`, or `FLY_API_TOKEN`,
@@ -127,8 +170,16 @@ sub-agents from `start_thread`, which takes an optional `runtime`):
   one the authority can't run fails naming what it can. `runtime` also takes `container:ENGINE`, which runs
   `rox up container --engine ENGINE`. A thread that doesn't name one gets a type both the zone allows and
   the authority can run: a container if there is one (on the host's default engine when it can), else the
-  first in the order `container:*`, `linux`, `macos`, `fly`, `railway`.
-- **Existing guests.** A `guest` is checked with `rox inspect`; one of another kind is refused.
+  first in the order `container:*`, `linux`, `macos`, `macos:xcode`, `fly`, `railway`.
+- **Xcode guests.** `runtime: "macos:xcode"` (or a zone that allows only that) runs
+  `rox up macos --image TEMPLATE`, where `TEMPLATE` is rox's Xcode template (the default template if it
+  has Xcode, else the first that does), recorded on the thread as `guest_image`. Unless the thread or its
+  project sets a size, the guest gets 6 CPUs (on a host with more) and 12G of memory (8G, or the template's own size, on a smaller
+  host). Before the runner starts, the guest runs `xcrun simctl help`; if that fails, the thread fails with
+  `rox up failed: this guest can't run the iOS Simulator from template …` and how to rebuild it. `runtime: "macos"`
+  always means the default template, even in a zone of `macos`.
+- **Existing guests.** A `guest` is checked with `rox inspect`; one of another kind is refused. rox reports
+  an Xcode guest as `macos`, so a zone of only `macos:xcode` refuses existing guests; zone it `macos` to attach one.
 - **The host.** `placement.local` needs `host` in the zone (above).
 
 #### Flagged threads
