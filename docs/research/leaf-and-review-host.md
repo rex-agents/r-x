@@ -316,6 +316,9 @@ The reviewer gets one link:
 
 ## 5. Phased plan
 
+Detailed follow-ups: [review-host-phase1.md](review-host-phase1.md) (phase 1 implementation plan, PR breakdown) and
+[rox-simd-spec.md](rox-simd-spec.md) (the clean-room functional spec for phase 4; safe to hand to the implementer).
+
 | # | Phase | Size | Notes |
 |---|---|---|---|
 | 0 | **This spike**: web PoC (`internal/review`, `cmd/review-poc`) | done | The proxy, injection, token cookie, overlay (pin, draw, note, list), JSON notes and the agent message all work. Tests are in `internal/review/review_test.go`. |
