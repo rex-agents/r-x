@@ -58,6 +58,9 @@ type Conv struct {
 	// Links looks up an agent link's card for the transcript (authapi/links.go); ok is false
 	// until the host knows it. nil: every card shows as unresolved.
 	Links func(ref string) (authapi.AgentLink, bool)
+	// PRs looks up a GitHub pull request's card (authapi/pr.go); ok is false until the host
+	// knows it. nil: every PR card is plain.
+	PRs func(repo string, number int) (authapi.PullRequest, bool)
 }
 
 // Kind is what an Action asks the host to do.
@@ -408,7 +411,7 @@ func (v *View) refresh() {
 		return
 	}
 	v.Tr.ReadOnly = v.c.ReadOnly || v.EscBack // no "esc to interrupt" when esc goes back
-	v.Tr.Links, v.Tr.LinkSel = v.c.Links, v.linkSel
+	v.Tr.Links, v.Tr.PRs, v.Tr.LinkSel = v.c.Links, v.c.PRs, v.linkSel
 	v.VP.Width = max(v.W-4, 10)
 	render := func() {
 		v.VP.SetContent(v.Tr.Render(v.c.Snap, v.VP.Width, v.ExpandAll, v.Expanded[v.c.Key], v.toolPrefix()))

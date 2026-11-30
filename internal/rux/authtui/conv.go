@@ -232,6 +232,7 @@ func (m *Model) repaint() {
 	}
 	c := buildConv(m.convSource())
 	c.Links = m.links.lookup(&m.pack)
+	c.PRs = m.links.prLookup()
 	m.chat.EscBack = len(m.linkBack) > 0
 	m.chat.Set(c)
 }

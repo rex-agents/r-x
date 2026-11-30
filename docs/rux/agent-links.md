@@ -31,7 +31,7 @@ Here's what we did: [fix the login bug](rux:thread/k3f9a2 "pushed fix/login; tes
 | `thread/ID/SUB` | a thread's sub-agent (by id, id prefix or name) |
 | anything else | what [`rux agent REF`](rux-agent.md) would open |
 
-The link reads as its text, and the cards follow the paragraph. In a [rux ui](rich-ui.md) spec the same card is the `AgentLink` component: `{"type": "AgentLink", "props": {"ref": "thread/k3f9a2", "title": "…", "summary": "…"}}`.
+The link reads as its text, and the cards follow the paragraph. GitHub pull request links get cards of their own: see [pull request cards](pull-requests.md). In a [rux ui](rich-ui.md) spec the same card is the `AgentLink` component: `{"type": "AgentLink", "props": {"ref": "thread/k3f9a2", "title": "…", "summary": "…"}}`.
 
 The lead's, the managers' and the workers' system prompts tell them to link the conversations they report on. Some links come for free: a worker's "finished a turn" row in its manager's chat carries the worker's card, quoting what it said last, and so do `start_thread` and `read_thread` results, whose text also hands the agent the link to use.
 

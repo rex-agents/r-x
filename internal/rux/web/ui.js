@@ -441,6 +441,14 @@ select.ui-input { appearance: none; -webkit-appearance: none; color: var(--text)
       // The app's agent link card (index.html's agentLink); elsewhere just its title.
       AgentLink: (p) => typeof window.agentLink === "function" ? window.agentLink(str(p.ref), { text: str(p.title), quote: str(p.summary) })
         : h("div", { class: "ui-card" }, h("div", { class: "ui-card-t" }, str(p.title || p.ref)), p.summary ? h("div", { class: "ui-card-s" }, str(p.summary)) : null),
+      // The app's pull request card (index.html's prCard); elsewhere a link.
+      PullRequest: (p) => {
+        const m = typeof p.url === "string" ? p.url.match(/^https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9][A-Za-z0-9-]*)\/([A-Za-z0-9._-]+)\/pull\/(\d+)/) : null;
+        const repo = m ? m[1] + "/" + m[2] : str(p.repo || "").replace(/#\d+$/, ""), n = m ? +m[3] : Math.floor(num(p.number, +(String(p.repo || "").match(/#(\d+)$/)?.[1] || 0)));
+        if (!/^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+$/.test(repo) || !(n > 0)) return h("div", { class: "ui-err" }, "PullRequest needs repo and number, or url");
+        return typeof window.prCard === "function" ? window.prCard(repo, n)
+          : h("a", { class: "ui-card", href: `https://github.com/${repo}/pull/${n}`, target: "_blank", rel: "noopener noreferrer" }, `${repo} #${n}`);
+      },
     };
     const field = (label, control) => label ? h("div", { class: "ui-field" }, h("label", {}, str(label)), control) : control;
 

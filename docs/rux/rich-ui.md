@@ -39,4 +39,5 @@ component and its props), validation, the expressions (`$state`, `$bindState`, `
 uispec's tests fail if either renderer drifts from the catalog, and `uispec/testdata/every.json`
 uses every component.
 - `AgentLink` is a card that opens another agent's conversation: see [agent links](agent-links.md).
+- `PullRequest` is a GitHub pull request's card (state, branches, size, checks, reviews): see [pull request cards](pull-requests.md).
 - [Managers](projects-and-managers.md) have a `thread_stats` tool and are told to answer "how's it going?" with a dashboard.

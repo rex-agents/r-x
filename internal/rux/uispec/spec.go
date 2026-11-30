@@ -54,6 +54,9 @@ func Normalize(raw json.RawMessage) (json.RawMessage, error) {
 				kids = append(kids, k)
 			}
 			out := map[string]any{"type": e.Type}
+			if len(e.Props) == 0 {
+				e.Props = looseProps(node)
+			}
 			if len(e.Props) > 0 {
 				out["props"] = e.Props
 			}
@@ -95,6 +98,9 @@ func Normalize(raw json.RawMessage) (json.RawMessage, error) {
 		}
 		if !Known(e.Type) {
 			unknown = append(unknown, fmt.Sprintf("%s (%q)", id, e.Type))
+		}
+		if err := checkProps(e.Type, el); err != nil {
+			return nil, fmt.Errorf("element %q: %v", id, err)
 		}
 		var kids []string
 		if len(e.Children) > 0 && json.Unmarshal(e.Children, &kids) != nil {
@@ -307,4 +313,68 @@ func Num(v any, def float64) float64 {
 		return 0
 	}
 	return def
+}
+
+// looseProps is a nested element's props written beside its type ({"type": "PullRequest",
+// "repo": "o/r", "number": 3}) rather than under "props"; nil when it has none.
+func looseProps(node json.RawMessage) json.RawMessage {
+	var all map[string]json.RawMessage
+	if json.Unmarshal(node, &all) != nil {
+		return nil
+	}
+	for _, k := range []string{"type", "props", "children", "visible", "on", "id", "key"} {
+		delete(all, k)
+	}
+	if len(all) == 0 {
+		return nil
+	}
+	b, _ := json.Marshal(all)
+	return b
+}
+
+// prURL matches a pull request's URL on GitHub.
+var prURL = regexp.MustCompile(`^https?://(?:www\.)?github\.com/[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+/pull/[0-9]+(?:[/?#]\S*)?$`)
+
+// prRepo matches owner/name.
+var prRepo = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$`)
+
+// checkProps checks the props of the components whose props must make sense together: a
+// PullRequest needs url, or repo and number. Expressions ($state…) pass: they're read later.
+func checkProps(typ string, el json.RawMessage) error {
+	if typ != "PullRequest" {
+		return nil
+	}
+	var e struct {
+		Props map[string]any `json:"props"`
+	}
+	json.Unmarshal(el, &e)
+	isExpr := func(v any) bool { _, ok := v.(map[string]any); return ok }
+	repo, url, num := e.Props["repo"], e.Props["url"], e.Props["number"]
+	if isExpr(repo) || isExpr(url) || isExpr(num) {
+		return nil
+	}
+	if u, ok := url.(string); ok && u != "" {
+		if !prURL.MatchString(u) {
+			return fmt.Errorf("PullRequest url %q isn't a GitHub pull request (https://github.com/OWNER/REPO/pull/N)", u)
+		}
+		return nil
+	}
+	r, _ := repo.(string)
+	if r == "" {
+		return fmt.Errorf(`PullRequest needs "repo" (owner/name) and "number", or "url"`)
+	}
+	if !prRepo.MatchString(r) {
+		return fmt.Errorf("PullRequest repo %q isn't owner/name", r)
+	}
+	switch n := num.(type) {
+	case float64:
+		if n >= 1 && n == float64(int(n)) {
+			return nil
+		}
+	case string:
+		if i, err := strconv.Atoi(n); err == nil && i >= 1 {
+			return nil
+		}
+	}
+	return fmt.Errorf("PullRequest %s needs a pull request \"number\"", r)
 }

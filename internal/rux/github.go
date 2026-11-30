@@ -27,6 +27,8 @@ type github struct {
 	reposAt  time.Time
 	reposErr error
 	loading  chan struct{} // closed when the in-flight fetch finishes
+
+	prs prCache // pull request cards (github_pr.go)
 }
 
 type ghIdent struct {

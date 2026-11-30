@@ -3,6 +3,8 @@ package authtui
 import (
 	"net/url"
 	"sort"
+	"strconv"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -34,6 +36,10 @@ type linkCache struct {
 	got      map[string]authapi.AgentLink
 	want     map[string]bool
 	inflight bool
+
+	prs        map[string]prItem // pull requests, by authapi.PRKey
+	prWant     map[string]prWant
+	prInflight bool
 }
 
 // lookup is chatview's Conv.Links: the link as resolved, with its live status from pack.
@@ -208,4 +214,111 @@ func (m *Model) linkBackName() string {
 		return role(t)
 	}
 	return "conversation"
+}
+
+// Pull request cards (authapi/pr.go): the authority fetches each PR from GitHub (GET
+// /api/github/pr); a card drawn again after prStale asks again, and the authority's own cache
+// keeps that cheap.
+const prStale = time.Minute
+
+// PR is GET /api/github/pr: a pull request's card. refresh asks the authority to look again
+// unless it just did.
+func (c *Client) PR(repo string, number int, refresh bool) (authapi.PullRequest, error) {
+	q := url.Values{"repo": {repo}, "number": {strconv.Itoa(number)}}
+	if refresh {
+		q.Set("refresh", "1")
+	}
+	var out authapi.PullRequest
+	err := c.do("GET", "/api/github/pr?"+q.Encode(), nil, &out)
+	return out, err
+}
+
+// prsMsg is what a round of GET /api/github/pr brought, by PR key.
+type prsMsg struct {
+	got map[string]authapi.PullRequest
+}
+
+type prItem struct {
+	pr authapi.PullRequest
+	at time.Time
+}
+
+type prWant struct {
+	repo    string
+	number  int
+	refresh bool
+}
+
+// prLookup is chatview's Conv.PRs: the PR as fetched; a card not known yet, or stale, is wanted.
+func (lc *linkCache) prLookup() func(string, int) (authapi.PullRequest, bool) {
+	return func(repo string, n int) (authapi.PullRequest, bool) {
+		k := authapi.PRKey(repo, n)
+		it, ok := lc.prs[k]
+		if !ok || time.Since(it.at) > prStale {
+			if lc.prWant == nil {
+				lc.prWant = map[string]prWant{}
+			}
+			lc.prWant[k] = prWant{repo, n, ok}
+		}
+		return it.pr, ok
+	}
+}
+
+// fetchPRs asks the authority about the PRs wanted, a round at a time; nil when there are none.
+func (lc *linkCache) fetchPRs(c *Client) tea.Cmd {
+	if lc.prInflight || len(lc.prWant) == 0 {
+		return nil
+	}
+	want := lc.prWant
+	lc.prWant, lc.prInflight = nil, true
+	return func() tea.Msg {
+		got := map[string]authapi.PullRequest{}
+		for k, w := range want {
+			pr, err := c.PR(w.repo, w.number, w.refresh)
+			if err != nil {
+				pr = authapi.PullRequest{Repo: w.repo, Number: w.number, URL: authapi.PRURL(w.repo, w.number), Error: "couldn't ask the authority"}
+			}
+			got[k] = pr
+		}
+		return prsMsg{got}
+	}
+}
+
+// applyPRs keeps what a round brought. A PR that was known and now failed keeps what it showed.
+func (lc *linkCache) applyPRs(msg prsMsg) {
+	lc.prInflight = false
+	if lc.prs == nil {
+		lc.prs = map[string]prItem{}
+	}
+	for k, pr := range msg.got {
+		if old, ok := lc.prs[k]; ok && pr.State == "" && old.pr.State != "" {
+			pr = old.pr
+		}
+		lc.prs[k] = prItem{pr, time.Now()}
+	}
+}
+
+// handle keeps what a links or PR fetch brought; false for any other message.
+func (lc *linkCache) handle(msg tea.Msg) bool {
+	switch msg := msg.(type) {
+	case linksMsg:
+		lc.apply(msg)
+	case prsMsg:
+		lc.applyPRs(msg)
+	default:
+		return false
+	}
+	return true
+}
+
+// fetchAll asks about the agent links and PRs the transcript drew but doesn't know.
+func (lc *linkCache) fetchAll(c *Client) tea.Cmd {
+	a, b := lc.fetch(c), lc.fetchPRs(c)
+	switch {
+	case a == nil:
+		return b
+	case b == nil:
+		return a
+	}
+	return tea.Batch(a, b)
 }
