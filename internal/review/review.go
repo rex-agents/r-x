@@ -137,6 +137,12 @@ type Feedback struct {
 	// ShotNote says why there isn't one yet: "rendering", or what went wrong.
 	Shot     string `json:"shot,omitempty"`
 	ShotNote string `json:"shot_note,omitempty"`
+	// Sim is the screen of a note on an iOS simulator review, set by the host. Point and Strokes
+	// are then in the screen's pixels rather than the page's.
+	Sim *SimInfo `json:"sim,omitempty"`
+	// Frame is, in a note from the device page, the timestamp of the frame the reviewer marked
+	// (the stream's µs). The host uses it to find the frame it held, then clears it.
+	Frame uint64 `json:"frame,omitempty"`
 }
 
 // clean checks a note from the overlay and cuts it to size. Fields the server sets are cleared.
@@ -147,6 +153,7 @@ func (f *Feedback) clean() error {
 		return fmt.Errorf("unknown kind %q", f.Kind)
 	}
 	f.ID, f.Review, f.Status, f.Round, f.Reviewer, f.At, f.Shot, f.ShotNote = "", "", "", 0, Identity{}, time.Time{}, "", ""
+	f.Sim = nil
 	f.Comment = strings.TrimSpace(f.Comment)
 	if f.Comment == "" && len(f.Strokes) == 0 {
 		return errors.New("write a comment or draw something")
@@ -212,10 +219,17 @@ func (f Feedback) Message() string {
 // write renders the note. image is the number of its screenshot among the message's images, or 0.
 func (f Feedback) write(b *strings.Builder, heading string, image int) {
 	what := map[string]string{"pin": "Pinned on an element", "drawing": "Drawn on the page", "note": "Note on the page"}[f.Kind]
+	if f.Sim != nil {
+		what = map[string]string{"pin": "Pinned on the iOS simulator's screen", "drawing": "Drawn on the iOS simulator's screen", "note": "Note on the iOS app"}[f.Kind]
+	}
 	if heading != "" {
 		fmt.Fprintf(b, "%s %s, from %s\n\n", heading, what, f.Reviewer.Label())
 	} else {
 		fmt.Fprintf(b, "%s, from %s\n\n", what, f.Reviewer.Label())
+	}
+	if f.Sim != nil {
+		f.writeSim(b, image)
+		return
 	}
 	fmt.Fprintf(b, "%s\n", dataStart)
 	fmt.Fprintf(b, "Address: %s\n", quote(f.URL))
@@ -255,6 +269,55 @@ func (f Feedback) write(b *strings.Builder, heading string, image int) {
 	fmt.Fprintf(b, "%s\n", dataEnd)
 	if image > 0 {
 		fmt.Fprintf(b, "Screenshot: image %d of this message, the page at the reviewer's viewport with their mark in red\n", image)
+	}
+	if f.Comment != "" {
+		fmt.Fprintf(b, "Comment (note %s):\n> %s\n", f.ID, strings.ReplaceAll(quote(f.Comment), "\n", "\n> "))
+	}
+	b.WriteString("\n")
+}
+
+// writeSim is the body of a note on a simulator: the device, the app and what's under a pin.
+func (f Feedback) writeSim(b *strings.Builder, image int) {
+	s := f.Sim
+	fmt.Fprintf(b, "%s\n", dataStart)
+	fmt.Fprintf(b, "Device: %s (%s)", quote(firstNonEmpty(s.Name, "simulator")), quote(s.Device))
+	if s.W > 0 {
+		fmt.Fprintf(b, ", screen %dx%d px", s.W, s.H)
+		if s.Orientation != "" {
+			fmt.Fprintf(b, " %s", quote(s.Orientation))
+		}
+	}
+	b.WriteString("\n")
+	if s.App != "" {
+		fmt.Fprintf(b, "App: %s (%s)\n", quote(firstNonEmpty(s.AppName, s.App)), quote(s.App))
+	}
+	if p := f.Point; p != nil {
+		fmt.Fprintf(b, "Point: %.0f,%.0f (screen px; rux sim tap %.0f %.0f)\n", p.X, p.Y, p.X, p.Y)
+	}
+	if e := s.Element; e != nil {
+		fmt.Fprintf(b, "Element: %s", quote(firstNonEmpty(e.Role, "element")))
+		if e.Label != "" {
+			fmt.Fprintf(b, " %q", quote(e.Label))
+		}
+		if e.Value != "" {
+			fmt.Fprintf(b, " value=%q", quote(e.Value))
+		}
+		if e.Identifier != "" {
+			fmt.Fprintf(b, " id=%s", quote(e.Identifier))
+		}
+		fmt.Fprintf(b, " (at %.0f,%.0f %.0fx%.0f)\n", e.Frame.X, e.Frame.Y, e.Frame.W, e.Frame.H)
+	}
+	if len(f.Strokes) > 0 {
+		box := bounds(f.Strokes)
+		fmt.Fprintf(b, "Drawing: %d stroke(s) covering %.0fx%.0f at %.0f,%.0f (screen px)\n", len(f.Strokes), box.W, box.H, box.X, box.Y)
+	}
+	fmt.Fprintf(b, "%s\n", dataEnd)
+	if image > 0 {
+		seen := "the screen as the reviewer saw it"
+		if !s.Seen {
+			seen = "the screen just after the reviewer saved the note"
+		}
+		fmt.Fprintf(b, "Screenshot: image %d of this message, %s, with their mark in red\n", image, seen)
 	}
 	if f.Comment != "" {
 		fmt.Fprintf(b, "Comment (note %s):\n> %s\n", f.ID, strings.ReplaceAll(quote(f.Comment), "\n", "\n> "))

@@ -16,6 +16,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -23,6 +24,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -31,6 +33,7 @@ import (
 
 	"github.com/rex-agents/r-x/internal/review"
 	"github.com/rex-agents/r-x/internal/rox"
+	"github.com/rex-agents/r-x/internal/sim"
 )
 
 // reviewFlags are rux serve's review host flags.
@@ -72,8 +75,11 @@ type reviewRec struct {
 	ID        string            `json:"id"`
 	Thread    string            `json:"thread"`
 	Title     string            `json:"title,omitempty"`
-	Port      int               `json:"port"`            // the dev server's port where it runs
-	Path      string            `json:"path"`            // where reviewers start
+	Port      int               `json:"port"`             // the dev server's port where it runs
+	Path      string            `json:"path"`             // where reviewers start
+	Kind      string            `json:"kind,omitempty"`   // "" (web) or "sim"
+	Device    string            `json:"device,omitempty"` // sim: the simulator's udid
+	DevName   string            `json:"device_name,omitempty"`
 	Placement string            `json:"placement"`       // "host" or "tunnel"
 	Guest     string            `json:"guest,omitempty"` // the rox guest, for a tunnel
 	Local     int               `json:"local,omitempty"` // the tunnel's port on this machine
@@ -192,6 +198,12 @@ func (h *reviewHub) NoteAdded(f review.Feedback, cookies []*http.Cookie) {
 
 func (h *reviewHub) shoot(f review.Feedback, cookies []*http.Cookie) {
 	png, err := h.render(context.Background(), f, cookies)
+	h.NoteImage(f, png, err)
+}
+
+// NoteImage stores a note's screenshot, or why there isn't one (review.ImageShots: the host
+// makes sim notes' screenshots from the simulator's stream; shoot hands over web ones).
+func (h *reviewHub) NoteImage(f review.Feedback, png []byte, err error) {
 	h.mu.Lock()
 	r := h.recLocked(f.Review)
 	thread := ""
@@ -433,7 +445,7 @@ func (h *reviewHub) Review(id string) (review.Review, error) {
 	if r == nil || r.Stopped {
 		return review.Review{}, review.ErrNoReview
 	}
-	return review.Review{ID: r.ID, Title: r.Title, AppPort: r.Port, Round: r.Round}, nil
+	return review.Review{ID: r.ID, Title: r.Title, AppPort: r.Port, Round: r.Round, Kind: r.Kind, Device: r.Device, DeviceName: r.DevName}, nil
 }
 
 func (h *reviewHub) Upstream(_ context.Context, id string) (*url.URL, error) {
@@ -540,8 +552,8 @@ func (h *reviewHub) AddNote(id string, f review.Feedback) (review.Feedback, erro
 		return review.Feedback{}, errors.New("this review has too many notes")
 	}
 	f.ID, f.Status, f.Round = "n-"+randHex(4), review.StatusNew, r.Round
-	if h.render != nil {
-		f.ShotNote = shotRendering
+	if h.render != nil || f.Sim != nil {
+		f.ShotNote = shotRendering // sim notes' screenshots need no browser (review.ImageShots)
 	}
 	r.Notes = append(r.Notes, f)
 	thread, title := r.Thread, r.Title
@@ -577,6 +589,9 @@ type reviewView struct {
 	Title     string            `json:"title,omitempty"`
 	Port      int               `json:"port"`
 	Path      string            `json:"path"`
+	Kind      string            `json:"kind"`
+	Device    string            `json:"device,omitempty"`
+	DevName   string            `json:"device_name,omitempty"`
 	Placement string            `json:"placement"`
 	Round     int               `json:"round"`
 	Created   time.Time         `json:"created"`
@@ -589,6 +604,7 @@ type reviewView struct {
 
 func (h *reviewHub) viewLocked(r *reviewRec) reviewView {
 	v := reviewView{ID: r.ID, Thread: r.Thread, Title: r.Title, Port: r.Port, Path: r.Path, Placement: r.Placement,
+		Kind: cmpOr(r.Kind, review.KindWeb), Device: r.Device, DevName: r.DevName,
 		Round: r.Round, Created: r.Created, Stopped: r.Stopped, Links: h.links.List(r.ID), Counts: map[string]int{}}
 	for _, n := range r.Notes {
 		v.Counts[n.Status]++
@@ -633,9 +649,29 @@ func (s *server) handleReviewStart(w http.ResponseWriter, r *http.Request) {
 		Port  int    `json:"port"`
 		Path  string `json:"path"`
 		Title string `json:"title"`
+		// An iOS simulator review: kind "sim", the simulator's udid and name; port is rox-simd's.
+		Kind       string `json:"kind"`
+		Device     string `json:"device"`
+		DeviceName string `json:"device_name"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {
 		http.Error(w, "expected {\"port\": N}", http.StatusBadRequest)
+		return
+	}
+	var dev *simTarget
+	switch req.Kind {
+	case "", review.KindWeb:
+	case review.KindSim:
+		if !udidRe.MatchString(req.Device) {
+			http.Error(w, "a sim review needs the simulator's udid (rux review --sim)", http.StatusBadRequest)
+			return
+		}
+		if req.Port == 0 {
+			req.Port = sim.DefaultPort
+		}
+		dev = &simTarget{udid: req.Device, name: clipText(strings.TrimSpace(req.DeviceName), 80)}
+	default:
+		http.Error(w, "kind must be web or sim", http.StatusBadRequest)
 		return
 	}
 	if req.Port < 1 || req.Port > 65535 {
@@ -647,7 +683,7 @@ func (s *server) handleReviewStart(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "path must start with /", http.StatusBadRequest)
 		return
 	}
-	v, err := s.reviews.startReview(t, req.Port, req.Path, clipText(strings.TrimSpace(req.Title), 120))
+	v, err := s.reviews.startReview(t, req.Port, req.Path, clipText(strings.TrimSpace(req.Title), 120), dev)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
@@ -655,27 +691,48 @@ func (s *server) handleReviewStart(w http.ResponseWriter, r *http.Request) {
 	writeJSONResp(w, http.StatusCreated, v)
 }
 
-func (h *reviewHub) startReview(t *thread, port int, path, title string) (reviewView, error) {
+// simTarget is the simulator a sim review shows.
+type simTarget struct{ udid, name string }
+
+// udidRe is what a simulator udid looks like (simctl's are UUIDs); it goes into the helper's
+// URL paths, so nothing else is let through.
+var udidRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,63}$`)
+
+func (h *reviewHub) startReview(t *thread, port int, path, title string, dev *simTarget) (reviewView, error) {
 	m := t.view()
 	placement, guest := "tunnel", m.Guest
 	if m.Backend != "rox" || m.Guest == "" {
 		placement, guest = "host", ""
 	}
+	kind := ""
+	if dev != nil {
+		kind, path = review.KindSim, "/"
+	}
 	h.mu.Lock()
 	var rec *reviewRec
 	for _, r := range h.recs {
-		if r.Thread == m.ID && r.Port == port && !r.Stopped {
+		if r.Thread == m.ID && r.Port == port && !r.Stopped && r.Kind == kind && (dev == nil || r.Device == dev.udid) {
 			rec = r
 		}
 	}
 	isNew := rec == nil
 	if isNew {
-		rec = &reviewRec{ID: "rv-" + randHex(4), Thread: m.ID, Port: port, Placement: placement, Guest: guest, Created: time.Now().UTC()}
+		rec = &reviewRec{ID: "rv-" + randHex(4), Thread: m.ID, Port: port, Placement: placement, Guest: guest, Created: time.Now().UTC(), Kind: kind}
+		if dev != nil {
+			rec.Device = dev.udid
+		}
 		h.recs = append(h.recs, rec)
 	}
 	rec.Path = path
+	if dev != nil {
+		rec.DevName = cmpOr(dev.name, rec.DevName)
+	}
 	if title != "" || isNew {
-		rec.Title = cmpOr(title, cmpOr(m.Title, m.ID))
+		def := cmpOr(m.Title, m.ID)
+		if dev != nil {
+			def = cmpOr(dev.name, "iOS simulator") + " · " + def
+		}
+		rec.Title = cmpOr(title, def)
 	}
 	err := h.saveLocked()
 	h.mu.Unlock()
@@ -688,6 +745,11 @@ func (h *reviewHub) startReview(t *thread, port int, path, title string) (review
 			return reviewView{}, err
 		}
 	}
+	if dev != nil {
+		if err := h.checkSim(rec.ID, dev.udid); err != nil {
+			return reviewView{}, err
+		}
+	}
 	h.ensureTailnet()
 	h.mu.Lock()
 	v := h.viewLocked(rec)
@@ -696,8 +758,40 @@ func (h *reviewHub) startReview(t *thread, port int, path, title string) (review
 	if isNew {
 		state = "started"
 	}
-	t.event(ruxEv("rux_review", "review", v.ID, "state", state, "title", v.Title, "port", port, "url", v.URL, "round", v.Round))
+	t.event(ruxEv("rux_review", "review", v.ID, "state", state, "title", v.Title, "port", port, "url", v.URL, "round", v.Round,
+		"kind", v.Kind, "device_name", v.DevName))
 	return v, nil
+}
+
+// checkSim asks the review's rox-simd, through its tunnel, whether it knows the simulator.
+func (h *reviewHub) checkSim(id, udid string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	up, err := h.Upstream(ctx, id)
+	if err != nil {
+		return err
+	}
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, up.String()+"/devices", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("rox-simd doesn't answer on port %d in the guest (%v); run rux sim doctor", addrPort(up.Host), err)
+	}
+	defer resp.Body.Close()
+	var out struct {
+		Devices []sim.Device `json:"devices"`
+	}
+	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&out) != nil {
+		return fmt.Errorf("rox-simd's GET /devices answered %s; run rux sim doctor", resp.Status)
+	}
+	for _, d := range out.Devices {
+		if d.UDID == udid {
+			if !d.Booted() {
+				return fmt.Errorf("%s is %s: boot it with rux sim boot first", d.Name, strings.ToLower(cmpOr(d.State, "not booted")))
+			}
+			return nil
+		}
+	}
+	return fmt.Errorf("rox-simd has no simulator %s (rux sim devices lists them)", udid)
 }
 
 // handleReviewList is GET /review?thread=ID.

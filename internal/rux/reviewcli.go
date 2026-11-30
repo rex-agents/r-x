@@ -4,6 +4,7 @@ package rux
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +20,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/rex-agents/r-x/internal/sim"
 )
 
 const reviewLong = `Let people use your running dev server in their browser and leave notes on it: pins on
@@ -36,6 +39,11 @@ end your turn. Don't poll or wait for notes.
 
 The dev server must listen on 127.0.0.1 (or 0.0.0.0) in this guest; one that listens
 only on ::1 can't be reached: start it with --host 127.0.0.1.
+
+  --sim [DEVICE]  review an iOS simulator instead (in a macOS Xcode guest): reviewers see
+                  its screen live in their browser, tap, swipe and type on it, and leave
+                  notes. DEVICE is a name or udid (default: the booted one); with --port,
+                  rox-simd's web port (default 7790).
 
 rux review again   you changed the app: notes you were sent are marked done, and a
                    new round starts with the same link
@@ -110,6 +118,7 @@ func runReview(args []string) {
 	}
 	usage := usageLine("review")
 	port, path, title, rawURL := 0, "", "", ""
+	simReview, simDevice := false, ""
 	var cmd []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -133,12 +142,25 @@ func runReview(args []string) {
 			path = next()
 		case "--title", "-t":
 			title = next()
+		case "--sim":
+			simReview = true
+			if i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+				i++
+				simDevice = args[i]
+			}
 		case "--":
 			cmd = args[i+1:]
 			i = len(args)
 		default:
 			usageExit(usage)
 		}
+	}
+	if simReview {
+		if rawURL != "" || len(cmd) > 0 || path != "" {
+			usageExit(usage + "\n(--sim doesn't take --url, --path or -- CMD)")
+		}
+		reviewSimulator(simDevice, port, title)
+		return
 	}
 	if rawURL != "" {
 		p, pth, err := parseDevURL(rawURL)
@@ -294,7 +316,11 @@ func reviewList() {
 		if v.Stopped {
 			state = "stopped"
 		}
-		fmt.Printf("%s  port %d  %s  %q  notes: %d new, %d sent, %d done  links: %d\n", v.ID, v.Port, state, v.Title,
+		what := fmt.Sprintf("port %d", v.Port)
+		if v.Kind == "sim" {
+			what = "simulator " + cmpOr(v.DevName, v.Device)
+		}
+		fmt.Printf("%s  %s  %s  %q  notes: %d new, %d sent, %d done  links: %d\n", v.ID, what, state, v.Title,
 			v.Counts["new"], v.Counts["sent"], v.Counts["done"], len(v.Links))
 		if v.URL != "" {
 			fmt.Printf("    %s\n", v.URL)
@@ -345,4 +371,46 @@ func reviewAgain(args []string) {
 		reviewFail(err)
 	}
 	fmt.Printf("review %s is on round %d; notes you were sent are marked done, and reviewers see them checked off. End your turn: new notes come from the developer.\n", v.ID, v.Round+1)
+}
+
+// reviewSimulator is rux review --sim: a review of an iOS simulator through rox-simd.
+func reviewSimulator(device string, port int, title string) {
+	v, err := startSimReview(device, port, title)
+	if err != nil {
+		reviewFail(err)
+	}
+	fmt.Printf("review %s of %s (iOS simulator)", v.ID, cmpOr(v.DevName, v.Device))
+	if v.Title != "" {
+		fmt.Printf(" (%q)", v.Title)
+	}
+	fmt.Println()
+	if v.URL != "" {
+		fmt.Printf("link (your tailnet): %s\n", v.URL)
+	} else {
+		fmt.Printf("no tailnet link yet: %s\n", v.URLError)
+	}
+	fmt.Println("Reviewers see the simulator's screen live and can tap and type on it, so leave the app on the screen you want reviewed.")
+	fmt.Println("Notes go to the developer's review queue; the ones they choose arrive as a message from them. End your turn now.")
+}
+
+func startSimReview(device string, port int, title string) (reviewView, error) {
+	c, err := sim.Dial("")
+	if err != nil {
+		return reviewView{}, simExplain(err, device)
+	}
+	defer c.Close()
+	sc := &simCmd{out: io.Discard, c: c, ctx: context.Background(), device: cmpOr(device, os.Getenv("RUX_SIM_DEVICE"))}
+	dev, err := sc.pick(true)
+	if err != nil {
+		return reviewView{}, simExplain(err, sc.device)
+	}
+	if port == 0 {
+		port = sim.DefaultPort
+	}
+	if err := checkListening(port); err != nil {
+		return reviewView{}, fmt.Errorf("rox-simd's web port %d isn't listening in this guest, so reviewers can't see the screen. Run rux sim doctor", port)
+	}
+	var v reviewView
+	err = reviewRequest("POST", "", map[string]any{"kind": "sim", "device": dev.UDID, "device_name": dev.Name, "port": port, "title": title}, &v)
+	return v, err
 }

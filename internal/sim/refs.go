@@ -28,7 +28,9 @@ func (e Element) Listed() bool {
 	return e.Interactive() || e.Label != "" || e.Value != "" || e.Identifier != ""
 }
 
-func (e Element) key() string { return strings.ToLower(e.Role) + "\x00" + e.Identifier + "\x00" + e.Label }
+func (e Element) key() string {
+	return strings.ToLower(e.Role) + "\x00" + e.Identifier + "\x00" + e.Label
+}
 
 // State is what rux remembers of a device's last snapshot.
 type State struct {

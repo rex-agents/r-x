@@ -53,7 +53,16 @@ type Review struct {
 	// http://localhost:AppPort/ URLs can be pointed back at the review host.
 	AppPort int
 	Round   int
+	// Kind is KindWeb (or "") for a dev server, KindSim for an iOS simulator: then the upstream
+	// is the rox-simd helper, Device the simulator's udid, and the host serves its device page
+	// (sim.go).
+	Kind       string
+	Device     string
+	DeviceName string
 }
+
+// IsSim reports whether the review is of an iOS simulator.
+func (r Review) IsSim() bool { return r.Kind == KindSim }
 
 var (
 	// ErrNoReview is a review that doesn't exist or has stopped.
@@ -87,6 +96,7 @@ type Host struct {
 	Shots Shots
 
 	render *Renderer // Render mode's jobs
+	sims   simState  // frames reviewers are annotating on sim reviews
 
 	once    sync.Once
 	proxy   *httputil.ReverseProxy
@@ -171,12 +181,21 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, 200, map[string]any{"review": rv.ID, "title": rv.Title, "round": rv.Round,
-			"name": sess.Who.Name, "kind": sess.Who.Kind, "mode": h.Mode.String()})
+			"name": sess.Who.Name, "kind": sess.Who.Kind, "mode": h.Mode.String(),
+			"review_kind": cmpOrStr(rv.Kind, KindWeb), "device": rv.DeviceName})
 		return
 	}
 	rv, err := h.Reviews.Review(sess.Review)
 	if err != nil {
 		h.denied(w, r, err)
+		return
+	}
+	if rv.IsSim() {
+		if h.Mode == Render {
+			http.Error(w, "no", http.StatusForbidden)
+			return
+		}
+		h.simRoute(w, r, sess, rv)
 		return
 	}
 	up, err := h.Reviews.Upstream(r.Context(), rv.ID)
@@ -448,13 +467,29 @@ func (h *Host) feedback(w http.ResponseWriter, r *http.Request, sess Session) {
 			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "this review has too many notes"})
 			return
 		}
+		rv, err := h.Reviews.Review(sess.Review)
+		if err != nil {
+			h.denied(w, r, err)
+			return
+		}
+		var hold *simHold
+		if rv.IsSim() {
+			hold = h.simNote(sess, rv, &f)
+		} else {
+			f.Frame = 0
+		}
 		f.Review, f.Reviewer, f.At, f.UA = sess.Review, sess.Who, time.Now().UTC(), cut(r.UserAgent(), 200)
 		stored, err := h.Reviews.AddNote(sess.Review, f)
 		if err != nil {
 			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 			return
 		}
-		if h.Shots != nil {
+		if is, ok := h.Shots.(ImageShots); ok && rv.IsSim() {
+			go func() {
+				png, err := h.simShot(rv, hold, stored)
+				is.NoteImage(stored, png, err)
+			}()
+		} else if h.Shots != nil && !rv.IsSim() {
 			h.Shots.NoteAdded(stored, appCookies(r))
 		}
 		writeJSON(w, http.StatusCreated, map[string]any{"id": stored.ID, "status": stored.Status})
@@ -673,6 +708,8 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.WriteHeader(code)
 	json.NewEncoder(w).Encode(v)
 }
+
+func cmpOrStr(a, b string) string { return firstNonEmpty(a, b) }
 
 func firstNonEmpty(values ...string) string {
 	for _, v := range values {

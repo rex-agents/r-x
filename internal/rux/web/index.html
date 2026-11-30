@@ -3423,7 +3423,9 @@ function reviewPanel(tid, onChange) {
     ck.checked = picked.has(n.id);
     ck.addEventListener("change", () => { ck.checked ? picked.add(n.id) : picked.delete(n.id); draw(); });
     const kind = { pin: "📍", drawing: "✏️", note: "📝" }[n.kind] || "•";
-    const where = [pathOf(n.url), n.element ? n.element.selector : null].filter(Boolean).join(" · ");
+    const se = n.sim?.element;
+    const where = n.sim ? [n.sim.name || "simulator", n.sim.app_name || n.sim.app, se ? se.role + (se.label ? " “" + se.label + "”" : "") : null, n.point ? Math.round(n.point.x) + "," + Math.round(n.point.y) + " px" : null].filter(Boolean).join(" · ")
+      : [pathOf(n.url), n.element ? n.element.selector : null].filter(Boolean).join(" · ");
     const comps = n.element?.components || [];
     const react = comps.length || n.element?.source ? [comps.map(c => "<" + c + ">").join(" in "), n.element?.source].filter(Boolean).join(" · ") : "";
     return h("div", { class: "rv-note" + (open ? "" : " closed") },
@@ -3434,7 +3436,7 @@ function reviewPanel(tid, onChange) {
         where ? h("div", { class: "rv-where" }, where) : null,
         n.element?.text ? h("div", { class: "rv-where" }, "“" + n.element.text.slice(0, 120) + "”") : null,
         react ? h("div", { class: "rv-react", title: "from the page's React development build" }, react) : null,
-        n.shot ? h("a", { class: "rv-shot", href: n.shot, target: "_blank", rel: "noopener", title: "the page as the reviewer saw it, with their mark in red" },
+        n.shot ? h("a", { class: "rv-shot", href: n.shot, target: "_blank", rel: "noopener", title: n.sim ? "the screen as the reviewer saw it, with their mark in red" : "the page as the reviewer saw it, with their mark in red" },
           h("img", { src: n.shot, loading: "lazy", alt: "screenshot of the note" }))
           : n.shot_note ? h("div", { class: "rv-shotnote" }, n.shot_note === "rendering" ? "making a screenshot…" : n.shot_note) : null),
       h("div", { class: "rv-acts" },
@@ -3469,7 +3471,7 @@ function reviewPanel(tid, onChange) {
     return h("div", { class: "rv-review" },
       h("div", { class: "rv-rh" },
         h("b", {}, rv.title || rv.id),
-        h("span", { class: "rv-ago" }, rv.stopped ? "stopped" : "round " + (rv.round + 1) + " · port " + rv.port + (rv.placement === "host" ? " on this host" : "")),
+        h("span", { class: "rv-ago" }, rv.stopped ? "stopped" : "round " + (rv.round + 1) + (rv.kind === "sim" ? " · 📱 " + (rv.device_name || "iOS simulator") : " · port " + rv.port) + (rv.placement === "host" ? " on this host" : "")),
         h("span", { class: "spacer" }),
         !rv.stopped && rv.url ? h("a", { class: "rv-open", href: rv.url, target: "_blank", rel: "noopener" }, "open ↗") : null,
         !rv.stopped ? h("button", { type: "button", onclick: () => { sharing = rv.id; shared = null; draw(); } }, "share…") : null,
@@ -4095,7 +4097,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
         if (ev.state === "stopped") add(h("div", { class: "rv-line" }, "review stopped · its links no longer work"));
         else if (ev.state === "updated") add(h("div", { class: "rv-line" }, "review updated: ", h("b", {}, ev.title || "")));
         else add(h("div", { class: "rv-card" }, h("span", {}, "🔎"), h("b", {}, ev.title || "review"),
-          h("span", { class: "rv-ago" }, ev.state === "again" ? `round ${(ev.round || 0) + 1} · the agent made changes` : `the agent's dev server, port ${ev.port}`),
+          h("span", { class: "rv-ago" }, ev.state === "again" ? `round ${(ev.round || 0) + 1} · the agent made changes` : ev.kind === "sim" ? `📱 ${ev.device_name || "iOS simulator"}` : `the agent's dev server, port ${ev.port}`),
           h("span", { class: "spacer" }),
           ev.url && !isGuest() ? h("a", { href: ev.url, target: "_blank", rel: "noopener" }, "open ↗") : null,
           isGuest() ? null : h("button", { type: "button", onclick: () => openReviews() }, "notes & sharing")));
