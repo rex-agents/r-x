@@ -152,11 +152,11 @@ func TestAuthAccountFilesAndAgentsFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if agents["claude"].Credential["token_file"] != file {
+	if !samePath(agents["claude"].Credential["token_file"], file) {
 		t.Errorf("claude@work credential %v", agents["claude"].Credential)
 	}
 	plain, _ := c.Agents()
-	if plain["claude"].Credential["token_file"] != def {
+	if !samePath(plain["claude"].Credential["token_file"], def) { // macOS: TempDir is under /var, a symlink to /private/var
 		t.Errorf("default changed: %v", plain["claude"].Credential)
 	}
 	env, err := agentEnvironment(agents, map[string]string{"claude": "1"})
@@ -234,4 +234,14 @@ func TestPushCodexAccountLoginFile(t *testing.T) {
 	if err == nil || len(fake.Ran("rix codex-auth")) != 0 {
 		t.Errorf("a missing account must fail without pushing: %v %+v", err, fake.Calls)
 	}
+}
+
+// samePath reports whether a and b name the same file, after resolving symlinks.
+func samePath(a, b string) bool {
+	ra, errA := filepath.EvalSymlinks(a)
+	rb, errB := filepath.EvalSymlinks(b)
+	if errA != nil || errB != nil {
+		return a == b
+	}
+	return ra == rb
 }
