@@ -103,6 +103,8 @@ func projectFlags(c *cobra.Command, o *UpOptions) {
 	f.StringArrayVar(&o.GitKeys, "git-key", nil, "Git SSH identity for rix to use (repeatable)")
 	f.StringVar(&o.GitKnownHosts, "git-known-hosts", "", "known_hosts file for Git SSH servers")
 	f.BoolVar(&o.NoHook, "no-hook", false, "skip the project's .rox.sh")
+	f.BoolVar(&o.HookOutput, "hook-output", false, "show .rox.sh's output as it runs")
+	f.BoolVar(&o.CloneHere, "clone-here", false, "fetch the project on this machine, with rix's GitHub token for GitHub over HTTPS, and copy it into the guest, which needs no Git access of its own")
 	f.BoolVar(&o.Local, "local", false, "copy this checkout's unpushed commits and uncommitted files into the guest")
 	f.BoolVar(&o.OpenShell, "open-shell", false, "open a shell for the guest where a hook provider shows one (rox-rex: the Rex app or a Guest tab), or run rox shell here")
 	f.StringVar(&o.Agents, "agents", "", "agent CLIs to install for this launch, such as claude,codex or claude=1.2.3")

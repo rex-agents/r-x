@@ -67,5 +67,10 @@ This is for [`rux serve`](serve.md) threads:
   GitHub access off.
 - Guests get no SSH keys: rux starts them with `rox up --no-git-agent`, and SSH remotes are rewritten
   to HTTPS.
+- If the branch has a `.rox.json` or `.rox.sh`, the authority reads it with the same token: a shallow
+  fetch, where git gets the token from its environment, never from its arguments or config. rox then
+  fetches the branch on the authority with rix's token and copies it into the guest
+  (`rox up --clone-here`), so the guest never holds the token while it's set up or while `.rox.sh` runs.
+  See [the repo's .rox.json and .rox.sh](projects-and-managers.md#the-repos-roxjson-and-roxsh).
 
 The harness and `rux agent` guests are different: they clone over SSH with your key through rix's Git agent (see [sub-agent guests](rux-agent.md#sub-agent-guests)).

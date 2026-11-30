@@ -29,7 +29,8 @@ Workers push branches; only you merge.
 There are two ways, both in the [authority TUI](authority-tui.md#new-project) (`p` on the nav view):
 
 - **From GitHub**: pick one of your repositories, or type owner/name or a URL. `POST /api/projects {"repo": "acme/web"}`
-  makes the project (or returns the existing one). Every thread clones the repo in its own guest.
+  makes the project (or returns the existing one). Every thread clones the repo in its own guest, set up
+  by the repo's [`.rox.json` and `.rox.sh`](#the-repos-roxjson-and-roxsh) when it has them.
 - **From a local directory** on the authority's machine: `POST /api/projects {"dir": "/Users/you/code/app"}`.
   The directory must be inside your home directory and the root of a git checkout, with at least one commit,
   a branch checked out and a remote. rux never runs `git init` or changes the directory; the error says what
@@ -54,6 +55,45 @@ started with `rox up RUNTIME --local`, run inside the directory. That means:
   (`guest`) and unsandboxed `placement.local` threads are refused with an error.
 - Threads for the project always run on the authority that owns the directory. In a pack, a request for the
   project is placed there whatever the leader would choose, and one pinned to another authority is refused.
+
+### The repo's .rox.json and .rox.sh
+
+A thread in a repo project gets the setup `rox up` would give that repo. When the thread starts, the
+authority looks for rox's [project files](../rox/project-settings.md) at the tip of the thread's branch
+(or the default branch). It does a shallow fetch of just the commit and its trees, plus `.rox.json` itself,
+using the same GitHub token the guest gets, so private repos work too.
+
+- **Neither file:** nothing changes. rux starts an empty guest (`rox up RUNTIME --no-project`) and the
+  runner clones the repo into `~/work/NAME`.
+- **`.rox.json`, `.rox.sh` or both:** rux runs `rox up RUNTIME --project NAME --repo URL --branch BRANCH --clone-here --hook-output --no-git-agent`.
+  rox fetches the branch on the authority and copies it into the guest as a Git bundle
+  ([`--clone-here`](../rox/creating-guests.md#rox-up)), so the guest still gets no SSH keys or token while
+  it's set up. rox then applies `.rox.json` (image, CPUs, memory, prebuild, agents), and either runs
+  `.rox.sh` or uses the project image it was baked into. A changed `.rox.sh` rebuilds that image, as it
+  does for `rox up`. The runner works in rox's checkout, `~/NAME`. The setup log says which files it found.
+- **`.rox.sh`'s output** streams into the thread's setup log. If it fails, so does the thread, with the
+  error `rox up failed: the project's .rox.sh failed on BRANCH…`, and the guest is kept for `rox shell`, as
+  rox does. A `.rox.json` that rox rejects fails the thread with rox's message.
+- **In an existing guest** (`guest`), rux adds the branch with `rox add GUEST --project rux-THREAD --clone-here --no-agents …`.
+  The checkout lands in `~/rux-THREAD`, and `.rox.sh` runs there.
+- **If the authority can't read the branch** (a network error, or no access), the thread starts as if it had
+  neither file, and the setup log says why.
+
+What wins when settings disagree:
+
+1. What rux sets wins over `.rox.json`. That covers the thread's `cpus` and `memory`, the project's
+   resource defaults in rux, the runtime (from the request or the project's [zone](#zoning-a-project)) and
+   the zone's container engine. `.rox.json`'s `backend` is therefore never used, because rux always names the runtime.
+2. `.rox.json` wins over rux's built-in defaults. A `.rox.json` that sets `memory` for the thread's runtime
+   replaces `rux serve --memory` (4G for containers). This also holds for local-directory projects.
+3. Agents add up: rox installs the thread's agent and any agents `.rox.json` lists.
+4. Settings that only make sense on your own machine never reach a thread. `.rox.local.json` isn't read,
+   because rux runs rox outside any checkout. rox itself rejects launcher-only keys in `.rox.json`, such as
+   `engine`, `user` or `identity`.
+
+Sub-agents started with `rux agent` already get all of this, because they run a full `rox up --repo` with
+your own Git access. Local-directory projects get it through `--local` (see above), except that no project
+image is used.
 
 Adding a local directory, and the directory browser behind the picker (`GET /api/fs/dirs`), is only allowed
 from the machine itself: over the authority's unix socket or from loopback. A request that came through
