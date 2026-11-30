@@ -85,7 +85,8 @@ func provisionFor(t *testing.T, s *server, th *thread, log, repo, branch string,
 	go s.provisionRox(th)
 	waitFor(t, "rox up", func() bool {
 		st := th.view().Status
-		return countCalls(log, "up") == 1 && (st == "starting" || st == "failed")
+		// rux starts the runner with rox exec once rox up is done.
+		return countCalls(log, "up") == 1 && (st == "failed" || st == "starting" && countCalls(log, "exec") == 1)
 	})
 	return readLog(log)
 }
@@ -103,7 +104,7 @@ func TestRepoWithNoRoxFilesStartsAsBefore(t *testing.T) {
 	if !strings.Contains(up, "up container --no-project --no-git-agent") || strings.Contains(up, "--clone-here") {
 		t.Errorf("rox up %s", up)
 	}
-	if !strings.Contains(up, "--memory 4G") || !strings.Contains(up, "--repo 'file://"+origin+"' --branch 'main'") {
+	if !strings.Contains(up, "--memory 4G") || !strings.Contains(up, `--repo '\''file://`+origin+`'\'' --branch '\''main'\''`) {
 		t.Errorf("the runner should clone, with rux's default memory: %s", up)
 	}
 	if m := th.view(); m.Checkout != "" {
@@ -126,7 +127,7 @@ func TestRepoWithRoxJSONLetsRoxSetUpTheGuest(t *testing.T) {
 	if strings.Contains(up, "--memory") || strings.Contains(up, "--cpus") {
 		t.Errorf(".rox.json's memory should beat rux's default: %s", up)
 	}
-	if !strings.Contains(up, `--dir "$HOME/origin"`) || strings.Contains(up, "--repo 'file://") {
+	if !strings.Contains(up, `--dir "$HOME/origin"`) || strings.Contains(up, `--repo '\''file://`) {
 		t.Errorf("the runner should work in rox's checkout: %s", up)
 	}
 	if m := th.view(); m.Checkout != "$HOME/origin" {

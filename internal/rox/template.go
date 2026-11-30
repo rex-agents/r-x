@@ -524,6 +524,9 @@ func prepareMacosTemplate(o *TemplateOptions, configPath string, settings map[st
 	}
 	if o.WithRex {
 		ui.Hint("Run " + ui.Code("rox template macos --with-rex") + " again after upgrading Rex")
+	} else if hasProvider("rox-rex") {
+		// rox-rex can't install the Rex app in a macOS guest, so guests from this template have none.
+		ui.Warn("%s has no Rex, so rox-rex skips Rex in its guests: no Rex session, and rox up -- COMMAND runs over SSH instead. Run %s to include it", name, ui.Code("rox template macos --with-rex"))
 	}
 	return nil
 }

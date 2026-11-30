@@ -146,9 +146,7 @@ func (s *server) provisionShared(t *thread, m threadMeta) {
 			t.mu.Unlock()
 		}
 	}
-	script := loadAgentEnv +
-		`mkdir -p "$HOME/.rux"; nohup bash -lc ` + shQuote(s.runnerCommand(&m, record.Backend)) +
-		` >>"$HOME/.rux/runner-` + m.ID + `.log" 2>&1 </dev/null &`
+	script := s.runnerScript(&m, record.Backend, runnerLog(&m))
 	t.event(ruxEv("rux_setup", "text", "starting the runner in "+m.Guest))
 	if out, err := exec.Command(s.roxBin, "exec", m.Guest, "--", "sh", "-c", script).CombinedOutput(); err != nil {
 		fail("couldn't start the runner: " + outputLine(string(out), err))

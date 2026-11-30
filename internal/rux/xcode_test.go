@@ -213,12 +213,20 @@ func TestXcodeThreadRoxUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "rox up", func() bool { return strings.Contains(readLog(log), "up ") })
-	args := readLog(log)
-	for _, want := range []string{"up macos ", "--image rox-macos-xcode", "--cpus 6", "--memory 12G", "xcrun simctl help", xcodeCheckFailed} {
-		if !strings.Contains(args, want) {
-			t.Errorf("rox up lacks %q: %s", want, args)
+	waitFor(t, "rox up and the runner", func() bool { return strings.Contains(readLog(log), "|exec ") })
+	up, start, _ := strings.Cut(readLog(log), "\n")
+	for _, want := range []string{"up macos ", "--image rox-macos-xcode", "--cpus 6", "--memory 12G"} {
+		if !strings.Contains(up, want) {
+			t.Errorf("rox up lacks %q: %s", want, up)
 		}
+	}
+	if strings.Contains(up, "simctl") || strings.Contains(up, " -- ") {
+		t.Errorf("rox up carries the runner or its check: %s", up)
+	}
+	// The check runs in the foreground of rox exec's script, before nohup starts the runner.
+	check, runner, ok := strings.Cut(start, "nohup")
+	if !ok || !strings.Contains(check, "xcrun simctl help") || !strings.Contains(check, xcodeCheckFailed) || strings.Contains(runner, "simctl") {
+		t.Errorf("runner start: %s", start)
 	}
 	m := th.view()
 	if m.Runtime != "macos" || m.GuestKind != xcodeKind || m.GuestImage != "rox-macos-xcode" || m.CPUs != 6 || m.Memory != "12G" {
@@ -239,10 +247,18 @@ func TestXcodeThreadRoxUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "third rox up", func() bool { return strings.Count(readLog(log), "up macos ") == 3 })
-	lines := strings.Split(strings.TrimSpace(readLog(log)), "\n")
-	last := lines[len(lines)-1]
-	if strings.Contains(last, "--image") || strings.Contains(last, "simctl") || strings.Contains(last, "--memory") {
+	waitFor(t, "third runner", func() bool { return strings.Count(readLog(log), "|exec ") == 3 })
+	var last string
+	for _, l := range strings.Split(strings.TrimSpace(readLog(log)), "\n") {
+		if strings.Contains(l, "|up macos ") {
+			last = l
+		}
+	}
+	if strings.Contains(last, "--image") || strings.Contains(last, "--memory") {
 		t.Errorf("plain macos: %s", last)
+	}
+	if n := strings.Count(readLog(log), "if ! xcrun simctl help"); n != 2 {
+		t.Errorf("simctl checked in %d runner starts, want the 2 Xcode ones: %s", n, readLog(log))
 	}
 }
 
@@ -267,7 +283,9 @@ func TestXcodeThreadWithoutTemplate(t *testing.T) {
 // The guest's simctl check fails: the error says so.
 func TestXcodeSimctlCheckFails(t *testing.T) {
 	s, _ := zonedServer(t, "macos:xcode")
-	writeExec(t, s.roxBin, "#!/bin/sh\necho \""+xcodeCheckFailed+": xcrun simctl help failed\" >&2\nexit 1\n")
+	// rox up succeeds; rox exec runs the check in the foreground, so its failure is exec's.
+	writeExec(t, s.roxBin, "#!/bin/sh\ncase \"$1\" in\nup) echo \"Started "+fakeGuest+"\"; exit 0 ;;\n"+
+		"exec) case \"$*\" in *nohup*) echo \""+xcodeCheckFailed+": xcrun simctl help failed\" >&2; exit 1 ;; esac ;;\nesac\nexit 0\n")
 	pid := projectIDFor("https://github.com/acme/app.git")
 	stubXcodeTemplate(t, "rox-macos-xcode", nil)
 	th, err := s.createThread(createReq{Project: pid, Prompt: "x"})
@@ -275,7 +293,8 @@ func TestXcodeSimctlCheckFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "failed", func() bool { return th.view().Status == "failed" })
-	if text := eventsText(th); !strings.Contains(text, "rox up failed: "+xcodeCheckFailed+" from template rox-macos-xcode") || !strings.Contains(text, "rox template macos --xcode --name rox-macos-xcode") {
+	if text := eventsText(th); !strings.Contains(text, "couldn't start the runner in "+fakeGuest+": "+xcodeCheckFailed+" from template rox-macos-xcode") ||
+		!strings.Contains(text, "Rebuild it with rox template macos --xcode --name rox-macos-xcode") || strings.Contains(text, "hasn't connected") {
 		t.Errorf("events: %s", text)
 	}
 }
@@ -297,4 +316,27 @@ func eventsText(th *thread) string {
 		b.WriteByte('\n')
 	}
 	return b.String()
+}
+
+// The simctl check leads runnerScript, before nohup, so a failure is rox exec's status and
+// output (provisionRox and wakeThread both see it). A shared guest isn't checked.
+func TestXcodeCheckRunsBeforeTheRunner(t *testing.T) {
+	s := dirServer(t)
+	m := threadMeta{ID: "t1", Token: "tok", GuestKind: xcodeKind}
+	script := s.runnerScript(&m, "macos", runnerLog(&m))
+	check, runner, ok := strings.Cut(script, "nohup ")
+	if !ok || !strings.HasPrefix(check, "if ! xcrun simctl help") || !strings.Contains(check, "exit 1") || strings.Contains(runner, "simctl") {
+		t.Errorf("script: %s", script)
+	}
+	if strings.Contains(s.runnerCommand(&m, "macos"), "simctl") {
+		t.Error("the runner command itself still checks simctl, in the background where nobody reads it")
+	}
+	m.SharedGuest = true
+	if script := s.runnerScript(&m, "macos", runnerLog(&m)); strings.Contains(script, "simctl") {
+		t.Errorf("shared guest checked: %s", script)
+	}
+	m.SharedGuest, m.GuestKind = false, "macos"
+	if script := s.runnerScript(&m, "macos", runnerLog(&m)); strings.Contains(script, "simctl") {
+		t.Errorf("plain macos checked: %s", script)
+	}
 }

@@ -19,9 +19,13 @@ rox template ls [--json] [--config FILE] [-S HOST]
 Prepares a Tart template for the `macos` or `linux` backend (Apple Silicon only) and points the
 [config](configuration.md) at it. It clones a base image (`ghcr.io/cirruslabs/macos-tahoe-base:latest`, or for Linux an
 Ubuntu 24.04, Debian trixie or Fedora 42 image), boots it, creates a VM login key (`~/.ssh/rox_vm`),
-replaces the base image's password (default `admin`) with a random one saved beside the config, installs Rex (and Git for
-Linux), shuts it down, and writes `user`, `identity`, `host_key` and `image` into `macos` or `linux`
+replaces the base image's password (default `admin`) with a random one saved beside the config, installs Rex with
+`--with-rex` (and Git for Linux), shuts it down, and writes `user`, `identity`, `host_key` and `image` into `macos` or `linux`
 in the config. Run it again after upgrading Rex.
+
+rox-rex installs Rex in Linux guests itself, but not in macOS guests. So a macOS template without `--with-rex`
+gives guests without Rex: no Rex session, and `rox up -- COMMAND` runs over SSH instead. When rox-rex is installed,
+`rox template macos` warns about this. rux doesn't need Rex in its guests.
 
 | Flag | Meaning |
 | --- | --- |
