@@ -36,10 +36,13 @@ const (
 	Public
 	// Local trusts everyone who can reach the listener. For development and tests only.
 	Local
+	// Render is a Renderer's private listener: one-time shot URLs, and mark.js in place of the
+	// overlay.
+	Render
 )
 
 func (m Mode) String() string {
-	return [...]string{"tailnet", "public", "local"}[m]
+	return [...]string{"tailnet", "public", "local", "render"}[m]
 }
 
 // Review is what the host needs to know about one review.
@@ -80,6 +83,10 @@ type Host struct {
 	AllowUser func(login string) bool
 	// LocalName names the reviewer in Local mode.
 	LocalName string
+	// Shots, when set, is told about each stored note so it can render its screenshot.
+	Shots Shots
+
+	render *Renderer // Render mode's jobs
 
 	once    sync.Once
 	proxy   *httputil.ReverseProxy
@@ -89,6 +96,7 @@ type Host struct {
 const (
 	reviewCookie  = "rx_review"   // Tailnet and Local: the review ID
 	sessionCookie = "rx_review_s" // Public: the session secret
+	shotCookie    = "rx_review_k" // Render: the shot job's token
 )
 
 type ctxKey struct{}
@@ -96,6 +104,7 @@ type ctxKey struct{}
 type proxyState struct {
 	review   Review
 	upstream *url.URL
+	cookies  []*http.Cookie // Render: the reviewer's app cookies
 }
 
 func (h *Host) init() {
@@ -124,8 +133,13 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	p := r.URL.Path
+	if h.Mode == Render {
+		if h.renderRoute(w, r) {
+			return
+		}
+	}
 	switch {
-	case p == Prefix+"overlay.js":
+	case p == Prefix+"overlay.js" && h.Mode != Render:
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Write(overlayJS)
@@ -144,6 +158,10 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch p {
 	case Prefix + "feedback":
+		if h.Mode == Render {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "screenshots don't take notes"})
+			return
+		}
 		h.feedback(w, r, sess)
 		return
 	case Prefix + "me":
@@ -171,8 +189,46 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		page(w, r, http.StatusBadGateway, "The app isn't available", err.Error(), true)
 		return
 	}
-	ctx := context.WithValue(r.Context(), ctxKey{}, &proxyState{review: rv, upstream: up})
+	st := &proxyState{review: rv, upstream: up}
+	if h.Mode == Render {
+		st.cookies = sess.cookies
+	}
+	ctx := context.WithValue(r.Context(), ctxKey{}, st)
 	h.proxy.ServeHTTP(w, r.WithContext(ctx))
+}
+
+// renderRoute serves Render mode's own paths: /__review/shot/TOKEN starts a shot job's browser
+// session and sends it to the note's page; /__review/mark.js is the marker with the job's note.
+func (h *Host) renderRoute(w http.ResponseWriter, r *http.Request) bool {
+	p := r.URL.Path
+	switch {
+	case strings.HasPrefix(p, Prefix+"shot/"):
+		token := strings.TrimPrefix(p, Prefix+"shot/")
+		if h.render == nil || h.render.job(token) == nil {
+			http.Error(w, "no such shot", http.StatusNotFound)
+			return true
+		}
+		http.SetCookie(w, &http.Cookie{Name: shotCookie, Value: token, Path: "/", HttpOnly: true})
+		next := r.URL.Query().Get("next")
+		if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") {
+			next = "/"
+		}
+		http.Redirect(w, r, next, http.StatusSeeOther)
+		return true
+	case p == Prefix+"mark.js":
+		sess, err := h.session(r)
+		if err != nil {
+			http.Error(w, "no shot", http.StatusUnauthorized)
+			return true
+		}
+		note, _ := json.Marshal(sess.note)
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		fmt.Fprintf(w, "window.__reviewNote = %s;\n", note)
+		w.Write(markJS)
+		return true
+	}
+	return false
 }
 
 // tailnetWho is the Tailscale identity of a request, or an error saying why there isn't one.
@@ -213,6 +269,17 @@ func secure(r *http.Request) bool {
 }
 
 func (h *Host) session(r *http.Request) (Session, error) {
+	if h.Mode == Render {
+		c, err := r.Cookie(shotCookie)
+		if err != nil || h.render == nil {
+			return Session{}, ErrNoSession
+		}
+		j := h.render.job(c.Value)
+		if j == nil {
+			return Session{}, ErrNoSession
+		}
+		return Session{Review: j.note.Review, Who: Identity{Kind: "render"}, note: j.note, cookies: j.cookies}, nil
+	}
 	if h.Mode == Public {
 		c, err := r.Cookie(sessionCookie)
 		if err != nil || h.Sessions == nil {
@@ -352,7 +419,7 @@ func (h *Host) feedback(w http.ResponseWriter, r *http.Request, sess Session) {
 				continue
 			}
 			n.Reviewer = Identity{Kind: n.Reviewer.Kind, Name: n.Reviewer.Name}
-			n.UA = ""
+			n.UA, n.Shot, n.ShotNote = "", "", ""
 			out = append(out, n)
 		}
 		writeJSON(w, http.StatusOK, out)
@@ -387,6 +454,9 @@ func (h *Host) feedback(w http.ResponseWriter, r *http.Request, sess Session) {
 			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 			return
 		}
+		if h.Shots != nil {
+			h.Shots.NoteAdded(stored, appCookies(r))
+		}
 		writeJSON(w, http.StatusCreated, map[string]any{"id": stored.ID, "status": stored.Status})
 	default:
 		w.Header().Set("Allow", "GET, POST")
@@ -418,9 +488,13 @@ func (h *Host) rewrite(pr *httputil.ProxyRequest) {
 	cookies := pr.Out.Cookies()
 	pr.Out.Header.Del("Cookie")
 	for _, c := range cookies {
-		if c.Name != reviewCookie && c.Name != sessionCookie {
+		if !ownCookie(c.Name) {
 			pr.Out.AddCookie(c)
 		}
+	}
+	// A screenshot sees the app as its reviewer did: logged in, same cart.
+	for _, c := range st.cookies {
+		pr.Out.AddCookie(c)
 	}
 	// Dev servers that check Origin (WebSocket HMR, CSRF) see their own.
 	if o := pr.Out.Header.Get("Origin"); o != "" {
@@ -472,7 +546,11 @@ func (h *Host) modify(resp *http.Response) error {
 			body = re.ReplaceAll(body, []byte("/"))
 		}
 		nonce := Secret()
-		body = injectScript(body, nonce)
+		script := "overlay.js"
+		if h.Mode == Render {
+			script = "mark.js"
+		}
+		body = injectScript(body, script, nonce)
 		if policies := resp.Header.Values("Content-Security-Policy"); len(policies) > 0 {
 			resp.Header.Del("Content-Security-Policy")
 			for _, p := range policies {
@@ -489,8 +567,24 @@ func (h *Host) modify(resp *http.Response) error {
 
 var bodyClose = regexp.MustCompile(`(?i)</body\s*>`)
 
-func injectScript(body []byte, nonce string) []byte {
-	tag := []byte(`<script src="` + Prefix + `overlay.js" nonce="` + nonce + `" defer data-review-host></script>`)
+// ownCookie reports whether a cookie is the review host's rather than the app's.
+func ownCookie(name string) bool {
+	return name == reviewCookie || name == sessionCookie || name == shotCookie
+}
+
+// appCookies are a request's cookies for the app, without the review host's own.
+func appCookies(r *http.Request) []*http.Cookie {
+	var out []*http.Cookie
+	for _, c := range r.Cookies() {
+		if !ownCookie(c.Name) {
+			out = append(out, &http.Cookie{Name: c.Name, Value: c.Value})
+		}
+	}
+	return out
+}
+
+func injectScript(body []byte, script, nonce string) []byte {
+	tag := []byte(`<script src="` + Prefix + script + `" nonce="` + nonce + `" defer data-review-host></script>`)
 	all := bodyClose.FindAllIndex(body, -1)
 	if len(all) == 0 {
 		return append(body, tag...)
