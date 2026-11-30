@@ -228,7 +228,7 @@ func Batch(title string, notes []Feedback, developer string) string {
 	if title != "" {
 		what = fmt.Sprintf("the review %q", title)
 	}
-	fmt.Fprintf(&b, "[rux] The developer sent you %d note%s from %s.\n", len(notes), plural(len(notes)), what)
+	fmt.Fprintf(&b, "The developer sent you %d note%s from %s.\n", len(notes), plural(len(notes)), what)
 	if d := strings.TrimSpace(developer); d != "" {
 		fmt.Fprintf(&b, "\nFrom the developer:\n%s\n", d)
 	}

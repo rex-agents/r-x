@@ -201,7 +201,11 @@ func (h *Host) enter(w http.ResponseWriter, r *http.Request, id string) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: reviewCookie, Value: id, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: secure(r)})
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	next := r.URL.Query().Get("next")
+	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") {
+		next = "/"
+	}
+	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
 func secure(r *http.Request) bool {

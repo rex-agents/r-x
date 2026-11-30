@@ -94,3 +94,34 @@ func TestRestoreMovesTunnelAndItsServes(t *testing.T) {
 		t.Errorf("serve not moved to the new port: %v", fake.Calls)
 	}
 }
+
+func TestServeLocalPicksAFreePort(t *testing.T) {
+	isolate(t)
+	// 8443 is funneled by someone else, 7443 serves another target, 9443 is free.
+	fake := fakeTailscale(t, map[string]any{
+		"Web": map[string]any{
+			"mac:8443": map[string]any{"Handlers": map[string]any{"/": map[string]any{"Proxy": "http://127.0.0.1:1"}}},
+			"mac:7443": map[string]any{"Handlers": map[string]any{"/": map[string]any{"Proxy": "http://127.0.0.1:2"}}},
+			"mac:443":  map[string]any{"Handlers": map[string]any{"/": map[string]any{"Proxy": "http://127.0.0.1:7702"}}},
+		},
+		"AllowFunnel": map[string]any{"mac:8443": true},
+	})
+	https, url, err := ServeLocal(false, []int{8443, 7443, 9443}, 7702)
+	if err != nil || https != 9443 || url != "https://mac.tail1.ts.net:9443/" {
+		t.Fatalf("got %d %q %v", https, url, err)
+	}
+	if len(fake.Ran("tailscale serve --bg --yes --https=9443 http://127.0.0.1:7702")) != 1 {
+		t.Errorf("calls %v", fake.Calls)
+	}
+	// A port already serving the same target is reused without calling tailscale again.
+	fake = fakeTailscale(t, map[string]any{
+		"Web": map[string]any{"mac:443": map[string]any{"Handlers": map[string]any{"/": map[string]any{"Proxy": "http://127.0.0.1:7702"}}}},
+	})
+	if https, _, err := ServeLocal(false, []int{443}, 7702); err != nil || https != 443 || len(fake.Ran("serve --bg")) != 0 {
+		t.Errorf("reuse: %d %v %v", https, err, fake.Calls)
+	}
+	// Funnel only takes its own ports, and says why none fit.
+	if _, _, err := ServeLocal(true, []int{9443}, 7703); err == nil || !strings.Contains(err.Error(), "isn't a Funnel port") {
+		t.Errorf("funnel: %v", err)
+	}
+}

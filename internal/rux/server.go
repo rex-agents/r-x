@@ -84,6 +84,7 @@ type server struct {
 	pushOnce sync.Once
 	push     *pushHub      // Web Push: the VAPID key, devices and pending notes (push.go)
 	local    localSessions // rux claude and rux codex sessions on this machine (localsession.go)
+	reviews  *reviewHub    // the review host (review.go); nil when off
 }
 
 type threadMeta struct {
@@ -171,6 +172,7 @@ type thread struct {
 type serveFlags struct {
 	listen, runnerListen, cidrs, claudeBin, quorumListen, quorumURL, vault *string
 	github, modelProxy                                                     *bool
+	review                                                                 reviewFlags
 }
 
 // defineServeFlags defines rux serve's flags on flags, setting s's fields; rux authority start
@@ -195,6 +197,7 @@ func defineServeFlags(flags *flag.FlagSet, s *server) serveFlags {
 	o.quorumListen = flags.String("quorum-listen", "0.0.0.0:7710", "listen address for other authorities in a pack")
 	o.quorumURL = flags.String("quorum-url", "", "where other authorities reach the quorum listener (default: the tailnet address, port 7710)")
 	o.vault = flags.String("vault", "", `default vault source for model keys: "local" (this host's rix) or "leader" (default: authority.json, else local)`)
+	o.review = defineReviewFlags(flags)
 	return o
 }
 
@@ -272,6 +275,14 @@ func runServe(args []string) {
 
 	app, guest := s.routes()
 	s.inner = app
+	if *o.review.on {
+		if h, err := newReviewHub(s); err != nil {
+			log.Printf("warning: no review host: %v", err)
+		} else {
+			s.reviews = h
+			go h.start(o.review)
+		}
+	}
 	go s.statsLoop()
 	go s.capsLoop()
 	go s.monitorLoop()
@@ -1881,6 +1892,12 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("GET /api/monitor", s.handleMonitor)
 	app.HandleFunc("GET /api/links", s.handleLinks)
 	app.HandleFunc("POST /api/threads/{id}/ui/{ui}/answer", s.handleUIAnswer)
+	app.HandleFunc("GET /api/threads/{id}/reviews", s.handleThreadReviews)
+	app.HandleFunc("DELETE /api/threads/{id}/reviews/{rid}", s.handleReviewStop)
+	app.HandleFunc("POST /api/threads/{id}/reviews/{rid}/links", s.handleReviewLinkCreate)
+	app.HandleFunc("DELETE /api/threads/{id}/reviews/{rid}/links/{lid}", s.handleReviewLinkRevoke)
+	app.HandleFunc("PATCH /api/threads/{id}/review-notes/{nid}", s.handleReviewNoteStatus)
+	app.HandleFunc("POST /api/threads/{id}/review-notes/send", s.handleReviewSend)
 	app.HandleFunc("GET /api/models", s.handleModels)
 	app.HandleFunc("GET /api/tools", s.handleToolsList)
 	app.HandleFunc("POST /api/threads/{id}/settings", s.handleSettings)
@@ -1917,6 +1934,10 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	guest.HandleFunc("POST /assets", s.handleAssetUpload)
 	guest.HandleFunc("/mcp", s.handleMCP)
 	guest.HandleFunc("POST /ui", s.handleUIPost)
+	guest.HandleFunc("POST /review", s.handleReviewStart)
+	guest.HandleFunc("GET /review", s.handleReviewList)
+	guest.HandleFunc("DELETE /review/{rid}", s.handleReviewStop)
+	guest.HandleFunc("POST /review/{rid}/again", s.handleReviewAgain)
 	guest.HandleFunc("/settings/{path...}", s.handleGuestSettings)
 	if s.proxy != nil {
 		guest.HandleFunc("/proxy/{provider}/{path...}", s.handleProxy)

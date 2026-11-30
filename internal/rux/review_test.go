@@ -1,0 +1,338 @@
+package rux
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rex-agents/r-x/internal/review"
+)
+
+type reviewRig struct {
+	s       *server
+	th      *thread
+	runner  *httptest.Server
+	app     *httptest.Server
+	tailnet *httptest.Server
+	public  *httptest.Server
+	dev     *httptest.Server
+	tunnels []string
+	closed  []string
+}
+
+func newReviewRig(t *testing.T) *reviewRig {
+	t.Helper()
+	s, th, runner := testServer(t)
+	rig := &reviewRig{s: s, th: th, runner: runner}
+	rig.dev = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		io.WriteString(w, "<html><body><h1>Shop</h1></body></html>")
+	}))
+	t.Cleanup(rig.dev.Close)
+	devURL, _ := url.Parse(rig.dev.URL)
+	devPort, _ := strconv.Atoi(devURL.Port())
+	h, err := newReviewHub(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.openTunnel = func(guest string, port int) (int, error) {
+		rig.tunnels = append(rig.tunnels, guest+":"+strconv.Itoa(port))
+		return devPort, nil // the "tunnel" reaches the dev server
+	}
+	h.closeTunnel = func(guest string, port int) error {
+		rig.closed = append(rig.closed, guest+":"+strconv.Itoa(port))
+		return nil
+	}
+	h.serveLocal = func(public bool, candidates []int, local int) (int, string, error) {
+		if public {
+			return 10000, "https://mac.tail1.ts.net:10000/", nil
+		}
+		return 8443, "https://mac.tail1.ts.net:8443/", nil
+	}
+	s.reviews = h
+	rig.tailnet = httptest.NewServer(&review.Host{Mode: review.Tailnet, Reviews: h})
+	rig.public = httptest.NewServer(&review.Host{Mode: review.Public, Reviews: h, Sessions: h.links})
+	t.Cleanup(rig.tailnet.Close)
+	t.Cleanup(rig.public.Close)
+	h.tailnet.addr, h.public.addr = "127.0.0.1:7702", "127.0.0.1:7703"
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /review", s.handleReviewStart)
+	mux.HandleFunc("GET /review", s.handleReviewList)
+	mux.HandleFunc("DELETE /review/{rid}", s.handleReviewStop)
+	mux.HandleFunc("POST /review/{rid}/again", s.handleReviewAgain)
+	mux.HandleFunc("GET /api/threads/{id}/reviews", s.handleThreadReviews)
+	mux.HandleFunc("DELETE /api/threads/{id}/reviews/{rid}", s.handleReviewStop)
+	mux.HandleFunc("POST /api/threads/{id}/reviews/{rid}/links", s.handleReviewLinkCreate)
+	mux.HandleFunc("DELETE /api/threads/{id}/reviews/{rid}/links/{lid}", s.handleReviewLinkRevoke)
+	mux.HandleFunc("PATCH /api/threads/{id}/review-notes/{nid}", s.handleReviewNoteStatus)
+	mux.HandleFunc("POST /api/threads/{id}/review-notes/send", s.handleReviewSend)
+	rig.app = httptest.NewServer(mux)
+	t.Cleanup(rig.app.Close)
+	return rig
+}
+
+func rcall(t *testing.T, c *http.Client, method, u string, headers map[string]string, body string, out any) int {
+	t.Helper()
+	req, _ := http.NewRequest(method, u, strings.NewReader(body))
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(resp.Body)
+	if out != nil && len(data) > 0 {
+		if err := json.Unmarshal(data, out); err != nil {
+			t.Fatalf("%s %s: %d %s", method, u, resp.StatusCode, data)
+		}
+	}
+	return resp.StatusCode
+}
+
+func jarClient() *http.Client {
+	jar, _ := cookiejar.New(nil)
+	return &http.Client{Jar: jar}
+}
+
+var agent = map[string]string{"Authorization": "Bearer tok"}
+
+func (rig *reviewRig) events(kind string) []map[string]any {
+	rig.th.mu.Lock()
+	defer rig.th.mu.Unlock()
+	var out []map[string]any
+	for _, l := range rig.th.events {
+		var se storedEvent
+		json.Unmarshal(l, &se)
+		var e map[string]any
+		json.Unmarshal(se.Ev, &e)
+		if e["type"] == kind {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func TestReviewFlow(t *testing.T) {
+	rig := newReviewRig(t)
+	c := http.DefaultClient
+	// The agent starts a review of port 5173 in its guest.
+	var v reviewView
+	if code := rcall(t, c, "POST", rig.app.URL+"/review?thread=t1", map[string]string{"Authorization": "Bearer wrong"}, `{"port":5173}`, nil); code != 403 {
+		t.Fatalf("bad token: %d", code)
+	}
+	if code := rcall(t, c, "POST", rig.app.URL+"/review?thread=t1", agent, `{"port":5173,"title":"Checkout","path":"/cart"}`, &v); code != 201 {
+		t.Fatalf("start: %d %+v", code, v)
+	}
+	if v.Placement != "tunnel" || len(rig.tunnels) != 1 || rig.tunnels[0] != "rv-x-0123456789ab:5173" {
+		t.Fatalf("placement %+v tunnels %v", v, rig.tunnels)
+	}
+	if v.URL != "https://mac.tail1.ts.net:8443/__review/t/"+v.ID+"?next=%2Fcart" {
+		t.Fatalf("url %q", v.URL)
+	}
+	// Starting again for the same port updates the review instead of making another.
+	var v2 reviewView
+	rcall(t, c, "POST", rig.app.URL+"/review?thread=t1", agent, `{"port":5173,"title":"Checkout v2"}`, &v2)
+	if v2.ID != v.ID || v2.Title != "Checkout v2" {
+		t.Fatalf("restart made %+v", v2)
+	}
+	if len(rig.events("rux_review")) != 2 {
+		t.Errorf("rux_review events %v", rig.events("rux_review"))
+	}
+
+	// A tailnet reviewer opens it and leaves a note.
+	sam := map[string]string{"Tailscale-User-Login": "sam@example.com", "Tailscale-User-Name": "Sam"}
+	reviewer := jarClient()
+	enter := rig.tailnet.URL + review.Prefix + "t/" + v.ID + "?next=/cart"
+	if code := rcall(t, reviewer, "GET", enter, sam, "", nil); code != 200 {
+		t.Fatalf("enter: %d", code)
+	}
+	var created map[string]any
+	if code := rcall(t, reviewer, "POST", rig.tailnet.URL+review.Prefix+"feedback", sam, `{"kind":"note","comment":"Make the total bigger","url":"https://x/cart"}`, &created); code != 201 {
+		t.Fatalf("note: %d %v", code, created)
+	}
+	rcall(t, reviewer, "POST", rig.tailnet.URL+review.Prefix+"feedback", sam, `{"kind":"note","comment":"typo in footer"}`, nil)
+	evs := rig.events("rux_review_note")
+	if len(evs) != 2 || evs[0]["text"] != "Sam: Make the total bigger" || evs[0]["verified"] != true {
+		t.Fatalf("note events %v", evs)
+	}
+	m := rig.th.view()
+	if n := pushNoteFor(&m, mustEv(t, rig, "rux_review_note"), "", ""); n == nil || !strings.Contains(n.Body, "Sam: typo in footer") {
+		t.Errorf("push for a note: %+v", n)
+	}
+
+	// The developer sees the queue.
+	var q struct {
+		Reviews []reviewView
+		Notes   []review.Feedback
+	}
+	rcall(t, c, "GET", rig.app.URL+"/api/threads/t1/reviews", nil, "", &q)
+	if len(q.Reviews) != 1 || len(q.Notes) != 2 || q.Reviews[0].Counts["new"] != 2 {
+		t.Fatalf("queue %+v", q)
+	}
+	// Dismiss the second, send the first with a word of their own.
+	if code := rcall(t, c, "PATCH", rig.app.URL+"/api/threads/t1/review-notes/"+q.Notes[1].ID, nil, `{"status":"dismissed"}`, nil); code != 200 {
+		t.Fatalf("dismiss: %d", code)
+	}
+	if code := rcall(t, c, "PATCH", rig.app.URL+"/api/threads/t1/review-notes/"+q.Notes[1].ID, nil, `{"status":"sent"}`, nil); code != 400 {
+		t.Errorf("PATCH to sent: %d", code)
+	}
+	fr := dialRunner(t, rig.runner, true)
+	drainPrompt(t, fr)
+	if code := rcall(t, c, "POST", rig.app.URL+"/api/threads/t1/review-notes/send", nil, `{"notes":["`+q.Notes[0].ID+`"],"text":"Please do this first."}`, nil); code != 202 {
+		t.Fatalf("send: %d", code)
+	}
+	select {
+	case msg := <-fr.user:
+		for _, want := range []string{"The developer sent you 1 note from the review \"Checkout v2\"", "Please do this first.", "Make the total bigger", "Sam (verified on the tailnet)"} {
+			if !strings.Contains(msg.Text, want) {
+				t.Errorf("message lacks %q:\n%s", want, msg.Text)
+			}
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the agent got no message")
+	}
+	// Reviewers see the dismissed note gone.
+	var seen []review.Feedback
+	rcall(t, reviewer, "GET", rig.tailnet.URL+review.Prefix+"feedback", sam, "", &seen)
+	if len(seen) != 1 || seen[0].Status != review.StatusSent {
+		t.Fatalf("reviewer sees %+v", seen)
+	}
+
+	// The agent made the change: a new round, and sent notes are done.
+	var again reviewView
+	if code := rcall(t, c, "POST", rig.app.URL+"/review/"+v.ID+"/again?thread=t1", agent, "", &again); code != 200 || again.Round != 1 {
+		t.Fatalf("again: %d %+v", code, again)
+	}
+	rcall(t, c, "GET", rig.app.URL+"/api/threads/t1/reviews", nil, "", &q)
+	if q.Notes[0].Status != review.StatusDone {
+		t.Errorf("after again: %+v", q.Notes[0])
+	}
+
+	// A public reviewer link, claimed on the public listener.
+	var link struct {
+		URL  string
+		Link review.LinkView
+	}
+	if code := rcall(t, c, "POST", rig.app.URL+"/api/threads/t1/reviews/"+v.ID+"/links", nil, `{"name":"Pat"}`, &link); code != 201 {
+		t.Fatalf("link: %d", code)
+	}
+	if !strings.HasPrefix(link.URL, "https://mac.tail1.ts.net:10000/__review/r/") || link.Link.MaxDevices != 1 {
+		t.Fatalf("link %+v", link)
+	}
+	token := strings.TrimPrefix(link.URL, "https://mac.tail1.ts.net:10000/__review/r/")
+	pat := jarClient()
+	if code := rcall(t, pat, "POST", rig.public.URL+review.Prefix+"r/"+token+"/claim", nil, "{}", nil); code != 200 {
+		t.Fatalf("claim: %d", code)
+	}
+	rcall(t, pat, "POST", rig.public.URL+review.Prefix+"feedback", nil, `{"kind":"note","comment":"from Pat"}`, nil)
+	if evs := rig.events("rux_review_note"); evs[len(evs)-1]["text"] != "Pat: from Pat" || evs[len(evs)-1]["verified"] != false {
+		t.Errorf("Pat's note %v", evs[len(evs)-1])
+	}
+	if code := rcall(t, c, "DELETE", rig.app.URL+"/api/threads/t1/reviews/"+v.ID+"/links/"+link.Link.ID, nil, "", nil); code != 200 {
+		t.Fatalf("revoke: %d", code)
+	}
+	if code := rcall(t, pat, "GET", rig.public.URL+"/", nil, "", nil); code != 401 {
+		t.Errorf("revoked link still works: %d", code)
+	}
+
+	// The agent stops the review: its tunnel closes and the link stops working.
+	if code := rcall(t, c, "DELETE", rig.app.URL+"/review/"+v.ID+"?thread=t1", agent, "", nil); code != 200 {
+		t.Fatalf("stop: %d", code)
+	}
+	if len(rig.closed) != 1 {
+		t.Errorf("tunnels closed %v", rig.closed)
+	}
+	if code := rcall(t, reviewer, "GET", rig.tailnet.URL+"/", sam, "", nil); code != 401 {
+		t.Errorf("stopped review still serves: %d", code)
+	}
+}
+
+func mustEv(t *testing.T, rig *reviewRig, kind string) json.RawMessage {
+	t.Helper()
+	evs := rig.events(kind)
+	b, _ := json.Marshal(evs[len(evs)-1])
+	return b
+}
+
+// drainPrompt takes the thread's first prompt off the fake runner.
+func drainPrompt(t *testing.T, fr *fakeRunner) {
+	t.Helper()
+	select {
+	case <-fr.user:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no prompt")
+	}
+}
+
+func TestReviewUpstreamPlacement(t *testing.T) {
+	rig := newReviewRig(t)
+	h := rig.s.reviews
+	var v reviewView
+	rcall(t, http.DefaultClient, "POST", rig.app.URL+"/review?thread=t1", agent, `{"port":5173}`, &v)
+	// An asleep thread is woken, and the reviewer waits.
+	rig.th.mu.Lock()
+	rig.th.meta.Status = "asleep"
+	rig.th.mu.Unlock()
+	rig.s.roxBin = "/nonexistent/rox"
+	if _, err := h.Upstream(context.Background(), v.ID); !errors.Is(err, review.ErrWaking) {
+		t.Errorf("asleep: %v", err)
+	}
+	// A thread on this host is proxied straight to its port, without a tunnel.
+	host, err := openThread(rig.s.dataDir+"/threads/t2", &threadMeta{ID: "t2", Token: "tok2", Status: "idle", Backend: "local"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rig.s.threads["t2"] = host
+	tunnels := len(rig.tunnels)
+	var hv reviewView
+	rcall(t, http.DefaultClient, "POST", rig.app.URL+"/review?thread=t2", map[string]string{"Authorization": "Bearer tok2"}, `{"port":3000}`, &hv)
+	u, err := h.Upstream(context.Background(), hv.ID)
+	if hv.Placement != "host" || err != nil || u.Host != "127.0.0.1:3000" || len(rig.tunnels) != tunnels {
+		t.Errorf("host placement %+v %v %v", hv, u, err)
+	}
+}
+
+func TestReviewTailscaleFailureIsReported(t *testing.T) {
+	rig := newReviewRig(t)
+	h := rig.s.reviews
+	h.serveLocal = func(public bool, _ []int, _ int) (int, string, error) {
+		return 0, "", errors.New("Tailscale isn't running")
+	}
+	var v reviewView
+	rcall(t, http.DefaultClient, "POST", rig.app.URL+"/review?thread=t1", agent, `{"port":5173}`, &v)
+	if v.URL != "" || !strings.Contains(v.URLError, "Tailscale isn't running") {
+		t.Errorf("view %+v", v)
+	}
+	var out map[string]string
+	if code := rcall(t, http.DefaultClient, "POST", rig.app.URL+"/api/threads/t1/reviews/"+v.ID+"/links", nil, `{"name":"Pat"}`, &out); code != http.StatusBadGateway || !strings.Contains(out["error"], "Funnel") {
+		t.Errorf("link without funnel: %d %v", code, out)
+	}
+}
+
+func TestReviewAllow(t *testing.T) {
+	s := &server{allowUser: "me@x.com"}
+	if f := s.reviewAllow(""); f == nil || !f("ME@x.com") || f("sam@x.com") {
+		t.Error("default should be --allow-user")
+	}
+	if f := s.reviewAllow("tailnet"); f != nil {
+		t.Error("tailnet should allow everyone")
+	}
+	if f := s.reviewAllow("a@x.com, b@x.com"); !f("b@x.com") || f("me@x.com") {
+		t.Error("list")
+	}
+}
