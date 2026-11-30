@@ -74,14 +74,9 @@ Threads and sub-agents the authority starts get the least: rox starts them with 
 6. **Public exposure is opt-in and per port** (`rox funnel`).
 7. **In a pack, one vault host** answers by policy, audits every request, and members keep what they get in memory only.
 
-## Where the docs and code disagree
+## Not built yet
 
-These were found while writing this page (code as of this commit):
+The design in [authorities and the pack](rux/authority.md) goes further than the code in two places:
 
-- **`vault: leader` is implemented.** [Credentials](rux/credentials.md#the-model-proxy) says a `"vault": "leader"` thread gets a 502 "until then", and [serve › Not yet](rux/serve.md#not-yet) lists it as not done. But `internal/rux/authority_quorum.go` registers the `leader` source, and `vaultFor` defaults to it inside a pack.
-- **The GitHub token doesn't go through the vault host.** [authority.md](rux/authority.md#credentials-the-model-proxy-and-the-vault) and [quorum.md](rux/quorum.md#the-vault-host) say members with `vault: leader` fetch the GitHub token from the vault host. The code (`internal/rux/github.go`) always runs the local `rix credential github`. Action secrets (`rixSecrets` in `internal/rux/tools.go`) are local too. Only model keys use the vault source.
-- **The Git-key relay isn't wired up.** `quorum.Node` has `/quorum/ssh-agent/{guest}`, `RelaySSHAgent` and `ListenSSHAgent`, but nothing sets `SSHAgentSocket` or calls the relay. Authority threads use `--no-git-agent` anyway, so for them the relay wouldn't apply. quorum.md does say members fall back to their local rix.
-- **Do sub-agents clone over SSH?** [rux index › How the pieces fit](rux/index.md#how-the-pieces-fit) says each sub-agent "clones the repo over SSH with your key from rix's Git agent". But authority threads and sub-agents are started with `--no-git-agent` (`internal/rux/server.go`) and clone over HTTPS with the GitHub token, as [credentials](rux/credentials.md#github-access) says. The SSH path applies only to the deprecated `rux agent spawn` guests.
-- **"Git agent still applies".** [serve.md](rux/serve.md) and [credentials](rux/credentials.md#the-model-proxy) say `--credentials=false` guests still get the Git agent. True of the flag on its own, but rux always passes `--no-git-agent` alongside it.
-- **Guests "run a Rex server".** [Guests and backends](rox/guests-and-backends.md) still opens with "runs a Rex server in", but Rex now comes only from the optional rox-rex hook.
-- **Remote hosts.** [rux › Remote hosts](rux/remote-hosts.md) says "every model loop runs where rux runs", which describes the removed harness. Authority threads run their agent in the guest.
+- **The GitHub token and action secrets don't go through the vault host.** The authority always asks its own rix (`rix credential github`, `rix secret get`). Only model keys use the vault source, though the vault policy already has names for the others.
+- **Git keys aren't relayed over the pack link.** `/quorum/ssh-agent/{guest}` exists, but nothing connects a guest to it, so members use their local rix. Authority threads don't use SSH keys anyway: they clone over HTTPS.

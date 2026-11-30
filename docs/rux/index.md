@@ -15,7 +15,7 @@ The Rex-pane commands (`rux agent spawn|ls|read|send|wait|focus|stop|pane|type`,
 
 ## How the pieces fit
 
-- In every mode, each sub-agent works in its own rox guest, clones the repo over SSH with your key from rix's Git agent, and pushes its own branch `rux/NAME`. Only you merge.
+- In every mode, each sub-agent works in its own rox guest, clones the repo over HTTPS with the GitHub token the authority hands out on demand (guests get no SSH keys; see [credentials](credentials.md#github-access)), and pushes its own branch `rux/NAME`. Only you merge.
 - `rux agent` talks to the authority's lead, a project's manager or a thread; they run as the authority's threads, and their workers are threads too.
 - `rux claude` and `rux codex` leave the lead (or a project's manager) to Claude Code or Codex on your machine, with the authority's tools: their workers are the authority's threads. `rux agent spawn` uses Rex panes instead.
 - `rux serve` is a web app with a runner in each guest:

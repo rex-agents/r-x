@@ -42,15 +42,16 @@ an API key as `x-api-key`. Cookies are dropped, and the real key is never sent t
 The `local` vault source reads this host's rix, first match wins: `rix secret get` of
 `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` (`OPENAI_API_KEY` for OpenAI), then the credential files
 `rix auth claude` / `rix auth codex` saved, then the authority's own environment. Keys are held in
-memory for 10 minutes and never written to disk. A `leader` vault source (the vault host's authority
-over the quorum link) plugs in through the `VaultSource` interface; until then a thread with
-`"vault": "leader"` gets a 502 explaining that the source isn't available. Turn the proxy off with
-`--model-proxy=false`.
+memory for 10 minutes and never written to disk. The `leader` vault source asks the pack's vault host
+over the quorum link, under its [policy and audit](quorum.md#policy); it is the default for threads
+in a pack. When the vault source can't give a key (vault host unreachable, denied, missing), the proxy
+answers 502 with the reason. Turn the proxy off with `--model-proxy=false`.
 
-Thread and sub-agent guests are launched with `rox up --credentials=false`, which sets
-`launch.credentials: false` in the hook payload ([contract](../rox/rix-contract.md)). rix then pushes
-no Claude Code or Codex sign-in into them, and still sets up the Git agent and syncs agent setup. The
-harness's own `rux agent` guests aren't launched that way and still get their sign-in from rix.
+Thread and sub-agent guests are launched with `rox up --credentials=false --no-git-agent`.
+`--credentials=false` sets `launch.credentials: false` in the hook payload ([contract](../rox/rix-contract.md)),
+so rix pushes no Claude Code or Codex sign-in into them; it still syncs agent setup. `--no-git-agent`
+means they get no Git SSH agent either (see [GitHub access](#github-access)). Guests from the deprecated
+`rux agent spawn` aren't launched that way and still get their sign-in and Git agent from rix.
 
 ## GitHub access
 

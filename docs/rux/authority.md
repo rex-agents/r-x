@@ -52,7 +52,9 @@ branch needs to change here must be called out in its report.
   (the vault host's authority over the quorum link). Precedence: spawn flag `--vault` > project setting >
   `~/.rux/authority.json` `"vault"` > pack default (`leader`). Outside a pack: `local`.
 - Fetched credentials are held in memory only, with a TTL (default 10 min), never written to disk.
-- GitHub token: `rux git-credential` → own authority → vault source (unchanged chain otherwise).
+- GitHub token: `rux git-credential` → own authority → vault source. Not implemented yet: today the
+  authority always asks its own rix (`rix credential github`), and so do actions for their secrets; only
+  model keys go through the vault source.
 - Git SSH keys: the vault host's rix runs the guest's `ssh-agent`; the member authority relays the
   socket over the quorum link (`/quorum/ssh-agent/{guest}` WebSocket) into the guest. (Phase 2 may land
   after the rest; until then members fall back to their local rix for Git keys and say so in `status`.)
