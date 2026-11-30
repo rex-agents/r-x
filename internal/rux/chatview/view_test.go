@@ -67,8 +67,7 @@ func TestRenderConversation(t *testing.T) {
 	v.SetSize(100, 30)
 	d := Decode(events())
 	v.Set(Conv{Key: "t1", Snap: d.Snapshot("running"), Header: "● mac · running", Placeholder: "Message this thread",
-		Left: "api manager", Where: "mac · g-1", Harness: "claude code", Model: "opus", Effort: "high",
-		Agents: []Agent{{Name: "manager", Status: "running"}, {ID: "s1", Name: "tests", Status: "idle"}}})
+		Left: "api manager", Where: "mac · g-1", Harness: "claude code", Model: "opus", Effort: "high"})
 	out := render(v)
 	lines := strings.Split(out, "\n")
 	if len(lines) != 30 {
@@ -77,7 +76,7 @@ func TestRenderConversation(t *testing.T) {
 	for _, want := range []string{
 		"● mac · running", "❯ fix the login bug", "Looking at auth.", "Read auth.go", "package auth",
 		"◆ plan", "✓ answered: approve", "esc to interrupt",
-		"manager", "tests", "╭─ api manager", "Message this thread", "mac · g-1 ─╮", "claude code · opus · effort high · enter send ↑ ─╯",
+		"╭─ api manager", "Message this thread", "mac · g-1 ─╮", "claude code · opus · effort high · enter send ↑ ─╯",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("view lacks %q\n%s", want, out)
@@ -120,8 +119,7 @@ func key(s string) tea.KeyMsg {
 func TestKeysBecomeActions(t *testing.T) {
 	v := New()
 	v.SetSize(80, 24)
-	v.Set(Conv{Key: "t1", Snap: Decode(events()).Snapshot("running"),
-		Agents: []Agent{{Name: "lead", Status: "running"}, {ID: "s1", Name: "tests", Status: "idle"}}})
+	v.Set(Conv{Key: "t1", Snap: Decode(events()).Snapshot("running")})
 	v.Key(key("hi"))
 	if _, a := v.Key(key("enter")); a.Kind != Send || a.Text != "hi" || v.Value() != "" {
 		t.Errorf("enter: %+v, left %q", a, v.Value())
@@ -129,22 +127,17 @@ func TestKeysBecomeActions(t *testing.T) {
 	if _, a := v.Key(key("esc")); a.Kind != Interrupt {
 		t.Errorf("esc on a working thread: %+v", a)
 	}
-	if _, a := v.Key(key("ctrl+n")); a.Kind != Select || a.Index != 1 {
-		t.Errorf("ctrl+n: %+v", a)
-	}
-	if _, a := v.Key(key("tab")); a.Kind != None {
-		t.Errorf("tab belongs to the host unless TabCycles: %+v", a)
-	}
-	v.TabCycles = true
-	if _, a := v.Key(key("tab")); a.Kind != Select {
-		t.Errorf("tab with TabCycles: %+v", a)
+	for _, k := range []string{"ctrl+n", "tab"} { // no agent tabs to cycle: tab is the host's
+		if _, a := v.Key(key(k)); a.Kind != None {
+			t.Errorf("%s: %+v", k, a)
+		}
 	}
 	v.Key(key("ctrl+o"))
-	if out := render(v); !strings.Contains(out, "Go to tests") || !strings.Contains(out, "Interrupt the agent") {
+	if out := render(v); strings.Contains(out, "Go to ") || !strings.Contains(out, "Interrupt the agent") {
 		t.Errorf("palette:\n%s", out)
 	}
-	v.Key(key("tests"))
-	if _, a := v.Key(key("enter")); a.Kind != Select || a.Index != 1 {
+	v.Key(key("interrupt"))
+	if _, a := v.Key(key("enter")); a.Kind != Interrupt {
 		t.Errorf("palette pick: %+v", a)
 	}
 	// A sub-agent's conversation is read-only: no typing, no send, esc goes back.

@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/glamour/styles"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	zone "github.com/lrstanley/bubblezone"
 
 	"github.com/rex-agents/r-x/internal/harness"
@@ -57,6 +58,30 @@ type Renderer struct {
 	md      *glamour.TermRenderer
 	mdWidth int
 	cache   map[string]string
+	// drawn is each entry as the last Render drew it, by index. An entry is redrawn only when what
+	// it's drawn from changes, so a frame of a long transcript (a spinner tick, a new event) is
+	// mostly lookups.
+	drawn    []drawnEntry
+	drawnGen int // themeGen the entries were drawn in
+}
+
+// drawnEntry is an entry as Render drew it, and what it was drawn from.
+type drawnEntry struct {
+	key   drawKey
+	block string
+	links []Link
+}
+
+// drawKey is everything an entry's block depends on besides the palette (themeGen).
+type drawKey struct {
+	e      harness.Entry
+	w      int
+	open   bool
+	prefix string
+	live   bool   // the last entry of a working turn: text streams, thinking shows "thinking…"
+	reply  bool   // a text that ends its turn: it carries its time
+	spin   string // a running tool's spinner frame
+	day    string // today: a stamp shows the time today, and the date before
 }
 
 // New makes a renderer.
@@ -99,14 +124,17 @@ func (t *Renderer) Render(snap harness.Snapshot, w int, expandAll bool, expanded
 	defer func() { t.uiEntry = -1 }()
 	line := 0 // where the next block starts
 	bar := lipgloss.NewStyle().Foreground(Pink).Render("▌")
+	if t.drawnGen != themeGen {
+		t.drawn, t.drawnGen = nil, themeGen
+	}
+	if len(t.drawn) > len(snap.Entries) {
+		t.drawn = t.drawn[:len(snap.Entries)]
+	}
+	day := time.Now().Format("2006-01-02")
 	for i, e := range snap.Entries {
 		t.Offsets[i] = line
 		t.uiEntry = -1
-		if e.Kind == "ui" {
-			t.uiEntry = i
-		}
-		block := t.entry(snap, i, e, w, expandAll || expanded[i], prefix)
-		links := entryLinks(e)
+		block, links := t.draw(snap, i, e, w, expandAll || expanded[i], prefix, day)
 		if block == "" && len(links) == 0 {
 			continue
 		}
@@ -153,6 +181,39 @@ func (t *Renderer) Render(snap harness.Snapshot, w int, expandAll bool, expanded
 		out = append(out, t.Spin.View()+" "+StDim.Render(Truncate(cmp.Or(snap.Detail, "starting"), max(w-4, 10))))
 	}
 	return strings.Join(out, "\n\n") + "\n"
+}
+
+// draw is entry i's block and links: as drawn before when nothing it depends on changed.
+func (t *Renderer) draw(snap harness.Snapshot, i int, e harness.Entry, w int, open bool, prefix, day string) (string, []Link) {
+	if e.Kind == "ui" {
+		// A ui block's agent links count themselves into Found as it draws: drawn afresh.
+		t.uiEntry = i
+		t.keep(i, drawnEntry{})
+		return t.entry(snap, i, e, w, open, prefix), entryLinks(e)
+	}
+	k := drawKey{e: e, w: w, open: open, prefix: prefix, day: day,
+		live: snap.Status == harness.Working && i == len(snap.Entries)-1}
+	switch {
+	case e.Kind == "text":
+		k.reply = isReply(snap, i)
+	case e.Kind == "tool" && e.Running:
+		k.spin = t.Spin.View()
+	}
+	if i < len(t.drawn) && t.drawn[i].key == k {
+		return t.drawn[i].block, t.drawn[i].links
+	}
+	d := drawnEntry{key: k, block: t.entry(snap, i, e, w, open, prefix), links: entryLinks(e)}
+	t.keep(i, d)
+	return d.block, d.links
+}
+
+// keep stores entry i as drawn.
+func (t *Renderer) keep(i int, d drawnEntry) {
+	if i < len(t.drawn) {
+		t.drawn[i] = d
+	} else {
+		t.drawn = append(t.drawn, d)
+	}
 }
 
 // entry draws entry i, or "" for nothing.
@@ -303,11 +364,7 @@ func Truncate(s string, w int) string {
 	if w <= 1 || lipgloss.Width(s) <= w {
 		return s
 	}
-	r := []rune(s)
-	for len(r) > 0 && lipgloss.Width(string(r)) > w-1 {
-		r = r[:len(r)-1]
-	}
-	return string(r) + "…"
+	return ansi.Truncate(s, w, "…")
 }
 
 // Opens reports whether a click on the entry opens it: tool calls, thinking and messages

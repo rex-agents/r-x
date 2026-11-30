@@ -5,8 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/rex-agents/r-x/internal/rux/authapi"
 )
 
@@ -84,9 +82,7 @@ func TestComposerDump(t *testing.T) {
 	a.Threads = append(a.Threads, authapi.ThreadSummary{ID: "lead-old", Title: "lead", Status: "idle", Authority: a.Name, Kind: authapi.LeadPastKind})
 	f.mu.Unlock()
 	write("1. a thread's conversation (rux agent THREAD, and the TUI's conversation), 120 columns", tail(chatView(bootChat(t, f, Target{Thread: "t1"})), 12))
-	m := bootChat(t, f, Target{Thread: "t1"})
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyTab})
-	drive(m, cmd)
+	m := bootChat(t, f, Target{Thread: "t1", Sub: "s1"})
 	write("2. a sub-agent's conversation: read-only, the composer locked", tail(chatView(m), 6))
 	write("3. an earlier day's lead session: read-only, the composer locked", tail(chatView(bootChat(t, f, Target{Thread: "lead-old"})), 6))
 	write("4. a project's manager before it starts (rux agent PROJECT)", tail(chatView(bootChat(t, f, Target{Project: "api"})), 6))
