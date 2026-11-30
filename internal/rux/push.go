@@ -320,6 +320,10 @@ func pushNoteFor(m *threadMeta, ev json.RawMessage, lastText, lastErr string) *a
 		default:
 			n.Kind, n.Body = authapi.PushFinished, cmpOr(final, "finished a turn")
 		}
+	case "rux_review_note":
+		// A reviewer left a note: it waits in the review queue for the developer.
+		n.Kind, n.Body = authapi.PushInput, "review note from "+cmpOr(e.Text, "a reviewer")
+		n.Direct = true
 	case "rux_status":
 		if e.Status != "failed" && e.Status != "lost" {
 			return nil
@@ -349,7 +353,8 @@ func pushCheap(ev []byte) bool {
 }
 
 var pushTypes = [][]byte{[]byte(`"type":"rux_ui"`), []byte(`"type":"result"`), []byte(`"type":"rux_status"`), []byte(`"type":"rux_exit"`),
-	[]byte(`"type":"rux_error"`), []byte(`"type":"rux_setup_failed"`), []byte(`"type":"rux_guest_lost"`)}
+	[]byte(`"type":"rux_error"`), []byte(`"type":"rux_setup_failed"`), []byte(`"type":"rux_guest_lost"`),
+	[]byte(`"type":"rux_review_note"`)}
 
 var questionTail = regexp.MustCompile(`\?[\s*_)"'”’]*$`)
 

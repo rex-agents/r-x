@@ -678,3 +678,86 @@ func ListFunnels(name string, asJSON bool) error {
 func ListServes(name string, asJSON bool) error {
 	return listExposures(exposureKinds, name, asJSON)
 }
+
+// TailnetName is this machine's Tailscale DNS name, like mac.tail1234.ts.net.
+func TailnetName() (string, error) {
+	status, err := tailscaleJSON("status")
+	if err != nil {
+		return "", err
+	}
+	self, _ := status["Self"].(map[string]any)
+	dns, _ := self["DNSName"].(string)
+	dns = strings.TrimRight(dns, ".")
+	if dns == "" {
+		return "", errors.New("tailscale status didn't report this machine's tailnet name. Is Tailscale signed in?")
+	}
+	return dns, nil
+}
+
+// ServeLocal puts a port of this machine (127.0.0.1:local) on Tailscale at the root of one of
+// the HTTPS ports in candidates, in order: with a funnel on the internet when public, else on the
+// tailnet only. A port already serving that same target is reused. Ports that rox's guests or
+// anything else use for something else, or the other way (public or tailnet-only), are skipped.
+// It returns the HTTPS port and URL. rux's review host uses it for its two listeners.
+func ServeLocal(public bool, candidates []int, local int) (int, string, error) {
+	k := serveKind
+	if public {
+		k = funnelKind
+	}
+	dns, err := TailnetName()
+	if err != nil {
+		return 0, "", err
+	}
+	st, err := tailscaleServeStatus()
+	if err != nil {
+		return 0, "", err
+	}
+	target := fmt.Sprintf("http://127.0.0.1:%d", local)
+	var reasons []string
+	for _, https := range candidates {
+		if public && !containsInt(FunnelPorts, https) {
+			reasons = append(reasons, fmt.Sprintf("%d isn't a Funnel port", https))
+			continue
+		}
+		if why := localPortConflict(st, k, https, target); why != "" {
+			reasons = append(reasons, why)
+			continue
+		}
+		e := &Exposure{HTTPS: https, Path: "/", Local: local}
+		if h, ok := st.handlers[handlerKey{https, "/"}]; !ok || h.proxy != target || h.public != public {
+			if err := exposureOn(k, e); err != nil {
+				return 0, "", err
+			}
+		}
+		return https, exposureURL(dns, https, "/"), nil
+	}
+	return 0, "", fmt.Errorf("no free HTTPS port to %s on: %s", k.command, strings.Join(reasons, "; "))
+}
+
+// localPortConflict says why https can't serve target with kind k, or "".
+func localPortConflict(st serveStatus, k exposureKind, https int, target string) string {
+	if st.tcp[https] {
+		return fmt.Sprintf("Tailscale forwards TCP on %d", https)
+	}
+	for key, h := range st.handlers {
+		if key.https != https {
+			continue
+		}
+		if h.public != k.public {
+			return fmt.Sprintf("%d is %s", https, map[bool]string{true: "funneled to the internet", false: "served to the tailnet only"}[h.public])
+		}
+		if key.path == "/" && h.proxy != target {
+			return fmt.Sprintf("%d already serves %s", https, h.proxy)
+		}
+	}
+	return ""
+}
+
+// StopServeLocal takes what ServeLocal put on https off Tailscale.
+func StopServeLocal(public bool, https int) error {
+	k := serveKind
+	if public {
+		k = funnelKind
+	}
+	return exposureOff(k, &Exposure{HTTPS: https, Path: "/"})
+}
