@@ -108,7 +108,8 @@ type threadMeta struct {
 	Backend         string    `json:"backend"`
 	Runtime         string    `json:"runtime,omitempty"`      // rox up's backend: container, linux, macos, fly or railway
 	GuestEngine     string    `json:"guest_engine,omitempty"` // rox up --engine for a container (container, docker or podman); empty: rox's default
-	GuestKind       string    `json:"guest_kind,omitempty"`   // the guest's kind (zone.go), once known: container:docker, macos, …
+	GuestKind       string    `json:"guest_kind,omitempty"`   // the guest's kind (zone.go), once known: container:docker, macos, …; macos:xcode from the start
+	GuestImage      string    `json:"guest_image,omitempty"`  // rox up --image: the Xcode template a macos:xcode guest came from
 	ZoneFlag        string    `json:"zone_flag,omitempty"`    // why it runs outside its project's zone; computed, never stored
 	Zone            []string  `json:"zone,omitempty"`         // the zone a placed thread brought, which its sub-agents keep to where the project isn't
 	SharedGuest     bool      `json:"shared_guest,omitempty"` // runs in an existing guest that rux didn't start, and mustn't stop or remove
@@ -813,6 +814,9 @@ func (s *server) createThread(req createReq) (*thread, error) {
 			return nil, err
 		}
 		local, req.Runtime, guestEngine = pl.host, pl.rt, pl.engine
+		if pl.xcode {
+			guestKindKnown = xcodeKind
+		}
 	}
 	if local {
 		req.Runtime, req.Guest, guestEngine = "", "", ""
@@ -831,6 +835,9 @@ func (s *server) createThread(req createReq) (*thread, error) {
 	s.mu.Unlock()
 	projectResources(&req, &proj)
 	applyDefaults(&req, local)
+	if guestKindKnown == xcodeKind && req.Guest == "" {
+		req.CPUs, req.Memory = xcodeResources(req.CPUs, req.Memory, hostResources(s))
+	}
 	if err := s.checkFits(req.Runtime, req.CPUs, req.Memory); err != nil {
 		return nil, err
 	}
@@ -1459,9 +1466,14 @@ func (s *server) runnerCommand(t *threadMeta, runtime string) string {
 		// Other work lives in this guest, so the thread gets a folder of its own.
 		extra += ` --dir "$HOME/work/rux-` + t.ID + `"`
 	}
+	check := ""
+	if t.GuestKind == xcodeKind && !t.SharedGuest {
+		// A guest for the iOS Simulator fails here, before the runner, when simctl doesn't run.
+		check = `if ! xcrun simctl help >/dev/null 2>&1; then echo "` + xcodeCheckFailed + `: xcrun simctl help failed" >&2; exit 1; fi; `
+	}
 	// Download beside the binary and rename over it: other threads' runners in the same
 	// guest may be running it, and Linux refuses to overwrite a running executable.
-	return fmt.Sprintf(`set -e; %[1]smkdir -p "$HOME/.local/bin"; bin="$HOME/.local/bin/rux-runner"; `+
+	return check + fmt.Sprintf(`set -e; %[1]smkdir -p "$HOME/.local/bin"; bin="$HOME/.local/bin/rux-runner"; `+
 		`curl -fsSL "http://$srv/dl/rux-runner?os=$(uname -s)&arch=$(uname -m)" -o "$bin.$$"; chmod +x "$bin.$$"; mv -f "$bin.$$" "$bin"; `+
 		`exec "$bin" runner --server "ws://$srv/runner" --thread %[2]s --token %[3]s%[4]s`,
 		s.runnerServerVar(runtime), t.ID, t.Token, extra)
@@ -1510,8 +1522,24 @@ func (s *server) provisionRox(t *thread) {
 	if runtime == "container" && m.GuestEngine != "" {
 		args = append(args, "--engine", m.GuestEngine) // the project's zone names the engine
 	}
+	if m.GuestKind == xcodeKind {
+		image, err := s.xcodeImage(t)
+		if err != nil {
+			t.mu.Lock()
+			t.appendLocked("rux", 0, ruxEv("rux_error", "text", roxUpFailed+"this thread needs a macOS guest with Xcode, and "+err.Error()))
+			t.setStatusLocked("failed")
+			t.mu.Unlock()
+			return
+		}
+		m.GuestImage = image
+		args = append(args, "--image", image)
+	}
 	args = append(args, "--", "bash", "-lc", s.runnerCommand(&m, runtime))
+	noSimulator := false
 	err := s.runLoggedIn(t, dir, s.roxBin, args, func(line string) {
+		if strings.Contains(line, xcodeCheckFailed) {
+			noSimulator = true
+		}
 		if name := guestNameRe.FindString(line); name != "" {
 			t.mu.Lock()
 			if t.meta.Guest == "" {
@@ -1527,6 +1555,10 @@ func (s *server) provisionRox(t *thread) {
 	guest, connected := t.meta.Guest, t.meta.Connected
 	t.appendLocked("rux", 0, ruxEv("rux_guest", "name", guest))
 	if err != nil {
+		if noSimulator {
+			err = fmt.Errorf("%s from template %s (%w). Rebuild it with rox template macos --xcode --name %s, or check xcrun simctl help in it",
+				xcodeCheckFailed, m.GuestImage, err, m.GuestImage)
+		}
 		t.appendLocked("rux", 0, ruxEv("rux_error", "text", roxUpFailed+err.Error()))
 		parent, parentAuth := t.meta.Parent, t.meta.ParentAuthority
 		if !connected {

@@ -625,7 +625,8 @@ const authorityFiles = `Files, in the data directory (default ~/.rux, or $RUX_HO
   authority.log (its output in the background), authority.json (its name and vault).`
 
 const projectLong = `PROJECT is a project id or name (rux project ls); the default is this checkout's, from its
-origin remote. TYPE is one of: macos, linux (Tart VMs), container (any engine), container:apple,
+origin remote. TYPE is one of: macos, linux (Tart VMs; macos covers macos:xcode), macos:xcode (a
+macOS VM from the Xcode template, for the iOS Simulator), container (any engine), container:apple,
 container:docker, container:podman, fly, railway, or host: no guest, the thread runs unsandboxed
 on the authority's machine (placement.local). host is off unless a zone lists it, unzoned too.
 Threads that don't name a runtime get one the zone allows and their authority can run (rux
