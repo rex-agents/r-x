@@ -1,0 +1,28 @@
+flowchart TD
+  you["<b>You</b><br/>phone app · rux TUI · rux claude"]
+
+  subgraph host["Your host (Mac or Linux)"]
+    direction TB
+    auth["<b>rux authority</b> (daemon)<br/>one API for TUI and web app<br/>lead · managers · threads<br/>model proxy · actions"]
+    rox["<b>rox</b><br/>guest manager"]
+    rix["<b>rix</b><br/>vault + per-guest Git agent"]
+    rexhook["<b>rox-rex</b> (optional)<br/>Rex server and sessions"]
+    backends["<b>backends</b><br/>container · Tart VM (linux, macos)<br/>Fly Machine · Railway sandbox"]
+  end
+
+  subgraph guest["rox guest: one per thread or sub-agent"]
+    direction TB
+    runner["<b>rux runner</b>"]
+    agent["Claude Code or Codex<br/>clone of your repo"]
+    runner --> agent
+  end
+
+  you -->|"HTTPS (tailscale serve)<br/>or ~/.rux/authority.sock"| auth
+  auth -->|"rox up · exec · down"| rox
+  auth -->|"rix credential github<br/>rix secret get"| rix
+  rox -->|"hook EVENT NAME"| rix
+  rox -->|"hook EVENT NAME"| rexhook
+  rox --> backends
+  backends -->|"boots, reached over SSH"| guest
+  rix -.->|"only via rox exec,<br/>secrets on stdin"| guest
+  runner ==>|"dials back: WebSocket + /mcp<br/>thread token"| auth

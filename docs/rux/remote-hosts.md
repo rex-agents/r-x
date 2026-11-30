@@ -5,13 +5,18 @@ sidebar:
 
 # Remote hosts
 
-A sub-agent's guest doesn't have to run on the machine where you started rux: it can run on one of your Rex remote hosts.
+A thread's or sub-agent's guest doesn't have to run on the machine where you use rux.
 
-## Remote hosts
+## Other machines in your pack
 
-Every model loop runs where rux runs; only tool calls go to the guests. The lead can start a
-sub-agent's guest on one of your Rex remote hosts (`spawn_agent` with `host`; `list_hosts` lists them),
-which rox puts on the tailnet so rux reaches it with `rox exec`. An existing guest on another host works
-the same way. Run rux itself on a remote host (in a Rex pane there) to use that host's rix.
+Run an authority on each machine and join them into a [pack](quorum.md). The pack leader then places new
+threads and sub-agents on whichever authority has room, or on the one you pin: `--on NAME` (or
+`"placement": {"authority": "NAME"}`, or `start_thread` with `authority`). The agent runs in a guest on that
+machine, with its runner connected to that machine's authority; you still see and drive every thread from any
+authority's TUI or web app. Model keys come from the pack's vault host (or the machine's own rix with
+`vault: local`); see [credentials](credentials.md).
 
-With [`rux agent spawn`](rux-agent.md#spawn-flags) use `--host` instead. See [the lead's tools](lead-and-sub-agents.md#the-leads-tools) for the `spawn_agent` parameters.
+## Rex remote hosts with `rux agent spawn`
+
+The deprecated [`rux agent spawn`](rux-agent.md#spawn-flags) takes `--host` to start the sub-agent's guest on one
+of your Rex remote hosts with rox (see [rox remote hosts](../rox/remote-hosts.md)).

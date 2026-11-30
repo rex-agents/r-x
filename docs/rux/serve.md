@@ -341,11 +341,11 @@ Limits: a restarted harness agent replays only the text of its last 20 turns, no
 cost isn't tracked (`cost` stays 0); a model change on a running harness thread takes effect only on
 restart; other providers (OpenRouter, Ollama, …) aren't served by the proxy yet.
 
-Thread and sub-agent guests are launched with `rox up --credentials=false`, so rix pushes no Claude Code
-or Codex sign-in into them (Git agent and setup sync still apply); their models go through the proxy.
+Thread and sub-agent guests are launched with `rox up --credentials=false --no-git-agent`, so rix pushes no
+Claude Code or Codex sign-in and no Git SSH agent into them (setup sync still applies); their models go through
+the proxy and git uses the GitHub token on demand ([credentials](credentials.md)).
 
 ## Not yet
 
-Pinning to other authorities, the pack-wide view and `vault: leader` need the quorum.
 For `rux serve` threads: SQLite storage and a scheduler. (Push notifications: see [notifications](notifications.md).) Tools are pre-allowed
 (`--allowedTools`) and anything else is denied (`--permission-prompts none`), so a thread has no approval prompts.

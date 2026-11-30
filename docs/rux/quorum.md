@@ -60,7 +60,7 @@ The vault host is a separate role. It starts as the pack's creator and **never m
 
 A restarted authority, leader or not, rejoins with its membership: it keeps its credential and the member list in `~/.rux/quorum.json` and its Raft log in `~/.rux/raft`, and follows whoever leads by then.
 
-Members with `vault: leader` ask the vault host for each credential: the model keys behind the [model proxy](authority.md#credentials-the-model-proxy-and-the-vault), the GitHub token, and the Claude and Codex credentials rix stores. A member keeps what it fetched in memory only, for 10 minutes. Nothing is written to disk. Members with `vault: local` use their own rix and never ask.
+Members with `vault: leader` ask the vault host for the model keys behind the [model proxy](authority.md#credentials-the-model-proxy-and-the-vault) (`ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `OPENAI_API_KEY`, or the Claude and Codex credentials rix stores). The GitHub token and the secrets [actions](actions.md) use still come from each member's own rix; the policy already has names for them. A member keeps what it fetched in memory only, for 10 minutes. Nothing is written to disk. Members with `vault: local` use their own rix and never ask.
 
 ### Policy
 
@@ -80,7 +80,7 @@ Every request to the vault host is appended to `~/.rux/quorum-audit.jsonl`: time
 
 ### Git keys
 
-The vault host's rix can run each guest's `ssh-agent`; a member relays that socket over `/quorum/ssh-agent/GUEST` into the guest, so private keys never leave the vault host. This needs the vault host's authority to say which socket belongs to which guest. Until it does, members use their local rix for Git keys, and `rux quorum status` says so on the `git keys` line.
+The vault host's rix can run each guest's `ssh-agent`; a member relays that socket over `/quorum/ssh-agent/GUEST` into the guest, so private keys never leave the vault host. This needs the vault host's authority to say which socket belongs to which guest, and members to serve the relayed socket; neither is wired up yet. Until it is, members use their local rix for Git keys, and `rux quorum status` says so on the `git keys` line. Thread and sub-agent guests don't use Git keys at all: they clone over HTTPS with the GitHub token (see [credentials](credentials.md#github-access)).
 
 ## Degraded states
 
