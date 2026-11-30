@@ -100,6 +100,7 @@ type threadMeta struct {
 	Repo            string    `json:"repo"`
 	Branch          string    `json:"branch"`
 	LocalDir        string    `json:"local_dir,omitempty"` // the project's directory on this host, copied into the guest by rox up --local
+	Checkout        string    `json:"checkout,omitempty"`  // the guest folder rox checked the repo out in, for a branch with .rox.json or .rox.sh; the runner works there
 	Model           string    `json:"model,omitempty"`     // claude --model; empty for the default
 	Effort          string    `json:"effort,omitempty"`    // claude --effort; empty for the default
 	Prompt          string    `json:"prompt"`
@@ -1435,11 +1436,15 @@ func projectName(repo string) string {
 // runnerCommand is the shell that downloads and starts a thread's runner in a guest of runtime.
 func (s *server) runnerCommand(t *threadMeta, runtime string) string {
 	extra := ""
-	if t.LocalDir != "" {
+	switch {
+	case t.LocalDir != "":
 		// rox up --local already put a copy of the checkout here; the runner finds its .git
 		// and doesn't clone.
 		extra += ` --dir "` + guestCheckoutDir(t.LocalDir) + `"`
-	} else {
+	case t.Checkout != "":
+		// rox checked the branch out and ran its .rox.sh there (rox up --clone-here).
+		extra += ` --dir "` + t.Checkout + `"`
+	default:
 		if t.Repo != "" {
 			extra += " --repo " + shQuote(t.Repo)
 		}
@@ -1462,7 +1467,7 @@ func (s *server) runnerCommand(t *threadMeta, runtime string) string {
 	if s.proxy != nil {
 		extra += ` --model-proxy "http://$srv"`
 	}
-	if t.SharedGuest {
+	if t.SharedGuest && t.Checkout == "" {
 		// Other work lives in this guest, so the thread gets a folder of its own.
 		extra += ` --dir "$HOME/work/rux-` + t.ID + `"`
 	}
@@ -1496,10 +1501,17 @@ func (s *server) provisionRox(t *thread) {
 	//
 	// A local-directory project is the exception: rox up --local, run in the checkout, copies
 	// it (unpushed commits and uncommitted files too) into the guest, and the runner works there.
+	//
+	// A repo whose branch has .rox.json or .rox.sh is set up the way rox up sets that repo up:
+	// rox fetches the branch here and copies it into the guest (--clone-here, so the guest
+	// still gets no Git access while it's set up), applies .rox.json and runs .rox.sh, and the
+	// runner works in rox's checkout (roxfiles.go).
 	runtime := cmpOr(m.Runtime, "container")
-	projectFlag, dir := "--no-project", s.dataDir
-	if m.LocalDir != "" {
-		projectFlag, dir = "--local", m.LocalDir
+	project, dir := []string{"--no-project"}, s.dataDir
+	var files roxFiles
+	switch {
+	case m.LocalDir != "":
+		project, dir = []string{"--local"}, m.LocalDir
 		if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 			t.mu.Lock()
 			t.appendLocked("rux", 0, ruxEv("rux_error", "text", "the project's directory "+dir+" is gone, so there's nothing to copy into a guest"))
@@ -1507,8 +1519,25 @@ func (s *server) provisionRox(t *thread) {
 			t.mu.Unlock()
 			return
 		}
+		files = readLocalRoxFiles(dir)
+	case m.Repo != "":
+		files = s.threadRoxFiles(t, m)
 	}
-	args := []string{"up", runtime, projectFlag, "--no-git-agent", "--agents", s.agentOf(m.Model)}
+	checkout := ""
+	if m.LocalDir == "" && files.found() {
+		name := projectName(m.Repo)
+		project = []string{"--project", name, "--repo", m.Repo, "--clone-here", "--hook-output"}
+		if m.Branch != "" {
+			project = append(project, "--branch", m.Branch)
+		}
+		checkout = "$HOME/" + roxProjectID(name)
+	}
+	t.mu.Lock()
+	t.meta.Checkout = checkout
+	t.saveMeta()
+	t.mu.Unlock()
+	m.Checkout = checkout
+	args := append(append([]string{"up", runtime}, project...), "--no-git-agent", "--agents", s.agentOf(m.Model))
 	if s.proxy != nil {
 		// The guest's models go through the authority's proxy, so no real sign-in goes in.
 		args = append(args, "--credentials=false")
@@ -1518,7 +1547,12 @@ func (s *server) provisionRox(t *thread) {
 		// (Fly, Railway) need the tailnet.
 		args = append(args, "--no-tailscale")
 	}
-	args = append(args, roxResourceArgs(runtime, m.CPUs, m.Memory, s.memory)...)
+	// What the thread sets wins over .rox.json, and .rox.json wins over rux's default memory.
+	defaultMemory := s.memory
+	if _, ok := files.setting(runtime, "memory"); ok {
+		defaultMemory = ""
+	}
+	args = append(args, roxResourceArgs(runtime, m.CPUs, m.Memory, defaultMemory)...)
 	if runtime == "container" && m.GuestEngine != "" {
 		args = append(args, "--engine", m.GuestEngine) // the project's zone names the engine
 	}
@@ -1535,10 +1569,13 @@ func (s *server) provisionRox(t *thread) {
 		args = append(args, "--image", image)
 	}
 	args = append(args, "--", "bash", "-lc", s.runnerCommand(&m, runtime))
-	noSimulator := false
+	noSimulator, hookFail := false, false
 	err := s.runLoggedIn(t, dir, s.roxBin, args, func(line string) {
 		if strings.Contains(line, xcodeCheckFailed) {
 			noSimulator = true
+		}
+		if hookFailed(line) {
+			hookFail = true
 		}
 		if name := guestNameRe.FindString(line); name != "" {
 			t.mu.Lock()
@@ -1559,7 +1596,11 @@ func (s *server) provisionRox(t *thread) {
 			err = fmt.Errorf("%s from template %s (%w). Rebuild it with rox template macos --xcode --name %s, or check xcrun simctl help in it",
 				xcodeCheckFailed, m.GuestImage, err, m.GuestImage)
 		}
-		t.appendLocked("rux", 0, ruxEv("rux_error", "text", roxUpFailed+err.Error()))
+		why := err.Error()
+		if hookFail {
+			why = hookFailure(m)
+		}
+		t.appendLocked("rux", 0, ruxEv("rux_error", "text", roxUpFailed+why))
 		parent, parentAuth := t.meta.Parent, t.meta.ParentAuthority
 		if !connected {
 			t.setStatusLocked("failed")

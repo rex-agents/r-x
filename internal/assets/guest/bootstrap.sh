@@ -94,6 +94,35 @@ case "$stage" in
         fi
         printf 'Checkout is at %s (%s)\n' "$(git rev-parse --short HEAD)" "$branch" >&2
         ;;
+    seed)
+        # rox up --clone-here: check out the branch the launcher fetched, from a bundle it sent, so the
+        # guest never reaches the Git server. A project image's checkout keeps its prepared files.
+        workspace=$1
+        url=$2
+        branch=$3
+        commit=$4
+        bundle=$5
+        ref=$6
+        if [[ ! -d $workspace/.git ]]; then
+            git -c init.defaultBranch="$branch" init --quiet "$workspace"
+        fi
+        cd "$workspace"
+        if git remote get-url origin >/dev/null 2>&1; then
+            git remote set-url origin "$url"
+        else
+            git remote add origin "$url"
+        fi
+        if [[ -n $bundle ]]; then
+            git fetch --quiet --no-tags "$bundle" "$ref" </dev/null
+            rm -f -- "$bundle"
+        fi
+        git update-ref "refs/remotes/origin/$branch" "$commit"
+        if [[ $(git symbolic-ref --quiet --short HEAD || true) != "$branch" || $(git rev-parse --verify --quiet HEAD || true) != "$commit" ]]; then
+            git checkout --quiet --force -B "$branch" "$commit"
+        fi
+        git branch --quiet --set-upstream-to="origin/$branch"
+        printf 'Checkout is at %s (%s), copied from the launcher\n' "$(git rev-parse --short HEAD)" "$branch" >&2
+        ;;
     local)
         # Check out the launcher's HEAD, then lay its uncommitted files over it, as rox up --local sent them.
         workspace=$1

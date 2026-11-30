@@ -89,12 +89,13 @@ func findLabels(v any) map[string]any {
 }
 
 // buildImage runs an engine build of a context folder, capturing its output.
-func buildImage(engine, containerfile, tag, context string, labels map[string]string) error {
+// A stream build shows its output as it runs, so a project image shows .rox.sh's.
+func buildImage(engine, containerfile, tag, context string, labels map[string]string, stream bool) error {
 	argv := []string{engine, "build", "--file", containerfile, "--tag", tag}
 	for _, k := range sortedKeysString(labels) {
 		argv = append(argv, "--label="+k+"="+labels[k])
 	}
-	_, err := sys.Run(sys.Cmd{Argv: append(argv, context)})
+	_, err := sys.Run(sys.Cmd{Argv: append(argv, context), Stream: stream})
 	return err
 }
 
@@ -140,7 +141,7 @@ func PrepareBaseImage(engine, image string) error {
 		s.Fail(err)
 		return err
 	}
-	if err := buildImage(engine, filepath.Join(scratch, "Containerfile"), image, scratch, nil); err != nil {
+	if err := buildImage(engine, filepath.Join(scratch, "Containerfile"), image, scratch, nil, false); err != nil {
 		s.Fail(err)
 		return fmt.Errorf("Building %s with %s failed: %w", image, engine, err)
 	}
@@ -227,6 +228,8 @@ type PrebuildRequest struct {
 	Memory                  string
 	Versions                map[string]string
 	Lease                   *Lease
+	// CloneHere copies the mirrored branch into a Tart build guest rather than cloning it there.
+	CloneHere, HookOutput bool
 }
 
 func prebuildContainer(engine string, p *PrebuildRequest) (string, error) {
@@ -280,7 +283,7 @@ func prebuildContainer(engine string, p *PrebuildRequest) (string, error) {
 		for k, v := range wanted {
 			labels[k] = v
 		}
-		if err = buildImage(engine, filepath.Join(context, "Containerfile"), target, context, labels); err != nil {
+		if err = buildImage(engine, filepath.Join(context, "Containerfile"), target, context, labels, p.HookOutput); err != nil {
 			err = fmt.Errorf("Building %s failed while running .rox.sh. Launch with --no-prebuild to run it at boot: %w", target, err)
 		}
 	}
@@ -388,7 +391,7 @@ func PrepareAgentImage(engine, base string, versions map[string]string) (string,
 	defer os.RemoveAll(context)
 	install := jsonArgv(append([]string{"env", "HOME=/home/workspace", "bash", "/usr/local/share/rox/bootstrap.sh", "agents"}, AgentSpecs(versions)...)...)
 	_ = writeAgentContext(context, base, install)
-	if err := buildImage(engine, filepath.Join(context, "Containerfile"), target, context, wanted); err != nil {
+	if err := buildImage(engine, filepath.Join(context, "Containerfile"), target, context, wanted, false); err != nil {
 		s.Warn("Could not bake the agents into %s; the guest installs them at boot instead", target)
 		return base, nil
 	}
@@ -520,11 +523,15 @@ func bakeVM(p *PrebuildRequest, name, target string, s *ui.Step) (err error) {
 		agent = p.Lease.Socket
 	}
 	s.Note("cloning")
-	if _, err := guestStage(g, "clone", stageOpts{Agent: agent}, workspace, p.URL, p.Branch, yesNo(agent != ""), pins); err != nil {
+	if p.CloneHere {
+		if err := seedCheckout(g, workspace, &Source{Name: p.Project, URL: p.URL, Branch: p.Branch}, p.Branch_); err != nil {
+			return err
+		}
+	} else if _, err := guestStage(g, "clone", stageOpts{Agent: agent}, workspace, p.URL, p.Branch, yesNo(agent != ""), pins); err != nil {
 		return err
 	}
 	s.Note("running .rox.sh")
-	if _, err := guestStage(g, "bake", stageOpts{}, workspace, p.Backend, target); err != nil {
+	if _, err := guestStage(g, "bake", stageOpts{Stream: p.HookOutput}, workspace, p.Backend, target); err != nil {
 		return err
 	}
 	if len(p.Versions) > 0 {

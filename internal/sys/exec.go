@@ -39,6 +39,8 @@ type Cmd struct {
 	Passthrough bool
 	// KeepStdin passes this process's stdin through rather than /dev/null.
 	KeepStdin bool
+	// Stream prints each line of output as it comes, as verbose mode does for every command.
+	Stream bool
 }
 
 // Result is what a finished subprocess left behind.
@@ -108,20 +110,25 @@ type lineTee struct {
 	buf     bytes.Buffer
 	partial []byte
 	mu      sync.Mutex
+	stream  bool // even outside verbose mode
 }
 
 func (t *lineTee) Write(p []byte) (int, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.buf.Write(p)
-	if ui.Verbose() {
+	if t.stream || ui.Verbose() {
 		t.partial = append(t.partial, p...)
 		for {
 			i := bytes.IndexByte(t.partial, '\n')
 			if i < 0 {
 				break
 			}
-			ui.Stream(string(t.partial[:i]))
+			if t.stream {
+				ui.Output(string(t.partial[:i]))
+			} else {
+				ui.Stream(string(t.partial[:i]))
+			}
 			t.partial = t.partial[i+1:]
 		}
 	}
@@ -142,7 +149,7 @@ func (Real) Run(c Cmd) (Result, error) {
 	cmd.Dir = c.Dir
 	cmd.Env = environ(c.Env, c.Unset)
 	cmd.WaitDelay = 2 * time.Second
-	var stdout, stderr lineTee
+	stdout, stderr := lineTee{stream: c.Stream}, lineTee{stream: c.Stream}
 	switch {
 	case c.Interactive:
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr

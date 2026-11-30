@@ -54,12 +54,13 @@ func guestRun(g *Guest, argv []string, input string, timeout time.Duration) (str
 type stageOpts struct {
 	Agent   string
 	Timeout time.Duration
+	Stream  bool // show the stage's output as it runs
 }
 
 // guestStage pipes the bootstrap script into the guest and runs one of its stages.
 func guestStage(g *Guest, stage string, opts stageOpts, args ...string) (string, error) {
 	argv := remoteCommand(g, append([]string{"bash", "-s", "--", stage}, args...), opts.Agent, false)
-	result, err := sys.Try(sys.Cmd{Argv: argv, Input: assets.Bootstrap(), Timeout: opts.Timeout})
+	result, err := sys.Try(sys.Cmd{Argv: argv, Input: assets.Bootstrap(), Timeout: opts.Timeout, Stream: opts.Stream})
 	if err != nil {
 		return "", err
 	}
@@ -74,7 +75,7 @@ func stageFailure(g *Guest, stage string, result sys.Result) string {
 		return fmt.Sprintf("Could not reach %s over SSH for its %s stage", g.Name, stage)
 	}
 	what := map[string]string{
-		"prepare": "Preparing the guest", "clone": "Cloning the project", "local": "Copying the local checkout",
+		"prepare": "Preparing the guest", "clone": "Cloning the project", "seed": "Copying the project", "local": "Copying the local checkout",
 		"setup": ".rox.sh", "bake": ".rox.sh", "agents": "Installing the agent CLIs",
 		"bake-prepare": "Preparing the image build",
 	}[stage]

@@ -33,6 +33,8 @@ the command doesn't run.
 | `--no-agents` | install no agents, whatever the project lists |
 | `--no-hook` | skip the project's `.rox.sh` (also disables the project image) |
 | `--no-prebuild` | clone and run `.rox.sh` at boot instead of using a project image |
+| `--hook-output` | show `.rox.sh`'s output as it runs (and the project image build's, when one is built), not just when it fails |
+| `--clone-here` | fetch the project on this machine and copy it into the guest as a Git bundle, rather than having the guest clone it. The guest needs no Git access of its own, so `--no-git-agent` guests can still get a private repo. GitHub over HTTPS uses rix's GitHub token (`rix credential github`), and SSH remotes use rix's Git agent as for the branch read. If the fetch fails, the launch fails. The checkout's `origin` is still the real remote. Project images work as usual: a project image's checkout gets only the commits it lacks. Can't be combined with `--local` or `--no-project`. rux uses this for threads whose branch has `.rox.json` or `.rox.sh`. |
 | `--rebuild` | rebuild the project image before launching (an error when no image would be used) |
 | `--no-tailscale` | keep this guest off the tailnet even when tailscale is configured |
 | `--no-git-agent` | give the guest Git keys only while cloning, not for its whole life |
@@ -63,7 +65,7 @@ In order:
 3. Make sure the backend's runtime is up; prepare images.
 4. Start the guest and wait for SSH.
 5. Install agents, then the `post-boot` hook (rix signs them in; rox-rex starts Rex in the guest and joins the tailnet if configured).
-6. Clone (the `pre-clone` hook gives the guest its Git agent).
+6. Clone (the `pre-clone` hook gives the guest its Git agent). With `--clone-here`, copy the branch from the mirror of step 1 instead.
 7. Run `.rox.sh`.
 8. Run the `post-provision` hook (rix syncs agent setup; rox-rex starts the project's Rex session and registers the Rex host).
 9. With `--open-shell`, the `open-shell` hook.
@@ -81,7 +83,7 @@ rox add NAME [flags] [-- COMMAND...]
 
 Clones another project into a running guest of this machine (or, found automatically, on another
 Rex host). Takes the project flags of `rox up` (`--repo`, `--branch`, `--remote`, `--project`, `--cwd`,
-`--local`, `--no-hook`, `--agents`, `--no-agents`, `--git-key`, `--git-known-hosts`, `--config`,
+`--local`, `--no-hook`, `--hook-output`, `--clone-here`, `--agents`, `--no-agents`, `--git-key`, `--git-known-hosts`, `--config`,
 `--open-shell`, `--vault`, `-S/--host`) and `--no-git-agent`. NAME must be a guest name. Unlike
 `up`, it requires a checkout or `--repo`. The guest must be running; a stopped one asks you to
 [`rox start`](managing-guests.md#rox-start-stop-reconnect) it first, and one that didn't finish setup asks you to `rox reconnect` it. Agents the added
