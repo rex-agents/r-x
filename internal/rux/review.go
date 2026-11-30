@@ -37,7 +37,7 @@ import (
 type reviewFlags struct {
 	on                                       *bool
 	listen, publicListen, https, publicHTTPS *string
-	allow                                    *string
+	allow, browser                           *string
 }
 
 func defineReviewFlags(flags *flag.FlagSet) reviewFlags {
@@ -48,6 +48,7 @@ func defineReviewFlags(flags *flag.FlagSet) reviewFlags {
 		https:        flags.String("review-https", "", "tailnet HTTPS ports to try for reviews, comma-separated (default 8443,7443,9443)"),
 		publicHTTPS:  flags.String("review-public-https", "", "Funnel HTTPS ports to try for reviewer links: 443, 8443 or 10000 (default 10000,8443,443)"),
 		allow:        flags.String("review-allow", "", `tailnet logins that may review, comma-separated, or "tailnet" for anyone on it (default: --allow-user, else anyone on the tailnet)`),
+		browser:      flags.String("review-browser", "", `Chromium or Chrome for note screenshots (default: the first found on this machine; "none" for no screenshots)`),
 	}
 }
 
@@ -108,6 +109,10 @@ type reviewHub struct {
 	closeTunnel func(guest string, port int) error
 	serveLocal  func(public bool, candidates []int, local int) (int, string, error)
 	dial        func(addr string) bool
+	// render makes a note's screenshot (review.Renderer.Render); nil when there's no browser,
+	// and shotsOff says why.
+	render   func(ctx context.Context, f review.Feedback, cookies []*http.Cookie) ([]byte, error)
+	shotsOff string
 }
 
 func newReviewHub(s *server) (*reviewHub, error) {
@@ -138,7 +143,143 @@ func newReviewHub(s *server) (*reviewHub, error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
+	// Screenshots being rendered when rux stopped never will be.
+	for _, r := range h.recs {
+		for i := range r.Notes {
+			if r.Notes[i].ShotNote == shotRendering {
+				r.Notes[i].ShotNote = "rux restarted before the screenshot was made"
+			}
+		}
+	}
+	h.shotsOff = "screenshots are off"
 	return h, nil
+}
+
+const shotRendering = "rendering"
+
+// setBrowser picks the browser that renders note screenshots: flag's, or the first found.
+//
+// Screenshots render here, on the authority, rather than in the agent's guest. The authority
+// hosts every review and already reaches each app through its tunnel, so one browser serves
+// every backend: Linux and macOS guests, containers and cloud guests alike, including guests
+// with no browser and no way to install one. The note, the reviewer's app cookies and the
+// thread's files are all here too, so nothing has to go back and forth with the guest.
+func (h *reviewHub) setBrowser(flag string) {
+	switch b := strings.TrimSpace(flag); b {
+	case "none", "off", "false":
+		h.render, h.shotsOff = nil, "screenshots are off (rux serve --review-browser none)"
+	default:
+		if b == "" {
+			b = review.FindBrowser()
+		}
+		if b == "" {
+			h.render, h.shotsOff = nil, "no screenshots: there's no Chromium or Chrome on the authority (install one, or give rux serve --review-browser PATH)"
+			log.Printf("review host: %s", h.shotsOff)
+			return
+		}
+		h.render, h.shotsOff = review.NewRenderer(b, h).Render, ""
+		log.Printf("review host: note screenshots with %s", b)
+	}
+}
+
+// NoteAdded renders a note's screenshot in the background (review.Shots).
+func (h *reviewHub) NoteAdded(f review.Feedback, cookies []*http.Cookie) {
+	if h.render == nil {
+		return
+	}
+	go h.shoot(f, cookies)
+}
+
+func (h *reviewHub) shoot(f review.Feedback, cookies []*http.Cookie) {
+	png, err := h.render(context.Background(), f, cookies)
+	h.mu.Lock()
+	r := h.recLocked(f.Review)
+	thread := ""
+	if r != nil {
+		thread = r.Thread
+	}
+	h.mu.Unlock()
+	t := h.s.get(thread)
+	if t == nil {
+		return
+	}
+	u := ""
+	if err == nil {
+		u, err = storeShot(t, f.ID, png)
+	}
+	note := ""
+	if err != nil {
+		log.Printf("review %s: screenshot of note %s: %v", f.Review, f.ID, err)
+		note = "no screenshot: " + clipText(err.Error(), 200)
+	}
+	h.mu.Lock()
+	if r := h.recLocked(f.Review); r != nil {
+		for i := range r.Notes {
+			if r.Notes[i].ID == f.ID {
+				r.Notes[i].Shot, r.Notes[i].ShotNote = u, note
+			}
+		}
+		h.saveLocked()
+	}
+	h.mu.Unlock()
+	// No URL here: friends watching the thread get its events, and screenshots are the owner's.
+	t.event(ruxEv("rux_review_shot", "review", f.Review, "note", f.ID, "error", note))
+}
+
+// shotPath is where a note's screenshot is kept. It's not with the thread's shared files
+// (assetsDir), which friends watching the thread and managers can open: a screenshot is made
+// with the reviewer's cookies, so it's the owner's alone until they send it (reviewShots).
+func shotPath(t *thread, note string) string {
+	return filepath.Join(t.dir, "review-shots", note+".png")
+}
+
+// storeShot keeps a note's screenshot and returns its owner-only URL (handleReviewShot).
+func storeShot(t *thread, note string, png []byte) (string, error) {
+	p := shotPath(t, note)
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(p, png, 0o600); err != nil {
+		return "", err
+	}
+	return "/api/threads/" + url.PathEscape(t.meta.ID) + "/review-notes/" + url.PathEscape(note) + "/shot", nil
+}
+
+// handleReviewShot is GET /api/threads/{id}/review-notes/{nid}/shot: a note's screenshot, for
+// the owner. Friends can't reach it (guestApp doesn't have it).
+func (s *server) handleReviewShot(w http.ResponseWriter, r *http.Request) {
+	t := s.reviewThread(w, r)
+	if t == nil {
+		return
+	}
+	// Only a note of this thread's names a file, never the URL itself.
+	h, note := s.reviews, ""
+	h.mu.Lock()
+	for _, rec := range h.recs {
+		if rec.Thread != t.meta.ID {
+			continue
+		}
+		for _, n := range rec.Notes {
+			if n.ID == r.PathValue("nid") && n.Shot != "" {
+				note = n.ID
+			}
+		}
+	}
+	h.mu.Unlock()
+	if note == "" {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := os.ReadFile(shotPath(t, note))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Write(data)
 }
 
 func (h *reviewHub) saveLocked() error {
@@ -191,8 +332,9 @@ func (h *reviewHub) start(o reviewFlags) {
 	if h.publicPorts, err = parsePorts(*o.publicHTTPS, h.publicPorts); err != nil {
 		log.Fatalf("--review-public-https: %v", err)
 	}
-	tailnetHost := &review.Host{Mode: review.Tailnet, Reviews: h, AllowUser: h.s.reviewAllow(*o.allow)}
-	publicHost := &review.Host{Mode: review.Public, Reviews: h, Sessions: h.links}
+	h.setBrowser(*o.browser)
+	tailnetHost := &review.Host{Mode: review.Tailnet, Reviews: h, AllowUser: h.s.reviewAllow(*o.allow), Shots: h}
+	publicHost := &review.Host{Mode: review.Public, Reviews: h, Sessions: h.links, Shots: h}
 	tln, err := net.Listen("tcp", *o.listen)
 	if err != nil {
 		log.Printf("warning: no review host (%v)", err)
@@ -398,6 +540,9 @@ func (h *reviewHub) AddNote(id string, f review.Feedback) (review.Feedback, erro
 		return review.Feedback{}, errors.New("this review has too many notes")
 	}
 	f.ID, f.Status, f.Round = "n-"+randHex(4), review.StatusNew, r.Round
+	if h.render != nil {
+		f.ShotNote = shotRendering
+	}
 	r.Notes = append(r.Notes, f)
 	thread, title := r.Thread, r.Title
 	err := h.saveLocked()
@@ -699,6 +844,8 @@ func (s *server) handleThreadReviews(w http.ResponseWriter, r *http.Request) {
 		Reviews []reviewView      `json:"reviews"`
 		Notes   []review.Feedback `json:"notes"`
 		Public  string            `json:"public,omitempty"`
+		// ShotsOff says why notes get no screenshots, when they don't.
+		ShotsOff string `json:"shots_off,omitempty"`
 	}{Reviews: []reviewView{}, Notes: []review.Feedback{}}
 	if s.reviews == nil {
 		writeJSONResp(w, 200, out)
@@ -713,6 +860,9 @@ func (s *server) handleThreadReviews(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	out.Public = h.public.url
+	if h.render == nil {
+		out.ShotsOff = h.shotsOff
+	}
 	h.mu.Unlock()
 	writeJSONResp(w, 200, out)
 }
@@ -805,8 +955,9 @@ func (s *server) handleReviewSend(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 404, "no such note in this thread")
 		return
 	}
+	files := s.reviewShots(t, picked)
 	text := review.Batch(title, picked, req.Text)
-	waking, err := s.enqueueUser(t, wireMsg{T: "user", Text: text}, false)
+	waking, err := s.enqueueUser(t, wireMsg{T: "user", Text: text, Files: files}, false)
 	if err != nil {
 		httpErr(w, http.StatusConflict, err.Error())
 		return
@@ -818,6 +969,42 @@ func (s *server) handleReviewSend(w http.ResponseWriter, r *http.Request) {
 	}
 	t.event(ruxEv("rux_review_status", "review", rid, "notes", req.Notes, "status", review.StatusSent))
 	writeJSONResp(w, 202, map[string]any{"ok": true, "waking": waking})
+}
+
+// maxShotsPerSend is how many screenshots go with one message, like the app's own limit on a
+// message's images.
+const maxShotsPerSend = 10
+
+// reviewShots loads the notes' screenshots to attach to their message, in order. Each is copied
+// to the thread's shared files, since the message shows it to everyone who sees the thread. A
+// note whose screenshot is missing, too big, or past the limit has its Shot cleared, so
+// review.Batch numbers only the images that are attached.
+//
+// Copies get unguessable names, so if the send fails, nobody can find one: only the message's
+// events have its URL. They aren't removed, as storeAssetBytes numbers files by how many there
+// are, and could then replace another file.
+func (s *server) reviewShots(t *thread, notes []review.Feedback) []attachment {
+	var files []attachment
+	for i := range notes {
+		u := notes[i].Shot
+		notes[i].Shot = ""
+		if u == "" || len(files) >= maxShotsPerSend {
+			continue
+		}
+		data, err := os.ReadFile(shotPath(t, notes[i].ID))
+		if err != nil || len(data) > 5<<20 {
+			continue
+		}
+		name := "review-" + notes[i].ID + "-" + randHex(16) + ".png"
+		sent, err := s.storeAssetBytes(t, data, name)
+		if err != nil {
+			log.Printf("review: attaching the screenshot of note %s: %v", notes[i].ID, err)
+			continue
+		}
+		notes[i].Shot = u
+		files = append(files, attachment{Name: name, Mime: "image/png", Data: data, URL: sent})
+	}
+	return files
 }
 
 // handleReviewLinkCreate is POST /api/threads/{id}/reviews/{rid}/links {name, days, devices}: a

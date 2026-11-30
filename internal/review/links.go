@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -85,6 +86,10 @@ func (l *Link) view(now time.Time) LinkView {
 type Session struct {
 	Review string
 	Who    Identity
+
+	// A Render session's note and the reviewer's app cookies.
+	note    Feedback
+	cookies []*http.Cookie
 }
 
 // Sessions resolves public-listener visitors. Links implements it; a review host in a guest

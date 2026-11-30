@@ -921,6 +921,12 @@ body[data-bar] .tx { padding-top: 24px; gap: 18px; }
 .rv-badge.ok { color: var(--ok); border-color: var(--ok); }
 .rv-text { margin: 3px 0; white-space: pre-wrap; color: var(--text); }
 .rv-where { font: 12px var(--mono); color: var(--faint); word-break: break-all; }
+.rv-react { font: 12px var(--mono); color: var(--accent); word-break: break-all; }
+.rv-shot { display: block; margin-top: 6px; width: fit-content; }
+.rv-shot img { display: block; max-width: min(220px, 100%); max-height: 260px; border-radius: 8px; border: 1px solid var(--line3); background: var(--bg); }
+.rv-shotnote { font-size: 12px; color: var(--faint); margin-top: 4px; }
+.rv-rnd { font-size: 12px; color: var(--muted); padding: 10px 6px 2px; display: flex; gap: 6px; align-items: baseline; }
+.rv-rnd b { color: var(--text); font-weight: 600; }
 .rv-acts { display: flex; gap: 4px; }
 .rv-more { margin: 8px 0; background: transparent !important; color: var(--muted) !important; }
 .rv-send { position: sticky; bottom: -14px; background: var(--raise); padding: 10px 0 4px; display: grid; gap: 8px; border-top: 1px solid var(--line3); margin-top: 8px; }
@@ -3046,13 +3052,19 @@ function reviewPanel(tid, onChange) {
     ck.addEventListener("change", () => { ck.checked ? picked.add(n.id) : picked.delete(n.id); draw(); });
     const kind = { pin: "📍", drawing: "✏️", note: "📝" }[n.kind] || "•";
     const where = [pathOf(n.url), n.element ? n.element.selector : null].filter(Boolean).join(" · ");
+    const comps = n.element?.components || [];
+    const react = comps.length || n.element?.source ? [comps.map(c => "<" + c + ">").join(" in "), n.element?.source].filter(Boolean).join(" · ") : "";
     return h("div", { class: "rv-note" + (open ? "" : " closed") },
       open ? ck : h("span", { class: "rv-st" }, n.status === "sent" ? "sent" : n.status),
       h("div", { class: "rv-body" },
-        h("div", { class: "rv-meta" }, kind, " ", who(n.reviewer), h("span", { class: "rv-ago" }, agoT(n.at)), n.round ? h("span", { class: "rv-ago" }, "round " + (n.round + 1)) : null),
+        h("div", { class: "rv-meta" }, kind, " ", who(n.reviewer), h("span", { class: "rv-ago" }, agoT(n.at))),
         h("div", { class: "rv-text" }, n.comment || "(a drawing)"),
         where ? h("div", { class: "rv-where" }, where) : null,
-        n.element?.text ? h("div", { class: "rv-where" }, "“" + n.element.text.slice(0, 120) + "”") : null),
+        n.element?.text ? h("div", { class: "rv-where" }, "“" + n.element.text.slice(0, 120) + "”") : null,
+        react ? h("div", { class: "rv-react", title: "from the page's React development build" }, react) : null,
+        n.shot ? h("a", { class: "rv-shot", href: n.shot, target: "_blank", rel: "noopener", title: "the page as the reviewer saw it, with their mark in red" },
+          h("img", { src: n.shot, loading: "lazy", alt: "screenshot of the note" }))
+          : n.shot_note ? h("div", { class: "rv-shotnote" }, n.shot_note === "rendering" ? "making a screenshot…" : n.shot_note) : null),
       h("div", { class: "rv-acts" },
         open ? h("button", { type: "button", onclick: () => setStatus(n, "dismissed") }, "dismiss") : null,
         open ? h("button", { type: "button", onclick: () => setStatus(n, "done") }, "done") : null,
@@ -3097,6 +3109,32 @@ function reviewPanel(tid, onChange) {
         h("button", { type: "button", title: "turn the link off", onclick: () => act(() => api("DELETE", `/api/threads/${tid}/reviews/${rv.id}/links/${l.id}`)) }, "×")))) : null,
       h("div", { class: "rv-ago" }, `${counts.new || 0} new · ${counts.sent || 0} sent · ${counts.done || 0} done · ${counts.dismissed || 0} dismissed`));
   }
+  // byRound lays notes out under a heading per review round (rux review again starts one),
+  // newest first. One review in its first round needs no headings.
+  function byRound(list) {
+    const groups = new Map();
+    for (const n of list) {
+      const k = n.review + "\n" + (n.round || 0);
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(n);
+    }
+    const rv = (id) => data.reviews.find(r => r.id === id);
+    const keys = [...groups.keys()].sort((a, b) => {
+      const [ra, na] = a.split("\n"), [rb, nb] = b.split("\n");
+      return (+nb - +na) || (new Date(rv(rb)?.created || 0) - new Date(rv(ra)?.created || 0));
+    });
+    const plain = keys.length === 1 && data.reviews.length === 1 && !(data.reviews[0].round > 0);
+    const out = [];
+    let i = 0;
+    for (const k of keys) {
+      const [id, round] = k.split("\n"), r = rv(id);
+      if (!plain) out.push(h("div", { class: "rv-rnd" }, h("b", {}, "round " + (+round + 1)),
+        r && !r.stopped && r.round === +round ? "· now" : r && r.round > +round ? "· before the agent's changes" : null,
+        data.reviews.length > 1 && r ? "· " + (r.title || r.id) : null));
+      for (const n of groups.get(k)) out.push(noteCard(n, i++));
+    }
+    return out;
+  }
   function draw() {
     if (!data) { box.replaceChildren(h("div", { class: "rv-head" }, h("b", {}, "review"), h("span", { class: "spacer" }), h("button", { type: "button", onclick: close }, "close")), h("div", { class: "rv-empty" }, "loading…")); return; }
     const open = data.notes.filter(n => n.status === "new");
@@ -3109,10 +3147,11 @@ function reviewPanel(tid, onChange) {
       !data.reviews.length ? h("div", { class: "rv-empty" }, "No reviews yet. The agent starts one with rux review.") : null,
       data.reviews.length ? h("div", { class: "rv-qh" }, h("b", {}, "notes"),
         open.length ? h("button", { type: "button", onclick: () => { open.forEach(n => allPicked ? picked.delete(n.id) : picked.add(n.id)); draw(); } }, allPicked ? "pick none" : "pick all") : null) : null,
-      ...open.map(noteCard),
+      data.reviews.length && data.shots_off ? h("div", { class: "rv-shotnote" }, data.shots_off) : null,
+      ...byRound(open),
       data.reviews.length && !open.length ? h("div", { class: "rv-empty" }, "No new notes. Reviewers' notes land here, and nothing reaches the agent until you send it.") : null,
       closed.length ? h("button", { type: "button", class: "rv-more", onclick: () => { showClosed = !showClosed; draw(); } }, (showClosed ? "hide" : "show") + ` handled (${closed.length})`) : null,
-      ...(showClosed ? closed.map(noteCard) : []),
+      ...(showClosed ? byRound(closed) : []),
       open.length ? h("div", { class: "rv-send" }, words,
         h("button", { type: "button", class: "rv-primary", disabled: !picked.size, onclick: send }, picked.size ? `send ${picked.size} to the agent` : "pick notes to send")) : null].filter(Boolean));
   }
@@ -3686,6 +3725,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
         add(h("div", { class: "rv-line" }, `${n} review note${n === 1 ? "" : "s"} ` + ({ sent: "sent to the agent", done: "marked done", dismissed: "dismissed", new: "reopened" }[ev.status] || ev.status)));
         rvSoon(); break;
       }
+      case "rux_review_shot": rvSoon(); break; // a note's screenshot is ready: the queue shows it
       case "rux_review_link":
         add(h("div", { class: "rv-line" }, "reviewer link for ", h("b", {}, ev.name || "someone"), ev.state === "revoked" ? " turned off" : " made"));
         rvSoon(); break;
