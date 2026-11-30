@@ -82,7 +82,7 @@ type HostInfo struct {
 	Load       float64 `json:"load"`
 	GuestsMax  int     `json:"guests_max"`
 	GuestsUsed int     `json:"guests_used"`
-	// Caps is the kinds of guest the authority can run (macos, linux, container:apple, container:docker,
+	// Caps is the kinds of guest the authority can run (macos, macos:xcode, linux, container:apple, container:docker,
 	// container:podman, fly, railway, host), from its latest check; absent before the first.
 	Caps []string `json:"caps,omitempty"`
 }

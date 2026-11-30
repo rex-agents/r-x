@@ -251,7 +251,9 @@ func TestDetectCaps(t *testing.T) {
 	for _, n := range []string{"tart", "container", "docker", "podman", "fly", "railway"} {
 		installed[n] = true
 	}
-	if kinds, missing := detectCaps(true); !slices.Equal(kinds, allKinds) || len(missing) != 0 {
+	// macos:xcode depends on rox's templates, which withXcode checks after detectCaps.
+	noXcode := slices.DeleteFunc(slices.Clone(allKinds), func(k string) bool { return k == xcodeKind })
+	if kinds, missing := detectCaps(true); !slices.Equal(kinds, noXcode) || len(missing) != 0 {
 		t.Errorf("full Mac: %v %v", kinds, missing)
 	}
 	// Podman installed but stopped, Railway signed out, no Tailscale for Fly.

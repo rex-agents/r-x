@@ -69,7 +69,8 @@ for containers, the engine:
 | --- | --- |
 | `container` | a container on any engine |
 | `container:apple`, `container:docker`, `container:podman` | a container on that engine (rox's engine `container` is Apple's) |
-| `linux`, `macos` | a Tart VM (Apple Silicon Macs) |
+| `linux`, `macos` | a Tart VM (Apple Silicon Macs). `macos` covers `macos:xcode` too, as `container` covers every engine |
+| `macos:xcode` | a Tart macOS VM from the authority's Xcode template, for the iOS Simulator ([iOS guests](../rox/templates.md#ios-guests)) |
 | `fly`, `railway` | a cloud guest, over Tailscale |
 | `host` | no guest: the runner runs unsandboxed on the authority's machine (`placement.local`) |
 
@@ -101,6 +102,8 @@ expose it.
 Every authority checks which of these it can run, at startup and every 10 minutes:
 
 - `macos`, `linux`: Apple Silicon, with `tart` installed and `tart list` working.
+- `macos:xcode`: `macos`, and a macOS template marked `xcode` in rox's config (`rox template ls --json`;
+  build one with `rox template macos --xcode`). Without one, `rux authority caps` says so.
 - `container:apple`: Apple Silicon, with Apple's `container` CLI installed.
 - `container:docker`, `container:podman`: the engine installed and running (`docker info`, `podman info`).
 - `fly`, `railway`: the CLI installed, signed in (`fly auth whoami`, `railway whoami`, or `FLY_API_TOKEN`,
@@ -127,8 +130,16 @@ sub-agents from `start_thread`, which takes an optional `runtime`):
   one the authority can't run fails naming what it can. `runtime` also takes `container:ENGINE`, which runs
   `rox up container --engine ENGINE`. A thread that doesn't name one gets a type both the zone allows and
   the authority can run: a container if there is one (on the host's default engine when it can), else the
-  first in the order `container:*`, `linux`, `macos`, `fly`, `railway`.
-- **Existing guests.** A `guest` is checked with `rox inspect`; one of another kind is refused.
+  first in the order `container:*`, `linux`, `macos`, `macos:xcode`, `fly`, `railway`.
+- **Xcode guests.** `runtime: "macos:xcode"` (or a zone that allows only that) runs
+  `rox up macos --image TEMPLATE`, where `TEMPLATE` is rox's Xcode template (the default template if it
+  has Xcode, else the first that does), recorded on the thread as `guest_image`. Unless the thread or its
+  project sets a size, the guest gets 6 CPUs (on a host with more) and 12G of memory (8G, or the template's own size, on a smaller
+  host). Before the runner starts, the guest runs `xcrun simctl help`; if that fails, the thread fails with
+  `rox up failed: this guest can't run the iOS Simulator from template …` and how to rebuild it. `runtime: "macos"`
+  always means the default template, even in a zone of `macos`.
+- **Existing guests.** A `guest` is checked with `rox inspect`; one of another kind is refused. rox reports
+  an Xcode guest as `macos`, so a zone of only `macos:xcode` refuses existing guests; zone it `macos` to attach one.
 - **The host.** `placement.local` needs `host` in the zone (above).
 
 #### Flagged threads

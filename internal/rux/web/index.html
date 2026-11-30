@@ -2854,7 +2854,7 @@ function showProjectSettings(pid) {
     }));
   }
   // The zone: which kinds of guest the project's threads may run on. None checked: any.
-  const zoneKinds = [["container:apple", "Apple container"], ["container:docker", "Docker"], ["container:podman", "Podman"], ["linux", "Linux VM"], ["macos", "macOS VM"], ["fly", "Fly.io"], ["railway", "Railway"], ["host", "host (no sandbox)"]];
+  const zoneKinds = [["container:apple", "Apple container"], ["container:docker", "Docker"], ["container:podman", "Podman"], ["linux", "Linux VM"], ["macos", "macOS VM"], ["macos:xcode", "macOS + Xcode"], ["fly", "Fly.io"], ["railway", "Railway"], ["host", "host (no sandbox)"]];
   const zoneBoxes = zoneKinds.map(([k, label]) => {
     const cb = h("input", { type: "checkbox", value: k });
     const lab = h("label", { class: "ck" + (k === "host" ? " host" : ""), title: k === "host" ? "run threads directly on the authority's machine, unsandboxed (placement local)" : k }, cb, label);
@@ -2864,13 +2864,18 @@ function showProjectSettings(pid) {
   const zoneHint = h("div", { class: "pnote" });
   const hostWarn = h("div", { class: "pnote zone-warn" }, "⚠ host: no sandbox. Threads run directly on the authority's machine, with its files and credentials. Off unless checked, even when unzoned.");
   const zoneNote = () => {
-    const on = zoneBoxes.filter(b => b.cb.checked).map(b => b.k);
+    // macos allows macOS guests with Xcode too, as rux's zones do.
+    const mac = zoneBoxes.find(b => b.k === "macos"), xc = zoneBoxes.find(b => b.k === "macos:xcode");
+    if (mac.cb.checked) xc.cb.checked = true;
+    xc.cb.disabled = mac.cb.checked;
+    xc.lab.classList.toggle("on", xc.cb.checked);
+    const on = zoneBoxes.filter(b => b.cb.checked && !(b.k === "macos:xcode" && mac.cb.checked)).map(b => b.k);
     const guests = on.filter(k => k !== "host");
     zoneHint.textContent = (guests.length ? `threads run only on ${guests.join(", ")}; one that doesn't pick gets a container if allowed, else the first the authority can run` : on.length ? "threads run only on the host" : "unzoned: threads may run on any guest type (a container unless they pick one), not on the host") + "  ·  unchecked types are off";
   };
   const setZone = (zone) => {
     const z = new Set(zone || []);
-    for (const b of zoneBoxes) { b.cb.checked = z.has(b.k) || (z.has("container") && b.k.startsWith("container:")); b.lab.classList.toggle("on", b.cb.checked); }
+    for (const b of zoneBoxes) { b.cb.checked = z.has(b.k) || (z.has("container") && b.k.startsWith("container:")) || (z.has("macos") && b.k === "macos:xcode"); b.lab.classList.toggle("on", b.cb.checked); }
     zoneNote();
   };
   const form = h("form", { class: "new" },
