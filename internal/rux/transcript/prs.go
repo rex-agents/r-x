@@ -125,6 +125,9 @@ func PRCard(repo string, n int, pr authapi.PullRequest, known bool, w int) strin
 			if c.Pending > 0 {
 				s += "  " + lipgloss.NewStyle().Foreground(Yellow).Render(fmt.Sprintf("◌ %d", c.Pending))
 			}
+			if c.Skipped > 0 {
+				s += "  " + StFaint.Render(fmt.Sprintf("%d skipped", c.Skipped))
+			}
 			if len(c.Failed) > 0 {
 				s += StFaint.Render("  failing: ") + lipgloss.NewStyle().Foreground(Red).Render(strings.Join(c.Failed, ", "))
 			}

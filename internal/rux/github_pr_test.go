@@ -47,12 +47,17 @@ func fakeGitHubPRs(t *testing.T) (*atomic.Int32, *atomic.Value) {
 	prs := map[int]map[string]any{
 		1: pr(1, "OPEN", false, "MERGEABLE", "REVIEW_REQUIRED", []map[string]any{
 			check("build", "COMPLETED", "SUCCESS"), check("lint", "COMPLETED", "FAILURE"), check("test (macos)", "IN_PROGRESS", ""),
-			{"__typename": "StatusContext", "context": "ci/legacy", "state": "ERROR"}, check("docs", "COMPLETED", "SKIPPED")}),
+			{"__typename": "StatusContext", "context": "ci/legacy", "state": "ERROR"}, check("docs", "COMPLETED", "SKIPPED"), check("lint", "COMPLETED", "FAILURE")}),
 		2: pr(2, "OPEN", true, "UNKNOWN", "", nil),
 		3: pr(3, "MERGED", false, "UNKNOWN", "APPROVED", []map[string]any{check("build", "COMPLETED", "SUCCESS")}),
 		4: pr(4, "CLOSED", false, "UNKNOWN", "", nil),
 		5: pr(5, "OPEN", false, "CONFLICTING", "CHANGES_REQUESTED", nil),
+		6: pr(6, "OPEN", false, "MERGEABLE", "", nil),
+		7: pr(7, "MERGED", false, "UNKNOWN", "REVIEW_REQUIRED", nil),
 	}
+	// No review required, but a reviewer approved: reviewDecision is null.
+	prs[4]["deletions"] = 0
+	prs[6]["latestOpinionatedReviews"] = map[string]any{"nodes": []any{map[string]any{"state": "COMMENTED"}, map[string]any{"state": "APPROVED"}}}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		if r.Header.Get("Authorization") != "Bearer tok" {
@@ -125,7 +130,7 @@ func TestPREndpointStates(t *testing.T) {
 		open.Updated != "2026-11-30T10:00:00Z" || open.Error != "" || open.URL != "https://github.com/o/r/pull/1" {
 		t.Errorf("open PR = %+v", open)
 	}
-	if c := open.Checks; c == nil || c.Passing != 2 || c.Failing != 2 || c.Pending != 1 || strings.Join(c.Failed, ",") != "lint,ci/legacy" {
+	if c := open.Checks; c == nil || c.Passing != 1 || c.Skipped != 1 || c.Failing != 3 || c.Pending != 1 || strings.Join(c.Failed, ",") != "lint,ci/legacy" {
 		t.Errorf("open PR checks = %+v", c)
 	}
 	if p := getPR(t, h, "repo=o/r&number=2"); p.State != "draft" || p.Checks != nil || p.Mergeable != "unknown" || p.Review != "" {
@@ -140,14 +145,20 @@ func TestPREndpointStates(t *testing.T) {
 	if p := getPR(t, h, "repo=o/r&number=5"); p.State != "open" || p.Mergeable != "conflicts" || p.Review != "changes_requested" {
 		t.Errorf("conflicting PR = %+v", p)
 	}
+	if p := getPR(t, h, "repo=o/r&number=6"); p.Review != "approved" {
+		t.Errorf("approved without a required review = %+v", p)
+	}
+	if p := getPR(t, h, "repo=o/r&number=7"); p.State != "merged" || p.Review != "" || p.Mergeable != "" {
+		t.Errorf("merged with review_required = %+v", p)
+	}
 	if p := getPR(t, h, "repo=o/r&number=404"); p.State != "" || !strings.Contains(p.Error, "not found") || p.URL != "https://github.com/o/r/pull/404" {
 		t.Errorf("missing PR = %+v", p)
 	}
 	if p := getPR(t, h, "repo=o/sso&number=1"); p.State != "" || !strings.Contains(p.Error, "refused") {
 		t.Errorf("403 PR = %+v", p)
 	}
-	if n := hits.Load(); n != 7 {
-		t.Errorf("GitHub asked %d times, want 7", n)
+	if n := hits.Load(); n != 9 {
+		t.Errorf("GitHub asked %d times, want 9", n)
 	}
 
 	rec := httptest.NewRecorder()
@@ -282,5 +293,26 @@ func TestPREndpointForFriends(t *testing.T) {
 		if p := ask(c.q, c.m); p.State != "" || !strings.Contains(p.Error, "shared with you") {
 			t.Errorf("%s as %s = %+v, want a plain card", c.q, c.m.Login, p)
 		}
+	}
+}
+
+// An open PR whose mergeability GitHub hasn't worked out yet is asked about again after
+// prUnknownTTL, not prTTL.
+func TestPREndpointMergeableUnknown(t *testing.T) {
+	hits, _ := fakeGitHubPRs(t)
+	s, h := prServer(&github{token: "tok", tokenAt: time.Now()})
+	if p := getPR(t, h, "repo=o/r&number=2"); p.Mergeable != "unknown" {
+		t.Fatalf("draft = %+v", p)
+	}
+	getPR(t, h, "repo=o/r&number=2")
+	if n := hits.Load(); n != 1 {
+		t.Fatalf("asked %d times right away, want 1", n)
+	}
+	s.gh.prs.mu.Lock()
+	s.gh.prs.m["o/r#2"].at = s.gh.prs.m["o/r#2"].at.Add(-prUnknownTTL)
+	s.gh.prs.mu.Unlock()
+	getPR(t, h, "repo=o/r&number=2")
+	if n := hits.Load(); n != 2 {
+		t.Errorf("asked %d times after prUnknownTTL, want 2", n)
 	}
 }

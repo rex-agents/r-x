@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,6 +25,8 @@ import (
 const (
 	prTTL        = 45 * time.Second
 	prRefreshTTL = 10 * time.Second
+	// prUnknownTTL is how long an open PR whose mergeability GitHub hasn't worked out yet is kept.
+	prUnknownTTL = 5 * time.Second
 	prCacheMax   = 500
 	// prReserve is the GraphQL budget left for everything else: below it, cards wait for the
 	// reset and show what they had.
@@ -123,6 +126,10 @@ func (g *github) pullRequest(repo string, n int, refresh bool) authapi.PullReque
 		pr = old
 	}
 	e.pr, e.at, e.loading = pr, time.Now(), nil
+	if pr.Mergeable == authapi.PRUnknown {
+		// GitHub works mergeability out in the background after the first ask: ask again soon.
+		e.at = time.Now().Add(prUnknownTTL - prTTL)
+	}
 	close(done)
 	return pr
 }
@@ -166,6 +173,7 @@ const prQuery = `query($owner: String!, $name: String!, $number: Int!) {
       number title url state isDraft updatedAt additions deletions changedFiles
       baseRefName headRefName mergeable reviewDecision
       author { login }
+      latestOpinionatedReviews(first: 20) { nodes { state } }
       commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
         __typename
         ... on CheckRun { name status conclusion }
@@ -181,21 +189,24 @@ type ghPRResponse struct {
 		Repository *struct {
 			NameWithOwner string `json:"nameWithOwner"`
 			PullRequest   *struct {
-				Number         int                     `json:"number"`
-				Title          string                  `json:"title"`
-				URL            string                  `json:"url"`
-				State          string                  `json:"state"`
-				IsDraft        bool                    `json:"isDraft"`
-				UpdatedAt      string                  `json:"updatedAt"`
-				Additions      int                     `json:"additions"`
-				Deletions      int                     `json:"deletions"`
-				ChangedFiles   int                     `json:"changedFiles"`
-				BaseRefName    string                  `json:"baseRefName"`
-				HeadRefName    string                  `json:"headRefName"`
-				Mergeable      string                  `json:"mergeable"`
-				ReviewDecision string                  `json:"reviewDecision"`
-				Author         *struct{ Login string } `json:"author"`
-				Commits        struct {
+				Number                   int                     `json:"number"`
+				Title                    string                  `json:"title"`
+				URL                      string                  `json:"url"`
+				State                    string                  `json:"state"`
+				IsDraft                  bool                    `json:"isDraft"`
+				UpdatedAt                string                  `json:"updatedAt"`
+				Additions                int                     `json:"additions"`
+				Deletions                int                     `json:"deletions"`
+				ChangedFiles             int                     `json:"changedFiles"`
+				BaseRefName              string                  `json:"baseRefName"`
+				HeadRefName              string                  `json:"headRefName"`
+				Mergeable                string                  `json:"mergeable"`
+				ReviewDecision           string                  `json:"reviewDecision"`
+				Author                   *struct{ Login string } `json:"author"`
+				LatestOpinionatedReviews struct {
+					Nodes []struct{ State string } `json:"nodes"`
+				} `json:"latestOpinionatedReviews"`
+				Commits struct {
 					Nodes []struct {
 						Commit struct {
 							StatusCheckRollup *struct {
@@ -307,9 +318,24 @@ func (g *github) fetchPR(repo string, n int) (authapi.PullRequest, time.Time) {
 		default:
 			pr.Mergeable = authapi.PRUnknown
 		}
-		pr.Review = strings.ToLower(p.ReviewDecision)
-	} else if p.ReviewDecision == "APPROVED" {
-		pr.Review = authapi.PRApproved
+	}
+	// reviewDecision is null where the base branch doesn't require reviews (and often once merged
+	// or closed): then the reviewers' latest approvals or change requests say it.
+	pr.Review = strings.ToLower(p.ReviewDecision)
+	if pr.Review == "" {
+		for _, r := range p.LatestOpinionatedReviews.Nodes {
+			switch r.State {
+			case "CHANGES_REQUESTED":
+				pr.Review = authapi.PRChangesRequested
+			case "APPROVED":
+				if pr.Review == "" {
+					pr.Review = authapi.PRApproved
+				}
+			}
+		}
+	}
+	if (pr.State == authapi.PRMerged || pr.State == authapi.PRClosed) && pr.Review == authapi.PRReviewRequired {
+		pr.Review = "" // nothing to ask of anyone now
 	}
 	if ns := p.Commits.Nodes; len(ns) > 0 && ns[0].Commit.StatusCheckRollup != nil {
 		pr.Checks = summarizeChecks(ns[0].Commit.StatusCheckRollup.Contexts.Nodes)
@@ -331,11 +357,15 @@ func summarizeChecks(cs []ghCheck) *authapi.PRChecks {
 			result = "PENDING"
 		}
 		switch result {
-		case "SUCCESS", "NEUTRAL", "SKIPPED":
+		case "SUCCESS":
 			out.Passing++
+		case "NEUTRAL", "SKIPPED":
+			out.Skipped++ // as GitHub counts them: neither passing nor failing
 		case "FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE":
 			out.Failing++
-			out.Failed = append(out.Failed, name)
+			if !slices.Contains(out.Failed, name) { // a check run by two events (push, pull_request)
+				out.Failed = append(out.Failed, name)
+			}
 		default: // PENDING, EXPECTED, STALE, QUEUED, IN_PROGRESS…
 			out.Pending++
 		}

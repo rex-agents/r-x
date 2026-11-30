@@ -51,7 +51,7 @@ func TestWebPRCards(t *testing.T) {
 	var texts []string
 	b.eval(cards+`.map(e => e.textContent)`, &texts)
 	for i, w := range map[int][]string{
-		2: {"o/r #1", "open", "web: a pull request widget", "octo", "main ← feat/pr-widget", "+120 −7 · 5 files", "✓ 2", "✗ 2", "◌ 1", "failing: lint, ci/legacy", "○ review required", "no conflicts", "open on GitHub"},
+		2: {"o/r #1", "open", "web: a pull request widget", "octo", "main ← feat/pr-widget", "+120 −7 · 5 files", "✓ 1", "✗ 3", "◌ 1", "1 skipped", "failing: lint, ci/legacy", "○ review required", "no conflicts", "open on GitHub"},
 		3: {"draft", "spike: a proxmox backend"},
 		4: {"merged", "✓ approved"},
 		5: {"closed", "an older take"},

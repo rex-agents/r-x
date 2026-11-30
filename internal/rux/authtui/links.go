@@ -239,8 +239,9 @@ type prsMsg struct {
 }
 
 type prItem struct {
-	pr authapi.PullRequest
-	at time.Time
+	pr      authapi.PullRequest
+	at      time.Time
+	retried bool // asked again once for a mergeability GitHub hadn't worked out
 }
 
 type prWant struct {
@@ -254,7 +255,12 @@ func (lc *linkCache) prLookup() func(string, int) (authapi.PullRequest, bool) {
 	return func(repo string, n int) (authapi.PullRequest, bool) {
 		k := authapi.PRKey(repo, n)
 		it, ok := lc.prs[k]
-		if !ok || time.Since(it.at) > prStale {
+		unknown := ok && !it.retried && it.pr.Mergeable == authapi.PRUnknown && time.Since(it.at) > 6*time.Second
+		if unknown {
+			it.retried = true
+			lc.prs[k] = it
+		}
+		if !ok || unknown || time.Since(it.at) > prStale {
 			if lc.prWant == nil {
 				lc.prWant = map[string]prWant{}
 			}
@@ -294,7 +300,7 @@ func (lc *linkCache) applyPRs(msg prsMsg) {
 		if old, ok := lc.prs[k]; ok && pr.State == "" && old.pr.State != "" {
 			pr = old.pr
 		}
-		lc.prs[k] = prItem{pr, time.Now()}
+		lc.prs[k] = prItem{pr: pr, at: time.Now(), retried: lc.prs[k].retried}
 	}
 }
 

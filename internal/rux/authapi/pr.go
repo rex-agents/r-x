@@ -46,7 +46,8 @@ type PRChecks struct {
 	Passing int      `json:"passing"`
 	Failing int      `json:"failing"`
 	Pending int      `json:"pending"`
-	Failed  []string `json:"failed,omitempty"` // the failing checks' names
+	Skipped int      `json:"skipped,omitempty"` // skipped or neutral
+	Failed  []string `json:"failed,omitempty"`  // the failing checks' names
 }
 
 // PR states, review decisions and mergeability.
