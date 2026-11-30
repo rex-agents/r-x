@@ -906,7 +906,7 @@ func (sc *simCmd) doctor() error {
 		if bin == "" {
 			bad("rox-simd isn't installed (not on PATH, nor in ~/.rox-simd/bin). It ships in the macos:xcode guest image; an older image doesn't have it")
 		}
-		bad("%v. rox-simd serve runs from launchd as the logged-in user; if the guest has no GUI session (autologin), it can't start. Check that its launchd agent is loaded: launchctl list | grep -i rox-simd", err)
+		bad("%v. rox-simd serve runs from launchd as the logged-in user; if the guest has no GUI session (autologin), it can't start. Check its LaunchAgent with: launchctl print gui/$(id -u)/io.rox.simd, and restart it with: launchctl kickstart -k gui/$(id -u)/io.rox.simd", err)
 	} else {
 		defer c.Close()
 		c.Timeout = 15 * time.Second

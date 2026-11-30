@@ -101,3 +101,7 @@ Without the helper (no socket), every command says that `rux sim` needs a `macos
 with a home screen and a few Settings pages drawn in Go that respond to taps, typing and the home button. The
 tests run `rux sim` and the review page against it. `go run ./cmd/review-poc --sim` serves the review page in
 front of it on `127.0.0.1:7788`.
+
+The helper runs as the LaunchAgent `io.rox.simd`. When `rux sim doctor` can't reach it:
+`launchctl print gui/$(id -u)/io.rox.simd` shows its state, and `launchctl kickstart -k gui/$(id -u)/io.rox.simd`
+restarts it. It needs the guest's GUI session (autologin).
