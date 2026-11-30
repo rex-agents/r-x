@@ -1734,6 +1734,7 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("DELETE /api/threads/{id}/reviews/{rid}/links/{lid}", s.handleReviewLinkRevoke)
 	app.HandleFunc("PATCH /api/threads/{id}/review-notes/{nid}", s.handleReviewNoteStatus)
 	app.HandleFunc("POST /api/threads/{id}/review-notes/send", s.handleReviewSend)
+	app.HandleFunc("GET /api/threads/{id}/review-notes/{nid}/shot", s.handleReviewShot)
 	app.HandleFunc("GET /api/models", s.handleModels)
 	app.HandleFunc("GET /api/tools", s.handleToolsList)
 	app.HandleFunc("POST /api/threads/{id}/settings", s.handleSettings)

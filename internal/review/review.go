@@ -133,7 +133,7 @@ type Feedback struct {
 	// the review (rux review again) the note was left in.
 	Status string `json:"status,omitempty"`
 	Round  int    `json:"round,omitempty"`
-	// Shot is the note's screenshot (a thread asset URL), set by the owner once rendered.
+	// Shot is the note's screenshot (a URL only the owner can open), set once rendered.
 	// ShotNote says why there isn't one yet: "rendering", or what went wrong.
 	Shot     string `json:"shot,omitempty"`
 	ShotNote string `json:"shot_note,omitempty"`

@@ -22,7 +22,6 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -206,7 +205,7 @@ func (h *reviewHub) shoot(f review.Feedback, cookies []*http.Cookie) {
 	}
 	u := ""
 	if err == nil {
-		u, err = h.s.storeAssetBytes(t, png, "review-"+f.ID+".png")
+		u, err = storeShot(t, f.ID, png)
 	}
 	note := ""
 	if err != nil {
@@ -223,7 +222,64 @@ func (h *reviewHub) shoot(f review.Feedback, cookies []*http.Cookie) {
 		h.saveLocked()
 	}
 	h.mu.Unlock()
-	t.event(ruxEv("rux_review_shot", "review", f.Review, "note", f.ID, "url", u, "error", note))
+	// No URL here: friends watching the thread get its events, and screenshots are the owner's.
+	t.event(ruxEv("rux_review_shot", "review", f.Review, "note", f.ID, "error", note))
+}
+
+// shotPath is where a note's screenshot is kept. It's not with the thread's shared files
+// (assetsDir), which friends watching the thread and managers can open: a screenshot is made
+// with the reviewer's cookies, so it's the owner's alone until they send it (reviewShots).
+func shotPath(t *thread, note string) string {
+	return filepath.Join(t.dir, "review-shots", note+".png")
+}
+
+// storeShot keeps a note's screenshot and returns its owner-only URL (handleReviewShot).
+func storeShot(t *thread, note string, png []byte) (string, error) {
+	p := shotPath(t, note)
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(p, png, 0o600); err != nil {
+		return "", err
+	}
+	return "/api/threads/" + url.PathEscape(t.meta.ID) + "/review-notes/" + url.PathEscape(note) + "/shot", nil
+}
+
+// handleReviewShot is GET /api/threads/{id}/review-notes/{nid}/shot: a note's screenshot, for
+// the owner. Friends can't reach it (guestApp doesn't have it).
+func (s *server) handleReviewShot(w http.ResponseWriter, r *http.Request) {
+	t := s.reviewThread(w, r)
+	if t == nil {
+		return
+	}
+	// Only a note of this thread's names a file, never the URL itself.
+	h, note := s.reviews, ""
+	h.mu.Lock()
+	for _, rec := range h.recs {
+		if rec.Thread != t.meta.ID {
+			continue
+		}
+		for _, n := range rec.Notes {
+			if n.ID == r.PathValue("nid") && n.Shot != "" {
+				note = n.ID
+			}
+		}
+	}
+	h.mu.Unlock()
+	if note == "" {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := os.ReadFile(shotPath(t, note))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Write(data)
 }
 
 func (h *reviewHub) saveLocked() error {
@@ -899,7 +955,7 @@ func (s *server) handleReviewSend(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 404, "no such note in this thread")
 		return
 	}
-	files := reviewShots(t, picked)
+	files := s.reviewShots(t, picked)
 	text := review.Batch(title, picked, req.Text)
 	waking, err := s.enqueueUser(t, wireMsg{T: "user", Text: text, Files: files}, false)
 	if err != nil {
@@ -919,10 +975,15 @@ func (s *server) handleReviewSend(w http.ResponseWriter, r *http.Request) {
 // message's images.
 const maxShotsPerSend = 10
 
-// reviewShots loads the notes' screenshots to attach to their message, in order. A note whose
-// screenshot is missing, too big, or past the limit has its Shot cleared, so review.Batch
-// numbers only the images that are attached.
-func reviewShots(t *thread, notes []review.Feedback) []attachment {
+// reviewShots loads the notes' screenshots to attach to their message, in order. Each is copied
+// to the thread's shared files, since the message shows it to everyone who sees the thread. A
+// note whose screenshot is missing, too big, or past the limit has its Shot cleared, so
+// review.Batch numbers only the images that are attached.
+//
+// Copies get unguessable names, so if the send fails, nobody can find one: only the message's
+// events have its URL. They aren't removed, as storeAssetBytes numbers files by how many there
+// are, and could then replace another file.
+func (s *server) reviewShots(t *thread, notes []review.Feedback) []attachment {
 	var files []attachment
 	for i := range notes {
 		u := notes[i].Shot
@@ -930,16 +991,18 @@ func reviewShots(t *thread, notes []review.Feedback) []attachment {
 		if u == "" || len(files) >= maxShotsPerSend {
 			continue
 		}
-		file := path.Base(u)
-		if !strings.HasPrefix(u, "/api/threads/"+url.PathEscape(t.meta.ID)+"/assets/") || strings.HasPrefix(file, ".") {
-			continue
-		}
-		data, err := os.ReadFile(filepath.Join(t.assetsDir(), file))
+		data, err := os.ReadFile(shotPath(t, notes[i].ID))
 		if err != nil || len(data) > 5<<20 {
 			continue
 		}
+		name := "review-" + notes[i].ID + "-" + randHex(16) + ".png"
+		sent, err := s.storeAssetBytes(t, data, name)
+		if err != nil {
+			log.Printf("review: attaching the screenshot of note %s: %v", notes[i].ID, err)
+			continue
+		}
 		notes[i].Shot = u
-		files = append(files, attachment{Name: file, Mime: "image/png", Data: data, URL: u})
+		files = append(files, attachment{Name: name, Mime: "image/png", Data: data, URL: sent})
 	}
 	return files
 }
