@@ -6,9 +6,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
-	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -126,6 +127,60 @@ func startChrome(t *testing.T) *browser {
 	if bin == "" {
 		t.Skip("no Chrome or Chromium (set RUX_TEST_CHROME)")
 	}
+	// A loaded CI runner now and then starts Chrome that never comes up: one more try, then
+	// fail with what Chrome said.
+	var err error
+	for try := 1; try <= 2; try++ {
+		var wsURL string
+		if wsURL, err = launchChrome(t, bin); err == nil {
+			c, _, err := websocket.Dial(context.Background(), wsURL, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.SetReadLimit(64 << 20)
+			t.Cleanup(func() { c.CloseNow() })
+			return &browser{t: t, c: c}
+		}
+		t.Logf("starting Chrome (try %d): %v", try, err)
+	}
+	t.Fatalf("Chrome didn't start: %v", err)
+	return nil
+}
+
+// chromeStderr keeps what Chrome writes to stderr and spots the line where it says its
+// DevTools endpoint is up.
+type chromeStderr struct {
+	mu    sync.Mutex
+	buf   []byte
+	ready chan string // the browser's DevTools URL, once
+	sent  bool
+}
+
+var devToolsRe = regexp.MustCompile(`DevTools listening on (ws://\S+)`)
+
+func (w *chromeStderr) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if len(w.buf) < 64<<10 {
+		w.buf = append(w.buf, p...)
+	}
+	if m := devToolsRe.FindSubmatch(w.buf); m != nil && !w.sent {
+		w.sent = true
+		w.ready <- string(m[1])
+	}
+	return len(p), nil
+}
+
+func (w *chromeStderr) String() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return strings.TrimSpace(string(w.buf))
+}
+
+// launchChrome starts headless Chrome and returns the DevTools URL of its page. Chrome says
+// where DevTools listens on stderr; it exiting, or saying nothing for 20s, is an error carrying
+// its stderr. The process goes when the test ends.
+func launchChrome(t *testing.T, bin string) (string, error) {
 	// Not t.TempDir: Chrome's helpers can still be writing to it when the test ends.
 	dir, err := os.MkdirTemp("", "rux-chrome-")
 	if err != nil {
@@ -133,50 +188,47 @@ func startChrome(t *testing.T) *browser {
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	ctx, cancel := context.WithCancel(context.Background())
+	stderr := &chromeStderr{ready: make(chan string, 1)}
 	cmd := exec.CommandContext(ctx, bin, "--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
-		"--no-first-run", "--remote-debugging-port=0", "--user-data-dir="+dir, "about:blank")
+		"--no-first-run", "--no-default-browser-check", "--remote-debugging-port=0", "--user-data-dir="+dir, "about:blank")
+	cmd.Stderr = stderr
+	cmd.WaitDelay = 5 * time.Second // Chrome's helpers can hold stderr open after it's gone
 	if err := cmd.Start(); err != nil {
 		cancel()
 		t.Skipf("starting %s: %v", bin, err)
 	}
-	t.Cleanup(func() { cancel(); cmd.Wait() })
-	var port string
-	for deadline := time.Now().Add(20 * time.Second); port == ""; time.Sleep(50 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatal("Chrome didn't start")
-		}
-		if b, err := os.ReadFile(filepath.Join(dir, "DevToolsActivePort")); err == nil {
-			port = strings.TrimSpace(strings.SplitN(string(b), "\n", 2)[0])
-		}
+	exited := make(chan struct{}) // closed once Chrome is gone, with waitErr set
+	var waitErr error
+	go func() { waitErr = cmd.Wait(); close(exited) }()
+	t.Cleanup(func() { cancel(); <-exited })
+	stop := func(err error) (string, error) { cancel(); <-exited; return "", err }
+
+	var browserURL string
+	select {
+	case browserURL = <-stderr.ready:
+	case <-exited:
+		return "", fmt.Errorf("%s exited (%v): %s", bin, waitErr, stderr)
+	case <-time.After(20 * time.Second):
+		return stop(fmt.Errorf("%s said nothing of DevTools in 20s: %s", bin, stderr))
 	}
-	var targets []struct{ Type, WebSocketDebuggerURL string }
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
-		resp, err := http.Get("http://127.0.0.1:" + port + "/json/list")
-		if err == nil {
+	u, err := url.Parse(browserURL)
+	if err != nil {
+		return stop(fmt.Errorf("DevTools URL %q: %v", browserURL, err))
+	}
+	// The page target (about:blank) can show up a moment after DevTools does.
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		var targets []struct{ Type, WebSocketDebuggerURL string }
+		if resp, err := http.Get("http://" + u.Host + "/json/list"); err == nil {
 			json.NewDecoder(resp.Body).Decode(&targets)
 			resp.Body.Close()
 		}
-		if len(targets) > 0 || time.Now().After(deadline) {
-			break
+		for _, tg := range targets {
+			if tg.Type == "page" {
+				return tg.WebSocketDebuggerURL, nil
+			}
 		}
 	}
-	var wsURL string
-	for _, tg := range targets {
-		if tg.Type == "page" {
-			wsURL = tg.WebSocketDebuggerURL
-			break
-		}
-	}
-	if wsURL == "" {
-		t.Fatal("no page in Chrome")
-	}
-	c, _, err := websocket.Dial(context.Background(), wsURL, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.SetReadLimit(64 << 20)
-	t.Cleanup(func() { c.CloseNow() })
-	return &browser{t: t, c: c}
+	return stop(fmt.Errorf("no page in Chrome: %s", stderr))
 }
 
 // call sends a DevTools command and returns its result.
