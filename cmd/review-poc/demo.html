@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sprout — plant shop (demo)</title>
+<style>
+  body{margin:0;font-family:Georgia,serif;background:#f7f5ef;color:#1d2b1f}
+  header{display:flex;justify-content:space-between;align-items:center;padding:18px 28px;background:#1d2b1f;color:#f7f5ef}
+  header nav a{color:#cfe3c5;margin-left:18px;text-decoration:none;font-family:system-ui,sans-serif;font-size:14px}
+  .hero{padding:48px 28px 24px}
+  .hero h1{font-size:42px;margin:0 0 8px}
+  .hero p{font-size:18px;max-width:520px;color:#3d5341}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:18px;padding:12px 28px 48px}
+  .card{background:#fff;border-radius:12px;padding:14px;box-shadow:0 2px 8px #0001}
+  .card .img{height:120px;border-radius:8px;background:linear-gradient(135deg,#9cc58a,#3f7d4e)}
+  .card h3{margin:10px 0 4px}
+  .card .price{font-family:system-ui,sans-serif;color:#3f7d4e;font-weight:700}
+  .card button{margin-top:8px;border:0;border-radius:6px;padding:4px 8px;font-size:11px;background:#cfe3c5;color:#1d2b1f}
+</style>
+</head>
+<body>
+<header><strong>🌱 Sprout</strong><nav><a href="#">Plants</a><a href="#">Care</a><a href="#" id="cart">Cart (0)</a></nav></header>
+<section class="hero"><h1>Plants that forgive you.</h1><p>Hardy, low-light houseplants delivered in reusable pots. Water them when you remember.</p></section>
+<section class="grid">
+  <div class="card"><div class="img"></div><h3>Snake plant</h3><div class="price">$24</div><button data-testid="buy-snake">Add to cart</button></div>
+  <div class="card"><div class="img"></div><h3>ZZ plant</h3><div class="price">$29</div><button data-testid="buy-zz">Add to cart</button></div>
+  <div class="card"><div class="img"></div><h3>Pothos</h3><div class="price">$18</div><button data-testid="buy-pothos">Add to cart</button></div>
+  <div class="card"><div class="img"></div><h3>Cast-iron plant</h3><div class="price">$34</div><button data-testid="buy-cast">Add to cart</button></div>
+</section>
+</body>
+</html>
