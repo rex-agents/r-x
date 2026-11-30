@@ -324,6 +324,9 @@ func pushNoteFor(m *threadMeta, ev json.RawMessage, lastText, lastErr string) *a
 		// A reviewer left a note: it waits in the review queue for the developer.
 		n.Kind, n.Body = authapi.PushInput, "review note from "+cmpOr(e.Text, "a reviewer")
 		n.Direct = true
+		if strings.HasPrefix(n.URL, "#/t/") {
+			n.URL += "/review" // opens the queue
+		}
 	case "rux_status":
 		if e.Status != "failed" && e.Status != "lost" {
 			return nil
