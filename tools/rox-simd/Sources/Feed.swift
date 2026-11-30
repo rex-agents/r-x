@@ -1,3 +1,4 @@
+import Accelerate
 import CoreGraphics
 import Foundation
 import IOSurface
@@ -164,29 +165,47 @@ final class Feed {
             guard let img = src.makeImage() else { throw SimError(.internalError, "Couldn't copy the framebuffer.") }
             return (img, geom)
         }
-        guard let srcImg = src.makeImage(),
-              let dst = CGContext(data: nil, width: outW, height: outH, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: info)
-        else { throw SimError(.internalError, "Couldn't scale the framebuffer.") }
-        dst.interpolationQuality = .medium
-        let sx = Double(outW) / Double(geom.w), sy = Double(outH) / Double(geom.h)
-        dst.scaleBy(x: sx, y: sy)
-        // Rotate the portrait framebuffer into the client's orientation (CG's origin is bottom left).
-        switch geom.orientation {
-        case 2:
-            dst.translateBy(x: Double(sw), y: Double(sh))
-            dst.rotate(by: .pi)
-        case 3:
-            dst.translateBy(x: Double(sh), y: 0)
-            dst.rotate(by: .pi / 2)
-        case 4:
-            dst.translateBy(x: 0, y: Double(sw))
-            dst.rotate(by: -.pi / 2)
-        default: break
+        // Scale with vImage (much cheaper than drawing through CoreGraphics), then rotate into the client's
+        // orientation. The scaled size is the output size before rotation.
+        var source = vImage_Buffer(data: IOSurfaceGetBaseAddress(surface), height: vImagePixelCount(sh), width: vImagePixelCount(sw),
+                                   rowBytes: IOSurfaceGetBytesPerRow(surface))
+        let scaledW = geom.rotated ? outH : outW, scaledH = geom.rotated ? outW : outH
+        var scaled = try vImageBuffer(width: scaledW, height: scaledH)
+        defer { free(scaled.data) }
+        if scaledW == sw && scaledH == sh {
+            vImageCopyBuffer(&source, &scaled, 4, vImage_Flags(kvImageNoFlags))
+        } else {
+            let err = vImageScale_ARGB8888(&source, &scaled, nil, vImage_Flags(kvImageNoFlags))
+            if err != kvImageNoError { throw SimError(.internalError, "Scaling the framebuffer failed (vImage \(err)).") }
         }
-        dst.draw(srcImg, in: CGRect(x: 0, y: 0, width: sw, height: sh))
-        guard let img = dst.makeImage() else { throw SimError(.internalError, "Couldn't scale the framebuffer.") }
+        var final = scaled
+        var rotated: vImage_Buffer?
+        if geom.orientation >= 2 && geom.orientation <= 4 {
+            // UIInterfaceOrientation → counterclockwise quarter turns (see Geometry.toNative).
+            let turns: UInt8 = geom.orientation == 2 ? 2 : geom.orientation == 3 ? 1 : 3
+            var r = try vImageBuffer(width: outW, height: outH)
+            var back: [UInt8] = [0, 0, 0, 0]
+            let err = vImageRotate90_ARGB8888(&scaled, &r, turns, &back, vImage_Flags(kvImageNoFlags))
+            if err != kvImageNoError {
+                free(r.data)
+                throw SimError(.internalError, "Rotating the framebuffer failed (vImage \(err)).")
+            }
+            rotated = r
+            final = r
+        }
+        defer { if let r = rotated { free(r.data) } }
+        guard let dst = CGContext(data: final.data, width: Int(final.width), height: Int(final.height), bitsPerComponent: 8,
+                                  bytesPerRow: final.rowBytes, space: space, bitmapInfo: info),
+              let img = dst.makeImage()
+        else { throw SimError(.internalError, "Couldn't scale the framebuffer.") }
         return (img, geom)
     }
+}
+
+private func vImageBuffer(width: Int, height: Int) throws -> vImage_Buffer {
+    let rowBytes = (width * 4 + 63) & ~63
+    guard let data = malloc(rowBytes * height) else { throw SimError(.internalError, "Out of memory for a \(width)×\(height) frame.") }
+    return vImage_Buffer(data: data, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: rowBytes)
 }
 
 /// Runs a throwing bridge call, turning its NSError into a SimError.
