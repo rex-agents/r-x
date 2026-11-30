@@ -43,6 +43,7 @@ phone (PWA) ──HTTPS (tailscale serve)──▶ rux serve        (Mac: web ap
 | [Screenshots and files](screenshots-and-files.md) | `rux screenshot` and `rux share` in threads. |
 | [Rich UI, diffs and dashboards](rich-ui.md) | `rux ui` and `rux diff` in threads. |
 | [Reviews](review.md) | `rux review`: people use the agent's dev server and leave notes; you send the ones that matter. |
+| [iOS simulators](sim.md) | `rux sim`: an agent reads the simulator's screen as text, taps and types; `rux review --sim` for people (untested with the real helper). |
 | [Serve and threads](serve.md) | `rux serve`: how threads work, running it, host setup, flags. |
 | [The installed app and notifications](notifications.md) | The PWA on your home screen, HTTPS through tailscale serve, Web Push: what notifies, per-device settings, pack routing. |
 | [Projects and managers](projects-and-managers.md) | Projects, defaults, and the manager thread. |

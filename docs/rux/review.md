@@ -22,6 +22,7 @@ rux review [--port N] -- npm run dev            start the dev server too (see be
 rux review again [ID]                           after acting on notes: a new round, same link
 rux review ls                                   this thread's reviews and their notes
 rux review stop [ID]                            end a review; its links stop working
+rux review --sim [DEVICE] [--title T]           review an iOS simulator in this guest (below)
 ```
 
 `rux review` registers the review with the authority, checks that it can reach the port, and prints the
@@ -39,6 +40,45 @@ Node setups resolve `localhost` that way) can't be reached, and `rux review` say
 
 `rux review again` marks the notes you sent as done and starts a new round, on the same link. See
 [Rounds](#rounds).
+
+## iOS simulator reviews
+
+> **Status:** tested against a fake `rox-simd` (`internal/sim/simdfake`) and in headless Chromium, not yet with
+> the real helper on a Mac.
+
+In a macOS guest with Xcode (runtime `macos:xcode`), `rux review --sim [DEVICE]` reviews an iOS simulator instead
+of a web page. DEVICE is a name or udid; the default is the booted simulator. Everything else is the same as a web
+review: the link, [reviewer links](#reviewer-links), the queue, [rounds](#rounds), and `rux review again`, `ls` and
+`stop`. [`rux sim`](sim.md) covers the agent's own simulator commands.
+
+The link opens a **device page** instead of the app:
+
+- the simulator's screen, live, from `rox-simd`'s JPEG stream. The newest frame wins, so a slow connection skips
+  frames rather than falling behind. Rotations resize the view;
+- **👆 Use**: click or touch to tap, drag to swipe, the wheel to scroll, and type on the keyboard (⌨︎ brings up a
+  phone's keyboard). Keys go at least 25 ms apart and touch moves 17 ms apart, which is what iOS takes;
+- **⌂ Home** presses the home button;
+- **📍 Comment**, **✏️ Draw** and **📝 Note** leave notes, as on the web overlay. The view pauses on the frame
+  being marked until the note is saved or cancelled;
+- **Notes** lists every note on the review.
+
+Reviewers can touch, type and press buttons, and nothing else. The review host rebuilds each message from the page
+with only the fields its op takes, and refuses `boot`, `install`, `launch`, `openurl`, `snapshot` and the rest.
+They can still do anything a person holding the phone could, such as open Settings.
+
+**A note's screenshot is the frame the reviewer marked.** When a note starts, the page asks the review host to
+hold the frame on screen. The host keeps its own copy, since every frame passes through it, so the browser sends
+no picture. The pin, the drawing and the accessibility element under a pin are drawn on it in red. No browser is
+needed on the authority. A note saved without a held frame gets a screenshot taken just afterwards, and its
+message says so.
+
+For each note the agent gets the device, the frontmost app, the point in screen pixels (and the `rux sim tap X Y`
+that reaches it), the element under a pin (role, label, value, id and frame, from the helper's accessibility
+snapshot) and the screenshot.
+
+The authority reaches `rox-simd`'s port (7790) in the guest the same way as a dev server, through a
+[`rox tunnel`](../rox/funnels-and-tailscale.md#rox-tunnel). `rux review --sim` fails early when the helper or the
+simulator isn't there, or the simulator isn't booted.
 
 ## For reviewers: the overlay
 
@@ -221,6 +261,7 @@ Link events never include tokens.
 | Route | Who | |
 |---|---|---|
 | `POST /review?thread=ID` `{port, path, title}` | agent (runner listener, thread token) | start or update a review |
+| `POST /review?thread=ID` `{kind: "sim", device, device_name, port, title}` | agent | start or update a simulator review (`port` is rox-simd's, default 7790) |
 | `GET /review?thread=ID` | agent | the thread's reviews |
 | `POST /review/{rid}/again?thread=ID` | agent | next round |
 | `DELETE /review/{rid}?thread=ID` | agent | stop |
@@ -236,7 +277,7 @@ Link events never include tokens.
 
 ## Trying the overlay without rux
 
-`go run ./cmd/review-poc --demo` serves a sample page behind the review host on `127.0.0.1:7788`. Use
+`go run ./cmd/review-poc --demo` serves a sample page behind the review host on `127.0.0.1:7788` (`--sim`: a fake iOS simulator instead). Use
 `--target URL` for your own dev server, and `--public` to get a reviewer link instead of open access, and `--shots DIR` to save each note's screenshot.
 The demo page carries a stand-in React fiber, so pins on its cards show component info. Notes
 are printed as the agent would get them.
@@ -248,8 +289,8 @@ are printed as the agent would get them.
   can come later, if notes need proof of who left them.
 - **Component info beyond React 18 dev builds.** React 19 dropped `_debugSource`. Vue, Svelte and the
   rest aren't read.
-- **No iOS Simulator streaming.** See the [research doc](../research/leaf-and-review-host.md) and the
-  [rox-simd spec](../research/rox-simd-spec.md).
+- **iOS simulator reviews are untested with the real helper.** They stream JPEG only (H.264 is the helper's
+  phase B) and take one touch at a time. See the [rox-simd spec](../research/rox-simd-spec.md).
 - **No review host inside a guest.** `rox tunnel` reaches every backend, so the authority always hosts
   reviews.
 - **Reviews of threads on another authority in a pack** are hosted by the authority that runs the thread.
