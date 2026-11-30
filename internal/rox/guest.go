@@ -143,6 +143,20 @@ type Guest struct {
 	RailwayProject     string `json:"railway_project"`
 	RailwayEnvironment string `json:"railway_environment"`
 	RailwayIdleTimeout *int   `json:"railway_idle_timeout"`
+	// Proxmox guests: the node's API and how to sign in to it (the token stays in its file or
+	// ROX_PROXMOX_TOKEN), the guest's VMID there, and what it was created with. Disk is its GB.
+	ProxmoxURL         string `json:"proxmox_url,omitempty"`
+	ProxmoxNode        string `json:"proxmox_node,omitempty"`
+	ProxmoxFingerprint string `json:"proxmox_fingerprint,omitempty"`
+	ProxmoxInsecure    bool   `json:"proxmox_insecure,omitempty"`
+	ProxmoxTokenFile   string `json:"proxmox_token_file,omitempty"`
+	ProxmoxVMID        int    `json:"proxmox_vmid,omitempty"`
+	ProxmoxStorage     string `json:"proxmox_storage,omitempty"`
+	ProxmoxBridge      string `json:"proxmox_bridge,omitempty"`
+	ProxmoxVLAN        int    `json:"proxmox_vlan,omitempty"`
+	ProxmoxPool        string `json:"proxmox_pool,omitempty"`
+	ProxmoxFullClone   bool   `json:"proxmox_full_clone,omitempty"`
+	ProxmoxTrustScan   bool   `json:"proxmox_trust_scan,omitempty"`
 
 	// dir overrides where the record lives, for build and template guests.
 	dir string

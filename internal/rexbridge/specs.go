@@ -6,7 +6,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var backends = []string{"container", "linux", "macos", "fly", "railway"}
+var backends = []string{"container", "linux", "macos", "fly", "railway", "proxmox", "proxmox-vm"}
 
 // RoxSpecs say how each rox command becomes an action, by command path.
 var RoxSpecs = map[string]Spec{

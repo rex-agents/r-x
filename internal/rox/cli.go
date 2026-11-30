@@ -129,7 +129,7 @@ func upCommand() *cobra.Command {
 	var boot int
 	credentials := true
 	c := &cobra.Command{
-		Use:   "up [container|linux|macos|fly|railway] [-- COMMAND...]",
+		Use:   "up [container|linux|macos|fly|railway|proxmox|proxmox-vm] [-- COMMAND...]",
 		Short: "start and provision a new guest",
 		Long: "Start and provision a new guest.\n\nThe backend defaults to \"backend\" in the branch's .rox.json. Agent CLIs are installed\n" +
 			"when the project lists them in .rox.json or .rox.local.json, as {\"agents\": {\"claude\": true}}.",
@@ -158,7 +158,7 @@ func upCommand() *cobra.Command {
 	projectFlags(c, o)
 	f := c.Flags()
 	f.BoolVar(&o.NoProject, "no-project", false, "start a guest without a project, even from inside a checkout")
-	f.StringVar(&o.Image, "image", "", "container image or prepared Tart template")
+	f.StringVar(&o.Image, "image", "", "container image, prepared Tart template, or Proxmox CT template or template VM")
 	f.IntVar(&o.CPUs, "cpus", 0, "CPUs for the container or VM")
 	f.StringVar(&o.Memory, "memory", "", "memory for the container or VM, such as 8G or 512M")
 	f.StringVar(&o.LocalSettings, "local-settings", "", "")

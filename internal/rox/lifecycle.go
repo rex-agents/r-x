@@ -213,7 +213,7 @@ func Up(o *UpOptions) error {
 	}
 	backend := firstNonEmpty(o.Backend, str(local["backend"]), str(projectConfig["backend"]))
 	if backend == "" {
-		return fmt.Errorf("Choose a backend with rox up container, linux, macos, fly or railway, or set \"backend\" in %s", ProjectConfig)
+		return fmt.Errorf("Choose a backend with rox up %s, or set \"backend\" in %s", strings.Join(Backends, ", "), ProjectConfig)
 	}
 	if o.Backend == "" {
 		where := ProjectConfig
@@ -233,6 +233,12 @@ func Up(o *UpOptions) error {
 	launcherSettings, err := config.Section(backend)
 	if err != nil {
 		return err
+	}
+	if isProxmox(backend) {
+		// The proxmox section holds the node and its defaults; a flavor's own section, such as proxmox-vm, overrides them.
+		if launcherSettings, err = proxmoxSection(config, backend); err != nil {
+			return err
+		}
 	}
 	projectSection, _ := projectConfig[backend].(map[string]any)
 	localSection, _ := local[backend].(map[string]any)
@@ -286,9 +292,23 @@ func Up(o *UpOptions) error {
 	}
 	var flyCfg *FlySettings
 	var railwayCfg *RailwaySettings
+	var proxmoxCfg *ProxmoxSettings
 	image := ""
-	switch backend {
-	case "railway":
+	switch {
+	case isProxmox(backend):
+		if proxmoxCfg, err = proxmoxSettings(settings, config.Path); err != nil {
+			return err
+		}
+		// A container starts from a CT template, a VM from a template VM.
+		image = firstNonEmpty(o.Image, proxmoxCfg.Template)
+		if backend != "proxmox" {
+			image = firstNonEmpty(o.Image, proxmoxCfg.VMTemplate)
+		}
+		if image == "" || strings.HasPrefix(image, "-") {
+			what := map[bool]string{true: "proxmox.template, a CT template such as local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst", false: "proxmox.vm_template, the VMID of a cloud-init template VM"}[backend == "proxmox"]
+			return fmt.Errorf("Set %s, in %s, or pass --image", what, config.Path)
+		}
+	case backend == "railway":
 		if railwayCfg, err = railwaySettings(settings, config.Path); err != nil {
 			return err
 		}
@@ -298,7 +318,7 @@ func Up(o *UpOptions) error {
 				return fmt.Errorf("The railway backend takes no %s. Railway sizes sandboxes by plan", option)
 			}
 		}
-	case "fly":
+	case backend == "fly":
 		if flyCfg, err = flySettings(settings, config.Path); err != nil {
 			return err
 		}
@@ -318,7 +338,7 @@ func Up(o *UpOptions) error {
 		}
 	}
 	identity, hostKey, user := "", "", "workspace"
-	if engine == "" && !isCloud(backend) {
+	if engine == "" && !isCloud(backend) && !isProxmox(backend) {
 		user = firstNonEmpty(str(settings["user"]), "admin")
 		if identity, err = sys.ConfiguredFile(str(settings["identity"])); err != nil {
 			return err
@@ -339,15 +359,17 @@ func Up(o *UpOptions) error {
 		prebuild = b
 	}
 	// A project image holds a remote branch, and a --local launch runs .rox.sh on the copied checkout.
-	prebuild = prebuild && src != nil && !o.NoPrebuild && !o.NoHook && checkout == "" && !isCloud(backend)
+	prebuild = prebuild && src != nil && !o.NoPrebuild && !o.NoHook && checkout == "" && !isCloud(backend) && !isProxmox(backend)
 	if o.Rebuild && !prebuild {
-		return errors.New("--rebuild needs a project image, which --no-project, --no-hook, --no-prebuild, --local, prebuild: false and the fly and railway backends disable")
+		return errors.New("--rebuild needs a project image, which --no-project, --no-hook, --no-prebuild, --local, prebuild: false and the fly, railway and proxmox backends disable")
 	}
 
 	required := []string{"ssh", "ssh-keygen"}
 	switch {
 	case engine != "":
 		required = append(required, engine)
+	case isProxmox(backend):
+		required = append(required, "ssh-keyscan")
 	case !isCloud(backend):
 		required = append(required, "tart")
 	}
@@ -389,6 +411,11 @@ func Up(o *UpOptions) error {
 			return err
 		}
 	}
+	if proxmoxCfg != nil {
+		if err := checkProxmox(proxmoxCfg); err != nil {
+			return err
+		}
+	}
 	versions := map[string]string{}
 	if len(agents) > 0 {
 		versions = AgentVersions(agents, false)
@@ -423,6 +450,9 @@ func Up(o *UpOptions) error {
 	}
 	if railwayCfg != nil {
 		g.RailwayProject, g.RailwayEnvironment, g.RailwayIdleTimeout = railwayCfg.Project, railwayCfg.Environment, railwayCfg.IdleTimeout
+	}
+	if proxmoxCfg != nil {
+		proxmoxCfg.applyTo(g)
 	}
 	if err := os.Mkdir(g.Directory(), 0o700); err != nil {
 		return err
