@@ -608,11 +608,14 @@ func provisionProject(g *Guest, src *Source, o *UpOptions, imageCheckout bool, l
 		if local != "" {
 			args = append(args, "local")
 		}
-		verb := "Cloned"
+		verb, doing := "Cloned", "Cloning"
+		if o.CloneHere {
+			verb, doing = "Copied", "Copying"
+		}
 		if imageCheckout {
 			verb = "Updated the image's checkout of"
 		}
-		err := ui.Run(fmt.Sprintf("Cloning %s (%s)", src.Name, src.Branch), fmt.Sprintf("%s %s (%s) %s", verb, src.Name, src.Branch, ui.Muted("→ "+p.Workspace)), func(*ui.Step) error {
+		err := ui.Run(fmt.Sprintf("%s %s (%s)", doing, src.Name, src.Branch), fmt.Sprintf("%s %s (%s) %s", verb, src.Name, src.Branch, ui.Muted("→ "+p.Workspace)), func(*ui.Step) error {
 			if o.CloneHere {
 				return seedCheckout(g, p.Workspace, src, branch)
 			}
