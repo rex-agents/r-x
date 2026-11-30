@@ -422,6 +422,9 @@ func TestZoneChangeFlagsThreads(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "rox up", func() bool { return strings.Contains(readLog(log), "up linux") })
+	// Only a thread with a guest is flagged, and rux records the guest rox up printed once rox
+	// up returns, a moment after the fake rox logs its call.
+	waitFor(t, "guest recorded", func() bool { return th.view().Guest != "" })
 	if f := s.viewOf(th).ZoneFlag; f != "" {
 		t.Errorf("unzoned flag: %q", f)
 	}
