@@ -818,14 +818,41 @@ body[data-bar] .back::after { content: none; }
 @media (max-width: 899px) { .diffcard .dc-b { grid-template-columns: minmax(0, 1fr); } .diffcard .dc-files { border-right: 0; border-bottom: 1px solid var(--line); } .scard2 { grid-template-columns: 110px minmax(0, 1fr); padding: 14px 16px; font-size: 13px; } .amsg { column-gap: 12px; } }
 /* the composer: one card everywhere (composer() in the script) */
 #ftr .composer-card { max-width: 1110px; margin: 0 auto; padding: 14px 18px 10px; gap: 8px; box-shadow: none; }
-.composer-card .prompt { padding: 4px 2px; max-height: 40vh; overflow-y: hidden; }
+.composer-card .prompt { padding: 4px 2px; max-height: 40vh; overflow-y: auto; overscroll-behavior: contain; }
 .composer-card .prompt.normal { min-height: 46px; font-size: 14px; line-height: 1.55; }
 .composer-card .prompt.big { min-height: 96px; font-size: 15px; }
 .composer-card .picks { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
 .composer-card .crow { gap: 6px 10px; }
 .composer-card.locked { opacity: .75; }
 .composer-card.locked .sendup { display: none; }
-.composer-card.locked .prompt::placeholder { color: var(--muted); font-style: italic; }
+.composer-card.locked .prompt .ph::before { color: var(--muted); font-style: italic; }
+/* the prompt is a ProseMirror editor (mdEditor): its base rules, the placeholder (.ph, on the empty
+   first paragraph) and the Markdown it shows, compact so a message still reads as a message */
+.ProseMirror { position: relative; outline: 0; color: var(--bright); caret-color: var(--accent); white-space: pre-wrap; white-space: break-spaces; overflow-wrap: anywhere; font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; cursor: text; }
+.ProseMirror[contenteditable="false"] { cursor: default; }
+.ProseMirror pre { white-space: pre-wrap; }
+.ProseMirror li { position: relative; }
+.ProseMirror-hideselection *::selection { background: transparent; }
+.ProseMirror-hideselection { caret-color: transparent; }
+.ProseMirror [draggable][contenteditable=false] { user-select: text; }
+.ProseMirror-selectednode { outline: 2px solid var(--accent-dim); }
+img.ProseMirror-separator { display: inline !important; border: none !important; margin: 0 !important; }
+.prompt .ph { position: relative; }
+.prompt .ph::before { content: attr(data-placeholder); position: absolute; left: 0; right: 0; color: var(--muted); opacity: .8; pointer-events: none; }
+.prompt > * + * { margin-top: .45em; }
+.prompt h1, .prompt h2, .prompt h3, .prompt h4, .prompt h5, .prompt h6 { font-size: 1em; font-weight: 700; line-height: inherit; color: var(--bright); }
+.prompt h1 { font-size: 1.3em; } .prompt h2 { font-size: 1.15em; } .prompt h3 { font-size: 1.05em; }
+.prompt ul, .prompt ol { padding-left: 1.6em; }
+.prompt li > * + * { margin-top: .2em; }
+.prompt blockquote { border-left: 3px solid var(--line3); padding-left: 10px; color: var(--text); }
+.prompt code { font-family: var(--mono); font-size: .92em; padding: 1px 4px; border-radius: 4px; background: color-mix(in srgb, var(--bright) 10%, transparent); }
+.prompt pre { font-family: var(--mono); font-size: .92em; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--bright) 8%, transparent); border: 1px solid var(--line3); }
+.prompt pre code { padding: 0; background: none; font-size: inherit; }
+.prompt pre, .prompt code { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+.prompt a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.prompt strong { font-weight: 700; color: var(--bright); }
+.prompt hr { border: 0; border-top: 1px solid var(--line3); margin: .6em 0; }
+.prompt img { max-width: 100%; max-height: 120px; }
 .sendup.stop { background: none; color: var(--err); border: 1px solid var(--err); }
 body[data-bar] #ftr { padding: 16px 0 18px; }
 body[data-bar] .col { max-width: 1180px; padding: 0 40px; }
@@ -848,7 +875,7 @@ body[data-bar] .tx { padding-top: 24px; gap: 18px; }
 .composer-card .extras { display: contents; }
 .nt-chips:empty { display: none; }
 @media (max-width: 899px) {
-  input, textarea, select { font-size: 16px !important; } /* under 16px, iOS Safari zooms in on focus */
+  input, textarea, select, .composer-card .prompt { font-size: 16px !important; } /* under 16px, iOS Safari zooms in on focus */
   body:not([data-panel]) #app .composer-card { position: fixed; z-index: 30; left: 10px; right: 10px; bottom: max(8px, env(safe-area-inset-bottom)); width: auto; max-width: none; margin: 0;
     padding: 10px 8px 8px 8px; gap: 6px; border-radius: 24px; background: var(--raise); border: 1px solid var(--line3); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); opacity: 1; }
   body[data-kb]:not([data-panel]) #app .composer-card { bottom: calc(var(--kb) + 8px); }
@@ -867,6 +894,7 @@ body[data-bar] .tx { padding-top: 24px; gap: 18px; }
   body:not([data-panel]) #app .composer-card .sendup .sl { display: none; }
   body:not([data-panel]) #app .composer-card.locked { background: var(--panel); }
   body:not([data-panel]) #app .composer-card.locked .prompt { padding-right: 52px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body:not([data-panel]) #app .composer-card.locked .prompt .ph::before { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   body:not([data-panel]) #app .composer-card.locked .crow { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
   body:not([data-panel]) #app .composer-card.locked .lockico { display: inline-flex; width: 36px; height: 36px; border-radius: 50%; align-items: center; justify-content: center; background: var(--line); color: var(--muted); }
   body:not([data-panel]) #ftr { padding: 0; border: 0; }
@@ -917,6 +945,7 @@ body[data-bar] .tx { padding-top: 24px; gap: 18px; }
 </div>
 <footer id="foot"><span id="crumb"></span><span class="spacer"></span><span id="hints"></span></footer>
 <script src="ui.js"></script>
+<script src="vendor/prosemirror.js"></script>
 <script>
 "use strict";
 const FIXTURE = new URLSearchParams(location.search).has("fixture"); // render fixture.json instead of a live authority
@@ -934,7 +963,7 @@ const BAR = PANEL && new URLSearchParams(location.search).has("bar");
 if (BAR) document.body.dataset.bar = "";
 addEventListener("message", (e) => {
   if (e.origin !== location.origin || !PANEL) return;
-  if (e.data?.rux === "focus") $("#ftr textarea")?.focus();
+  if (e.data?.rux === "focus") $("#ftr .prompt")?.focus();
 });
 // The home keeps its route in step with the panel: a sub-agent opened here shows in its URL.
 if (PANEL) addEventListener("hashchange", () => parent.postMessage({ rux: "panel-at", hash: location.hash }, location.origin));
@@ -2244,9 +2273,238 @@ const ICON_FULL = ["M15 3h6v6", "M9 21H3v-6", "M21 3l-7 7", "M3 21l7-7"], ICON_R
 const ICON_RIGHT = "M9 6l6 6-6 6", ICON_DOWN = "M6 9l6 6 6-6";
 const ICON_CLIP = "M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48";
 const ICON_UP = ["M12 19V5", "M5 12l7-7 7 7"], ICON_PLUS = ["M12 5v14", "M5 12h14"], ICON_LOCK = ["M6 11h12v9H6z", "M8.5 11V8a3.5 3.5 0 0 1 7 0v3"];
+// mdEditor: the composer's prompt, a ProseMirror editor (vendor/prosemirror.js, the global PM) that
+// formats Markdown as it's typed and gives back Markdown text: what's sent is what the old textarea
+// would have sent (no escaping; a newline in a paragraph is a "\n"), with the formatting written out.
+//   **bold** __bold__ *italic* _italic_ `code` [text](url) as they close; ⌘/ctrl+B, I, E
+//   at the start of a line: # … ###### heading, - + * bullet, 1. or 1) numbered, > quote, ``` code
+//   backspace right after one undoes it; tab and shift+tab nest and lift list items
+//   pasting Markdown text formats it, rich HTML keeps its structure, an editor's code (a <pre>-ish
+//   HTML with no structure) becomes a code block; shift+⌘/ctrl+V pastes plain text
+// o: { cls, label, placeholder() (current, read on each update), editable(), onChange(),
+//      onSubmit(), newlineSends() (enter sends, else it's a newline), onPaste(event) and
+//      onDrop(event) (true when they took the event: images) }
+const MD = (() => {
+  const base = PM.markdownSchema.spec;
+  // Lists are tight unless their Markdown says otherwise: no blank lines between typed items.
+  const tight = (spec) => ({ ...spec, attrs: { ...spec.attrs, tight: { default: true } },
+    parseDOM: spec.parseDOM.map(r => ({ ...r, getAttrs: (d) => ({ ...(r.getAttrs ? r.getAttrs(d) : {}), tight: true }) })) });
+  const schema = new PM.Schema({ nodes: base.nodes.update("bullet_list", tight(base.nodes.get("bullet_list"))).update("ordered_list", tight(base.nodes.get("ordered_list"))), marks: base.marks });
+  const md = PM.MarkdownIt("commonmark", { html: false });
+  // A single newline in Markdown (a softbreak) is a line break here, both ways.
+  const parser = new PM.MarkdownParser(schema, md, { ...PM.defaultMarkdownParser.tokens, softbreak: { node: "hard_break" } });
+  const d = PM.defaultMarkdownSerializer;
+  const serializer = new PM.MarkdownSerializer({ ...d.nodes,
+    bullet_list(state, node) { state.renderList(node, "  ", () => "- "); },
+    hard_break(state, node, parent, index) {
+      for (let i = index + 1; i < parent.childCount; i++) if (parent.child(i).type !== node.type) { state.write("\n"); return; }
+    },
+  }, d.marks);
+  // No escaping: text that wasn't formatted goes out as typed (a_b, 2*3, [x]), as the textarea sent it.
+  PM.MarkdownSerializerState.prototype.esc = (s) => s;
+  return { schema, md, parser, serializer };
+})();
+function mdEditor(o) {
+  const { schema: S, md, parser, serializer } = MD, N = S.nodes, M = S.marks;
+  const parse = (text) => { try { return parser.parse(text || ""); } catch { return plainDoc(text); } };
+  const lines = (text) => text.replace(/\r\n?/g, "\n").split("\n").flatMap((l, i) => [...(i ? [N.hard_break.create()] : []), ...(l ? [S.text(l)] : [])]);
+  const plainDoc = (text) => N.doc.create(null, N.paragraph.create(null, lines(text || "")));
+  const toMarkdown = (doc) => serializer.serialize(doc).trim();
+
+  // Block shortcuts work at the start of any line: after a line break, the paragraph splits there.
+  const BR = "\ufffc"; // a hard break, in the text the input rules match
+  const blockRule = (re, apply) => new PM.InputRule(new RegExp("(?:^|" + BR + ")" + re), (state, m, start, end) => {
+    const $s = state.doc.resolve(start);
+    if ($s.parent.type !== N.paragraph) return null;
+    const tr = state.tr.delete(start, end);
+    let pos = start;
+    if (m[0][0] === BR) { tr.split(start); pos = start + 2; }
+    return apply(tr, pos, m) === false ? null : tr;
+  });
+  const wrapIn = (type, attrs = () => null, join = () => true) => (tr, pos, m) => {
+    const range = tr.doc.resolve(pos).blockRange(), w = range && PM.findWrapping(range, type, attrs(m));
+    if (!w) return false;
+    tr.wrap(range, w);
+    const before = tr.doc.resolve(pos - 1).nodeBefore;
+    if (before && before.type === type && PM.canJoin(tr.doc, pos - 1) && join(m, before)) tr.join(pos - 1);
+  };
+  const setBlock = (type, attrs) => (tr, pos, m) => {
+    const $p = tr.doc.resolve(pos);
+    if (!$p.node(-1).canReplaceWith($p.index(-1), $p.indexAfter(-1), type)) return false;
+    tr.setBlockType(pos, pos, type, attrs(m));
+  };
+  // A mark as its closing delimiter is typed: m[1] is the whole span, m[2] the text inside.
+  const inner = (c) => `([^${c}\\s${BR}](?:[^${c}${BR}]*[^${c}\\s${BR}])?)`;
+  const markRule = (re, type, open, close = open) => new PM.InputRule(re, (state, m, start, end) => {
+    const s = start + m[0].length - m[1].length, e = end - (close - 1); // the last delimiter isn't in the doc yet
+    if (type !== M.code && state.doc.rangeHasMark(s, end, M.code)) return null;
+    const tr = state.tr.delete(e, end).delete(s, s + open);
+    tr.addMark(s, e - open, type.create()).removeStoredMark(type);
+    return tr;
+  });
+  const rules = [
+    blockRule("(#{1,6})\\s$", setBlock(N.heading, (m) => ({ level: m[1].length }))),
+    blockRule("```([\\w+#.-]*)\\s$", setBlock(N.code_block, (m) => ({ params: m[1] || "" }))),
+    blockRule("\\s*([-+*])\\s$", wrapIn(N.bullet_list)),
+    blockRule("(\\d+)[.)]\\s$", wrapIn(N.ordered_list, (m) => ({ order: +m[1] }), (m, before) => before.childCount + before.attrs.order === +m[1])),
+    blockRule("\\s*>\\s$", wrapIn(N.blockquote)),
+    markRule(new RegExp(`(?:^|[^*\\\\])(\\*\\*${inner("*")}\\*\\*)$`), M.strong, 2),
+    markRule(new RegExp(`(?:^|[^_\\w\\\\])(__${inner("_")}__)$`), M.strong, 2),
+    markRule(new RegExp(`(?:^|[^*\\\\])(\\*${inner("*")}\\*)$`), M.em, 1),
+    markRule(new RegExp(`(?:^|[^_\\w\\\\])(_${inner("_")}_)$`), M.em, 1),
+    markRule(new RegExp(`(?:^|[^\`\\\\])(\`([^\`${BR}]+)\`)$`), M.code, 1),
+    // [text](url): open is "[", close is "](url)"; the replacement keeps only the text
+    new PM.InputRule(new RegExp(`(?:^|[^!\\\\])(\\[([^\\]${BR}]+)\\]\\(([^)\\s${BR}]+)\\))$`), (state, m, start, end) => {
+      const s = start + m[0].length - m[1].length, e = s + 1 + m[2].length;
+      if (state.doc.rangeHasMark(s, end, M.code)) return null;
+      return state.tr.delete(e, end).delete(s, s + 1).addMark(s, e - 1, M.link.create({ href: m[3] })).removeStoredMark(M.link);
+    }),
+  ];
+
+  // Keys. newline: a new item in a list, a "\n" in code (twice at the end leaves the block), a new
+  // paragraph after a heading, out of a quote on an empty line, else a line break.
+  const inCode = (state) => state.selection.$from.parent.type.spec.code;
+  const atEnd = ($p) => $p.parentOffset === $p.parent.content.size;
+  function codeNewline(state, dispatch) {
+    if (!inCode(state)) return false;
+    const { $from, $to } = state.selection, text = $from.parent.textContent;
+    if (atEnd($to) && $from.pos === $to.pos && text.endsWith("\n")) { // an empty last line: leave the block
+      const after = $from.after(), tr = state.tr.delete($from.pos - 1, $from.pos);
+      tr.insert(after - 1, N.paragraph.create()).setSelection(PM.TextSelection.create(tr.doc, after));
+      dispatch?.(tr.scrollIntoView()); return true;
+    }
+    dispatch?.(state.tr.insertText("\n").scrollIntoView()); return true;
+  }
+  function quoteExit(state, dispatch) {
+    const { $from, empty } = state.selection;
+    if (!empty || $from.parent.type !== N.paragraph || $from.node(-1).type !== N.blockquote || !atEnd($from)) return false;
+    const br = $from.nodeBefore;
+    if ($from.parent.content.size === 0) return PM.lift(state, dispatch);
+    if (br?.type !== N.hard_break) return false;
+    if (dispatch) {
+      const tr = state.tr.delete($from.pos - 1, $from.pos).split($from.pos - 1);
+      const range = tr.doc.resolve($from.pos + 1).blockRange(), target = range && PM.liftTarget(range);
+      if (target != null) tr.lift(range, target);
+      dispatch(tr.scrollIntoView());
+    }
+    return true;
+  }
+  function headingNewline(state, dispatch) {
+    if (state.selection.$from.parent.type !== N.heading) return false;
+    return PM.baseKeymap.Enter(state, dispatch);
+  }
+  function hardBreak(state, dispatch) {
+    if (inCode(state)) return false;
+    dispatch?.(state.tr.replaceSelectionWith(N.hard_break.create()).scrollIntoView()); return true;
+  }
+  function emptyItem(state, dispatch) { // newline in an empty list item leaves the list
+    const { $from } = state.selection;
+    if ($from.parent.content.size > 0 || $from.node(-1).type !== N.list_item) return false;
+    return PM.liftListItem(N.list_item)(state, dispatch);
+  }
+  const newline = PM.chainCommands(codeNewline, PM.splitListItem(N.list_item), emptyItem, quoteExit, headingNewline, hardBreak);
+  // enter on a line that is just ``` (or ```go) opens a code block, rather than sending
+  function fenceEnter(state, dispatch) {
+    const { $from, empty } = state.selection;
+    if (!empty || $from.parent.type !== N.paragraph || !atEnd($from)) return false;
+    const m = $from.parent.textBetween(0, $from.parentOffset, null, BR).match(new RegExp("(?:^|" + BR + ")```([\\w+#.-]*)$"));
+    if (!m) return false;
+    const start = $from.pos - m[0].length;
+    const tr = state.tr.delete(start, $from.pos);
+    let pos = start;
+    if (m[0][0] === BR) { tr.split(start); pos = start + 2; }
+    tr.setBlockType(pos, pos, N.code_block, { params: m[1] || "" });
+    dispatch?.(tr.scrollIntoView()); return true;
+  }
+  const submit = () => { o.onSubmit(); return true; };
+  // backspace at the start of a heading, code block, list item or quote turns it back into text
+  function unformat(state, dispatch) {
+    const { $from, empty } = state.selection;
+    if (!empty || $from.parentOffset > 0) return false;
+    if ($from.parent.type === N.heading || $from.parent.type === N.code_block) return PM.setBlockType(N.paragraph)(state, dispatch);
+    if ($from.index(-1) === 0 && $from.node(-1).type === N.list_item) return PM.liftListItem(N.list_item)(state, dispatch);
+    if ($from.index(-1) === 0 && $from.node(-1).type === N.blockquote) return PM.lift(state, dispatch);
+    return false;
+  }
+  // down or right at the very end of a list, quote, code block or heading opens a paragraph after it
+  function escapeEnd(state, dispatch) {
+    const { $head, empty } = state.selection, last = state.doc.lastChild;
+    if (!empty || last.type === N.paragraph || !atEnd($head) || $head.pos + $head.depth !== state.doc.content.size) return false;
+    const tr = state.tr.insert(state.doc.content.size, N.paragraph.create());
+    dispatch?.(tr.setSelection(PM.TextSelection.create(tr.doc, tr.doc.content.size - 1)).scrollIntoView()); return true;
+  }
+  const keys = {
+    "Enter": (state, dispatch) => o.newlineSends() ? fenceEnter(state, dispatch) || submit() : newline(state, dispatch),
+    "Shift-Enter": newline, "Mod-Enter": submit,
+    "Backspace": PM.chainCommands(PM.undoInputRule, unformat),
+    "Mod-b": PM.toggleMark(M.strong), "Mod-i": PM.toggleMark(M.em), "Mod-e": PM.toggleMark(M.code),
+    "Mod-z": PM.undo, "Shift-Mod-z": PM.redo, "Mod-y": PM.redo,
+    "Tab": PM.sinkListItem(N.list_item), "Shift-Tab": PM.liftListItem(N.list_item),
+    "ArrowDown": escapeEnd, "ArrowRight": escapeEnd,
+  };
+
+  // Paste: images go to o.onPaste; code from an editor (HTML that's only styled divs and spans) is a
+  // code block; Markdown text is parsed, unless it has indented code (likely a log or source: plain).
+  const textSlice = (text) => new PM.Slice(PM.Fragment.from(N.paragraph.create(null, lines(text))), 1, 1);
+  const docSlice = (doc) => doc.childCount === 1 && doc.firstChild.type === N.paragraph ? new PM.Slice(doc.content, 1, 1) : new PM.Slice(doc.content, 0, 0);
+  function handlePaste(view, e) {
+    if (o.onPaste(e)) return true;
+    const dt = e.clipboardData, html = dt?.getData("text/html") || "", text = dt?.getData("text/plain") || "";
+    if (!text && !html) return [...(dt?.items || [])].some(it => it.kind === "file"); // a file nobody takes: not as HTML
+    if (html && text && !inCode(view.state) && !/<(p|h[1-6]|ul|ol|li|blockquote|pre|code|strong|b|em|i|a|br|table|img)\b/i.test(html.replace(/<meta[^>]*>/gi, ""))) {
+      const code = /white-space:\s*pre/i.test(html) && text.includes("\n");
+      const slice = code ? new PM.Slice(PM.Fragment.from(N.code_block.create({ params: "" }, S.text(text.replace(/\r\n?/g, "\n").replace(/\n+$/, "")))), 0, 0) : clipboardText(text, view.state.selection.$from, false);
+      view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView());
+      return true;
+    }
+    return false;
+  }
+  function clipboardText(text, $at, plain) {
+    if (plain || $at.parent.type.spec.code) return textSlice(text);
+    if (md.parse(text, {}).some(t => t.type === "code_block")) return textSlice(text);
+    // text with no Markdown in it goes in as it is, line by line (keeping its indentation)
+    const doc = parse(text);
+    return formatted(doc) ? docSlice(doc) : textSlice(text);
+  }
+  const formatted = (doc) => {
+    let any = false;
+    doc.descendants((n) => { if (any) return false; any = (n.isBlock && n.type !== N.paragraph) || (n.isInline && n.type !== N.hard_break && n.marks.length > 0) || (n.isLeaf && n.isInline && n.type !== N.hard_break && !n.isText); });
+    return any;
+  };
+
+  // The placeholder: a decoration on the empty first paragraph (CSS draws its data-placeholder).
+  const emptyDoc = (doc) => doc.childCount === 1 && doc.firstChild.type === N.paragraph && doc.firstChild.content.size === 0;
+  const plugins = () => [PM.inputRules({ rules }), PM.keymap(keys), PM.keymap(PM.baseKeymap), PM.history()];
+  const fresh = (doc) => PM.EditorState.create({ schema: S, doc, plugins: plugins() });
+  const view = new PM.EditorView(null, {
+    state: fresh(undefined),
+    editable: () => o.editable(),
+    attributes: (state) => ({ class: o.cls + (emptyDoc(state.doc) ? " empty" : ""), role: "textbox", "aria-multiline": "true", "aria-label": o.label,
+      "aria-placeholder": o.placeholder(), "aria-disabled": String(!o.editable()), "data-k": "composer", autocapitalize: "sentences", autocorrect: "on", spellcheck: "true" }),
+    decorations: (state) => emptyDoc(state.doc) ? PM.DecorationSet.create(state.doc, [PM.Decoration.node(0, state.doc.firstChild.nodeSize, { class: "ph", "data-placeholder": o.placeholder() })]) : null,
+    handlePaste, clipboardTextParser: (text, $at, plain) => clipboardText(text, $at, plain),
+    handleDrop: (view, e) => o.onDrop(e),
+    // esc is the app's (blur, then back; the agent panel's own): ProseMirror would swallow it
+    handleDOMEvents: { keydown: (view, e) => e.key === "Escape" },
+    dispatchTransaction(tr) { view.updateState(view.state.apply(tr)); if (tr.docChanged) o.onChange(); },
+  });
+  return {
+    view, dom: view.dom,
+    text: () => toMarkdown(view.state.doc),
+    set(text) { // replaces the content (parsed as Markdown) with a fresh history, the cursor at the end
+      const doc = text ? parse(text) : undefined; // text with no Markdown in it is kept as it is ("in X: ")
+      view.updateState(fresh(doc && !formatted(doc) ? plainDoc(text) : doc));
+      view.dispatch(view.state.tr.setSelection(PM.Selection.atEnd(view.state.doc)));
+      o.onChange();
+    },
+    refresh: () => view.setProps({}), // the placeholder or editable changed
+  };
+}
+
 // composer: the one message box, wherever a message is typed: a card with the prompt, then a row
 // with attach, any extra chips, harness, model and effort, and send ↑. enter sends on a computer
 // (shift+enter for a new line), ⌘/ctrl+enter everywhere; images attach by the clip, paste or drop.
+// The prompt is mdEditor: Markdown formats as it's typed, and onSend gets Markdown text.
 // On a phone (barMode) it's a bar pinned to the bottom: a one-line prompt that grows, then +, one
 // pill with the model and effort (a sheet picks harness, model and effort) and a round send; enter
 // is a new line there, and the extra chips leave the bar (moveExtras puts them elsewhere).
@@ -2260,14 +2518,19 @@ const ICON_UP = ["M12 19V5", "M5 12l7-7 7 7"], ICON_PLUS = ["M12 5v14", "M5 12h1
 // setDisabled(reason, short) locks it with the reason as its placeholder (a read-only conversation).
 function composer(o) {
   let { placeholder = "", short = "", size = "normal", picker = {}, attach = true, extra = [], label = "send", onSend, onStop = null } = o;
-  const rows = size === "big" ? 3 : 2;
-  const input = h("textarea", { class: "prompt " + size, rows, placeholder, "aria-label": placeholder.replace(/…$/, "") || "message", "data-k": "composer" });
   const mp = picker ? modelPicker(picker) : null;
   const attached = [], strip = h("div", { class: "attach-strip", hidden: true });
   const fileIn = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true });
-  let busy = false, prepping = false, stopMode = false, reason = "", reasonShort = "";
+  let busy = false, prepping = false, stopMode = false, reason = "", reasonShort = "", shown = placeholder;
+  const imagesIn = (dt) => [...(dt?.files?.length ? dt.files : [...(dt?.items || [])].filter(it => it.kind === "file").map(it => it.getAsFile()).filter(Boolean))];
+  const ed = mdEditor({ cls: "prompt " + size, label: placeholder.replace(/…$/, "") || "message", placeholder: () => shown, editable: () => !reason,
+    onChange: () => sync(), onSubmit: () => go(), newlineSends: () => finePointer && !barMode(),
+    // images pasted or dropped attach (where the message can carry them), and never land in the text
+    onPaste: (e) => { const fs = imagesIn(e.clipboardData); if (!attach || !fs.some(f => f.type.startsWith("image/"))) return false; addImages(fs); return true; },
+    onDrop: (e) => { const fs = imagesIn(e.dataTransfer); if (!fs.length) return false; addImages(fs); return true; } });
+  const input = ed.dom;
   const btn = h("button", { type: "button", class: "sendup" + (size === "big" ? "" : " sm"), disabled: true, onclick: () => stopNow() ? onStop() : go() });
-  const has = () => !!input.value.trim() || attached.length > 0;
+  const has = () => !!ed.text() || attached.length > 0;
   const stopNow = () => stopMode && onStop && !has() && !reason;
   function sync() {
     const stop = stopNow();
@@ -2281,9 +2544,8 @@ function composer(o) {
   const val = (v) => typeof v === "function" ? v() : v;
   function setMode() {
     const bar = barMode();
-    input.placeholder = reason ? (bar && reasonShort) || reason : (bar && val(short)) || placeholder;
-    input.rows = bar ? 1 : rows;
-    if (input.style.height) autogrow(input);
+    shown = reason ? (bar && reasonShort) || reason : (bar && val(short)) || placeholder;
+    ed.refresh();
   }
   const onMode = () => { if (input.isConnected) setMode(); else wide.removeEventListener("change", onMode); };
   wide.addEventListener("change", onMode);
@@ -2304,16 +2566,13 @@ function composer(o) {
     prepping = false; drawStrip(); sync(); input.focus();
   }
   fileIn.addEventListener("change", () => { addImages(fileIn.files); fileIn.value = ""; });
-  input.addEventListener("paste", (e) => { const fs = [...(e.clipboardData?.items || [])].filter(it => it.kind === "file").map(it => it.getAsFile()).filter(Boolean); if (attach && fs.some(f => f.type.startsWith("image/"))) { e.preventDefault(); addImages(fs); } });
-  input.addEventListener("input", () => { autogrow(input); sync(); });
-  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && ((finePointer && !barMode()) || e.metaKey || e.ctrlKey)) { e.preventDefault(); go(); } });
-  async function go(text = input.value.trim()) {
+  async function go(text = ed.text()) {
     if ((!text && !attached.length) || busy || reason) return;
     busy = true; sync();
     try {
       await onSend(text, { images: attached.map(({ name, mime, data }) => ({ name, mime, data })), ...(mp ? mp.get() : {}) });
-      if (text === input.value.trim()) input.value = "";
-      autogrow(input); attached.length = 0; drawStrip();
+      if (text === ed.text()) ed.set("");
+      attached.length = 0; drawStrip();
     } catch (err) { if (err) alert(err.message); }
     busy = false; sync();
   }
@@ -2332,15 +2591,16 @@ function composer(o) {
   setMode(); sync();
   return {
     el, input, mp, addImages,
+    text: () => ed.text(), // the prompt as Markdown
     send: (t) => go(t),
-    focus: () => input.focus(),
-    set(t) { input.value = t; autogrow(input); sync(); input.focus(); input.setSelectionRange(t.length, t.length); },
+    focus: () => ed.view.focus(),
+    set(t) { ed.set(t); ed.view.focus(); }, // t is Markdown
     setStop(on) { stopMode = !!on; sync(); },
     setPlaceholder(full, phone = short) { placeholder = full; short = phone; setMode(); },
     // moveExtras(home) puts the extra chips in home on a phone, and back in the card on a computer
     moveExtras(home) { const put = () => (barMode() ? home : extras).append(...extra); put(); wide.addEventListener("change", put); },
     setDisabled(why = "", whyShort = "") {
-      reason = why; reasonShort = whyShort; input.disabled = !!why; setMode();
+      reason = why; reasonShort = whyShort; setMode();
       el.classList.toggle("locked", !!why); picks.hidden = !!why; pill.hidden = !mp || !!why; if (clip) clip.hidden = !!why; sync();
     },
   };
@@ -2717,7 +2977,7 @@ function showNew(pid) {
   };
   addEventListener("keydown", onArrow);
   cleanup = () => removeEventListener("keydown", onArrow);
-  form.addEventListener("submit", (e) => { e.preventDefault(); if (!prompt.value.trim()) prompt.focus(); else comp.send(); });
+  form.addEventListener("submit", (e) => { e.preventDefault(); if (!comp.text()) prompt.focus(); else comp.send(); });
   async function run(text) {
     if (!proj) store.set("rux.new", JSON.stringify({ repo: state.repo, branch: branch.value, provider: mp.get().provider, model: mp.get().model, effort: mp.get().effort }));
     const size = placeSel.value === "local" ? {} : { ...(cpusIn.value ? { cpus: parseInt(cpusIn.value, 10) } : {}), ...(memIn.value.trim() ? { memory: memIn.value.trim() } : {}) };
@@ -3116,7 +3376,7 @@ function showThread(id, proj = null, sub = null) {
   }
   const onDragOver = (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) { e.preventDefault(); document.body.classList.add("dropping"); } };
   const onDragLeave = (e) => { if (!e.relatedTarget) document.body.classList.remove("dropping"); };
-  const onDrop = (e) => { if (e.dataTransfer?.files?.length) { e.preventDefault(); comp.addImages(e.dataTransfer.files); } document.body.classList.remove("dropping"); };
+  const onDrop = (e) => { if (e.dataTransfer?.files?.length && !e.defaultPrevented) { e.preventDefault(); comp.addImages(e.dataTransfer.files); } document.body.classList.remove("dropping"); }; // a drop on the composer attached them already
   addEventListener("dragover", onDragOver); addEventListener("dragleave", onDragLeave); addEventListener("drop", onDrop);
   $("#ftr-in").replaceChildren(...(isGuest() ? [refChip] : []), comp.el);
   $("#ftr").hidden = false;
