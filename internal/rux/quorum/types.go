@@ -9,6 +9,7 @@ package quorum
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -137,15 +138,30 @@ type Policy struct {
 	Members map[string]MemberPolicy `json:"members"`
 }
 
-// Allows reports whether member may read secret.
+// Allows reports whether member may read secret. A named account's secret, NAME@ACCOUNT, is
+// allowed by that exact name or, for the model providers' credentials, by PROVIDER@ACCOUNT:
+// anthropic@work allows ANTHROPIC_API_KEY@work, CLAUDE_CODE_OAUTH_TOKEN@work and claude@work;
+// openai@work allows OPENAI_API_KEY@work and codex@work. Names without @ are the default
+// account's, as they always were.
 func (p Policy) Allows(member, secret string) bool {
+	alias := ""
+	if base, account, named := strings.Cut(secret, "@"); named {
+		if provider := AccountProviders[base]; provider != "" {
+			alias = provider + "@" + account
+		}
+	}
 	for _, a := range p.Members[member].Allow {
-		if a == "*" || a == secret {
+		if a == "*" || a == secret || (alias != "" && a == alias) {
 			return true
 		}
 	}
 	return false
 }
+
+// AccountProviders maps the model credentials' names to the provider a PROVIDER@ACCOUNT policy
+// entry names.
+var AccountProviders = map[string]string{"ANTHROPIC_API_KEY": "anthropic", "CLAUDE_CODE_OAUTH_TOKEN": "anthropic",
+	"claude": "anthropic", "OPENAI_API_KEY": "openai", "codex": "openai"}
 
 // ClusterConfig is the small replicated state.
 type ClusterConfig struct {

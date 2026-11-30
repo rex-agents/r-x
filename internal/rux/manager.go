@@ -410,6 +410,9 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 			if r := resourcesText(m.CPUs, m.Memory); r != "" {
 				size = " · " + r
 			}
+			if a := s.threadAccount(&m); a != "" {
+				size = " · account " + a + size
+			}
 			fmt.Fprintf(&b, "- %s %q · %s · branch %s · model %s%s · %s · updated %s ago\n", m.ID, m.Title, status,
 				cmpOr(m.Branch, "default"), cmpOr(m.Model, "default"), size, who, time.Since(m.Updated).Round(time.Second))
 			if last != "" {
@@ -451,6 +454,11 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 			// A project agent's sub-agents run the same engine, and can start sub-agents of their own.
 			if s.depth(mgr) >= maxAgentDepth {
 				return nil, fmt.Errorf("sub-agents can be nested %d deep, and this is the deepest", maxAgentDepth)
+			}
+			// …and use its accounts, as pinned when it started; {} for the defaults.
+			req.Accounts = copyAccounts(mgr.meta.Accounts)
+			if req.Accounts == nil {
+				req.Accounts = map[string]string{}
 			}
 			if mgr.meta.Engine == "harness" {
 				req.Engine, req.Model = "harness", cmpOr(a.Model, mgr.meta.Model)
@@ -741,6 +749,9 @@ func (t *thread) condensed(max int) string {
 	fmt.Fprintf(&b, "thread %s %q · status %s · branch %s", m.ID, m.Title, m.Status, cmpOr(m.Branch, "default"))
 	if r := resourcesText(m.CPUs, m.Memory); r != "" {
 		fmt.Fprintf(&b, " · %s", r)
+	}
+	if a := accountsText(m.Accounts); a != "" {
+		fmt.Fprintf(&b, " · accounts %s", a)
 	}
 	b.WriteString("\n\n")
 	tools := map[string]string{}

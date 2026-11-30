@@ -48,6 +48,12 @@ func Hook(event, name string, stdin io.Reader, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if len(launch.Accounts) > 0 {
+		// The guest keeps the accounts it was launched with: later pushes (rix apply) use them too.
+		if err := rememberAccounts(g.Name, launch.Accounts); err != nil {
+			return err
+		}
+	}
 	reply := contract.Reply{Schema: contract.Schema}
 	out := &Outcome{}
 	write := func() error {

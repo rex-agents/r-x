@@ -235,7 +235,7 @@ func (s *server) askAnthropic(ctx context.Context, system, user string) (reply, 
 	if src == nil {
 		return "", "", fmt.Errorf("vault source %q isn't available on this authority", vault)
 	}
-	cred, err := src.Credential(ctx, "persona", "anthropic")
+	cred, err := src.Credential(ctx, "persona", "anthropic", "")
 	if err != nil {
 		return "", "", err
 	}

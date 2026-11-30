@@ -109,10 +109,15 @@ func projectFlags(c *cobra.Command, o *UpOptions) {
 	f.BoolVar(&o.OpenShell, "open-shell", false, "open a shell for the guest where a hook provider shows one (rox-rex: the Rex app or a Guest tab), or run rox shell here")
 	f.StringVar(&o.Agents, "agents", "", "agent CLIs to install for this launch, such as claude,codex or claude=1.2.3")
 	f.BoolVar(&o.NoAgents, "no-agents", false, "install no agent CLIs, whatever the project lists")
+	f.StringArrayVar(&o.Accounts, "account", nil, "sign an agent in with a named rix account, such as claude=work (repeatable; see rix account)")
 	f.StringVar(&o.Vault, "vault", "host", "with --host: whose rix vault signs the guest in, host or here")
 	f.StringVar(&HookScope, "hooks", "all", "which hooks run: all or git")
 	_ = f.MarkHidden("hooks")
 	c.MarkFlagsMutuallyExclusive("remote", "repo")
+	c.PreRunE = func(*cobra.Command, []string) error {
+		_, err := ParseAccountFlag(o.Accounts)
+		return err
+	}
 }
 
 func commandAfterDash(c *cobra.Command, args []string) ([]string, []string, error) {

@@ -97,7 +97,7 @@ func RootCommand(version string, updater *selfupdate.Updater) *cobra.Command {
 			root.AddCommand(c)
 		}
 	}
-	add("vault", keyCommand(), knownHostsCommand(), authCommand(), secretCommand(), syncCommand())
+	add("vault", keyCommand(), knownHostsCommand(), authCommand(), secretCommand(), accountCommand(), syncCommand())
 	add("guests", applyCommand(), statusCommand(), gitAgentCommand())
 	add("setup", configCommand(), migrateCommand(), selfUpdateCommand(updater))
 	add("tools", credentialCommand())
@@ -229,7 +229,7 @@ func codexAuthLocation() string {
 
 func authCommand() *cobra.Command {
 	var apiKey, off, useGh bool
-	var authFile string
+	var authFile, account string
 	c := &cobra.Command{
 		Use:   "auth claude|codex|github",
 		Short: "store the credential an agent signs in with, or the GitHub token tools use",
@@ -242,8 +242,8 @@ func authCommand() *cobra.Command {
 		RunE: func(_ *cobra.Command, args []string) error {
 			agent := args[0]
 			if agent == "github" {
-				if apiKey || authFile != "" {
-					return errors.New("--api-key and --auth-file are for codex")
+				if apiKey || authFile != "" || account != "" {
+					return errors.New("--api-key and --auth-file are for codex, --account for claude and codex")
 				}
 				return AuthGitHub(useGh, off)
 			}
@@ -256,9 +256,15 @@ func authCommand() *cobra.Command {
 			if agent != "codex" && authFile != "" {
 				return errors.New("--auth-file is for codex")
 			}
-			return Auth(agent, apiKey, authFile, off)
+			if account != "" {
+				if err := ValidAccount(account); err != nil {
+					return err
+				}
+			}
+			return AuthAccount(agent, account, apiKey, authFile, off)
 		},
 	}
+	c.Flags().StringVar(&account, "account", "", "store it as a named account instead of the default (see rix account)")
 	c.Flags().BoolVar(&apiKey, "api-key", false, "codex: sign in with an OpenAI API key")
 	c.Flags().StringVar(&authFile, "auth-file", "", "codex: login file to copy into guests (default ~/.codex/auth.json)")
 	c.Flags().BoolVar(&off, "off", false, "forget the agent's credential, or turn GitHub access off")
@@ -266,10 +272,16 @@ func authCommand() *cobra.Command {
 	return c
 }
 
-// Auth stores an agent's credential and points the config at it.
+// Auth stores an agent's default credential and points the config at it.
 func Auth(agent string, apiKey bool, authFile string, off bool) error {
+	return AuthAccount(agent, "", apiKey, authFile, off)
+}
+
+// AuthAccount stores an agent's credential: the default one, or a named account's ("" is the
+// default). --off with an account forgets that account's credential.
+func AuthAccount(agent, account string, apiKey bool, authFile string, off bool) error {
 	path := ConfigLocation("")
-	ui.Header("auth "+agent, AgentNames[agent])
+	ui.Header("auth "+agent, AgentNames[agent]+accountLabel(account))
 	update := map[string]string{}
 	if !off {
 		switch agent {
@@ -296,7 +308,9 @@ func Auth(agent string, apiKey bool, authFile string, off bool) error {
 			if authFile != "" {
 				auth = sys.Expand(authFile)
 			}
-			useAuth := !apiKey && (authFile != "" || sys.IsFile(auth))
+			// A named account's ChatGPT login is a login file of its own (codex login with another
+			// CODEX_HOME), named with --auth-file: this machine's own login is the default's.
+			useAuth := !apiKey && (authFile != "" || (account == "" && sys.IsFile(auth)))
 			if useAuth && authFile == "" && ui.IsTerminal() {
 				useAuth = ui.Confirm(fmt.Sprintf("Use your Codex login in %s?", auth))
 			}
@@ -321,6 +335,10 @@ func Auth(agent string, apiKey bool, authFile string, off bool) error {
 	}
 	var saved, obsolete []string
 	err := UpdateThen(path, func(data map[string]any) error {
+		if account != "" {
+			saved, obsolete = saved[:0], obsolete[:0]
+			return updateAccountConfig(path, data, agent, account, update, &saved, &obsolete)
+		}
 		agents, _ := data["agents"].(map[string]any)
 		if agents == nil {
 			agents = map[string]any{}
@@ -368,6 +386,13 @@ func Auth(agent string, apiKey bool, authFile string, off bool) error {
 		ui.Done("Saved the %s credential to %s %s", AgentNames[agent], ui.Code(file), ui.Muted("(0600)"))
 	}
 	switch {
+	case account != "" && (off || len(update) == 0):
+		ui.Done("Forgot the %s account %s", AgentNames[agent], ui.Bold(account))
+		return nil
+	case account != "":
+		ui.Done("Saved the %s account %s", AgentProviders[agent], ui.Bold(account))
+		ui.Hint("Choose it in a rux project's settings, or with " + ui.Code("rux project accounts ID "+AgentProviders[agent]+"="+account))
+		return nil
 	case off || len(update) == 0:
 		ui.Done("Guests start %s signed out", AgentNames[agent])
 	case update["auth_file"] != "":
@@ -473,6 +498,7 @@ func setSync(agent string, s Sync) error {
 
 func applyCommand() *cobra.Command {
 	var all, quiet bool
+	var accounts []string
 	c := &cobra.Command{
 		Use:   "apply NAME|--all",
 		Short: "push credentials and agent setup into running guests",
@@ -483,6 +509,10 @@ func applyCommand() *cobra.Command {
 			}
 			if quiet {
 				ui.SetOutput(os.Stdout, &strings.Builder{})
+			}
+			parsed, err := parseAccountArgs(accounts)
+			if err != nil {
+				return err
 			}
 			var names []string
 			if all {
@@ -504,6 +534,11 @@ func applyCommand() *cobra.Command {
 			}
 			var failed []string
 			for _, name := range names {
+				if len(accounts) > 0 {
+					if err := rememberAccounts(name, parsed); err != nil {
+						return err
+					}
+				}
 				if err := Apply(name); err != nil {
 					failed = append(failed, name)
 					ui.Warn("%s: %s", name, firstLine(err.Error()))
@@ -516,6 +551,7 @@ func applyCommand() *cobra.Command {
 		},
 	}
 	c.Flags().BoolVar(&all, "all", false, "every running guest on this machine")
+	c.Flags().StringArrayVar(&accounts, "account", nil, "sign an agent in with a named account from now on, such as claude=work (repeatable)")
 	c.Flags().BoolVar(&quiet, "quiet", false, "")
 	_ = c.Flags().MarkHidden("quiet")
 	return c

@@ -35,6 +35,8 @@ func runProject(args []string) {
 		}
 	case "zone":
 		projectZoneCmd(args[1:], func() { helpExit("project", "zone") })
+	case "accounts":
+		projectAccountsCmd(args[1:], func() { helpExit("project", "accounts") })
 	default:
 		usage()
 	}
@@ -129,7 +131,7 @@ func checkoutProject() string {
 
 func projectCall(method, path string, in, out any) {
 	if _, _, _, inThread := guestSettingsBase(); inThread {
-		fail("rux project: a project's zone is set on the authority's machine or in the app, not from a thread")
+		fail("rux project: a project's zone and accounts are set on the authority's machine or in the app, not from a thread")
 	}
 	if err := callAuthority(method, path, in, out); err != nil {
 		fail("rux project: %v", err)
@@ -180,4 +182,93 @@ func authorityCaps(args []string) {
 func isZoneKind(s string) bool {
 	_, err := parseZone([]string{s})
 	return err == nil
+}
+
+// projectAccountsCmd is `rux project accounts`: the named model accounts a project's new threads use.
+func projectAccountsCmd(args []string, usage func()) {
+	var clear, asJSON bool
+	var pos []string
+	for _, a := range args {
+		switch a {
+		case "--clear":
+			clear = true
+		case "--json":
+			asJSON = true
+		default:
+			if strings.HasPrefix(a, "-") {
+				usage()
+			}
+			pos = append(pos, a)
+		}
+	}
+	var ps []project
+	projectCall("GET", "/api/projects", nil, &ps)
+	var cur *project
+	if len(pos) > 0 && !strings.Contains(pos[0], "=") {
+		for i := range ps {
+			if ps[i].ID == pos[0] || strings.EqualFold(ps[i].Name, pos[0]) {
+				cur, pos = &ps[i], pos[1:]
+				break
+			}
+		}
+		if cur == nil {
+			fail("rux project accounts: there's no project %q (rux project ls lists them)", pos[0])
+		}
+	}
+	if cur == nil {
+		id := checkoutProject()
+		for i := range ps {
+			if ps[i].ID == id {
+				cur = &ps[i]
+			}
+		}
+		if cur == nil {
+			fail("rux project accounts: name a project (rux project ls); this directory isn't one of the authority's")
+		}
+	}
+	if clear && len(pos) > 0 {
+		fail("rux project accounts: give PROVIDER=ACCOUNT or --clear, not both")
+	}
+	path := "/api/projects/" + url.PathEscape(cur.ID)
+	var p projectView
+	if clear || len(pos) > 0 {
+		next := map[string]string{}
+		for k, v := range cur.Accounts {
+			next[k] = v
+		}
+		if clear {
+			next = map[string]string{}
+		}
+		for _, a := range pos {
+			provider, account, ok := strings.Cut(a, "=")
+			if !ok || provider == "" {
+				fail("rux project accounts: expected PROVIDER=ACCOUNT, such as anthropic=work, not %q", a)
+			}
+			if account == "" || account == "default" {
+				delete(next, provider)
+			} else {
+				next[provider] = account
+			}
+		}
+		projectCall("PATCH", path, map[string]any{"accounts": next}, &p)
+	} else {
+		projectCall("GET", path, nil, &p)
+	}
+	if asJSON {
+		b, _ := json.MarshalIndent(p, "", "  ")
+		fmt.Println(string(b))
+		return
+	}
+	mark := ""
+	if clear || len(pos) > 0 {
+		mark = transcript.StAccent.Render("◆") + " "
+	}
+	text := accountsText(p.Accounts)
+	if text == "" {
+		text = "every provider uses its default account"
+	}
+	fmt.Printf("%s%s: %s\n", mark, p.ID, text)
+	if mark != "" {
+		fmt.Println(transcript.StDim.Render("  new threads use these; running ones keep the accounts they started with"))
+	}
 }

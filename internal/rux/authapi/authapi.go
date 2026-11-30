@@ -141,6 +141,15 @@ type ThreadSummary struct {
 	Model  string `json:"model,omitempty"`
 	Effort string `json:"effort,omitempty"`
 	Engine string `json:"engine,omitempty"`
+	// Provider is the model proxy provider the thread's model uses (anthropic, openai, gemini, …), and
+	// Account the named account it's pinned to for it; empty is the default account.
+	Provider string `json:"provider,omitempty"`
+	Account  string `json:"account,omitempty"`
+	// CostToday and CostWeek are what its turns cost today and in the last 7 days (today included), in
+	// the local time of the authority that runs it, as its engine reports cost: Claude Code does; the
+	// rux harness and Codex report none, so theirs read 0 (see CostTracked).
+	CostToday float64 `json:"cost_today,omitempty"`
+	CostWeek  float64 `json:"cost_week,omitempty"`
 }
 
 // Event types carried by PackEvent.

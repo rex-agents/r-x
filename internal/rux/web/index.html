@@ -256,6 +256,8 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .install-steps { margin: 6px 0 0 18px; padding: 0; font-size: 12px; color: var(--text); line-height: 1.8; }
 .install-steps b { color: var(--bright); font-weight: 500; }
 .zone-set label.ck.host { border-style: dashed; }
+.acct-set { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-top: 4px; }
+.thdr .pill.acct { color: var(--muted); }
 .zone-warn { color: var(--warn); }
 .zflag { color: var(--warn) !important; }
 .caps-list { display: grid; gap: 6px; }
@@ -1067,6 +1069,8 @@ const ago = (t) => { const s = (Date.now() - new Date(t)) / 1000;
   return s < 60 ? "now" : s < 3600 ? Math.floor(s / 60) + "m" : s < 86400 ? Math.floor(s / 3600) + "h" : Math.floor(s / 86400) + "d"; };
 const shortRepo = (r) => (r || "").replace(/^https:\/\/github\.com\//, "").replace(/^git@github\.com:/, "").replace(/\.git$/, "");
 const offline = (t) => !t.connected && (t.status === "running" || t.status === "idle");
+// accountLabel: the agent or provider a thread's model runs on and its named account, "claude · work".
+const accountLabel = (t) => (t.provider === "openai" && /codex/.test(t.model || "") ? "codex" : t.provider === "anthropic" && t.engine !== "harness" ? "claude" : t.provider || "model") + " · " + t.account;
 const statusText = (t) => offline(t) ? "offline"
   : ({ provisioning: "setting up", starting: "starting", running: "working", idle: "ready", sleeping: "going to sleep", asleep: "asleep", lost: "guest gone — next message starts a new one", waking: "waking up", failed: "failed", destroying: "removing", destroyed: "removed" }[t.status] || t.status);
 const dot = (t) => h("span", { class: "dot " + (offline(t) ? "" : t.status) });
@@ -1188,7 +1192,7 @@ const threadRow = (t, cls = "") => h("a", { class: "row " + cls + (t.id === curr
   dot(t),
   h("div", { class: "row-main" },
     h("div", { class: "row-title" }, t.title),
-    h("div", { class: "row-sub" }, `${t.branch ? t.branch + " · " : ""}${t.model ? t.model + " · " : ""}${statusText(t)} · ${ago(t.updated)}`),
+    h("div", { class: "row-sub" }, `${t.branch ? t.branch + " · " : ""}${t.model ? t.model + " · " : ""}${t.account ? accountLabel(t) + " · " : ""}${statusText(t)} · ${ago(t.updated)}`),
     t.zone_flag ? h("div", { class: "row-sub zflag", title: t.zone_flag }, "⚠ " + t.zone_flag) : null));
 function renderList() {
   const list = $("#list");
@@ -3311,6 +3315,28 @@ function showProjectSettings(pid) {
     for (const b of zoneBoxes) { b.cb.checked = z.has(b.k) || (z.has("container") && b.k.startsWith("container:")) || (z.has("macos") && b.k === "macos:xcode"); b.lab.classList.toggle("on", b.cb.checked); }
     zoneNote();
   };
+  // Model accounts: a picker per provider that has a named account in rix. Hidden until one exists.
+  const acctHead = h("h2", { style: "margin-top:28px", hidden: true }, "model accounts");
+  const acctBox = h("div", { class: "acct-set", hidden: true });
+  let acctSel = null; // { provider: <select> } once drawn
+  const ACCT_NAMES = { anthropic: "Claude (anthropic)", openai: "OpenAI / Codex" };
+  function drawAccounts(list, p) {
+    const provs = list.providers || {};
+    const cur = p.accounts || {};
+    const names = [...new Set([...Object.keys(provs), ...Object.keys(cur)])].sort();
+    if (!names.length) return;
+    acctSel = {};
+    acctBox.replaceChildren(...names.map(pv => {
+      const opts = [h("option", { value: "" }, "default")];
+      for (const a of provs[pv] || []) opts.push(h("option", { value: a }, a));
+      if (cur[pv] && !(provs[pv] || []).includes(cur[pv])) opts.push(h("option", { value: cur[pv] }, cur[pv] + " (not in rix)"));
+      const sel = h("select", { class: "sel", "aria-label": pv + " account" }, ...opts);
+      sel.value = cur[pv] || "";
+      acctSel[pv] = sel;
+      return h("div", { class: "field" }, h("label", {}, ACCT_NAMES[pv] || pv), sel);
+    }), h("div", { class: "pnote", style: "grid-column: 1 / -1" }, "new threads pin these when they start; running threads keep theirs · add accounts with rix auth claude --account NAME or rix secret set KEY --account NAME"));
+    acctHead.hidden = acctBox.hidden = false;
+  }
   const form = h("form", { class: "new" },
     repoLine,
     h("h2", {}, "defaults for new threads"),
@@ -3324,6 +3350,8 @@ function showProjectSettings(pid) {
     h("div", { class: "zone-set" }, ...zoneBoxes.map(b => b.lab)),
     zoneHint,
     hostWarn,
+    acctHead,
+    acctBox,
     h("h2", { style: "margin-top:28px" }, "notes"),
     notes,
     h("h2", { style: "margin-top:28px" }, "actions"),
@@ -3339,7 +3367,8 @@ function showProjectSettings(pid) {
     save.disabled = true;
     try {
       await api("PATCH", `/api/projects/${encodeURIComponent(pid)}`, { branch: dBranch.value, model: dPick.get().model, effort: dPick.get().effort, cpus: dCPUs.value ? parseInt(dCPUs.value, 10) : 0, memory: dMem.value.trim(), notes: notes.value, zone: zoneBoxes.filter(b => b.cb.checked).map(b => b.k),
-        ...(toolState ? { tools: [...toolState.on], tools_allowed: [...toolState.allowed], tool_settings: toolState.settings } : {}) });
+        ...(toolState ? { tools: [...toolState.on], tools_allowed: [...toolState.allowed], tool_settings: toolState.settings } : {}),
+        ...(acctSel ? { accounts: Object.fromEntries(Object.entries(acctSel).filter(([, s]) => s.value).map(([pv, s]) => [pv, s.value])) } : {}) });
       saved.textContent = "saved"; setTimeout(() => saved.textContent = "", 2000);
       loadList();
     } catch (err) { alert(err.message); }
@@ -3356,6 +3385,7 @@ function showProjectSettings(pid) {
       dCPUs.value = p.cpus ? String(p.cpus) : ""; dMem.value = p.memory || "";
       notes.value = p.notes || ""; autogrow(notes);
       setZone(p.zone);
+      api("GET", "/api/accounts").then(list => drawAccounts(list, p)).catch(() => {});
       api("GET", "/api/tools").then(list => drawTools(list, p)).catch(err => toolsBox.replaceChildren(h("div", { class: "pnote" }, err.message)));
     } catch (err) { col.replaceChildren(h("div", { class: "empty" }, err.message)); }
   });
@@ -3614,13 +3644,15 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   function drawHead(m) {
     const st = m.archived ? "archived" : m.kind === "lead.past" ? "read only" : m.status === "destroyed" ? "destroyed" : statusText(m);
     statusHolder.replaceChildren(...[h("span", { class: "pill " + pillCls(m) }, h("span", { class: "dot " + (offline(m) ? "" : m.status) }), st),
-      m.branch ? h("span", { class: "pill", title: "branch" + (commit ? " · last pushed commit" : "") }, ico(ICON_BRANCH, 13), m.branch + (commit ? " · " + commit : "")) : null].filter(Boolean));
+      m.branch ? h("span", { class: "pill", title: "branch" + (commit ? " · last pushed commit" : "") }, ico(ICON_BRANCH, 13), m.branch + (commit ? " · " + commit : "")) : null,
+      m.account ? h("span", { class: "pill acct", title: "model account (pinned when the thread started)" }, accountLabel(m)) : null].filter(Boolean));
     projEl.textContent = proj ? "" : m.kind === "lead" || m.kind === "lead.past" ? "lead · " + (m.day || "") : projName(m.project);
     if (proj || sub) return;
     const kv = (k, v, cls = "") => [h("span", {}, k), h("b", { class: cls }, v)];
     card.hidden = false;
     card.replaceChildren(...kv("project", m.kind === "lead" || m.kind === "lead.past" ? "every project (lead)" : projName(m.project)), ...kv("status", st, pillCls(m)),
       ...kv("guest", m.guest || (m.backend === "local" ? "this host" : "none yet")), ...kv("last activity", ago(m.updated)),
+      ...(m.account ? kv("account", accountLabel(m)) : []),
       wsRow);
   }
 

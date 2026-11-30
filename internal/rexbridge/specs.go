@@ -63,6 +63,8 @@ var RixSpecs = map[string]Spec{
 	"secret set":      {Args: "name", Title: "Rix: Store a Secret"},
 	"secret ls":       {Mode: "text", Title: "Rix: List Secrets"},
 	"secret rm":       {Args: "name", Mode: "text", Title: "Rix: Delete a Secret"},
+	"account ls":      {Mode: "text", Title: "Rix: List Named Model Accounts"},
+	"account rm":      {Args: "provider,name", Mode: "text", Title: "Rix: Forget a Named Model Account"},
 	"secret import":   {Args: "file", Title: "Rix: Import Secrets from an Env File"},
 	"secret get":      {Skip: true},
 	"credential":      {Skip: true},

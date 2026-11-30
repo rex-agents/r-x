@@ -88,44 +88,45 @@ type server struct {
 }
 
 type threadMeta struct {
-	ID              string    `json:"id"`
-	Title           string    `json:"title"`
-	Project         string    `json:"project"`
-	Kind            string    `json:"kind,omitempty"`             // "" for a worker, "manager" for a project's manager, "lead" for the authority's lead
-	Parent          string    `json:"parent,omitempty"`           // the manager thread that started this one
-	ParentAuthority string    `json:"parent_authority,omitempty"` // where the parent runs; empty: here
-	Depth           int       `json:"depth,omitempty"`            // how many threads started this one, directly or not
-	Archived        bool      `json:"archived,omitempty"`
-	Replied         time.Time `json:"replied,omitempty"` // when claude last finished a turn
-	Repo            string    `json:"repo"`
-	Branch          string    `json:"branch"`
-	LocalDir        string    `json:"local_dir,omitempty"` // the project's directory on this host, copied into the guest by rox up --local
-	Checkout        string    `json:"checkout,omitempty"`  // the guest folder rox checked the repo out in, for a branch with .rox.json or .rox.sh; the runner works there
-	Model           string    `json:"model,omitempty"`     // claude --model; empty for the default
-	Effort          string    `json:"effort,omitempty"`    // claude --effort; empty for the default
-	Prompt          string    `json:"prompt"`
-	Status          string    `json:"status"` // provisioning, starting, running, idle, failed, destroying, destroyed
-	Guest           string    `json:"guest"`
-	Backend         string    `json:"backend"`
-	Runtime         string    `json:"runtime,omitempty"`      // rox up's backend: container, linux, macos, fly or railway
-	GuestEngine     string    `json:"guest_engine,omitempty"` // rox up --engine for a container (container, docker or podman); empty: rox's default
-	GuestKind       string    `json:"guest_kind,omitempty"`   // the guest's kind (zone.go), once known: container:docker, macos, …; macos:xcode from the start
-	GuestImage      string    `json:"guest_image,omitempty"`  // rox up --image: the Xcode template a macos:xcode guest came from
-	ZoneFlag        string    `json:"zone_flag,omitempty"`    // why it runs outside its project's zone; computed, never stored
-	Zone            []string  `json:"zone,omitempty"`         // the zone a placed thread brought, which its sub-agents keep to where the project isn't
-	SharedGuest     bool      `json:"shared_guest,omitempty"` // runs in an existing guest that rux didn't start, and mustn't stop or remove
-	Created         time.Time `json:"created"`
-	Updated         time.Time `json:"updated"`
-	PromptSent      bool      `json:"prompt_sent"`
-	SetupFailed     bool      `json:"setup_failed,omitempty"` // the runner couldn't check out the repo, so claude hasn't run
-	Connected       bool      `json:"connected"`
-	Token           string    `json:"token,omitempty"`
-	Shared          []string  `json:"shared,omitempty"` // Tailscale logins of friends who can watch it (members.go)
-	Vault           string    `json:"vault,omitempty"`  // which vault source serves this thread's model keys: "local" or "leader"
-	Engine          string    `json:"engine,omitempty"` // "" or claude-code: claude -p; "harness": rux's own agent loop (anthropic/… or openai/… models) via the model proxy
-	CPUs            int       `json:"cpus,omitempty"`   // the guest's rox up --cpus; 0: the default
-	Memory          string    `json:"memory,omitempty"` // the guest's rox up --memory; "": the default
-	Day             string    `json:"day,omitempty"`    // a lead: the local day (YYYY-MM-DD) its session is for; days.go
+	ID              string            `json:"id"`
+	Title           string            `json:"title"`
+	Project         string            `json:"project"`
+	Kind            string            `json:"kind,omitempty"`             // "" for a worker, "manager" for a project's manager, "lead" for the authority's lead
+	Parent          string            `json:"parent,omitempty"`           // the manager thread that started this one
+	ParentAuthority string            `json:"parent_authority,omitempty"` // where the parent runs; empty: here
+	Depth           int               `json:"depth,omitempty"`            // how many threads started this one, directly or not
+	Archived        bool              `json:"archived,omitempty"`
+	Replied         time.Time         `json:"replied,omitempty"` // when claude last finished a turn
+	Repo            string            `json:"repo"`
+	Branch          string            `json:"branch"`
+	LocalDir        string            `json:"local_dir,omitempty"` // the project's directory on this host, copied into the guest by rox up --local
+	Checkout        string            `json:"checkout,omitempty"`  // the guest folder rox checked the repo out in, for a branch with .rox.json or .rox.sh; the runner works there
+	Model           string            `json:"model,omitempty"`     // claude --model; empty for the default
+	Effort          string            `json:"effort,omitempty"`    // claude --effort; empty for the default
+	Prompt          string            `json:"prompt"`
+	Status          string            `json:"status"` // provisioning, starting, running, idle, failed, destroying, destroyed
+	Guest           string            `json:"guest"`
+	Backend         string            `json:"backend"`
+	Runtime         string            `json:"runtime,omitempty"`      // rox up's backend: container, linux, macos, fly or railway
+	GuestEngine     string            `json:"guest_engine,omitempty"` // rox up --engine for a container (container, docker or podman); empty: rox's default
+	GuestKind       string            `json:"guest_kind,omitempty"`   // the guest's kind (zone.go), once known: container:docker, macos, …; macos:xcode from the start
+	GuestImage      string            `json:"guest_image,omitempty"`  // rox up --image: the Xcode template a macos:xcode guest came from
+	ZoneFlag        string            `json:"zone_flag,omitempty"`    // why it runs outside its project's zone; computed, never stored
+	Zone            []string          `json:"zone,omitempty"`         // the zone a placed thread brought, which its sub-agents keep to where the project isn't
+	SharedGuest     bool              `json:"shared_guest,omitempty"` // runs in an existing guest that rux didn't start, and mustn't stop or remove
+	Created         time.Time         `json:"created"`
+	Updated         time.Time         `json:"updated"`
+	PromptSent      bool              `json:"prompt_sent"`
+	SetupFailed     bool              `json:"setup_failed,omitempty"` // the runner couldn't check out the repo, so claude hasn't run
+	Connected       bool              `json:"connected"`
+	Token           string            `json:"token,omitempty"`
+	Shared          []string          `json:"shared,omitempty"`   // Tailscale logins of friends who can watch it (members.go)
+	Vault           string            `json:"vault,omitempty"`    // which vault source serves this thread's model keys: "local" or "leader"
+	Engine          string            `json:"engine,omitempty"`   // "" or claude-code: claude -p; "harness": rux's own agent loop (anthropic/… or openai/… models) via the model proxy
+	Accounts        map[string]string `json:"accounts,omitempty"` // named model accounts, {proxy provider: account}, pinned at creation from the project (or the parent); unlisted: default
+	CPUs            int               `json:"cpus,omitempty"`     // the guest's rox up --cpus; 0: the default
+	Memory          string            `json:"memory,omitempty"`   // the guest's rox up --memory; "": the default
+	Day             string            `json:"day,omitempty"`      // a lead: the local day (YYYY-MM-DD) its session is for; days.go
 	// View is where you are in it, for every device: viewstate.go.
 	View *viewState `json:"view,omitempty"`
 }
@@ -153,10 +154,11 @@ type thread struct {
 	subs      map[chan sseItem]struct{}
 	send      chan wireMsg // current runner connection; nil if none
 	cancel    context.CancelFunc
-	cost      float64   // summed total_cost_usd of the thread's result events
-	acts      []int64   // the quarter hours (unix seconds / 900) its log has events in, ascending; days.go
-	pastSleep time.Time // when this past lead was last put to sleep for being done; retries wait (leadsleep.go)
-	authority string    // set on a stand-in for a parent that runs on another authority
+	cost      float64            // summed total_cost_usd of the thread's result events
+	costDays  map[string]float64 // the same by local day (YYYY-MM-DD), for the monitor's windows
+	acts      []int64            // the quarter hours (unix seconds / 900) its log has events in, ascending; days.go
+	pastSleep time.Time          // when this past lead was last put to sleep for being done; retries wait (leadsleep.go)
+	authority string             // set on a stand-in for a parent that runs on another authority
 
 	onEvent  func(line []byte) // set by server.attach; called with t.mu held
 	onStatus func()            // likewise, on a status change
@@ -553,6 +555,7 @@ func (t *thread) addCost(line []byte) {
 		return
 	}
 	var se struct {
+		TS int64 `json:"ts"`
 		Ev struct {
 			Type string  `json:"type"`
 			Cost float64 `json:"total_cost_usd"`
@@ -560,6 +563,12 @@ func (t *thread) addCost(line []byte) {
 	}
 	if json.Unmarshal(line, &se) == nil && se.Ev.Type == "result" {
 		t.cost += se.Ev.Cost
+		if se.Ev.Cost != 0 {
+			if t.costDays == nil {
+				t.costDays = map[string]float64{}
+			}
+			t.costDays[time.UnixMilli(se.TS).In(time.Local).Format(time.DateOnly)] += se.Ev.Cost
+		}
 	}
 }
 
@@ -671,6 +680,10 @@ type createReq struct {
 	Vault                                        string            `json:"vault"`    // "local" or "leader"; default: authority.json, else local
 	Engine                                       string            `json:"engine"`   // "claude-code" (default) or "harness", which takes a provider/model such as anthropic/claude-sonnet-5-5
 	Provider                                     string            `json:"provider"` // optional: claude-code, codex, anthropic or openai; sets engine and model prefix
+	// Accounts are the named model accounts the thread pins, {provider: account}. nil: the project's
+	// (none for the lead). Only rux itself sets it: a sub-agent gets its parent's, a placed thread the
+	// ones the placing authority resolved. The create API clears it: there's no per-thread choice.
+	Accounts map[string]string `json:"accounts"`
 
 	// The new guest's size, rox up --cpus and --memory (such as 8G); unset: the defaults (see resources.go).
 	CPUs   int    `json:"cpus,omitempty"`
@@ -703,6 +716,7 @@ func (s *server) handleCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Kind, req.Parent, req.ParentAuthority, req.Depth = "", "", "", 0
+	req.Accounts = nil // the project's: there's no per-thread choice of account
 	view, err := s.createPlaced(r.Context(), req)
 	if err != nil {
 		httpErr(w, errorCode(err), err.Error())
@@ -845,6 +859,10 @@ func (s *server) createThread(req createReq) (*thread, error) {
 	}
 	s.mu.Unlock()
 	projectResources(&req, &proj)
+	accounts := req.Accounts
+	if accounts == nil && req.Kind != "lead" {
+		accounts = proj.Accounts // pinned now: editing the project later changes new threads only
+	}
 	applyDefaults(&req, local)
 	if guestKindKnown == xcodeKind && req.Guest == "" {
 		req.CPUs, req.Memory = xcodeResources(req.CPUs, req.Memory, hostResources(s))
@@ -875,7 +893,7 @@ func (s *server) createThread(req createReq) (*thread, error) {
 		Repo: req.Repo, Branch: req.Branch, Prompt: req.Prompt, Model: req.Model, Effort: req.Effort,
 		Status: "provisioning", Backend: s.backend, Created: now, Updated: now, Token: randHex(24),
 		Runtime: req.Runtime, GuestEngine: guestEngine, GuestKind: guestKindKnown, Zone: req.Zone, Guest: req.Guest, SharedGuest: req.Guest != "", Vault: vault, Engine: engine, LocalDir: proj.Dir,
-		CPUs: req.CPUs, Memory: req.Memory,
+		CPUs: req.CPUs, Memory: req.Memory, Accounts: copyAccounts(accounts),
 	}
 	if req.Kind == "lead" {
 		meta.Day = dayKey(now)
@@ -1540,6 +1558,9 @@ func (s *server) provisionRox(t *thread) {
 	if s.proxy != nil {
 		// The guest's models go through the authority's proxy, so no real sign-in goes in.
 		args = append(args, "--credentials=false")
+	} else {
+		// Without the proxy, rix signs the guest's agent in itself: with the thread's accounts.
+		args = append(args, roxAccountArgs(m.Accounts)...)
 	}
 	if !remoteRuntime(runtime) {
 		// Local guests reach the runner listener on the host's own network; remote ones
@@ -1900,6 +1921,7 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("POST /api/threads/{id}/review-notes/send", s.handleReviewSend)
 	app.HandleFunc("GET /api/threads/{id}/review-notes/{nid}/shot", s.handleReviewShot)
 	app.HandleFunc("GET /api/models", s.handleModels)
+	app.HandleFunc("GET /api/accounts", s.handleAccounts)
 	app.HandleFunc("GET /api/tools", s.handleToolsList)
 	app.HandleFunc("POST /api/threads/{id}/settings", s.handleSettings)
 	app.HandleFunc("GET /api/threads/{id}/assets/{file}", s.handleAssetGet)

@@ -55,6 +55,8 @@ type monitorHist struct {
 	activity   monActivity
 	usageAt    time.Time
 	usage      monUsage
+	accountsAt time.Time
+	accounts   map[string][]string // named model accounts, from rix
 }
 
 func (h *monitorHist) record(p authapi.Pack, now time.Time) {
@@ -206,7 +208,7 @@ func (s *server) fetchUsage(ctx context.Context) monUsage {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
-	cred, err := src.Credential(ctx, "monitor", "anthropic")
+	cred, err := src.Credential(ctx, "monitor", "anthropic", "")
 	if err != nil {
 		return monUsage{Note: "couldn't read the Anthropic credential: " + err.Error()}
 	}
@@ -645,9 +647,15 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 	}
 	exposureCard := el("Card", P{"title": "Tailscale", "subtitle": "guest ports the hosts serve to the tailnet (rox serve) or the internet (rox funnel)"}, el("Stack", P{"gap": 2}, exposureKids...))
 
+	var all []authapi.ThreadSummary
+	for _, t := range threads {
+		all = append(all, t)
+	}
+	accountsCard := s.accountsCard(all, s.monAccounts(now)) // nil, so left out, until named accounts exist
 	root := el("Stack", P{"gap": 4},
 		el("Grid", P{"columns": len(tiles), "minWidth": 140}, tiles...),
 		el("Grid", P{"columns": 2, "minWidth": 360}, subscription, activity),
+		accountsCard,
 		connections,
 		el("Grid", P{"columns": 2, "minWidth": 360}, hostCards...),
 		guestCard,
