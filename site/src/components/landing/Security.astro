@@ -1,0 +1,69 @@
+---
+import SectionHead from './SectionHead.astro';
+import { docs } from './site';
+const points: [ok: boolean, html: string][] = [
+  [true, 'Model keys stay in rix. Guests reach models through a proxy with a per-thread token.'],
+  [true, 'Thread guests get no SSH key and no SSH agent. Git goes over HTTPS.'],
+  [true, 'Apple container and Tart guests are VM-isolated. Docker and Podman on Linux are ordinary containers.'],
+  [true, "rux stores no credentials, and there's no r-x cloud."],
+  [false, 'The GitHub token does reach the guest when it needs it, and can do anything the account can. Use a fine-grained token.'],
+  [false, 'A plain <code>rox up</code> on its own, with no authority in front, writes the model credential into the guest, in a 0600 file.'],
+];
+---
+
+<section class="rx-section rx-band">
+  <div class="rx-wrap rx-security">
+    <div class="rx-security-copy">
+      <SectionHead eyebrow="SECURITY">The security model in one list</SectionHead>
+      <ul class="rx-checks">
+        {points.map(([ok, html]) => (
+          <li>
+            <span class:list={['rx-mono', ok ? 'rx-accent' : 'rx-amber']} aria-label={ok ? 'Yes' : 'Note'}>{ok ? '✓' : '!'}</span>
+            <span set:html={html} />
+          </li>
+        ))}
+      </ul>
+      <a class="rx-more" href={docs('architecture/#the-security-model-in-one-list')}>Read the security model →</a>
+    </div>
+    <div class="rx-boundary">
+      <div class="rx-zone rx-zone-mac">
+        <span class="rx-mono rx-label rx-accent">STAYS ON YOUR MAC</span>
+        <div class="rx-tokens rx-mono"><span>model API keys</span><span>Claude / Codex sign-in</span><span>SSH private keys</span><span>action secrets</span></div>
+      </div>
+      <div class="rx-mono rx-divider"><i></i>trust boundary<i></i></div>
+      <div class="rx-zone rx-zone-guest">
+        <span class="rx-mono rx-label">WHAT A GUEST GETS</span>
+        <div class="rx-tokens rx-mono"><span>per-thread token</span><span>model proxy URL</span><span>your repo, cloned</span><span class="rx-warn">GitHub token, on demand</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .rx-band { background: var(--rx-panel-2); }
+  .rx-security {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr));
+    gap: 56px;
+    align-items: start;
+  }
+  .rx-security-copy { display: flex; flex-direction: column; gap: 24px; }
+  .rx-security-copy :global(.rx-head) { gap: 24px; }
+  .rx-checks { margin: 0; padding: 0; list-style: none; font-size: 16px; line-height: 1.6; color: var(--rx-text-2); }
+  .rx-checks li { display: flex; gap: 14px; padding: 14px 0; margin: 0; border-top: 1px solid var(--rx-hair); }
+  .rx-checks li:last-child { border-bottom: 1px solid var(--rx-hair); }
+  .rx-more { font: 14px var(--__sl-font-mono); text-decoration: none; color: var(--rx-accent); }
+  .rx-more:hover { text-decoration: underline; }
+  .rx-boundary { display: flex; flex-direction: column; gap: 14px; padding-top: 8px; }
+  .rx-zone { border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 12px; }
+  .rx-zone-mac { border: 1px solid var(--rx-accent-line); background: var(--rx-panel); }
+  .rx-zone-guest { border: 1px dashed var(--rx-strong); }
+  .rx-label { font-size: 12px; color: var(--rx-muted); }
+  .rx-label.rx-accent { color: var(--rx-accent); }
+  .rx-tokens { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12.5px; }
+  .rx-tokens span { padding: 6px 10px; border-radius: 6px; background: var(--rx-bg); color: var(--rx-text); }
+  .rx-zone-guest .rx-tokens span { background: var(--rx-panel); }
+  .rx-zone-guest .rx-tokens .rx-warn { background: var(--rx-amber-bg); color: var(--rx-amber); }
+  .rx-divider { display: flex; align-items: center; gap: 12px; font-size: 11px; color: var(--rx-muted); }
+  .rx-divider i { flex: 1; border-top: 1px dashed var(--rx-strong); }
+</style>

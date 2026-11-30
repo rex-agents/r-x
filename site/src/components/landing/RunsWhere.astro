@@ -1,0 +1,48 @@
+---
+const groups = [
+  { label: 'GUESTS', items: ['Apple container', 'Docker', 'Podman', 'Tart (Linux, macOS)', 'Fly.io', 'Railway'] },
+  {
+    label: 'AGENTS AND MODELS',
+    items: ['Claude Code', 'Codex', 'Gemini (API key)', 'Ollama', 'oMLX', 'LM Studio', 'Any Anthropic- or OpenAI-compatible server'],
+  },
+];
+---
+
+<section class="rx-section rx-runs">
+  <div class="rx-wrap rx-stack">
+    <h2 class="rx-h2-sm">Runs where you do</h2>
+    <div class="rx-grid rx-grid-440">
+      {groups.map((g) => (
+        <div class="rx-runs-group">
+          <span class="rx-mono rx-runs-label">{g.label}</span>
+          <ul>{g.items.map((i) => <li>{i}</li>)}</ul>
+        </div>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .rx-runs { padding-block: 80px; }
+  .rx-runs .rx-stack { gap: 32px; }
+  .rx-runs .rx-grid { gap: 32px; }
+  .rx-h2-sm { font-size: clamp(26px, 2.8vw, 34px); line-height: 1.15; letter-spacing: -0.02em; font-weight: 700; }
+  .rx-runs-group { display: flex; flex-direction: column; gap: 14px; }
+  .rx-runs-label { font-size: 12px; letter-spacing: 0.08em; color: var(--rx-muted); }
+  .rx-runs ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 10px; }
+  .rx-runs li {
+    margin: 0;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 16px;
+    border-radius: 10px;
+    border: 1px solid var(--rx-border);
+    background: var(--rx-panel);
+    font-size: 15px;
+    color: var(--rx-text);
+  }
+  @media (max-width: 40rem) {
+    .rx-runs { padding-block: 64px; }
+  }
+</style>

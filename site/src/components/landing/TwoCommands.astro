@@ -1,0 +1,77 @@
+---
+import SectionHead from './SectionHead.astro';
+import { docs } from './site';
+const cards = [
+  {
+    cmd: 'rux <span class="rx-accent">agent</span>',
+    title: 'Talks to the work. From your repo.',
+    body: "Run it in a project to chat with that project's manager, or anywhere else to reach today's lead. The lead plans, starts workers in their own guests, and each one pushes its own branch. Quit whenever you like: the work carries on.",
+    items: ['lead, managers and worker threads', 'a sandboxed guest per thread', 'branches pushed, you merge'],
+    href: docs('rux/lead-and-sub-agents/'),
+  },
+  {
+    cmd: '<span class="rx-accent">rux</span>',
+    title: 'Shows you the work. Anywhere.',
+    body: 'The terminal UI: a live graph of lead, projects and threads, a monitor, and settings. The phone app shares its API, so both stay in sync. Talk to any agent, review a diff, approve an action.',
+    items: ['terminal UI on your Mac', 'the same view on your phone, with push', "daily view: yesterday's threads, recapped"],
+    href: docs('rux/authority-tui/'),
+    featured: true,
+  },
+];
+---
+
+<section class="rx-section">
+  <div class="rx-wrap rx-stack">
+    <SectionHead
+      eyebrow="TWO COMMANDS"
+      balance
+      lede="The work doesn't live in a window. Your authority, the rux daemon, runs the agents: close the UI and they keep going; open it again, from your desk or your phone, and pick up where they are."
+    >
+      One to talk to the agents. One to watch them all.
+    </SectionHead>
+    <div class="rx-grid rx-grid-440">
+      {cards.map((c) => (
+        <div class:list={['rx-card rx-cmd-card', { 'rx-featured': c.featured }]}>
+          <div class="rx-cmd"><span class="rx-muted">$</span><span set:html={c.cmd} /></div>
+          <h3><a href={c.href}>{c.title}</a></h3>
+          <p>{c.body}</p>
+          <ul class="rx-arrows">{c.items.map((i) => <li>{i}</li>)}</ul>
+        </div>
+      ))}
+    </div>
+    <p class="rx-note">
+      <code>rux authority start</code> runs the daemon on its own, with no window, for a script or a <a href={docs('rux/serve/')}>server</a>.
+    </p>
+  </div>
+</section>
+
+<style>
+  .rx-cmd-card { border-radius: 16px; gap: 18px; }
+  .rx-cmd-card h3 { font-size: 24px; line-height: 1.2; font-weight: 700; }
+  .rx-cmd-card h3 a { color: inherit; text-decoration: none; }
+  .rx-cmd-card h3 a:hover { color: var(--rx-accent); }
+  .rx-cmd {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--rx-term);
+    border: 1px solid var(--rx-border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    font: 16px var(--__sl-font-mono);
+    color: var(--rx-text);
+  }
+  .rx-arrows {
+    margin: 0;
+    padding: 16px 0 0;
+    list-style: none;
+    border-top: 1px dashed var(--rx-border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font: 13px var(--__sl-font-mono);
+    color: var(--rx-text-2);
+  }
+  .rx-arrows li { display: flex; gap: 10px; margin: 0; }
+  .rx-arrows li::before { content: '→'; color: var(--rx-accent); }
+</style>

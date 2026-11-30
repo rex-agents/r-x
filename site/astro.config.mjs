@@ -5,13 +5,20 @@ import starlight from '@astrojs/starlight';
 export default defineConfig({
   site: process.env.SITE ?? 'https://rex-agents.github.io',
   base: process.env.BASE ?? '/r-x',
+  vite: {
+    // The landing page is copied to src/content/docs/ by scripts/sync-docs.mjs, so it imports its
+    // sections through this alias rather than a relative path.
+    resolve: { alias: { '@landing': new URL('./src/components/landing', import.meta.url).pathname } },
+  },
   integrations: [
     starlight({
       title: 'r-x',
       description: 'Isolated agent VMs, their credentials, and a multi-agent harness: rox, rix and rux.',
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/rex-agents/r-x' }],
       editLink: { baseUrl: 'https://github.com/rex-agents/r-x/edit/main/' },
-      customCss: ['./src/styles/custom.css'],
+      customCss: ['@fontsource-variable/jetbrains-mono/index.css', './src/styles/custom.css'],
+      // Only the landing page has a hero; Hero.astro renders the design there.
+      components: { Hero: './src/components/Hero.astro' },
       // Order inside a group comes from `sidebar.order` in each page's frontmatter.
       sidebar: [
         {

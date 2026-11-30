@@ -1,0 +1,204 @@
+---
+// The hero picture: the authority TUI's daily view in a terminal window, with the phone app over it.
+// Both are pictures of dark UIs, so they stay dark in the light theme too (.rx-force-dark).
+---
+
+<div class="rx-visual rx-force-dark" aria-hidden="true">
+  <div class="rx-window">
+    <div class="rx-window-bar">
+      <span></span><span></span><span></span>
+      <em>rux — authority</em>
+    </div>
+    <pre class="rx-tui"><b class="a">▍rux</b>  <i class="g">●</i> live
+
+<span class="a">TODAY</span> <span class="m">mon, nov 30</span>
+
+<i class="g">●</i> <b>friday</b>  <span class="m">today's lead</span>
+│ <span class="m">idle · 2/3 threads working</span>
+│
+├─ <i class="g">●</i> <span class="t">you/app</span>  <span class="m">manager idle</span>
+│  ├─ <i class="g">●</i> add oauth callback tests
+│  │    <span class="m">running · app-oauth · now</span>
+│  ├─ <i class="g">●</i> fix flaky login spec
+│  │    <span class="m">running · app-login · 2m</span>
+│  └─ <i class="m">○</i> bump expo sdk
+│       <span class="m">asleep · app-expo · 1h</span>
+│
+└─ <i class="m">○</i> <span class="t">you/site</span>  <span class="m">manager asleep</span></pre>
+  </div>
+
+  <div class="rx-phone">
+    <div class="rx-push">
+      <div class="rx-app-icon">r</div>
+      <div class="rx-push-text">
+        <span>rux · friday · now</span>
+        <span>you/app needs you: approve the TestFlight upload</span>
+      </div>
+    </div>
+    <div class="rx-phone-bar">
+      <span class="m">‹</span>
+      <span class="rx-phone-title">add oauth callback tests</span>
+      <span class="rx-status">running</span>
+    </div>
+    <div class="rx-chat">
+      <div class="rx-bubble">Cover the stale state param too.</div>
+      <div class="rx-reply">Added 4 tests for the OAuth callback. All pass in the guest.</div>
+      <div class="rx-mini-diff">
+        <div>auth/callback.test.ts</div>
+        <div class="g">+ it('rejects a stale state')</div>
+        <div class="g">+ it('rejects a reused code')</div>
+        <div class="r">- it.skip('state check')</div>
+      </div>
+      <div class="rx-pushed">↑ pushed rux/add-oauth-tests</div>
+    </div>
+    <div class="rx-composer">
+      <span>message the thread…</span>
+      <span class="rx-send"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></span>
+    </div>
+  </div>
+</div>
+
+<style>
+  .rx-visual { position: relative; min-height: 560px; }
+  .rx-visual .a { color: var(--rx-accent); }
+  .rx-visual .g { color: var(--rx-green); }
+  .rx-visual .r { color: var(--rx-red); }
+  .rx-visual .m { color: var(--rx-muted); }
+  .rx-visual .t { color: var(--rx-text); }
+  .rx-visual i { font-style: normal; }
+  .rx-visual b { color: var(--rx-text); font-weight: 600; }
+  .rx-visual b.a { color: var(--rx-accent); }
+
+  .rx-window {
+    position: absolute;
+    left: 0;
+    top: 36px;
+    width: calc(100% - 120px);
+    background: var(--rx-term);
+    border: 1px solid var(--rx-border);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 30px 60px rgb(0 0 0 / 0.45);
+  }
+  .rx-window-bar {
+    height: 34px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 14px;
+    background: var(--rx-panel);
+    border-bottom: 1px solid var(--rx-line);
+  }
+  .rx-window-bar span { width: 10px; height: 10px; border-radius: 50%; background: var(--rx-strong); }
+  .rx-window-bar em { margin-left: 10px; font: 12px var(--__sl-font-mono); font-style: normal; color: var(--rx-muted); }
+  .rx-tui {
+    margin: 0;
+    padding: 18px 20px 22px;
+    font: 13px/1.7 var(--__sl-font-mono);
+    color: var(--rx-text-2);
+    overflow: hidden;
+    background: none;
+    border: 0;
+  }
+
+  .rx-phone {
+    position: absolute;
+    right: 0;
+    top: 0;
+    width: 256px;
+    height: 540px;
+    box-sizing: content-box;
+    background: var(--rx-bg);
+    border: 8px solid var(--rx-line);
+    border-radius: 42px;
+    overflow: hidden;
+    box-shadow: 0 30px 70px rgb(0 0 0 / 0.55);
+    display: flex;
+    flex-direction: column;
+    color: var(--rx-text);
+  }
+  .rx-push {
+    margin: 12px 10px 0;
+    background: rgb(35 38 47 / 0.96);
+    border: 1px solid var(--rx-border);
+    border-radius: 16px;
+    padding: 10px 12px;
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .rx-app-icon {
+    width: 28px;
+    height: 28px;
+    flex: none;
+    border-radius: 7px;
+    background: var(--rx-accent-low);
+    border: 1px solid var(--rx-accent-line);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font: 700 12px var(--__sl-font-mono);
+    color: var(--rx-accent);
+  }
+  .rx-push-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .rx-push-text span:first-child { font-size: 11px; color: var(--rx-muted); }
+  .rx-push-text span:last-child { font-size: 13px; line-height: 1.35; }
+  .rx-phone-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 14px 10px;
+    border-bottom: 1px solid var(--rx-hair);
+    font: 11px var(--__sl-font-mono);
+  }
+  .rx-phone-title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rx-status { color: var(--rx-green); background: var(--rx-green-bg); border-radius: 999px; padding: 2px 8px; }
+  .rx-chat { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; font-size: 12.5px; line-height: 1.5; }
+  .rx-bubble {
+    box-sizing: content-box;
+    align-self: flex-end;
+    max-width: 80%;
+    background: var(--rx-accent-low);
+    border: 1px solid var(--rx-accent-line);
+    border-radius: 12px 12px 4px 12px;
+    padding: 8px 10px;
+  }
+  .rx-reply { color: var(--rx-text-2); }
+  .rx-mini-diff {
+    background: var(--rx-term);
+    border: 1px solid var(--rx-line);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font: 10.5px/1.6 var(--__sl-font-mono);
+    color: var(--rx-muted);
+  }
+  .rx-pushed { font: 10.5px var(--__sl-font-mono); color: var(--rx-muted); }
+  .rx-composer {
+    margin: 0 10px 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 1px solid var(--rx-border);
+    border-radius: 12px;
+    padding: 6px 6px 6px 12px;
+  }
+  .rx-composer > span:first-child { flex: 1; font: 11px var(--__sl-font-mono); color: var(--rx-muted); }
+  .rx-send {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: var(--rx-btn-bg);
+    color: var(--rx-btn-fg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Phones: the terminal on top at full width, the phone below it and over its bottom edge. */
+  @media (max-width: 40rem) {
+    .rx-visual { min-height: 0; display: flex; flex-direction: column; align-items: center; }
+    .rx-window { position: relative; top: 0; width: 100%; }
+    .rx-tui { font-size: 11px; padding: 14px 14px 18px; }
+    .rx-phone { position: relative; margin-top: -48px; height: 440px; }
+  }
+</style>

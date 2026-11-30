@@ -1,0 +1,53 @@
+---
+// Starlight Hero override. The landing page (the only page with a `hero`) gets the design's two-column hero:
+// title, tagline and actions from its frontmatter, then the install box and the TUI + phone picture.
+// Any other page with a hero falls back to Starlight's own.
+import Default from '@astrojs/starlight/components/Hero.astro';
+import InstallCommand from './landing/InstallCommand.astro';
+import HeroVisual from './landing/HeroVisual.astro';
+import { Icon } from '@astrojs/starlight/components';
+import { docs, repo, version } from './landing/site';
+
+const { entry, id } = Astro.locals.starlightRoute;
+const isLanding = id === '' || id === 'index'; // the root page
+const { title = entry.data.title, tagline, actions = [] } = entry.data.hero ?? {};
+---
+
+{isLanding ? (
+  <section class="rx-section rx-hero not-content">
+    <div class="rx-wrap rx-hero-grid">
+      <div class="rx-hero-copy">
+        <div class="rx-hero-meta">
+          {version && (
+            <a class="rx-pill" href={`${repo}/releases/tag/${version}`}>
+              <span class="rx-dot" aria-hidden="true"></span>{version}
+            </a>
+          )}
+          <span>for Claude Code, Codex, Gemini and local models</span>
+        </div>
+        <h1 id="_top" data-page-title set:html={title} />
+        {tagline && <p class="rx-hero-tagline" set:html={tagline} />}
+        <div class="rx-actions">
+          {actions.map(({ text, link, variant, icon }) =>
+            variant === 'primary' ? (
+              <a class="rx-btn rx-btn-primary" href={link}>{text}{icon?.name && <Icon name={icon.name} size="18px" />}</a>
+            ) : (
+              <a class="rx-btn rx-btn-secondary" href={link}>{icon?.name && <Icon name={icon.name} size="18px" />}{text}</a>
+            )
+          )}
+        </div>
+        <div class="rx-hero-install">
+          <InstallCommand />
+          <p class="rx-note">
+            Needs a container engine or Tart, and Claude Code, Codex or a model API key. Tailscale for the phone
+            app. Or grab a <a href={docs('getting-started/installation/#release-archives')}>release archive</a> for
+            macOS or Linux.
+          </p>
+        </div>
+      </div>
+      <HeroVisual />
+    </div>
+  </section>
+) : (
+  <Default />
+)}
