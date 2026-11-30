@@ -256,6 +256,8 @@ final class Encoder {
             lock.unlock()
 
             let t0 = Date()
+            // The frame's timestamp is when it was taken, so a client's delay includes encoding.
+            let ts = UInt64(t0.timeIntervalSince1970 * 1_000_000)
             do {
                 let (img, geom) = try feed.capture(maxWidth: config.maxWidth > 0 ? config.maxWidth : nil)
                 let size = (img.width, img.height)
@@ -268,7 +270,6 @@ final class Encoder {
                     announcedSize = size
                 }
                 if let payload = try encoder.encode(img, keyframe: wantKey) {
-                    let ts = UInt64(Date().timeIntervalSince1970 * 1_000_000)
                     let packet = framePacket(type: config.format == .jpeg ? 1 : 2, timestampMicros: ts, payload: payload)
                     broadcast(frame: packet)
                     lock.lock()

@@ -6,6 +6,7 @@ let usage = """
       rox-simd check [--json]
       rox-simd version
       rox-simd call '{"op":"devices"}'      # one request over the Unix socket, for scripts
+      rox-simd watch --udid UDID [--seconds 10] [--query 'format=jpeg&fps=30'] [--dump frame.jpg]
 
     """
 
@@ -105,6 +106,7 @@ switch argv.first {
 case "serve": serve(Array(argv.dropFirst()))
 case "check": check(Array(argv.dropFirst()))
 case "call": call(Array(argv.dropFirst()))
+case "watch": watch(Array(argv.dropFirst()))
 case "version", "--version", "-v":
     print("rox-simd \(roxSimdVersion)")
 case "help", "--help", "-h":

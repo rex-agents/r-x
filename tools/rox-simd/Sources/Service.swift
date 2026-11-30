@@ -381,15 +381,20 @@ final class Service {
         var snap: RSDSnapshot?
         var lastErr: NSError?
         // The accessibility service sometimes names no frontmost app (right after a launch or openurl). Retry.
-        for attempt in 0..<4 {
+        // A bare root (no children, zero frame) means the app is still starting. Retry those too, within ~2 s.
+        let retryUntil = Date().addingTimeInterval(2)
+        while true {
             do {
                 snap = try b.snapshotUDID(u)
-                break
+                lastErr = nil
             } catch {
+                snap = nil
                 lastErr = error as NSError
             }
             if let e = lastErr, e.code == RSDErrorCode.unsupported.rawValue { break }
-            if attempt < 3 { Thread.sleep(forTimeInterval: 0.3) }
+            if let s = snap, s.elements.count > 1 { break }
+            if Date() >= retryUntil { break }
+            Thread.sleep(forTimeInterval: 0.3)
         }
         guard let s = snap else { throw bridgeError(lastErr) }
         // Frames come in points; convert with the root element's width so it holds in any orientation.
