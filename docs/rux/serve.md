@@ -232,8 +232,8 @@ Open the `https://<machine>.<tailnet>.ts.net` URL on your phone, then Share → 
 | `--listen` | `127.0.0.1:7700` | the web app's address |
 | `--allow-user LOGIN` | | only this Tailscale login through `tailscale serve` (recommended) |
 | `--runner-listen` | `0.0.0.0:7701` | where guests' runners connect |
-| `--advertise HOST:PORT` | Apple container's gateway, runner port | how guests reach the runner listener |
-| `--guest-cidrs` | the container network's subnet | networks allowed to reach the runner listener (loopback always allowed) |
+| `--advertise HOST:PORT` | per runtime; see below | the address every local guest dials to reach the runner listener |
+| `--guest-cidrs` | the container network's subnet and this host's vmnet networks | networks allowed to reach the runner listener, replacing the defaults (loopback always allowed) |
 | `--data DIR` | `~/.rux` | data directory |
 | `--agent claude\|codex` | `claude` | agent CLI for threads with no model; see [Codex threads](#codex-threads) |
 | `--backend rox\|local` | `rox` | see [testing without Rox](#testing-without-rox) |
@@ -259,10 +259,26 @@ claude setup-token && rix auth claude    # Claude Code credentials for guests
 rix auth github                          # optional: a GitHub token, instead of gh's login
 ```
 
-Guests reach the runner listener at `--advertise`. By default that's the gateway of Apple
-`container`'s default network (`container network inspect default`) on port 7701. Only addresses in
-`--guest-cidrs` (default: that network's subnet) and loopback may connect, and each thread has its
-own token.
+Guests reach the runner listener on port 7701 of this host, at an address that depends on where they
+run:
+
+| Guests | Address they dial | Allowed by default |
+| --- | --- | --- |
+| Apple `container` | the gateway of its default network (`container network inspect default`) | that network's subnet |
+| Tart VMs (`linux`, `macos`) | their own default gateway (`ip route` on Linux, `route -n get default` on macOS), which on vmnet's NAT network is always this host; if they can't find one, this host's address on its vmnet bridge | any peer on one of this host's vmnet bridges (`bridge100` and up), and the subnet `com.apple.vmnet.plist` pins with `Shared_Net_Address`/`Shared_Net_Mask`, if it does |
+| Fly.io, Railway | this host's tailnet name | the tailnet |
+
+Tart's network isn't Apple container's: macOS picks vmnet's NAT subnet when the first VM starts
+(`192.168.64.0/24`, or the next free one, such as `192.168.65.0/24`, when Apple container holds that),
+so rux doesn't guess it in advance. The vmnet bridges only exist while VMs run, so rux checks them as
+peers connect. The Thunderbolt bridge (`bridge0`) never counts.
+
+`--advertise HOST:PORT` makes every local guest dial that address, with no gateway lookup.
+`--guest-cidrs` replaces the default allowlist, vmnet bridges included; loopback is always allowed.
+Each thread also has its own token.
+
+If a guest's runner hasn't connected after 2 minutes, the thread says which address the guest was
+told to dial, the guest's own address, and whether the runner listener refuses it.
 
 ### Testing without Rox
 

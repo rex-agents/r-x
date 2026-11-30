@@ -48,6 +48,7 @@ type server struct {
 	membersMu  sync.Mutex   // members.json (members.go)
 	friendApp  http.Handler // what a friend's requests reach (guestApp)
 	guestNets  []*net.IPNet
+	nets       *guestNetState // local guests' networks (guestnet.go)
 	selfBin    string
 	gh         *github
 	models     *modelCache
@@ -177,8 +178,8 @@ func defineServeFlags(flags *flag.FlagSet, s *server) serveFlags {
 	var o serveFlags
 	o.listen = flags.String("listen", "127.0.0.1:7700", "web app listen address (front it with `tailscale serve`)")
 	o.runnerListen = flags.String("runner-listen", "0.0.0.0:7701", "listen address for guest runners")
-	o.cidrs = flags.String("guest-cidrs", "", "comma-separated networks allowed to reach the runner listener (default: Apple container's default network; loopback always allowed)")
-	flags.StringVar(&s.advertise, "advertise", "", "host:port guests use to reach the runner listener (default: Apple container's gateway, runner port)")
+	o.cidrs = flags.String("guest-cidrs", "", "comma-separated networks allowed to reach the runner listener, replacing the defaults: Apple container's default network and this host's vmnet networks, where Tart's guests are (loopback always allowed)")
+	flags.StringVar(&s.advertise, "advertise", "", "host:port every local guest uses to reach the runner listener (default: Apple container's gateway for container guests; Tart guests dial their own default gateway; runner port)")
 	flags.StringVar(&s.dataDir, "data", authorityHome(), "data directory")
 	flags.StringVar(&s.runnerBin, "runner-bin", "", "Linux rux binary served to guests (default: rux-linux-ARCH beside rux, or this version's release)")
 	flags.StringVar(&s.roxBin, "rox", "rox", "rox binary")
@@ -216,10 +217,12 @@ func runServe(args []string) {
 		s.proxy = newModelProxy(s)
 	}
 
+	s.nets = &guestNetState{auto: *cidrs == "", fixedAddr: s.advertise != ""}
 	if s.advertise == "" || *cidrs == "" {
 		gw, subnet, err := containerNetwork()
 		if err != nil && s.backend == "rox" {
-			log.Fatalf("can't detect Apple container's network (%v); pass --advertise and --guest-cidrs", err)
+			// Tart guests still work: they find this host as their default gateway.
+			log.Printf("warning: can't detect Apple container's network (%v); container guests need --advertise and --guest-cidrs", err)
 		}
 		_, port, _ := net.SplitHostPort(*runnerListen)
 		if s.advertise == "" {
@@ -229,7 +232,7 @@ func runServe(args []string) {
 			}
 		}
 		if *cidrs == "" {
-			*cidrs = subnet
+			*cidrs = defaultGuestCIDRs(subnet, s.nets)
 		}
 	}
 	for _, c := range strings.Split(*cidrs, ",") {
@@ -276,7 +279,7 @@ func runServe(args []string) {
 	go s.pastLeadLoop()
 	go fetchContainerStats() // warm the cache so the first monitor view is instant
 	go func() {
-		log.Printf("runner listener on %s (guests use %s)", *runnerListen, s.advertise)
+		log.Printf("runner listener on %s (container guests use %s; Tart guests their default gateway, else %s)", *runnerListen, s.advertise, s.advertiseFor("macos"))
 		log.Fatal(http.ListenAndServe(*runnerListen, s.guestOnly(guest)))
 	}()
 	ln, err := net.Listen("tcp", *listen)
@@ -371,19 +374,29 @@ func (s *server) userOnly(h http.Handler) http.Handler {
 func (s *server) guestOnly(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, _, _ := net.SplitHostPort(r.RemoteAddr)
-		ip := net.ParseIP(host)
-		ok := ip != nil && ip.IsLoopback()
-		for _, n := range s.guestNets {
-			if ip != nil && n.Contains(ip) {
-				ok = true
-			}
-		}
-		if !ok {
+		if !s.guestAllowed(net.ParseIP(host)) {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
 		h.ServeHTTP(w, r)
 	})
+}
+
+// guestAllowed reports whether a peer at ip may use the runner listener: loopback,
+// --guest-cidrs (or its defaults), the tailnet, or a vmnet network Tart's guests are on.
+func (s *server) guestAllowed(ip net.IP) bool {
+	if ip == nil {
+		return false
+	}
+	if ip.IsLoopback() {
+		return true
+	}
+	for _, n := range s.guestNets {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return s.nets.allowedVmnet(ip)
 }
 
 // ---- thread store ----
@@ -1412,7 +1425,8 @@ func projectName(repo string) string {
 	return "project"
 }
 
-func (s *server) runnerCommand(t *threadMeta, serverHost string) string {
+// runnerCommand is the shell that downloads and starts a thread's runner in a guest of runtime.
+func (s *server) runnerCommand(t *threadMeta, runtime string) string {
 	extra := ""
 	if t.LocalDir != "" {
 		// rox up --local already put a copy of the checkout here; the runner finds its .git
@@ -1439,7 +1453,7 @@ func (s *server) runnerCommand(t *threadMeta, serverHost string) string {
 		extra += " --role " + shQuote(t.Kind)
 	}
 	if s.proxy != nil {
-		extra += " --model-proxy " + shQuote("http://"+serverHost)
+		extra += ` --model-proxy "http://$srv"`
 	}
 	if t.SharedGuest {
 		// Other work lives in this guest, so the thread gets a folder of its own.
@@ -1447,10 +1461,10 @@ func (s *server) runnerCommand(t *threadMeta, serverHost string) string {
 	}
 	// Download beside the binary and rename over it: other threads' runners in the same
 	// guest may be running it, and Linux refuses to overwrite a running executable.
-	return fmt.Sprintf(`set -e; mkdir -p "$HOME/.local/bin"; bin="$HOME/.local/bin/rux-runner"; `+
-		`curl -fsSL "http://%[1]s/dl/rux-runner?os=$(uname -s)&arch=$(uname -m)" -o "$bin.$$"; chmod +x "$bin.$$"; mv -f "$bin.$$" "$bin"; `+
-		`exec "$bin" runner --server ws://%[1]s/runner --thread %[2]s --token %[3]s%[4]s`,
-		serverHost, t.ID, t.Token, extra)
+	return fmt.Sprintf(`set -e; %[1]smkdir -p "$HOME/.local/bin"; bin="$HOME/.local/bin/rux-runner"; `+
+		`curl -fsSL "http://$srv/dl/rux-runner?os=$(uname -s)&arch=$(uname -m)" -o "$bin.$$"; chmod +x "$bin.$$"; mv -f "$bin.$$" "$bin"; `+
+		`exec "$bin" runner --server "ws://$srv/runner" --thread %[2]s --token %[3]s%[4]s`,
+		s.runnerServerVar(runtime), t.ID, t.Token, extra)
 }
 
 func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
@@ -1496,7 +1510,7 @@ func (s *server) provisionRox(t *thread) {
 	if runtime == "container" && m.GuestEngine != "" {
 		args = append(args, "--engine", m.GuestEngine) // the project's zone names the engine
 	}
-	args = append(args, "--", "bash", "-lc", s.runnerCommand(&m, s.advertiseFor(runtime)))
+	args = append(args, "--", "bash", "-lc", s.runnerCommand(&m, runtime))
 	err := s.runLoggedIn(t, dir, s.roxBin, args, func(line string) {
 		if name := guestNameRe.FindString(line); name != "" {
 			t.mu.Lock()
@@ -1534,11 +1548,16 @@ func (s *server) provisionRox(t *thread) {
 
 func (s *server) watchConnect(t *thread) {
 	time.Sleep(2 * time.Minute)
+	m := t.view()
+	if m.Connected || m.Status != "starting" {
+		return
+	}
+	hint := s.guestNetHint(guestRuntime(&m), m.Guest) // runs rox, so not under t.mu
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if !t.meta.Connected && t.meta.Status == "starting" {
 		t.appendLocked("rux", 0, ruxEv("rux_error", "text",
-			fmt.Sprintf("the guest's runner hasn't connected after 2 minutes; check the guest can reach %s (rox shell %s)", s.advertiseFor(t.meta.Runtime), t.meta.Guest)))
+			fmt.Sprintf("the guest's runner hasn't connected after 2 minutes; %s. Check it can reach this host on that port (rox shell %s)", hint, t.meta.Guest)))
 	}
 }
 
