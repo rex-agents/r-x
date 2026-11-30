@@ -201,12 +201,34 @@ final class Service {
         if o.status != 0 {
             throw SimError(.internalError, "simctl bootstatus failed: \(o.stderr.trimmingCharacters(in: .whitespacesAndNewlines))")
         }
-        // "Finished" isn't painted: wait for the screen to go quiet for a second.
+        // "Finished" isn't usable: the boot logo can sit still on screen for seconds after it. Wait until
+        // the accessibility service names a frontmost app with a real tree (SpringBoard), then for the
+        // screen to go quiet for a second.
         let b = try requireBridge()
+        var ready = false
+        var noFrontSince: Date?
+        while Date().timeIntervalSince(start) < timeout {
+            do {
+                if try b.snapshotUDID(udid).elements.count > 1 {
+                    ready = true
+                    log("\(udid) booted; accessibility ready after \(Int(Date().timeIntervalSince(start))) s")
+                    break
+                }
+            } catch let e as NSError where e.code == RSDErrorCode.noFrontmostApp.rawValue {
+                if ProcessInfo.processInfo.environment["ROX_SIMD_DEBUG"] != nil { log("boot: no frontmost app yet") }
+                if noFrontSince == nil { noFrontSince = Date() }
+                if Date().timeIntervalSince(noFrontSince!) > 3, recoverAccessibility(udid) { noFrontSince = nil }
+            } catch {}
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        if !ready && Date().timeIntervalSince(start) >= timeout {
+            throw SimError(.timeout, "Simulator \(udid) booted but no app came to the front within \(Int(timeout)) s.")
+        }
         let f = Feed(udid: udid, bridge: b)
         try f.acquire()
         let remaining = timeout - Date().timeIntervalSince(start)
-        let settled = f.waitForSettle(quiet: 1.0, limit: max(0, min(remaining, 60)))
+        // Something on screen may never stop moving (a spinner, a video): give up waiting after 15 s.
+        let settled = f.waitForSettle(quiet: 1.0, limit: max(0, min(remaining, 15)))
         f.release()
         if !settled && Date().timeIntervalSince(start) >= timeout {
             throw SimError(.timeout, "Simulator \(udid) booted but its screen didn't settle within \(Int(timeout)) s.")
@@ -244,7 +266,8 @@ final class Service {
         let pid = Int(o.text.split(separator: ":").last?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") ?? 0
         var frontmost = false
         if let b = bridge, pid > 0 {
-            let deadline = Date().addingTimeInterval(5)
+            // A cold launch in a VM can take several seconds to come to the front.
+            let deadline = Date().addingTimeInterval(10)
             while Date() < deadline {
                 var err: NSError?
                 let front = b.frontmostPID(forUDID: udid, error: &err)
@@ -253,6 +276,7 @@ final class Service {
                     break
                 }
                 if front < 0, let e = err, e.code == RSDErrorCode.unsupported.rawValue { break }
+                if front == 0 && Date() > deadline.addingTimeInterval(-7) { recoverAccessibility(udid) }
                 Thread.sleep(forTimeInterval: 0.2)
             }
         }
@@ -304,12 +328,17 @@ final class Service {
         try bridged { try requireBridge().keyUDID(udid, usage: usage, down: down) }
     }
 
+    /// Gaps between key events. Back-to-back events lost keystrokes while Safari was busy autocompleting.
+    static let keyHold = 0.010, keyGap = 0.015
+
     func key(_ udid: String, _ press: KeyPress) throws {
         try requireBooted(udid)
         for m in press.modifiers { try sendKey(udid, m, down: true) }
         try sendKey(udid, press.usage, down: true)
+        Thread.sleep(forTimeInterval: Service.keyHold)
         try sendKey(udid, press.usage, down: false)
         for m in press.modifiers.reversed() { try sendKey(udid, m, down: false) }
+        Thread.sleep(forTimeInterval: Service.keyGap)
     }
 
     func button(_ udid: String, _ name: String) throws {
@@ -321,6 +350,25 @@ final class Service {
     }
 
     // MARK: snapshot
+
+    private var lastAXRecovery: [String: Date] = [:]
+
+    /// After some boots the simulator's CoreSimulatorBridge answers every accessibility request with "no
+    /// frontmost app" until it restarts. Restart it (launchd brings it straight back), at most every 10 s.
+    @discardableResult
+    func recoverAccessibility(_ udid: String) -> Bool {
+        lock.lock()
+        if let last = lastAXRecovery[udid], Date().timeIntervalSince(last) < 10 {
+            lock.unlock()
+            return false
+        }
+        lastAXRecovery[udid] = Date()
+        lock.unlock()
+        log("accessibility on \(udid) names no frontmost app; restarting the simulator's CoreSimulatorBridge")
+        _ = try? Simctl.run(["spawn", udid, "launchctl", "stop", "com.apple.CoreSimulator.bridge"], timeout: 15)
+        Thread.sleep(forTimeInterval: 1)
+        return true
+    }
 
     static let roles: [String: String] = [
         "AXButton": "button", "AXTextField": "textfield", "AXTextArea": "textfield", "AXSearchField": "textfield",
@@ -382,7 +430,8 @@ final class Service {
         var lastErr: NSError?
         // The accessibility service sometimes names no frontmost app (right after a launch or openurl). Retry.
         // A bare root (no children, zero frame) means the app is still starting. Retry those too, within ~2 s.
-        let retryUntil = Date().addingTimeInterval(2)
+        var retryUntil = Date().addingTimeInterval(2)
+        var noFrontSince: Date?
         while true {
             do {
                 snap = try b.snapshotUDID(u)
@@ -393,6 +442,14 @@ final class Service {
             }
             if let e = lastErr, e.code == RSDErrorCode.unsupported.rawValue { break }
             if let s = snap, s.elements.count > 1 { break }
+            if let e = lastErr, e.code == RSDErrorCode.noFrontmostApp.rawValue {
+                if noFrontSince == nil { noFrontSince = Date() }
+                if Date().timeIntervalSince(noFrontSince!) > 0.8, recoverAccessibility(u) {
+                    retryUntil = Date().addingTimeInterval(2)
+                    noFrontSince = nil
+                    continue
+                }
+            }
             if Date() >= retryUntil { break }
             Thread.sleep(forTimeInterval: 0.3)
         }

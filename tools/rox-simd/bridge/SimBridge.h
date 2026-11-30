@@ -19,6 +19,7 @@ typedef NS_ENUM(NSInteger, RSDErrorCode) {
     RSDErrorNotBooted = 3,
     RSDErrorInternal = 4,
     RSDErrorTimeout = 5,
+    RSDErrorNoFrontmostApp = 6,  // the accessibility service answered but named no app
 };
 
 typedef NS_ENUM(NSInteger, RSDTouchPhase) {

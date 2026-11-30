@@ -39,18 +39,23 @@ func serve(_ args: [String]) -> Never {
     }
     log("\(roxSimdVersion) serving on \(sockPath.expandingTildeInPath) and http://\(listen) (Xcode \(service.xcodeVersion()))")
     let path = sockPath.expandingTildeInPath
+    var st = stat()
+    let ourInode = stat(path, &st) == 0 ? st.st_ino : 0
     for sig in [SIGTERM, SIGINT] {
         signal(sig, SIG_IGN)
         let src = DispatchSource.makeSignalSource(signal: sig, queue: .main)
         src.setEventHandler {
-            unlink(path)
+            // Remove the socket only if it's still ours: a new server may already have replaced it.
+            var now = stat()
+            if stat(path, &now) == 0 && now.st_ino == ourInode { unlink(path) }
             exit(0)
         }
         src.resume()
         signalSources.append(src)
     }
-    // The main run loop must run: CoreSimulator and the accessibility translator deliver callbacks on it.
-    dispatchMain()
+    // The main run loop itself must run, not just the main queue (so not dispatchMain()): the accessibility
+    // translator gets app-switch updates through it, and without them it keeps answering for the first app.
+    while true { CFRunLoopRun() }
 }
 
 var signalSources: [DispatchSourceSignal] = []

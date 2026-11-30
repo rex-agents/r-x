@@ -94,7 +94,10 @@ static id Get(id obj, const char *sel) { return ((id(*)(id, SEL))objc_msgSend)(o
     NSTimeInterval timeout = self.timeout;
     return ^id(id request) {
       Class respClass = NSClassFromString(@"AXPTranslatorResponse");
-      if (!device) return Get(respClass, "emptyResponse");
+      if (!device) {
+          if (getenv("ROX_SIMD_DEBUG")) fprintf(stderr, "ax request for unknown token %s\n", token.UTF8String);
+          return Get(respClass, "emptyResponse");
+      }
       __block id response = nil;
       dispatch_semaphore_t sem = dispatch_semaphore_create(0);
       @try {
@@ -106,8 +109,16 @@ static id Get(id obj, const char *sel) { return ((id(*)(id, SEL))objc_msgSend)(o
       } @catch (NSException *ex) {
           return Get(respClass, "emptyResponse");
       }
-      if (dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(timeout * NSEC_PER_SEC))) != 0)
-          return Get(respClass, "emptyResponse");
+      CFAbsoluteTime t0 = CFAbsoluteTimeGetCurrent();
+      long timedOut = dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(timeout * NSEC_PER_SEC)));
+      if (getenv("ROX_SIMD_DEBUG"))
+          fprintf(stderr, "ax request type=%lu attr=%lu %s %.0f ms%s resp.error=%ld result=%s\n",
+                  [request respondsToSelector:sel_registerName("requestType")] ? ((NSUInteger(*)(id, SEL))objc_msgSend)(request, sel_registerName("requestType")) : 0,
+                  [request respondsToSelector:sel_registerName("attributeType")] ? ((NSUInteger(*)(id, SEL))objc_msgSend)(request, sel_registerName("attributeType")) : 0,
+                  token.UTF8String, (CFAbsoluteTimeGetCurrent() - t0) * 1000, timedOut ? " TIMEOUT" : "",
+                  [response respondsToSelector:sel_registerName("error")] ? ((long (*)(id, SEL))objc_msgSend)(response, sel_registerName("error")) : -1,
+                  [[[Get(response, "resultData") description] substringToIndex:MIN(60, [[Get(response, "resultData") description] length])] UTF8String] ?: "nil");
+      if (timedOut) return Get(respClass, "emptyResponse");
       return response ?: Get(respClass, "emptyResponse");
     };
 }
@@ -440,7 +451,10 @@ static id Get(id obj, const char *sel) { return ((id(*)(id, SEL))objc_msgSend)(o
 
 static NSString *StringValue(id v) {
     if (!v || v == NSNull.null) return nil;
-    if ([v isKindOfClass:NSString.class]) return [(NSString *)v length] ? v : nil;
+    if ([v isKindOfClass:NSString.class]) {
+        NSString *s = [(NSString *)v stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        return s.length ? s : nil;
+    }
     if ([v isKindOfClass:NSAttributedString.class]) return [(NSAttributedString *)v string].length ? [(NSAttributedString *)v string] : nil;
     if ([v isKindOfClass:NSNumber.class]) return [(NSNumber *)v stringValue];
     return [v description];
@@ -486,10 +500,16 @@ static NSString *StringValue(id v) {
     return tr;
 }
 
-// One token per device for the life of the process: the translator caches platform elements, and they
-// keep making requests with the token they were created with.
+// The token is the device's own accessibilityPlatformTranslationToken (its UDID on Xcode 27): SimDevice
+// stamps it on every translation object it decodes, so elements always come back asking with it. Any
+// other token works for the first request only.
 - (NSString *)axTokenForDevice:(id)dev udid:(NSString *)udid {
-    NSString *token = [@"rox-simd-" stringByAppendingString:udid.uppercaseString];
+    NSString *token = nil;
+    if ([dev respondsToSelector:sel_registerName("accessibilityPlatformTranslationToken")]) {
+        id t = Get(dev, "accessibilityPlatformTranslationToken");
+        if ([t isKindOfClass:NSString.class] && [t length]) token = t;
+    }
+    if (!token) token = udid.uppercaseString;
     @synchronized(self.axBridge) {
         self.axBridge.devices[token] = dev;
     }
@@ -538,7 +558,7 @@ static NSString *StringValue(id v) {
             }
         }
         if (!snap && error && !*error)
-            *error = RSDError(RSDErrorInternal, @"The simulator's accessibility service named no frontmost application");
+            *error = RSDError(RSDErrorNoFrontmostApp, @"The simulator's accessibility service named no frontmost application");
     })
     [self.axLock unlock];
     return snap;
