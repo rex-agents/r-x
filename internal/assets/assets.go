@@ -50,7 +50,14 @@ func BuildContext(dir string) error {
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return err
 		}
+		// Explicit modes, whatever the umask: the build copies them in as they are here.
+		if err := os.Chmod(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
 		if err := os.WriteFile(target, Read(name), 0o644); err != nil {
+			return err
+		}
+		if err := os.Chmod(target, 0o644); err != nil {
 			return err
 		}
 	}
