@@ -1,17 +1,15 @@
-// Command review-poc is a spike of the review host (see
-// docs/research/leaf-and-review-host.md): a reverse proxy in front of a dev
-// server that injects an annotation overlay and collects feedback.
+// Command review-poc runs internal/review's host on its own, without rux, for trying the overlay
+// on a dev server (docs/rux/review.md describes the real thing):
 //
-//	review-poc --target http://127.0.0.1:5173 [--listen 127.0.0.1:7788] [--token auto|none|TOKEN] [--out notes.jsonl]
+//	review-poc --target http://127.0.0.1:5173 [--listen 127.0.0.1:7788] [--public]
 //	review-poc --demo   # serves a sample shop page as the target
 //
-// Each note is appended to --out as JSON and printed as the message an
-// agent's thread would receive.
+// Without --public anyone who can reach the listener reviews (local mode). With --public it
+// prints a one-device reviewer link instead. Each note is printed as the agent would get it.
 package main
 
 import (
 	_ "embed"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"log"
@@ -19,7 +17,9 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"sync"
+	"path/filepath"
+	"strconv"
+	"time"
 
 	"github.com/rex-agents/r-x/internal/review"
 )
@@ -28,10 +28,9 @@ import (
 var demoPage []byte
 
 func main() {
-	target := flag.String("target", "", "dev server URL to proxy")
+	target := flag.String("target", "", "dev server URL to review")
 	listen := flag.String("listen", "127.0.0.1:7788", "address to serve the review host on")
-	token := flag.String("token", "auto", `review token: "auto" (random), "none" (tailnet-only use), or a value`)
-	out := flag.String("out", "review-notes.jsonl", "file to append notes to")
+	public := flag.Bool("public", false, "require a reviewer link (as on a funnel) instead of trusting everyone")
 	demo := flag.Bool("demo", false, "serve a sample page as the target")
 	flag.Parse()
 
@@ -46,37 +45,30 @@ func main() {
 		}))
 		*target = "http://" + ln.Addr().String()
 	}
-	if *target == "" {
-		log.Fatal("give --target URL or --demo")
-	}
 	up, err := url.Parse(*target)
 	if err != nil || up.Host == "" {
-		log.Fatalf("bad --target %q", *target)
+		log.Fatal("give --target URL or --demo")
 	}
-	switch *token {
-	case "auto":
-		*token = review.NewToken()
-	case "none":
-		*token = ""
+	port, _ := strconv.Atoi(up.Port())
+	mem := review.NewMemory()
+	mem.OnNote = func(f review.Feedback) {
+		fmt.Printf("\n===== note for the queue =====\n%s\n", f.Message())
 	}
-	f, err := os.OpenFile(*out, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		log.Fatal(err)
-	}
-	var mu sync.Mutex
-	s := &review.Server{Target: up, Token: *token, Deliver: func(fb review.Feedback) error {
-		mu.Lock()
-		defer mu.Unlock()
-		if err := json.NewEncoder(f).Encode(fb); err != nil {
-			return err
+	mem.Add(review.Review{ID: "demo", Title: "Demo", AppPort: port}, up)
+	h := &review.Host{Mode: review.Local, Reviews: mem, LocalName: "You"}
+	link := "http://" + *listen + review.Prefix + "t/demo"
+	if *public {
+		links, err := review.OpenLinks(filepath.Join(os.TempDir(), "review-poc-links.json"))
+		if err != nil {
+			log.Fatal(err)
 		}
-		fmt.Printf("\n===== message for the agent =====\n%s\n", fb.Message())
-		return nil
-	}}
-	link := "http://" + *listen + "/"
-	if *token != "" {
-		link += "?review_token=" + *token
+		_, token, err := links.Create("demo", "", "Reviewer", 24*time.Hour, 1)
+		if err != nil {
+			log.Fatal(err)
+		}
+		h = &review.Host{Mode: review.Public, Reviews: mem, Sessions: links}
+		link = "http://" + *listen + review.Prefix + "r/" + token
 	}
-	fmt.Printf("review host for %s\nopen: %s\nnotes: %s\n", up, link, *out)
-	log.Fatal(http.ListenAndServe(*listen, s.Handler()))
+	fmt.Printf("review host for %s\nopen: %s\n", up, link)
+	log.Fatal(http.ListenAndServe(*listen, h))
 }
