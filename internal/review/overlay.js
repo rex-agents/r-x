@@ -125,7 +125,7 @@
     pop = document.createElement("div"); pop.className = "pop";
     pop.style.left = Math.min(x, scrollX + innerWidth - 320) + "px"; pop.style.top = Math.min(y + 8, scrollY + innerHeight - 200) + "px";
     pop.innerHTML = `<div class="what"></div><textarea placeholder="What should change?"></textarea>
-      <div class="row"><button class="cancel">Cancel</button><button class="send">Send to agent</button></div>`;
+      <div class="row"><button class="cancel">Cancel</button><button class="send">Send</button></div>`;
     pop.querySelector(".what").textContent = what;
     layer.appendChild(pop);
     const ta = pop.querySelector("textarea"); ta.focus();
@@ -136,7 +136,7 @@
         const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
         const out = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(out.error || r.statusText);
-        toast(out.delivered === false ? "Saved, but not delivered: " + out.error : "Sent to the agent");
+        toast(out.delivered === false ? "Saved, but not delivered: " + out.error : "Sent to the developer");
         closePop(); if (draft.kind === "drawing") setMode("draw");
         load();
       } catch (err) { toast("Couldn't send: " + err.message); }

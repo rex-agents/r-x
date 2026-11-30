@@ -17,12 +17,14 @@ Mac. The steps to do that are at the end.
 - **The "point at it and ask the agent" idea transfers well.** The browser injects React Grab into the page. The
   person picks elements and types a question. leaf quotes the page data between markers and pastes it into the agent's
   pane as the next prompt.
-- **Recommendation.**
-  - Put the **review host in the rux authority**. It is a reverse proxy on its own origin that injects an annotation
-    overlay into the guest's dev server, reached through a rox SSH tunnel.
-  - Deliver notes with the same `enqueueUser` path that `rux ui --ask` answers use.
-  - For iOS, ship a small Swift helper in macOS guests (`rox-simd`). It follows leaf's approach: IOSurface framebuffer
-    and Indigo HID, then frames and input over a WebSocket. Validate it first with `idb` in a Tart VM.
+- **Plan, updated with the decisions in section 6.**
+  - The **review host** is a reverse proxy on its own origin that injects an annotation overlay into the dev server.
+    It runs where the thread's zone puts it: in the authority (through a rox SSH tunnel for local guests), or in the
+    guest, exposed with `rox serve` (tailnet) and `rox funnel` (public).
+  - Notes go into a **review queue** in the thread. The developer triages it and sends chosen notes to the agent with
+    the same `enqueueUser` path that `rux ui --ask` answers use.
+  - For iOS, a **clean-room** Swift helper in an opt-in Xcode macOS image (`rox-simd`). It uses CoreSimulator's
+    framebuffer and HID input, then sends frames and input over a WebSocket. A Tart VM feasibility test comes first.
   - The web PoC in this branch (`internal/review`, `cmd/review-poc`) works end to end. See the screenshot in the
     thread.
 
@@ -144,18 +146,40 @@ optional client-side capture later.
 | Component | Binary | Runs on | Job |
 |---|---|---|---|
 | `rux review` CLI | rux (guest copy) | guest | Agent-facing. It starts or attaches to a dev server (`--port`, `--url`, or `-- CMD` that it runs and waits for), and can find ports the way leaf's start page does. It registers the review with the authority (`POST /review?thread=ID`, Bearer thread token) and prints the link. The agent then ends its turn. |
-| Review host | rux authority | host | A separate listener (e.g. `--review-listen 127.0.0.1:7702`), behind `tailscale serve --https=8443` and optionally `funnel`. It routes by review cookie, proxies to the guest, and injects the overlay. It also serves the iOS review page, stores notes as thread events (`rux_review_note`), and delivers them through `enqueueUser`. |
-| Tunnel | rox | host | `rox tunnel add NAME PORT [--json]` returns `127.0.0.1:LOCAL`. This is `openExposureTunnel` without Tailscale, restored like exposures. The authority uses it for the dev server port and the sim stream port. |
-| `rox-simd` | new Swift helper (embedded in rux-darwin, unpacked like leaf's) | macOS guest | Boots and selects devices, streams frames (IOSurface → JPEG/H.264) over a WebSocket on `127.0.0.1`, accepts input, serves accessibility snapshots and screenshots. It also gives agents a `rux sim snapshot/tap/…` CLI like `leaf sim`. |
-| macOS Xcode template | rox | host | `rox template macos --xcode`, based on `ghcr.io/cirruslabs/macos-tahoe-xcode`, with an iOS runtime. |
-| App | rux app | phone or desktop | Review-note cards in the thread (pin, comment, screenshot), an "Open review" link, and "Share for review…" to mint a token link. Optionally a push "Sam left 3 notes". |
+| Review host | `internal/review`, linked into both rux builds | **where the thread runs** (see placement below) | A reverse proxy that injects the overlay, plus the iOS review page. It has two listeners, one per exposure, because a port is either served or funneled, never both: a tailnet one (`rox serve`, or `tailscale serve` on the authority) and a public one (`rox funnel` / `tailscale funnel`) that only accepts reviewer links. It does not message the agent. Notes go to the authority's **review queue** for the thread. |
+| Review queue | rux authority | host | Stores notes as thread events (`rux_review_note`), with status `new`, `sent`, `dismissed` or `done`. The developer triages them in the thread. "Send to agent" (one note or several selected) builds one numbered message and delivers it through `enqueueUser`. It also issues and revokes reviewer links and sends a push ("Sam left 3 notes"). |
+| Tunnel | rox | host | `rox tunnel add NAME PORT [--json]` returns `127.0.0.1:LOCAL`. This is `openExposureTunnel` without Tailscale, restored like exposures. It is used when the authority hosts the review for a guest thread. |
+| `rox-simd` | new Swift helper, written clean-room (see decisions) | macOS guest | Boots and selects devices, streams frames (IOSurface → JPEG/H.264) over a WebSocket on `127.0.0.1`, accepts input, serves accessibility snapshots and screenshots. It also gives agents a `rux sim snapshot/tap/…` CLI. |
+| macOS Xcode image | rox | host | A separate image layered on the plain one, e.g. `rox template macos --xcode`, which writes a separate image name. `rox template macos` stays as it is. |
+| App | rux app | phone or desktop | A **Review** tab or section in the thread: the queue as cards (pin, comment, screenshot, reviewer, verified or link), with send, dismiss and done. It also has "Open review", and "Share for review…" to issue a reviewer link. |
 
-Why the authority and not the guest?
+### Placement: follow the thread's zone
 
-- The authority already has the reviewer's identity (Tailscale headers), the thread, asset storage and
-  `enqueueUser`.
-- The review link keeps working while the guest is asleep: the authority can wake the guest.
-- Agent-written code in the guest never sees reviewer tokens.
+The same `internal/review` code runs wherever the project's [zone](../rux/projects-and-managers.md#zoning-a-project)
+put the thread. The authority picks the placement when `rux review` registers. In every placement notes end up in the
+authority's queue, so the developer always sees them in the same way.
+
+| Thread runs on | Dev server is at | Review host runs | Exposed with |
+|---|---|---|---|
+| `host` (zone lists `host`) | `127.0.0.1:PORT` on the authority's machine | in the authority, proxying straight to it | the authority's own `tailscale serve` (tailnet) and `tailscale funnel` (public) on the review ports |
+| a local guest (`linux`, `macos`, `container:*`) | in the guest | **default: in the authority**, through `rox tunnel` | as for `host` |
+| | | or in the guest (`rux review --in-guest`, or when the authority can't run rox for that guest) | `rox serve add` (tailnet) and/or `rox funnel add` (public) on the guest's review port, run by the authority on the agent's behalf |
+| a cloud guest (`fly`, `railway`) | in the guest | in the guest, which is already on the tailnet | `rox serve` / `rox funnel` as above |
+
+Reasons for the authority default:
+
+- The authority already knows the tailnet viewer's identity (Tailscale headers).
+- The link survives the guest sleeping: the authority can show "waking…" and wake it.
+- Reviewer link secrets never sit in a guest that agent code runs in.
+
+When the review host runs in the guest, it:
+
+- checks reviewer links by asking the authority (`POST /review/check` on the guest listener with the thread token),
+  so the secrets still stay on the authority;
+- posts notes to `POST /review/notes?thread=ID` with the same token.
+
+Agents can't expose ports today, so the authority runs `rox serve` or `rox funnel` for them. A public funnel is
+only opened after the owner approves it in the app, the same way actions are approved.
 
 ### Data flow
 
@@ -183,27 +207,29 @@ flowchart LR
   Rox --> Simd
   Reviewer --> TS --> RH
   RH -->|HTTP + WS| Rox
-  RH -->|note| Auth
+  RH -->|"note → review queue"| Auth
   Auth -->|"render note screenshot"| Shot
-  Auth -->|"enqueueUser: next message + image"| Agent
+  Auth -->|"developer sends from the review queue (enqueueUser)"| Agent
 ```
 
 ```mermaid
 sequenceDiagram
   participant R as Reviewer
-  participant H as Review host (authority)
-  participant T as Thread outbox
+  participant H as Review host (authority or guest)
+  participant Q as Review queue (authority)
+  participant D as Developer (rux app)
   participant A as Agent
-  A->>H: rux review --port 5173 (via guest listener)
-  H-->>A: https://authority.ts.net:8443/r/TOKEN
-  A->>A: posts link with rux ui / message, ends turn
+  A->>Q: rux review --port 5173 (guest listener, thread token)
+  Q-->>A: review registered, placement chosen, links
+  D->>Q: Share for review… (named link; a public one needs approval)
   R->>H: opens link (cookie set, redirected to /)
   H->>R: app HTML + overlay script
-  R->>H: pins and draws (drafts kept in the page)
-  R->>H: "Send 3 notes" POST /__review/feedback
-  H->>T: rux_review_note events, enqueueUser(text + screenshots)
-  T->>A: next message: numbered notes with page data quoted
-  A->>A: fixes, then rux review --again (same link, notes marked resolved)
+  R->>H: pins, draws, notes (each POST /__review/feedback)
+  H->>Q: rux_review_note (status new) + screenshot
+  Q-->>D: push "Sam left 3 notes"
+  D->>Q: triage: dismiss one, edit one, select two → Send to agent
+  Q->>A: enqueueUser: one numbered message, page data quoted, images
+  A->>A: fixes, then rux review --again (same link; sent notes shown as done)
 ```
 
 ### What the agent receives (PoC output)
@@ -225,8 +251,10 @@ Their comment:
 (review note 3f4dcdc1)
 ```
 
-The real version batches the notes into one numbered message, like `leaf review`. It attaches each note's screenshot as
-a `wireMsg.Files` image and adds React component and source info when React Grab finds it.
+In the real version, notes wait in the thread's review queue until the developer sends them. "Send to agent" turns the
+selected notes into one numbered message (the developer can edit or add to it first). Each note's screenshot goes as a
+`wireMsg.Files` image, and React component and source info is added when the overlay can find it. Nothing reaches the
+agent without the developer: a reviewer can only add to the queue.
 
 ### CLI and UX sketch
 
@@ -235,8 +263,12 @@ a `wireMsg.Files` image and adds React component and source info when React Grab
 rux review --port 5173 --title "Checkout redesign"       # attach to a running server
 rux review -- npm run dev                                 # start it, wait for the port, attach
 rux review --sim "iPhone 17 Pro" --app build/MyApp.app    # macOS guests: boot, install, launch, stream
-rux review --share sam@example.com --expires 7d           # funnel link with a named token (needs owner OK)
 rux review ls | stop [ID] | again [ID]                    # again: re-notify reviewers, keep the link
+
+# reviewer links are issued by the developer (app: "Share for review…", or on the authority):
+rux review share THREAD --name Sam [--public] [--expires 7d] [--devices 1]
+rux review links THREAD | revoke LINK
+rux review queue THREAD [--send 1,3 | --dismiss 2]        # the queue from a terminal
 
 # for agents driving the sim themselves (leaf-sim style)
 rux sim snapshot -i | tap @e3 | fill @e7 "hi" | screenshot
@@ -248,7 +280,8 @@ rox template macos --xcode
 
 The reviewer gets one link:
 
-- Web: the real app plus a floating bar with 📍 Comment, ✏️ Draw, 📝 Note, and "Send N notes".
+- Web: the real app plus a floating bar with 📍 Comment, ✏️ Draw, 📝 Note and Notes. Each note is submitted on its
+  own, and the reviewer sees "Sent to the developer".
 - iOS: the phone frame on a canvas, live and touchable, with a "Comment" mode that pins on the canvas. Each note
   carries the accessibility element under the point and a crop.
 
@@ -269,7 +302,8 @@ The reviewer gets one link:
 - **Shared mode** (funnel, for non-technical outsiders): links carry a 128-bit token. The token is exchanged once for
   an `HttpOnly`, `SameSite=Lax` cookie and stripped from the URL (as in the PoC). Tokens are per reviewer (named), and
   have an expiry and revoke. They are scoped to one review and never valid on the app port. Rate-limit note POSTs.
-  Creating a public link needs the owner's approval in the app, the way actions do.
+  Creating a public link needs the owner's approval in the app, the way actions do. How much a link proves about
+  who is using it is covered in [Reviewer identity](#reviewer-identity-for-outsiders).
 - **Untrusted inputs to the agent.** Page text, HTML and titles are quoted between markers, with marker copies broken
   up (from leaf). Each note says it came through the review host. App JS on the review origin can POST notes, so the
   reviewer's identity is added server-side from the cookie or header and is never taken from the body.
@@ -285,28 +319,68 @@ The reviewer gets one link:
 | # | Phase | Size | Notes |
 |---|---|---|---|
 | 0 | **This spike**: web PoC (`internal/review`, `cmd/review-poc`) | done | The proxy, injection, token cookie, overlay (pin, draw, note, list), JSON notes and the agent message all work. Tests are in `internal/review/review_test.go`. |
-| 1 | Web review host MVP, tailnet only | M (≈1 week) | `rox tunnel`. Authority review listener, cookie routing and `/r/TOKEN`. `rux review --port / -- CMD`. Batched "Send N notes" delivered with `enqueueUser`. `rux_review_note` events and app cards. SPA route changes (history hook), CSP nonce, HMR websocket check (Vite, Next). A skill doc. |
-| 2 | Screenshots + share links | M | Per-note screenshot rendered in the guest at the reviewer's viewport, attached as Files. Named, expiring funnel tokens with an owner-approval prompt. Web push for new notes. Resolved and unresolved notes across rounds (`again`). Optionally React Grab for component and source info. |
-| 3 | iOS feasibility on a real Mac | S (1–2 days, needs the user's Mac) | Xcode Tart image. Check that a simulator boots and renders under `tart run --no-graphics` and over SSH. Try `idb video-stream` and `idb ui tap` in the VM, and measure fps, latency and CPU. **Go/no-go gate** for phase 4, and the place to choose idb or our own helper. |
-| 4 | `rox-simd` + iOS review page | L (2–3 weeks) | IOSurface → JPEG over a WebSocket, Indigo HID input, AX snapshot and screenshot, `rux sim …` agent CLI, canvas review page with pins. Must handle Xcode-version breakage (feature checks and clear errors, as in leaf). |
+| 1 | Web review host and review queue, tailnet **and** public | M–L (≈1.5–2 weeks) | `rox tunnel`. Placement by zone (authority by default, in the guest when chosen or for cloud guests). Two listeners: serve and funnel. `rux review --port / -- CMD`. Review queue events, a Review section in the thread with send, dismiss and done, and `enqueueUser` on send. Reviewer links: named, expiring, revocable and device-claimed, with owner approval for public links. Rate limits. Push for new notes. SPA route changes (history hook), CSP nonce, HMR websocket check (Vite, Next). A skill doc. |
+| 2 | Screenshots and rounds | M | Per-note screenshot rendered in the guest at the reviewer's viewport, attached as Files. Rounds (`again`), with sent notes shown as done to reviewers. React component and source info. Stronger identity if wanted (see below). |
+| 3 | iOS feasibility on a real Mac | S (1–2 days, needs your Mac) | Build the Xcode image (`rox template macos --name macos-xcode --base ghcr.io/cirruslabs/macos-tahoe-xcode:latest`, if the existing flags are enough). Check that a simulator boots and renders under `tart run --no-graphics` and over SSH. Measure `simctl io screenshot` and `idb video-stream` fps, latency and CPU as a baseline. **Go/no-go gate** for phase 4. |
+| 4 | `rox-simd` (clean room) + iOS review page | L (2–3 weeks) | Written by an agent that never sees leaf, from the spec in [Clean-room helper](#clean-room-helper). IOSurface → JPEG over a WebSocket, HID input, AX snapshot and screenshot, `rux sim …` agent CLI, canvas review page with pins. A `macos:xcode` zone kind. Feature probes with clear errors when an Xcode changes the private API. |
 | 5 | Polish | M | H.264 + WebCodecs, rotation, multi-touch, hardware keyboard, and a TUI preview over Kitty graphics in the authority TUI. Android emulator through the same page (`adb screenrecord` / scrcpy). Windows guests on the Proxmox backend, if wanted. |
 
-## 6. Decisions needed from you
+## 6. Decisions (2026-11-30)
 
-1. **Where the review host lives.** I recommend the authority (above). The alternative is a guest-side proxy exposed
-   with `rox serve` (tailnet only) or `rox funnel` (internet). It is simpler, but delivery then needs a new guest →
-   own-thread message route, and reviewer tokens would sit in the guest.
-2. **Outsiders.** Should non-tailnet reviewers be in scope for phase 1, or tailnet only (`serve`) first? Reaching
-   them needs a funnel, which means a public URL and the approval and expiry design.
-3. **Delivery cadence.** Should notes go one by one (each wakes the agent), as a batch on "Send", or as a batch plus
-   an auto-flush after N minutes idle? I recommend batch on Send.
-4. **Private Apple frameworks.** Are we OK shipping a helper that `dlopen`s CoreSimulator, SimulatorKit and
-   AccessibilityPlatformTranslation (as leaf and idb do), or idb only?
-5. **Borrowing from leaf.** leaf is MIT, so we may port pieces such as the CoreSimulator, HID and AX bridge, with its
-   copyright notice kept. Do you want that, or a clean-room helper?
-6. **macOS image size.** An Xcode Tart image is tens of GB. Should it be a separate template (`--xcode`) or the
-   default macOS one?
-7. **Reviewer identity in shared mode.** Is a named token enough, or do outsiders need email magic links?
+| Question | Decision | What it means here |
+|---|---|---|
+| Where the review host runs | Either, depending on what the zone allows | [Placement](#placement-follow-the-threads-zone): the authority hosts it for `host` threads and, by default, for local guests. The guest hosts it when chosen, or for cloud guests, exposed with `rox serve` and/or `rox funnel`. |
+| Outside reviewers | Tailnet and public, both in phase 1 | Two listeners per review host (served and funneled ports). Public links need owner approval. |
+| Delivery | Notes go into a queue the developer reviews inside the thread | Reviewers never message the agent directly. The developer triages the queue and sends selected notes as one message. |
+| Private Apple frameworks | My call: **use them**, in our own helper | idb loads the same frameworks (FBSimulatorControl) underneath, so going "idb only" adds a Python client and a companion daemon without avoiding the risk. Our helper probes each class and symbol at startup and fails with a clear message. Screenshots, boot, install and launch use public `simctl`, so they keep working when a private piece breaks. idb is only used as a measuring baseline in phase 3. |
+| leaf's code | Clean room | See [Clean-room helper](#clean-room-helper). |
+| Xcode image | Whatever supports it while keeping macOS simple | `rox template macos` is unchanged. The Xcode image is a second, opt-in image built from cirruslabs' Xcode base. A `macos:xcode` zone kind (like `container:docker`) lets a project ask for it, and an authority reports it in its caps only if that image exists. |
+| Outsiders' identity | Asked for detail | See [Reviewer identity](#reviewer-identity-for-outsiders). |
+
+### Clean-room helper
+
+- **The spec.** I've read leaf, so I write only a *functional* spec for `rox-simd`, without leaf's code, structure,
+  symbol choices or file layout. Section 1 of this doc describes leaf's internals, so it is **not** given to the
+  implementer. The spec covers:
+  - what it does: devices, frames, input, accessibility snapshot, the socket and WebSocket protocol;
+  - its CLI and errors;
+  - performance targets.
+- **The implementer** is a fresh agent in its own guest. It is told not to fetch or read leaf. It may use Apple's
+  documentation, `xcrun simctl help`, public headers, the class-dump output of the frameworks on its own Mac, and
+  general public write-ups.
+- **idb.** If it uses facebook/idb (MIT) as a reference, that is a separate license question. Any copied code keeps
+  idb's notice.
+- **Record.** Its thread is kept as a record of how the helper was written.
+- **The web code in this branch** (proxy and overlay) was written from scratch. It shares one *idea* with leaf:
+  quoting page data between markers. Ideas aren't covered by copyright, but if you want the web side to be strictly
+  clean room too, it can be rewritten by an agent that hasn't seen leaf.
+
+### Reviewer identity for outsiders
+
+The question is how sure the developer can be about who left a note. Tailnet reviewers are already verified by
+Tailscale (`Tailscale-User-Login`). Outsiders arrive over the funnel, where we have to establish identity ourselves.
+From cheapest to strongest:
+
+| Option | How it works | What it proves | Costs and risks |
+|---|---|---|---|
+| A. Named link | The developer issues "link for Sam". Whoever has the link is shown as Sam. | Only that someone has the link. | Forwarding the link, or a leak through chat or email previews, lets anyone post as "Sam". Fine for friendly reviewers and short expiries. |
+| B. Named link, **claimed by the first device** | Like A, but the first browser to open it gets a long-lived cookie and the link is then used up. A second device sees "ask for a new link". The developer can allow N devices or re-issue. | That notes come from the device that opened the link first. | If someone else opens it first (a link preview bot, a forward), Sam is locked out and asks again. We must skip known preview bots and only claim on a real page load with JS. No extra infrastructure. |
+| C. Email magic link | The developer adds `sam@example.com`. The reviewer enters their email and gets a one-time sign-in link, valid for ~15 minutes. | Control of that mailbox. | Needs outbound email: an SMTP or provider key stored in rix, plus a sender domain with SPF/DKIM so it isn't marked as spam. Emails can be slow, and some reviewers find this flow confusing. |
+| D. Sign in with Google, Apple or GitHub (OIDC) | The reviewer clicks "Continue with Google". We check the email against the review's allowed list. | A verified account email. | An OAuth app registration per authority, and a stable public callback URL (the funnel hostname is stable). Some setup for you; the smoothest for reviewers who have those accounts. |
+| E. Passkey after first visit | Add to B: the first visit creates a passkey, and later visits from any device use it. | Same person over time. | Browser support is good, but non-technical users find passkeys confusing. Later, if at all. |
+
+**Recommendation.**
+
+- **Phase 1: B** for every public link. Links are named, single-device, expiring (default 7 days) and revocable.
+  Each note shows its badge:
+  - **verified** (tailnet login, or later email or OIDC);
+  - **link: Sam**, meaning we only know it came through Sam's link.
+- **Later:** add **C or D** only if you need proof of identity (clients, legal sign-off). D is less work for us if
+  your reviewers have Google or Apple accounts. C works for anyone, but needs an email provider.
+- **Low risk either way.** Notes only reach the queue, and the developer triages them, so a forged note can waste
+  time but can't make the agent do anything.
+
+Your call: is B enough for phase 1, and if stronger identity is needed later, which of C or D?
 
 ## Trying it
 
