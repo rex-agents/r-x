@@ -85,6 +85,7 @@
           }
           sctx.drawImage(bmp, 0, 0);
           lastTs = p.ts;
+          if (!frames && $("status").textContent === "connected") status("live", "live");
           frames++;
         }
         if (bmp.close) bmp.close();
@@ -232,7 +233,7 @@
   marks.addEventListener("pointermove", (ev) => {
     if (mode === "use" && down) {
       const now = performance.now();
-      if (now - lastMove < 16) return; // the helper coalesces to 8 ms; 60 a second is plenty
+      if (now - lastMove < 17) return; // SimulatorKit drops drags closer than 16 ms apart
       lastMove = now;
       const p = toDev(ev);
       send({ op: "touch", phase: "move", x: p.x, y: p.y });
@@ -275,11 +276,25 @@
   const keyNames = { Enter: "enter", Escape: "escape", Backspace: "backspace", Tab: "tab", " ": "space",
     ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Home: "home", End: "end",
     PageUp: "pageup", PageDown: "pagedown" };
+  // Keys and text go out at least 25 ms apart: iOS drops keystrokes that come faster.
+  const keyQueue = [];
+  let keyBusy = false;
+  function sendKey(msg) {
+    keyQueue.push(msg);
+    if (!keyBusy) pumpKeys();
+  }
+  function pumpKeys() {
+    const m = keyQueue.shift();
+    keyBusy = !!m;
+    if (!m) return;
+    send(m);
+    setTimeout(pumpKeys, 25);
+  }
   let typed = "", typeTimer = 0;
   function typeText(s) {
     typed += s;
     clearTimeout(typeTimer);
-    typeTimer = setTimeout(() => { if (typed) send({ op: "text", text: typed }); typed = ""; }, 40);
+    typeTimer = setTimeout(() => { if (typed) sendKey({ op: "text", text: typed }); typed = ""; }, 40);
   }
   function keyMsg(ev) {
     const mods = [];
@@ -289,11 +304,9 @@
     if (ev.shiftKey) mods.push("shift");
     let name = keyNames[ev.key] || (/^F([1-9]|1[0-2])$/.test(ev.key) ? ev.key.toLowerCase() : "");
     if (name === "space" && !ev.metaKey && !ev.ctrlKey) return null; // typed as text
-    if (name) return { op: "key", key: name, modifiers: mods };
+    if (name) return { op: "key", name, modifiers: mods };
     if ((ev.metaKey || ev.ctrlKey) && /^[a-z0-9]$/i.test(ev.key)) {
-      const k = ev.key.toLowerCase();
-      const usage = k >= "a" ? 4 + k.charCodeAt(0) - 97 : k === "0" ? 39 : 30 + k.charCodeAt(0) - 49;
-      return { op: "key", usage, modifiers: mods };
+      return { op: "key", name: ev.key.toLowerCase(), modifiers: mods };
     }
     return null;
   }
@@ -303,8 +316,8 @@
     const k = keyMsg(ev);
     if (k) {
       ev.preventDefault();
-      if (typed) { clearTimeout(typeTimer); send({ op: "text", text: typed }); typed = ""; }
-      send(k);
+      if (typed) { clearTimeout(typeTimer); sendKey({ op: "text", text: typed }); typed = ""; }
+      sendKey(k);
     } else if (ev.key.length === 1 && !ev.metaKey && !ev.ctrlKey && t !== $("kbd")) {
       ev.preventDefault();
       typeText(ev.key);
@@ -317,7 +330,7 @@
     $("kbd").value = "";
   });
   $("kbd").addEventListener("beforeinput", (ev) => {
-    if (ev.inputType === "deleteContentBackward") send({ op: "key", key: "backspace", modifiers: [] });
+    if (ev.inputType === "deleteContentBackward") sendKey({ op: "key", name: "backspace", modifiers: [] });
   });
 
   // ---- notes ----

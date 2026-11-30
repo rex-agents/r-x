@@ -90,32 +90,45 @@ func (r Rect) Contains(x, y float64) bool {
 	return x >= r.X && y >= r.Y && x < r.X+r.W && y < r.Y+r.H
 }
 
-// Device is one simulator.
+// Device is one simulator. On the wire its size is top-level "w"/"h": the device type's
+// portrait pixels.
 type Device struct {
 	UDID    string  `json:"udid"`
 	Name    string  `json:"name"`
 	Runtime string  `json:"runtime"`
 	State   string  `json:"state"`
-	Size    Size    `json:"size"`
+	Size    Size    `json:"-"`
 	Scale   float64 `json:"scale"`
 }
 
-// UnmarshalJSON reads the screen size either as "size":{"w","h"} (like snapshot's) or as
-// top-level "w"/"h" (like the stream's hello). The spec doesn't fix which.
+// MarshalJSON writes the size as "w"/"h", as rox-simd does.
+func (d Device) MarshalJSON() ([]byte, error) {
+	type plain Device
+	return json.Marshal(struct {
+		plain
+		W int `json:"w"`
+		H int `json:"h"`
+	}{plain(d), d.Size.W, d.Size.H})
+}
+
+// UnmarshalJSON reads the size as top-level "w"/"h" (the wire format), or as "size":{"w","h"}.
 func (d *Device) UnmarshalJSON(b []byte) error {
 	type plain Device
 	var v struct {
 		plain
-		W, H   int
-		Width  int `json:"width"`
-		Height int `json:"height"`
+		W      int   `json:"w"`
+		H      int   `json:"h"`
+		Sz     *Size `json:"size"`
+		Width  int   `json:"width"`
+		Height int   `json:"height"`
 	}
 	if err := json.Unmarshal(b, &v); err != nil {
 		return err
 	}
 	*d = Device(v.plain)
-	if d.Size.W == 0 {
-		d.Size = Size{W: max(v.W, v.Width), H: max(v.H, v.Height)}
+	d.Size = Size{W: max(v.W, v.Width), H: max(v.H, v.Height)}
+	if v.Sz != nil && d.Size.W == 0 {
+		d.Size = *v.Sz
 	}
 	return nil
 }
@@ -127,9 +140,13 @@ func (d Device) Booted() bool { return d.State == "Booted" || d.State == "booted
 type App struct {
 	Bundle string `json:"bundle"`
 	Name   string `json:"name"`
-	// User is true for apps the user installed, when the helper says.
-	User bool `json:"user,omitempty"`
+	// Type is "user" or "system" (apps), and PID the process (snapshot, launch).
+	Type string `json:"type,omitempty"`
+	PID  int    `json:"pid,omitempty"`
 }
+
+// User reports whether the user installed the app.
+func (a App) User() bool { return a.Type == "user" }
 
 // Element is one accessibility element on screen.
 type Element struct {
@@ -150,16 +167,20 @@ func (e Element) IsEnabled() bool { return e.Enabled == nil || *e.Enabled }
 
 // Snapshot is the frontmost app's screen as text.
 type Snapshot struct {
-	App      App       `json:"app"`
-	Size     Size      `json:"size"`
-	Elements []Element `json:"elements"`
+	App         App       `json:"app"`
+	Size        Size      `json:"size"`
+	Orientation string    `json:"orientation,omitempty"`
+	Elements    []Element `json:"elements"`
 }
 
 // Hello is the stream's first text message, and "size" on a change.
 type Hello struct {
-	Type        string  `json:"type"`
-	W           int     `json:"w"`
-	H           int     `json:"h"`
+	Type string `json:"type"`
+	W    int    `json:"w"`
+	H    int    `json:"h"`
+	// FrameW and FrameH are the encoded frames' size, after max_width. Input is in W, H.
+	FrameW      int     `json:"frame_w,omitempty"`
+	FrameH      int     `json:"frame_h,omitempty"`
 	Scale       float64 `json:"scale,omitempty"`
 	Orientation string  `json:"orientation,omitempty"`
 	Format      string  `json:"format,omitempty"`

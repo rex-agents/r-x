@@ -146,7 +146,7 @@ func TestSimTextKeySwipe(t *testing.T) {
 			swipes = append(swipes, in)
 		}
 	}
-	if len(keys) != 2 || keys[0].Fields["usage"] != 4.0 || keys[0].Fields["modifiers"].([]any)[0] != "cmd" || keys[1].Fields["key"] != "enter" {
+	if len(keys) != 2 || keys[0].Fields["name"] != "a" || keys[0].Fields["modifiers"].([]any)[0] != "cmd" || keys[1].Fields["name"] != "enter" {
 		t.Fatalf("keys: %+v", keys)
 	}
 	if len(swipes) != 3 || swipes[0].Fields["y1"].(float64) <= swipes[0].Fields["y2"].(float64) ||

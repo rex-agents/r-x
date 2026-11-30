@@ -283,11 +283,11 @@ func TestSimStreamProxy(t *testing.T) {
 
 func TestSimInputRebuilt(t *testing.T) {
 	cases := map[string]string{
-		`{"op":"touch","phase":"down","x":1,"y":2,"extra":true}`:  `{"op":"touch","phase":"down","x":1,"y":2}`,
-		`{"op":"swipe","x1":0,"y1":0,"x2":0,"y2":9,"seconds":99}`: `{"op":"seconds","x1":0}`,
-		`{"op":"key","key":"enter","modifiers":["cmd","rm -rf"]}`: `{"key":"enter","modifiers":["cmd"],"op":"key"}`,
-		`{"op":"text","text":"hi","udid":"X"}`:                    `{"op":"text","text":"hi"}`,
-		`{"op":"keyframe","udid":"X"}`:                            `{"op":"keyframe"}`,
+		`{"op":"touch","phase":"down","x":1,"y":2,"extra":true}`:   `{"op":"touch","phase":"down","x":1,"y":2}`,
+		`{"op":"swipe","x1":0,"y1":0,"x2":0,"y2":9,"seconds":99}`:  `{"op":"seconds","x1":0}`,
+		`{"op":"key","name":"enter","modifiers":["cmd","rm -rf"]}`: `{"name":"enter","modifiers":["cmd"],"op":"key"}`,
+		`{"op":"text","text":"hi","udid":"X"}`:                     `{"op":"text","text":"hi"}`,
+		`{"op":"keyframe","udid":"X"}`:                             `{"op":"keyframe"}`,
 	}
 	for in, want := range cases {
 		got, err := simInput([]byte(in))

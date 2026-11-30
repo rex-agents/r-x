@@ -17,7 +17,7 @@ import (
 var interactiveRoles = map[string]bool{
 	"button": true, "textfield": true, "securetextfield": true, "searchfield": true, "textview": true,
 	"checkbox": true, "switch": true, "toggle": true, "slider": true, "stepper": true, "picker": true,
-	"link": true, "cell": true, "tab": true, "menuitem": true, "segment": true, "key": true,
+	"link": true, "cell": true, "tab": true, "menuitem": true, "segment": true, "segmented": true, "key": true,
 }
 
 // Interactive reports whether an agent would act on the element.

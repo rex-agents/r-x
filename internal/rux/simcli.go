@@ -295,13 +295,26 @@ func (sc *simCmd) run(cmd string, args []string) error {
 		}
 		sc.c.Timeout = time.Duration(secs+15) * time.Second
 		if dev.Booted() {
-			fmt.Fprintf(sc.out, "%s is already booted\n", dev.Name)
+			fmt.Fprintf(sc.out, "%s is booted; checking it's ready…\n", dev.Name)
+		} else {
+			fmt.Fprintf(sc.out, "booting %s (%s); this usually takes 30 s or so, up to %d s…\n", dev.Name, dev.Runtime, secs)
 		}
-		if err := sc.c.Do(sc.ctx, "boot", map[string]any{"udid": dev.UDID, "timeout": secs}, nil); err != nil {
+		if f, ok := sc.out.(*os.File); ok {
+			f.Sync()
+		}
+		var out struct {
+			Settled   *bool `json:"settled"`
+			ElapsedMS int   `json:"elapsed_ms"`
+		}
+		stop := simProgress(sc.out, 10*time.Second)
+		err = sc.c.Do(sc.ctx, "boot", map[string]any{"udid": dev.UDID, "timeout": secs}, &out)
+		stop()
+		if err != nil {
 			return err
 		}
-		if !dev.Booted() {
-			fmt.Fprintf(sc.out, "booted %s (%s, %s)\n", dev.Name, dev.Runtime, dev.UDID)
+		fmt.Fprintf(sc.out, "%s is ready (%s, %s) after %.1f s\n", dev.Name, dev.Runtime, dev.UDID, float64(out.ElapsedMS)/1000)
+		if out.Settled != nil && !*out.Settled {
+			fmt.Fprintln(sc.out, "note: its screen hadn't settled yet; the first snapshot may be empty")
 		}
 		return nil
 	case "shutdown":
@@ -345,13 +358,14 @@ func (sc *simCmd) run(cmd string, args []string) error {
 			f = map[string]any{"bundle": args[0]}
 		}
 		var out struct {
-			Frontmost *bool `json:"frontmost"`
+			Frontmost *bool  `json:"frontmost"`
+			Note      string `json:"note"`
 		}
 		if err := sc.on("launch", f, &out); err != nil {
 			return err
 		}
 		if out.Frontmost != nil && !*out.Frontmost {
-			fmt.Fprintf(sc.out, "launched %s, but it started in the background\n", args[0])
+			fmt.Fprintf(sc.out, "launched %s, but it isn't frontmost%s\n", args[0], map[bool]string{true: ": " + out.Note, false: ""}[out.Note != ""])
 		} else {
 			fmt.Fprintf(sc.out, "launched %s\n", args[0])
 		}
@@ -385,7 +399,7 @@ func (sc *simCmd) run(cmd string, args []string) error {
 			return writeJSONOut(sc.out, out.Apps)
 		}
 		for _, a := range out.Apps {
-			fmt.Fprintf(sc.out, "%-40s %s\n", a.Bundle, a.Name)
+			fmt.Fprintf(sc.out, "%-40s %-24s %s\n", a.Bundle, a.Name, a.Type)
 		}
 		return nil
 	case "screenshot", "shot":
@@ -741,8 +755,7 @@ func (sc *simCmd) swipe(args []string) error {
 var simKeyNames = map[string]bool{"enter": true, "escape": true, "backspace": true, "tab": true, "space": true, "up": true,
 	"down": true, "left": true, "right": true, "home": true, "end": true, "pageup": true, "pagedown": true}
 
-// simKey reads "enter", "cmd+a" or "f5" as a key request: a spec name, or a HID usage for
-// letters and digits (the spec's names don't cover them).
+// simKey reads "enter", "cmd+a" or "f5" as a key request: {name, modifiers}.
 func simKey(s string) (map[string]any, error) {
 	parts := strings.Split(strings.ToLower(strings.TrimSpace(s)), "+")
 	key := parts[len(parts)-1]
@@ -764,21 +777,17 @@ func simKey(s string) (map[string]any, error) {
 	f := map[string]any{"modifiers": mods}
 	switch {
 	case key == "return":
-		f["key"] = "enter"
+		f["name"] = "enter"
 	case key == "esc":
-		f["key"] = "escape"
+		f["name"] = "escape"
 	case key == "delete":
-		f["key"] = "backspace"
+		f["name"] = "backspace"
 	case simKeyNames[key]:
-		f["key"] = key
+		f["name"] = key
 	case len(key) >= 2 && key[0] == 'f' && func() bool { n, err := strconv.Atoi(key[1:]); return err == nil && n >= 1 && n <= 12 }():
-		f["key"] = key
-	case len(key) == 1 && key[0] >= 'a' && key[0] <= 'z':
-		f["usage"] = 4 + int(key[0]-'a') // HID keyboard usage page: a is 0x04
-	case len(key) == 1 && key[0] >= '1' && key[0] <= '9':
-		f["usage"] = 30 + int(key[0]-'1')
-	case key == "0":
-		f["usage"] = 39
+		f["name"] = key
+	case len(key) == 1 && (key[0] >= 'a' && key[0] <= 'z' || key[0] >= '0' && key[0] <= '9'):
+		f["name"] = key // a single character, as on a US keyboard
 	default:
 		return nil, simErrf("unknown key %q: use enter, escape, backspace, tab, space, up, down, left, right, home, end, pageup, pagedown, f1-f12, a-z or 0-9 (rux sim text types text)", key)
 	}
@@ -875,9 +884,7 @@ func (sc *simCmd) doctor() error {
 		}
 	}
 	bin := simdBin()
-	if bin == "" {
-		bad("rox-simd isn't installed (not on PATH, nor in ~/.rox-simd/bin). It ships in the macos:xcode guest image; an older image doesn't have it")
-	} else {
+	if bin != "" {
 		ctx, cancel := context.WithTimeout(sc.ctx, 30*time.Second)
 		var buf bytes.Buffer
 		cmd := exec.CommandContext(ctx, bin, "check")
@@ -886,17 +893,37 @@ func (sc *simCmd) doctor() error {
 		cancel()
 		good("rox-simd at %s", bin)
 		fmt.Fprintf(w, "\n$ rox-simd check\n%s\n", strings.TrimRight(buf.String(), "\n"))
-		if err != nil {
-			bad("rox-simd check failed (%v): the features it marks unsupported won't work with this Xcode", err)
+		var ee *exec.ExitError
+		if errors.As(err, &ee) && ee.ExitCode() == 2 {
+			bad("rox-simd check: some features are unsupported with this Xcode (above); those rux sim commands will fail with an unsupported error")
+		} else if err != nil {
+			bad("rox-simd check failed: %v", err)
 		}
 		fmt.Fprintln(w)
 	}
 	c, err := sim.Dial("")
 	if err != nil {
+		if bin == "" {
+			bad("rox-simd isn't installed (not on PATH, nor in ~/.rox-simd/bin). It ships in the macos:xcode guest image; an older image doesn't have it")
+		}
 		bad("%v. rox-simd serve runs from launchd as the logged-in user; if the guest has no GUI session (autologin), it can't start. Check that its launchd agent is loaded: launchctl list | grep -i rox-simd", err)
 	} else {
 		defer c.Close()
 		c.Timeout = 15 * time.Second
+		if bin == "" {
+			// No binary to run, but the running helper reports the same over its socket.
+			var rep simCheckReport
+			if err := c.Do(sc.ctx, "check", nil, &rep); err == nil {
+				fmt.Fprintf(w, "\nrox-simd %s, Xcode %s, macOS %s (its check, over the socket)\n", rep.Version, rep.Xcode, rep.MacOS)
+				for _, f := range rep.Features {
+					fmt.Fprintf(w, "%-14s %s  %s\n", f.Feature, map[bool]string{true: "ok", false: "unsupported"}[f.OK], f.Detail)
+					if !f.OK {
+						bad("%s is unsupported: %s", f.Feature, f.Detail)
+					}
+				}
+				fmt.Fprintln(w)
+			}
+		}
 		devs, err := c.Devices(sc.ctx)
 		if err != nil {
 			bad("rox-simd answers but listing devices failed: %v", simExplain(err, ""))
@@ -920,4 +947,37 @@ func (sc *simCmd) doctor() error {
 	}
 	fmt.Fprintln(w, "rux sim is ready")
 	return nil
+}
+
+// simProgress prints a dot every interval until stopped, so a long boot shows it's alive.
+func simProgress(w io.Writer, every time.Duration) func() {
+	done := make(chan struct{})
+	go func() {
+		t := time.NewTicker(every)
+		defer t.Stop()
+		start := time.Now()
+		for {
+			select {
+			case <-done:
+				return
+			case <-t.C:
+				fmt.Fprintf(w, "  still booting (%.0f s)…\n", time.Since(start).Seconds())
+			}
+		}
+	}()
+	return func() { close(done) }
+}
+
+// simCheckReport is rox-simd's check op (and GET /check).
+type simCheckReport struct {
+	Version      string `json:"version"`
+	Xcode        string `json:"xcode"`
+	MacOS        string `json:"macos"`
+	DeveloperDir string `json:"developer_dir"`
+	GUISession   bool   `json:"gui_session"`
+	Features     []struct {
+		Feature string `json:"feature"`
+		OK      bool   `json:"ok"`
+		Detail  string `json:"detail"`
+	} `json:"features"`
 }

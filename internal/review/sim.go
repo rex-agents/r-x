@@ -379,12 +379,12 @@ func simInput(data []byte) (map[string]any, error) {
 		}
 		return out, nil
 	case "key":
-		if k, ok := in["key"].(string); ok && len(k) <= 12 {
-			out["key"] = k
+		if k, ok := in["name"].(string); ok && k != "" && len(k) <= 12 {
+			out["name"] = k
 		} else if u, ok := in["usage"].(float64); ok && u >= 0 && u < 256 && u == math.Trunc(u) {
 			out["usage"] = u
 		} else {
-			return nil, errors.New("key needs a key name or a usage")
+			return nil, errors.New("key needs a name or a usage")
 		}
 		var mods []string
 		if ms, ok := in["modifiers"].([]any); ok {
@@ -488,10 +488,10 @@ func (p *simProxy) hold(ctx context.Context, ts uint64) {
 		p.client.Write(ctx, websocket.MessageText, b)
 	}
 	p.h.putHold(p.h.holdKey(p.sess), hold)
-	b, _ := json.Marshal(map[string]any{"op": "snapshot", "id": id})
-	if p.up.Write(ctx, websocket.MessageText, b) != nil {
-		return
-	}
+	defer func() {
+		b, _ := json.Marshal(map[string]any{"op": "snapshot", "id": id})
+		p.up.Write(ctx, websocket.MessageText, b)
+	}()
 	go func() {
 		select {
 		case <-hold.snapDone:
@@ -514,12 +514,14 @@ func (h *Host) simNote(sess Session, rv Review, f *Feedback) *simHold {
 	hold := h.takeHold(h.holdKey(sess), f.Frame)
 	f.Frame = 0
 	if hold != nil {
+		f.Sim.W, f.Sim.H, f.Sim.Orientation, f.Sim.Seen = hold.w, hold.h, hold.orientation, true
+		var s *sim.Snapshot
 		select {
-		case <-hold.snapDone:
+		case <-hold.snapDone: // snap is written before this closes, and never after
+			s = hold.snap
 		case <-time.After(3 * time.Second):
 		}
-		f.Sim.W, f.Sim.H, f.Sim.Orientation, f.Sim.Seen = hold.w, hold.h, hold.orientation, true
-		if s := hold.snap; s != nil {
+		if s != nil {
 			f.Sim.App, f.Sim.AppName = cut(s.App.Bundle, 200), cut(s.App.Name, 200)
 			if f.Point != nil {
 				if e, ok := sim.ElementAt(s.Elements, f.Point.X, f.Point.Y); ok {

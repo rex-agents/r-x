@@ -79,7 +79,7 @@ func New() *Fake {
 	dir, _ := os.MkdirTemp("", "simdfake-")
 	f := &Fake{changed: make(chan struct{}), unsupported: map[string]string{}, dir: dir, stop: make(chan struct{}),
 		CheckOutput: "rox-simd (fake) 0.0.0\nxcode 26.1 (17B55)\nframes      ok\ninput       ok\naccessibility ok\n"}
-	system := []sim.App{{Bundle: "com.apple.Preferences", Name: "Settings"}, {Bundle: "com.apple.mobilesafari", Name: "Safari"}}
+	system := []sim.App{{Bundle: "com.apple.Preferences", Name: "Settings", Type: "system"}, {Bundle: "com.apple.mobilesafari", Name: "Safari", Type: "system"}}
 	f.devices = []*device{
 		{Device: sim.Device{UDID: "FAKE-IPHONE-17-PRO", Name: "iPhone 17 Pro", Runtime: "iOS 26.1", State: "Booted",
 			Size: sim.Size{W: 1206, H: 2622}, Scale: 3}, orientation: "portrait", screen: "home", apps: slices.Clone(system)},
@@ -200,7 +200,22 @@ func (d *device) app() sim.App {
 }
 
 // elements are the screen's accessibility elements, in device pixels of portrait.
+// elements are the snapshot's elements: the app element itself isn't one, and its children have
+// depth 0, as in rox-simd.
 func (d *device) elements() []sim.Element {
+	var out []sim.Element
+	for _, e := range d.tree() {
+		if e.Depth == 0 {
+			continue // the app (a full-screen group)
+		}
+		e.Depth--
+		out = append(out, e)
+	}
+	return out
+}
+
+// tree is the screen with its app element, in screen pixels.
+func (d *device) tree() []sim.Element {
 	w := float64(d.Size.W)
 	cells := func(y float64, rows ...[2]string) []sim.Element {
 		var out []sim.Element
@@ -289,6 +304,9 @@ var keyNames = map[string]bool{"enter": true, "escape": true, "backspace": true,
 	"up": true, "down": true, "left": true, "right": true, "home": true, "end": true, "pageup": true, "pagedown": true}
 
 func validKey(name string) bool {
+	if len([]rune(name)) == 1 {
+		return true // a single character, as on a US keyboard
+	}
 	if keyNames[name] {
 		return true
 	}
@@ -314,8 +332,13 @@ func (f *Fake) do(op string, req map[string]any, via string) (map[string]any, er
 	if msg, ok := f.unsupported[op]; ok {
 		return nil, apiErr(sim.CodeUnsupported, "%s", msg)
 	}
-	if op == "devices" {
+	switch op {
+	case "devices":
 		return map[string]any{"devices": f.deviceList()}, nil
+	case "check":
+		return f.checkLocked(), nil
+	case "version":
+		return map[string]any{"version": "fake"}, nil
 	}
 	key, _ := req["udid"].(string)
 	if key == "" && op == "boot" {
@@ -341,11 +364,11 @@ func (f *Fake) do(op string, req map[string]any, via string) (map[string]any, er
 			d.State, d.screen = "Booted", "home"
 			f.bumpLocked(d)
 		}
-		return map[string]any{"udid": d.UDID, "state": d.State}, nil
+		return map[string]any{"udid": d.UDID, "state": d.State, "settled": true, "elapsed_ms": 1}, nil
 	case "shutdown":
 		d.State = "Shutdown"
 		f.bumpLocked(d)
-		return nil, nil
+		return map[string]any{"udid": d.UDID, "state": d.State}, nil
 	}
 	switch d.State {
 	case "Booted":
@@ -364,7 +387,7 @@ func (f *Fake) do(op string, req map[string]any, via string) (map[string]any, er
 		name := strings.TrimSuffix(filepath.Base(p), ".app")
 		bundle := "com.example." + strings.ToLower(name)
 		if !slices.ContainsFunc(d.apps, func(a sim.App) bool { return a.Bundle == bundle }) {
-			d.apps = append(d.apps, sim.App{Bundle: bundle, Name: name, User: true})
+			d.apps = append(d.apps, sim.App{Bundle: bundle, Name: name, Type: "user"})
 		}
 		return map[string]any{"bundle": bundle}, nil
 	case "launch":
@@ -373,7 +396,7 @@ func (f *Fake) do(op string, req map[string]any, via string) (map[string]any, er
 		for _, a := range d.apps {
 			if (b != "" && a.Bundle == b) || (n != "" && strings.EqualFold(a.Name, n)) {
 				d.launch(a)
-				return map[string]any{"frontmost": true, "bundle": a.Bundle}, nil
+				return map[string]any{"frontmost": true, "bundle": a.Bundle, "pid": 4242}, nil
 			}
 		}
 		return nil, apiErr(sim.CodeNotFound, "No app %s%s on %s. `rux sim apps` lists them.", b, n, d.Name)
@@ -393,8 +416,8 @@ func (f *Fake) do(op string, req map[string]any, via string) (map[string]any, er
 	case "apps":
 		apps := slices.Clone(d.apps)
 		slices.SortStableFunc(apps, func(a, b sim.App) int {
-			if a.User != b.User {
-				if a.User {
+			if a.User() != b.User() {
+				if a.User() {
 					return -1
 				}
 				return 1
@@ -418,7 +441,9 @@ func (f *Fake) do(op string, req map[string]any, via string) (map[string]any, er
 		if b, _ := req["interactive_only"].(bool); b {
 			els = slices.DeleteFunc(els, func(e sim.Element) bool { return !e.Interactive() })
 		}
-		return map[string]any{"app": d.app(), "size": d.Size, "elements": els}, nil
+		app := d.app()
+		app.PID = 4242
+		return map[string]any{"app": app, "size": d.Size, "orientation": d.orientation, "settled": true, "elapsed_ms": 5, "elements": els}, nil
 	case "tap":
 		x, okx := num(req["x"])
 		y, oky := num(req["y"])
@@ -463,7 +488,7 @@ func (f *Fake) do(op string, req map[string]any, via string) (map[string]any, er
 		}
 		return nil, nil
 	case "key":
-		name, _ := req["key"].(string)
+		name, _ := req["name"].(string)
 		if _, isUsage := num(req["usage"]); !isUsage && !validKey(name) {
 			return nil, apiErr(sim.CodeBadRequest, "unknown key %q", name)
 		}
@@ -475,7 +500,10 @@ func (f *Fake) do(op string, req map[string]any, via string) (map[string]any, er
 		}
 		return nil, nil
 	case "text":
-		s, _ := req["text"].(string)
+		s, ok := req["text"].(string)
+		if !ok {
+			s, _ = req["string"].(string)
+		}
 		var bad []string
 		for _, r := range s {
 			if (r < 0x20 || r > 0x7e) && r != '\n' && r != '\t' {
@@ -491,9 +519,12 @@ func (f *Fake) do(op string, req map[string]any, via string) (map[string]any, er
 		case "Address":
 			d.address += s
 		}
-		return nil, nil
+		return map[string]any{"typed": len([]rune(s))}, nil
 	case "button":
-		b, _ := req["button"].(string)
+		b, ok := req["button"].(string)
+		if !ok {
+			b, _ = req["name"].(string)
+		}
 		switch b {
 		case "home":
 			d.screen, d.focus = "home", ""
@@ -685,7 +716,7 @@ func asAPI(err error) *sim.Error {
 
 // ---- HTTP and WebSocket ----
 
-var httpStatus = map[string]int{sim.CodeNotFound: 404, sim.CodeNotBooted: 409, sim.CodeBooting: 503,
+var httpStatus = map[string]int{sim.CodeNotFound: 404, sim.CodeNotBooted: 409, sim.CodeBooting: 409,
 	sim.CodeUnsupported: 501, sim.CodeBadRequest: 400, sim.CodeTimeout: 504, sim.CodeInternal: 500}
 
 // Handler serves GET /devices, GET /devices/{udid}/screenshot and the stream.
@@ -727,6 +758,13 @@ func (f *Fake) Handler() http.Handler {
 		w.Write(data)
 	})
 	mux.HandleFunc("GET /devices/{udid}/stream", f.stream)
+	mux.HandleFunc("GET /check", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		out := f.checkLocked()
+		f.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(out)
+	})
 	return mux
 }
 
@@ -790,18 +828,21 @@ func (f *Fake) stream(w http.ResponseWriter, r *http.Request) {
 			}
 			id, hasID := req["id"]
 			switch {
+			case err != nil:
+				e := asAPI(err)
+				m := map[string]any{"type": "error", "code": e.Code, "message": e.Message}
+				if hasID {
+					m["id"] = id
+				}
+				b, _ := json.Marshal(m)
+				c.Write(ctx, websocket.MessageText, b)
 			case hasID:
 				resp := map[string]any{"type": "result", "id": id, "ok": err == nil}
 				for k, v := range out {
 					resp[k] = v
 				}
-				if err != nil {
-					resp["error"] = asAPI(err)
-				}
 				b, _ := json.Marshal(resp)
 				c.Write(ctx, websocket.MessageText, b)
-			case err != nil:
-				sendErr(asAPI(err))
 			}
 		}
 	}()
@@ -819,7 +860,11 @@ func (f *Fake) stream(w http.ResponseWriter, r *http.Request) {
 			if !first {
 				typ = "size"
 			}
-			hello, _ := json.Marshal(sim.Hello{Type: typ, W: size.W, H: size.H, Scale: d.Scale, Orientation: d.orientation, Format: "jpeg"})
+			fw, fh := size.W, size.H
+			if maxW > 0 && maxW < fw {
+				fw, fh = maxW, int(float64(size.H)*float64(maxW)/float64(size.W)+0.5)
+			}
+			hello, _ := json.Marshal(sim.Hello{Type: typ, W: size.W, H: size.H, FrameW: fw, FrameH: fh, Scale: d.Scale, Orientation: d.orientation, Format: "jpeg"})
 			f.mu.Unlock()
 			if c.Write(ctx, websocket.MessageText, hello) != nil {
 				return
@@ -896,4 +941,20 @@ func (s *Server) Close() {
 	defer cancel()
 	s.hs.Shutdown(ctx)
 	s.hs.Close()
+}
+
+// checkLocked is the check report (the socket's check op and GET /check).
+func (f *Fake) checkLocked() map[string]any {
+	feats := []map[string]any{}
+	for _, name := range []string{"gui-session", "lifecycle", "coresimulator", "frames", "input", "snapshot"} {
+		ok, detail := true, "fake"
+		for op, msg := range f.unsupported {
+			if op == name || (name == "snapshot" && op == "snapshot") {
+				ok, detail = false, msg
+			}
+		}
+		feats = append(feats, map[string]any{"feature": name, "ok": ok, "detail": detail})
+	}
+	return map[string]any{"version": "fake", "xcode": "27.2 (27B52)", "macos": "26.6.2", "developer_dir": "/Applications/Xcode.app/Contents/Developer",
+		"gui_session": true, "features": feats}
 }
