@@ -149,7 +149,7 @@ func (s *server) upgradeLegacy(t *thread, m threadMeta) {
 			break
 		}
 	}
-	cmd := s.runnerCommand(&m, s.advertiseFor(m.Runtime))
+	cmd := s.runnerCommand(&m, guestRuntime(&m))
 	// runnerCommand downloads the runner and execs it; run it detached instead
 	// of the old one. [r]ux keeps pkill from matching this shell itself.
 	script := `set -e; pkill -f '[r]ux-runner runner --server' || true; sleep 1; ` +

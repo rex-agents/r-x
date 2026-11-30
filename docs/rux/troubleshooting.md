@@ -19,6 +19,10 @@ Common rux problems and what to do about them.
 - **A sub-agent ignores messages**: if it's `stopped` or `failed` that's final, and `message_agent` says so. Start a new one.
 - **A guest is left over** (after a crash, or `n` on quit): `rox ls`, then `rox down NAME`.
 - **`rux agent wait` returns at once**: nothing was working.
-- **A thread's guest can't reach the server**: check `--advertise` and `--guest-cidrs`.
+- **A thread's guest can't reach the server** ("the guest's runner hasn't connected after 2 minutes"): the error says
+  which address the guest dialled and what its own address is. From the guest (`rox shell GUEST`), try
+  `curl -so /dev/null -w "%{http_code}\n" "http://GATEWAY:7701/dl/rux-runner?os=$(uname -s)&arch=$(uname -m)"`, with the gateway from `ip route` (Linux) or `route -n get default`
+  (macOS). A 403 means the listener refused the guest's address: add its subnet with `--guest-cidrs`. See
+  [how guests reach rux](serve.md#one-time-host-setup) for `--advertise` and `--guest-cidrs`.
 
 See also [rox](../rox/index.md) and [rix](../rix/index.md) for their own troubleshooting.
