@@ -213,8 +213,11 @@ type TemplateOptions struct {
 	// Default makes the template the backend's image even when another one is set.
 	Default bool
 	// Xcode marks a macOS template as having Xcode and the iOS Simulator, and checks that it does.
+	// It also builds rox-simd, the iOS Simulator helper, in the template and runs it as a launchd agent.
 	Xcode       bool
 	BootTimeout time.Duration
+	// Version is rox's version, which the rox-simd it builds reports.
+	Version string
 }
 
 func templateGuest(name, backend, user, identity string) *Guest {
@@ -474,6 +477,19 @@ func prepareMacosTemplate(o *TemplateOptions, configPath string, settings map[st
 		for _, line := range sys.Lines(out) {
 			ui.Detail("%s", line)
 		}
+		if xcode {
+			var report string
+			if err := ui.Run("Building rox-simd, the iOS Simulator helper, in "+name, "Built rox-simd and loaded it as a launchd agent", func(*ui.Step) error {
+				var err error
+				report, err = installSimd(g, o.Version)
+				return err
+			}); err != nil {
+				return err
+			}
+			for _, line := range sys.Lines(report) {
+				ui.Detail("%s", line)
+			}
+		}
 		shutDownTemplate(g, vm)
 		return ui.Run("Rebooting "+name+" to check that "+user+" signs in to the desktop", user+" signs in to the desktop", func(*ui.Step) error {
 			var err error
@@ -484,6 +500,16 @@ func prepareMacosTemplate(o *TemplateOptions, configPath string, settings map[st
 				out, err := guestRun(g, []string{"stat", "-f", "%Su", "/dev/console"}, "", 8*time.Second)
 				return true, out == user, err
 			})
+			if err == nil && xcode {
+				// rox-simd's agent starts with the desktop session.
+				_, err = sys.WaitFor(time.Minute, "rox-simd to start in "+name, func() (bool, bool, error) {
+					_, err := guestRun(g, []string{"bash", "-c", simdRunningCheck}, "", 8*time.Second)
+					return true, err == nil, nil
+				})
+				if err != nil {
+					err = fmt.Errorf("%w. Its log is ~/Library/Logs/rox-simd.log in the template", err)
+				}
+			}
 			if err == nil {
 				shutDownTemplate(g, vm)
 			}
@@ -516,7 +542,8 @@ func prepareMacosTemplate(o *TemplateOptions, configPath string, settings map[st
 	fields := []ui.Field{{Label: "Template", Value: name, Note: "(" + base + ")"}, {Label: "Password", Value: passwordPath},
 		{Label: "Config", Value: configPath, Note: "(macos)"}, {Label: "Launch", Value: ui.Code(launch)}}
 	if xcode {
-		fields = append(fields, ui.Field{Label: "Xcode", Value: "yes", Note: "(rux runs macos:xcode threads on it)"})
+		fields = append(fields, ui.Field{Label: "Xcode", Value: "yes", Note: "(rux runs macos:xcode threads on it)"},
+			ui.Field{Label: "rox-simd", Value: "~/.local/bin/rox-simd", Note: "(launchd agent " + SimdLabel + ")"})
 	}
 	ui.Card(name, "ready", fields)
 	if !isDefault {
