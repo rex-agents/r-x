@@ -1,0 +1,46 @@
+---
+import { Icon } from '@astrojs/starlight/components';
+import InstallCommand from './InstallCommand.astro';
+import { docs, repo } from './site';
+---
+
+<section class="rx-section rx-cta">
+  <div class="rx-cta-inner">
+    <h2>A team of coding agents you can run <span class="rx-accent">from your phone.</span></h2>
+    <InstallCommand class="rx-cta-install" />
+    <div class="rx-actions rx-cta-actions">
+      <a class="rx-btn rx-btn-primary" href={docs('getting-started/quick-start/')}>Quick start<Icon name="right-arrow" size="18px" /></a>
+      <a class="rx-btn rx-btn-secondary" href={docs('getting-started/installation/')}>Read the docs</a>
+    </div>
+  </div>
+  <nav class="rx-footer" aria-label="Footer">
+    <a href={repo}>GitHub</a>
+    <a href={`${repo}/releases`}>Releases</a>
+    <a href={`${repo}/issues`}>Issues</a>
+  </nav>
+</section>
+
+<style>
+  .rx-cta { padding: 112px 24px 72px; border-bottom: 0; }
+  .rx-cta-inner { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 28px; text-align: center; }
+  .rx-cta h2 { font-size: clamp(32px, 4vw, 48px); line-height: 1.08; letter-spacing: -0.025em; font-weight: 700; text-wrap: balance; }
+  .rx-cta-inner :global(.rx-cta-install) { width: 100%; max-width: 520px; box-sizing: border-box; text-align: left; }
+  .rx-cta-actions { justify-content: center; }
+  .rx-footer {
+    max-width: 1152px;
+    margin: 96px auto 0;
+    padding-top: 28px;
+    border-top: 1px solid var(--rx-hair);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 28px;
+    justify-content: center;
+    font-size: 15px;
+  }
+  .rx-footer a { color: var(--rx-muted); }
+  .rx-footer a:hover { color: var(--rx-text); }
+  @media (max-width: 40rem) {
+    .rx-cta { padding: 80px 20px 48px; }
+    .rx-footer { margin-top: 64px; }
+  }
+</style>

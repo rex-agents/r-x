@@ -1,0 +1,130 @@
+---
+import SectionHead from './SectionHead.astro';
+const guests = [
+  { kind: 'tart linux', task: 'add oauth callback tests', note: '→ rux/add-oauth-tests' },
+  { kind: 'apple container', task: 'fix flaky login spec', note: '→ rux/fix-login-spec' },
+  { kind: 'fly.io', task: 'bump expo sdk', note: 'asleep until the next message', asleep: true },
+];
+---
+
+<section class="rx-section">
+  <div class="rx-wrap rx-stack">
+    <SectionHead eyebrow="HOW IT WORKS" lede="Everything runs on your machines. There is no r-x cloud and no account.">
+      Three Go binaries. One <code>brew install</code>.
+    </SectionHead>
+
+    <div class="rx-diagram" role="img" aria-label="Your phone reaches the authority on your Mac over Tailscale. On the Mac, rux runs the agents, rix keeps the secrets and rox makes the guests. Each guest gets a per-thread token, never the key.">
+      <div class="rx-node rx-node-phone">
+        <span class="rx-mono rx-label">YOUR PHONE</span>
+        <strong>rux app</strong>
+        <span class="rx-small">Installable web app. Push when an agent needs you.</span>
+      </div>
+      <div class="rx-link"><span>tailscale</span><i></i><span>your tailnet</span></div>
+      <div class="rx-node rx-node-mac">
+        <span class="rx-mono rx-label rx-accent">YOUR MAC · THE AUTHORITY</span>
+        <div class="rx-bins">
+          <div><b>rux</b><span>lead, managers, threads · model proxy · TUI and app</span></div>
+          <div><b>rix</b><span>vault · sign-ins · GitHub token</span></div>
+          <div><b>rox</b><span>makes, stops and starts guests</span></div>
+        </div>
+      </div>
+      <div class="rx-link rx-link-wide"><span>per-thread token</span><i></i><span>never the key</span></div>
+      <div class="rx-guests">
+        {guests.map((g) => (
+          <div class="rx-guest">
+            <span class="rx-mono rx-tiny rx-muted">guest · {g.kind}</span>
+            <span class="rx-guest-task">{g.task}</span>
+            <span class:list={['rx-mono rx-tiny', g.asleep ? 'rx-muted' : 'rx-accent']}>{g.note}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+
+    <div class="rx-grid rx-grid-320">
+      <div class="rx-bin">
+        <span class="rx-bin-name">rux</span>
+        <p>The harness. A daily lead agent plans the work, each project gets a manager, managers start worker threads. The authority daemon runs them; <code>rux agent</code> and <code>rux</code> are where you talk to them and watch.</p>
+      </div>
+      <div class="rx-bin">
+        <span class="rx-bin-name">rix</span>
+        <p>The vault. Model keys, Claude and Codex sign-in, your GitHub token and SSH keys. rux asks it for them, so guests get a token and a proxy, not the secrets.</p>
+      </div>
+      <div class="rx-bin">
+        <span class="rx-bin-name">rox</span>
+        <p>The sandboxes. Containers, Tart VMs, Fly.io or Railway machines, with the repo cloned in, here or on another machine you own. rux stops them when idle.</p>
+      </div>
+    </div>
+    <p class="rx-note">Rex, the terminal app, is optional.</p>
+  </div>
+</section>
+
+<style>
+  .rx-diagram > * { box-sizing: content-box; }
+  .rx-diagram {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    background: var(--rx-panel-2);
+    border: 1px solid var(--rx-line);
+    border-radius: 16px;
+    padding: 32px;
+  }
+  .rx-node {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 20px;
+    border: 1px solid var(--rx-border);
+    border-radius: 12px;
+    background: var(--rx-panel);
+  }
+  .rx-node-phone { flex: 1 1 160px; justify-content: center; }
+  .rx-node-phone strong { font-size: 16px; font-weight: 600; color: var(--rx-text); }
+  .rx-node-mac { flex: 2 1 300px; gap: 12px; border-color: var(--rx-accent-line); }
+  .rx-label { font-size: 12px; color: var(--rx-muted); }
+  .rx-label.rx-accent { color: var(--rx-accent); }
+  .rx-small { font-size: 14px; line-height: 1.5; color: var(--rx-text-2); }
+  .rx-bins { display: flex; flex-direction: column; gap: 8px; }
+  .rx-bins div { display: flex; gap: 12px; align-items: baseline; padding: 10px 12px; background: var(--rx-bg); border-radius: 8px; }
+  .rx-bins b { font: 600 1rem var(--__sl-font-mono); color: var(--rx-text); width: 36px; flex: none; }
+  .rx-bins span { font-size: 14px; color: var(--rx-text-2); }
+  .rx-link {
+    flex: 0 1 110px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 12px 8px;
+    font: 11px var(--__sl-font-mono);
+    color: var(--rx-muted);
+    text-align: center;
+  }
+  .rx-link-wide { flex-basis: 130px; }
+  .rx-link i { width: 100%; height: 1px; background: var(--rx-strong); }
+  .rx-guests { flex: 2 1 260px; display: flex; flex-direction: column; gap: 8px; }
+  .rx-guest {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 12px 14px;
+    border: 1px dashed var(--rx-strong);
+    border-radius: 10px;
+  }
+  .rx-guest-task { font-size: 14px; color: var(--rx-text); }
+  .rx-bin { display: flex; flex-direction: column; gap: 10px; padding: 4px 0; }
+  .rx-bin-name { font: 600 20px var(--__sl-font-mono); color: var(--rx-accent); }
+  .rx-bin p { font-size: 16px; line-height: 1.6; color: var(--rx-text-2); }
+
+  /* Below the point where the boxes wrap, stack them and turn the links into vertical connectors. */
+  @media (max-width: 72rem) {
+    .rx-diagram { flex-direction: column; padding: 20px; }
+    .rx-node, .rx-guests { flex: none; }
+    .rx-link { flex: none; flex-direction: row; padding: 10px 0; gap: 12px; }
+    .rx-link i { width: 1px; height: 28px; }
+    .rx-link span { flex: 1; }
+    .rx-link span:first-child { text-align: right; }
+    .rx-link span:last-child { text-align: left; }
+  }
+</style>

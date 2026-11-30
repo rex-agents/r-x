@@ -1,0 +1,82 @@
+---
+// The `$ brew install …` box with a copy button. The button is the only script on the page.
+import { install } from './site';
+interface Props { class?: string }
+const [cmd, ...rest] = install.split(' ');
+const pkg = rest.pop();
+---
+
+<div class:list={['rx-install', Astro.props.class]}>
+  <span class="rx-install-prompt" aria-hidden="true">$</span>
+  <code class="rx-install-cmd">{cmd} {rest.join(' ')} <span class="rx-accent">{pkg}</span></code>
+  <button type="button" class="rx-copy" data-copy={install} aria-label="Copy install command" title="Copy">
+    <svg class="rx-copy-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a1 1 0 0 1 1-1h10"></path></svg>
+    <svg class="rx-done-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 12 5 5 9-10"></path></svg>
+  </button>
+</div>
+
+<script>
+  for (const b of document.querySelectorAll<HTMLButtonElement>('.rx-copy')) {
+    b.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(b.dataset.copy ?? '');
+        b.dataset.copied = '';
+        b.setAttribute('aria-label', 'Copied');
+        setTimeout(() => {
+          delete b.dataset.copied;
+          b.setAttribute('aria-label', 'Copy install command');
+        }, 1600);
+      } catch {
+        // No clipboard (insecure context): leave the text selectable.
+      }
+    });
+  }
+</script>
+
+<style>
+  .rx-install {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    background: var(--rx-term);
+    border: 1px solid var(--rx-border);
+    border-radius: 10px;
+    padding: 6px 6px 6px 18px;
+    font-family: var(--__sl-font-mono);
+    font-size: 15px;
+    min-width: 0;
+  }
+  .rx-install-prompt { color: var(--rx-muted); user-select: none; }
+  .rx-install-cmd {
+    flex: 1;
+    min-width: 0;
+    color: var(--rx-text);
+    overflow-x: auto;
+    white-space: nowrap;
+    font: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    scrollbar-width: none;
+  }
+  .rx-copy {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--rx-chip);
+    border: 1px solid var(--rx-border);
+    border-radius: 8px;
+    color: var(--rx-text-2);
+    cursor: pointer;
+  }
+  .rx-copy:hover { color: var(--rx-text); border-color: var(--rx-strong); }
+  @media (max-width: 40rem) {
+    .rx-install { font-size: 13px; gap: 10px; padding-left: 14px; }
+  }
+  .rx-done-icon { display: none; color: var(--rx-green); }
+  .rx-copy[data-copied] .rx-copy-icon { display: none; }
+  .rx-copy[data-copied] .rx-done-icon { display: block; }
+</style>

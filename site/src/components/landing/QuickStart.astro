@@ -1,0 +1,69 @@
+---
+import SectionHead from './SectionHead.astro';
+import { docs, install } from './site';
+const steps = [
+  { title: 'Install', cmd: install, note: 'Or a <a href="__INSTALL__">release archive</a>: macOS or Linux, arm64 or amd64.' },
+  { title: 'Sign in', cmd: 'rix auth claude', note: 'Paste a token from <code>claude setup-token</code> or an API key. It stays in rix on your Mac.' },
+  { title: 'Talk to the lead', cmd: 'cd your-repo && rux agent', note: "Chat with the project's manager. It plans the work and starts workers in guests." },
+  { title: 'Watch and steer', cmd: 'rux', note: 'The terminal UI. The same view installs on your phone over Tailscale.' },
+].map((s) => ({ ...s, note: s.note.replace('__INSTALL__', docs('getting-started/installation/#release-archives')) }));
+---
+
+<section class="rx-section">
+  <div class="rx-wrap rx-stack rx-qs">
+    <SectionHead
+      eyebrow="QUICK START"
+      lede="You need a container engine (Apple container, Docker or Podman) or Tart, and Claude Code, Codex or a model API key. Tailscale for the phone app. Rex is optional."
+    >
+      Four steps to your first sandboxed agent
+    </SectionHead>
+    <ol class="rx-grid rx-steps">
+      {steps.map((s, i) => (
+        <li class="rx-card rx-step">
+          <span class="rx-mono rx-step-num" aria-hidden="true">{i + 1}</span>
+          <h3>{s.title}</h3>
+          <code class="rx-step-cmd">{s.cmd}</code>
+          <p set:html={s.note} />
+        </li>
+      ))}
+    </ol>
+  </div>
+</section>
+
+<style>
+  .rx-qs { gap: 40px; }
+  .rx-steps {
+    grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .rx-step { padding: 22px; gap: 12px; margin: 0; }
+  .rx-step h3 { font-size: 18px; font-weight: 600; }
+  .rx-step-num {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 1px solid var(--rx-accent-line);
+    color: var(--rx-accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+  }
+  .rx-step-cmd {
+    display: block;
+    background: var(--rx-term);
+    border: 1px solid var(--rx-hair);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font: 12.5px var(--__sl-font-mono);
+    color: var(--rx-text);
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .rx-step p { font-size: 14px; line-height: 1.5; color: var(--rx-muted); }
+  .rx-step p :global(code) { white-space: nowrap; }
+  .rx-qs :global(.rx-lede) { font-size: 16px; }
+</style>

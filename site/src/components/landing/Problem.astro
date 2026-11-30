@@ -1,0 +1,51 @@
+---
+import SectionHead from './SectionHead.astro';
+const walls = [
+  {
+    title: 'A shell agent on your laptop',
+    body: '<code>--dangerously-skip-permissions</code> on the machine that holds your SSH keys and every token you own.',
+    fix: 'Each agent runs in a throwaway guest.',
+  },
+  {
+    title: 'One agent at a time',
+    body: 'Agents in parallel trip over each other in one checkout, so you end up babysitting one.',
+    fix: 'Each worker gets its own guest and pushes its own branch.',
+  },
+  {
+    title: 'Chained to the desk',
+    body: "Once you leave, you can't see what the agent is doing or answer when it's stuck.",
+    fix: 'A phone app with push, over your tailnet.',
+  },
+];
+---
+
+<section class="rx-section">
+  <div class="rx-wrap rx-stack">
+    <SectionHead eyebrow="THE PROBLEM" balance>If you run coding agents seriously, you hit the same three walls.</SectionHead>
+    <div class="rx-grid rx-grid-320">
+      {walls.map((w, i) => (
+        <div class="rx-card rx-wall">
+          <span class="rx-num">{String(i + 1).padStart(2, '0')}</span>
+          <h3>{w.title}</h3>
+          <p set:html={w.body} />
+          <div class="rx-wall-fix"><span class="rx-accent rx-mono">r-x</span><span>{w.fix}</span></div>
+        </div>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .rx-wall { gap: 14px; }
+  .rx-wall h3 { font-size: 21px; }
+  .rx-wall-fix {
+    margin-top: auto;
+    padding-top: 16px;
+    border-top: 1px dashed var(--rx-border);
+    display: flex;
+    gap: 10px;
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--rx-text);
+  }
+</style>
