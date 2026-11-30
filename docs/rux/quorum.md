@@ -54,6 +54,8 @@ Every placement carries the leader's term. An authority refuses a placement from
 
 Pinning (`--on NAME`) always goes to that authority. Otherwise the leader picks the authority with the most free guest slots, then the lowest load, then the one that asked.
 
+An authority has one guest slot per CPU and per 4 GiB of memory, whichever is fewer (at least one). A slot stands for 4 GiB: each of its threads that holds a guest uses one, or one per 4 GiB of the guest's memory if it asked for more (a 12G Xcode guest uses three). Threads that hold a guest are live ones, and failed ones whose guest `rox ls` still lists. Lost threads, and threads whose guest was removed, don't use one. Removing a thread whose guest is already gone completes the removal. A new thread goes only to an authority with as many free slots as its guest's memory needs, or to one with nothing running if its memory fits there.
+
 ## The vault host
 
 The vault host is a separate role. It starts as the pack's creator and **never moves on its own**, even when leadership does. Move it with `rux quorum vault-host HOST` (on the vault host or on the leader; `HOST` must be a member). This is also the way out when the vault host is gone for good: run it on the leader, naming a member that has its own rix (`rix auth claude`, `rix secret set ...`). The policy is part of the replicated config and carries over; the old host's secrets do not.

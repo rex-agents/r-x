@@ -226,23 +226,65 @@ func (s *server) localHost() authapi.HostInfo {
 		}
 	}
 	h.Disk, h.DiskFree = homeDisk()
-	// One guest per CPU, and per 4 GiB of memory (the default guest size).
+	// One guest per CPU, and per 4 GiB of memory (slotMem, the default guest size).
 	h.GuestsMax = h.CPUs
 	if h.Mem > 0 {
-		h.GuestsMax = min(h.GuestsMax, int(h.Mem>>32))
+		h.GuestsMax = min(h.GuestsMax, int(h.Mem/slotMem))
 	}
 	h.GuestsMax = max(h.GuestsMax, 1)
 	h.Caps = s.capKinds()
-	s.mu.Lock()
-	for _, t := range s.threads {
-		t.mu.Lock()
-		if t.meta.Guest != "" && t.meta.Backend != "local" && t.meta.Status != "destroyed" && t.meta.Status != "destroying" {
-			h.GuestsUsed++
+	h.GuestsUsed = s.guestsUsed()
+	return h
+}
+
+// guestsUsed counts the guest slots this host's threads hold: one per guest, or one per 4 GiB of
+// memory for a bigger one (a 12G Xcode guest holds three), since a slot stands for memory. A
+// thread whose guest is gone (lost, or failed with no guest in rox ls) holds none: counting those
+// leaked a slot for every thread whose guest vanished or whose removal failed.
+func (s *server) guestsUsed() int {
+	var live map[string]bool // rox's guests, listed only if a failed thread needs checking
+	isLive := func(name string) bool {
+		if live == nil {
+			var gs []roxGuest
+			if s.guestLister != nil {
+				gs = s.guestLister()
+			} else {
+				gs = cachedRoxGuests()
+			}
+			live = map[string]bool{}
+			for _, g := range gs {
+				live[g.Name] = true
+			}
 		}
-		t.mu.Unlock()
+		return live[name]
+	}
+	s.mu.Lock()
+	ts := make([]*thread, 0, len(s.threads))
+	for _, t := range s.threads {
+		ts = append(ts, t)
 	}
 	s.mu.Unlock()
-	return h
+	n := 0
+	for _, t := range ts {
+		t.mu.Lock()
+		guest, backend, status, memory := t.meta.Guest, t.meta.Backend, t.meta.Status, t.meta.Memory
+		t.mu.Unlock()
+		if guest == "" || backend == "local" {
+			continue
+		}
+		switch status {
+		case "destroyed", "destroying", "lost":
+			continue
+		case "failed":
+			// A failed thread may still hold a guest (its runner died) or none (its removal
+			// failed because the guest was already gone): rox ls decides.
+			if !isLive(guest) {
+				continue
+			}
+		}
+		n += slotsFor(memoryBytes(memory)) // a live thread counts even before rox ls lists the guest it's starting
+	}
+	return n
 }
 
 func (s *server) localAuthority() authapi.AuthorityInfo {
@@ -503,4 +545,12 @@ func darwinMemUsed() uint64 {
 	}
 	app := pages["Anonymous pages"] - min(pages["Pages purgeable"], pages["Anonymous pages"])
 	return (app + pages["Pages wired down"] + pages["Pages occupied by compressor"]) * page
+}
+
+// slotMem is the memory a guest slot stands for: the default guest size.
+const slotMem = 4 << 30
+
+// slotsFor is the slots a guest of mem bytes holds: one, or one per slotMem, rounded up.
+func slotsFor(mem uint64) int {
+	return max(1, int((mem+slotMem-1)/slotMem))
 }
