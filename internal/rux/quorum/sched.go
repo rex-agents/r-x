@@ -26,6 +26,16 @@ func (c candidate) free() int {
 	return c.Host.GuestsMax - c.Host.GuestsUsed
 }
 
+// slotMem is the memory a guest slot stands for (rux's default guest size); a host reports its slots
+// used as one per guest, or one per slotMem for a bigger guest.
+const slotMem = 4 << 30
+
+// slotsNeeded is the free slots a request needs here: one per slotMem it asks for, rounded up,
+// at least one, and at most all of the host's (an idle host takes anything that fits).
+func (c candidate) slotsNeeded(req PlaceRequest) int {
+	return min(max(1, int((req.Mem+slotMem-1)/slotMem)), max(c.Host.GuestsMax, 1))
+}
+
 // fits reports whether the host has the CPUs and memory a request asks for. A host that
 // doesn't report them is taken to fit.
 func (c candidate) fits(req PlaceRequest) bool {
@@ -92,7 +102,7 @@ func schedule(cands []candidate, req PlaceRequest) (candidate, error) {
 	}
 	var ok []candidate
 	for _, c := range big {
-		if c.Host.GuestsMax <= 0 || c.free() > 0 {
+		if c.Host.GuestsMax <= 0 || c.free() >= c.slotsNeeded(req) {
 			ok = append(ok, c)
 		}
 	}

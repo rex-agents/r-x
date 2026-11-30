@@ -59,3 +59,24 @@ func TestDestroyGoneGuestIsDestroyed(t *testing.T) {
 	s.destroyThread(th)
 	waitStatus(t, th, "destroyed")
 }
+
+// A guest holds a slot per 4 GiB of its memory, rounded up, and at least one.
+func TestGuestSlotsByMemory(t *testing.T) {
+	s, th, _ := testServer(t)
+	th.mu.Lock()
+	th.meta.Memory = "12G"
+	th.mu.Unlock()
+	x, err := openThread(filepath.Join(s.dataDir, "threads", "t2"), &threadMeta{ID: "t2", Token: "t2", Status: "idle", Backend: "rox", Guest: "rv-2", Memory: "5G"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.threads["t2"] = x
+	if n := s.guestsUsed(); n != 5 { // 3 + 2
+		t.Errorf("slots used = %d, want 5", n)
+	}
+	for mem, want := range map[uint64]int{0: 1, 1 << 30: 1, 4 << 30: 1, 4<<30 + 1: 2, 12 << 30: 3} {
+		if got := slotsFor(mem); got != want {
+			t.Errorf("slotsFor(%d) = %d, want %d", mem, got, want)
+		}
+	}
+}

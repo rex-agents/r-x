@@ -833,7 +833,7 @@ func TestSchedulerFitsResources(t *testing.T) {
 	c := func(name string, cpus int, memG uint64, used int) candidate {
 		return candidate{Name: name, Host: HostInfo{CPUs: cpus, Mem: memG << 30, GuestsUsed: used, GuestsMax: 8}}
 	}
-	cands := []candidate{c("small", 4, 8, 0), c("big", 16, 64, 6), c("unknown", 0, 0, 7)}
+	cands := []candidate{c("small", 4, 8, 0), c("big", 16, 64, 4), c("unknown", 0, 0, 7)}
 	cases := []struct {
 		req  PlaceRequest
 		want string
@@ -910,5 +910,26 @@ func TestSchedulerZoneAndSize(t *testing.T) {
 	// Unzoned: the silent host is assumed able, and it's the only one big enough.
 	if got, err := schedule(cands[:3], PlaceRequest{Kinds: []string{"linux"}, CPUs: 48}); err != nil || got.Name != "silent" {
 		t.Errorf("unzoned + 48 CPUs: %v %v", got.Name, err)
+	}
+}
+
+// A guest bigger than the default needs a free slot per 4 GiB it asks for (a 12G Xcode guest,
+// three), so a host isn't given more guest memory than its slots stand for. An idle host takes
+// anything that fits, however few slots it has.
+func TestSchedulerSlotsByMemory(t *testing.T) {
+	c := func(name string, max, used int) candidate {
+		return candidate{Name: name, Host: HostInfo{CPUs: 8, Mem: 32 << 30, GuestsMax: max, GuestsUsed: used}}
+	}
+	if got, err := schedule([]candidate{c("a", 8, 6), c("b", 8, 4)}, PlaceRequest{Mem: 12 << 30}); err != nil || got.Name != "b" {
+		t.Errorf("12G with 2 and 4 slots free: %v, %v; want b", got.Name, err)
+	}
+	if _, err := schedule([]candidate{c("a", 8, 6)}, PlaceRequest{Mem: 12 << 30}); !errors.Is(err, ErrNoCapacity) {
+		t.Errorf("12G with 2 slots free: %v, want no capacity", err)
+	}
+	if got, err := schedule([]candidate{c("a", 8, 6)}, PlaceRequest{}); err != nil || got.Name != "a" {
+		t.Errorf("default size with 2 slots free: %v, %v", got.Name, err)
+	}
+	if got, err := schedule([]candidate{c("cpu-bound", 2, 0)}, PlaceRequest{Mem: 12 << 30}); err != nil || got.Name != "cpu-bound" {
+		t.Errorf("idle host with 2 slots and room for 12G: %v, %v", got.Name, err)
 	}
 }
