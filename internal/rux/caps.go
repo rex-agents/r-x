@@ -132,6 +132,11 @@ func detectCaps(tailnet bool) (kinds []string, missing map[string]string) {
 			return ""
 		})
 	}
+	// rox can install and reach Windows guests, but a thread's runner doesn't start in one yet:
+	// see docs/research/windows-guests.md. Until it does, rux never picks or offers the runtime.
+	check([]string{"proxmox-windows"}, func() string {
+		return "rux threads can't run in Windows guests yet (see docs/research/windows-guests.md); rox up proxmox-windows makes one"
+	})
 	check([]string{"railway"}, func() string {
 		cli := capWhich("railway")
 		switch {

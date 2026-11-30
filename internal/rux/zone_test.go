@@ -260,7 +260,9 @@ func TestDetectCaps(t *testing.T) {
 	for _, n := range []string{"tart", "container", "docker", "podman", "fly", "railway", "ssh-keyscan"} {
 		installed[n] = true
 	}
-	if kinds, missing := detectCaps(true); !slices.Equal(kinds, allKinds) || len(missing) != 0 {
+	// Everything but Windows guests, which no authority offers until threads run in them.
+	everything := slices.DeleteFunc(slices.Clone(allKinds), func(k string) bool { return k == "proxmox-windows" })
+	if kinds, missing := detectCaps(true); !slices.Equal(kinds, everything) || len(missing) != 1 || !strings.Contains(missing["proxmox-windows"], "Windows") {
 		t.Errorf("full Mac: %v %v", kinds, missing)
 	}
 	// Podman installed but stopped, Railway signed out, no Tailscale for Fly.

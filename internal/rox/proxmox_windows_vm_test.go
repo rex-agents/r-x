@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 	"unicode/utf16"
@@ -23,300 +23,310 @@ import (
 	"github.com/rex-agents/r-x/internal/ui"
 )
 
-const testHostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHdpbmRvd3MtaG9zdC1rZXktZm9yLXRlc3Rz"
-
-// fakePVE is just enough of the Proxmox VE API for a Windows guest's life, after
-// https://pve.proxmox.com/pve-docs/api-viewer/. The guest agent answers from the third ping on,
-// as it would once the setup script installed it.
-type fakePVE struct {
-	t  *testing.T
-	mu sync.Mutex
-	// created holds POST /nodes/pve/qemu's form, configs each VM's config changes.
-	created   url.Values
-	cloned    url.Values
-	configs   []url.Values
-	uploads   map[string][]byte
-	deleted   []string
-	sendkeys  int
-	pings     int
-	status    string
-	ready     string
-	failed    string
-	templated bool
+// winNode adds to fakePVE what Windows VMs use and Linux ones don't: ISO uploads and deletes,
+// creating a VM from scratch, sendkey, template conversion, and a guest agent that answers only
+// once the answer disc's setup script would have installed it, from Windows paths. It handles
+// the VMs whose ostype is a Windows one, so the shared fake keeps the rest.
+type winNode struct {
+	f        *fakePVE
+	uploads  map[string][]byte
+	deleted  []string
+	sendkeys int
+	pings    map[int]int
+	// ready and failed are the setup script's marker files; "" means the file is missing.
+	ready, failed string
 }
 
-func newFakePVE(t *testing.T) (*fakePVE, *httptest.Server) {
-	f := &fakePVE{t: t, uploads: map[string][]byte{}, status: "stopped", ready: "ok"}
-	srv := httptest.NewTLSServer(http.HandlerFunc(f.serve))
-	t.Cleanup(srv.Close)
-	return f, srv
+func addWindows(f *fakePVE) *winNode {
+	w := &winNode{f: f, uploads: map[string][]byte{}, pings: map[int]int{}, ready: "ok"}
+	f.Extra = w.serve
+	return w
 }
 
-func (f *fakePVE) reply(w http.ResponseWriter, data any) {
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
-}
-
-func (f *fakePVE) fail(w http.ResponseWriter, code int, reason string) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(map[string]any{"data": nil, "message": reason})
-}
-
-func upid(kind string) string {
-	return "UPID:pve:00001234:00005678:65000000:" + kind + ":200:rox@pve!rox:"
-}
-
-func (f *fakePVE) serve(w http.ResponseWriter, r *http.Request) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if r.Header.Get("Authorization") != "PVEAPIToken=rox@pve!rox=0b5c2d1e-aaaa-bbbb-cccc-1234567890ab" {
-		f.fail(w, 401, "no ticket")
-		return
+func (w *winNode) serve(rw http.ResponseWriter, r *http.Request, path string, params url.Values) bool {
+	f := w.f
+	reply := func(data any) { fmt.Fprint(rw, mustJSON(map[string]any{"data": data})) }
+	fail := func(status int, message string, _ map[string]string) {
+		rw.WriteHeader(status)
+		fmt.Fprint(rw, mustJSON(map[string]any{"data": nil, "message": message + "\n"}))
 	}
-	p := strings.TrimPrefix(r.URL.Path, "/api2/json")
-	route := r.Method + " " + p
+	node := "/nodes/" + f.node
 	switch {
-	case route == "GET /version":
-		f.reply(w, map[string]any{"version": "8.3.0"})
-	case route == "GET /cluster/nextid":
-		f.reply(w, "200")
-	case strings.HasPrefix(route, "GET /nodes/pve/tasks/") && strings.HasSuffix(p, "/status"):
-		f.reply(w, map[string]any{"status": "stopped", "exitstatus": "OK"})
-	case route == "POST /nodes/pve/storage/local/upload":
-		if err := r.ParseMultipartForm(32 << 20); err != nil {
-			f.fail(w, 400, err.Error())
-			return
-		}
-		if r.FormValue("content") != "iso" || r.FormValue("checksum-algorithm") != "sha256" {
-			f.fail(w, 400, "bad upload parameters")
-			return
+	case r.Method == http.MethodPost && path == node+"/storage/local/upload":
+		if err := r.ParseMultipartForm(32 << 20); err != nil || r.FormValue("content") != "iso" || r.FormValue("checksum-algorithm") != "sha256" {
+			fail(400, "Parameter verification failed.", nil)
+			return true
 		}
 		file, header, err := r.FormFile("filename")
 		if err != nil {
-			f.fail(w, 400, "no file")
-			return
+			fail(400, "no file", nil)
+			return true
 		}
 		data, _ := io.ReadAll(file)
-		f.uploads[header.Filename] = data
-		f.reply(w, upid("imgcopy"))
-	case route == "GET /nodes/pve/qemu":
-		f.reply(w, []map[string]any{{"vmid": 9000, "name": "win11-template", "template": 1}})
-	case route == "POST /nodes/pve/qemu":
-		_ = r.ParseForm()
-		f.created = r.PostForm
-		f.reply(w, upid("qmcreate"))
-	case route == "POST /nodes/pve/qemu/9000/clone":
-		_ = r.ParseForm()
-		f.cloned = r.PostForm
-		f.reply(w, upid("qmclone"))
-	case route == "PUT /nodes/pve/qemu/200/config", route == "POST /nodes/pve/qemu/200/config":
-		_ = r.ParseForm()
-		f.configs = append(f.configs, r.PostForm)
-		f.reply(w, nil)
-	case route == "GET /nodes/pve/qemu/200/config":
-		f.reply(w, map[string]any{"name": f.name(), "boot": "order=scsi0", "scsi0": "local-lvm:vm-200-disk-0,size=64G"})
-	case route == "POST /nodes/pve/qemu/200/status/start":
-		f.status = "running"
-		f.reply(w, upid("qmstart"))
-	case route == "GET /nodes/pve/qemu/200/status/current":
-		f.reply(w, map[string]any{"status": f.status})
-	case route == "PUT /nodes/pve/qemu/200/sendkey":
-		_ = r.ParseForm()
-		if r.PostForm.Get("key") != "ret" {
-			f.fail(w, 400, "bad key")
-			return
+		w.uploads[header.Filename] = data
+		reply(f.startTask("imgcopy", "", nil))
+		return true
+	case r.Method == http.MethodDelete && strings.HasPrefix(path, node+"/storage/local/content/"):
+		w.deleted = append(w.deleted, strings.TrimPrefix(path, node+"/storage/local/content/"))
+		reply(f.startTask("imgdel", "", nil))
+		return true
+	case r.Method == http.MethodPost && path == node+"/qemu":
+		id, ok := f.take(params, fail)
+		if !ok {
+			return true
 		}
-		f.sendkeys++
-		f.reply(w, nil)
-	case route == "POST /nodes/pve/qemu/200/agent/ping":
-		f.pings++
-		if f.pings < 3 {
-			f.fail(w, 500, "QEMU guest agent is not running")
-			return
+		cfg := map[string]string{}
+		for k := range params {
+			if k != "vmid" {
+				cfg[k] = params.Get(k)
+			}
 		}
-		f.reply(w, map[string]any{})
-	case route == "GET /nodes/pve/qemu/200/agent/file-read":
-		file := r.URL.Query().Get("file")
-		content := map[string]string{`C:\ProgramData\rox\ready`: f.ready, `C:\ProgramData\rox\step`: "ready",
-			`C:\ProgramData\ssh\ssh_host_ed25519_key.pub`: testHostKey + " ", `C:\ProgramData\rox\failed`: f.failed}[file]
-		if content == "" {
-			f.fail(w, 500, "guest-file-open failed: Could not find file")
-			return
+		f.guests[id] = &fakeGuest{Kind: "qemu", VMID: id, Config: cfg, Status: "stopped", HostKey: newHostKey(f.t)}
+		reply(f.startTask("qmcreate", strconv.Itoa(id), nil))
+		return true
+	}
+	m := fakeGuestPath.FindStringSubmatch(path)
+	if m == nil || m[2] != "qemu" {
+		return false
+	}
+	id, _ := strconv.Atoi(m[3])
+	g := f.guests[id]
+	if g == nil || !strings.HasPrefix(g.Config["ostype"], "win") {
+		return false
+	}
+	switch action := m[4]; {
+	case action == "/sendkey" && r.Method == http.MethodPut:
+		if params.Get("key") != "ret" {
+			fail(400, "bad key", nil)
+			return true
 		}
-		if f.ready == "template" && file == `C:\ProgramData\rox\ready` {
-			f.status = "stopped" // sysprep shuts down
+		w.sendkeys++
+		reply(nil)
+	case action == "/template" && r.Method == http.MethodPost:
+		if g.Status != "stopped" {
+			fail(500, "you can't convert a running VM to a template", nil)
+			return true
 		}
-		f.reply(w, map[string]any{"content": content, "bytes-read": len(content)})
-	case route == "GET /nodes/pve/qemu/200/agent/network-get-interfaces":
-		f.reply(w, map[string]any{"result": []map[string]any{
-			{"name": "Loopback Pseudo-Interface 1", "ip-addresses": []map[string]any{{"ip-address-type": "ipv4", "ip-address": "127.0.0.1", "prefix": 8}}},
-			{"name": "Ethernet", "hardware-address": "bc:24:11:00:00:01", "ip-addresses": []map[string]any{
-				{"ip-address-type": "ipv6", "ip-address": "fe80::1", "prefix": 64},
-				{"ip-address-type": "ipv4", "ip-address": "169.254.10.10", "prefix": 16},
-				{"ip-address-type": "ipv4", "ip-address": "192.168.1.50", "prefix": 24}}},
-		}})
-	case strings.HasPrefix(route, "DELETE /nodes/pve/storage/local/content/"):
-		f.deleted = append(f.deleted, strings.TrimPrefix(p, "/nodes/pve/storage/local/content/"))
-		f.reply(w, upid("imgdel"))
-	case route == "POST /nodes/pve/qemu/200/template":
-		f.templated = true
-		f.reply(w, upid("qmtemplate"))
+		g.Template = true
+		reply(f.startTask("qmtemplate", m[3], nil))
+	case strings.HasPrefix(action, "/agent/"):
+		w.pings[id]++
+		if g.Status != "running" || w.pings[id] < 3 {
+			fail(500, "QEMU guest agent is not running", nil)
+			return true
+		}
+		switch strings.TrimPrefix(action, "/agent/") {
+		case "ping":
+			reply(map[string]any{})
+		case "network-get-interfaces":
+			reply(map[string]any{"result": []map[string]any{
+				{"name": "Loopback Pseudo-Interface 1", "ip-addresses": []map[string]any{{"ip-address-type": "ipv4", "ip-address": "127.0.0.1", "prefix": 8}}},
+				{"name": "Ethernet", "hardware-address": "bc:24:11:00:00:03", "ip-addresses": []map[string]any{
+					{"ip-address-type": "ipv6", "ip-address": "fe80::1", "prefix": 64},
+					{"ip-address-type": "ipv4", "ip-address": "169.254.10.10", "prefix": 16},
+					{"ip-address-type": "ipv4", "ip-address": g.IP, "prefix": 24}}},
+			}})
+		case "file-read":
+			file := params.Get("file")
+			content := map[string]string{`C:\ProgramData\rox\ready`: w.ready, `C:\ProgramData\rox\step`: "ready",
+				`C:\ProgramData\ssh\ssh_host_ed25519_key.pub`: g.HostKey + " workspace@" + g.Config["name"] + "\r\n",
+				`C:\ProgramData\rox\failed`:                   w.failed}[file]
+			if content == "" {
+				fail(500, "guest-file-open failed: Could not find file '"+file+"'", nil)
+				return true
+			}
+			if file == `C:\ProgramData\rox\ready` && w.ready == "template" {
+				g.Status = "stopped" // sysprep /shutdown
+			}
+			reply(map[string]any{"content": content, "bytes-read": len(content)})
+		default:
+			fail(501, "agent command not implemented in the fake", nil)
+		}
 	default:
-		f.t.Errorf("unexpected Proxmox call %s", route)
-		f.fail(w, 501, "not in the fake")
+		return false
 	}
+	return true
 }
 
-func (f *fakePVE) name() string {
-	if f.created != nil {
-		return f.created.Get("name")
-	}
-	return ""
+func mustJSON(v any) string {
+	data, _ := json.Marshal(v)
+	return string(data)
 }
 
-// windowsGuest is a proxmox-windows guest record pointing at the fake node, with a fake
-// ssh-keygen and ssh-keyscan.
-func windowsGuest(t *testing.T, srv *httptest.Server, w *WindowsGuest) (*Guest, *sys.Fake) {
+var encodedCommand = regexp.MustCompile(`-EncodedCommand ([A-Za-z0-9+/=]+)`)
+
+// windowsLauncher is proxmoxLauncher for Windows guests: their SSH logins answer rox's
+// PowerShell probes and the prepare stage.
+func windowsLauncher(t *testing.T, f *fakePVE, extra map[string]any) (*sys.Fake, *winNode) {
 	t.Helper()
-	isolate(t)
-	t.Setenv(proxmoxTokenEnv, "rox@pve!rox=0b5c2d1e-aaaa-bbbb-cccc-1234567890ab")
-	g := NewGuest(sampleName, proxmoxWindowsName, w.ISO, "", "")
-	g.ProxmoxURL, g.ProxmoxNode, g.ProxmoxInsecure, g.ProxmoxStorage, g.Disk = srv.URL, "pve", true, "local-lvm", proxmoxDefaultDisk
-	applyWindows(g, w)
-	if err := os.MkdirAll(g.Directory(), 0o700); err != nil {
-		t.Fatal(err)
+	node := addWindows(f)
+	settings := map[string]any{"windows_iso": "local:iso/Win11_24H2_English_x64.iso", "virtio_iso": "local:iso/virtio-win.iso",
+		"edition": "Windows 11 Pro"}
+	for k, v := range extra {
+		settings[k] = v
 	}
-	g.Identity = filepath.Join(g.Directory(), "login")
-	fake := sys.NewFake()
+	fake := proxmoxLauncher(t, f, settings, nil)
+	linux := fake.Handle
 	fake.Handle = func(c sys.Call) sys.Result {
-		switch c.Argv[0] {
-		case "ssh-keygen":
-			_ = os.WriteFile(g.Identity+".pub", []byte("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGxvZ2lu rox-login\n"), 0o600)
-		case "ssh-keyscan":
-			return sys.Result{Stdout: "192.168.1.50 " + testHostKey + "\n"}
+		if c.Argv[0] == "ssh" {
+			if m := encodedCommand.FindStringSubmatch(c.Line()); m != nil {
+				script := decodeEncoded(t, "powershell -EncodedCommand "+m[1])
+				switch {
+				case script == windowsProbe:
+					return sys.Result{Stdout: "Windows_NT\r\n"}
+				case strings.Contains(script, "'prepare'"):
+					name := regexp.MustCompile(`'prepare' '([^']+)'`).FindStringSubmatch(script)[1]
+					base := "C:/Users/workspace/.rox/" + name
+					return sys.Result{Stdout: base + "\r\n" + base + "/r.sock\r\n"}
+				case script == "exit 0":
+					return sys.Result{}
+				}
+				t.Errorf("unexpected PowerShell in the guest: %s", script)
+				return sys.Result{Code: 1}
+			}
+			if strings.Contains(c.Line(), "uname") || strings.Contains(c.Line(), "bash") {
+				t.Errorf("a Windows guest got a Unix command: %s", c.Line())
+			}
 		}
-		return sys.Result{}
+		return linux(c)
 	}
-	t.Cleanup(fake.Install())
 	previous := windowsKeyPresses
 	windowsKeyPresses.Every, windowsKeyPresses.Count = time.Millisecond, 3
 	t.Cleanup(func() { windowsKeyPresses = previous })
-	return g, fake
+	return fake, node
 }
 
-func testWindowsSettings() *WindowsGuest {
-	return &WindowsGuest{ISO: "local:iso/Win11_24H2_English_x64.iso", VirtIOISO: "local:iso/virtio-win.iso",
-		ISOStorage: "local", OSType: "win11", CPU: windowsDefaultCPU, TPM: true, ImageName: "Windows 11 Pro"}
-}
-
-func TestWindowsInstallLaunch(t *testing.T) {
-	f, srv := newFakePVE(t)
-	g, _ := windowsGuest(t, srv, testWindowsSettings())
-	host, port, err := proxmoxWindows{}.Launch(g, 30*time.Second, ui.Start("test"))
-	if err != nil {
+func TestWindowsUpStopStartDown(t *testing.T) {
+	f := newFakePVE(t)
+	fake, node := windowsLauncher(t, f, nil)
+	if err := upNoProject(proxmoxWindowsName); err != nil {
 		t.Fatal(err)
 	}
-	if host != "192.168.1.50" || port != 22 {
-		t.Errorf("address = %s:%d, want the Ethernet IPv4 that isn't link-local", host, port)
+	g := onlyGuest(t)
+	vm := f.guest(g.ProxmoxVMID)
+	if vm == nil || vm.Status != "running" || g.Phase != "ready" || g.OS != osWindows || g.User != "workspace" {
+		t.Fatalf("guest %+v, vm %+v", g, vm)
 	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	want := map[string]string{
-		"vmid": "200", "name": sampleName, "ostype": "win11", "machine": "q35", "bios": "ovmf", "cpu": "x86-64-v2-AES",
+	create := f.requests("POST", "/nodes/pve/qemu")
+	if len(create) != 1 {
+		t.Fatalf("%d creates", len(create))
+	}
+	id := g.Name[strings.LastIndexByte(g.Name, '-')+1:]
+	answer := "local:iso/rox-answer-" + id + ".iso"
+	for key, want := range map[string]string{
+		"name": g.Name, "ostype": "win11", "machine": "q35", "bios": "ovmf", "cpu": "x86-64-v2-AES", "sockets": "1",
 		"efidisk0": "local-lvm:1,efitype=4m,pre-enrolled-keys=1", "tpmstate0": "local-lvm:1,version=v2.0",
 		"scsihw": "virtio-scsi-single", "scsi0": "local-lvm:64,iothread=1,discard=on", "net0": "virtio,bridge=vmbr0",
 		"ide2": "local:iso/Win11_24H2_English_x64.iso,media=cdrom", "sata0": "local:iso/virtio-win.iso,media=cdrom",
-		"sata1": "local:iso/rox-answer-0123456789ab.iso,media=cdrom", "boot": "order=scsi0;ide2",
-		"agent": "enabled=1", "cores": "4", "memory": "8192", "tags": "rox",
-	}
-	for k, v := range want {
-		if got := f.created.Get(k); got != v {
-			t.Errorf("create %s = %q, want %q", k, got, v)
+		"sata1": answer + ",media=cdrom", "boot": "order=scsi0;ide2", "agent": "enabled=1", "cores": "4", "memory": "8192", "tags": "rox",
+	} {
+		if got := create[0].Params.Get(key); got != want {
+			t.Errorf("create %s = %q, want %q", key, got, want)
 		}
 	}
-	iso := f.uploads["rox-answer-0123456789ab.iso"]
-	if len(iso) == 0 || !bytes.Contains(iso, []byte("<ComputerName>rv-0123456789ab</ComputerName>")) ||
-		!bytes.Contains(iso, []byte("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGxvZ2lu rox-login")) {
+	iso := node.uploads["rox-answer-"+id+".iso"]
+	if !bytes.Contains(iso, []byte("<ComputerName>rv-"+id+"</ComputerName>")) || !bytes.Contains(iso, []byte("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOrox rox-login")) {
 		t.Error("expected the answer disc with the computer name and the login key")
 	}
-	if f.sendkeys == 0 {
+	if node.sendkeys == 0 {
 		t.Error("expected Enter presses for the CD's boot prompt")
 	}
-	known, _ := os.ReadFile(g.KnownHosts())
-	if string(known) != sampleName+" "+testHostKey+"\n" {
-		t.Errorf("known_hosts = %q", known)
+	pinned, _ := os.ReadFile(g.KnownHosts())
+	if string(pinned) != g.Name+" "+vm.HostKey+"\n" {
+		t.Errorf("pinned %q, want the key the guest agent read", pinned)
 	}
-	last := f.configs[len(f.configs)-1]
-	if last.Get("delete") != "sata1,sata0" || last.Get("ide2") != "none,media=cdrom" {
-		t.Errorf("expected the discs ejected, got %v", last)
+	if g.Address != vm.IP || g.GuestSocket != "C:/Users/workspace/.rox/"+g.Name+"/r.sock" || g.Home() != "C:/Users/workspace" {
+		t.Errorf("address %s socket %s home %s", g.Address, g.GuestSocket, g.Home())
 	}
-	if len(f.deleted) != 1 || f.deleted[0] != "local:iso/rox-answer-0123456789ab.iso" || g.Windows.Answer != "" {
-		t.Errorf("expected the answer disc deleted, got %v", f.deleted)
+	if vm.Config["sata0"] != "" || vm.Config["sata1"] != "" || vm.Config["ide2"] != "none,media=cdrom" {
+		t.Errorf("expected the discs ejected: %v", vm.Config)
 	}
-	info, err := os.Stat(windowsPasswordFile(g))
-	if err != nil || info.Mode().Perm() != 0o600 {
+	if len(node.deleted) != 1 || node.deleted[0] != answer || g.Windows.Answer != "" {
+		t.Errorf("expected the answer disc, which holds the password, deleted: %v", node.deleted)
+	}
+	if info, err := os.Stat(windowsPasswordFile(g)); err != nil || info.Mode().Perm() != 0o600 {
 		t.Errorf("expected a private password file: %v", err)
 	}
-	if g.OS != osWindows || g.User != "workspace" {
-		t.Errorf("record OS %q user %q", g.OS, g.User)
+	if len(fake.Ran("rox-setup")) != 0 {
+		t.Error("the Linux setup script never runs in a Windows guest")
 	}
-}
-
-func TestWindowsCloneLaunch(t *testing.T) {
-	f, srv := newFakePVE(t)
-	w := testWindowsSettings()
-	w.Template = "win11-template"
-	g, _ := windowsGuest(t, srv, w)
-	g.ProxmoxFullClone, g.ProxmoxBridge = true, "vmbr1"
-	if _, _, err := (proxmoxWindows{}).Launch(g, 30*time.Second, ui.Start("test")); err != nil {
+	if err := Stop(g.Name); err != nil {
 		t.Fatal(err)
 	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.created != nil || f.cloned.Get("newid") != "200" || f.cloned.Get("full") != "1" || f.cloned.Get("storage") != "local-lvm" {
-		t.Errorf("expected a full clone of template 9000, got create %v clone %v", f.created, f.cloned)
+	if err := Reconnect(g.Name, false); err != nil {
+		t.Fatal(err)
 	}
-	first := f.configs[0]
-	if first.Get("sata1") != "local:iso/rox-answer-0123456789ab.iso,media=cdrom" || first.Get("net0") != "virtio,bridge=vmbr1" || first.Get("name") != "" {
-		t.Errorf("clone config = %v", first)
+	if err := Down(g.Name); err != nil {
+		t.Fatal(err)
 	}
-	if f.sendkeys != 0 {
-		t.Error("a clone boots from its disk, with no prompt to press a key for")
-	}
-	if !bytes.Contains(f.uploads["rox-answer-0123456789ab.iso"], []byte(`<settings pass="specialize">`)) ||
-		bytes.Contains(f.uploads["rox-answer-0123456789ab.iso"], []byte(`pass="windowsPE"`)) {
-		t.Error("a clone's answer disc has no windowsPE pass")
-	}
-	last := f.configs[len(f.configs)-1]
-	if last.Get("ide2") != "" {
-		t.Error("a clone has no install disc to eject")
+	if f.guest(vm.VMID) != nil {
+		t.Error("down left the VM")
 	}
 }
 
-func TestWindowsSetupFailure(t *testing.T) {
-	f, srv := newFakePVE(t)
-	g, _ := windowsGuest(t, srv, testWindowsSettings())
-	f.failed, f.ready = "OpenSSH Server: no network", ""
-	_, _, err := proxmoxWindows{}.Launch(g, 30*time.Second, ui.Start("test"))
+func TestWindowsUpClonesATemplate(t *testing.T) {
+	f := newFakePVE(t)
+	f.addTemplate(9001, "win11-rox")
+	f.guest(9001).Config["ostype"] = "win11"
+	_, node := windowsLauncher(t, f, map[string]any{"windows_template": "win11-rox", "bridge": "vmbr1"})
+	if err := upNoProject(proxmoxWindowsName); err != nil {
+		t.Fatal(err)
+	}
+	g := onlyGuest(t)
+	vm := f.guest(g.ProxmoxVMID)
+	if len(f.requests("POST", "/nodes/pve/qemu")) != 0 || len(f.requests("POST", "/nodes/pve/qemu/9001/clone")) != 1 {
+		t.Fatal("expected a clone of the template, not an install")
+	}
+	if vm.Config["net0"] != "virtio,bridge=vmbr1" || vm.Config["cores"] != "4" || !strings.Contains(vm.Config["scsi0"], "size=64G") {
+		t.Errorf("clone config %v", vm.Config)
+	}
+	if node.sendkeys != 0 {
+		t.Error("a clone boots from its disk, with no prompt to press a key for")
+	}
+	iso := node.uploads["rox-answer-"+g.Name[strings.LastIndexByte(g.Name, '-')+1:]+".iso"]
+	if !bytes.Contains(iso, []byte(`<settings pass="specialize">`)) || bytes.Contains(iso, []byte(`pass="windowsPE"`)) {
+		t.Error("a clone's answer disc has no windowsPE pass")
+	}
+	if vm.Config["sata1"] != "" || !strings.HasSuffix(vm.Config["ide2"], "-cloudinit,media=cdrom") {
+		t.Errorf("expected only the answer disc ejected: %v", vm.Config)
+	}
+}
+
+func TestWindowsSetupFailureIsReported(t *testing.T) {
+	f := newFakePVE(t)
+	_, node := windowsLauncher(t, f, nil)
+	node.ready, node.failed = "", "OpenSSH Server: no network"
+	err := upNoProject(proxmoxWindowsName)
 	if err == nil || !strings.Contains(err.Error(), "OpenSSH Server: no network") {
 		t.Fatalf("expected the setup script's failure, got %v", err)
 	}
 }
 
 func TestBuildWindowsTemplate(t *testing.T) {
-	f, srv := newFakePVE(t)
-	g, _ := windowsGuest(t, srv, testWindowsSettings())
-	f.ready = "template"
+	f := newFakePVE(t)
+	_, node := windowsLauncher(t, f, nil)
+	node.ready = "template"
+	conn := f.conn()
+	g := NewGuest(sampleName, proxmoxWindowsName, "", "", "")
+	g.ProxmoxURL, g.ProxmoxNode, g.ProxmoxFingerprint, g.ProxmoxStorage, g.Disk = conn.URL, conn.Node, conn.Fingerprint, "local-lvm", proxmoxDefaultDisk
+	t.Setenv(proxmoxTokenEnv, fakePVEToken)
+	applyWindows(g, testWindowsSettings())
+	if err := os.MkdirAll(g.Directory(), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	id, err := BuildWindowsTemplate(g, ui.Start("test"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if id != 200 || !f.templated || !bytes.Contains(f.uploads["rox-answer-0123456789ab.iso"], []byte("sysprep.exe")) {
-		t.Errorf("expected VM 200 generalized and made a template, got %d templated=%v", id, f.templated)
+	vm := f.guest(id)
+	if vm == nil || !vm.Template || !bytes.Contains(node.uploads["rox-answer-0123456789ab.iso"], []byte("sysprep.exe")) {
+		t.Errorf("expected VM %d generalized and made a template: %+v", id, vm)
 	}
+}
+
+func testWindowsSettings() *WindowsGuest {
+	return &WindowsGuest{ISO: "local:iso/Win11_24H2_English_x64.iso", VirtIOISO: "local:iso/virtio-win.iso",
+		ISOStorage: "local", OSType: "win11", CPU: windowsDefaultCPU, TPM: true, ImageName: "Windows 11 Pro"}
 }
 
 func TestWindowsSettings(t *testing.T) {
