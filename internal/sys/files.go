@@ -114,6 +114,38 @@ func WritePrivate(path, text string) error {
 	return WriteAtomic(path, []byte(text), 0o600, false)
 }
 
+// WriteMode writes data to path with exactly mode, whatever the umask, for a file another user
+// has to read, such as one copied into a guest's image.
+func WriteMode(path string, data []byte, mode os.FileMode) error {
+	if err := os.WriteFile(path, data, mode); err != nil {
+		return err
+	}
+	return os.Chmod(path, mode)
+}
+
+// ShareTree gives everything under dir the modes a checkout gets with umask 022, whatever the
+// umask it was written with: 0755 for directories and files their owner may run, 0644 for other
+// files. Symlinks are left alone.
+func ShareTree(dir string) error {
+	return filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.Type()&os.ModeSymlink != 0 {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		mode := os.FileMode(0o644)
+		if d.IsDir() || info.Mode().Perm()&0o100 != 0 {
+			mode = 0o755
+		}
+		return os.Chmod(p, mode)
+	})
+}
+
 // WriteJSON writes v as indented JSON with a trailing newline, keeping an existing file's mode.
 func WriteJSON(path string, v any) error {
 	data, err := MarshalIndent(v)
