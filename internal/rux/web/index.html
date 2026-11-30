@@ -927,6 +927,55 @@ body[data-bar] .tx { padding-top: 24px; gap: 18px; }
   .msheet .chips .opt:disabled { opacity: 1; }
   .msheet .ck svg { display: block; }
 }
+/* review queue (reviewPanel) */
+.rvwrap { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .45); display: grid; place-items: center; }
+.rvpanel { width: min(620px, calc(100vw - 24px)); max-height: 86vh; overflow-y: auto; background: var(--raise); border: 1px solid var(--line3); border-radius: 14px; padding: 14px 16px; color: var(--text); box-shadow: 0 20px 60px rgba(0,0,0,.4); }
+.rvpanel button { font: inherit; font-size: 13px; color: var(--text); background: var(--line); border: 0; border-radius: 7px; padding: 5px 10px; cursor: pointer; }
+.rvpanel button:disabled { opacity: .5; cursor: default; }
+.rvpanel button.danger { color: var(--err); }
+.rvpanel .rv-primary { background: var(--accent); color: var(--ink); font-weight: 600; }
+.rvpanel input[type=text], .rvpanel select, .rvpanel textarea { font: inherit; font-size: 14px; background: var(--bg); color: var(--text); border: 1px solid var(--line3); border-radius: 7px; padding: 6px 8px; }
+.rvpanel .spacer { flex: 1; }
+.rv-head, .rv-rh, .rv-qh, .rv-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rv-head { margin-bottom: 10px; } .rv-head b { font-size: 16px; color: var(--bright); }
+.rv-ago { font-size: 12px; color: var(--muted); }
+.rv-review { border: 1px solid var(--line3); border-radius: 10px; padding: 10px; margin-bottom: 10px; display: grid; gap: 6px; }
+.rv-rh b { color: var(--bright); }
+.rv-open { color: var(--accent); text-decoration: none; font-size: 13px; }
+.rv-share { display: grid; gap: 8px; background: var(--bg); border-radius: 8px; padding: 10px; }
+.rv-share input[type=text] { flex: 1; min-width: 160px; }
+.rv-warn { font-size: 13px; color: var(--warn); }
+.rv-links { display: flex; gap: 6px; flex-wrap: wrap; }
+.rv-link { display: inline-flex; align-items: center; gap: 6px; background: var(--line); border-radius: 999px; padding: 2px 4px 2px 10px; font-size: 13px; }
+.rv-link small { color: var(--muted); } .rv-link button { padding: 0 6px; background: transparent; }
+.rv-qh { margin: 12px 0 6px; } .rv-qh b { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.rv-note { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: start; padding: 10px 6px; border-top: 1px solid var(--line); }
+.rv-note.closed { opacity: .6; }
+.rv-note input[type=checkbox] { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--accent); }
+.rv-st { font-size: 11px; color: var(--muted); margin-top: 3px; }
+.rv-meta { font-size: 13px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.rv-who { color: var(--bright); display: inline-flex; gap: 6px; align-items: center; }
+.rv-badge { font-size: 11px; color: var(--muted); border: 1px solid var(--line3); border-radius: 999px; padding: 0 6px; }
+.rv-badge.ok { color: var(--ok); border-color: var(--ok); }
+.rv-text { margin: 3px 0; white-space: pre-wrap; color: var(--text); }
+.rv-where { font: 12px var(--mono); color: var(--faint); word-break: break-all; }
+.rv-acts { display: flex; gap: 4px; }
+.rv-more { margin: 8px 0; background: transparent !important; color: var(--muted) !important; }
+.rv-send { position: sticky; bottom: -14px; background: var(--raise); padding: 10px 0 4px; display: grid; gap: 8px; border-top: 1px solid var(--line3); margin-top: 8px; }
+.rv-words { width: 100%; resize: vertical; }
+.rv-empty { color: var(--muted); font-size: 14px; padding: 8px 2px; }
+.rv-line { font-size: 13px; color: var(--muted); padding: 4px 0; }
+.rv-line b { color: var(--text); font-weight: 500; }
+.rv-line button { font: inherit; font-size: 12px; background: transparent; border: 0; color: var(--accent); cursor: pointer; padding: 0 4px; }
+.rv-card { border: 1px solid var(--line3); border-radius: 10px; padding: 10px 12px; margin: 6px 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.rv-card b { color: var(--bright); } .rv-card .spacer { flex: 1; }
+.rv-card a, .rv-card button { font: inherit; font-size: 13px; color: var(--accent); background: transparent; border: 1px solid var(--line3); border-radius: 7px; padding: 4px 10px; cursor: pointer; text-decoration: none; }
+.thdr .rvbtn .n { background: var(--accent); color: var(--ink); border-radius: 999px; padding: 0 6px; margin-left: 4px; font-size: 11px; font-weight: 700; }
+@media (max-width: 700px) {
+  .rvwrap { place-items: end stretch; }
+  .rvpanel { width: 100%; max-height: 88vh; border-radius: 18px 18px 0 0; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+  .rv-note { grid-template-columns: 22px 1fr; } .rv-acts { grid-column: 2; }
+}
 </style>
 </head>
 <body data-view="pack" data-mode="work">
@@ -1572,7 +1621,7 @@ function route() {
   document.body.dataset.mode = mode;
   store.set("rux.mode", mode);
   if (mode === "work") lastWork = location.hash || "#/";
-  const m = location.hash.match(/^#\/t\/([^/]+)(?:\/s\/(.+))?$/), pm = location.hash.match(/^#\/p\/([^/]+)(\/settings)?$/), nm = location.hash.match(/^#\/new\/p\/([^/]+)$/), dm = location.hash.match(/^#\/day\/(\d{4}-\d\d-\d\d)$/);
+  const m = location.hash.match(/^#\/t\/([^/]+)(?:\/s\/(.+?))?(\/review)?$/), pm = location.hash.match(/^#\/p\/([^/]+)(\/settings)?$/), nm = location.hash.match(/^#\/new\/p\/([^/]+)$/), dm = location.hash.match(/^#\/day\/(\d{4}-\d\d-\d\d)$/);
   currentId = m ? decodeURIComponent(m[1]) : null;
   currentProject = pm ? decodeURIComponent(pm[1]) : null;
   if (isGuest()) { // a friend: the threads shared with them, and nothing else
@@ -1594,7 +1643,7 @@ function route() {
   else if (pm) packSel = { ...packSel, kind: "project", project: currentProject, thread: null };
   else if (dm) packSel = { ...packSel, kind: "day", day: dm[1], thread: null };
   else if (location.hash === "#/today") packSel = { ...packSel, kind: "leader", overview: true, thread: null, day: null };
-  if (m) { document.body.dataset.view = "thread"; showThread(currentId, null, m[2] ? decodeURIComponent(m[2]) : null); }
+  if (m) { document.body.dataset.view = "thread"; showThread(currentId, null, m[2] ? decodeURIComponent(m[2]) : null, { review: !!m[3] }); }
   else if (pm && pm[2]) { document.body.dataset.view = "project"; showProjectSettings(currentProject); }
   else if (pm) { document.body.dataset.view = "project"; showProject(currentProject); }
   else if (nm) { document.body.dataset.view = "new"; showNew(decodeURIComponent(nm[1])); }
@@ -3333,10 +3382,121 @@ function openImage(src, name) {
 }
 const fmtSize = (n) => n >= 1 << 20 ? (n / (1 << 20)).toFixed(1) + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + " B";
 
+// ---------- reviews ----------
+// reviewPanel: a thread's review queue (docs/rux/review.md). Reviewers' notes wait here; the
+// developer sends the ones that matter to the agent as one message, with their own words first,
+// and dismisses or marks done the rest. Reviewer links for people outside the tailnet are made
+// here too, and shown once.
+function reviewPanel(tid, onChange) {
+  const box = h("div", { class: "rvpanel", role: "dialog", "aria-modal": "true", "aria-label": "review queue" });
+  const wrap = h("div", { class: "rvwrap", onclick: (e) => { if (e.target === wrap) close(); } }, box);
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  function close() { wrap.remove(); removeEventListener("keydown", onKey); onChange?.(); }
+  addEventListener("keydown", onKey);
+  document.body.append(wrap);
+  const picked = new Set();
+  let data = null, showClosed = false, sharing = null, shared = null, busy = false;
+  const words = h("textarea", { class: "rv-words", rows: 2, placeholder: "add your own words for the agent (optional)" });
+  async function load() {
+    try { data = await api("GET", `/api/threads/${tid}/reviews`); } catch (err) { data = { reviews: [], notes: [], error: err.message }; }
+    for (const id of [...picked]) if (!data.notes.some(n => n.id === id && n.status === "new")) picked.delete(id);
+    draw();
+  }
+  const act = async (fn) => { if (busy) return; busy = true; try { await fn(); } catch (err) { alert(err.message); } busy = false; await load(); onChange?.(); };
+  const setStatus = (n, status) => act(() => api("PATCH", `/api/threads/${tid}/review-notes/${encodeURIComponent(n.id)}`, { status }));
+  const send = () => act(async () => {
+    await api("POST", `/api/threads/${tid}/review-notes/send`, { notes: [...picked], text: words.value });
+    picked.clear(); words.value = "";
+  });
+  const pathOf = (u) => { try { const x = new URL(u); return x.pathname + x.search; } catch { return u || ""; } };
+  const who = (r) => h("span", { class: "rv-who" }, r?.name || "a reviewer",
+    h("span", { class: "rv-badge " + (r?.kind === "tailnet" ? "ok" : "") }, r?.kind === "tailnet" ? "verified" : r?.kind === "link" ? "via link" : r?.kind || ""));
+  function noteCard(n, i) {
+    const open = n.status === "new";
+    const ck = h("input", { type: "checkbox", "aria-label": "pick note " + (i + 1) });
+    ck.checked = picked.has(n.id);
+    ck.addEventListener("change", () => { ck.checked ? picked.add(n.id) : picked.delete(n.id); draw(); });
+    const kind = { pin: "📍", drawing: "✏️", note: "📝" }[n.kind] || "•";
+    const where = [pathOf(n.url), n.element ? n.element.selector : null].filter(Boolean).join(" · ");
+    return h("div", { class: "rv-note" + (open ? "" : " closed") },
+      open ? ck : h("span", { class: "rv-st" }, n.status === "sent" ? "sent" : n.status),
+      h("div", { class: "rv-body" },
+        h("div", { class: "rv-meta" }, kind, " ", who(n.reviewer), h("span", { class: "rv-ago" }, agoT(n.at)), n.round ? h("span", { class: "rv-ago" }, "round " + (n.round + 1)) : null),
+        h("div", { class: "rv-text" }, n.comment || "(a drawing)"),
+        where ? h("div", { class: "rv-where" }, where) : null,
+        n.element?.text ? h("div", { class: "rv-where" }, "“" + n.element.text.slice(0, 120) + "”") : null),
+      h("div", { class: "rv-acts" },
+        open ? h("button", { type: "button", onclick: () => setStatus(n, "dismissed") }, "dismiss") : null,
+        open ? h("button", { type: "button", onclick: () => setStatus(n, "done") }, "done") : null,
+        !open && n.status !== "sent" ? h("button", { type: "button", onclick: () => setStatus(n, "new") }, "reopen") : null));
+  }
+  function shareForm(rv) {
+    const name = h("input", { type: "text", placeholder: "who it's for, e.g. Sam", maxlength: 60 });
+    const days = h("select", {}, ...[[1, "1 day"], [7, "7 days"], [30, "30 days"]].map(([v, l]) => h("option", { value: v, selected: v === 7 }, l)));
+    const devices = h("select", {}, ...[1, 2, 3, 5].map(v => h("option", { value: v }, v === 1 ? "1 device" : v + " devices")));
+    const go = h("button", { type: "button", class: "rv-primary", onclick: () => act(async () => {
+      const out = await api("POST", `/api/threads/${tid}/reviews/${rv.id}/links`, { name: name.value, days: +days.value, devices: +devices.value });
+      shared = { rv: rv.id, url: out.url, name: out.link.name, devices: out.link.max_devices }; sharing = null;
+    }) }, "make link");
+    setTimeout(() => name.focus(), 0);
+    return h("div", { class: "rv-share" },
+      h("div", { class: "rv-warn" }, "A reviewer link opens this review from anywhere on the internet, as the person you name, on the first device that opens it. Your tailnet stays closed to them."),
+      h("div", { class: "rv-row" }, name, days, devices, go, h("button", { type: "button", onclick: () => { sharing = null; draw(); } }, "cancel")));
+  }
+  function sharedBox() {
+    const field = h("input", { type: "text", readonly: true, value: shared.url, onclick: (e) => e.target.select() });
+    return h("div", { class: "rv-share" },
+      h("div", {}, h("b", {}, "Link for " + shared.name), " · send it to them now: it's only shown once and works on " + (shared.devices === 1 ? "one device" : shared.devices + " devices") + "."),
+      h("div", { class: "rv-row" }, field,
+        h("button", { type: "button", class: "rv-primary", onclick: async () => { try { await navigator.clipboard.writeText(shared.url); } catch { field.select(); } } }, "copy"),
+        h("button", { type: "button", onclick: () => { shared = null; draw(); } }, "done")));
+  }
+  function reviewRow(rv) {
+    const counts = rv.counts || {};
+    const live = (rv.links || []).filter(l => l.state === "open" || l.state === "claimed");
+    return h("div", { class: "rv-review" },
+      h("div", { class: "rv-rh" },
+        h("b", {}, rv.title || rv.id),
+        h("span", { class: "rv-ago" }, rv.stopped ? "stopped" : "round " + (rv.round + 1) + " · port " + rv.port + (rv.placement === "host" ? " on this host" : "")),
+        h("span", { class: "spacer" }),
+        !rv.stopped && rv.url ? h("a", { class: "rv-open", href: rv.url, target: "_blank", rel: "noopener" }, "open ↗") : null,
+        !rv.stopped ? h("button", { type: "button", onclick: () => { sharing = rv.id; shared = null; draw(); } }, "share…") : null,
+        !rv.stopped ? h("button", { type: "button", class: "danger", onclick: () => { if (confirm("Stop this review? Its links stop working.")) act(() => api("DELETE", `/api/threads/${tid}/reviews/${rv.id}`)); } }, "stop") : null),
+      !rv.stopped && !rv.url && rv.url_error ? h("div", { class: "err-line" }, rv.url_error) : null,
+      sharing === rv.id ? shareForm(rv) : null,
+      shared?.rv === rv.id ? sharedBox() : null,
+      live.length ? h("div", { class: "rv-links" }, ...live.map(l => h("span", { class: "rv-link" }, l.name, h("small", {}, l.state === "claimed" ? "opened" : "not opened yet"),
+        h("button", { type: "button", title: "turn the link off", onclick: () => act(() => api("DELETE", `/api/threads/${tid}/reviews/${rv.id}/links/${l.id}`)) }, "×")))) : null,
+      h("div", { class: "rv-ago" }, `${counts.new || 0} new · ${counts.sent || 0} sent · ${counts.done || 0} done · ${counts.dismissed || 0} dismissed`));
+  }
+  function draw() {
+    if (!data) { box.replaceChildren(h("div", { class: "rv-head" }, h("b", {}, "review"), h("span", { class: "spacer" }), h("button", { type: "button", onclick: close }, "close")), h("div", { class: "rv-empty" }, "loading…")); return; }
+    const open = data.notes.filter(n => n.status === "new");
+    const closed = data.notes.filter(n => n.status !== "new");
+    const allPicked = open.length > 0 && open.every(n => picked.has(n.id));
+    box.replaceChildren(...[
+      h("div", { class: "rv-head" }, h("b", {}, "review"), h("span", { class: "rv-ago" }, open.length ? open.length + " waiting for you" : "nothing waiting"), h("span", { class: "spacer" }), h("button", { type: "button", onclick: close }, "close")),
+      data.error ? h("div", { class: "err-line" }, data.error) : null,
+      ...data.reviews.slice().sort((a, b) => (a.stopped - b.stopped) || (new Date(b.created) - new Date(a.created))).map(reviewRow),
+      !data.reviews.length ? h("div", { class: "rv-empty" }, "No reviews yet. The agent starts one with rux review.") : null,
+      data.reviews.length ? h("div", { class: "rv-qh" }, h("b", {}, "notes"),
+        open.length ? h("button", { type: "button", onclick: () => { open.forEach(n => allPicked ? picked.delete(n.id) : picked.add(n.id)); draw(); } }, allPicked ? "pick none" : "pick all") : null) : null,
+      ...open.map(noteCard),
+      data.reviews.length && !open.length ? h("div", { class: "rv-empty" }, "No new notes. Reviewers' notes land here, and nothing reaches the agent until you send it.") : null,
+      closed.length ? h("button", { type: "button", class: "rv-more", onclick: () => { showClosed = !showClosed; draw(); } }, (showClosed ? "hide" : "show") + ` handled (${closed.length})`) : null,
+      ...(showClosed ? closed.map(noteCard) : []),
+      open.length ? h("div", { class: "rv-send" }, words,
+        h("button", { type: "button", class: "rv-primary", disabled: !picked.size, onclick: send }, picked.size ? `send ${picked.size} to the agent` : "pick notes to send")) : null].filter(Boolean));
+  }
+  draw();
+  load();
+  return { reload: load, close };
+}
+
 // ---------- thread ----------
 // showThread shows a thread. With proj, it's that project's page: the
 // manager's conversation, under the project's open threads.
-function showThread(id, proj = null, sub = null) {
+function showThread(id, proj = null, sub = null, opts = {}) {
   const evBase = `/api/threads/${id}` + (sub ? `/subagents/${sub}` : "");
   let meta = null, es = null, lastId = 0, closed = false, caughtUp = false;
   const main = $("#main");
@@ -3358,12 +3518,30 @@ function showThread(id, proj = null, sub = null) {
   const statusHolder = h("span", { style: "display:contents" }), projEl = h("span", { class: "tproj" });
   let commit = ""; // the commit it last pushed, when the transcript says
   const menu = h("div", { class: "menu" }, h("button", { class: "icon-btn", "aria-label": "More", onclick: (e) => { e.stopPropagation(); toggleMenu(); } }, ico(["M5 12h.01", "M12 12h.01", "M19 12h.01"], 18, { "stroke-width": 3 })));
+  const canReview = !proj && !sub && !isGuest(); // the queue is the owner's; friends leave feedback instead
+  const rvBtn = h("button", { type: "button", class: "btn rvbtn", hidden: true, title: "reviewers' notes on the agent's dev server", onclick: () => openReviews() }, "review", h("span", { class: "n", hidden: true }));
   const back = BAR ? h("button", { type: "button", class: "back", "aria-label": "Back", onclick: () => { if (!linkBack()) parent.postMessage({ rux: "panel-back" }, location.origin); } }, "‹")
     : h("a", { class: "back", href: "#/", "aria-label": "Back", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, "‹");
   $("#hdr").replaceChildren(h("div", { class: "thdr" }, ...[back, titleEl, statusHolder, projEl,
     BAR ? h("button", { type: "button", class: "go", title: "full screen (f)", onclick: () => parent.postMessage({ rux: "panel-full" }, location.origin) }, ico(ICON_FULL, 13), " full screen") : null,
     proj && !isGuest() ? h("a", { class: "btn", href: "#/new/p/" + encodeURIComponent(proj.id) }, "+ thread") : null,
+    canReview ? rvBtn : null,
     isGuest() ? h("span", { class: "guest-badge" }, "watching") : menu].filter(Boolean)));
+  // The review queue (reviewPanel): the header button shows how many notes wait for you.
+  let rvPanel = null, rvTimer = 0;
+  async function refreshReviews() {
+    if (!canReview) return;
+    try {
+      const d = await api("GET", `/api/threads/${id}/reviews`);
+      const n = d.notes.filter(x => x.status === "new").length, badge = $(".n", rvBtn);
+      rvBtn.hidden = !d.reviews.length; badge.hidden = !n; badge.textContent = n;
+    } catch {}
+  }
+  function rvSoon() { clearTimeout(rvTimer); rvTimer = setTimeout(() => { refreshReviews(); rvPanel?.reload(); }, 400); }
+  function openReviews() { rvPanel?.close(); rvPanel = reviewPanel(id, () => { rvPanel = null; refreshReviews(); }); }
+  refreshReviews();
+  if (opts.review && canReview) openReviews();
+
   const pillCls = (m) => m.archived ? "" : m.status === "failed" || m.status === "destroyed" || m.status === "lost" ? "bad" : m.status === "running" || m.status === "idle" ? "ok" : m.status === "asleep" ? "" : "warn";
   function drawHead(m) {
     const st = m.archived ? "archived" : m.kind === "lead.past" ? "read only" : m.status === "destroyed" ? "destroyed" : statusText(m);
@@ -3874,6 +4052,28 @@ function showThread(id, proj = null, sub = null) {
       case "rux_error": add(h("div", { class: "err-line" }, ev.text));
         for (const st of [ws, setup]) if (st && !st.mark.textContent) { setMark(st.mark, false); break; }
         break;
+      case "rux_review": {
+        if (ev.state === "stopped") add(h("div", { class: "rv-line" }, "review stopped · its links no longer work"));
+        else if (ev.state === "updated") add(h("div", { class: "rv-line" }, "review updated: ", h("b", {}, ev.title || "")));
+        else add(h("div", { class: "rv-card" }, h("span", {}, "🔎"), h("b", {}, ev.title || "review"),
+          h("span", { class: "rv-ago" }, ev.state === "again" ? `round ${(ev.round || 0) + 1} · the agent made changes` : `the agent's dev server, port ${ev.port}`),
+          h("span", { class: "spacer" }),
+          ev.url && !isGuest() ? h("a", { href: ev.url, target: "_blank", rel: "noopener" }, "open ↗") : null,
+          isGuest() ? null : h("button", { type: "button", onclick: () => openReviews() }, "notes & sharing")));
+        rvSoon(); break;
+      }
+      case "rux_review_note":
+        add(h("div", { class: "rv-line" }, ({ pin: "📍", drawing: "✏️", note: "📝" }[ev.kind] || "•") + " ", h("b", {}, ev.reviewer || "a reviewer"),
+          ev.verified ? "" : " (via link)", ": ", (ev.text || "").replace(/^[^:]*: /, ""), isGuest() ? null : h("button", { type: "button", onclick: () => openReviews() }, "review queue")));
+        rvSoon(); break;
+      case "rux_review_status": {
+        const n = (ev.notes || []).length;
+        add(h("div", { class: "rv-line" }, `${n} review note${n === 1 ? "" : "s"} ` + ({ sent: "sent to the agent", done: "marked done", dismissed: "dismissed", new: "reopened" }[ev.status] || ev.status)));
+        rvSoon(); break;
+      }
+      case "rux_review_link":
+        add(h("div", { class: "rv-line" }, "reviewer link for ", h("b", {}, ev.name || "someone"), ev.state === "revoked" ? " turned off" : " made"));
+        rvSoon(); break;
       case "rux_queued":
         if (!ev.mid || announced.has(ev.mid) || queued.has(ev.mid)) break;
         { const el = h("div", { class: "user queued" }, h("div", {}, ev.text || "",
@@ -4043,7 +4243,7 @@ function showThread(id, proj = null, sub = null) {
     es.addEventListener("caughtup", () => {
       if (caughtUp) return;
       caughtUp = true;
-      txEmpty.hidden = !!proj || !!sub || !!tx.querySelector(".turn, .text, .asset, .ui-block, .err-line");
+      txEmpty.hidden = !!proj || !!sub || !!tx.querySelector(".turn, .text, .asset, .ui-block, .err-line, .rv-card, .rv-line");
       txLoad.remove();
       if (seenPtr === Infinity) { seenPtr = lastId; saveSeen(lastId); } // first visit: nothing is "new"
       const first = [...unseen].filter(el => el.isConnected).sort((a, b) => +a.dataset.ev - +b.dataset.ev)[0];
