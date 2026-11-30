@@ -324,7 +324,7 @@ Detailed follow-ups: [review-host-phase1.md](review-host-phase1.md) (phase 1 imp
 | 0 | **This spike**: web PoC (`internal/review`, `cmd/review-poc`) | done | The proxy, injection, token cookie, overlay (pin, draw, note, list), JSON notes and the agent message all work. Tests are in `internal/review/review_test.go`. |
 | 1 | Web review host and review queue, tailnet **and** public | M–L (≈1.5–2 weeks) | `rox tunnel`. Placement by zone (authority by default, in the guest when chosen or for cloud guests). Two listeners: serve and funnel. `rux review --port / -- CMD`. Review queue events, a Review section in the thread with send, dismiss and done, and `enqueueUser` on send. Reviewer links: named, expiring, revocable and device-claimed, with owner approval for public links. Rate limits. Push for new notes. SPA route changes (history hook), CSP nonce, HMR websocket check (Vite, Next). A skill doc. |
 | 2 | Screenshots and rounds | M | Per-note screenshot rendered in the guest at the reviewer's viewport, attached as Files. Rounds (`again`), with sent notes shown as done to reviewers. React component and source info. Stronger identity if wanted (see below). |
-| 3 | iOS feasibility on a real Mac | S (1–2 days, needs your Mac) | Build the Xcode image (`rox template macos --name macos-xcode --base ghcr.io/cirruslabs/macos-tahoe-xcode:latest`, if the existing flags are enough). Check that a simulator boots and renders under `tart run --no-graphics` and over SSH. Measure `simctl io screenshot` and `idb video-stream` fps, latency and CPU as a baseline. **Go/no-go gate** for phase 4. Findings so far: [ios-sim-feasibility.md](ios-sim-feasibility.md) (conditional go; simulator run still pending on a Mac with Xcode). |
+| 3 | iOS feasibility on a real Mac | S (1–2 days, needs your Mac) | Build the Xcode image (`rox template macos --name macos-xcode --base ghcr.io/cirruslabs/macos-tahoe-xcode:latest`, if the existing flags are enough). Check that a simulator boots and renders under `tart run --no-graphics` and over SSH. Measure `simctl io screenshot` and `idb video-stream` fps, latency and CPU as a baseline. **Go/no-go gate** for phase 4. Result: [ios-sim-feasibility.md](ios-sim-feasibility.md): **GO** (2026-11-30, in a `macos:xcode` guest: 44 s cold boot, real home screen on the paravirtual GPU, `idb video-stream` mjpeg at 30 and 60 fps with 0 drops, `ui tap`/`swipe`/`describe-all` work). |
 | 4 | `rox-simd` (clean room) + iOS review page | L (2–3 weeks) | Written by an agent that never sees leaf, from the spec in [Clean-room helper](#clean-room-helper). IOSurface → JPEG over a WebSocket, HID input, AX snapshot and screenshot, `rux sim …` agent CLI, canvas review page with pins. A `macos:xcode` zone kind. Feature probes with clear errors when an Xcode changes the private API. |
 | 5 | Polish | M | H.264 + WebCodecs, rotation, multi-touch, hardware keyboard, and a TUI preview over Kitty graphics in the authority TUI. Android emulator through the same page (`adb screenrecord` / scrcpy). Windows guests on the Proxmox backend, if wanted. |
 
@@ -409,7 +409,7 @@ Known PoC gaps:
 - There is no batching and no screenshots.
 - Pins whose selector no longer matches fall back to page coordinates.
 
-### iOS (needs a Mac with Xcode; none of this is verified)
+### iOS (steps 1, 3 and 4 were run in a `macos:xcode` guest on 2026-11-30, see [ios-sim-feasibility.md](ios-sim-feasibility.md); step 2 was skipped for the clean room)
 
 1. **Host sanity check.**
    ```bash
