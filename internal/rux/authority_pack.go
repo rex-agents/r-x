@@ -354,6 +354,7 @@ func (s *server) summarize(m threadMeta, cost float64, subs []authapi.SubAgentSu
 		SubAgents: subs, Cost: cost, Updated: m.Updated.UTC().Format(time.RFC3339),
 		Parent: m.Parent, ParentAuthority: parentAuth, Kind: publicKind(&m), Created: m.Created.UTC().Format(time.RFC3339),
 		ZoneFlag: s.zoneFlagOf(&m), CPUs: m.CPUs, Memory: m.Memory, Model: m.Model, Effort: m.Effort, Engine: m.Engine,
+		Provider: s.threadProvider(&m), Account: s.threadAccount(&m),
 	}
 }
 
@@ -473,6 +474,8 @@ type threadView struct {
 	Placement authapi.Placement         `json:"placement"`
 	SubAgents []authapi.SubAgentSummary `json:"subagents"`
 	Cost      float64                   `json:"cost"`
+	Provider  string                    `json:"provider,omitempty"` // the proxy provider its model uses
+	Account   string                    `json:"account,omitempty"`  // the named account its model uses, "" for the default
 }
 
 func (s *server) viewOf(t *thread) threadView {
@@ -480,7 +483,7 @@ func (s *server) viewOf(t *thread) threadView {
 	sum.SubAgents = append(sum.SubAgents, s.remoteChildren(context.Background())[sum.ID]...)
 	m := t.view()
 	m.ZoneFlag = sum.ZoneFlag
-	return threadView{threadMeta: m, Authority: sum.Authority, Placement: sum.Placement, SubAgents: sum.SubAgents, Cost: sum.Cost}
+	return threadView{threadMeta: m, Authority: sum.Authority, Placement: sum.Placement, SubAgents: sum.SubAgents, Cost: sum.Cost, Provider: sum.Provider, Account: sum.Account}
 }
 
 // subAgent serves a thread's sub-agent through one of the thread handlers: the sub-agent must

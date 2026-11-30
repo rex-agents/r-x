@@ -141,6 +141,10 @@ type ThreadSummary struct {
 	Model  string `json:"model,omitempty"`
 	Effort string `json:"effort,omitempty"`
 	Engine string `json:"engine,omitempty"`
+	// Provider is the model proxy provider the thread's model uses (anthropic, openai, gemini, …), and
+	// Account the named account it's pinned to for it; empty is the default account.
+	Provider string `json:"provider,omitempty"`
+	Account  string `json:"account,omitempty"`
 }
 
 // Event types carried by PackEvent.

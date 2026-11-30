@@ -120,6 +120,9 @@ func buildConv(s convSource) chatview.Conv {
 	c.Harness, c.Model, c.Effort = "claude code", "", ""
 	if t != nil {
 		c.Harness, c.Model, c.Effort = transcript.ComposerHarness(t.Engine, t.Model), t.Model, t.Effort
+		if t.Account != "" {
+			c.Harness += " · " + t.Account // its named model account, as the web app shows it
+		}
 	}
 	lead := s.lead || (t != nil && t.Kind == "lead")
 	mgr := !lead && (t == nil || t.Kind == "manager")
