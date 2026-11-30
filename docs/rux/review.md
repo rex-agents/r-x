@@ -96,6 +96,11 @@ The screenshot appears on the note a second or two later. When you send the note
 the message as an image, up to 10 per message, and the text names it ("Screenshot: image 1 of this
 message").
 
+**Who can see it.** Only you, until you send the note. Screenshots are made with the reviewer's cookies, so
+they can show what's behind their login. They're kept apart from the thread's shared files, and
+[friends watching the thread](sharing.md) can't open them. Sending a note puts a copy of its screenshot in
+the conversation, where friends can see it.
+
 **Where it renders.** On the authority, with headless Chromium or Chrome (`--review-browser`, default: the
 first one found). The authority hosts every review and already reaches each app through its tunnel, so one
 browser covers every backend: Linux and macOS guests, containers and cloud guests, including guests without
@@ -203,10 +208,11 @@ All of the review host's own paths are under `/__review/`, so the app's routes a
 ## Storage and API
 
 Reviews and their notes are kept in `~/.rux/reviews/reviews.json`, with up to 1,000 notes per review, and links
-in `~/.rux/reviews/links.json`. The thread's transcript records these events:
+in `~/.rux/reviews/links.json`. Screenshots are in the thread's own folder, in `review-shots`, and are deleted
+with the thread. The thread's transcript records these events:
 - `rux_review`: started, updated, again or stopped;
 - `rux_review_note`;
-- `rux_review_shot`: a note's screenshot is ready, or why there isn't one;
+- `rux_review_shot`: a note's screenshot is ready (without its address), or why there isn't one;
 - `rux_review_status`;
 - `rux_review_link`: made or turned off.
 
@@ -221,6 +227,7 @@ Link events never include tokens.
 | `GET /api/threads/{id}/reviews` | you | reviews, links (without tokens) and every note |
 | `PATCH /api/threads/{id}/review-notes/{nid}` `{status}` | you | `new`, `dismissed` or `done` |
 | `POST /api/threads/{id}/review-notes/send` `{notes, text}` | you | send notes to the agent as one message |
+| `GET /api/threads/{id}/review-notes/{nid}/shot` | you | a note's screenshot |
 | `POST /api/threads/{id}/reviews/{rid}/links` `{name, days, devices}` | you | a reviewer link (shown once) |
 | `DELETE /api/threads/{id}/reviews/{rid}/links/{lid}` | you | revoke a link |
 | `DELETE /api/threads/{id}/reviews/{rid}` | you | stop a review |
