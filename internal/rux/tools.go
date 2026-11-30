@@ -20,8 +20,9 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
+
+	"github.com/rex-agents/r-x/internal/sys"
 )
 
 // Host tools are small packages that run on the rux host (the Mac), which
@@ -655,8 +656,8 @@ func (s *server) execRun(run *toolRun, spec *toolSpec, proj *project, t *thread,
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", spec.Run)
 	cmd.Dir, cmd.Env = spec.Dir, env
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.SysProcAttr = sys.GroupAttr()
+	cmd.Cancel = func() error { return sys.KillGroup(cmd.Process.Pid, true) }
 	cmd.WaitDelay = 5 * time.Second
 	pr, pw := io.Pipe()
 	cmd.Stdout, cmd.Stderr = pw, pw

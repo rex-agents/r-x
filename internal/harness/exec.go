@@ -6,8 +6,9 @@ import (
 	"errors"
 	"os/exec"
 	"strings"
-	"syscall"
 	"time"
+
+	"github.com/rex-agents/r-x/internal/sys"
 )
 
 // Executor runs shell scripts where an agent works: this machine, or a rox guest.
@@ -43,7 +44,7 @@ func run(ctx context.Context, cmd *exec.Cmd, stdin []byte, timeout time.Duration
 	cmd.Stdout, cmd.Stderr = &out, &out
 	// Its own process group, so stopping it stops what it started (rox exec's ssh too),
 	// and a grandchild holding the output open can't keep Wait from returning.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.SysProcAttr = sys.GroupAttr()
 	cmd.WaitDelay = 2 * time.Second
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
@@ -64,12 +65,12 @@ func run(ctx context.Context, cmd *exec.Cmd, stdin []byte, timeout time.Duration
 		}
 		return out.String(), code, nil
 	case <-ctx.Done():
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+		_ = sys.KillGroup(cmd.Process.Pid, false)
 		select {
 		case <-done:
 			done <- nil
 		case <-time.After(time.Second):
-			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			_ = sys.KillGroup(cmd.Process.Pid, true)
 		}
 		<-done
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {

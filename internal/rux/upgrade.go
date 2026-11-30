@@ -11,8 +11,9 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
-	"syscall"
 	"time"
+
+	"github.com/rex-agents/r-x/internal/sys"
 )
 
 // Runners keep running across `rux serve` upgrades, so a guest can be on an
@@ -80,7 +81,7 @@ func (r *runner) upgrade() {
 	r.logf.Sync()
 	time.Sleep(300 * time.Millisecond) // let the event go out
 	log.Printf("runner: upgraded, re-executing")
-	err = syscall.Exec(exe, os.Args, os.Environ())
+	err = sys.ExecReplace(exe, os.Args, os.Environ())
 	r.procMu.Unlock()
 	r.emit(ruxEv("rux_error", "text", "runner upgrade: exec: "+err.Error()))
 	r.upgrading.Store(false)

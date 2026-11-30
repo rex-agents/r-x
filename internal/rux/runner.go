@@ -18,10 +18,11 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/coder/websocket"
+
+	"github.com/rex-agents/r-x/internal/sys"
 )
 
 const defaultAllowedTools = "Bash Edit Write Read Glob Grep WebFetch WebSearch TodoWrite NotebookEdit Task"
@@ -117,7 +118,7 @@ func runRunner(args []string) {
 	// re-exec releases the lock for the new binary.
 	if err := os.MkdirAll(r.stateDir, 0o700); err == nil {
 		if lf, err := os.OpenFile(filepath.Join(r.stateDir, "runner.lock"), os.O_CREATE|os.O_RDWR, 0o600); err == nil {
-			if syscall.Flock(int(lf.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+			if sys.Flock(lf, false) != nil {
 				log.Printf("runner: another runner has thread %s, so this one exits", r.thread)
 				os.Exit(0)
 			}

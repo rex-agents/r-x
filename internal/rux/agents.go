@@ -33,6 +33,8 @@ import (
 	"syscall"
 	"text/tabwriter"
 	"time"
+
+	"github.com/rex-agents/r-x/internal/sys"
 )
 
 type subAgent struct {
@@ -494,7 +496,7 @@ func agentPane(args []string) {
 	// Type the agent's command in once the guest's shell is up. Detached, since
 	// this process becomes rox shell.
 	typer := exec.Command(selfExe(), "agent", "type", a.path)
-	typer.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	typer.SysProcAttr = sys.DetachAttr()
 	if err := typer.Start(); err != nil {
 		failed("starting the typer: %v", err)
 	}
@@ -510,7 +512,7 @@ func agentPane(args []string) {
 	}
 	// From here the pane is rox shell, which a stop can close without waiting.
 	a.update(func(a *subAgent) { a.Pane = 0 })
-	if err := syscall.Exec(rox, argv, os.Environ()); err != nil {
+	if err := sys.ExecReplace(rox, argv, os.Environ()); err != nil {
 		failed("rox shell: %v", err)
 	}
 }
@@ -876,7 +878,7 @@ func agentStop(args []string) {
 	}
 	if paneless(a) && a.Pane > 0 && !launching {
 		// No pane to close: end the process that runs the agent.
-		_ = syscall.Kill(a.Pane, syscall.SIGTERM)
+		_ = sys.Signal(a.Pane, syscall.SIGTERM)
 	}
 	if a.Pane > 0 {
 		if launching {
@@ -927,7 +929,7 @@ func agentStop(args []string) {
 // launchWait is how long stop waits for a pane's rox up before leaving the cleanup to the pane.
 var launchWait = 10 * time.Minute
 
-func paneAlive(pid int) bool { return pid > 0 && syscall.Kill(pid, 0) == nil }
+func paneAlive(pid int) bool { return pid > 0 && sys.Signal(pid, 0) == nil }
 
 // ---- wait ----
 
@@ -1222,7 +1224,7 @@ func spawnPaneless(a *subAgent) {
 	defer log.Close()
 	cmd := exec.Command(selfExe(), "agent", "pane", a.path)
 	cmd.Stdout, cmd.Stderr = log, log
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.SysProcAttr = sys.DetachAttr()
 	if err := cmd.Start(); err != nil {
 		a.update(func(a *subAgent) { a.Phase, a.Error = "failed", "starting the agent: "+err.Error() })
 		fail("rux agent spawn: %v", err)

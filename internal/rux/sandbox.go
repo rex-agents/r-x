@@ -6,7 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
+
+	"github.com/rex-agents/r-x/internal/sys"
 )
 
 // rux sandbox DIR [--read PATH]... -- CMD...  (macOS)
@@ -88,7 +89,7 @@ cmd:
 		fail("rux sandbox: %v", err)
 	}
 	argv := append([]string{"sandbox-exec", "-p", b.String()}, args[i:]...)
-	if err := syscall.Exec(sb, argv, env); err != nil {
+	if err := sys.ExecReplace(sb, argv, env); err != nil {
 		fail("rux sandbox: %v", err)
 	}
 }

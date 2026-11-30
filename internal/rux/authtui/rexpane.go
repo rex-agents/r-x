@@ -6,7 +6,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"syscall"
+
+	"github.com/rex-agents/r-x/internal/sys"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -47,7 +48,7 @@ var (
 			}
 			return err
 		}
-		c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		c.SysProcAttr = sys.DetachAttr()
 		if err := c.Start(); err != nil {
 			return err
 		}

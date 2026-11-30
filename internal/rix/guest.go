@@ -119,8 +119,8 @@ func processIdentity(pid int) (start, command string, ok bool) {
 	return strings.Join(strings.Fields(started.Stdout), " "), strings.TrimSpace(cmd.Stdout), true
 }
 
-// signalProcess is syscall.Kill, replaceable in tests.
-var signalProcess = syscall.Kill
+// signalProcess is sys.Signal (kill(2) on Unix), replaceable in tests.
+var signalProcess = sys.Signal
 
 // isOurAgent reports whether pid is the ssh-agent rix started on sock. A record with a start
 // time must match it, so a PID the system reused is never taken for the agent. An older
