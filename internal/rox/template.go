@@ -106,6 +106,18 @@ if ! git --version; then
   exit 1
 fi
 bash --version | head -n 1
+if [ "${2:-}" = xcode ]; then
+  if ! version=$(xcodebuild -version 2>&1); then
+    echo "Xcode doesn't run in the template. Build it from an image with Xcode, such as ` + DefaultXcodeTemplateBase + `." >&2
+    exit 1
+  fi
+  printf '%s\n' "$version" | head -n 1
+  if ! xcrun simctl help >/dev/null 2>&1; then
+    echo "xcrun simctl doesn't run in the template, so it can't run the iOS Simulator." >&2
+    exit 1
+  fi
+  echo "simctl: $(xcrun simctl list runtimes 2>/dev/null | grep -c '^iOS' || true) iOS runtime(s)"
+fi
 `
 
 // Read the new password from stdin. Install what rox needs, keep Rex running after SSH logs
@@ -197,8 +209,11 @@ type TemplateOptions struct {
 	Backend, Config, Name, Base, Distro, RexChannel, BasePassword string
 	// WithRex puts Rex in the template, for guests that use the rox-rex hook. Without it rox-rex
 	// installs Rex in each Linux guest on first boot.
-	WithRex     bool
-	Default     bool
+	WithRex bool
+	// Default makes the template the backend's image even when another one is set.
+	Default bool
+	// Xcode marks a macOS template as having Xcode and the iOS Simulator, and checks that it does.
+	Xcode       bool
 	BootTimeout time.Duration
 }
 
@@ -312,10 +327,16 @@ func PrepareTemplate(o *TemplateOptions) error {
 	}
 	ui.Header("template "+o.Backend, firstNonEmpty(o.Name, str(settings["image"])))
 	if o.Backend == "linux" {
+		if o.Xcode {
+			return errors.New("--xcode is for rox template macos")
+		}
 		return prepareLinuxTemplate(o, config.Path, settings)
 	}
-	if o.Distro != "" || o.Default || o.RexChannel != "" {
-		return errors.New("--distro, --default and --rex-channel are for rox template linux")
+	if o.Distro != "" || o.RexChannel != "" {
+		return errors.New("--distro and --rex-channel are for rox template linux")
+	}
+	if _, err := macosTemplates(settings, config.Path); err != nil {
+		return err
 	}
 	return prepareMacosTemplate(o, config.Path, settings)
 }
@@ -364,16 +385,20 @@ func prepareMacosTemplate(o *TemplateOptions, configPath string, settings map[st
 			return fmt.Errorf("Install the Rex app at %s first. rox template --with-rex copies it into the template", rexApp)
 		}
 	}
-	name := firstNonEmpty(o.Name, str(settings["image"]), DefaultTemplateName)
-	base := firstNonEmpty(o.Base, DefaultTemplateBase)
+	list, _ := macosTemplates(settings, configPath) // checked in PrepareTemplate
+	name, base, xcode := macosTemplateChoice(o, settings, list)
 	user, identitySetting, identity, public, err := templateLogin(name, settings, configPath)
 	if err != nil {
 		return err
 	}
-	hostKeySetting := firstNonEmpty(str(settings["host_key"]), "~/.ssh/"+strings.ReplaceAll(name, "-", "_")+"_host.pub")
+	// Each template keeps its own pinned host key, so preparing one leaves the others' alone.
+	hostKeySetting := templateHostKeyPath(name)
+	if t, ok := findMacosTemplate(list, name); ok && t.HostKey != "" {
+		hostKeySetting = t.HostKey
+	}
 	hostKey := sys.Expand(hostKeySetting)
 	passwordPath := filepath.Join(filepath.Dir(configPath), name+"-"+user+"-password")
-	if err := cloneTemplate(name, base, "about 30 GB"); err != nil {
+	if err := cloneTemplate(name, base, macosCloneSize(base, xcode)); err != nil {
 		return err
 	}
 	g := templateGuest(name, "macos", user, identity)
@@ -442,7 +467,7 @@ func prepareMacosTemplate(o *TemplateOptions, configPath string, settings map[st
 				return err
 			}
 		}
-		out, err := guestRun(g, []string{"bash", "-c", templateCheckScript, "rox", rexCheck(o.WithRex)}, "", 30*time.Second)
+		out, err := guestRun(g, []string{"bash", "-c", templateCheckScript, "rox", rexCheck(o.WithRex), xcodeCheck(xcode)}, "", 2*time.Minute)
 		if err != nil {
 			return err
 		}
@@ -468,20 +493,35 @@ func prepareMacosTemplate(o *TemplateOptions, configPath string, settings map[st
 	if err != nil {
 		return err
 	}
+	isDefault, previous := false, ""
 	if err := UpdateConfig(configPath, func(data map[string]any) error {
 		section, _ := data["macos"].(map[string]any)
 		if section == nil {
 			section = map[string]any{}
 		}
-		section["image"], section["user"], section["identity"], section["host_key"] = name, user, identitySetting, hostKeySetting
+		previous = str(section["image"])
+		var err error
+		isDefault, err = recordMacosTemplate(section, MacosTemplate{Name: name, Base: base, HostKey: hostKeySetting, Xcode: xcode}, o.Default, configPath)
+		section["user"], section["identity"] = user, identitySetting
 		data["macos"] = section
-		return nil
+		return err
 	}); err != nil {
 		return err
 	}
 	os.RemoveAll(g.Directory())
-	ui.Card(name, "ready", []ui.Field{{Label: "Template", Value: name}, {Label: "Password", Value: passwordPath},
-		{Label: "Config", Value: configPath, Note: "(macos)"}, {Label: "Launch", Value: ui.Code("rox up macos")}})
+	launch := "rox up macos"
+	if !isDefault {
+		launch += " --image " + name
+	}
+	fields := []ui.Field{{Label: "Template", Value: name, Note: "(" + base + ")"}, {Label: "Password", Value: passwordPath},
+		{Label: "Config", Value: configPath, Note: "(macos)"}, {Label: "Launch", Value: ui.Code(launch)}}
+	if xcode {
+		fields = append(fields, ui.Field{Label: "Xcode", Value: "yes", Note: "(rux runs macos:xcode threads on it)"})
+	}
+	ui.Card(name, "ready", fields)
+	if !isDefault {
+		ui.Hint(ui.Code("rox up macos") + " still starts " + previous + ". Run " + ui.Code("rox template macos --name "+name+" --default") + " to make " + name + " the default")
+	}
 	if o.WithRex {
 		ui.Hint("Run " + ui.Code("rox template macos --with-rex") + " again after upgrading Rex")
 	} else if hasProvider("rox-rex") {
@@ -489,6 +529,39 @@ func prepareMacosTemplate(o *TemplateOptions, configPath string, settings map[st
 		ui.Warn("%s has no Rex, so rox-rex skips Rex in its guests: no Rex session, and rox up -- COMMAND runs over SSH instead. Run %s to include it", name, ui.Code("rox template macos --with-rex"))
 	}
 	return nil
+}
+
+// macosTemplateChoice is the template rox template macos prepares: --name; with --xcode, the Xcode
+// template already recorded, or rox-macos-xcode; else the default image, or rox-macos. Its base is
+// --base, else the one it was made from, else Cirrus Labs' (with Xcode for --xcode). It has Xcode
+// when --xcode says so, it was recorded with Xcode, or its base's name says so.
+func macosTemplateChoice(o *TemplateOptions, settings map[string]any, list []MacosTemplate) (name, base string, xcode bool) {
+	name = o.Name
+	if name == "" && o.Xcode {
+		name = DefaultXcodeTemplateName
+		for _, t := range list {
+			if t.Xcode {
+				name = t.Name
+				break
+			}
+		}
+	}
+	name = firstNonEmpty(name, str(settings["image"]), DefaultTemplateName)
+	existing, _ := findMacosTemplate(list, name)
+	fallback := DefaultTemplateBase
+	if o.Xcode || existing.Xcode {
+		fallback = DefaultXcodeTemplateBase
+	}
+	base = firstNonEmpty(o.Base, existing.Base, fallback)
+	return name, base, o.Xcode || existing.Xcode || isXcodeBase(base)
+}
+
+// xcodeCheck is the argument that makes the macOS check script look for Xcode and the Simulator.
+func xcodeCheck(xcode bool) string {
+	if xcode {
+		return "xcode"
+	}
+	return ""
 }
 
 // passwordSSH runs argv in the guest with the base image's password, before it takes the login key.

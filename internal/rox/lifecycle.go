@@ -31,6 +31,8 @@ type UpOptions struct {
 	Rebuild       bool
 	NoTailscale   bool
 	NoGitAgent    bool
+	CloneHere     bool // rox up --clone-here: this machine fetches the project and copies it into the guest
+	HookOutput    bool // rox up --hook-output: show .rox.sh's output as it runs
 	NoCredentials bool // rox up --credentials=false: hooks push no agent sign-in
 	NoAgents      bool
 	Agents        string
@@ -76,7 +78,8 @@ func remoteOptions(o *UpOptions) []string {
 		out = append(out, "--git-key="+key)
 	}
 	for flag, on := range map[string]bool{"no-hook": o.NoHook, "no-prebuild": o.NoPrebuild, "rebuild": o.Rebuild,
-		"no-tailscale": o.NoTailscale, "no-agents": o.NoAgents, "no-git-agent": o.NoGitAgent} {
+		"no-tailscale": o.NoTailscale, "no-agents": o.NoAgents, "no-git-agent": o.NoGitAgent,
+		"clone-here": o.CloneHere, "hook-output": o.HookOutput} {
 		if on {
 			out = append(out, "--"+flag)
 		}
@@ -120,6 +123,9 @@ func Up(o *UpOptions) error {
 	}
 	checkout, err := localCheckout(o.ProjectArgs)
 	if err != nil {
+		return err
+	}
+	if err := checkCloneHere(o, src, checkout); err != nil {
 		return err
 	}
 	local := map[string]any{}
@@ -204,7 +210,7 @@ func Up(o *UpOptions) error {
 		if err := DefaultBranch(src, lease); err != nil {
 			return err
 		}
-		if branch, err = ReadBranch(src, lease); err != nil {
+		if branch, err = readBranch(src, lease, o.CloneHere); err != nil {
 			return err
 		}
 		if branch != nil {
@@ -323,7 +329,15 @@ func Up(o *UpOptions) error {
 		if identity, err = sys.ConfiguredFile(str(settings["identity"])); err != nil {
 			return err
 		}
-		if hostKey, err = sys.ConfiguredFile(str(settings["host_key"])); err != nil {
+		hostKeySetting := str(settings["host_key"])
+		if backend == "macos" {
+			// Each macOS template pins its own host key (macos_templates.go). A project image
+			// clones its base, so the base's key is the one.
+			if hostKeySetting, err = macosHostKey(launcherSettings, image, config.Path); err != nil {
+				return err
+			}
+		}
+		if hostKey, err = sys.ConfiguredFile(hostKeySetting); err != nil {
 			return err
 		}
 		if identity == "" || hostKey == "" || !userPattern.MatchString(user) {
@@ -397,7 +411,7 @@ func Up(o *UpOptions) error {
 	if prebuild {
 		prebuilt, err = backendFor(probe).Prebuild(&PrebuildRequest{Backend: backend, Base: image, Project: src.Name, URL: src.URL,
 			Branch: src.Branch, Branch_: branch, Rebuild: o.Rebuild, User: user, Identity: identity, HostKey: hostKey,
-			Boot: o.BootTimeout, CPUs: cpus, Memory: memory, Versions: versions, Lease: lease})
+			Boot: o.BootTimeout, CPUs: cpus, Memory: memory, Versions: versions, Lease: lease, CloneHere: o.CloneHere, HookOutput: o.HookOutput})
 		if err != nil {
 			return err
 		}
@@ -454,7 +468,7 @@ func Up(o *UpOptions) error {
 	g.MustSave()
 	var project *Project
 	if src != nil {
-		if project, err = provisionProject(g, src, o, prebuilt != "", checkout); err != nil {
+		if project, err = provisionProject(g, src, o, prebuilt != "", checkout, branch); err != nil {
 			return err
 		}
 	}
@@ -594,7 +608,8 @@ func runCommand(g *Guest, p *Project, argv []string) error {
 }
 
 // provisionProject clones a project into a ready guest and runs its hook.
-func provisionProject(g *Guest, src *Source, o *UpOptions, imageCheckout bool, local string) (*Project, error) {
+// With --clone-here, branch is what this machine fetched, and the guest gets a copy of it rather than cloning.
+func provisionProject(g *Guest, src *Source, o *UpOptions, imageCheckout bool, local string, branch *Branch) (*Project, error) {
 	p := g.AddProject(src.Name, src.URL, src.Branch)
 	// Checkouts go in the guest home. A project image prepared the first project's there already.
 	p.Workspace = filepath.Join(g.Home(), p.ID)
@@ -628,11 +643,17 @@ func provisionProject(g *Guest, src *Source, o *UpOptions, imageCheckout bool, l
 		if local != "" {
 			args = append(args, "local")
 		}
-		verb := "Cloned"
+		verb, doing := "Cloned", "Cloning"
+		if o.CloneHere {
+			verb, doing = "Copied", "Copying"
+		}
 		if imageCheckout {
 			verb = "Updated the image's checkout of"
 		}
-		err := ui.Run(fmt.Sprintf("Cloning %s (%s)", src.Name, src.Branch), fmt.Sprintf("%s %s (%s) %s", verb, src.Name, src.Branch, ui.Muted("→ "+p.Workspace)), func(*ui.Step) error {
+		err := ui.Run(fmt.Sprintf("%s %s (%s)", doing, src.Name, src.Branch), fmt.Sprintf("%s %s (%s) %s", verb, src.Name, src.Branch, ui.Muted("→ "+p.Workspace)), func(*ui.Step) error {
+			if o.CloneHere {
+				return seedCheckout(g, p.Workspace, src, branch)
+			}
 			_, err := guestStage(g, "clone", stageOpts{Agent: agent, Timeout: 30 * time.Minute}, args...)
 			return err
 		})
@@ -651,7 +672,7 @@ func provisionProject(g *Guest, src *Source, o *UpOptions, imageCheckout bool, l
 			mode = "prebuilt"
 		}
 		hookStep := ui.Start("Setting up %s", p.ID)
-		out, err := guestStage(g, "setup", stageOpts{Timeout: 2 * time.Hour}, p.Workspace, g.Name, g.Backend, g.GuestSocket, mode)
+		out, err := guestStage(g, "setup", stageOpts{Timeout: 2 * time.Hour, Stream: o.HookOutput}, p.Workspace, g.Name, g.Backend, g.GuestSocket, mode)
 		if err != nil {
 			hookStep.Fail(err)
 			return err
@@ -748,6 +769,9 @@ func Add(name string, o *UpOptions) error {
 	if err != nil {
 		return err
 	}
+	if err := checkCloneHere(o, src, checkout); err != nil {
+		return err
+	}
 	if o.Host == "" && !IsLocal(name) {
 		host, _, err := findRemoteGuest(name, "")
 		if err != nil {
@@ -792,6 +816,7 @@ func Add(name string, o *UpOptions) error {
 	}
 	// The added project may list agents of its own.
 	projectConfig := map[string]any{}
+	var branch *Branch
 	local, err := localProjectSettings(o.ProjectArgs, o.LocalSettings)
 	if err != nil {
 		return err
@@ -800,12 +825,12 @@ func Add(name string, o *UpOptions) error {
 		if projectConfig, err = ReadProjectFile(filepath.Join(checkout, ProjectConfig), ProjectConfig); err != nil {
 			return err
 		}
-	} else if !o.NoAgents {
+	} else if !o.NoAgents || o.CloneHere {
 		var lease *Lease
 		if isSSHRemote(src.URL) {
 			lease = fetchLease(o.launch(src.URL))
 		}
-		branch, err := ReadBranch(src, lease)
+		branch, err = readBranch(src, lease, o.CloneHere)
 		lease.Close()
 		if err != nil {
 			return err
@@ -855,7 +880,7 @@ func Add(name string, o *UpOptions) error {
 			}
 		}
 		var err error
-		if project, err = provisionProject(g, src, o, false, checkout); err != nil {
+		if project, err = provisionProject(g, src, o, false, checkout, branch); err != nil {
 			return err
 		}
 		addLaunch := o.launch("")

@@ -33,7 +33,8 @@ file passed with `--config`. `rox config` edits it.
 | `host_transport` | how rox reaches other hosts: `ssh` (default), or a program such as `rox-rex` |
 | `container.engine` | `container`, `docker`, `podman` |
 | `*.cpus`, `*.memory`, `*.image`, `*.prebuild` | defaults for the backend; `memory` like `4G`/`512M`; `prebuild` true/false (default true) |
-| `linux`/`macos`: `user`, `identity`, `host_key` | VM login user (default `admin`), SSH private key, and file with the pinned host key. Required; [`rox template`](templates.md) sets them |
+| `linux`/`macos`: `user`, `identity`, `host_key` | VM login user (default `admin`), SSH private key, and file with the pinned host key. Required; [`rox template`](templates.md) sets them. For macOS, `host_key` is the default template's; each template's own is in `macos.templates` |
+| `macos.templates` | the macOS templates by name, each `{"base", "host_key", "xcode"}`. `rox template macos` writes them so several live side by side ([Templates](templates.md#several-macos-templates)); `rox up macos --image NAME` pins that template's host key. Launcher config only, not `.rox.json` |
 | `fly.app`, `org`, `region`, `disk` | app (default `rox-HASH`), org (`personal`), region (`iad`), volume GB (10); app, org and region are lowercase names |
 | `railway.project` | required; the Railway project (name or id) |
 | `railway.environment`, `idle_timeout` | environment (default `production`); minutes 0–120 |

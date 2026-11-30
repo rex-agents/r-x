@@ -89,12 +89,13 @@ func findLabels(v any) map[string]any {
 }
 
 // buildImage runs an engine build of a context folder, capturing its output.
-func buildImage(engine, containerfile, tag, context string, labels map[string]string) error {
+// A stream build shows its output as it runs, so a project image shows .rox.sh's.
+func buildImage(engine, containerfile, tag, context string, labels map[string]string, stream bool) error {
 	argv := []string{engine, "build", "--file", containerfile, "--tag", tag}
 	for _, k := range sortedKeysString(labels) {
 		argv = append(argv, "--label="+k+"="+labels[k])
 	}
-	_, err := sys.Run(sys.Cmd{Argv: append(argv, context)})
+	_, err := sys.Run(sys.Cmd{Argv: append(argv, context), Stream: stream})
 	return err
 }
 
@@ -140,7 +141,7 @@ func PrepareBaseImage(engine, image string) error {
 		s.Fail(err)
 		return err
 	}
-	if err := buildImage(engine, filepath.Join(scratch, "Containerfile"), image, scratch, nil); err != nil {
+	if err := buildImage(engine, filepath.Join(scratch, "Containerfile"), image, scratch, nil, false); err != nil {
 		s.Fail(err)
 		return fmt.Errorf("Building %s with %s failed: %w", image, engine, err)
 	}
@@ -227,6 +228,8 @@ type PrebuildRequest struct {
 	Memory                  string
 	Versions                map[string]string
 	Lease                   *Lease
+	// CloneHere copies the mirrored branch into a Tart build guest rather than cloning it there.
+	CloneHere, HookOutput bool
 }
 
 func prebuildContainer(engine string, p *PrebuildRequest) (string, error) {
@@ -274,21 +277,13 @@ func prebuildContainer(engine string, p *PrebuildRequest) (string, error) {
 		return "", err
 	}
 	defer os.RemoveAll(context)
-	commit, err := exportCheckout(p.Branch_.Mirror, p.URL, p.Branch, filepath.Join(context, "project"))
-	if err == nil {
-		err = os.WriteFile(filepath.Join(context, "bootstrap.sh"), []byte(assets.Bootstrap()), 0o644)
-	}
-	if err == nil {
-		bake := jsonArgv("bash", "/usr/local/share/rox/bootstrap.sh", "bake", checkout, "container", target)
-		err = os.WriteFile(filepath.Join(context, "Containerfile"),
-			[]byte(render(projectContainerfile, map[string]string{"base": p.Base, "project": checkout, "bake": bake})), 0o644)
-	}
+	commit, err := writeProjectContext(context, p, checkout, target)
 	if err == nil {
 		labels := map[string]string{"io.rox.commit": commit, "io.rox.branch": p.Branch}
 		for k, v := range wanted {
 			labels[k] = v
 		}
-		if err = buildImage(engine, filepath.Join(context, "Containerfile"), target, context, labels); err != nil {
+		if err = buildImage(engine, filepath.Join(context, "Containerfile"), target, context, labels, p.HookOutput); err != nil {
 			err = fmt.Errorf("Building %s failed while running .rox.sh. Launch with --no-prebuild to run it at boot: %w", target, err)
 		}
 	}
@@ -395,9 +390,8 @@ func PrepareAgentImage(engine, base string, versions map[string]string) (string,
 	}
 	defer os.RemoveAll(context)
 	install := jsonArgv(append([]string{"env", "HOME=/home/workspace", "bash", "/usr/local/share/rox/bootstrap.sh", "agents"}, AgentSpecs(versions)...)...)
-	_ = os.WriteFile(filepath.Join(context, "bootstrap.sh"), []byte(assets.Bootstrap()), 0o644)
-	_ = os.WriteFile(filepath.Join(context, "Containerfile"), []byte(render(agentContainerfile, map[string]string{"base": base, "install": install})), 0o644)
-	if err := buildImage(engine, filepath.Join(context, "Containerfile"), target, context, wanted); err != nil {
+	_ = writeAgentContext(context, base, install)
+	if err := buildImage(engine, filepath.Join(context, "Containerfile"), target, context, wanted, false); err != nil {
 		s.Warn("Could not bake the agents into %s; the guest installs them at boot instead", target)
 		return base, nil
 	}
@@ -529,11 +523,15 @@ func bakeVM(p *PrebuildRequest, name, target string, s *ui.Step) (err error) {
 		agent = p.Lease.Socket
 	}
 	s.Note("cloning")
-	if _, err := guestStage(g, "clone", stageOpts{Agent: agent}, workspace, p.URL, p.Branch, yesNo(agent != ""), pins); err != nil {
+	if p.CloneHere {
+		if err := seedCheckout(g, workspace, &Source{Name: p.Project, URL: p.URL, Branch: p.Branch}, p.Branch_); err != nil {
+			return err
+		}
+	} else if _, err := guestStage(g, "clone", stageOpts{Agent: agent}, workspace, p.URL, p.Branch, yesNo(agent != ""), pins); err != nil {
 		return err
 	}
 	s.Note("running .rox.sh")
-	if _, err := guestStage(g, "bake", stageOpts{}, workspace, p.Backend, target); err != nil {
+	if _, err := guestStage(g, "bake", stageOpts{Stream: p.HookOutput}, workspace, p.Backend, target); err != nil {
 		return err
 	}
 	if len(p.Versions) > 0 {
@@ -558,4 +556,37 @@ func yesNo(b bool) string {
 		return "yes"
 	}
 	return "no"
+}
+
+// Image builds copy their context's files in with the modes they have here, and the guest user,
+// not the launcher's, reads them. So the files get explicit modes, whatever the launcher's umask:
+// under umask 077 bootstrap.sh would otherwise reach the image root-owned and 0600, and .rox.sh
+// couldn't run.
+
+// writeProjectContext writes a project image's build context: the branch's checkout, bootstrap.sh
+// and the Containerfile. It returns the checked-out commit.
+func writeProjectContext(context string, p *PrebuildRequest, checkout, target string) (string, error) {
+	project := filepath.Join(context, "project")
+	commit, err := exportCheckout(p.Branch_.Mirror, p.URL, p.Branch, project)
+	if err != nil {
+		return "", err
+	}
+	if err := sys.ShareTree(project); err != nil {
+		return "", err
+	}
+	if err := sys.WriteMode(filepath.Join(context, "bootstrap.sh"), []byte(assets.Bootstrap()), 0o644); err != nil {
+		return "", err
+	}
+	bake := jsonArgv("bash", "/usr/local/share/rox/bootstrap.sh", "bake", checkout, "container", target)
+	containerfile := render(projectContainerfile, map[string]string{"base": p.Base, "project": checkout, "bake": bake})
+	return commit, sys.WriteMode(filepath.Join(context, "Containerfile"), []byte(containerfile), 0o644)
+}
+
+// writeAgentContext writes the build context of an image that adds agents to base.
+func writeAgentContext(context, base, install string) error {
+	if err := sys.WriteMode(filepath.Join(context, "bootstrap.sh"), []byte(assets.Bootstrap()), 0o644); err != nil {
+		return err
+	}
+	containerfile := render(agentContainerfile, map[string]string{"base": base, "install": install})
+	return sys.WriteMode(filepath.Join(context, "Containerfile"), []byte(containerfile), 0o644)
 }

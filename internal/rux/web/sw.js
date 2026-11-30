@@ -1,8 +1,9 @@
 // rux's service worker (docs/rux/notifications.md). rux serve stamps the version below with a
 // hash of the embedded app, so each build installs a new worker with its own cache.
 //
-// - The app shell (the page, ui.js, the icon, the manifest, the fonts) is cached, so the app opens
-//   offline or on a flaky network and shows "reconnecting" until the authority answers.
+// - The app shell (the page, ui.js, the composer's editor, the icon, the manifest, the fonts) is
+//   cached, so the app opens offline or on a flaky network and shows "reconnecting" until the
+//   authority answers.
 // - The API and the event streams are never cached: /api/ goes straight to the network.
 // - A new worker waits until the page says "reload" (the page shows "new version, reload").
 // - Push: shows the authority's notifications, unless this conversation is on screen, and opens
@@ -10,7 +11,7 @@
 const VERSION = "__RUX_SHELL_VERSION__";
 const SHELL = "rux-shell-" + VERSION;
 const FONTS = "rux-fonts-v1";
-const SHELL_FILES = ["./", "ui.js", "icon.svg", "manifest.json", "mascot.png", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "apple-touch-icon.png"];
+const SHELL_FILES = ["./", "ui.js", "vendor/prosemirror.js", "icon.svg", "manifest.json", "mascot.png", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => Promise.all(SHELL_FILES.map((f) =>
