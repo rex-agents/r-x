@@ -98,3 +98,45 @@ is the template's: Cirrus Labs' Xcode images come with a large one; grow it with
 
 With the template in place, rux reports `macos:xcode` for that authority (`rux authority caps`), and
 threads that ask for `runtime: "macos:xcode"`, or whose project is zoned to it, run in an Xcode guest.
+
+### rox-simd, the iOS Simulator helper
+
+`rox template macos --xcode` also builds **rox-simd** in the template: it streams the helper's sources
+(`tools/rox-simd`, embedded in rox) into the guest, builds them with the guest's Xcode (`xcrun clang` and
+`xcrun swiftc`, about 10 seconds), and installs:
+
+- `~/.local/bin/rox-simd`;
+- the launchd agent `~/Library/LaunchAgents/io.rox.simd.plist`, which runs `rox-simd serve` in the user's desktop
+  (Aqua) session and restarts it if it exits. Its log is `~/Library/Logs/rox-simd.log`.
+
+The template step prints `rox-simd check`, which probes each private simulator API rox-simd uses and reports
+`ok` or `unsupported` per feature (frames, input, snapshot). After the reboot check, rox waits for the agent's
+socket. Guests cloned from the template start rox-simd when the auto-login session starts.
+
+rox-simd listens only on the guest: a Unix socket at `~/.rox-simd/sock` (mode 0600, JSON lines; this is what
+`rux sim` uses) and HTTP/WebSocket on `127.0.0.1:7790` (the live stream for the review host). It has no
+authentication of its own. SSH and the review host's tunnel are the boundary. It needs the desktop session
+that auto-login provides, not Simulator.app, and it asks for no Screen Recording or Accessibility permission.
+
+In a guest:
+
+```sh
+rox-simd check                                   # ok/unsupported per feature, plus the Xcode and macOS versions
+rox-simd call '{"op":"devices"}'                 # one request over the socket
+rox-simd call '{"op":"boot","name":"iPhone 17"}' # boots and waits until the home screen is usable
+launchctl kickstart -k gui/$(id -u)/io.rox.simd  # restart the agent
+```
+
+To build it on a Mac with Xcode (for example, to try a change): `make rox-simd` (binary in
+`tools/rox-simd/build/`), `make rox-simd-test` for the unit tests, and `scripts/simd-acceptance.sh` for the
+end-to-end check against a real simulator. The protocol is in
+[rox-simd-spec.md](../research/rox-simd-spec.md). How it reaches the simulator, and where each technique came
+from, is in [rox-simd-provenance.md](../research/rox-simd-provenance.md).
+
+Known behaviour:
+
+- After some boots, the simulator's accessibility service names no frontmost app until its `CoreSimulatorBridge`
+  restarts. rox-simd restarts it by itself (`simctl spawn … launchctl stop com.apple.CoreSimulator.bridge`, at most
+  every 10 s), so `boot` can take about 30 s even when warm.
+- Rotation isn't tested: there's no public way to rotate a simulator from the command line. Frames and input
+  follow the screen's reported orientation.
