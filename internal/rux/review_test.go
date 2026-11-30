@@ -336,3 +336,40 @@ func TestReviewAllow(t *testing.T) {
 		t.Error("list")
 	}
 }
+
+func TestParseDevURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"http://localhost:5173/shop?x=1": "5173 /shop?x=1",
+		"127.0.0.1:3000":                 "3000 /",
+		"https://0.0.0.0:8443/a/b":       "8443 /a/b",
+	} {
+		p, path, err := parseDevURL(in)
+		if err != nil || strconv.Itoa(p)+" "+path != want {
+			t.Errorf("%s: %d %s %v", in, p, path, err)
+		}
+	}
+	if _, _, err := parseDevURL("http://localhost/"); err == nil {
+		t.Error("no port accepted")
+	}
+	if m := devURLRe.FindStringSubmatch("  ➜  Local:   http://localhost:5174/\n"); m == nil || m[1] != "5174" {
+		t.Errorf("vite banner: %v", m)
+	}
+}
+
+func TestReviewCLIAgainstAuthority(t *testing.T) {
+	rig := newReviewRig(t)
+	t.Setenv("RUX_UI_URL", rig.app.URL+"/ui?thread=t1")
+	t.Setenv("RUX_CRED_TOKEN", "tok")
+	devURL, _ := url.Parse(rig.dev.URL)
+	runReview([]string{"--url", "http://localhost:" + devURL.Port() + "/shop", "--title", "Shop"})
+	vs := rig.s.reviews.threadViews("t1")
+	if len(vs) != 1 || vs[0].Path != "/shop" || vs[0].Title != "Shop" || vs[0].Port == 0 {
+		t.Fatalf("after rux review: %+v", vs)
+	}
+	runReview([]string{"again"})
+	runReview([]string{"stop"})
+	vs = rig.s.reviews.threadViews("t1")
+	if vs[0].Round != 1 || !vs[0].Stopped {
+		t.Fatalf("after again and stop: %+v", vs[0])
+	}
+}
