@@ -137,13 +137,71 @@ the Xcode version), `bad_request`, `timeout` and `internal`.
   - `{"op":"keyframe"}`
 - `GET /devices` and `GET /devices/{udid}/screenshot` over plain HTTP on the same port.
 
+### Wire details (fixed by the implementation, 2026-11-30)
+
+These are the field names and shapes the spec above left open, as `tools/rox-simd` implements them. Every response
+is `{"id":…,"ok":true,…fields}` or `{"id":…,"ok":false,"error":{"code","message"}}`. Optional fields that would
+be empty are left out, not sent as `null`.
+
+| Op | Request fields | Response fields |
+|---|---|---|
+| `devices` | | `devices: [{udid, name, runtime ("iOS 27.2"), state (simctl's: "Booted", "Shutdown", …), w, h, scale}]`. `w`/`h` are the device type's portrait pixels. |
+| `boot` | `udid` (or a device name in `udid`), or `name`; `timeout` (s, default 180) | `udid, state: "Booted", settled, elapsed_ms` |
+| `shutdown` | `udid` | `udid, state: "Shutdown"` |
+| `install` | `udid, path` | |
+| `launch` | `udid`, `bundle` or `name` (display name, case-insensitive) | `bundle, pid, frontmost`, plus `note` when not frontmost after 10 s |
+| `terminate` | `udid, bundle` | |
+| `openurl` | `udid, url` | |
+| `apps` | `udid` | `apps: [{bundle, name, type: "user" \| "system"}]`, user apps first |
+| `touch` | `udid, phase: "down" \| "move" \| "up", x, y` | |
+| `tap` | `udid, x, y` | |
+| `swipe` | `udid, x1, y1, x2, y2, seconds` (default 0.3) | |
+| `key` | `udid`; `usage` (HID keyboard page) or `name` (the names above, or a single character such as `"a"`); `modifiers`: a list (`["cmd","shift"]`) or a string (`"cmd+shift"`) | |
+| `text` | `udid, text` (`string` is accepted too) | `typed` (characters) |
+| `button` | `udid, button` (`name` is accepted too) | |
+| `snapshot` | `udid, interactive_only` | `app: {bundle, name, pid}, size: {w, h}, orientation, settled, elapsed_ms, elements: [{role, label, value, identifier, enabled, selected, frame: {x, y, w, h}, depth}]`. The app element itself isn't in `elements`; its children have depth 0. |
+| `screenshot` | `udid, format: "png" \| "jpeg"` | `path, format, w, h, bytes` |
+| `check` | | `version, xcode, macos, developer_dir, gui_session, features: [{feature, ok, detail}]` |
+| `version` | | `version` |
+
+`orientation` is one of `portrait`, `portrait_upside_down`, `landscape_left`, `landscape_right`. Interactive roles
+(for `interactive_only`) are button, textfield, checkbox, switch, slider, link, cell, tab, menuitem, stepper,
+picker, segmented and key.
+
+**WebSocket.**
+
+- The query takes `format` (`jpeg`, `h264`), `max_width` (0 = native), `fps` (1–60, default 30) and `quality`
+  (0–100, default 70).
+- `hello` and `size` carry two sizes. `w`/`h` are the screen in pixels in the current orientation, which is the
+  space for input coordinates. `frame_w`/`frame_h` are the encoded frames' size, after `max_width`. Both messages
+  also carry `scale`, `orientation` and `format`.
+- A frame's timestamp is its capture time, in µs since the Unix epoch.
+- H.264 is Annex B, baseline, with SPS and PPS before every IDR. A new viewer gets an IDR. Odd frame sizes are
+  trimmed to even.
+- `keyframe` forces an IDR (H.264) or resends the newest frame (JPEG).
+- A client message may carry an `id`. The reply is then `{"type":"result","id",…,"ok":true}`. Failures are
+  `{"type":"error","code","message","id"?}`, whether or not there was an `id`.
+- `GET /devices` returns the `devices` response. `GET /devices/{udid}/screenshot?format=png|jpeg` returns the
+  image bytes. Its errors are the JSON error object, with HTTP 400, 404, 409 (`not_booted`, `booting`), 501
+  (`unsupported`), 504 or 500.
+- Extras: `GET /` serves a small test viewer, `GET /stats` lists the running encoders and `GET /check` returns the
+  `check` report.
+
+**Deviation: touch moves.** Moves are coalesced to at most one per ~17 ms, not 8 ms. SimulatorKit's own message
+builder drops a drag event that comes less than 16 ms after the previous event. rox-simd keeps the newest pending
+move and sends it when it can, so the last position is never lost.
+
 ## CLI (the helper binary)
 
 ```text
 rox-simd serve [--listen 127.0.0.1:7790]     # socket + HTTP/WS; run by launchd as the GUI user
 rox-simd check                               # probes every private API it needs; prints ok/unsupported per feature
 rox-simd version
+rox-simd call '{"op":…}'                      # one request over the socket (scripts, debugging)
+rox-simd watch --udid U [--latency key|X,Y]   # a WebSocket client that reports fps, bytes/s and delay
 ```
+
+`serve` also takes `--socket PATH`. `check` exits 0 when every feature is ok, and 2 when one is `unsupported`.
 
 `rox-simd check` is what the image template runs, and what `rux sim doctor` shows.
 
