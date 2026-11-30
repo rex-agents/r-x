@@ -276,10 +276,13 @@ func closeExposureTunnel(g *Guest, e *Exposure) {
 	}
 }
 
-// closeExposureTunnels closes every tunnel of the guest's exposures.
+// closeExposureTunnels closes every tunnel of the guest's exposures and rox tunnels.
 func closeExposureTunnels(g *Guest) {
 	for _, e := range g.exposures() {
 		closeExposureTunnel(g, e.Exposure)
+	}
+	for _, t := range g.Tunnels {
+		closeExposureTunnel(g, t)
 	}
 }
 
@@ -327,17 +330,23 @@ func (g *Guest) exposures() []kindExposure {
 // tells Tailscale again where any that moved or went missing are. Problems are reported, not
 // returned, so an exposure never keeps the guest itself from coming back.
 func restoreExposures(g *Guest) bool {
+	// rox tunnels first: exposures of the same port share their SSH tunnel.
+	opened, failed, moved := restoreTunnels(g)
 	all := g.exposures()
 	if len(all) == 0 {
+		if len(moved) > 0 {
+			g.MustSave()
+		}
 		return false
 	}
 	st, err := tailscaleServeStatus()
 	if err != nil {
 		ui.Warn("Could not restore the funnels and serves for %s: %s", g.Name, firstLine(err.Error()))
+		if len(moved) > 0 {
+			g.MustSave()
+		}
 		return false
 	}
-	moved := map[int]bool{}
-	failed, opened := map[int]bool{}, map[int]bool{}
 	for _, e := range all {
 		if opened[e.Port] || failed[e.Port] {
 			continue // the port's tunnel is shared
@@ -351,12 +360,8 @@ func restoreExposures(g *Guest) bool {
 		}
 		if changed {
 			moved[e.Port] = true
-			// The exposures of a port share its tunnel, so they all move with it.
-			for _, o := range all {
-				if o.Port == e.Port {
-					o.Local = e.Local
-				}
-			}
+			// The exposures and tunnels of a port share its SSH tunnel, so they all move with it.
+			setPortLocal(g, e.Port, e.Local)
 		}
 	}
 	restored := false
@@ -392,6 +397,9 @@ func stopExposures(g *Guest, k exposureKind, chosen []*Exposure) {
 		if !containsExposure(chosen, e.Exposure) {
 			inUse[e.Port] = true
 		}
+	}
+	for _, t := range g.Tunnels {
+		inUse[t.Port] = true
 	}
 	for _, e := range chosen {
 		if !inUse[e.Port] {
@@ -565,13 +573,9 @@ func addExposure(k exposureKind, name string, port, https int, path string) (str
 			}
 		}
 		k.set(g, kept)
-		// Another exposure of the port shares its tunnel; the replaced one's tunnel goes when unused.
-		local := 0
-		for _, e := range g.exposures() {
-			if e.Port == port {
-				local = e.Local
-			}
-		}
+		// Another exposure or rox tunnel of the port shares its tunnel; the replaced one's tunnel
+		// goes when unused.
+		local := portLocal(g, port)
 		if previous != nil && previous.Port == port {
 			local = previous.Local
 		} else if previous != nil && !portInUse(g, previous.Port) {
@@ -601,6 +605,7 @@ func addExposure(k exposureKind, name string, port, https int, path string) (str
 		}
 		if changed {
 			// The tunnel moved, so the port's other exposures point at the new launcher port too.
+			setPortLocal(g, port, entry.Local)
 			for _, e := range g.exposures() {
 				if e.Port == port {
 					e.Local = entry.Local
@@ -636,14 +641,14 @@ func addExposure(k exposureKind, name string, port, https int, path string) (str
 // resumeGuest is resume, which tests replace.
 var resumeGuest = resume
 
-// portInUse reports whether any of the guest's exposures uses its port.
+// portInUse reports whether any of the guest's exposures or rox tunnels uses its port.
 func portInUse(g *Guest, port int) bool {
 	for _, e := range g.exposures() {
 		if e.Port == port {
 			return true
 		}
 	}
-	return false
+	return tunnelFor(g, port) != nil
 }
 
 // AddFunnel puts a guest port on the internet through this machine's Tailscale.
@@ -672,4 +677,87 @@ func ListFunnels(name string, asJSON bool) error {
 // ListServes prints a guest's serves and funnels together, or those of every guest here.
 func ListServes(name string, asJSON bool) error {
 	return listExposures(exposureKinds, name, asJSON)
+}
+
+// TailnetName is this machine's Tailscale DNS name, like mac.tail1234.ts.net.
+func TailnetName() (string, error) {
+	status, err := tailscaleJSON("status")
+	if err != nil {
+		return "", err
+	}
+	self, _ := status["Self"].(map[string]any)
+	dns, _ := self["DNSName"].(string)
+	dns = strings.TrimRight(dns, ".")
+	if dns == "" {
+		return "", errors.New("tailscale status didn't report this machine's tailnet name. Is Tailscale signed in?")
+	}
+	return dns, nil
+}
+
+// ServeLocal puts a port of this machine (127.0.0.1:local) on Tailscale at the root of one of
+// the HTTPS ports in candidates, in order: with a funnel on the internet when public, else on the
+// tailnet only. A port already serving that same target is reused. Ports that rox's guests or
+// anything else use for something else, or the other way (public or tailnet-only), are skipped.
+// It returns the HTTPS port and URL. rux's review host uses it for its two listeners.
+func ServeLocal(public bool, candidates []int, local int) (int, string, error) {
+	k := serveKind
+	if public {
+		k = funnelKind
+	}
+	dns, err := TailnetName()
+	if err != nil {
+		return 0, "", err
+	}
+	st, err := tailscaleServeStatus()
+	if err != nil {
+		return 0, "", err
+	}
+	target := fmt.Sprintf("http://127.0.0.1:%d", local)
+	var reasons []string
+	for _, https := range candidates {
+		if public && !containsInt(FunnelPorts, https) {
+			reasons = append(reasons, fmt.Sprintf("%d isn't a Funnel port", https))
+			continue
+		}
+		if why := localPortConflict(st, k, https, target); why != "" {
+			reasons = append(reasons, why)
+			continue
+		}
+		e := &Exposure{HTTPS: https, Path: "/", Local: local}
+		if h, ok := st.handlers[handlerKey{https, "/"}]; !ok || h.proxy != target || h.public != public {
+			if err := exposureOn(k, e); err != nil {
+				return 0, "", err
+			}
+		}
+		return https, exposureURL(dns, https, "/"), nil
+	}
+	return 0, "", fmt.Errorf("no free HTTPS port to %s on: %s", k.command, strings.Join(reasons, "; "))
+}
+
+// localPortConflict says why https can't serve target with kind k, or "".
+func localPortConflict(st serveStatus, k exposureKind, https int, target string) string {
+	if st.tcp[https] {
+		return fmt.Sprintf("Tailscale forwards TCP on %d", https)
+	}
+	for key, h := range st.handlers {
+		if key.https != https {
+			continue
+		}
+		if h.public != k.public {
+			return fmt.Sprintf("%d is %s", https, map[bool]string{true: "funneled to the internet", false: "served to the tailnet only"}[h.public])
+		}
+		if key.path == "/" && h.proxy != target {
+			return fmt.Sprintf("%d already serves %s", https, h.proxy)
+		}
+	}
+	return ""
+}
+
+// StopServeLocal takes what ServeLocal put on https off Tailscale.
+func StopServeLocal(public bool, https int) error {
+	k := serveKind
+	if public {
+		k = funnelKind
+	}
+	return exposureOff(k, &Exposure{HTTPS: https, Path: "/"})
 }
