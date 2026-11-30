@@ -293,11 +293,20 @@ func Up(o *UpOptions) error {
 	var flyCfg *FlySettings
 	var railwayCfg *RailwaySettings
 	var proxmoxCfg *ProxmoxSettings
+	var windowsCfg *WindowsGuest
 	image := ""
 	switch {
 	case isProxmox(backend):
 		if proxmoxCfg, err = proxmoxSettings(settings, config.Path); err != nil {
 			return err
+		}
+		if backend == proxmoxWindowsName {
+			// A Windows VM installs from the ISO, or clones windows_template or --image.
+			if windowsCfg, err = windowsSettings(proxmoxCfg, o.Image, config.Path); err != nil {
+				return err
+			}
+			image = firstNonEmpty(windowsCfg.Template, windowsCfg.ISO)
+			break
 		}
 		// A container starts from a CT template, a VM from a template VM.
 		image = firstNonEmpty(o.Image, proxmoxCfg.Template)
@@ -453,6 +462,9 @@ func Up(o *UpOptions) error {
 	}
 	if proxmoxCfg != nil {
 		proxmoxCfg.applyTo(g)
+		if windowsCfg != nil {
+			applyWindows(g, windowsCfg)
+		}
 	}
 	if err := os.Mkdir(g.Directory(), 0o700); err != nil {
 		return err
@@ -534,7 +546,7 @@ func bootGuest(g *Guest, hostKey string, boot time.Duration, versions map[string
 	}
 	if err == nil {
 		paths := sys.Lines(out)
-		if len(paths) != 2 || !strings.HasPrefix(paths[0], "/") || !strings.HasPrefix(paths[1], "/") || strings.ContainsAny(out, ":") {
+		if !validGuestPaths(g, paths) {
 			err = errors.New("Guest preparation did not return valid state and socket paths")
 		} else {
 			g.GuestSocket = paths[1]

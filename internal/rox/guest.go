@@ -158,6 +158,10 @@ type Guest struct {
 	ProxmoxFullClone   bool   `json:"proxmox_full_clone,omitempty"`
 	ProxmoxTrustScan   bool   `json:"proxmox_trust_scan,omitempty"`
 	ProxmoxNoNesting   bool   `json:"proxmox_no_nesting,omitempty"`
+	// OS is the guest's system when it isn't the backend's usual Unix: "windows" for proxmox-windows.
+	OS string `json:"os,omitempty"`
+	// Windows is what a Windows guest was installed or cloned with.
+	Windows *WindowsGuest `json:"windows,omitempty"`
 
 	// dir overrides where the record lives, for build and template guests.
 	dir string

@@ -10,7 +10,7 @@ import (
 	"regexp"
 )
 
-//go:embed Containerfile guest/bootstrap.sh guest/container-entrypoint.sh guest/rix-guest.sh guest/rex-guest.sh
+//go:embed Containerfile guest/bootstrap.sh guest/bootstrap.ps1 guest/container-entrypoint.sh guest/rix-guest.sh guest/rex-guest.sh
 var files embed.FS
 
 //go:embed all:skills
@@ -27,6 +27,9 @@ func Read(name string) []byte {
 
 // Bootstrap is the guest-side stage script rox pipes over SSH.
 func Bootstrap() string { return string(Read("guest/bootstrap.sh")) }
+
+// BootstrapWindows is bootstrap.sh's counterpart for Windows guests, in PowerShell.
+func BootstrapWindows() string { return string(Read("guest/bootstrap.ps1")) }
 
 // RixGuest is the guest-side script rix sends through rox exec.
 func RixGuest() string { return string(Read("guest/rix-guest.sh")) }
