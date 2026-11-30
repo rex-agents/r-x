@@ -18,7 +18,7 @@ rox --version
 
 Without Homebrew, download the archive for your OS and architecture from the [releases page](https://github.com/rex-agents/r-x/releases), unpack it, and put `rox`, `rix` and `rux` in a folder on your `PATH`. Each is a single binary with no runtime to install. A release build of `rux` also downloads the matching Linux `rux` that guests run, the first time a guest asks, and checks it against the release's `checksums.txt`.
 
-Building from source needs Go: `make install` puts the three binaries in `~/.local/bin`, plus the Linux `rux` that guests run.
+Building from source needs Go: `make install` puts the three binaries in `~/.local/bin`, plus the Linux `rux` that guests run. These hide the Homebrew binaries when `~/.local/bin` comes first on `PATH`. To go back to Homebrew's, run `make uninstall`, which removes only those binaries and keeps your config and state. If you installed with `BIN=DIR`, pass it again.
 
 ## Optional steps
 
