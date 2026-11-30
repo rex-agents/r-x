@@ -3473,11 +3473,6 @@ function showThread(id, proj = null, sub = null) {
         add(h("div", { class: "asset" }, cap, body));
         break;
       }
-      case "rux_pr": // rux pr: a pull request the agent opened
-        add(h("div", { class: "asset prcard" },
-          h("div", { class: "cap" }, (ev.existing ? "pull request updated" : "pull request opened") + ` · ${ev.repo} · into ${ev.base}`),
-          h("a", { class: "file", href: ev.url, target: "_blank", rel: "noopener" }, `⇡ #${ev.number} ${ev.title || ""}`)));
-        break;
       case "rux_settings":
         add(h("div", { class: "done" }, "model → " + (ev.model || "default") + " · effort " + (ev.effort || "default")));
         if (meta) { meta.model = ev.model; meta.effort = ev.effort; syncSettings(); }

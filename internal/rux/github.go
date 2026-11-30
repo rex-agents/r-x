@@ -60,15 +60,12 @@ func (g *github) enabled() bool { return g != nil && !g.off }
 
 var ghClient = &http.Client{Timeout: 30 * time.Second}
 
-// ghAPIBase is GitHub's REST API; tests point it at a fake.
-var ghAPIBase = "https://api.github.com/"
-
 // api GETs a GitHub REST path (or a full URL) with token, decoding JSON into v, and
 // returns the next page's URL from the Link header.
 func ghAPI(token, path string, v any) (string, error) {
 	u := path
 	if !strings.HasPrefix(u, "https://") {
-		u = ghAPIBase + strings.TrimPrefix(path, "/")
+		u = "https://api.github.com/" + strings.TrimPrefix(path, "/")
 	}
 	req, err := http.NewRequest("GET", u, nil)
 	if err != nil {
