@@ -314,6 +314,11 @@ func ProxmoxReady(configPath, backend string, timeout time.Duration) error {
 	case backend == "proxmox-vm" && p.VMTemplate == "":
 		return fmt.Errorf("set proxmox.vm_template in %s", config.Path)
 	}
+	if backend == proxmoxWindowsName {
+		if _, err := windowsSettings(p, "", config.Path); err != nil {
+			return err
+		}
+	}
 	c, err := newProxmoxClient(p.ProxmoxConn)
 	if err != nil {
 		return err
