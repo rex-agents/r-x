@@ -74,10 +74,10 @@ managers start sub-agents for the work as threads of their own, in guests the au
 | `?` | shortcuts (on an empty prompt) |
 | `ctrl+e` | open every tool call |
 | `↑` `↓` (on a one-line prompt), `pgup` / `pgdn` (or `ctrl+u` / `ctrl+f`), `home` / `end`, mouse wheel | scroll |
-| `ctrl+c` | clear the prompt; on an empty prompt, quit |
+| `ctrl+c` | clear the prompt; on an empty prompt, take off the attached files, then quit |
 | `ctrl+d` | quit |
 
-Commands typed in the prompt: `/quit` (`/exit`, `/q`), `/interrupt` (`/stop`), `/expand`, `/help`.
+Commands typed in the prompt: `/quit` (`/exit`, `/q`), `/interrupt` (`/stop`), `/expand`, `/help`, and `/attach PATH…` and `/detach [N]` for [files to go with the message](screenshots-and-files.md#attaching-files-to-a-message). Pasting or dropping a file's path attaches it too.
 
 Quitting leaves everything running: the threads are the authority's, and `rux agent` (or the authority TUI,
 or the web app) picks them up again.

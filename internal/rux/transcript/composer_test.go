@@ -21,7 +21,7 @@ func TestComposer(t *testing.T) {
 			t.Errorf("line %d is %d wide, want 80: %q", i, w, l)
 		}
 	}
-	for _, want := range []string{"╭─ api manager ─", "─ mac · g-1 ─╮", "│ Tell the manager what to do", "+ attach · claude code · opus · effort high · enter send ↑ ─╯"} {
+	for _, want := range []string{"╭─ api manager ─", "─ mac · g-1 ─╮", "│ Tell the manager what to do", "/attach · claude code · opus · effort high · enter send ↑ ─╯"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("lacks %q\n%s", want, out)
 		}

@@ -424,6 +424,10 @@ func (m *chatModel) do(a chatview.Action) tea.Cmd {
 		m.linkBack = append(m.linkBack, linkStop{thread: m.thread, sub: m.sub, tg: m.tg, sel: a.Index})
 		return m.show(Target{Thread: l.Thread, Sub: l.Sub}, l.Thread, l.Sub, linkQuote(m.chat, a.Index))
 	case chatview.Send:
+		if len(a.Files) > 0 && m.thread != "" { // attachments go to the conversation that's open (chatview.Conv.Attach)
+			id, text, files := m.thread, a.Text, a.Files
+			return func() tea.Msg { return sentMsg{m.c.SendFiles(id, text, files)} }
+		}
 		return m.send(a.Text)
 	}
 	return nil

@@ -28,6 +28,7 @@ type fake struct {
 	pack       authapi.Pack
 	created    []map[string]any
 	sent       []string
+	sentFiles  []string            // "id:name:mime:data" of the files sent with messages
 	stopped    []string            // threads interrupted
 	woken      []string            // threads woken
 	guestCalls []string            // "name:action?query" of guest actions
@@ -211,10 +212,19 @@ func newFake(t *testing.T) *fake {
 		json.NewEncoder(w).Encode(out)
 	})
 	mux.HandleFunc("POST /api/threads/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
-		var b struct{ Text string }
+		var b struct {
+			Text  string
+			Files []struct {
+				Name, Mime string
+				Data       []byte
+			}
+		}
 		json.NewDecoder(r.Body).Decode(&b)
 		f.mu.Lock()
 		f.sent = append(f.sent, r.PathValue("id")+":"+b.Text)
+		for _, x := range b.Files {
+			f.sentFiles = append(f.sentFiles, r.PathValue("id")+":"+x.Name+":"+x.Mime+":"+string(x.Data))
+		}
 		f.mu.Unlock()
 	})
 	mux.HandleFunc("POST /api/guests/{name}/{action}", func(w http.ResponseWriter, r *http.Request) {

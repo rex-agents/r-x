@@ -426,6 +426,16 @@ pre { font: 12.5px/1.55 var(--mono); background: var(--panel); border: 1px solid
 .attach-strip img { height: 56px; max-width: 120px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); display: block; }
 .attach-strip .th button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 10px; background: var(--raise); border: 1px solid var(--line3); color: var(--text); font-size: 12px; line-height: 1; }
 .attach-strip .busy { color: var(--muted); font-size: 12px; align-self: center; }
+/* a file that isn't an image: a chip with its type, name and size */
+.fchip { display: inline-flex; align-items: center; gap: 8px; height: 56px; max-width: 240px; padding: 0 12px 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--raise); color: var(--text); font-size: 13px; text-decoration: none; box-sizing: border-box; }
+.fchip .fx { flex: none; width: 30px; height: 36px; border-radius: 5px; background: var(--accent-bg); color: var(--accent); font: 600 9px/36px var(--mono, ui-monospace, monospace); text-align: center; text-transform: uppercase; overflow: hidden; }
+.fchip .fn { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.fchip .fn b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fchip .fn span { color: var(--muted); font-size: 11px; }
+a.fchip:hover { border-color: var(--accent-dim); }
+.user .files { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.user .files .fchip { height: 44px; }
+.user .files .fchip .fx { height: 30px; line-height: 30px; }
 .user .imgs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .user .imgs img { max-height: 160px; max-width: 100%; border-radius: 6px; border: 1px solid var(--line); cursor: zoom-in; }
 .older { display: contents; }
@@ -2250,7 +2260,7 @@ const askDayPrompt = (d, q) => [`A question about ${d.label}, ${fmtLong(d)}: an 
 
 // sendToLead sends to today's lead, starting today's session with the message when there's none.
 // It returns the lead's thread id.
-async function sendToLead(text, { images = [], model, effort } = {}) {
+async function sendToLead(text, { files = [], model, effort } = {}) {
   const lead = leadOf(packState) || threads.find(t => t.kind === "lead" && t.status !== "destroyed");
   if (lead) {
     if (model !== undefined) {
@@ -2259,12 +2269,12 @@ async function sendToLead(text, { images = [], model, effort } = {}) {
         if ((m.model || "") !== (model || "") || (m.effort || "") !== (effort || "")) await api("POST", `/api/threads/${encodeURIComponent(lead.id)}/settings`, { model, effort });
       } catch (err) { console.warn("lead settings:", err.message); } // a lead keeps its agent; the message still goes
     }
-    await api("POST", `/api/threads/${encodeURIComponent(lead.id)}/messages`, { text, images });
+    await api("POST", `/api/threads/${encodeURIComponent(lead.id)}/messages`, { text, files });
     return lead.id;
   }
-  const t = await api("POST", "/api/lead", { text: text || "(see the images)", model, effort });
+  const t = await api("POST", "/api/lead", { text: text || "(see the attached files)", model, effort });
   pendingLead = t.id;
-  if (images.length) await api("POST", `/api/threads/${encodeURIComponent(t.id)}/messages`, { text: "", images }).catch(() => {});
+  if (files.length) await api("POST", `/api/threads/${encodeURIComponent(t.id)}/messages`, { text: "", files }).catch(() => {});
   loadDays();
   return t.id;
 }
@@ -2283,7 +2293,7 @@ const ICON_UP = ["M12 19V5", "M5 12l7-7 7 7"], ICON_PLUS = ["M12 5v14", "M5 12h1
 //   HTML with no structure) becomes a code block; shift+⌘/ctrl+V pastes plain text
 // o: { cls, label, placeholder() (current, read on each update), editable(), onChange(),
 //      onSubmit(), newlineSends() (enter sends, else it's a newline), onPaste(event) and
-//      onDrop(event) (true when they took the event: images) }
+//      onDrop(event) (true when they took the event: files) }
 const MD = (() => {
   const base = PM.markdownSchema.spec;
   // Lists are tight unless their Markdown says otherwise: no blank lines between typed items.
@@ -2443,7 +2453,7 @@ function mdEditor(o) {
     "ArrowDown": escapeEnd, "ArrowRight": escapeEnd,
   };
 
-  // Paste: images go to o.onPaste; code from an editor (HTML that's only styled divs and spans) is a
+  // Paste: files go to o.onPaste; code from an editor (HTML that's only styled divs and spans) is a
   // code block; Markdown text is parsed, unless it has indented code (likely a log or source: plain).
   const textSlice = (text) => new PM.Slice(PM.Fragment.from(N.paragraph.create(null, lines(text))), 1, 1);
   const docSlice = (doc) => doc.childCount === 1 && doc.firstChild.type === N.paragraph ? new PM.Slice(doc.content, 1, 1) : new PM.Slice(doc.content, 0, 0);
@@ -2503,7 +2513,7 @@ function mdEditor(o) {
 
 // composer: the one message box, wherever a message is typed: a card with the prompt, then a row
 // with attach, any extra chips, harness, model and effort, and send ↑. enter sends on a computer
-// (shift+enter for a new line), ⌘/ctrl+enter everywhere; images attach by the clip, paste or drop.
+// (shift+enter for a new line), ⌘/ctrl+enter everywhere; files attach by the clip, paste or drop.
 // The prompt is mdEditor: Markdown formats as it's typed, and onSend gets Markdown text.
 // On a phone (barMode) it's a bar pinned to the bottom: a one-line prompt that grows, then +, one
 // pill with the model and effort (a sheet picks harness, model and effort) and a round send; enter
@@ -2511,23 +2521,25 @@ function mdEditor(o) {
 //   o.size: "big" (the today pane), "normal" (a conversation's reply), "small"
 //   o.short: the placeholder on a phone, when the full one is long (a string or a function)
 //   o.picker: false for none, else modelPicker's options (lock, onChange…)
-//   o.attach: false where the message can't carry images
+//   o.attach: false where the message can't carry attachments
 //   o.extra: chips between attach and the pickers (the new thread's repo and branch)
-//   o.onSend(text, {images, provider, engine, model, effort}): rejects to keep the text
+//   o.onSend(text, {files, provider, engine, model, effort}): rejects to keep the text
 //   o.onStop: with stop mode on (setStop) and nothing typed, the button stops the agent
 // setDisabled(reason, short) locks it with the reason as its placeholder (a read-only conversation).
 function composer(o) {
   let { placeholder = "", short = "", size = "normal", picker = {}, attach = true, extra = [], label = "send", onSend, onStop = null } = o;
   const mp = picker ? modelPicker(picker) : null;
   const attached = [], strip = h("div", { class: "attach-strip", hidden: true });
-  const fileIn = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true });
+  // No accept filter: any file, and on a phone the picker offers Files as well as Photos.
+  const fileIn = h("input", { type: "file", multiple: true, hidden: true });
   let busy = false, prepping = false, stopMode = false, reason = "", reasonShort = "", shown = placeholder;
-  const imagesIn = (dt) => [...(dt?.files?.length ? dt.files : [...(dt?.items || [])].filter(it => it.kind === "file").map(it => it.getAsFile()).filter(Boolean))];
+  const filesIn = (dt) => [...(dt?.files?.length ? dt.files : [...(dt?.items || [])].filter(it => it.kind === "file").map(it => it.getAsFile()).filter(Boolean))];
   const ed = mdEditor({ cls: "prompt " + size, label: placeholder.replace(/…$/, "") || "message", placeholder: () => shown, editable: () => !reason,
     onChange: () => sync(), onSubmit: () => go(), newlineSends: () => finePointer && !barMode(),
-    // images pasted or dropped attach (where the message can carry them), and never land in the text
-    onPaste: (e) => { const fs = imagesIn(e.clipboardData); if (!attach || !fs.some(f => f.type.startsWith("image/"))) return false; addImages(fs); return true; },
-    onDrop: (e) => { const fs = imagesIn(e.dataTransfer); if (!fs.length) return false; addImages(fs); return true; } });
+    // files pasted or dropped attach (where the message can carry them), and never land in the text;
+    // a paste with text keeps the text unless it has an image (a copied file's name, a spreadsheet's cells)
+    onPaste: (e) => { const fs = filesIn(e.clipboardData); if (!attach || !fs.length || (e.clipboardData.getData("text/plain") && !fs.some(f => f.type.startsWith("image/")))) return false; addFiles(fs); return true; },
+    onDrop: (e) => { const fs = filesIn(e.dataTransfer); if (!fs.length) return false; addFiles(fs); return true; } });
   const input = ed.dom;
   const btn = h("button", { type: "button", class: "sendup" + (size === "big" ? "" : " sm"), disabled: true, onclick: () => stopNow() ? onStop() : go() });
   const has = () => !!ed.text() || attached.length > 0;
@@ -2551,32 +2563,41 @@ function composer(o) {
   wide.addEventListener("change", onMode);
   const drawStrip = () => {
     strip.hidden = !attached.length && !prepping;
-    strip.replaceChildren(...attached.map((a, i) => h("div", { class: "th" }, h("img", { src: a.url, alt: a.name }), h("button", { type: "button", "aria-label": "Remove", onclick: () => { attached.splice(i, 1); drawStrip(); sync(); } }, "×"))),
-      prepping ? h("span", { class: "busy" }, "preparing…") : null);
+    const rm = (i) => h("button", { type: "button", "aria-label": "Remove " + attached[i].name, onclick: () => { attached.splice(i, 1); drawStrip(); sync(); } }, "×");
+    strip.replaceChildren(...attached.map((a, i) => h("div", { class: "th" }, a.url ? h("img", { src: a.url, alt: a.name }) : fileChip(a), rm(i))),
+      ...(prepping ? [h("span", { class: "busy" }, "preparing…")] : []));
   };
-  async function addImages(files) {
+  // addFiles attaches files: images are scaled down for Claude (prepImage), anything else goes as
+  // it is, within the server's limits (attachments.go).
+  async function addFiles(files) {
     if (!attach || reason) return;
-    const imgs = [...files].filter(f => f.type.startsWith("image/"));
-    if (!imgs.length) return;
+    files = [...files];
+    if (!files.length) return;
     prepping = true; drawStrip(); sync();
-    for (const f of imgs) {
-      if (attached.length >= 10) { alert("at most 10 images per message"); break; }
-      try { attached.push(await prepImage(f)); } catch (err) { alert(`couldn't read ${f.name || "the image"}: ${err.message}`); }
+    for (const f of files) {
+      if (attached.length >= ATTACH.max) { alert(`at most ${ATTACH.max} attachments per message`); break; }
+      if (f.size > ATTACH.file) { alert(`${f.name || "that file"} is ${fmtSize(f.size)}; each attachment must be under ${fmtSize(ATTACH.file)}`); continue; }
+      if (f.size === 0) { alert(`${f.name || "that file"} is empty`); continue; }
+      let a = null;
+      if (f.type.startsWith("image/") && f.type !== "image/svg+xml") a = await prepImage(f).catch(() => null); // one the browser can't draw (HEIC…) goes as a file; an SVG as its source
+      try { a ||= await prepFile(f); } catch (err) { alert(`couldn't read ${f.name || "the file"}: ${err.message}`); continue; }
+      if (attached.reduce((n, x) => n + x.size, 0) + a.size > ATTACH.total) { alert(`the attachments would be over ${fmtSize(ATTACH.total)} together`); continue; }
+      attached.push(a);
     }
     prepping = false; drawStrip(); sync(); input.focus();
   }
-  fileIn.addEventListener("change", () => { addImages(fileIn.files); fileIn.value = ""; });
+  fileIn.addEventListener("change", () => { addFiles(fileIn.files); fileIn.value = ""; });
   async function go(text = ed.text()) {
     if ((!text && !attached.length) || busy || reason) return;
     busy = true; sync();
     try {
-      await onSend(text, { images: attached.map(({ name, mime, data }) => ({ name, mime, data })), ...(mp ? mp.get() : {}) });
+      await onSend(text, { files: attached.map(({ name, mime, data }) => ({ name, mime, data })), ...(mp ? mp.get() : {}) });
       if (text === ed.text()) ed.set("");
       attached.length = 0; drawStrip();
     } catch (err) { if (err) alert(err.message); }
     busy = false; sync();
   }
-  const clip = attach ? h("button", { type: "button", class: "attach-btn", "aria-label": "Attach images", title: "attach images (or paste, or drop)", onclick: () => fileIn.click() },
+  const clip = attach ? h("button", { type: "button", class: "attach-btn", "aria-label": "Attach files", title: "attach files (or paste, or drop)", onclick: () => fileIn.click() },
     ico(ICON_CLIP, 17, { class: "de" }), ico(ICON_PLUS, 18, { class: "mo", "stroke-width": 2 })) : null;
   const picks = h("span", { class: "picks" }, ...(mp ? mp.els : []));
   const extras = h("span", { class: "extras" }, ...extra);
@@ -2590,7 +2611,7 @@ function composer(o) {
   barRO.observe(el);
   setMode(); sync();
   return {
-    el, input, mp, addImages,
+    el, input, mp, addFiles,
     text: () => ed.text(), // the prompt as Markdown
     send: (t) => go(t),
     focus: () => ed.view.focus(),
@@ -2941,7 +2962,7 @@ function showNew(pid) {
   const authDdl = h("label", { class: "ddl", hidden: true }, authSel);
   api("GET", "/api/pack").then(pk => { const as = (pk.authorities || []).filter(a => a.status !== "down"); if (as.length > 1) { authSel.append(...as.map(a => h("option", { value: a.name }, a.name + (a.name === pk.leader ? " · leader" : "")))); authDdl.hidden = false; } }).catch(() => {});
   // The task: the shared composer, with the repo and branch chips and run in place of send. A new
-  // thread's first message has no images, so it has no attach.
+  // thread's first message has no attachments, so it has no attach.
   const comp = composer({ placeholder: "describe the task, paste an issue, or ask a question…", short: "describe the task…", size: "big", label: "run", attach: false,
     picker: { provider: saved.provider, model: saved.model, effort: saved.effort }, extra: [repoChip, branchChip], onSend: (text) => run(text) });
   const prompt = comp.input, mp = comp.mp;
@@ -3074,9 +3095,9 @@ async function showProject(pid) {
     h("div", { class: "intro" },
       h("div", {}, h("b", {}, "project manager")),
       h("div", {}, "Talk to it about ", p.repo ? shortRepo(p.repo) : "this project", ". It reads the code in its own guest, starts worker threads for the actual work, reviews what they push and screenshot, and reports back here. It starts with your first message."))));
-  const comp = composer({ placeholder: "message the manager…", label: "start", onSend: async (text, { images, model, effort }) => {
-    const m = await api("POST", `/api/projects/${encodeURIComponent(pid)}/manager`, { text: text || "(see the images)", model, effort });
-    if (images.length) await api("POST", `/api/threads/${encodeURIComponent(m.id)}/messages`, { text: "", images }).catch(() => {});
+  const comp = composer({ placeholder: "message the manager…", label: "start", onSend: async (text, { files, model, effort }) => {
+    const m = await api("POST", `/api/projects/${encodeURIComponent(pid)}/manager`, { text: text || "(see the attached files)", model, effort });
+    if (files.length) await api("POST", `/api/threads/${encodeURIComponent(m.id)}/messages`, { text: "", files }).catch(() => {});
     await loadList(); if (location.hash === hash) route();
   } });
   $("#ftr-in").replaceChildren(comp.el);
@@ -3275,8 +3296,24 @@ async function prepImage(file) {
   }
   bmp.close?.();
   const base = (file.name || "screenshot").replace(/\.[^.]+$/, "");
-  return { name: base + (blob.type === "image/jpeg" ? ".jpg" : blob.type === "image/png" ? ".png" : "." + blob.type.split("/")[1]), mime: blob.type, data: await toB64(blob), url: URL.createObjectURL(blob) };
+  return { name: base + (blob.type === "image/jpeg" ? ".jpg" : blob.type === "image/png" ? ".png" : "." + blob.type.split("/")[1]), mime: blob.type, size: blob.size, data: await toB64(blob), url: URL.createObjectURL(blob) };
 }
+
+// ATTACH: the attachment limits, as the server has them (attachments.go).
+const ATTACH = { max: 10, file: 25 << 20, total: 50 << 20 };
+const readB64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+// prepFile reads any other file to send as it is.
+async function prepFile(file) {
+  return { name: file.name || "file", mime: file.type || "", size: file.size, data: await readB64(file) };
+}
+// fileChip draws an attachment that isn't an image: its type, name and size; a link with href.
+function fileChip({ name = "file", mime = "", size = 0 }, href) {
+  const ext = (/\.([A-Za-z0-9]{1,5})$/.exec(name)?.[1] || mime.split("/")[1]?.replace(/^x-/, "").slice(0, 4) || "file").toLowerCase();
+  const body = [h("span", { class: "fx", "aria-hidden": "true" }, ext), h("span", { class: "fn" }, h("b", {}, name), h("span", {}, fmtSize(size)))];
+  return href ? h("a", { class: "fchip", href, target: "_blank", rel: "noopener", title: name }, ...body) : h("span", { class: "fchip", title: name }, ...body);
+}
+// fileChips: a message's attached files that aren't images, as chips that open (or download) them.
+const fileChips = (files) => (files || []).length ? h("div", { class: "files" }, ...files.map(f => fileChip(f, f.url))) : null;
 
 // ---------- image viewer ----------
 function openImage(src, name) {
@@ -3363,7 +3400,7 @@ function showThread(id, proj = null, sub = null) {
       onSend: async (text) => { await api("POST", `/api/threads/${id}/feedback`, { text, ref: fbRef?.ev || 0 }); setRef(null); } })
     : composer({ placeholder: proj ? "message the manager…" : "reply…", picker: { lock: true, onChange: () => saveSettings() },
     onStop: () => interrupt(),
-    onSend: (text, { images }) => api("POST", `/api/threads/${id}/messages`, { text, images }) });
+    onSend: (text, { files }) => api("POST", `/api/threads/${id}/messages`, { text, files }) });
   const input = comp.input, mp = comp.mp;
   input.addEventListener("focus", wakeSoon);
   function syncSettings(force) {
@@ -3379,7 +3416,7 @@ function showThread(id, proj = null, sub = null) {
   }
   const onDragOver = (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) { e.preventDefault(); document.body.classList.add("dropping"); } };
   const onDragLeave = (e) => { if (!e.relatedTarget) document.body.classList.remove("dropping"); };
-  const onDrop = (e) => { if (e.dataTransfer?.files?.length && !e.defaultPrevented) { e.preventDefault(); comp.addImages(e.dataTransfer.files); } document.body.classList.remove("dropping"); }; // a drop on the composer attached them already
+  const onDrop = (e) => { if (e.dataTransfer?.files?.length && !e.defaultPrevented) { e.preventDefault(); comp.addFiles(e.dataTransfer.files); } document.body.classList.remove("dropping"); }; // a drop on the composer attached them already
   addEventListener("dragover", onDragOver); addEventListener("dragleave", onDragLeave); addEventListener("drop", onDrop);
   $("#ftr-in").replaceChildren(...(isGuest() ? [refChip] : []), comp.el);
   $("#ftr").hidden = false;
@@ -3662,9 +3699,10 @@ function showThread(id, proj = null, sub = null) {
       : d.toLocaleDateString([], { month: "short", day: "numeric", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) }) + ", " + time;
     return h("time", { class: "stamp", datetime: d.toISOString(), title: d.toLocaleString() }, text);
   }
-  // userBubble: your message, right-aligned; a long one is clipped with "show full prompt".
-  function userBubble(content) {
-    const ub = h("div", { class: "ub" }, content), wrap = h("div", { class: "ubub" }, h("span", { class: "who" }, "you", stamp(curTs)), h("div", { class: "user" }, ub));
+  // userBubble: your message, right-aligned; a long one is clipped with "show full prompt". after
+  // (its attachments) goes under it, never clipped.
+  function userBubble(content, after = null) {
+    const ub = h("div", { class: "ub" }, content), wrap = h("div", { class: "ubub" }, h("span", { class: "who" }, "you", stamp(curTs)), h("div", { class: "user" }, ub, after));
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (ub.scrollHeight > ub.clientHeight + 4) ub.after(h("button", { type: "button", class: "more", onclick: (e) => { const on = wrap.classList.toggle("full"); e.currentTarget.textContent = on ? "show less" : "show full prompt"; } }, "show full prompt"));
     }));
@@ -3839,7 +3877,7 @@ function showThread(id, proj = null, sub = null) {
       case "rux_queued":
         if (!ev.mid || announced.has(ev.mid) || queued.has(ev.mid)) break;
         { const el = h("div", { class: "user queued" }, h("div", {}, ev.text || "",
-            (ev.images || []).length ? h("div", { class: "imgs" }, ...ev.images.map(u => h("img", { src: u, loading: "lazy" }))) : null,
+            (ev.images || []).length ? h("div", { class: "imgs" }, ...ev.images.map(u => h("img", { src: u, loading: "lazy" }))) : null, fileChips(ev.files),
             h("div", { class: "qnote" }, "sent · waiting for the agent")));
           queued.set(ev.mid, el); renderInto.append(el);
           if (caughtUp && atBottom()) main.scrollTop = main.scrollHeight; }
@@ -3862,8 +3900,8 @@ function showThread(id, proj = null, sub = null) {
             : step("worker", ev.text.slice(6, 120), [h("pre", {}, ev.text.slice(6))], "#");
           s.el.classList.add("wake"); startTurn(s.el);
         } else {
-          const imgs = (ev.images || []).length ? h("div", { class: "imgs" }, ...ev.images.map(u => h("img", { src: u, loading: "lazy", onclick: () => openImage(u) }))) : null;
-          startTurn(ev.text?.trim() || imgs ? userBubble(imgs ? h("div", {}, ev.text ? h("div", {}, ev.text) : null, imgs) : ev.text) : h("div", { hidden: true }));
+          const imgs = (ev.images || []).length ? h("div", { class: "imgs" }, ...ev.images.map(u => h("img", { src: u, loading: "lazy", onclick: () => openImage(u) }))) : null, files = fileChips(ev.files);
+          startTurn(ev.text?.trim() || imgs || files ? userBubble(ev.text || null, imgs || files ? h("div", { class: "atts" }, imgs, files) : null) : h("div", { hidden: true }));
         }
         break;
       case "rux_feedback": {

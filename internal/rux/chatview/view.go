@@ -45,6 +45,8 @@ type Conv struct {
 	Snap     harness.Snapshot
 	Header   string // the line above the transcript (status, totals); "" for none
 	ReadOnly bool   // a sub-agent's conversation: no input, no interrupt
+	// Attach is that files can go with a message (/attach PATH, or paste or drop a path).
+	Attach bool
 	// Placeholder is the input's hint (for a read-only conversation: why it's read-only); Left
 	// labels the composer's top left and Where its top right. Harness, Model and Effort fill its
 	// hint row (transcript.Composer); with Harness empty the row has just the send key.
@@ -76,6 +78,7 @@ type Action struct {
 	Kind  Kind
 	Text  string
 	Index int
+	Files []string // Send: the paths of the files attached to the message
 }
 
 type panel int
@@ -107,8 +110,9 @@ type View struct {
 	// esc returns to the one it was in); /stop and the palette still interrupt.
 	EscBack bool
 
-	linkSel int    // the focused agent link, -1 for none
-	quote   string // a message to find and mark once the conversation has entries (Highlight)
+	linkSel  int        // the focused agent link, -1 for none
+	attached []Attached // files for the next message (/attach)
+	quote    string     // a message to find and mark once the conversation has entries (Highlight)
 
 	c       Conv
 	panel   panel
@@ -150,6 +154,10 @@ func (v *View) Set(c Conv) {
 	if c.Key != v.c.Key {
 		v.Follow = true
 		v.linkSel, v.Tr.Highlight = -1, -1
+		v.attached = nil // files attached here don't go to another conversation
+	}
+	if !c.Attach {
+		v.attached = nil
 	}
 	v.c = c
 	v.Input.Placeholder = c.Placeholder
@@ -259,6 +267,10 @@ func (v *View) Key(k tea.KeyMsg) (tea.Cmd, Action) {
 			v.SetValue("")
 			return nil, Action{}
 		}
+		if len(v.attached) > 0 {
+			v.detach("")
+			return nil, Action{}
+		}
 		return nil, Action{Kind: Quit}
 	case "ctrl+d":
 		return nil, Action{Kind: Quit}
@@ -314,12 +326,14 @@ func (v *View) Key(k tea.KeyMsg) (tea.Cmd, Action) {
 			v.SetValue("")
 			return v.command(text)
 		}
-		if text == "" || v.c.ReadOnly {
+		if (text == "" && len(v.attached) == 0) || v.c.ReadOnly {
 			return nil, Action{}
 		}
+		files := v.attachedPaths()
 		v.SetValue("")
+		v.attached = nil
 		v.Follow = true
-		return nil, Action{Kind: Send, Text: text}
+		return nil, Action{Kind: Send, Text: text, Files: files}
 	}
 	switch k.String() {
 	case "pgup", "ctrl+u", "ctrl+b", "pgdown", "ctrl+f", "home", "end":
@@ -328,6 +342,16 @@ func (v *View) Key(k tea.KeyMsg) (tea.Cmd, Action) {
 	}
 	if v.c.ReadOnly {
 		return nil, Action{}
+	}
+	if k.Paste && v.c.Attach { // a dropped file pastes its path: attach it instead
+		if fs := pastedFiles(string(k.Runes)); fs != nil {
+			var paths []string
+			for _, f := range fs {
+				paths = append(paths, f.Path)
+			}
+			v.attach(paths)
+			return nil, Action{}
+		}
 	}
 	var c tea.Cmd
 	v.Input, c = v.Input.Update(k)
@@ -342,6 +366,10 @@ func (v *View) command(text string) (tea.Cmd, Action) {
 		return nil, Action{Kind: Quit}
 	case "/help", "/keys":
 		v.panel = panelShortcuts
+	case "/attach":
+		v.attach(splitPaths(strings.TrimSpace(strings.TrimPrefix(text, f[0]))))
+	case "/detach":
+		v.detach(strings.TrimSpace(strings.TrimPrefix(text, f[0])))
 	case "/interrupt", "/stop":
 		if v.Working() {
 			return nil, Action{Kind: Interrupt}
@@ -528,7 +556,10 @@ func (v *View) welcome(h int) string {
 // with its Placeholder as the reason.
 func (v *View) promptBox() string {
 	c := transcript.Composer{Width: v.W, Border: transcript.StFaint, For: v.c.Left, Where: v.c.Where,
-		Input: v.Input.View(), Harness: v.c.Harness, Model: v.c.Model, Effort: v.c.Effort}
+		Input: v.Input.View(), Harness: v.c.Harness, Model: v.c.Model, Effort: v.c.Effort, Attach: v.c.Attach}
+	for _, a := range v.attached {
+		c.Files = append(c.Files, a.Label())
+	}
 	if v.c.ReadOnly {
 		c.Disabled = v.c.Placeholder
 	}
@@ -545,6 +576,9 @@ func (v *View) shortcutsView() string {
 		{"enter", "send"}, {"alt+enter / ctrl+j", "new line"},
 		{"esc", "interrupt the agent"}, {"ctrl+o", "commands"},
 		{"ctrl+e", "open every tool call (or click one)"}, {"pgup / pgdn", "scroll (or the mouse wheel)"},
+	}
+	if v.c.Attach {
+		keys = append(keys, [2]string{"/attach PATH", "attach files to the message (or paste or drop them)"}, [2]string{"/detach [N]", "take them off (ctrl+c with no text: all)"})
 	}
 	if len(v.Tr.Found) > 0 {
 		keys = append(keys, [2]string{"ctrl+g, enter", "pick an agent link, open it (or click its card)"})

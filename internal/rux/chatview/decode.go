@@ -3,6 +3,7 @@ package chatview
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -62,7 +63,7 @@ func DecodeAt(evs []json.RawMessage, ts []int64) Data {
 		case "rux_queued":
 			// Sent, not yet handed to the agent (a wake or a turn away): shown until its rux_user.
 			if mid := str("mid"); mid != "" && !announced[mid] {
-				r.Add(harness.Entry{Kind: "user", From: "you", Text: str("text"), UI: mid, Queued: true})
+				r.Add(harness.Entry{Kind: "user", From: "you", Text: str("text"), UI: mid, Queued: true, Files: attachedFiles(ev)})
 			}
 		case "rux_user":
 			if mid := str("mid"); mid != "" {
@@ -81,7 +82,7 @@ func DecodeAt(evs []json.RawMessage, ts []int64) Data {
 					from = m[1]
 				}
 			}
-			r.Add(harness.Entry{Kind: "user", From: from, Text: text})
+			r.Add(harness.Entry{Kind: "user", From: from, Text: text, Files: attachedFiles(ev)})
 		case "rux_error":
 			r.Add(harness.Entry{Kind: "error", Text: str("text")})
 		case "rux_asset":
@@ -218,4 +219,45 @@ func harnessName(h string) string {
 		return "Codex"
 	}
 	return cmpOr(h, "its harness")
+}
+
+// attachedFiles are a rux_user or rux_queued event's attachments, a line each (Entry.Files): the
+// images by name (their URL's file, without the shared-files number) and the other files
+// as "name · size".
+func attachedFiles(ev map[string]any) string {
+	var out []string
+	imgs, _ := ev["images"].([]any)
+	for _, u := range imgs {
+		s, _ := u.(string)
+		if s == "" {
+			continue
+		}
+		name := s[strings.LastIndexByte(s, '/')+1:]
+		if un, err := url.PathUnescape(name); err == nil {
+			name = un
+		}
+		if i := strings.IndexByte(name, '-'); i > 0 && strings.Trim(name[:i], "0123456789") == "" {
+			name = name[i+1:]
+		}
+		out = append(out, name)
+	}
+	files, _ := ev["files"].([]any)
+	for _, f := range files {
+		m, _ := f.(map[string]any)
+		name, _ := m["name"].(string)
+		size, _ := m["size"].(float64)
+		out = append(out, cmpOr(name, "file")+" · "+humanSize(int64(size)))
+	}
+	return strings.Join(out, "\n")
+}
+
+// humanSize is a file size for people: 512 B, 3 KB, 1.2 MB.
+func humanSize(n int64) string {
+	switch {
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%d KB", n>>10)
+	}
+	return fmt.Sprintf("%d B", n)
 }

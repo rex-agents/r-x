@@ -38,6 +38,9 @@ type Entry struct {
 	Ask     bool
 	// Queued is a user message that's sent but not yet handed to the agent; UI is its id.
 	Queued bool
+	// Files are a user message's attachments, one a line: "name · size" ("name" for an image).
+	// A string, not a slice, so an Entry stays comparable (the transcript caches by it).
+	Files string
 }
 
 // Snapshot is a copy of what the UI shows.

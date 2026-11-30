@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/subtle"
 	"embed"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -1068,15 +1067,21 @@ func (s *server) sendToRunner(w http.ResponseWriter, r *http.Request, m wireMsg)
 }
 
 func (s *server) handleMessage(w http.ResponseWriter, r *http.Request) {
+	// files are the attachments (any type; attachments.go); images is their older name.
 	var req struct {
-		Text   string
-		Images []struct{ Name, Mime, Data string }
+		Text          string
+		Files, Images []struct{ Name, Mime, Data string }
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<20)).Decode(&req); err != nil {
-		httpErr(w, 400, "bad JSON (or the images are over 64 MB together)")
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxMessageBody)).Decode(&req); err != nil {
+		if tooBig := (*http.MaxBytesError)(nil); errors.As(err, &tooBig) {
+			httpErr(w, 413, "the attachments are over "+fmtBytes(maxAttachmentTotal)+" together")
+			return
+		}
+		httpErr(w, 400, "bad JSON")
 		return
 	}
-	if strings.TrimSpace(req.Text) == "" && len(req.Images) == 0 {
+	in := append(req.Images, req.Files...)
+	if strings.TrimSpace(req.Text) == "" && len(in) == 0 {
 		httpErr(w, 400, "text is required")
 		return
 	}
@@ -1089,38 +1094,21 @@ func (s *server) handleMessage(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 409, "this is an earlier day's lead session, kept read-only: talk to today's lead (POST /api/lead)")
 		return
 	}
-	if len(req.Images) > 10 {
-		httpErr(w, 400, "at most 10 images per message")
+	files, err := checkAttachments(in)
+	if err != nil {
+		httpErr(w, 400, err.Error())
 		return
 	}
 	s.pushes().markOpened(t.meta.ID) // the user talks to it now: its turns notify
 	m := wireMsg{T: "user", Text: req.Text}
-	for _, im := range req.Images {
-		switch im.Mime {
-		case "image/png", "image/jpeg", "image/gif", "image/webp":
-		default:
-			httpErr(w, 400, "images must be PNG, JPEG, GIF or WebP")
-			return
-		}
-		data, err := base64.StdEncoding.DecodeString(im.Data)
-		if err != nil || len(data) == 0 {
-			httpErr(w, 400, "bad image data")
-			return
-		}
-		if len(data) > 5<<20 {
-			httpErr(w, 400, "each image must be under 5 MB")
-			return
-		}
-		name := safeAssetName(cmpOr(im.Name, "image"))
-		if ext := map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}[im.Mime]; !strings.HasSuffix(strings.ToLower(name), ext) {
-			name = strings.TrimSuffix(name, filepath.Ext(name)) + ext
-		}
-		u, err := s.storeAssetBytes(t, data, name)
+	for _, f := range files {
+		u, err := s.storeAssetBytes(t, f.Data, f.Name)
 		if err != nil {
 			httpErr(w, 500, err.Error())
 			return
 		}
-		m.Files = append(m.Files, attachment{Name: name, Mime: im.Mime, Data: data, URL: u})
+		f.URL = u
+		m.Files = append(m.Files, f)
 	}
 	s.sendToRunner(w, r, m)
 }
