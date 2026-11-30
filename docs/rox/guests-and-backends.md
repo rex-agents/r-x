@@ -8,7 +8,7 @@ sidebar:
 A guest is a disposable machine (container, VM, cloud machine or sandbox) that rox boots, reaches over
 SSH and runs a Rex server in. The backend decides what kind of machine it is.
 
-`rox up [container|linux|macos|fly|railway|proxmox|proxmox-vm]` chooses a backend. Without the argument, rox uses
+`rox up [container|linux|macos|fly|railway|proxmox|proxmox-vm|proxmox-windows]` chooses a backend. Without the argument, rox uses
 `"backend"` from `.rox.local.json`, then from `.rox.json` on the branch; with neither it stops and
 asks you to choose one. See [Project settings](project-settings.md).
 
@@ -21,6 +21,7 @@ asks you to choose one. See [Project settings](project-settings.md).
 | `railway` | a Railway sandbox | `workspace` | the Railway CLI, logged in, and `railway.project` in the config |
 | `proxmox` | an unprivileged LXC container on a Proxmox VE node, from a CT template | `workspace` | a Proxmox API token, `proxmox.url`, `node` and `template` in the config, and `ssh-keyscan`. See [Proxmox VE](proxmox.md) |
 | `proxmox-vm` | a Linux VM on a Proxmox VE node, cloned from a cloud-init template VM | `workspace` | the same, with `proxmox.vm_template`, and the QEMU guest agent in the template |
+| `proxmox-windows` | a Windows VM on a Proxmox VE node, installed unattended from Microsoft's ISO or cloned from a sysprepped template (experimental) | `workspace` | the same token and node, the Windows and virtio-win ISOs on the node (`proxmox-windows.windows_iso`, `virtio_iso`) or `windows_template`. See [Windows on Proxmox VE](proxmox-windows.md) |
 
 ## Details that differ
 
@@ -53,6 +54,12 @@ asks you to choose one. See [Project settings](project-settings.md).
   and sudo and sets up `workspace` over SSH, so stock templates work. There are no project images.
   rox checks the VMID still holds a guest with the workspace's name before it stops or deletes
   anything. See [Proxmox VE](proxmox.md) for the node setup.
+- **proxmox-windows.** An unattended install from an answer disc rox writes, or a clone of a template
+  that `rox template proxmox-windows` builds. The answer disc's first-logon script installs the QEMU
+  guest agent, OpenSSH Server and Git for Windows, and rox pins the host key the agent reads. rox's
+  commands run in the guest as encoded PowerShell, whatever sshd's default shell. Projects,
+  `.rox.sh`, `rox cp`, `rox shell`, Rex and rix's credential push don't work in Windows guests yet;
+  see [Windows on Proxmox VE](proxmox-windows.md) and docs/research/windows-guests.md.
 
 ## Guest phases
 

@@ -14,6 +14,7 @@ and the guests' network over SSH can launch them.
 | --- | --- | --- |
 | `proxmox` | an unprivileged LXC container | a CT template (`vztmpl`), such as Debian 12 standard |
 | `proxmox-vm` | a Linux VM (QEMU) | a full clone of a template VM with cloud-init and the QEMU guest agent |
+| `proxmox-windows` | a Windows VM (QEMU, UEFI, TPM) | an unattended install from Microsoft's ISO, or a clone of a sysprepped template. See [Windows on Proxmox VE](proxmox-windows.md) |
 
 ```sh
 rox up proxmox            # an LXC container

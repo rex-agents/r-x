@@ -493,3 +493,24 @@ func TestWindowsBootstrapPrepare(t *testing.T) {
 		t.Error("an unknown stage should fail")
 	}
 }
+
+func TestPrepareWindowsTemplateSetsTheConfig(t *testing.T) {
+	f := newFakePVE(t)
+	_, node := windowsLauncher(t, f, map[string]any{"windows_template": 4242.0})
+	node.ready = "template"
+	if err := PrepareWindowsTemplate(&TemplateOptions{Backend: proxmoxWindowsName}); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.requests("POST", "/nodes/pve/qemu")) != 1 {
+		t.Fatal("expected an install from the ISOs, whatever windows_template said")
+	}
+	config, err := LoadConfig("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	own, _ := config.Data[proxmoxWindowsName].(map[string]any)
+	id, _ := intSetting(own["windows_template"])
+	if vm := f.guest(id); vm == nil || !vm.Template || vm.Config["name"] != "rox-win11" {
+		t.Errorf("windows_template = %v, want the new template VM", own["windows_template"])
+	}
+}

@@ -586,3 +586,62 @@ func BuildWindowsTemplate(g *Guest, s *ui.Step) (int, error) {
 	}
 	return g.ProxmoxVMID, nil
 }
+
+// PrepareWindowsTemplate is rox template proxmox-windows: it installs Windows from the
+// configured ISOs into a new VM, generalizes it into a template VM, and points
+// proxmox-windows.windows_template at it, so later launches clone it in minutes.
+func PrepareWindowsTemplate(o *TemplateOptions) error {
+	config, err := LoadConfig(o.Config)
+	if err != nil {
+		return err
+	}
+	section, err := proxmoxSection(config, proxmoxWindowsName)
+	if err != nil {
+		return err
+	}
+	p, err := proxmoxSettings(section, config.Path)
+	if err != nil {
+		return err
+	}
+	// The template installs from the ISOs, whatever windows_template says now.
+	delete(p.Raw, "windows_template")
+	w, err := windowsSettings(p, "", config.Path)
+	if err != nil {
+		return err
+	}
+	if err := checkProxmox(p); err != nil {
+		return err
+	}
+	name := firstNonEmpty(o.Name, "rox-"+w.OSType)
+	if !lowerName.MatchString(name) || len(name) > 40 {
+		return fmt.Errorf("Expected a lowercase template name such as rox-win11, not %q", name)
+	}
+	g := templateGuest(name, proxmoxWindowsName, windowsUser, "")
+	if _, err := sys.PrivateDir(g.Directory()); err != nil {
+		return err
+	}
+	p.applyTo(g)
+	applyWindows(g, w)
+	var id int
+	err = ui.Run("Building the Windows template "+name, "Built the Windows template "+name, func(s *ui.Step) error {
+		id, err = BuildWindowsTemplate(g, s)
+		return err
+	})
+	if err != nil {
+		ui.Hint(fmt.Sprintf("The VM is kept for a look at its console: VMID %d on %s", g.ProxmoxVMID, g.ProxmoxNode))
+		return err
+	}
+	if err := UpdateConfig(config.Path, func(data map[string]any) error {
+		own, _ := data[proxmoxWindowsName].(map[string]any)
+		if own == nil {
+			own = map[string]any{}
+		}
+		own["windows_template"] = id
+		data[proxmoxWindowsName] = own
+		return nil
+	}); err != nil {
+		return err
+	}
+	ui.Info("%s.windows_template is now %d in %s", proxmoxWindowsName, id, config.Path)
+	return nil
+}

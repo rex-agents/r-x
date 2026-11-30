@@ -71,6 +71,7 @@ for containers, the engine:
 | `container:apple`, `container:docker`, `container:podman` | a container on that engine (rox's engine `container` is Apple's) |
 | `linux`, `macos` | a Tart VM (Apple Silicon Macs) |
 | `proxmox`, `proxmox-vm` | an LXC container or a Linux VM on a Proxmox VE node, over Tailscale |
+| `proxmox-windows` | a Windows VM on a Proxmox VE node, over Tailscale (experimental, off unless `RUX_EXPERIMENTAL_WINDOWS=1`) |
 | `fly`, `railway` | a cloud guest, over Tailscale |
 | `host` | no guest: the runner runs unsandboxed on the authority's machine (`placement.local`) |
 
@@ -109,6 +110,8 @@ Every authority checks which of these it can run, at startup and every 10 minute
 - `proxmox`, `proxmox-vm`: rox's config has a `proxmox` section whose node answers with the API token
   (`GET /version` and `/nodes`, 15 s timeout) and a `template` (or `vm_template`), `ssh-keyscan` is installed,
   and Tailscale is running, which Proxmox guests use to reach rux.
+- `proxmox-windows`: the same, with the Windows settings rox needs, and the authority started with
+  `RUX_EXPERIMENTAL_WINDOWS=1`. The runner in a Windows guest is a prototype; see docs/research/windows-guests.md.
 - `host`: always.
 
 `rux authority caps` shows the result and why the rest are missing; `--refresh` checks again now.
@@ -131,7 +134,7 @@ sub-agents from `start_thread`, which takes an optional `runtime`):
   one the authority can't run fails naming what it can. `runtime` also takes `container:ENGINE`, which runs
   `rox up container --engine ENGINE`. A thread that doesn't name one gets a type both the zone allows and
   the authority can run: a container if there is one (on the host's default engine when it can), else the
-  first in the order `container:*`, `linux`, `macos`, `proxmox`, `proxmox-vm`, `fly`, `railway`.
+  first in the order `container:*`, `linux`, `macos`, `proxmox`, `proxmox-vm`, `fly`, `railway`, `proxmox-windows`.
 - **Existing guests.** A `guest` is checked with `rox inspect`; one of another kind is refused.
 - **The host.** `placement.local` needs `host` in the zone (above).
 
