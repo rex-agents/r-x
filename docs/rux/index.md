@@ -42,6 +42,7 @@ phone (PWA) ──HTTPS (tailscale serve)──▶ rux serve        (Mac: web ap
 | [Credentials](credentials.md) | What rux gets from rix, and GitHub access in guests. |
 | [Screenshots and files](screenshots-and-files.md) | `rux screenshot` and `rux share` in threads. |
 | [Rich UI, diffs and dashboards](rich-ui.md) | `rux ui` and `rux diff` in threads. |
+| [Reviews](review.md) | `rux review`: people use the agent's dev server and leave notes; you send the ones that matter. |
 | [Serve and threads](serve.md) | `rux serve`: how threads work, running it, host setup, flags. |
 | [The installed app and notifications](notifications.md) | The PWA on your home screen, HTTPS through tailscale serve, Web Push: what notifies, per-device settings, pack routing. |
 | [Projects and managers](projects-and-managers.md) | Projects, defaults, and the manager thread. |

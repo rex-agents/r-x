@@ -51,7 +51,7 @@ phone (PWA) ──HTTPS (tailscale serve)──▶ rux serve        (Mac: web ap
   assistant turns (up to 8 KB). Unpushed work from the old guest is gone. A thread in a guest rux
   didn't start (`--guest`) is never replaced: sending to it returns 409.
 
-Threads are grouped in [projects with managers](projects-and-managers.md). In a thread, agents can [share screenshots and files](screenshots-and-files.md), show [rich UI](rich-ui.md) and trigger [actions](actions.md). GitHub access is described under [credentials](credentials.md#github-access).
+Threads are grouped in [projects with managers](projects-and-managers.md). In a thread, agents can [share screenshots and files](screenshots-and-files.md), show [rich UI](rich-ui.md), open [reviews](review.md) of their dev servers and trigger [actions](actions.md). GitHub access is described under [credentials](credentials.md#github-access).
 
 ## The daemon
 
@@ -246,6 +246,12 @@ Open the `https://<machine>.<tailnet>.ts.net` URL on your phone, then Share → 
 | `--github` | on | GitHub access for guests and the repo picker |
 | `--model-proxy` | on | serve `/proxy/NAME` for every [configured provider](credentials.md#the-model-proxy) (`anthropic`, `openai`, the other built-ins, `harness.json`'s) on the runner listener, and give guests those instead of model keys |
 | `--vault local\|leader` | `authority.json`, else `local` | the default vault source for model keys |
+| `--review` | on | the [review host](review.md) for `rux review` |
+| `--review-listen` | `127.0.0.1:7702` | review listener rux serves to the tailnet (`tailscale serve`) |
+| `--review-public-listen` | `127.0.0.1:7703` | review listener rux funnels for reviewer links, once the first is made |
+| `--review-https PORTS` | `8443,7443,9443` | tailnet HTTPS ports to try for reviews |
+| `--review-public-https PORTS` | `10000,8443,443` | Funnel ports to try for reviewer links |
+| `--review-allow LOGINS` | `--allow-user`, else the tailnet | tailnet logins that may review; `tailnet` for anyone on it |
 
 Guests run the Linux `rux` for their architecture. A release build downloads it from its own release
 the first time a guest asks, checks it against `checksums.txt`, and caches it in `~/.rux/runner/`.

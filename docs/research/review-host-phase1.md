@@ -10,6 +10,19 @@ these decisions:
 
 Phase 1 is web only: no simulator, and no per-note screenshots (those are phase 2).
 
+**Status (2026-11-30): built on `feat/review-host`.** See [docs/rux/review.md](../rux/review.md). Where the build differs from this plan:
+
+- **Every review is hosted by the authority.** `rox tunnel` goes over SSH, so it reaches every backend, cloud guests
+  included. The in-guest placement (and its `/review/check` and `/review/notes` routes) wasn't needed, and isn't built.
+- **Reviews and notes are kept in `~/.rux/reviews/reviews.json`,** not folded from events. The events are still
+  written, for the transcript and push.
+- **The review host's paths are all under `/__review/`** (`/__review/t/ID`, `/__review/r/TOKEN`), so they never
+  shadow the app's `/t/` or `/r/` routes.
+- **rux puts both listeners on Tailscale itself** (`rox.ServeLocal`): serve at start, funnel at the first link.
+  There's no setup step.
+- **The app API uses `/reviews/{rid}/links` and `/review-notes/...`** as listed in review.md. A single
+  `GET /api/threads/{id}/reviews` returns reviews, links and notes together.
+
 ## User stories
 
 1. The agent finishes a UI change and runs `rux review -- npm run dev`. It gets back a tailnet link and ends its turn.
