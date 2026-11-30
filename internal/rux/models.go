@@ -229,7 +229,7 @@ func (s *server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			httpErr(w, 400, "a thread keeps its provider ("+cur+"); pick one of its models")
 			return
 		}
-		_, effort, err = validSettings(bare, req.Effort)
+		_, effort, err = validHarnessSettings(bare, req.Effort)
 		model = req.Model
 	} else {
 		model, effort, err = validSettings(req.Model, req.Effort)
@@ -261,7 +261,16 @@ func (s *server) handleSettings(w http.ResponseWriter, r *http.Request) {
 // settingsMsg is what the runner needs to start claude the way the thread and
 // its project say. Safe to call with the thread's lock held.
 func (s *server) settingsMsg(m *threadMeta) wireMsg {
-	return wireMsg{T: "settings", Info: map[string]string{"model": s.threadModel(m), "effort": m.Effort, "notes": s.projectNotes(m.Project), "project": s.projectName(m.Project), "authority": s.personaName()}}
+	info := map[string]string{"model": s.threadModel(m), "effort": m.Effort, "notes": s.projectNotes(m.Project), "project": s.projectName(m.Project), "authority": s.personaName()}
+	if m.Engine == "harness" {
+		// The guest has no harness.json: the authority says what API the provider speaks.
+		if name, _, err := splitModel(m.Model); err == nil {
+			if kind, ok := servedProvider(loadHarnessConfig(), name); ok {
+				info["model_kind"] = kind
+			}
+		}
+	}
+	return wireMsg{T: "settings", Info: info}
 }
 
 func cmpOr(a, b string) string {
@@ -278,4 +287,17 @@ func (s *server) agentOf(model string) string {
 	}
 	cli, _ := agentFor(model)
 	return cli
+}
+
+// harnessModelRe is a harness-engine model as its provider names it: Ollama's qwen3-coder:30b,
+// OpenRouter's anthropic/claude-sonnet-4.5, an MLX folder name.
+var harnessModelRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@+\[\]-]{0,127}$`)
+
+// validHarnessSettings checks a harness-engine thread's bare model (after PROVIDER/) and effort.
+func validHarnessSettings(bare, effort string) (string, string, error) {
+	if !harnessModelRe.MatchString(bare) || strings.HasSuffix(bare, "/") || strings.Contains(bare, "..") {
+		return "", "", errors.New("invalid model")
+	}
+	_, effort, err := validSettings("", effort)
+	return bare, effort, err
 }

@@ -38,7 +38,7 @@ and rix signs it in with what `rix auth claude` stored.
 
 ### Examples
 
-These names are a thread's model (the web app's model picker, `POST /api/threads` `model`): `anthropic/claude-opus-5-5`, `openai/gpt-5`, `claude-code`, `codex`. (`rux agent --model` went with the in-process harness; see [lead and sub-agents](lead-and-sub-agents.md#what-happened-to-the-in-process-harness).)
+These names are a thread's model (the web app's model picker, `POST /api/threads` `model`): `anthropic/claude-opus-5-5`, `openai/gpt-5`, `ollama/qwen3-coder:30b`, `omlx/MODEL` (a [harness.json provider](#local-and-self-hosted-servers)), `claude-code`, `codex`. (`rux agent --model` went with the in-process harness; see [lead and sub-agents](lead-and-sub-agents.md#what-happened-to-the-in-process-harness).)
 
 ### Claude and effort
 
@@ -74,3 +74,79 @@ environment variable) with its API key, and `headers` adds request headers:
   }
 }
 ```
+
+A provider entry with the name of a built-in fills in what it leaves out from the built-in: `"ollama": {}`
+is Ollama as built in. Once an entry moves a built-in's `base_url`, though, it gets no key unless it
+names one: your OpenAI key isn't sent to the server you pointed `openai` at.
+
+## Local and self-hosted servers
+
+Threads use these through the [model proxy](credentials.md#other-providers) on their authority, so a
+thread's guest needs no key and no route to the server. The proxy runs on the authority host, so
+`http://localhost:…` in `base_url` is a server on **that** host (the one running `rux authority`), and
+it's that host's `~/.rux/harness.json` that counts. In the web app's model picker, the provider shows up
+next to Claude Code, Codex, Anthropic API and OpenAI API once it's usable: its key is in rix, or it has
+no key and is in `harness.json` (Ollama and LM Studio also show when their server answers). Pick it,
+then one of the models its server lists (`GET /models`). The thread runs on rux's own agent loop (engine
+`harness`) with the model `NAME/MODEL`.
+
+`kind` decides the API: `openai` for chat completions, `anthropic` for the Messages API. For `openai`,
+`base_url` is the URL the API's paths hang off, usually ending in `/v1`; for `anthropic`, it's the root
+(clients add `/v1/messages`; a trailing `/v1` is dropped). `auth` (`bearer` or `x-api-key`) changes how
+the key is sent, if the server wants the other one.
+
+### oMLX
+
+[oMLX](https://github.com/jundot/omlx) serves MLX models on Apple Silicon, on port 8000, with an
+OpenAI-compatible API (`/v1/chat/completions`, `/v1/models`) and an Anthropic-compatible one
+(`/v1/messages`). For rux's agent loop on its OpenAI API:
+
+```json
+{
+  "providers": {
+    "omlx": {"kind": "openai", "base_url": "http://localhost:8000/v1", "key": "OMLX_API_KEY"}
+  }
+}
+```
+
+and `rix secret set OMLX_API_KEY` with the key oMLX was started with (`--api-key`). Without a key, drop
+`"key"` and turn off oMLX's key check for localhost in its admin panel. Then pick **omlx** in the model
+picker, or create a thread with `"provider": "omlx", "model": "MODEL"` (or `"engine": "harness",
+"model": "omlx/MODEL"`).
+
+For **Claude Code** threads on oMLX, point the `anthropic` provider at oMLX's Anthropic API. Claude Code
+in the guest still talks to `/proxy/anthropic`, which now forwards to oMLX:
+
+```json
+{
+  "providers": {
+    "anthropic": {"kind": "anthropic", "base_url": "http://localhost:8000", "key": "OMLX_API_KEY"}
+  }
+}
+```
+
+Every Claude Code thread on that authority then uses oMLX, with a model oMLX serves (set the thread's
+model to its name). Your Anthropic key and Claude subscription aren't sent there. Remove the entry to go
+back to Anthropic. (If oMLX wants its key as `Authorization: Bearer` rather than `x-api-key`, add
+`"auth": "bearer"`.)
+
+### Ollama
+
+Ollama is built in at `http://localhost:11434/v1`, with no key, so nothing needs configuring: once
+`ollama serve` runs on the authority host, **ollama** shows in the picker, with the models you've pulled
+(`ollama/qwen3-coder:30b`, …). To use one on another machine, or to list it even while it's down:
+
+```json
+{
+  "providers": {
+    "ollama": {"base_url": "http://gpu-box:11434/v1"}
+  }
+}
+```
+
+Recent Ollama releases also serve the Anthropic Messages API, so Claude Code threads can run on it with
+`"anthropic": {"kind": "anthropic", "base_url": "http://localhost:11434"}`, the same way as oMLX above.
+
+Hosted OpenAI-compatible services work the same way with a key: `rix secret set OPENROUTER_API_KEY`
+makes the built-in **openrouter** usable (`openrouter/anthropic/claude-sonnet-4.5`), and a provider of
+your own takes `base_url`, `key` and, if it needs them, `headers`.

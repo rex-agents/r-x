@@ -48,3 +48,22 @@ func (v *leaderVault) Credential(ctx context.Context, thread, provider string) (
 }
 
 func isMissing(err error) bool { return errors.Is(err, quorum.ErrSecretMissing) }
+
+// Secret asks the vault host for one named secret, such as a configured provider's key. The
+// vault host's policy must allow it (rux quorum policy allow MEMBER NAME).
+func (v *leaderVault) Secret(ctx context.Context, thread, name string) (string, error) {
+	if thread == "" {
+		thread = v.thread
+	}
+	s, err := v.node.Vault().Get(ctx, thread, name)
+	if err != nil {
+		if isMissing(err) {
+			return "", fmt.Errorf("the vault host has no %s: %w", name, err)
+		}
+		return "", err
+	}
+	if s.Value == "" {
+		return "", fmt.Errorf("the vault host has no %s", name)
+	}
+	return s.Value, nil
+}

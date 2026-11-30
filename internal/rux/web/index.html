@@ -2789,8 +2789,10 @@ async function loadModels() {
   return modelList;
 }
 const shortModel = (m) => (m || "").replace(/^claude-/, "").replace(/-(\d+)-(\d+)(-\d{8})?$/, " $1.$2");
+// isHarness says whether a provider id runs on rux's own loop: anthropic, openai, or any other API provider /api/models lists (ollama, omlx, …).
+const isHarness = (id) => id === "anthropic" || id === "openai" || (providerList || []).some(p => p.id === id && p.engine === "harness");
 // providerOf says which provider type a thread or project model belongs to.
-const providerOf = (model, engine) => { const m = model || ""; return engine === "harness" || /^(anthropic|openai)\//.test(m) ? m.split("/")[0] || "anthropic" : m === "codex" || m.startsWith("codex/") ? "codex" : "claude-code"; };
+const providerOf = (model, engine) => { const m = model || "", pre = m.includes("/") ? m.split("/")[0] : ""; return engine === "harness" || isHarness(pre) ? pre || "anthropic" : m === "codex" || m.startsWith("codex/") ? "codex" : "claude-code"; };
 // guestSize describes a thread's (or project's) guest size, such as "4 CPUs · 8G".
 const guestSize = (m) => [m.cpus ? plural(m.cpus, "CPU") : "", m.memory || ""].filter(Boolean).join(" · ");
 
@@ -2834,6 +2836,7 @@ function modelPicker({ provider, model, effort, allow = null, lock = false, onCh
     }
     const ms = p.models || [];
     if (p.id === "codex" && cur.model === "") cur.model = "codex";
+    if (p.engine === "harness" && !cur.model && ms.length) cur.model = mval(ms[0]); // an API provider has no default model: take its first
     const opts = ms.map(m => h("option", { value: mval(m), title: m.description || "" },
       m.value === "default" ? "default" + (m.description ? " · " + m.description.split(" · ")[0].toLowerCase() : "") : m.value === p.id ? "default" : (m.name || m.value).toLowerCase()));
     if (cur.model && !ms.some(m => mval(m) === cur.model)) opts.push(h("option", { value: cur.model }, cur.model));
@@ -2864,7 +2867,7 @@ function modelPicker({ provider, model, effort, allow = null, lock = false, onCh
     // callback whenever the choice (or the list behind it) changes
     short: () => shown, selects: { provider: provSel, model: modelSel, effort: effortSel }, hasEffort: () => !effDdl.hidden, locked: lock,
     watch: (f) => { watchers.push(f); return () => watchers.splice(watchers.indexOf(f) >>> 0, 1); },
-    get: () => ({ provider: cur.provider, engine: cur.provider === "anthropic" || cur.provider === "openai" ? "harness" : "", model: cur.model, effort: cur.effort }),
+    get: () => ({ provider: cur.provider, engine: isHarness(cur.provider) ? "harness" : "", model: cur.model, effort: cur.effort }),
     set(m, e, eng) { cur = { provider: providerOf(m, eng), model: m || "", effort: e || "" }; fill(); },
   };
 }

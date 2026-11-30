@@ -745,7 +745,7 @@ func (s *server) createThread(req createReq) (*thread, error) {
 	}
 	if engine == "harness" {
 		_, name, _ := splitModel(req.Model)
-		if _, req.Effort, err = validSettings(name, req.Effort); err != nil {
+		if _, req.Effort, err = validHarnessSettings(name, req.Effort); err != nil {
 			return nil, &reqError{400, err.Error()}
 		}
 	} else if req.Model, req.Effort, err = validSettings(req.Model, req.Effort); err != nil {
