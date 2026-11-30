@@ -456,4 +456,3 @@ func TestProxmoxVMTemplateByName(t *testing.T) {
 		t.Error("found a template that isn't there")
 	}
 }
-
