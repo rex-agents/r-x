@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/spinner"
 	"github.com/charmbracelet/glamour"
@@ -165,7 +166,7 @@ func (t *Renderer) entry(snap harness.Snapshot, i int, e harness.Entry, w int, o
 			if e.Queued { // sent, not yet handed to the agent
 				return StDim.Render(HangIndent(body, "❯ ", "  ")) + "\n" + StFaint.Render("  sent · waiting for the agent")
 			}
-			return StText.Render(HangIndent(body, StAccent.Render("❯ "), "  "))
+			return StText.Render(HangIndent(body, StAccent.Render("❯ "), "  ")) + stampLine(e.At)
 		}
 		if workerRef.MatchString(e.Text) && !open { // a worker's news: one line, then its card; a click opens the rest
 			first, _, _ := strings.Cut(e.Text, "\n")
@@ -176,6 +177,9 @@ func (t *Renderer) entry(snap harness.Snapshot, i int, e harness.Entry, w int, o
 			body = strings.Join(strings.Split(body, "\n")[:10], "\n") + "\n" + StFaint.Render("…")
 		}
 		head := StDim.Render("◂ " + from)
+		if !e.At.IsZero() {
+			head += StFaint.Render(" · " + Stamp(e.At, time.Now()))
+		}
 		if !open {
 			head = zone.Mark(fmt.Sprintf("%s%d", prefix, i), head)
 		}
@@ -191,7 +195,11 @@ func (t *Renderer) entry(snap harness.Snapshot, i int, e harness.Entry, w int, o
 		} else {
 			body = t.markdown(text, w-2)
 		}
-		return HangIndent(strings.TrimLeft(body, " "), "  ", "  ")
+		out := HangIndent(strings.TrimLeft(body, " "), "  ", "  ")
+		if isReply(snap, i) {
+			out += stampLine(e.At)
+		}
+		return out
 	case "thinking":
 		text := strings.TrimSpace(e.Text)
 		if text == "" {
@@ -306,4 +314,38 @@ func Truncate(s string, w int) string {
 // from other agents. Render marks these as zones.
 func Opens(e harness.Entry) bool {
 	return e.Kind == "tool" || e.Kind == "thinking" || e.Kind == "ui" || (e.Kind == "user" && e.From != "you" && e.From != "")
+}
+
+// Stamp is when a message was posted: the time today, with the date before that.
+func Stamp(at, now time.Time) string {
+	at = at.Local()
+	switch {
+	case at.Format("2006-01-02") == now.Local().Format("2006-01-02"):
+		return at.Format("3:04 PM")
+	case at.Year() == now.Year():
+		return at.Format("Jan 2, 3:04 PM")
+	}
+	return at.Format("Jan 2 2006, 3:04 PM")
+}
+
+// stampLine is a message's time on a faint line of its own under it, or "" without one.
+func stampLine(at time.Time) string {
+	if at.IsZero() {
+		return ""
+	}
+	return "\n" + StFaint.Render("  "+Stamp(at, time.Now()))
+}
+
+// isReply is whether text entry i ends its turn: no more text before the next message, and the
+// turn isn't still going.
+func isReply(snap harness.Snapshot, i int) bool {
+	for _, e := range snap.Entries[i+1:] {
+		switch e.Kind {
+		case "text":
+			return false
+		case "user":
+			return true
+		}
+	}
+	return snap.Status != harness.Working
 }

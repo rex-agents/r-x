@@ -20,11 +20,11 @@ import (
 
 // decodeThread decodes a thread's stored events for the transcript.
 func decodeThread(evs []StoredEvent) chatview.Data {
-	raw := make([]json.RawMessage, len(evs))
+	raw, ts := make([]json.RawMessage, len(evs)), make([]int64, len(evs))
 	for i, se := range evs {
-		raw[i] = se.Ev
+		raw[i], ts[i] = se.Ev, se.TS
 	}
-	return chatview.Decode(raw)
+	return chatview.DecodeAt(raw, ts)
 }
 
 // convSource is everything a conversation's view is made from.

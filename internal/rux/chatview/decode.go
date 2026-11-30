@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/rex-agents/r-x/internal/harness"
 )
@@ -25,11 +26,20 @@ var workerName = regexp.MustCompile(`^worker \S+ \("(.*?)"\)`)
 // Decode turns a thread's stored events (the "ev" of each record of GET
 // /api/threads/{id}/events) into transcript entries. Claude Code's stream-json goes through
 // the harness's parser; rux's own events become user, note, ui and error entries.
-func Decode(evs []json.RawMessage) Data {
+func Decode(evs []json.RawMessage) Data { return DecodeAt(evs, nil) }
+
+// DecodeAt is Decode with each event's time (unix ms, as stored): an entry's At is when the
+// event that started it was posted.
+func DecodeAt(evs []json.RawMessage, ts []int64) Data {
 	var d Data
 	var r harness.Replay
 	announced := map[string]bool{} // message ids the runner has handed to the agent
-	for _, raw := range evs {
+	for i, raw := range evs {
+		if i > 0 && i <= len(ts) && ts[i-1] > 0 { // entries the last event added
+			for j := len(r.Entries) - 1; j >= 0 && r.Entries[j].At.IsZero(); j-- {
+				r.Entries[j].At = time.UnixMilli(ts[i-1])
+			}
+		}
 		var ev map[string]any
 		if json.Unmarshal(raw, &ev) != nil {
 			continue
@@ -114,6 +124,11 @@ func Decode(evs []json.RawMessage) Data {
 			d.Cost += num("total_cost_usd")
 		default:
 			r.Event(ev)
+		}
+	}
+	if n := len(evs); n > 0 && n <= len(ts) && ts[n-1] > 0 {
+		for j := len(r.Entries) - 1; j >= 0 && r.Entries[j].At.IsZero(); j-- {
+			r.Entries[j].At = time.UnixMilli(ts[n-1])
 		}
 	}
 	d.Entries = r.Entries

@@ -742,6 +742,7 @@ body[data-bar] .back::after { content: none; }
 @keyframes txload { from { opacity: .35; } to { opacity: 1; } }
 .ubub { justify-self: end; max-width: min(860px, 88%); display: grid; gap: 6px; }
 .ubub .who { justify-self: end; font-size: 12px; color: var(--muted); }
+.stamp { margin-left: 8px; font-size: 11px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
 .ubub .user { display: block; padding: 18px 20px; border-radius: 12px; font-size: 14px; line-height: 1.75; }
 .ubub .user::before { content: none; }
 .ubub .user .ub { max-height: 15.5em; overflow: hidden; }
@@ -3143,7 +3144,7 @@ function showThread(id, proj = null, sub = null) {
   // fold into one line when the turn ends), then the reply. Claude handles
   // queued messages in order, so output goes to the oldest unfinished turn.
   const turns = [];
-  let newReply = null, curEv = 0;
+  let newReply = null, curEv = 0, curTs = 0;
   // Unseen: everything Claude says or shows after the last event you saw in
   // this thread gets a marker that fades once it has been on screen.
   // What you've seen and where you were scrolled are kept by the authority (the page opens at
@@ -3255,6 +3256,7 @@ function showThread(id, proj = null, sub = null) {
     // While the first page renders (off screen) nothing scrolls: it lands once, when it's done.
     const stick = caughtUp && atBottom() && !firstUnseenBelow();
     if (el?.dataset && !el.dataset.ev) el.dataset.ev = curEv;
+    if (el?.dataset && !el.dataset.ts && curTs) el.dataset.ts = curTs;
     (turns[0]?.work || renderInto).append(el);
     if (isGuest() && pinnable(el)) pin(el);
     if (visibleKinds(el)) markNew(el);
@@ -3301,12 +3303,21 @@ function showThread(id, proj = null, sub = null) {
     const cp = h("button", { type: "button", class: "cp", title: "copy the reply", "aria-label": "Copy", onclick: () => {
       navigator.clipboard?.writeText(textEl._src || textEl.textContent).then(() => { cp.style.color = "var(--ok)"; setTimeout(() => { cp.style.color = ""; }, 900); }).catch(() => {});
     } }, ico(["M9 9h10v10H9z", "M5 15V5h10"], 15));
-    return h("div", { class: "amsg" }, h("span", { class: "avatar", "aria-hidden": "true" }, "›"), h("div", { class: "aname" }, who), textEl,
+    return h("div", { class: "amsg" }, h("span", { class: "avatar", "aria-hidden": "true" }, "›"), h("div", { class: "aname" }, who, stamp(+textEl.dataset.ts)), textEl,
       h("div", { class: "ameta" }, summary ? summary.textContent : "", cp));
+  }
+  // stamp: when a message was posted. Today it's the time; earlier it has the date too; hover for all of it.
+  function stamp(ms) {
+    if (!ms) return null;
+    const d = new Date(ms), now = new Date();
+    const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const text = d.toDateString() === now.toDateString() ? time
+      : d.toLocaleDateString([], { month: "short", day: "numeric", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) }) + ", " + time;
+    return h("time", { class: "stamp", datetime: d.toISOString(), title: d.toLocaleString() }, text);
   }
   // userBubble: your message, right-aligned; a long one is clipped with "show full prompt".
   function userBubble(content) {
-    const ub = h("div", { class: "ub" }, content), wrap = h("div", { class: "ubub" }, h("span", { class: "who" }, "you"), h("div", { class: "user" }, ub));
+    const ub = h("div", { class: "ub" }, content), wrap = h("div", { class: "ubub" }, h("span", { class: "who" }, "you", stamp(curTs)), h("div", { class: "user" }, ub));
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (ub.scrollHeight > ub.clientHeight + 4) ub.after(h("button", { type: "button", class: "more", onclick: (e) => { const on = wrap.classList.toggle("full"); e.currentTarget.textContent = on ? "show less" : "show full prompt"; } }, "show full prompt"));
     }));
@@ -3601,7 +3612,7 @@ function showThread(id, proj = null, sub = null) {
       renderInto = box;
       let n = 0;
       for (const se of pg.events) {
-        lastId = se.id; curEv = se.id; render(se.ev || {});
+        lastId = se.id; curEv = se.id; curTs = se.ts; render(se.ev || {});
         if (++n % 40 === 0) { await new Promise(r => setTimeout(r)); if (closed) return; }
       }
       renderInto = tx; tx.append(box);
@@ -3616,13 +3627,13 @@ function showThread(id, proj = null, sub = null) {
     try {
       const pg = await api("GET", pageURL({ before: firstId, min: 150 }));
       // Render the page on its own: its turns are complete, so close them all.
-      const saved = { turns: turns.splice(0), setup, stderr, ws, curModel, curEv };
+      const saved = { turns: turns.splice(0), setup, stderr, ws, curModel, curEv, curTs };
       const box = h("div", { class: "older" });
       renderInto = box; setup = stderr = ws = null;
-      for (const se of pg.events) { curEv = se.id; render(se.ev || {}); }
+      for (const se of pg.events) { curEv = se.id; curTs = se.ts; render(se.ev || {}); }
       while (turns.length) endTurn(null);
       turns.push(...saved.turns); renderInto = tx;
-      ({ setup, stderr, ws, curModel, curEv } = saved);
+      ({ setup, stderr, ws, curModel, curEv, curTs } = saved);
       const h0 = main.scrollHeight, top0 = main.scrollTop;
       earlier.after(box);
       main.scrollTop = top0 + (main.scrollHeight - h0); // stay where you were
@@ -3641,7 +3652,7 @@ function showThread(id, proj = null, sub = null) {
       if (se.id <= lastId) return;
       lastId = se.id;
       const ev = se.ev || {};
-      curEv = se.id;
+      curEv = se.id; curTs = se.ts;
       render(ev);
       if (ev.type === "rux_status" || ev.type === "rux_runner_connected" || ev.type === "rux_runner_disconnected" || ev.type === "rux_guest") refresh();
     };
