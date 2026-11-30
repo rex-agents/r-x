@@ -276,10 +276,13 @@ func closeExposureTunnel(g *Guest, e *Exposure) {
 	}
 }
 
-// closeExposureTunnels closes every tunnel of the guest's exposures.
+// closeExposureTunnels closes every tunnel of the guest's exposures and rox tunnels.
 func closeExposureTunnels(g *Guest) {
 	for _, e := range g.exposures() {
 		closeExposureTunnel(g, e.Exposure)
+	}
+	for _, t := range g.Tunnels {
+		closeExposureTunnel(g, t)
 	}
 }
 
@@ -327,17 +330,23 @@ func (g *Guest) exposures() []kindExposure {
 // tells Tailscale again where any that moved or went missing are. Problems are reported, not
 // returned, so an exposure never keeps the guest itself from coming back.
 func restoreExposures(g *Guest) bool {
+	// rox tunnels first: exposures of the same port share their SSH tunnel.
+	opened, failed, moved := restoreTunnels(g)
 	all := g.exposures()
 	if len(all) == 0 {
+		if len(moved) > 0 {
+			g.MustSave()
+		}
 		return false
 	}
 	st, err := tailscaleServeStatus()
 	if err != nil {
 		ui.Warn("Could not restore the funnels and serves for %s: %s", g.Name, firstLine(err.Error()))
+		if len(moved) > 0 {
+			g.MustSave()
+		}
 		return false
 	}
-	moved := map[int]bool{}
-	failed, opened := map[int]bool{}, map[int]bool{}
 	for _, e := range all {
 		if opened[e.Port] || failed[e.Port] {
 			continue // the port's tunnel is shared
@@ -351,12 +360,8 @@ func restoreExposures(g *Guest) bool {
 		}
 		if changed {
 			moved[e.Port] = true
-			// The exposures of a port share its tunnel, so they all move with it.
-			for _, o := range all {
-				if o.Port == e.Port {
-					o.Local = e.Local
-				}
-			}
+			// The exposures and tunnels of a port share its SSH tunnel, so they all move with it.
+			setPortLocal(g, e.Port, e.Local)
 		}
 	}
 	restored := false
@@ -392,6 +397,9 @@ func stopExposures(g *Guest, k exposureKind, chosen []*Exposure) {
 		if !containsExposure(chosen, e.Exposure) {
 			inUse[e.Port] = true
 		}
+	}
+	for _, t := range g.Tunnels {
+		inUse[t.Port] = true
 	}
 	for _, e := range chosen {
 		if !inUse[e.Port] {
@@ -565,13 +573,9 @@ func addExposure(k exposureKind, name string, port, https int, path string) (str
 			}
 		}
 		k.set(g, kept)
-		// Another exposure of the port shares its tunnel; the replaced one's tunnel goes when unused.
-		local := 0
-		for _, e := range g.exposures() {
-			if e.Port == port {
-				local = e.Local
-			}
-		}
+		// Another exposure or rox tunnel of the port shares its tunnel; the replaced one's tunnel
+		// goes when unused.
+		local := portLocal(g, port)
 		if previous != nil && previous.Port == port {
 			local = previous.Local
 		} else if previous != nil && !portInUse(g, previous.Port) {
@@ -601,6 +605,7 @@ func addExposure(k exposureKind, name string, port, https int, path string) (str
 		}
 		if changed {
 			// The tunnel moved, so the port's other exposures point at the new launcher port too.
+			setPortLocal(g, port, entry.Local)
 			for _, e := range g.exposures() {
 				if e.Port == port {
 					e.Local = entry.Local
@@ -636,14 +641,14 @@ func addExposure(k exposureKind, name string, port, https int, path string) (str
 // resumeGuest is resume, which tests replace.
 var resumeGuest = resume
 
-// portInUse reports whether any of the guest's exposures uses its port.
+// portInUse reports whether any of the guest's exposures or rox tunnels uses its port.
 func portInUse(g *Guest, port int) bool {
 	for _, e := range g.exposures() {
 		if e.Port == port {
 			return true
 		}
 	}
-	return false
+	return tunnelFor(g, port) != nil
 }
 
 // AddFunnel puts a guest port on the internet through this machine's Tailscale.
