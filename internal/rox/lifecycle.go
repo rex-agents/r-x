@@ -36,6 +36,7 @@ type UpOptions struct {
 	NoCredentials bool // rox up --credentials=false: hooks push no agent sign-in
 	NoAgents      bool
 	Agents        string
+	Accounts      []string // rox up --account AGENT=NAME: named rix accounts for the agents' sign-in
 	GitKeys       []string
 	GitKnownHosts string
 	OpenShell     bool
@@ -51,6 +52,7 @@ func (o *UpOptions) launch(url string) *contract.Launch {
 		no := false
 		l.Credentials = &no
 	}
+	l.Accounts, _ = ParseAccountFlag(o.Accounts)
 	return l
 }
 
@@ -76,6 +78,9 @@ func remoteOptions(o *UpOptions) []string {
 	}
 	for _, key := range o.GitKeys {
 		out = append(out, "--git-key="+key)
+	}
+	for _, a := range o.Accounts {
+		out = append(out, "--account="+a)
 	}
 	for flag, on := range map[string]bool{"no-hook": o.NoHook, "no-prebuild": o.NoPrebuild, "rebuild": o.Rebuild,
 		"no-tailscale": o.NoTailscale, "no-agents": o.NoAgents, "no-git-agent": o.NoGitAgent,
@@ -166,7 +171,7 @@ func Up(o *UpOptions) error {
 			return err
 		}
 		if o.Vault == "here" {
-			applyHere(text)
+			applyHere(text, o.Accounts)
 		}
 		afterRemoteLaunch(text, o.Host, o.OpenShell)
 		return nil
@@ -730,7 +735,7 @@ func describeGuest(g *Guest, p *Project) {
 }
 
 // applyHere pushes this machine's credentials and agent setup into a guest launched elsewhere.
-func applyHere(text string) {
+func applyHere(text string, accounts []string) {
 	workspace, _, _ := parseProvision(text)
 	if workspace == "" {
 		return
@@ -742,7 +747,7 @@ func applyHere(text string) {
 	}
 	provider := rix.Path
 	s := ui.Start("Applying this machine's vault to %s", workspace)
-	result, err := sys.Try(sys.Cmd{Argv: []string{provider, "apply", workspace, "--quiet"}, Timeout: 10 * time.Minute, Env: map[string]string{"ROX_BIN": selfPath()}})
+	result, err := sys.Try(sys.Cmd{Argv: append([]string{provider, "apply", workspace, "--quiet"}, accountArgs(accounts)...), Timeout: 10 * time.Minute, Env: map[string]string{"ROX_BIN": selfPath()}})
 	if err == nil && result.Code != 0 {
 		err = &sys.ExitError{Argv: []string{provider}, Result: result, Message: "rix apply failed for " + workspace}
 	}
@@ -791,7 +796,7 @@ func Add(name string, o *UpOptions) error {
 			return err
 		}
 		if o.Vault == "here" {
-			applyHere(text)
+			applyHere(text, o.Accounts)
 		}
 		afterRemoteLaunch(text, o.Host, o.OpenShell)
 		return nil
@@ -1113,4 +1118,13 @@ func DownRemote(name, host string) error {
 	minimal := contract.Guest{Schema: contract.Schema, Name: name, Agents: map[string]string{}, Projects: []contract.Project{}}
 	runHookPayload(contract.Down, name, payloadFor(minimal, nil), false)
 	return nil
+}
+
+// accountArgs are --account flags for rix apply.
+func accountArgs(accounts []string) []string {
+	var out []string
+	for _, a := range accounts {
+		out = append(out, "--account="+a)
+	}
+	return out
 }

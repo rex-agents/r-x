@@ -112,6 +112,25 @@ func ParseAgentFlag(value string) (AgentSpec, error) {
 	return spec, nil
 }
 
+// ParseAccountFlag reads --account claude=work (repeatable) into {agent: account}.
+func ParseAccountFlag(values []string) (map[string]string, error) {
+	if len(values) == 0 {
+		return nil, nil
+	}
+	out := map[string]string{}
+	for _, item := range values {
+		agent, name, ok := strings.Cut(strings.TrimSpace(item), "=")
+		if !ok || AgentNames[agent] == "" {
+			return nil, fmt.Errorf("Expected AGENT=ACCOUNT for --account, such as claude=work or codex=client-x, not %q", item)
+		}
+		if err := rix.ValidAccount(name); err != nil {
+			return nil, fmt.Errorf("--account %s: %v", item, err)
+		}
+		out[agent] = name
+	}
+	return out, nil
+}
+
 // Merge layers specs; later ones win.
 func MergeAgents(specs ...AgentSpec) AgentSpec {
 	out := AgentSpec{}

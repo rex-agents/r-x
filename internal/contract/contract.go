@@ -91,6 +91,9 @@ type Launch struct {
 	// sign-in: rix then pushes no Claude Code or Codex credentials (Git agent and setup sync
 	// still happen). Absent means true; read it with WantCredentials.
 	Credentials *bool `json:"credentials,omitempty"`
+	// Accounts are the named rix accounts the guest's agents sign in with, {agent: account},
+	// as rox up --account claude=NAME asks. An agent not listed uses the default credential.
+	Accounts map[string]string `json:"accounts,omitempty"`
 	// NewAgents are the agents this step installed, which need credentials now.
 	NewAgents []string `json:"new_agents,omitempty"`
 	// Project is the id of the project post-provision or open-shell is about; empty means the
