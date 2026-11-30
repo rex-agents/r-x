@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/rex-agents/r-x/internal/rix"
 )
@@ -142,4 +143,21 @@ func roxAccountArgs(accounts map[string]string) []string {
 		}
 	}
 	return out
+}
+
+// threadCost is a thread's cost: all of it, today's, and the last 7 days' (today included).
+type threadCost struct{ Total, Today, Week float64 }
+
+// costsLocked sums the thread's cost by window, in local days. t.mu is held.
+func (t *thread) costsLocked(now time.Time) threadCost {
+	c := threadCost{Total: t.cost}
+	now = now.In(time.Local)
+	for i := 0; i < 7; i++ {
+		v := t.costDays[now.AddDate(0, 0, -i).Format(time.DateOnly)]
+		c.Week += v
+		if i == 0 {
+			c.Today = v
+		}
+	}
+	return c
 }
