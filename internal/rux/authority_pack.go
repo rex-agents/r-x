@@ -233,16 +233,57 @@ func (s *server) localHost() authapi.HostInfo {
 	}
 	h.GuestsMax = max(h.GuestsMax, 1)
 	h.Caps = s.capKinds()
-	s.mu.Lock()
-	for _, t := range s.threads {
-		t.mu.Lock()
-		if t.meta.Guest != "" && t.meta.Backend != "local" && t.meta.Status != "destroyed" && t.meta.Status != "destroying" {
-			h.GuestsUsed++
+	h.GuestsUsed = s.guestsUsed()
+	return h
+}
+
+// guestsUsed counts this host's threads that hold a guest. A thread whose guest is gone (lost,
+// or failed and left with no guest in rox ls) holds none: counting those leaked a slot for every
+// thread whose guest vanished or whose removal failed, until the pack had no room at all.
+func (s *server) guestsUsed() int {
+	var live map[string]bool // rox's guests, listed only if a failed thread needs checking
+	isLive := func(name string) bool {
+		if live == nil {
+			var gs []roxGuest
+			if s.guestLister != nil {
+				gs = s.guestLister()
+			} else {
+				gs = cachedRoxGuests()
+			}
+			live = map[string]bool{}
+			for _, g := range gs {
+				live[g.Name] = true
+			}
 		}
-		t.mu.Unlock()
+		return live[name]
+	}
+	s.mu.Lock()
+	ts := make([]*thread, 0, len(s.threads))
+	for _, t := range s.threads {
+		ts = append(ts, t)
 	}
 	s.mu.Unlock()
-	return h
+	n := 0
+	for _, t := range ts {
+		t.mu.Lock()
+		guest, backend, status := t.meta.Guest, t.meta.Backend, t.meta.Status
+		t.mu.Unlock()
+		if guest == "" || backend == "local" {
+			continue
+		}
+		switch status {
+		case "destroyed", "destroying", "lost":
+			continue
+		case "failed":
+			// A failed thread may still hold a guest (its runner died) or none (its removal
+			// failed because the guest was already gone): rox ls decides.
+			if !isLive(guest) {
+				continue
+			}
+		}
+		n++ // a live thread counts even before rox ls lists the guest it's starting
+	}
+	return n
 }
 
 func (s *server) localAuthority() authapi.AuthorityInfo {

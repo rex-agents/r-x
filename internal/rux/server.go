@@ -1179,7 +1179,11 @@ func (s *server) destroyThread(t *thread) {
 			t.setStatus("failed")
 			return
 		}
-		err := s.runLogged(t, s.roxBin, []string{"down", guest}, nil)
+		var out strings.Builder
+		err := s.runLogged(t, s.roxBin, []string{"down", guest}, func(l string) { out.WriteString(l + "\n") })
+		if err != nil && guestGone(out.String()) {
+			err = nil // already gone (a lost thread): nothing left to remove
+		}
 		if err != nil {
 			t.event(ruxEv("rux_error", "text", "rox down: "+err.Error()))
 			t.setStatus("failed")
