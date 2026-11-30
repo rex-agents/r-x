@@ -384,6 +384,10 @@ pre { font: 12.5px/1.55 var(--mono); background: var(--panel); border: 1px solid
 .step:not(.open) .detail { display: none; }
 .step.wake .name { color: var(--accent-dim); }
 .err-line { color: var(--err); font-size: 13px; }
+/* The conversation never scrolls sideways: a long URL, path or word wraps wherever it must. Wide
+   things that shouldn't wrap (pre, rux ui tables, code and diffs) scroll in their own box. */
+.tx { overflow-wrap: break-word; }
+.err-line, .done, .rv-line, .rv-card, .fb-h, .wrow b, .alink .al-q { overflow-wrap: anywhere; min-width: 0; }
 .err-line::before { content: "! "; }
 .tool-run { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: var(--panel); }
 .tool-run .sum { margin: 4px 0 2px 16px; color: var(--text); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -737,6 +741,8 @@ a.dtile:hover { border-color: var(--line3); }
 .pill svg { color: var(--muted); }
 .thdr .tproj { margin-left: auto; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .thdr .go { color: var(--accent); font-size: 13px; white-space: nowrap; }
+.thdr .pill { flex: none; } .thdr .pill.shrink { flex: 0 1 auto; min-width: 0; } /* a long branch or account ends in … rather than pushing the menu off */
+.thdr .pill .pt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 body[data-bar] .pane-bar { display: flex !important; }
 body[data-bar] .pane-bar .bar-in { max-width: none; padding: 0 34px 0 40px; min-height: 64px; }
 body[data-bar] .back::after { content: none; }
@@ -780,10 +786,10 @@ body[data-bar] .back::after { content: none; }
 .wrow b { color: var(--bright); font-weight: 400; }
 .wrow + .detail, .wake-d { margin: 6px 0 0 18px; }
 /* agent links: a card that opens another agent's conversation (agentLink in the script) */
-.alinks { display: grid; gap: 8px; margin: 10px 0; }
-.wnews { display: grid; gap: 8px; }
+.alinks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 10px 0; }
+.wnews { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .wnews .alink { margin-left: 18px; }
-.alink { display: grid; gap: 6px; max-width: 560px; padding: 11px 16px 10px; border: 1px solid var(--line3); border-left: 3px solid var(--accent2); border-radius: 10px; background: var(--panel); cursor: pointer; font-size: 13px; line-height: 1.45; color: var(--text); text-align: left; }
+.alink { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 6px; max-width: 560px; padding: 11px 16px 10px; border: 1px solid var(--line3); border-left: 3px solid var(--accent2); border-radius: 10px; background: var(--panel); cursor: pointer; font-size: 13px; line-height: 1.45; color: var(--text); text-align: left; }
 .alink:hover, .alink:focus-visible { border-color: var(--accent); border-left-color: var(--accent); }
 .alink:hover .al-o { text-decoration: underline; }
 .alink .al-h { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -3676,8 +3682,8 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   function drawHead(m) {
     const st = m.archived ? "archived" : m.kind === "lead.past" ? "read only" : m.status === "destroyed" ? "destroyed" : statusText(m);
     statusHolder.replaceChildren(...[h("span", { class: "pill " + pillCls(m) }, h("span", { class: "dot " + (offline(m) ? "" : m.status) }), st),
-      m.branch ? h("span", { class: "pill", title: "branch" + (commit ? " · last pushed commit" : "") }, ico(ICON_BRANCH, 13), m.branch + (commit ? " · " + commit : "")) : null,
-      m.account ? h("span", { class: "pill acct", title: "model account (pinned when the thread started)" }, accountLabel(m)) : null].filter(Boolean));
+      m.branch ? h("span", { class: "pill shrink", title: "branch" + (commit ? " · last pushed commit" : "") }, ico(ICON_BRANCH, 13), h("span", { class: "pt" }, m.branch + (commit ? " · " + commit : ""))) : null,
+      m.account ? h("span", { class: "pill acct shrink", title: "model account (pinned when the thread started)" }, h("span", { class: "pt" }, accountLabel(m))) : null].filter(Boolean));
     projEl.textContent = proj ? "" : m.kind === "lead" || m.kind === "lead.past" ? "lead · " + (m.day || "") : projName(m.project);
     if (proj || sub) return;
     const kv = (k, v, cls = "") => [h("span", {}, k), h("b", { class: cls }, v)];

@@ -6,7 +6,7 @@
 "use strict";
 (function () {
   const css = `
-.ui { display: grid; gap: 12px; min-width: 0; font-size: 13.5px; }
+.ui { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; font-size: 13.5px; overflow-wrap: break-word; }
 .ui-block { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 12px; min-width: 0; position: relative; }
 .ui-block > .ui-head { display: flex; gap: 10px; align-items: baseline; font-size: 12px; color: var(--muted); margin: -2px 0 10px; }
 .ui-block > .ui-head b { font-weight: 400; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
