@@ -4,9 +4,9 @@ rox starts disposable Linux and macOS guests, clones your project into them, and
 shell in each. It is one static Go binary. It replaces the Python `rox` script.
 
 ```
-this machine                                    a guest
-rox up ──▶ backend (container, Tart, Fly, Railway)  ──▶ sshd
-   │                                                     └── ~/PROJECT (a clone)
+this machine                                            a guest
+rox up ──▶ backend (container, Tart, Fly, Railway, Proxmox) ──▶ sshd
+   │                                                             └── ~/PROJECT (a clone)
    ├─ PROVIDER hook EVENT NAME  (rix: Git keys, agent sign-in, setup sync;
    │                             rox-rex: Rex server, session, host, Rex app)
    └─ rox exec NAME -- …   (a provider's only way into a guest)
@@ -29,6 +29,7 @@ rox up ──▶ backend (container, Tart, Fly, Railway)  ──▶ sshd
 | `linux`, `macos` | a Tart VM cloned from a template (Apple Silicon Mac) |
 | `fly` | a Fly Machine with a volume |
 | `railway` | a Railway sandbox |
+| `proxmox`, `proxmox-vm` | an LXC container or a Linux VM on a Proxmox VE node |
 
 Details are in [Guests and backends](guests-and-backends.md).
 

@@ -21,6 +21,10 @@ file passed with `--config`. `rox config` edits it.
   "macos": {"image": "rox-macos", "user": "admin", "identity": "~/.ssh/rox_vm", "host_key": "~/.ssh/rox_macos_host.pub"},
   "fly": {"app": "", "org": "personal", "region": "iad", "disk": 10, "image": "", "cpus": 2, "memory": "4G"},
   "railway": {"project": "my-project", "environment": "production", "idle_timeout": 30},
+  "proxmox": {"url": "https://pve.example.net:8006", "node": "pve", "token_file": "~/.config/rox/proxmox-token",
+              "fingerprint": "AB:CD:…", "storage": "local-lvm", "bridge": "vmbr0", "disk": 16,
+              "template": "local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst", "vm_template": 9000},
+  "proxmox-vm": {"cpus": 4, "memory": "8G"},
   "tailscale": {"auth_key_file": "~/.config/rox/tailscale-authkey", "tags": ["tag:rox-guest"], "control_url": ""}
 }
 ```
@@ -37,6 +41,13 @@ file passed with `--config`. `rox config` edits it.
 | `fly.app`, `org`, `region`, `disk` | app (default `rox-HASH`), org (`personal`), region (`iad`), volume GB (10); app, org and region are lowercase names |
 | `railway.project` | required; the Railway project (name or id) |
 | `railway.environment`, `idle_timeout` | environment (default `production`); minutes 0–120 |
+| `proxmox.url`, `node` | required; the node's API (`https://HOST:8006`) and its name as Proxmox lists it |
+| `proxmox.token_file` | file holding the API token `USER@REALM!TOKENID=SECRET`, readable only by you (`chmod 600`); `ROX_PROXMOX_TOKEN` overrides it. The token is never logged or saved in guest records |
+| `proxmox.fingerprint`, `insecure` | pin the node's TLS certificate by its SHA-256 (as the node's Certificates panel shows it), or (`insecure: true`) skip checking it. Default: the system's CAs |
+| `proxmox.template`, `vm_template` | the CT template volume for `proxmox`; the template VM's VMID or name for `proxmox-vm` |
+| `proxmox.storage`, `bridge`, `vlan`, `pool`, `disk` | where disks go (default `local-lvm`), the bridge (`vmbr0`; a VM keeps its template's unless you set it) and VLAN tag, a resource pool, disk GB (16) |
+| `proxmox.full_clone`, `nesting`, `trust_scanned_host_key` | `false` makes linked clones (default full); `false` leaves `features=nesting=1` off containers; `true` trusts a container's network-offered host key when its create log shows none |
+| `proxmox-vm` | overrides the `proxmox` settings for VMs, such as `cpus` or `memory` |
 | `tailscale.auth_key_file`, `tags`, `control_url` | see [Tailscale](funnels-and-tailscale.md). The key file must be readable only by you (`chmod 600`) |
 
 Unknown settings in `tailscale` are errors; a config that still has `git_keys`, `git_known_hosts`,

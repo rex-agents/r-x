@@ -64,7 +64,7 @@ func isProxmox(backend string) bool { _, ok := proxmoxBackends[backend]; return 
 
 // proxmoxKeys are the proxmox section's own settings, which only the launcher's config sets.
 var proxmoxKeys = []string{"url", "node", "token_file", "fingerprint", "insecure", "storage", "bridge", "vlan",
-	"pool", "disk", "template", "vm_template", "full_clone", "trust_scanned_host_key"}
+	"pool", "disk", "template", "vm_template", "full_clone", "trust_scanned_host_key", "nesting"}
 
 // ProxmoxSettings are the config's proxmox section, with a proxmox-vm (or other flavor's)
 // section laid over it.
@@ -83,6 +83,8 @@ type ProxmoxSettings struct {
 	// VMTemplate is the VMID (or name) of the template VM proxmox-vm clones.
 	VMTemplate string
 	FullClone  bool
+	// Nesting turns on the container feature systemd and Docker need inside unprivileged containers.
+	Nesting bool
 	// TrustScannedHostKey takes a container's host key from the network when its create log
 	// has no fingerprint to check it against.
 	TrustScannedHostKey bool
@@ -135,7 +137,7 @@ func proxmoxSettings(settings map[string]any, where string) (*ProxmoxSettings, e
 		}
 		return b, nil
 	}
-	p := &ProxmoxSettings{Raw: settings, FullClone: true}
+	p := &ProxmoxSettings{Raw: settings, FullClone: true, Nesting: true}
 	var err error
 	for key, dst := range map[string]*string{"url": &p.URL, "node": &p.Node, "token_file": &p.TokenFile,
 		"fingerprint": &p.Fingerprint, "storage": &p.Storage, "bridge": &p.Bridge, "pool": &p.Pool, "template": &p.Template} {
@@ -164,6 +166,11 @@ func proxmoxSettings(settings map[string]any, where string) (*ProxmoxSettings, e
 	}
 	if _, set := settings["full_clone"]; set {
 		if p.FullClone, err = flag("full_clone"); err != nil {
+			return nil, err
+		}
+	}
+	if _, set := settings["nesting"]; set {
+		if p.Nesting, err = flag("nesting"); err != nil {
 			return nil, err
 		}
 	}
@@ -225,6 +232,7 @@ func (p *ProxmoxSettings) applyTo(g *Guest) {
 		g.ProxmoxBridge = ""
 	}
 	g.Disk, g.ProxmoxFullClone, g.ProxmoxTrustScan = p.Disk, p.FullClone, p.TrustScannedHostKey
+	g.ProxmoxNoNesting = !p.Nesting
 }
 
 // proxmoxClientFor signs in to the guest's node.
@@ -643,7 +651,10 @@ func (b proxmoxLXC) Launch(g *Guest, boot time.Duration, s *ui.Step) (string, in
 			"cores": proxmoxCPUs(g), "memory": proxmoxMegabytes(g), "swap": 512,
 			"rootfs":          fmt.Sprintf("%s:%d", firstNonEmpty(g.ProxmoxStorage, proxmoxDefaultStore), max(g.Disk, 1)),
 			"net0":            "name=eth0," + strings.TrimPrefix(proxmoxNet(g, ""), ",") + ",ip=dhcp",
-			"ssh-public-keys": key, "unprivileged": true, "features": "nesting=1", "start": false, "onboot": false,
+			"ssh-public-keys": key, "unprivileged": true, "start": false, "onboot": false,
+		}
+		if !g.ProxmoxNoNesting {
+			params["features"] = "nesting=1"
 		}
 		if g.ProxmoxPool != "" {
 			params["pool"] = g.ProxmoxPool

@@ -175,7 +175,7 @@ By default a thread runs in its own rox guest. `"local": true` runs its runner a
 instead (unsandboxed, in `~/.rux/threads/ID/work`), which only a project whose [zone](projects-and-managers.md#zoning-a-project)
 lists `host` allows; unzoned projects can't. `authority` pins to an authority; until the host is
 in a quorum only its own name is accepted. `vault` (`local` or `leader`) picks where the thread's model
-keys come from. `runtime` (`container`, `container:apple|docker|podman`, `linux`, `macos`, `fly` or `railway`)
+keys come from. `runtime` (`container`, `container:apple|docker|podman`, `linux`, `macos`, `proxmox`, `proxmox-vm`, `fly` or `railway`)
 picks the guest type, within the project's [zone](projects-and-managers.md#zoning-a-project).
 
 ### Guest size
@@ -196,8 +196,8 @@ The size is saved with the thread (`cpus` and `memory` in `/api/threads`, the th
 the pack, and `list_threads` and `read_thread` for managers). A size doesn't apply to an existing
 `guest`, an unsandboxed `placement.local` thread, or a `railway` guest (Railway sizes sandboxes by plan),
 so asking for one there is a 400; a project's defaults are simply not used for them. A request for more
-CPUs or memory than the authority's host has is refused with a 400 that says what the host has (`fly`
-guests, which run elsewhere, aren't checked).
+CPUs or memory than the authority's host has is refused with a 400 that says what the host has (`fly`,
+`proxmox` and `proxmox-vm` guests, which run elsewhere, aren't checked).
 
 A [zone](projects-and-managers.md#zoning-a-project) can pick the runtime, so the size is checked against
 the runtime the thread actually gets: a zone that lands it on the host or on Railway refuses a size the

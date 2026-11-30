@@ -157,6 +157,7 @@ type Guest struct {
 	ProxmoxPool        string `json:"proxmox_pool,omitempty"`
 	ProxmoxFullClone   bool   `json:"proxmox_full_clone,omitempty"`
 	ProxmoxTrustScan   bool   `json:"proxmox_trust_scan,omitempty"`
+	ProxmoxNoNesting   bool   `json:"proxmox_no_nesting,omitempty"`
 
 	// dir overrides where the record lives, for build and template guests.
 	dir string
