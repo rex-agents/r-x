@@ -323,7 +323,15 @@ func Up(o *UpOptions) error {
 		if identity, err = sys.ConfiguredFile(str(settings["identity"])); err != nil {
 			return err
 		}
-		if hostKey, err = sys.ConfiguredFile(str(settings["host_key"])); err != nil {
+		hostKeySetting := str(settings["host_key"])
+		if backend == "macos" {
+			// Each macOS template pins its own host key (macos_templates.go). A project image
+			// clones its base, so the base's key is the one.
+			if hostKeySetting, err = macosHostKey(launcherSettings, image, config.Path); err != nil {
+				return err
+			}
+		}
+		if hostKey, err = sys.ConfiguredFile(hostKeySetting); err != nil {
 			return err
 		}
 		if identity == "" || hostKey == "" || !userPattern.MatchString(user) {
