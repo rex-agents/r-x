@@ -1,12 +1,34 @@
 ---
 import SectionHead from './SectionHead.astro';
 import { docs, install } from './site';
-const steps = [
-  { title: 'Install', cmd: install, note: 'Or a <a href="__INSTALL__">release archive</a>: macOS or Linux, arm64 or amd64.' },
-  { title: 'Sign in', cmd: 'rix auth claude', note: 'Paste a token from <code>claude setup-token</code> or an API key. It stays in rix on your Mac.' },
-  { title: 'Talk to the lead', cmd: 'cd your-repo && rux agent', note: "Chat with the project's manager. It plans the work and starts workers in guests." },
-  { title: 'Watch and steer', cmd: 'rux', note: 'The terminal UI. The same view installs on your phone over Tailscale.' },
-].map((s) => ({ ...s, note: s.note.replace('__INSTALL__', docs('getting-started/installation/#release-archives')) }));
+
+interface Variant { label?: string; cmd: string; note: string }
+interface Step { title: string; variants: Variant[] }
+
+// A step with several variants gets a dropdown; the first variant shows until the reader picks another.
+const steps: Step[] = [
+  {
+    title: 'Install',
+    variants: [{ cmd: install, note: `Or a <a href="${docs('getting-started/installation/#release-archives')}">release archive</a>: macOS or Linux, arm64 or amd64.` }],
+  },
+  {
+    title: 'Sign in',
+    variants: [
+      { label: 'Claude Code', cmd: 'rix auth claude', note: 'Paste a token from <code>claude setup-token</code> or an Anthropic API key. It stays in rix on your Mac.' },
+      { label: 'Codex', cmd: 'rix auth codex', note: 'Uses your Codex login file, or add <code>--api-key</code> to paste an OpenAI API key. It stays in rix on your Mac.' },
+      { label: 'Gemini', cmd: 'rix secret set GEMINI_API_KEY', note: `A key from Google AI Studio. Threads reach Gemini through the <a href="${docs('rux/models/#gemini-google')}">model proxy</a>, so the key stays on your Mac.` },
+      { label: 'Ollama', cmd: 'ollama serve', note: `No key to store. Once it runs on your Mac, its models show in the app's model picker. <a href="${docs('rux/models/#local-and-self-hosted-servers')}">Other local servers</a>.` },
+    ],
+  },
+  {
+    title: 'Talk to the lead',
+    variants: [{ cmd: 'cd your-repo && rux agent', note: "Chat with the project's manager. It plans the work and starts workers in guests." }],
+  },
+  {
+    title: 'Watch and steer',
+    variants: [{ cmd: 'rux', note: 'The terminal UI. The same view installs on your phone over Tailscale.' }],
+  },
+];
 ---
 
 <section class="rx-section">
@@ -19,16 +41,39 @@ const steps = [
     </SectionHead>
     <ol class="rx-grid rx-steps">
       {steps.map((s, i) => (
-        <li class="rx-card rx-step">
-          <span class="rx-mono rx-step-num" aria-hidden="true">{i + 1}</span>
+        <li class="rx-card rx-step" data-step-variants={s.variants.length > 1 ? '' : undefined}>
+          <div class="rx-step-top">
+            <span class="rx-mono rx-step-num" aria-hidden="true">{i + 1}</span>
+            {s.variants.length > 1 && (
+              <span class="rx-select">
+                <select aria-label={`${s.title}: choose your agent`}>
+                  {s.variants.map((v, j) => <option value={j}>{v.label}</option>)}
+                </select>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+              </span>
+            )}
+          </div>
           <h3>{s.title}</h3>
-          <code class="rx-step-cmd">{s.cmd}</code>
-          <p set:html={s.note} />
+          {s.variants.map((v, j) => (
+            <div class="rx-variant" data-variant={j} hidden={j > 0}>
+              <code class="rx-step-cmd">{v.cmd}</code>
+              <p set:html={v.note} />
+            </div>
+          ))}
         </li>
       ))}
     </ol>
   </div>
 </section>
+
+<script>
+  for (const step of document.querySelectorAll<HTMLElement>('[data-step-variants]')) {
+    const select = step.querySelector('select');
+    select?.addEventListener('change', () => {
+      for (const v of step.querySelectorAll<HTMLElement>('[data-variant]')) v.hidden = v.dataset.variant !== select.value;
+    });
+  }
+</script>
 
 <style>
   .rx-qs { gap: 40px; }
@@ -41,9 +86,11 @@ const steps = [
   }
   .rx-step { padding: 22px; gap: 12px; margin: 0; }
   .rx-step h3 { font-size: 18px; font-weight: 600; }
+  .rx-step-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; }
   .rx-step-num {
     width: 30px;
     height: 30px;
+    flex: none;
     border-radius: 50%;
     border: 1px solid var(--rx-accent-line);
     color: var(--rx-accent);
@@ -52,6 +99,23 @@ const steps = [
     justify-content: center;
     font-size: 13px;
   }
+  .rx-select { position: relative; display: inline-flex; align-items: center; color: var(--rx-text-2); }
+  .rx-select select {
+    appearance: none;
+    height: 30px;
+    padding: 0 30px 0 12px;
+    border-radius: 999px;
+    border: 1px solid var(--rx-border);
+    background: var(--rx-term);
+    color: var(--rx-text);
+    font: 12.5px var(--__sl-font-mono);
+    cursor: pointer;
+  }
+  .rx-select select:hover { border-color: var(--rx-strong); }
+  .rx-select select:focus-visible { outline: 2px solid var(--rx-accent); outline-offset: 2px; }
+  .rx-select svg { position: absolute; right: 11px; pointer-events: none; }
+  .rx-variant { display: flex; flex-direction: column; gap: 12px; }
+  .rx-variant[hidden] { display: none; }
   .rx-step-cmd {
     display: block;
     background: var(--rx-term);
