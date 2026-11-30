@@ -31,7 +31,13 @@ func openBrowser(t *testing.T, w, h int, dpr float64, mobile bool) *browserPage 
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
-	dir := t.TempDir()
+	// Not t.TempDir: on macOS, Chrome's helper processes outlive the main one for a moment and
+	// keep writing to the profile, so its RemoveAll fails the test with "directory not empty".
+	dir, err := os.MkdirTemp("", "review-browser-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { removeAllRetry(dir) })
 	args := []string{"--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + filepath.Join(dir, "p"), "--no-first-run",
 		"--disable-gpu", "--disable-dev-shm-usage", "--hide-scrollbars", "about:blank"}
 	if runtime.GOOS == "linux" && os.Geteuid() == 0 {
@@ -42,7 +48,16 @@ func openBrowser(t *testing.T, w, h int, dpr float64, mobile bool) *browserPage 
 	if err := cmd.Start(); err != nil {
 		t.Skip(err)
 	}
-	t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
+	exited := make(chan struct{})
+	go func() { cmd.Wait(); close(exited) }()
+	t.Cleanup(func() {
+		select { // Browser.close (below) lets Chrome stop its helpers; kill it if it doesn't
+		case <-exited:
+		case <-time.After(5 * time.Second):
+			cmd.Process.Kill()
+			<-exited
+		}
+	})
 	wsURL, err := devtoolsURL(ctx, stderr)
 	if err != nil {
 		t.Skip(err)
@@ -51,7 +66,12 @@ func openBrowser(t *testing.T, w, h int, dpr float64, mobile bool) *browserPage 
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(c.close)
+	t.Cleanup(func() {
+		cctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		c.call(cctx, "", "Browser.close", nil, nil)
+		c.close()
+	})
 	var target struct{ TargetID string }
 	c.call(ctx, "", "Target.createTarget", map[string]any{"url": "about:blank"}, &target)
 	var att struct{ SessionID string }
@@ -73,6 +93,16 @@ func (p *browserPage) do(method string, params map[string]any) {
 
 func (p *browserPage) eval(expr string) any {
 	p.t.Helper()
+	v, exc := p.try(expr)
+	if exc != nil {
+		p.t.Fatalf("eval %s: %v", expr, exc)
+	}
+	return v
+}
+
+// try evaluates expr, returning its value or the exception it threw.
+func (p *browserPage) try(expr string) (any, any) {
+	p.t.Helper()
 	var out struct {
 		Result struct {
 			Value any `json:"value"`
@@ -80,22 +110,22 @@ func (p *browserPage) eval(expr string) any {
 		ExceptionDetails any `json:"exceptionDetails"`
 	}
 	if err := p.c.call(p.ctx, p.s, "Runtime.evaluate", map[string]any{"expression": expr, "returnByValue": true, "awaitPromise": true}, &out); err != nil {
-		p.t.Fatalf("eval: %v", err)
+		return nil, err // such as the page navigating mid-call
 	}
-	if out.ExceptionDetails != nil {
-		p.t.Fatalf("eval %s: %v", expr, out.ExceptionDetails)
-	}
-	return out.Result.Value
+	return out.Result.Value, out.ExceptionDetails
 }
 
 func (p *browserPage) waitFor(what, expr string) {
 	p.t.Helper()
+	var exc any
 	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
-		if v, _ := p.eval(expr).(bool); v {
+		var v any
+		// Until the page has loaded, its elements aren't there and expr may throw: keep waiting.
+		if v, exc = p.try(expr); exc == nil && v == true {
 			return
 		}
 	}
-	p.t.Fatalf("timed out waiting for %s", what)
+	p.t.Fatalf("timed out waiting for %s (last exception: %v)", what, exc)
 }
 
 // click clicks the device screen at a point in screen pixels (1206x2622 for the fake iPhone).
@@ -191,5 +221,16 @@ func TestSimPageInBrowser(t *testing.T) {
 			p.waitFor("the notes list", `document.getElementById("list").textContent.includes("Say what")`)
 			p.shot("sim-" + tc.name + "-4-notes.png")
 		})
+	}
+}
+
+// removeAllRetry removes dir, retrying for a few seconds while processes that just exited (a
+// browser's helpers) finish writing into it.
+func removeAllRetry(dir string) {
+	for i := 0; i < 20; i++ {
+		if os.RemoveAll(dir) == nil {
+			return
+		}
+		time.Sleep(250 * time.Millisecond)
 	}
 }
