@@ -182,6 +182,19 @@ func (s *server) createPlaced(ctx context.Context, req createReq) (any, error) {
 		return s.viewOf(t), nil
 	}
 	req.Placement.Authority = p.Authority
+	if req.Accounts == nil && req.Kind != "lead" {
+		// The accounts are this authority's project's too, resolved here; {} (not nil) keeps
+		// the executing authority from using its own project's.
+		req.Accounts = map[string]string{}
+		s.mu.Lock()
+		if pr := s.projects[pid]; pr != nil {
+			req.Accounts = copyAccounts(pr.Accounts)
+		}
+		s.mu.Unlock()
+		if req.Accounts == nil {
+			req.Accounts = map[string]string{}
+		}
+	}
 	// The project id is this authority's; the one that runs the thread may not have it, so it
 	// gets the repo resolveProject filled in instead, and adopts (or makes) the repo's project.
 	req.Project = ""

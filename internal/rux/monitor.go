@@ -206,7 +206,7 @@ func (s *server) fetchUsage(ctx context.Context) monUsage {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
-	cred, err := src.Credential(ctx, "monitor", "anthropic")
+	cred, err := src.Credential(ctx, "monitor", "anthropic", "")
 	if err != nil {
 		return monUsage{Note: "couldn't read the Anthropic credential: " + err.Error()}
 	}

@@ -444,6 +444,12 @@ rux project zone [PROJECT] TYPE...      zone PROJECT to these types (replacing i
 rux project zone [PROJECT] --clear      unzone it: threads run on any type again
 rux project zone [PROJECT] --json       the project as JSON (GET /api/projects/ID)`,
 						long: projectLong},
+					{name: "accounts", args: true, summary: "show or choose the named model accounts a project's new threads use",
+						usage: `rux project accounts [PROJECT]                       the accounts PROJECT's new threads use
+rux project accounts [PROJECT] PROVIDER=ACCOUNT...    choose them, such as anthropic=work (=default: back to the default)
+rux project accounts [PROJECT] --clear                every provider uses its default account again
+rux project accounts [PROJECT] --json                 the project as JSON`,
+						long: "Named accounts come from rix (rix auth claude --account NAME, rix secret set KEY --account NAME;\nrix account ls lists them). A thread pins its project's accounts when it starts: changing them\naffects new threads only. Sub-agents use their parent's."},
 				}},
 
 			// Authority & pack

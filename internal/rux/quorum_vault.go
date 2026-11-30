@@ -11,6 +11,9 @@ import (
 // leaderVault is the VaultSource named "leader": model credentials from the pack's vault
 // host, over the quorum link. Register it with SetVaultSource("leader", ...) and the pack's
 // view with SetPackSource(quorum.NewPackAdapter(node)).
+//
+// A named account's secrets go by NAME@ACCOUNT on the vault host (ANTHROPIC_API_KEY@work,
+// GEMINI_API_KEY@work), which its policy allows one by one or as PROVIDER@ACCOUNT.
 type leaderVault struct {
 	node   *quorum.Node
 	thread string // audit label when the proxy doesn't say which thread asks
@@ -19,7 +22,7 @@ type leaderVault struct {
 // NewLeaderVault returns the "leader" VaultSource for a quorum node.
 func NewLeaderVault(n *quorum.Node) VaultSource { return &leaderVault{node: n, thread: "proxy"} }
 
-func (v *leaderVault) Credential(ctx context.Context, thread, provider string) (Credential, error) {
+func (v *leaderVault) Credential(ctx context.Context, thread, provider, account string) (Credential, error) {
 	if thread == "" {
 		thread = v.thread
 	}
@@ -34,7 +37,7 @@ func (v *leaderVault) Credential(ctx context.Context, thread, provider string) (
 	}
 	var last error
 	for _, n := range names {
-		s, err := v.node.Vault().Get(ctx, thread, n)
+		s, err := v.node.Vault().Get(ctx, thread, n+atAccount(account))
 		if err == nil && s.Value != "" {
 			return credentialFor(s.Value), nil
 		}
@@ -44,26 +47,31 @@ func (v *leaderVault) Credential(ctx context.Context, thread, provider string) (
 		}
 		last = err
 	}
+	if account != "" {
+		return Credential{}, fmt.Errorf("the vault host has no %s account named %s (the thread is pinned to it, so the default isn't used): %w", provider, account, last)
+	}
 	return Credential{}, fmt.Errorf("the vault host has none of %v: %w", names, last)
 }
 
 func isMissing(err error) bool { return errors.Is(err, quorum.ErrSecretMissing) }
 
-// Secret asks the vault host for one named secret, such as a configured provider's key. The
-// vault host's policy must allow it (rux quorum policy allow MEMBER NAME).
-func (v *leaderVault) Secret(ctx context.Context, thread, name string) (string, error) {
+// Secret asks the vault host for one named secret, such as a configured provider's key, in the
+// default account or a named one. The vault host's policy must allow it
+// (rux quorum policy allow MEMBER NAME, or NAME@ACCOUNT).
+func (v *leaderVault) Secret(ctx context.Context, thread, name, account string) (string, error) {
 	if thread == "" {
 		thread = v.thread
 	}
-	s, err := v.node.Vault().Get(ctx, thread, name)
+	full := name + atAccount(account)
+	s, err := v.node.Vault().Get(ctx, thread, full)
 	if err != nil {
 		if isMissing(err) {
-			return "", fmt.Errorf("the vault host has no %s: %w", name, err)
+			return "", fmt.Errorf("the vault host has no %s: %w", full, err)
 		}
 		return "", err
 	}
 	if s.Value == "" {
-		return "", fmt.Errorf("the vault host has no %s", name)
+		return "", fmt.Errorf("the vault host has no %s", full)
 	}
 	return s.Value, nil
 }

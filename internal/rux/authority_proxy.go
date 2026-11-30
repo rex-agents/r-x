@@ -49,11 +49,12 @@ type Credential struct {
 // VaultSource gives the authority model credentials. The local one reads rix on this host; the
 // quorum adds one that asks the vault host's authority ("leader"). Credential is the built-in
 // "anthropic" or "openai" provider's (whichever of their usual secrets is there); Secret is one
-// named secret, a configured provider's key. Implementations needn't cache: the proxy holds
-// results for vaultTTL.
+// named secret, a configured provider's key. account is "" for the default credentials or a
+// named rix account, which must be there: a missing one is an error, never the default.
+// Implementations needn't cache: the proxy holds results for vaultTTL.
 type VaultSource interface {
-	Credential(ctx context.Context, thread, provider string) (Credential, error)
-	Secret(ctx context.Context, thread, name string) (string, error)
+	Credential(ctx context.Context, thread, provider, account string) (Credential, error)
+	Secret(ctx context.Context, thread, name, account string) (string, error)
 }
 
 // SetVaultSource registers a vault source under a name ("local", "leader").
@@ -110,8 +111,7 @@ func (p *modelProxy) route(name string) (proxyRoute, bool) {
 		return proxyRoute{}, false
 	}
 	rt := proxyRoute{name: name, key: pc.Key, headers: pc.Headers, auth: proxyAuth(pc)}
-	if b, builtin := builtinProviders[name]; builtin && p.upstreams[name] != nil && pc.Kind == b.Kind &&
-		normBase(pc.Kind, pc.BaseURL) == normBase(b.Kind, b.BaseURL) && pc.Key == b.Key {
+	if legacyProvider(name, pc) && p.upstreams[name] != nil {
 		rt.base, rt.legacy = p.upstreams[name], true
 		return rt, true
 	}
@@ -170,12 +170,12 @@ func (p *modelProxy) forget(vault string) {
 	}
 }
 
-func (p *modelProxy) credential(ctx context.Context, vault, thread string, rt proxyRoute) (Credential, error) {
+func (p *modelProxy) credential(ctx context.Context, vault, thread, account string, rt proxyRoute) (Credential, error) {
 	what := rt.name
 	if !rt.legacy {
 		what = "secret:" + rt.key
 	}
-	key := vault + "/" + what + "/" + thread
+	key := vault + "/" + what + "@" + account + "/" + thread
 	p.mu.Lock()
 	c, ok := p.cache[key]
 	p.mu.Unlock()
@@ -191,11 +191,11 @@ func (p *modelProxy) credential(ctx context.Context, vault, thread string, rt pr
 	var cred Credential
 	if rt.legacy {
 		var err error
-		if cred, err = src.Credential(ctx, thread, rt.name); err != nil {
+		if cred, err = src.Credential(ctx, thread, rt.name, account); err != nil {
 			return Credential{}, err
 		}
 	} else {
-		v, err := src.Secret(ctx, thread, rt.key)
+		v, err := src.Secret(ctx, thread, rt.key, account)
 		if err != nil {
 			return Credential{}, err
 		}
@@ -271,9 +271,10 @@ func (s *server) handleProxy(w http.ResponseWriter, r *http.Request) {
 	var cred Credential
 	if rt.legacy || rt.key != "" {
 		var err error
-		if cred, err = p.credential(r.Context(), s.vaultFor(&meta), meta.ID, rt); err != nil {
-			log.Printf("model proxy: thread %s, %s: %v", meta.ID, provider, err)
-			http.Error(w, "rux has no "+provider+" credential for this thread: "+err.Error(), http.StatusBadGateway)
+		account := meta.Accounts[provider] // pinned when the thread was made; "" is the default
+		if cred, err = p.credential(r.Context(), s.vaultFor(&meta), meta.ID, account, rt); err != nil {
+			log.Printf("model proxy: thread %s, %s%s: %v", meta.ID, provider, atAccount(account), err)
+			http.Error(w, "rux has no "+provider+atAccount(account)+" credential for this thread: "+err.Error(), http.StatusBadGateway)
 			return
 		}
 	}
@@ -349,9 +350,11 @@ func injectCredential(h http.Header, auth string, c Credential) {
 // localVault reads credentials from rix on this host: rix secret get NAME first, then the
 // credential files `rix auth claude|codex` saved, then this process's environment.
 type localVault struct {
-	secrets func(names ...string) (map[string]string, error) // rix secret get
-	agent   func(agent, setting string) string               // a rix agent credential file's contents
-	env     func(string) string
+	secrets        func(names ...string) (map[string]string, error)                 // rix secret get
+	accountSecrets func(account string, names ...string) (map[string]string, error) // rix secret get --account
+	agent          func(agent, setting string) string                               // a rix agent credential file's contents
+	accountAgent   func(agent, account, setting string) string                      // a named account's credential file's contents
+	env            func(string) string
 }
 
 func newLocalVault() *localVault {
@@ -360,8 +363,13 @@ func newLocalVault() *localVault {
 			v, _, err := rixSecrets(names)
 			return v, err
 		},
-		agent: rixAgentCredential,
-		env:   os.Getenv,
+		accountSecrets: func(account string, names ...string) (map[string]string, error) {
+			v, _, err := rixAccountSecrets(account, names)
+			return v, err
+		},
+		agent:        rixAgentCredential,
+		accountAgent: rixAccountCredential,
+		env:          os.Getenv,
 	}
 }
 
@@ -384,6 +392,20 @@ func rixAgentCredential(agent, setting string) string {
 	return v
 }
 
+// rixAccountCredential reads the file rix auth --account saved for a named account's setting.
+func rixAccountCredential(agent, account, setting string) string {
+	cfg, err := rix.LoadConfig("")
+	if err != nil {
+		return ""
+	}
+	cred, err := cfg.AgentAccount(agent, account)
+	if err != nil || cred[setting] == "" {
+		return ""
+	}
+	v, _ := sys.ReadTrim(cred[setting])
+	return v
+}
+
 func credentialFor(value string) Credential {
 	if strings.HasPrefix(value, "sk-ant-oat") {
 		return Credential{Kind: "oauth", Value: value}
@@ -391,15 +413,40 @@ func credentialFor(value string) Credential {
 	return Credential{Kind: "api_key", Value: value}
 }
 
-func (v *localVault) Credential(ctx context.Context, thread, provider string) (Credential, error) {
+func (v *localVault) Credential(ctx context.Context, thread, provider, account string) (Credential, error) {
 	var names []string
+	agent := ""
 	switch provider {
 	case "anthropic":
-		names = []string{"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"}
+		names, agent = []string{"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"}, "claude"
 	case "openai":
-		names = []string{"OPENAI_API_KEY"}
+		names, agent = []string{"OPENAI_API_KEY"}, "codex"
 	default:
 		return Credential{}, fmt.Errorf("unknown provider %q", provider)
+	}
+	if account != "" {
+		// A named account: its secrets, then the credential rix auth --account saved. Never the
+		// default's, and never this process's environment.
+		if got, err := v.accountSecrets(account, names...); err == nil {
+			for _, n := range names {
+				if got[n] != "" {
+					return credentialFor(got[n]), nil
+				}
+			}
+		}
+		settings := []string{"api_key_file", "token_file"}
+		if agent == "codex" {
+			settings = []string{"api_key_file"}
+		}
+		for _, setting := range settings {
+			if val := v.accountAgent(agent, account, setting); val != "" {
+				return credentialFor(val), nil
+			}
+		}
+		if agent == "codex" && v.accountAgent(agent, account, "auth_file") != "" {
+			return Credential{}, fmt.Errorf("the openai account %s is a ChatGPT login, which the model proxy can't use. Give it an API key with: rix auth codex --account %s --api-key", account, account)
+		}
+		return Credential{}, missingAccount(provider, account)
 	}
 	if got, err := v.secrets(names...); err == nil {
 		for _, n := range names {
@@ -425,6 +472,18 @@ func (v *localVault) Credential(ctx context.Context, thread, provider string) (C
 	return Credential{}, fmt.Errorf("none of %s is in rix. Store one with: rix secret set %s", strings.Join(names, ", "), names[0])
 }
 
+// missingAccount is the error for a named account the vault doesn't have.
+func missingAccount(provider, account string) error {
+	how := "rix secret set KEY --account " + account
+	switch provider {
+	case "anthropic":
+		how = "rix auth claude --account " + account
+	case "openai":
+		how = "rix auth codex --account " + account + " --api-key"
+	}
+	return fmt.Errorf("no %s account named %s in rix (the thread is pinned to it, so the default isn't used). Add it with: %s", provider, account, how)
+}
+
 // modelEnv points a child process (claude) at the authority's model proxy: the thread token is
 // its API key, and the model keys a guest may have are removed. Without a proxy it's env as is.
 func (r *runner) modelEnv(env []string) []string {
@@ -448,7 +507,15 @@ func (r *runner) modelEnv(env []string) []string {
 }
 
 // Secret is one named secret from rix, then this process's environment.
-func (v *localVault) Secret(ctx context.Context, thread, name string) (string, error) {
+func (v *localVault) Secret(ctx context.Context, thread, name, account string) (string, error) {
+	if account != "" {
+		if got, err := v.accountSecrets(account, name); err != nil {
+			return "", err
+		} else if got[name] != "" {
+			return got[name], nil
+		}
+		return "", fmt.Errorf("%s has no account named %s in rix (the thread is pinned to it, so the default isn't used). Add it with: rix secret set %s --account %s", name, account, name, account)
+	}
 	if got, err := v.secrets(name); err == nil && got[name] != "" {
 		return got[name], nil
 	}

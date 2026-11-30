@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -44,6 +45,9 @@ func (RixVault) Get(ctx context.Context, name string) (Secret, error) {
 		return Secret{}, err
 	}
 	missing := fmt.Errorf("%w: %s", ErrSecretMissing, name)
+	if base, account, named := strings.Cut(name, "@"); named {
+		return rixAccountGet(cfg, base, account, missing)
+	}
 	file := func(agent, key string) (string, error) {
 		agents, err := cfg.Agents()
 		if err != nil {
@@ -99,6 +103,57 @@ func (RixVault) Get(ctx context.Context, name string) (Secret, error) {
 	}
 	if v, ok := secrets[name]; ok {
 		return Secret{Name: name, Value: v}, nil
+	}
+	return Secret{}, missing
+}
+
+// rixAccountGet is RixVault.Get for NAME@ACCOUNT: a named rix account's credential, the same
+// names as the default's. It never answers with the default's.
+func rixAccountGet(cfg *rix.Config, name, account string, missing error) (Secret, error) {
+	if err := rix.ValidAccount(account); err != nil {
+		return Secret{}, fmt.Errorf("%w: %v", ErrSecretMissing, err)
+	}
+	full := name + "@" + account
+	file := func(agent, key string) (string, error) {
+		cred, err := cfg.AgentAccount(agent, account)
+		if err != nil {
+			return "", err
+		}
+		if cred[key] == "" {
+			return "", missing
+		}
+		return sys.ReadTrim(cred[key])
+	}
+	switch name {
+	case "claude":
+		if v, err := file("claude", "token_file"); err == nil {
+			return Secret{Name: full, Value: v, Fields: map[string]string{"env": "CLAUDE_CODE_OAUTH_TOKEN"}}, nil
+		}
+		v, err := file("claude", "api_key_file")
+		return Secret{Name: full, Value: v, Fields: map[string]string{"env": "ANTHROPIC_API_KEY"}}, err
+	case "codex":
+		cred, err := cfg.AgentAccount("codex", account)
+		if err != nil {
+			return Secret{}, err
+		}
+		if cred["auth_file"] != "" {
+			data, err := os.ReadFile(cred["auth_file"])
+			return Secret{Name: full, Fields: map[string]string{"auth_json": string(data)}}, err
+		}
+		v, err := file("codex", "api_key_file")
+		return Secret{Name: full, Value: v, Fields: map[string]string{"env": "OPENAI_API_KEY"}}, err
+	}
+	if v, ok, err := rix.AccountSecret(name, account); err != nil {
+		return Secret{}, err
+	} else if ok {
+		return Secret{Name: full, Value: v}, nil
+	}
+	agentFile := map[string][2]string{"CLAUDE_CODE_OAUTH_TOKEN": {"claude", "token_file"},
+		"ANTHROPIC_API_KEY": {"claude", "api_key_file"}, "OPENAI_API_KEY": {"codex", "api_key_file"}}
+	if f, ok := agentFile[name]; ok {
+		if v, err := file(f[0], f[1]); err == nil {
+			return Secret{Name: full, Value: v}, nil
+		}
 	}
 	return Secret{}, missing
 }

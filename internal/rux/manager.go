@@ -452,6 +452,11 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 			if s.depth(mgr) >= maxAgentDepth {
 				return nil, fmt.Errorf("sub-agents can be nested %d deep, and this is the deepest", maxAgentDepth)
 			}
+			// …and use its accounts, as pinned when it started; {} for the defaults.
+			req.Accounts = copyAccounts(mgr.meta.Accounts)
+			if req.Accounts == nil {
+				req.Accounts = map[string]string{}
+			}
 			if mgr.meta.Engine == "harness" {
 				req.Engine, req.Model = "harness", cmpOr(a.Model, mgr.meta.Model)
 			}

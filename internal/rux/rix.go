@@ -122,3 +122,50 @@ func rixSecretNames() (map[string]bool, error) {
 
 // secretsHint is what the app and agents are told to run to add a secret.
 const secretsHint = "rix secret set NAME"
+
+// rixAccountSecrets returns a named account's secrets, and the names it doesn't have. The
+// default's values never stand in for missing ones.
+func rixAccountSecrets(account string, names []string) (map[string]string, []string, error) {
+	if len(names) == 0 {
+		return map[string]string{}, nil, nil
+	}
+	var out struct {
+		Values  map[string]string `json:"values"`
+		Missing []string          `json:"missing"`
+	}
+	if err := rixJSON(&out, append([]string{"secret", "get", "--json", "--account", account}, names...)...); err != nil {
+		return nil, nil, err
+	}
+	if out.Values == nil {
+		out.Values = map[string]string{}
+	}
+	return out.Values, out.Missing, nil
+}
+
+// rixAccount is one named account as rix account ls --json lists it.
+type rixAccount struct {
+	Provider string `json:"provider"`
+	Name     string `json:"name"`
+	Kind     string `json:"kind"`
+	Agent    string `json:"agent,omitempty"`
+	Secret   string `json:"secret,omitempty"`
+}
+
+// rixAccounts lists the named accounts in this host's rix. None (or no rix) is an empty list.
+var rixAccounts = func() ([]rixAccount, error) {
+	var out struct {
+		Accounts []rixAccount `json:"accounts"`
+	}
+	if err := rixJSON(&out, "account", "ls", "--json"); err != nil {
+		return nil, err
+	}
+	return out.Accounts, nil
+}
+
+// atAccount is "@NAME" for a named account, "" for the default.
+func atAccount(account string) string {
+	if account == "" {
+		return ""
+	}
+	return "@" + account
+}
