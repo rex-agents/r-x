@@ -244,7 +244,7 @@ Open the `https://<machine>.<tailnet>.ts.net` URL on your phone, then Share → 
 | `--sleep-after DURATION` | `15m` | stop an idle thread's guest, and start it again on the next message; `0` keeps guests running |
 | `--runner-bin PATH` | | the Linux `rux` served to guests |
 | `--github` | on | GitHub access for guests and the repo picker |
-| `--model-proxy` | on | serve `/proxy/anthropic` and `/proxy/openai` on the runner listener, and give guests those instead of model keys |
+| `--model-proxy` | on | serve `/proxy/NAME` for every [configured provider](credentials.md#the-model-proxy) (`anthropic`, `openai`, the other built-ins, `harness.json`'s) on the runner listener, and give guests those instead of model keys |
 | `--vault local\|leader` | `authority.json`, else `local` | the default vault source for model keys |
 
 Guests run the Linux `rux` for their architecture. A release build downloads it from its own release
@@ -352,14 +352,15 @@ A thread's **engine** is chosen with `"engine"` on `POST /api/threads`:
 | Engine | Runs in the guest | Model |
 | --- | --- | --- |
 | `claude-code` (default) | `rux runner` → `claude -p`, with the authority's MCP server in its config | Claude Code's: aliases such as `opus`, subscription or API key through the proxy |
-| `harness` | `rux runner` → `rux headless`, rux's own agent loop (`internal/harness`) without a UI | `anthropic/MODEL` or `openai/MODEL`, through the [model proxy](credentials.md#the-model-proxy) |
+| `harness` | `rux runner` → `rux headless`, rux's own agent loop (`internal/harness`) without a UI | `PROVIDER/MODEL` on any provider the [model proxy](credentials.md#the-model-proxy) serves: `anthropic/…`, `openai/…`, `ollama/…`, or one in the authority's `~/.rux/harness.json` ([models](models.md#local-and-self-hosted-servers)) |
 
 `rux headless` speaks claude's stream-json on stdin and stdout, so the runner, the thread store and the
 app need no changes. It has the harness's coding tools in the thread's directory plus the authority's MCP
 tools. (`rux agent --headless`, its old alias, went with the in-process harness.)
 Limits: a restarted harness agent replays only the text of its last 20 turns, not its tool history;
-cost isn't tracked (`cost` stays 0); a model change on a running harness thread takes effect only on
-restart; other providers (OpenRouter, Ollama, …) aren't served by the proxy yet.
+cost isn't tracked (`cost` stays 0); a model change on a running harness thread ends its turn and the next
+message starts it on the new model. The authority tells the runner what API a harness thread's provider
+speaks (`anthropic` or `openai`), so no `harness.json` goes into the guest.
 
 Thread and sub-agent guests are launched with `rox up --credentials=false --no-git-agent`, so rix pushes no
 Claude Code or Codex sign-in and no Git SSH agent into them (setup sync still applies); their models go through

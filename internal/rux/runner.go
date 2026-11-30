@@ -39,6 +39,7 @@ type runner struct {
 	project                  string // project name
 	role                     string // "" for a worker, "manager" for a project's manager
 	modelProxy               string // the authority's base URL for /proxy/...; when set, claude gets it and the thread token instead of model keys
+	modelKind                string // for the harness engine: the API its provider speaks (anthropic or openai), as the authority says
 	engine                   string // "" or claude-code runs claude -p; "harness" runs rux headless (the harness) in its place
 	httpBase                 string // the server's runner listener, e.g. http://192.168.65.1:7701
 
@@ -330,6 +331,9 @@ func (r *runner) handle(m wireMsg, reply func(wireMsg)) {
 			r.authority = a
 			r.procMu.Unlock()
 		}
+		r.procMu.Lock()
+		r.modelKind = m.Info["model_kind"]
+		r.procMu.Unlock()
 		r.applySettings(m.Info["model"], m.Info["effort"], m.Info["notes"], m.Info["project"])
 	case "interrupt":
 		r.procMu.Lock()
@@ -454,6 +458,9 @@ func (r *runner) startClaude() error {
 		}
 		if r.modelProxy != "" {
 			args = append(args, "--model-proxy", r.modelProxy)
+		}
+		if r.modelKind != "" {
+			args = append(args, "--kind", r.modelKind)
 		}
 		if r.httpBase != "" {
 			args = append(args, "--mcp", r.httpBase+"/mcp")
@@ -794,7 +801,8 @@ func (r *runner) applySettings(model, effort, notes, project string) {
 		return
 	}
 	// Codex has no live model switch either: its next turn starts on the new settings.
-	if cli, _ := agentFor(model); effort != oldEffort || cli == "codex" || oldCLI == "codex" {
+	// Nor has rux's own loop (the harness engine): it starts again on the new model.
+	if cli, _ := agentFor(model); effort != oldEffort || cli == "codex" || oldCLI == "codex" || r.engine == "harness" {
 		r.stdin.Close()
 		r.retiring = r.cmd
 		return

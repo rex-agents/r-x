@@ -39,9 +39,50 @@ credentials and forwards to `api.anthropic.com` or `api.openai.com`, streaming r
 subscription token (`sk-ant-oat…`) is sent as `Authorization: Bearer` with `anthropic-beta: oauth-2025-04-20`;
 an API key as `x-api-key`. Cookies are dropped, and the real key is never sent to the guest.
 
+### Other providers
+
+The proxy serves every provider the authority knows at `/proxy/NAME`: the built-ins (`openrouter`, `groq`,
+`ollama`, `lmstudio`, …) and those in its `~/.rux/harness.json` (see [models](models.md#local-and-self-hosted-servers)).
+A NAME it doesn't know is a 404, and a request only ever goes to that provider's `base_url`, under its path
+(`..` segments are refused), so the thread token can't be used to reach arbitrary URLs.
+
+| Provider kind | Guest's base URL | Forwarded to | Key sent as |
+| --- | --- | --- | --- |
+| `anthropic` | `http://AUTHORITY:7701/proxy/NAME` (clients add `/v1/messages`) | the `base_url`, the API's root (a trailing `/v1` is dropped) | `x-api-key` |
+| `openai` | `http://AUTHORITY:7701/proxy/NAME/v1` | the `base_url` (`…/v1`, or whatever path it has) | `Authorization: Bearer` |
+
+`"auth": "bearer"` or `"auth": "x-api-key"` on a provider changes how its key is sent. The key is the rix
+secret the provider's `key` names, read through the thread's vault source like the others; a provider
+with no `key` (a local Ollama or oMLX) gets no credential at all. The provider's `headers` are added.
+
+`base_url` overrides of `anthropic` and `openai` count too: with `"anthropic": {"base_url": "http://localhost:8000"}`,
+Claude Code threads (`ANTHROPIC_BASE_URL` is still `/proxy/anthropic`) talk to that server, and the model
+picker lists that server's models. A moved built-in doesn't send your Anthropic or OpenAI key or Claude
+subscription to the new server: it sends only the `key` its harness.json entry names, or nothing. While
+`anthropic` and `openai` stay on their own hosts they keep the lookup below.
+
+**Which harness.json.** The proxying authority's own: the one whose guest listener the thread talks to,
+which is the authority running the thread. In a pack, put the provider in that host's `harness.json`.
+`base_url`s resolve on that host, so `http://localhost:11434` is the Ollama running next to that authority,
+not on your laptop or in the guest. The key still comes from the thread's vault source, so with the
+`leader` source the vault host's policy must allow the secret (`rux quorum policy allow MEMBER OPENROUTER_API_KEY`).
+
+**Streaming.** Responses are passed through as they arrive (server-sent events are flushed event by
+event). The proxy sets no overall deadline: a long answer streams for as long as it takes, and ends when
+the guest hangs up. It waits up to 30 minutes for a response to start, which covers a long prompt
+prefill on a local model.
+
+**Trade-off.** Every built-in is reachable by a thread token, keyless ones included: a thread can send
+requests to whatever listens on `localhost:11434` (Ollama) and `localhost:1234` (LM Studio) on the
+authority host, and to any `base_url` in its `harness.json`, at any path under it. Don't point a provider
+at a service you wouldn't let your threads use.
+
+### Vault sources
+
 The `local` vault source reads this host's rix, first match wins: `rix secret get` of
 `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` (`OPENAI_API_KEY` for OpenAI), then the credential files
-`rix auth claude` / `rix auth codex` saved, then the authority's own environment. Keys are held in
+`rix auth claude` / `rix auth codex` saved, then the authority's own environment. Another provider's key
+is `rix secret get KEY`, then the environment. Keys are held in
 memory for 10 minutes and never written to disk. The `leader` vault source asks the pack's vault host
 over the quorum link, under its [policy and audit](quorum.md#policy); it is the default for threads
 in a pack. When the vault source can't give a key (vault host unreachable, denied, missing), the proxy

@@ -18,14 +18,25 @@ import (
 )
 
 type fakeVault struct {
-	cred  Credential
-	err   error
-	calls atomic.Int32
+	cred    Credential
+	err     error
+	calls   atomic.Int32
+	secrets map[string]string // for Secret; asked names are in asked
+	asked   []string
 }
 
 func (f *fakeVault) Credential(ctx context.Context, thread, provider string) (Credential, error) {
 	f.calls.Add(1)
 	return f.cred, f.err
+}
+
+func (f *fakeVault) Secret(ctx context.Context, thread, name string) (string, error) {
+	f.calls.Add(1)
+	f.asked = append(f.asked, name)
+	if v := f.secrets[name]; v != "" {
+		return v, nil
+	}
+	return "", errors.New("no " + name)
 }
 
 // proxyServer is an authority with one thread (token "tok"), a vault and a fake upstream.
@@ -41,6 +52,7 @@ func proxyServer(t *testing.T, v VaultSource) (*server, *httptest.Server, *httpt
 	s, _, _ := testServer(t)
 	s.vaults = map[string]VaultSource{"local": v}
 	s.proxy = newModelProxy(s)
+	s.proxy.config = func() harnessConfig { return harnessConfig{} }
 	for _, p := range []string{"anthropic", "openai"} {
 		s.proxy.upstreams[p], _ = url.Parse(up.URL + "/base")
 	}

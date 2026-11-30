@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -22,6 +23,13 @@ import (
 // OPENAI_BASE_URL pointing at the authority's guest listener, and their thread token as the
 // API key. The proxy checks the token, swaps in the real key from the thread's vault source,
 // and forwards the request. Real keys live in memory only, for vaultTTL.
+//
+// Every provider the authority knows is served at /proxy/NAME: the built-ins and those in the
+// authority's own ~/.rux/harness.json (the proxying host's, in a pack too). An Anthropic-kind
+// provider's API root is /proxy/NAME (clients add /v1/messages); an OpenAI-kind one's base
+// URL (its "…/v1") is /proxy/NAME/v1. Built-in anthropic and openai at their own hosts keep
+// their credential lookup (API key or Claude subscription); other providers get the rix
+// secret harness.json names as their key, or none.
 
 const (
 	vaultTTL      = 10 * time.Minute
@@ -39,10 +47,13 @@ type Credential struct {
 }
 
 // VaultSource gives the authority model credentials. The local one reads rix on this host; the
-// quorum adds one that asks the vault host's authority ("leader"). Provider is "anthropic"
-// or "openai". Implementations needn't cache: the proxy holds results for vaultTTL.
+// quorum adds one that asks the vault host's authority ("leader"). Credential is the built-in
+// "anthropic" or "openai" provider's (whichever of their usual secrets is there); Secret is one
+// named secret, a configured provider's key. Implementations needn't cache: the proxy holds
+// results for vaultTTL.
 type VaultSource interface {
 	Credential(ctx context.Context, thread, provider string) (Credential, error)
+	Secret(ctx context.Context, thread, name string) (string, error)
 }
 
 // SetVaultSource registers a vault source under a name ("local", "leader").
@@ -65,17 +76,88 @@ type cachedCred struct {
 
 type modelProxy struct {
 	s         *server
-	upstreams map[string]*url.URL // provider -> base URL
+	upstreams map[string]*url.URL // built-in anthropic and openai at their own hosts
+	config    func() harnessConfig
 	now       func() time.Time
 
 	mu    sync.Mutex
-	cache map[string]cachedCred // vault+"/"+provider
+	cache map[string]cachedCred // vault+"/"+provider or "secret:"+name, +"/"+thread
 }
 
 func newModelProxy(s *server) *modelProxy {
 	a, _ := url.Parse(anthropicHost)
 	o, _ := url.Parse(openaiHost)
-	return &modelProxy{s: s, upstreams: map[string]*url.URL{"anthropic": a, "openai": o}, now: time.Now, cache: map[string]cachedCred{}}
+	return &modelProxy{s: s, upstreams: map[string]*url.URL{"anthropic": a, "openai": o}, config: loadHarnessConfig,
+		now: time.Now, cache: map[string]cachedCred{}}
+}
+
+// proxyRoute is where /proxy/NAME/... goes.
+type proxyRoute struct {
+	name    string
+	base    *url.URL
+	stripV1 bool   // OpenAI kind: the guest's /proxy/NAME/v1 is the provider's base_url
+	legacy  bool   // built-in anthropic or openai at its own host: Credential(provider)
+	key     string // otherwise the secret with the key; "" sends none
+	auth    string // "x-api-key" or "bearer"
+	headers map[string]string
+}
+
+// route resolves a provider name against the built-ins and harness.json.
+func (p *modelProxy) route(name string) (proxyRoute, bool) {
+	cfg := p.config()
+	pc, ok := cfg.provider(name)
+	if !ok || (pc.Kind != "anthropic" && pc.Kind != "openai") {
+		return proxyRoute{}, false
+	}
+	rt := proxyRoute{name: name, key: pc.Key, headers: pc.Headers, auth: proxyAuth(pc)}
+	if b, builtin := builtinProviders[name]; builtin && p.upstreams[name] != nil && pc.Kind == b.Kind &&
+		normBase(pc.Kind, pc.BaseURL) == normBase(b.Kind, b.BaseURL) && pc.Key == b.Key {
+		rt.base, rt.legacy = p.upstreams[name], true
+		return rt, true
+	}
+	u, err := url.Parse(normBase(pc.Kind, pc.BaseURL))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		log.Printf("model proxy: provider %s has a bad base_url %q", name, pc.BaseURL)
+		return proxyRoute{}, false
+	}
+	u.RawQuery, u.Fragment, u.User = "", "", nil
+	rt.base, rt.stripV1 = u, pc.Kind == "openai"
+	return rt, true
+}
+
+func proxyAuth(pc providerConf) string {
+	switch strings.ToLower(pc.Auth) {
+	case "bearer":
+		return "bearer"
+	case "x-api-key":
+		return "x-api-key"
+	}
+	if pc.Kind == "anthropic" {
+		return "x-api-key"
+	}
+	return "bearer"
+}
+
+// upstreamPath maps the path after /proxy/NAME/ onto the provider's base. It refuses dot
+// segments, so a request can't climb out of the base URL's path.
+func (rt proxyRoute) upstreamPath(rest string) (string, bool) {
+	for _, seg := range strings.Split(rest, "/") {
+		if seg == ".." || seg == "." {
+			return "", false
+		}
+	}
+	rest = "/" + rest
+	if rt.stripV1 {
+		if rest == "/v1" {
+			rest = ""
+		} else {
+			rest = strings.TrimPrefix(rest, "/v1/")
+			if !strings.HasPrefix(rest, "/") {
+				rest = "/" + rest
+			}
+		}
+	}
+	return rest, true
 }
 
 func (p *modelProxy) forget(vault string) {
@@ -88,8 +170,12 @@ func (p *modelProxy) forget(vault string) {
 	}
 }
 
-func (p *modelProxy) credential(ctx context.Context, vault, thread, provider string) (Credential, error) {
-	key := vault + "/" + provider + "/" + thread
+func (p *modelProxy) credential(ctx context.Context, vault, thread string, rt proxyRoute) (Credential, error) {
+	what := rt.name
+	if !rt.legacy {
+		what = "secret:" + rt.key
+	}
+	key := vault + "/" + what + "/" + thread
 	p.mu.Lock()
 	c, ok := p.cache[key]
 	p.mu.Unlock()
@@ -102,9 +188,18 @@ func (p *modelProxy) credential(ctx context.Context, vault, thread, provider str
 	if src == nil {
 		return Credential{}, fmt.Errorf("vault source %q isn't available on this authority", vault)
 	}
-	cred, err := src.Credential(ctx, thread, provider)
-	if err != nil {
-		return Credential{}, err
+	var cred Credential
+	if rt.legacy {
+		var err error
+		if cred, err = src.Credential(ctx, thread, rt.name); err != nil {
+			return Credential{}, err
+		}
+	} else {
+		v, err := src.Secret(ctx, thread, rt.key)
+		if err != nil {
+			return Credential{}, err
+		}
+		cred = credentialFor(v)
 	}
 	if cred.Value == "" {
 		return Credential{}, errors.New("the vault returned an empty credential")
@@ -149,12 +244,14 @@ func clientToken(r *http.Request) string {
 	return r.Header.Get("api-key")
 }
 
-// handleProxy serves /proxy/anthropic/... and /proxy/openai/....
+// handleProxy serves /proxy/NAME/... for every provider this authority knows: the built-ins
+// and ~/.rux/harness.json's. Nothing else is reachable: NAME must be a configured provider,
+// and the request goes to that provider's base URL only.
 func (s *server) handleProxy(w http.ResponseWriter, r *http.Request) {
 	p := s.proxy
 	provider := r.PathValue("provider")
-	base := p.upstreams[provider]
-	if base == nil {
+	rt, ok := p.route(provider)
+	if !ok {
 		http.NotFound(w, r)
 		return
 	}
@@ -163,16 +260,24 @@ func (s *server) handleProxy(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid thread token", http.StatusUnauthorized)
 		return
 	}
+	rest, ok := rt.upstreamPath(r.PathValue("path"))
+	if !ok {
+		http.Error(w, "bad path", http.StatusBadRequest)
+		return
+	}
 	t.mu.Lock()
 	meta := t.meta
 	t.mu.Unlock()
-	cred, err := p.credential(r.Context(), s.vaultFor(&meta), meta.ID, provider)
-	if err != nil {
-		log.Printf("model proxy: thread %s, %s: %v", meta.ID, provider, err)
-		http.Error(w, "rux has no "+provider+" credential for this thread: "+err.Error(), http.StatusBadGateway)
-		return
+	var cred Credential
+	if rt.legacy || rt.key != "" {
+		var err error
+		if cred, err = p.credential(r.Context(), s.vaultFor(&meta), meta.ID, rt); err != nil {
+			log.Printf("model proxy: thread %s, %s: %v", meta.ID, provider, err)
+			http.Error(w, "rux has no "+provider+" credential for this thread: "+err.Error(), http.StatusBadGateway)
+			return
+		}
 	}
-	rest := "/" + r.PathValue("path")
+	base := rt.base
 	rp := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(base)
@@ -183,8 +288,14 @@ func (s *server) handleProxy(w http.ResponseWriter, r *http.Request) {
 			for _, k := range []string{"Authorization", "X-Api-Key", "Api-Key", "Cookie", "Proxy-Authorization"} {
 				h.Del(k)
 			}
-			injectCredential(h, provider, cred)
+			for k, v := range rt.headers {
+				h.Set(k, v)
+			}
+			if cred.Value != "" {
+				injectCredential(h, rt.auth, cred)
+			}
 		},
+		Transport:     proxyTransport,
 		FlushInterval: -1, // stream server-sent events as they arrive
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			log.Printf("model proxy: thread %s, %s: %v", meta.ID, provider, err)
@@ -194,10 +305,25 @@ func (s *server) handleProxy(w http.ResponseWriter, r *http.Request) {
 	rp.ServeHTTP(w, r)
 }
 
-// injectCredential sets the real credential on an upstream request's headers.
-func injectCredential(h http.Header, provider string, c Credential) {
+// proxyTransport has no overall timeout: a model's answer can stream for many minutes, and the
+// request's context (the guest hanging up) ends it. It only bounds connecting and the wait
+// for the response to start, which on a local model includes the whole prompt prefill.
+var proxyTransport http.RoundTripper = &http.Transport{
+	Proxy:                 http.ProxyFromEnvironment,
+	DialContext:           (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+	ForceAttemptHTTP2:     true,
+	MaxIdleConns:          100,
+	IdleConnTimeout:       90 * time.Second,
+	TLSHandshakeTimeout:   15 * time.Second,
+	ResponseHeaderTimeout: 30 * time.Minute,
+}
+
+// injectCredential sets the real credential on an upstream request's headers. auth is
+// "x-api-key" (Anthropic's style; a subscription token goes as Bearer with the oauth beta) or
+// "bearer".
+func injectCredential(h http.Header, auth string, c Credential) {
 	switch {
-	case provider == "anthropic" && c.Kind == "oauth":
+	case auth == "x-api-key" && c.Kind == "oauth":
 		h.Set("Authorization", "Bearer "+c.Value)
 		beta := h.Values("anthropic-beta")
 		have := false
@@ -211,7 +337,7 @@ func injectCredential(h http.Header, provider string, c Credential) {
 		if !have {
 			h.Set("anthropic-beta", strings.Join(append(beta, oauthBeta), ","))
 		}
-	case provider == "anthropic":
+	case auth == "x-api-key":
 		h.Set("x-api-key", c.Value)
 	default:
 		h.Set("Authorization", "Bearer "+c.Value)
@@ -319,4 +445,15 @@ func (r *runner) modelEnv(env []string) []string {
 		"ANTHROPIC_AUTH_TOKEN="+r.token,
 		"OPENAI_BASE_URL="+base+"/proxy/openai/v1",
 		"OPENAI_API_KEY="+r.token)
+}
+
+// Secret is one named secret from rix, then this process's environment.
+func (v *localVault) Secret(ctx context.Context, thread, name string) (string, error) {
+	if got, err := v.secrets(name); err == nil && got[name] != "" {
+		return got[name], nil
+	}
+	if val := v.env(name); val != "" {
+		return val, nil
+	}
+	return "", fmt.Errorf("%s isn't in rix. Store it with: rix secret set %s", name, name)
 }

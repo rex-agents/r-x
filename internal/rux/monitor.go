@@ -217,7 +217,7 @@ func (s *server) fetchUsage(ctx context.Context) monUsage {
 	if err != nil {
 		return monUsage{Note: err.Error()}
 	}
-	injectCredential(req.Header, "anthropic", cred)
+	injectCredential(req.Header, "x-api-key", cred)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return monUsage{Note: "couldn't reach Anthropic: " + err.Error()}

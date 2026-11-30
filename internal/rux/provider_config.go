@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -19,6 +21,9 @@ type providerConf struct {
 	// Key is the rix secret (or, failing that, environment variable) with the API key.
 	Key     string            `json:"key,omitempty"`
 	Headers map[string]string `json:"headers,omitempty"`
+	// Auth is how the model proxy sends the key: "bearer" (Authorization: Bearer) or
+	// "x-api-key". Empty is the kind's own: x-api-key for anthropic, bearer for openai.
+	Auth string `json:"auth,omitempty"`
 }
 
 var builtinProviders = map[string]providerConf{
@@ -98,15 +103,65 @@ func loadHarnessConfig() harnessConfig {
 	return c
 }
 
+// provider is a provider's settings: harness.json's entry, else the built-in one. An entry
+// for a built-in fills what it leaves out from the built-in (so "ollama": {} turns Ollama
+// on as it is), except the key once the entry moves base_url: a key is sent only to the
+// server it was meant for unless harness.json names it again.
 func (c harnessConfig) provider(name string) (providerConf, bool) {
-	if p, ok := c.Providers[name]; ok {
-		if p.Kind == "" {
-			p.Kind = "openai"
-		}
-		return p, true
+	b, builtin := builtinProviders[name]
+	p, ok := c.Providers[name]
+	if !ok {
+		return b, builtin
 	}
-	p, ok := builtinProviders[name]
-	return p, ok
+	if !providerNameRe.MatchString(name) {
+		return providerConf{}, false
+	}
+	if builtin {
+		p.Kind = cmpOr(p.Kind, b.Kind)
+		moved := p.BaseURL != "" && normBase(p.Kind, p.BaseURL) != normBase(b.Kind, b.BaseURL)
+		if !moved {
+			p.BaseURL = b.BaseURL
+			p.Key = cmpOr(p.Key, b.Key)
+			if p.Headers == nil {
+				p.Headers = b.Headers
+			}
+		}
+	}
+	if p.Kind == "" {
+		p.Kind = "openai"
+	}
+	return p, true
+}
+
+// providerNames is every provider harness.json and the built-ins know, sorted.
+func (c harnessConfig) providerNames() []string {
+	var out []string
+	for n := range builtinProviders {
+		out = append(out, n)
+	}
+	for n := range c.Providers {
+		if _, ok := builtinProviders[n]; !ok && providerNameRe.MatchString(n) {
+			out = append(out, n)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// providerNameRe is what a provider can be called: it's a URL path segment and a model prefix.
+var providerNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
+
+// normBase is a provider's base URL as the proxy and the model lister use it. An Anthropic
+// base is the API's root (as ANTHROPIC_BASE_URL is: clients add /v1/messages), so a
+// trailing /v1 is dropped, and empty is api.anthropic.com. An OpenAI-compatible base is
+// the URL the API's paths hang off (…/v1 for most), and empty is OpenAI's.
+func normBase(kind, base string) string {
+	base = strings.TrimRight(strings.TrimSpace(base), "/")
+	if kind == "anthropic" {
+		base = strings.TrimSuffix(base, "/v1")
+		return cmpOr(base, anthropicHost)
+	}
+	return cmpOr(base, openaiHost+"/v1")
 }
 
 // splitModel turns "provider/model" into its parts. A bare claude-* model is Anthropic's.
