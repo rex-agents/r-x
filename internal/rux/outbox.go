@@ -180,11 +180,8 @@ func (s *server) enqueueUser(t *thread, m wireMsg, anyState bool) (waking bool, 
 		// The runner announces the message (rux_user) when it hands it to the agent, which
 		// can be a wake or a turn away. This shows it in the meantime; the apps drop it once
 		// the rux_user with the same mid arrives.
-		var urls []string
-		for _, f := range m.Files {
-			urls = append(urls, f.URL)
-		}
-		t.appendLocked("rux", 0, ruxEv("rux_queued", "mid", m.ID, "text", m.Text, "images", urls))
+		urls, others := attachmentRefs(m.Files)
+		t.appendLocked("rux", 0, ruxEv("rux_queued", "mid", m.ID, "text", m.Text, "images", urls, "files", others))
 	}
 	t.mu.Unlock()
 	if err != nil {

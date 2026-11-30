@@ -178,7 +178,7 @@ The TUI keeps no state of its own and reads nothing from `~/.rux`: it is only a 
 | The daily view | `GET /api/days`, `GET /api/days/{date}` (a past day's recap), the `day` event; `PUT /api/prefs {"view"}`; `POST /api/lead` |
 | Sleep, wake or remove a guest | `POST /api/guests/{name}/sleep`, `/wake`, `/down` (`?authority=NAME` for a guest on another member of the pack, which forwards it; `?force=1` to down a guest whose thread is mid-turn, else 409 `busy`) |
 | A thread's conversation | `GET /api/threads/{id}/events/page` (a sub-agent's, read-only: `/api/threads/{id}/subagents/{sub}/events/page`) |
-| Send a message | `POST /api/threads/{id}/messages` |
+| Send a message, with any files attached | `POST /api/threads/{id}/messages` (`{"text", "files"}`: see [attaching files](screenshots-and-files.md#attaching-files-to-a-message)) |
 | New thread, with `placement` | `POST /api/threads` |
 | Start a project's manager | `POST /api/projects/{id}/manager` |
 | New project | `POST /api/projects` (`{"repo"}` or `{"dir"}`), picked with `GET /api/repos` and `GET /api/fs/dirs?path=&hidden=1` |

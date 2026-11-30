@@ -167,6 +167,7 @@ func buildConv(s convSource) chatview.Conv {
 		}
 		c.Welcome = w
 	}
+	c.Attach = t != nil && !c.ReadOnly // files go with a message to a conversation that's started
 	return c
 }
 
@@ -273,8 +274,8 @@ func (m *Model) doChat(a chatview.Action) tea.Cmd {
 				return mgrStartedMsg{g, id, err}
 			}
 		}
-		id := m.convID
-		return func() tea.Msg { return sentMsg{m.c.Send(id, text)} }
+		id, files := m.convID, a.Files
+		return func() tea.Msg { return sentMsg{m.c.SendFiles(id, text, files)} }
 	}
 	return nil
 }

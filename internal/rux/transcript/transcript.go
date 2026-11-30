@@ -224,10 +224,11 @@ func (t *Renderer) entry(snap harness.Snapshot, i int, e harness.Entry, w int, o
 		from := cmp.Or(e.From, "you")
 		body := WrapText(e.Text, w-4)
 		if from == "you" {
+			files := attachedLines(e.Files, w)
 			if e.Queued { // sent, not yet handed to the agent
-				return StDim.Render(HangIndent(body, "❯ ", "  ")) + "\n" + StFaint.Render("  sent · waiting for the agent")
+				return StDim.Render(HangIndent(body, "❯ ", "  ")) + files + "\n" + StFaint.Render("  sent · waiting for the agent")
 			}
-			return StText.Render(HangIndent(body, StAccent.Render("❯ "), "  ")) + stampLine(e.At)
+			return StText.Render(HangIndent(body, StAccent.Render("❯ "), "  ")) + files + stampLine(e.At)
 		}
 		if workerRef.MatchString(e.Text) && !open { // a worker's news: one line, then its card; a click opens the rest
 			first, _, _ := strings.Cut(e.Text, "\n")
@@ -391,6 +392,18 @@ func stampLine(at time.Time) string {
 		return ""
 	}
 	return "\n" + StFaint.Render("  "+Stamp(at, time.Now()))
+}
+
+// attachedLines are a message's attachments (Entry.Files) under it, a line each, or "".
+func attachedLines(files string, w int) string {
+	if files == "" {
+		return ""
+	}
+	var b strings.Builder
+	for _, f := range strings.Split(files, "\n") {
+		b.WriteString("\n  " + StAccent.Render("▤ ") + StDim.Render(Truncate(f, max(w-6, 8))))
+	}
+	return b.String()
 }
 
 // isReply is whether text entry i ends its turn: no more text before the next message, and the
