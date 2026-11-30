@@ -151,8 +151,13 @@ log "- rox-simd CPU with no viewers: $(python3 -c "print(round(($c1-$c0)/5*100, 
 log "## 5. Safari"
 call "{\"op\":\"launch\",\"udid\":\"$UDID\",\"bundle\":\"com.apple.mobilesafari\"}" >/dev/null
 sleep 2
-r=$(call "{\"op\":\"snapshot\",\"udid\":\"$UDID\",\"interactive_only\":true}")
-xy=$(center "e['role'] == 'textfield'" <<<"$r")
+# Safari's bar animates in after a launch: look for the address field for a few seconds.
+for _ in $(seq 8); do
+  r=$(call "{\"op\":\"snapshot\",\"udid\":\"$UDID\",\"interactive_only\":true}")
+  xy=$(center "e['role'] == 'textfield'" <<<"$r")
+  [[ -n $xy ]] && break
+  sleep 1
+done
 if [[ -z $xy ]]; then
   fail "no address field in Safari: $(head -c 400 <<<"$r")"
 else
