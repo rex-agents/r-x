@@ -123,8 +123,11 @@ func New(cfg Config) (*Node, error) {
 	n.vault = newLeaderVault(n)
 	n.vhost = newVaultHost(n)
 	// A change to the replicated config (a policy change, a new vault host) drops the secrets this
-	// member holds, so a deny takes effect now, not when they expire.
-	n.fsm.onChange = func() { n.vault.Invalidate(); n.persistSeed(); n.pack.membershipChanged(); n.NotifyChange() }
+	// member holds, so a deny takes effect now, not when they expire. Only policy and vault-host
+	// changes do, and as they are applied, not in onChange: done later, it could drop a secret
+	// fetched under the new config.
+	n.fsm.onVaultChange = n.vault.Invalidate
+	n.fsm.onChange = func() { n.persistSeed(); n.pack.membershipChanged(); n.NotifyChange() }
 	return n, nil
 }
 

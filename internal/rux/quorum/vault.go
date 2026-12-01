@@ -258,6 +258,7 @@ type LeaderVault struct {
 	lastOK   time.Time
 	lastFail time.Time
 	failHost string // the vault host lastFail was about
+	gen      uint64 // bumped by Invalidate, so a fetch that straddles a config change isn't cached
 	now      func() time.Time
 }
 
@@ -282,6 +283,7 @@ func (v *LeaderVault) Get(ctx context.Context, thread, name string) (Secret, err
 		return s, nil
 	}
 	delete(v.cache, name)
+	gen := v.gen
 	v.mu.Unlock()
 
 	host := n.fsm.get().VaultHost
@@ -312,7 +314,9 @@ func (v *LeaderVault) Get(ctx context.Context, thread, name string) (Secret, err
 	}
 	v.lastOK = v.now()
 	s.Name, s.Fetched = name, v.now()
-	v.cache[name] = s
+	if v.gen == gen { // else the config changed while fetching: don't keep what the old one allowed
+		v.cache[name] = s
+	}
 	v.noted[thread+"\x00"+name] = v.now() // the host's answer was audited with this thread
 	return s, nil
 }
@@ -370,6 +374,7 @@ func (n *Node) handleVaultAudit(w http.ResponseWriter, r *http.Request) {
 // Invalidate drops cached secrets (after a policy change, say).
 func (v *LeaderVault) Invalidate() {
 	v.mu.Lock()
+	v.gen++
 	v.cache = map[string]Secret{}
 	v.noted = map[string]time.Time{}
 	v.mu.Unlock()
