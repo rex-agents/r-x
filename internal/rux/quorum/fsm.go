@@ -37,10 +37,12 @@ type fsm struct {
 	mu       sync.RWMutex
 	cfg      ClusterConfig
 	onChange func()
-	// onApply runs in the apply itself, under mu: only for quick work that never waits on mu or
-	// on raft, such as dropping cached secrets.
-	onApply func()
-	muted   atomic.Bool
+	// onVaultChange runs when an apply changes who may read what from the vault (the policy or
+	// the vault host), in the apply itself and under mu: only for quick work that never waits on mu
+	// or on raft, such as dropping cached secrets. Other changes (members, project defaults) don't
+	// call it, so a member keeps its cached secrets through them.
+	onVaultChange func()
+	muted         atomic.Bool
 }
 
 func newFSM() *fsm { return &fsm{cfg: emptyConfig()} }
@@ -70,9 +72,10 @@ func (f *fsm) Apply(l *raft.Log) any {
 		return err
 	}
 	f.mu.Lock()
+	before := vaultView(f.cfg)
 	err := f.apply(c)
-	if err == nil && f.onApply != nil {
-		f.onApply() // under f.mu, so no one reads the new config before it has run
+	if err == nil && f.onVaultChange != nil && vaultView(f.cfg) != before {
+		f.onVaultChange() // under f.mu, so no one reads the new config before it has run
 	}
 	f.mu.Unlock()
 	if err == nil && f.onChange != nil && !f.muted.Load() {
@@ -148,9 +151,10 @@ func (f *fsm) Restore(r io.ReadCloser) error {
 		cfg.Policy.Members = map[string]MemberPolicy{}
 	}
 	f.mu.Lock()
+	before := vaultView(f.cfg)
 	f.cfg = cfg
-	if f.onApply != nil {
-		f.onApply()
+	if f.onVaultChange != nil && vaultView(f.cfg) != before {
+		f.onVaultChange()
 	}
 	f.mu.Unlock()
 	if f.onChange != nil {
@@ -188,3 +192,10 @@ func without(l []string, s string) []string {
 }
 
 var _ = time.Second
+
+// vaultView is the part of the config that decides what a member may read from the vault: the
+// vault host and the policy.
+func vaultView(cfg ClusterConfig) string {
+	p, _ := json.Marshal(cfg.Policy) // maps marshal in key order, so equal policies compare equal
+	return cfg.VaultHost + "\x00" + string(p)
+}

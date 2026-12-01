@@ -560,7 +560,12 @@ func TestVaultUnreachable(t *testing.T) {
 	if err := a.n.Allow(ctx, "b", "ANTHROPIC_API_KEY", "github"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "policy replicated", 10*time.Second, func() bool { return b.n.Config().Policy.Allows("b", "github") })
+	// Both are defaults, so wait for b to have applied its own membership (which writes its policy),
+	// not just for Allows: that's true at once, and a later apply that adds b's policy drops the cache.
+	waitFor(t, "policy replicated", 10*time.Second, func() bool {
+		_, ok := b.n.Config().Policy.Members["b"]
+		return ok && b.n.Config().Policy.Allows("b", "github")
+	})
 	if _, err := b.n.Vault().Get(ctx, "t", "ANTHROPIC_API_KEY"); err != nil {
 		t.Fatal(err)
 	}
