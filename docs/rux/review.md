@@ -1,3 +1,5 @@
+| any guest, through the [`ios-sim` action](actions.md#ios-sim) | this Mac's own `rox-simd` (`127.0.0.1:7790`), only the thread's simulator device |
+| `POST /tools/runs/RUN/host-sim` `{action: start|stop, device, device_name}` | an `ios-sim` run, on loopback with its run token | start or update the run's thread's review of its device on this Mac, or stop it (deleting the device) |
 ---
 sidebar:
   order: 9
@@ -79,6 +81,12 @@ snapshot) and the screenshot.
 The authority reaches `rox-simd`'s port (7790) in the guest the same way as a dev server, through a
 [`rox tunnel`](../rox/funnels-and-tailscale.md#rox-tunnel). `rux review --sim` fails early when the helper or the
 simulator isn't there, or the simulator isn't booted.
+
+**Without a macOS guest:** an agent in any guest, even a Linux container, can run its app in *your Mac's* simulator
+with the built-in [`ios-sim` action](actions.md#ios-sim): `rux action ios-sim --source .` builds it on the Mac (sandboxed),
+runs it in a simulator device of the thread's own, and opens the same kind of review. The thread stays in its guest;
+only the review's upstream is the Mac's own `rox-simd`, limited to that device. The app runs outside any sandbox,
+so the action is off until you enable it. Stopping the review, or archiving the thread, deletes the device.
 
 ## For reviewers: the overlay
 

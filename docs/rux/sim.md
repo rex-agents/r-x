@@ -14,6 +14,19 @@ to `rox-simd`, a helper that runs in the guest as the logged-in user (see the
 [spec](../research/rox-simd-spec.md)), over its Unix socket `~/.rox-simd/sock`. To let people try the app on the
 simulator and leave notes, the agent runs [`rux review --sim`](review.md#ios-simulator-reviews).
 
+**Two ways to get a simulator:**
+
+| | a `macos:xcode` guest | the [`ios-sim` action](actions.md#ios-sim) |
+|---|---|---|
+| the thread runs in | a macOS VM with Xcode | any guest, even a Linux container |
+| the simulator runs in | the guest, sandboxed by the VM | your Mac, as your user, outside any sandbox |
+| `rux sim` (tap, snapshot, …) | yes | no: the agent rebuilds and relaunches with `rux action ios-sim --source .` |
+| reviews | `rux review --sim` | started by the action |
+| needs | the `macos:xcode` runtime | Xcode on the Mac, enabling the action |
+
+The action is for when you don't want a macOS VM per thread. The build is sandboxed, but the app then runs on your
+Mac, so only enable it for code you trust.
+
 ## Reading the screen and acting on it
 
 ```
@@ -85,7 +98,7 @@ The helper's error codes become messages that say what to do:
 | `timeout`, `internal` | timed out / rox-simd failed, with its message |
 
 Without the helper (no socket), every command says that `rux sim` needs a `macos:xcode` guest and points at
-`rux sim doctor`.
+`rux sim doctor`. If the thread has an `ios-sim` review running on the Mac, it says so instead and gives the review's link.
 
 ## Protocol notes
 
