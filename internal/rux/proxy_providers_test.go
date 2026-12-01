@@ -19,6 +19,9 @@ import (
 
 // TestMain keeps the developer's own ~/.rux/harness.json out of the tests.
 func TestMain(m *testing.M) {
+	if fakeHostTool() { // iossim_test.go: this binary as a fake xcodebuild, simctl...
+		return
+	}
 	dir, err := os.MkdirTemp("", "rux-test-harness")
 	if err == nil {
 		os.Setenv("RUX_HARNESS_CONFIG", filepath.Join(dir, "none.json"))

@@ -187,7 +187,7 @@ func (h *toolHost) load() []*toolSpec {
 
 func (h *toolHost) get(name string) *toolSpec {
 	for _, t := range h.load() {
-		if t.Name == name {
+		if t.Name == name && (t.Builtin || !isBuiltinAction(name)) {
 			return t
 		}
 	}

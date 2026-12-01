@@ -143,24 +143,11 @@ func (r *iosSim) stop() error {
 
 // ---- the host's tools ----
 
-// cmd runs a tool on the Mac, outside the sandbox, and returns its combined output.
-func (r *iosSim) cmd(name string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(r.ctx, 10*time.Minute)
-	defer cancel()
-	c := exec.CommandContext(ctx, name, args...)
-	c.Env = r.childEnv()
-	var b bytes.Buffer
-	c.Stdout, c.Stderr = &b, &b
-	err := c.Run()
-	return b.String(), err
-}
-
 // simctl runs xcrun simctl, returning stdout (and stderr in the error).
 func (r *iosSim) simctl(args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(r.ctx, 5*time.Minute)
 	defer cancel()
-	c := exec.CommandContext(ctx, "xcrun", append([]string{"simctl"}, args...)...)
-	c.Env = r.childEnv()
+	c := r.command(ctx, "xcrun", append([]string{"simctl"}, args...)...)
 	var o, e bytes.Buffer
 	c.Stdout, c.Stderr = &o, &e
 	if err := c.Run(); err != nil {
@@ -169,15 +156,16 @@ func (r *iosSim) simctl(args ...string) (string, error) {
 	return o.String(), nil
 }
 
-// childEnv is the run's environment without its callback token: only this process calls back.
-func (r *iosSim) childEnv() []string {
-	var env []string
+// command makes a command for a tool, in the run's environment without its callback token: only
+// this process calls back to the authority.
+func (r *iosSim) command(ctx context.Context, name string, args ...string) *exec.Cmd {
+	c := exec.CommandContext(ctx, name, args...)
 	for _, kv := range os.Environ() {
 		if !strings.HasPrefix(kv, "RUX_RUN_TOKEN=") {
-			env = append(env, kv)
+			c.Env = append(c.Env, kv)
 		}
 	}
-	return env
+	return c
 }
 
 // sandboxed runs a command on the checkout under rux sandbox, with Xcode's caches in the
@@ -185,9 +173,9 @@ func (r *iosSim) childEnv() []string {
 func (r *iosSim) sandboxed(args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(r.ctx, 25*time.Minute)
 	defer cancel()
-	c := exec.CommandContext(ctx, cmpOr(r.env("RUX_BIN"), "rux"), append([]string{"sandbox", r.src, "--"}, args...)...)
+	c := r.command(ctx, cmpOr(r.env("RUX_BIN"), "rux"), append([]string{"sandbox", r.src, "--"}, args...)...)
 	c.Dir = r.src
-	c.Env = append(r.childEnv(), "CFFIXED_USER_HOME="+filepath.Join(r.src, ".rux-build", "home"))
+	c.Env = append(c.Env, "CFFIXED_USER_HOME="+filepath.Join(r.src, ".rux-build", "home"))
 	var b bytes.Buffer
 	c.Stdout, c.Stderr = &b, &b
 	err := c.Run()
@@ -195,7 +183,7 @@ func (r *iosSim) sandboxed(args ...string) (string, error) {
 }
 
 func (r *iosSim) checkXcode() error {
-	out, err := exec.Command("xcode-select", "-p").Output()
+	out, err := r.command(r.ctx, "xcode-select", "-p").Output()
 	if _, lerr := exec.LookPath("xcodebuild"); err != nil || lerr != nil {
 		return errors.New("Xcode isn't installed on the Mac. Install it from the App Store, open it once to add the iOS simulator, then run sudo xcode-select -s /Applications/Xcode.app")
 	}
@@ -318,8 +306,8 @@ func (r *iosSim) build(proj, scheme string) (string, error) {
 	pkgs := []string{"-clonedSourcePackagesDirPath", filepath.Join(rb, "packages"), "-packageCachePath", filepath.Join(rb, "package-cache")}
 	r.logf("== fetching packages")
 	args := append(append([]string{"-resolvePackageDependencies"}, projFlag(proj)...), "-scheme", scheme)
-	c := exec.CommandContext(r.ctx, "xcodebuild", append(args, pkgs...)...)
-	c.Dir, c.Env = r.src, r.childEnv()
+	c := r.command(r.ctx, "xcodebuild", append(args, pkgs...)...)
+	c.Dir = r.src
 	if out, err := c.CombinedOutput(); err != nil {
 		r.logf("%s", tailLines(strings.TrimSpace(string(out)), 20))
 		return "", errors.New("fetching the Swift packages failed; see the output above")
@@ -368,7 +356,7 @@ type appInfo struct{ id, name string }
 
 // appInfo reads the built app's bundle id and name from its Info.plist.
 func (r *iosSim) appInfo(app string) (appInfo, error) {
-	out, err := exec.Command("plutil", "-convert", "json", "-o", "-", filepath.Join(app, "Info.plist")).Output()
+	out, err := r.command(r.ctx, "plutil", "-convert", "json", "-o", "-", filepath.Join(app, "Info.plist")).Output()
 	if err != nil {
 		return appInfo{}, fmt.Errorf("couldn't read %s's Info.plist: %v", filepath.Base(app), err)
 	}
