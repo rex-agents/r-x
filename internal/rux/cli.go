@@ -633,6 +633,7 @@ The first run installs Chromium, which takes about a minute.`,
 						tuiFn()
 					}
 				}},
+			internal("__ios-sim", "the ios-sim action's run, on the Mac (docs/rux/actions.md)", func(a []string) { runIOSSim(a) }),
 			internal("statusline", "Claude Code's status line", func(a []string) { runStatusLine(a) }),
 		},
 	}

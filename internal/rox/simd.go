@@ -1,8 +1,14 @@
 package rox
 
 import (
+	"bytes"
+	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
+	"os"
+	"os/exec"
+	"runtime"
 	"strings"
 	"time"
 
@@ -93,3 +99,39 @@ func simdVersion(version string) string {
 
 // simdRunningCheck succeeds once rox-simd's socket is up after the user signs in.
 const simdRunningCheck = `test -S "$HOME/.rox-simd/sock"`
+
+// InstallSimdLocal builds rox-simd from its embedded sources with this Mac's Xcode, installs it in
+// ~/.local/bin and loads its launchd agent in the signed-in user's GUI session: what an Xcode
+// template gets (installSimd), on the machine rox runs on. The ios-sim action uses it when the
+// helper isn't running. It needs Xcode and a desktop session; it asks for no permissions (TCC).
+// It returns rox-simd check's report.
+func InstallSimdLocal(version string) (string, error) {
+	if runtime.GOOS != "darwin" {
+		return "", errors.New("rox-simd runs on macOS only")
+	}
+	if out, err := exec.Command("xcode-select", "-p").Output(); err != nil || strings.Contains(string(out), "CommandLineTools") {
+		return "", errors.New("rox-simd needs Xcode with its iOS simulators: install Xcode from the App Store, open it once, then run sudo xcode-select -s /Applications/Xcode.app")
+	}
+	if err := exec.Command("launchctl", "print", fmt.Sprintf("gui/%d", os.Getuid())).Run(); err != nil {
+		return "", errors.New("there's no desktop session for this user: the iOS Simulator needs one. Sign in to the Mac's desktop (screen sharing works) and try again")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	src, err := roxsimd.Tar()
+	if err != nil {
+		return "", err
+	}
+	plist := base64.StdEncoding.EncodeToString([]byte(SimdLaunchdPlist(home)))
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "bash", "-c", templateSimdScript, "rox", simdVersion(version), plist)
+	cmd.Stdin = bytes.NewReader(src)
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Run(); err != nil {
+		return out.String(), fmt.Errorf("building rox-simd failed: %v\n%s", err, strings.TrimSpace(out.String()))
+	}
+	return out.String(), nil
+}
