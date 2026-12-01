@@ -79,7 +79,7 @@ release:
     ```
 
     Or download the archive for your platform, check it against `checksums.txt`, and put
-    `rox`, `rix`, `rox-rex` and `rux` on your `PATH`. rox and rix update themselves after that (`rox self-update`, `rix self-update`). `rox-rex` is optional: rox works without Rex.
+    `rox`, `rix`, `rox-rex` and `rux` on your `PATH`. `rux update` updates all four together after that (with Homebrew, it runs `brew upgrade --cask rex-agents/tap/r-x`). `rox-rex` is optional: rox works without Rex.
 
 homebrew_casks:
   - name: r-x

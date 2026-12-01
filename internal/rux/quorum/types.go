@@ -41,6 +41,8 @@ type HostInfo struct {
 	GuestsMax  int      `json:"guests_max"`
 	GuestsUsed int      `json:"guests_used"`
 	Caps       []string `json:"caps,omitempty"` // kinds of guest it can run; nil: not reported
+	// Update is the member's version and update status (authapi.UpdateStatus), opaque here.
+	Update json.RawMessage `json:"update,omitempty"`
 }
 
 // Report is what a member pushes to the leader every 2s and on change. Threads and Subagents

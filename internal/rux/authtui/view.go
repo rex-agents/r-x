@@ -133,6 +133,10 @@ func (m *Model) banners() []string {
 	if m.err != "" && !m.havePack {
 		out = append(out, bad.Render("▲ "+m.err))
 	}
+	// From the statuses the pack carries: the authorities check GitHub, the TUI never does.
+	if n := authapi.UpdateNotice(m.pack); n != "" {
+		out = append(out, lipgloss.NewStyle().Foreground(hAccent).Render("↑ "+n))
+	}
 	for i := range out {
 		out[i] = fit(out[i], m.w)
 	}

@@ -584,6 +584,9 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 			canRun = append(canRun, el("Text", P{"text": map[bool]string{true: "checking…", false: a.Status}[a.Status == "up"], "tone": "faint"}))
 		}
 		kids = append(kids, el("Stack", P{"direction": "horizontal", "gap": 1, "wrap": true, "align": "center"}, canRun...))
+		if row := updateRow(a.Host.Update, now); row != nil {
+			kids = append(kids, row)
+		}
 		if len(hs) < 3 {
 			kids = append(kids, el("Text", P{"text": "graphs fill in as samples arrive (every 30s)", "tone": "faint"}))
 		}

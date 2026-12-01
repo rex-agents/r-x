@@ -233,6 +233,7 @@ func (s *server) localHost() authapi.HostInfo {
 	}
 	h.GuestsMax = max(h.GuestsMax, 1)
 	h.Caps = s.capKinds()
+	h.Update = s.updateStatus()
 	h.GuestsUsed = s.guestsUsed()
 	return h
 }

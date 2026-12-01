@@ -93,6 +93,7 @@ the other can't see. The web app's existing `/api/*` endpoints stay and gain:
 | `GET /api/threads?authority=NAME` | Threads across the pack (each with `authority`, `guest`, `placement`, `subagents`). |
 | `POST /api/threads` | Gains `placement` and `vault`. |
 | `GET /api/capabilities` | `{"authority","kinds":[...],"missing":{kind: why},"checked"}`: the guest types this authority can run. `POST` checks again. |
+| `GET /api/update` | `{"current","latest","available","method","command","url","checked","error","disabled"}`: the r-x release this authority runs and whether a newer one is out ([updates](updates.md)). It is also in `/api/pack` as each authority's `host.update`. `POST` checks GitHub now. |
 
 The leader serves the pack-wide view; a member's `/api/pack*` proxies to the leader (or serves its local
 view, flagged `"degraded": true`, when there is none). Every mutating action in the TUI is a call to this

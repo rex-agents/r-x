@@ -44,6 +44,7 @@ type Conv struct {
 	Key      string
 	Snap     harness.Snapshot
 	Header   string // the line above the transcript (status, totals); "" for none
+	Notice   string // a line under Header, such as that an r-x update is out; "" for none
 	ReadOnly bool   // a sub-agent's conversation: no input, no interrupt
 	// Attach is that files can go with a message (/attach PATH, or paste or drop a path).
 	Attach bool
@@ -495,6 +496,9 @@ func (v *View) View() string {
 	var top []string
 	if v.c.Header != "" {
 		top = append(top, transcript.Truncate(" "+v.c.Header, w))
+	}
+	if v.c.Notice != "" {
+		top = append(top, transcript.Truncate(" "+transcript.StAccent.Render("↑ "+v.c.Notice), w))
 	}
 	rest := max(v.H-lipgloss.Height(bottom)-len(top), 3)
 

@@ -79,7 +79,8 @@ type server struct {
 	mu       sync.Mutex
 	threads  map[string]*thread
 	projects map[string]*project
-	caps     capsState // what this machine can run (caps.go)
+	caps     capsState   // what this machine can run (caps.go)
+	update   updateState // the latest r-x release, and how to update to it (update.go)
 	viewers  viewers
 	pushOnce sync.Once
 	push     *pushHub      // Web Push: the VAPID key, devices and pending notes (push.go)
@@ -285,6 +286,7 @@ func runServe(args []string) {
 	}
 	go s.statsLoop()
 	go s.capsLoop()
+	go s.updateLoop()
 	go s.monitorLoop()
 	go s.sleepLoop()
 	go s.recapLoop(context.Background())
@@ -1951,6 +1953,8 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("GET /api/pack", s.handlePack)
 	app.HandleFunc("GET /api/capabilities", s.handleCapabilities)
 	app.HandleFunc("POST /api/capabilities", s.handleCapabilitiesRefresh)
+	app.HandleFunc("GET /api/update", s.handleUpdate)
+	app.HandleFunc("POST /api/update", s.handleUpdate)
 	app.HandleFunc("GET /api/pack/stream", s.handlePackStream)
 
 	guest = http.NewServeMux()

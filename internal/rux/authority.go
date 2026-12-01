@@ -36,6 +36,9 @@ type authorityConfig struct {
 	Name        string `json:"name,omitempty"`         // this authority's name in the pack (default: the host name)
 	Vault       string `json:"vault,omitempty"`        // default vault source for threads: local or leader
 	PushContact string `json:"push_contact,omitempty"` // the VAPID contact push services see: mailto: or https: (push_contact.go)
+	// UpdateCheck false turns off the check for newer r-x releases (update.go), like
+	// RUX_NO_UPDATE_CHECK=1. Unset: on.
+	UpdateCheck *bool `json:"update_check,omitempty"`
 }
 
 func authorityHome() string {
