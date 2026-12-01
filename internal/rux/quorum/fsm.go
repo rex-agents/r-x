@@ -37,7 +37,10 @@ type fsm struct {
 	mu       sync.RWMutex
 	cfg      ClusterConfig
 	onChange func()
-	muted    atomic.Bool
+	// onApply runs in the apply itself, under mu: only for quick work that never waits on mu or
+	// on raft, such as dropping cached secrets.
+	onApply func()
+	muted   atomic.Bool
 }
 
 func newFSM() *fsm { return &fsm{cfg: emptyConfig()} }
@@ -68,6 +71,9 @@ func (f *fsm) Apply(l *raft.Log) any {
 	}
 	f.mu.Lock()
 	err := f.apply(c)
+	if err == nil && f.onApply != nil {
+		f.onApply() // under f.mu, so no one reads the new config before it has run
+	}
 	f.mu.Unlock()
 	if err == nil && f.onChange != nil && !f.muted.Load() {
 		go f.onChange() // async: raft calls us while the node holds its lock
@@ -143,6 +149,9 @@ func (f *fsm) Restore(r io.ReadCloser) error {
 	}
 	f.mu.Lock()
 	f.cfg = cfg
+	if f.onApply != nil {
+		f.onApply()
+	}
 	f.mu.Unlock()
 	if f.onChange != nil {
 		go f.onChange() // async: raft calls us while the node holds its lock
