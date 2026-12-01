@@ -1,5 +1,3 @@
-| any guest, through the [`ios-sim` action](actions.md#ios-sim) | this Mac's own `rox-simd` (`127.0.0.1:7790`), only the thread's simulator device |
-| `POST /tools/runs/RUN/host-sim` `{action: start|stop, device, device_name}` | an `ios-sim` run, on loopback with its run token | start or update the run's thread's review of its device on this Mac, or stop it (deleting the device) |
 ---
 sidebar:
   order: 9
@@ -235,6 +233,7 @@ options (email sign-in, OIDC) for later.
 |---|---|
 | this host (`backend local`, a zone with `host`) | `127.0.0.1:PORT` directly |
 | a rox guest, of any backend | a [`rox tunnel`](../rox/funnels-and-tailscale.md#rox-tunnel) to the port (SSH, so containers, Tart VMs and cloud guests alike) |
+| any guest, through the [`ios-sim` action](actions.md#ios-sim) | this Mac's own `rox-simd` (`127.0.0.1:7790`), only the thread's simulator device |
 
 The tunnel is opened when the review starts, so a problem shows up in `rux review`'s output rather than on the
 reviewer's screen. It's reopened if it drops. When the thread is asleep, the first reviewer to open the link
@@ -270,6 +269,7 @@ Link events never include tokens.
 |---|---|---|
 | `POST /review?thread=ID` `{port, path, title}` | agent (runner listener, thread token) | start or update a review |
 | `POST /review?thread=ID` `{kind: "sim", device, device_name, port, title}` | agent | start or update a simulator review (`port` is rox-simd's, default 7790) |
+| `POST /tools/runs/RUN/host-sim` `{action, device, device_name}` | an `ios-sim` run, on loopback with its run token | start or update the review of its thread's simulator device on this Mac, or stop it (deleting the device) |
 | `GET /review?thread=ID` | agent | the thread's reviews |
 | `POST /review/{rid}/again?thread=ID` | agent | next round |
 | `DELETE /review/{rid}?thread=ID` | agent | stop |
