@@ -2,6 +2,7 @@ package rux
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"log"
@@ -49,24 +50,12 @@ type prEntry struct {
 	loading chan struct{} // closed when the fetch in flight is done
 }
 
-// token is the GitHub token from rix, re-read every few minutes like credential's (without the
-// account lookup the commit identity needs).
+// ghToken is the GitHub token from the authority's default vault, as credential gets it
+// (without the account lookup the commit identity needs).
 func (g *github) ghToken() (string, error) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if g.token == "" || time.Since(g.tokenAt) > 5*time.Minute {
-		c, err := rixGitHubCredential()
-		if err != nil {
-			g.tokenAt = time.Now() // don't run rix again on every card
-			g.token = ""
-			return "", err
-		}
-		if c.Password != g.token {
-			g.ident = nil
-		}
-		g.token, g.tokenAt = c.Password, time.Now()
-	}
-	return g.token, nil
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return g.tokenFrom(ctx, g.defaultVault(), "")
 }
 
 // pullRequest is the PR repo#n as cached, fetched when it's older than prTTL (prRefreshTTL with

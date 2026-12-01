@@ -10,9 +10,11 @@ For each guest rix runs one `ssh-agent -D -a SOCKET` on your machine, and loads 
 stay on this machine.
 
 ```sh
-rix git-agent start NAME   # start it and load keys, asking for passphrases in this terminal
+rix git-agent start NAME          # start it and load keys, asking for passphrases in this terminal
+rix git-agent start NAME --json   # for programs: no prompts; prints {"socket": "..."}
 rix git-agent stop NAME
-rix git-agent sock NAME    # print the socket path
+rix git-agent stop NAME --forget  # also forget the guest, as when it's removed
+rix git-agent sock NAME           # print the socket path
 ```
 
 ## Socket and passphrases
@@ -30,3 +32,13 @@ must still have the recorded start time and the exact command line `ssh-agent -D
 By default a guest keeps its Git agent for its whole life so agents can push. Set `"git_agent": false` in the
 [config](configuration.md), or use `rox up --no-git-agent`, to keep the keys for the clone only; rix then stops
 the agent when provisioning finishes. See [the rox contract](rox-contract.md) for when rix starts and stops it.
+
+## In a pack
+
+On a [rux pack](../rux/quorum.md) member whose vault is the pack's vault host, the guests `rux agent` starts
+get the **vault host's** Git keys, not this machine's. The vault host's rix runs the agent, named
+`GUEST@MEMBER` (dashes in the member's name become underscores, so the socket directory stays unique), and
+the member's rux authority relays it over the pack link; rox forwards the relay's socket into the guest as
+usual. The vault host's policy must allow it (`rux quorum policy allow MEMBER ssh-agent`). Encrypted keys need
+their passphrase on the vault host: run `rix git-agent start GUEST@MEMBER` there in a terminal. See
+[quorum: Git keys](../rux/quorum.md#git-keys).

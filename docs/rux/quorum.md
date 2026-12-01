@@ -62,7 +62,22 @@ The vault host is a separate role. It starts as the pack's creator and **never m
 
 A restarted authority, leader or not, rejoins with its membership: it keeps its credential and the member list in `~/.rux/quorum.json` and its Raft log in `~/.rux/raft`, and follows whoever leads by then.
 
-Members with `vault: leader` ask the vault host for the model keys behind the [model proxy](authority.md#credentials-the-model-proxy-and-the-vault) (`ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `OPENAI_API_KEY`, or the Claude and Codex credentials rix stores). The GitHub token and the secrets [actions](actions.md) use still come from each member's own rix; the policy already has names for them. A member keeps what it fetched in memory only, for 10 minutes. Nothing is written to disk. Members with `vault: local` use their own rix and never ask.
+Members with `vault: leader` ask the vault host for every credential rux uses:
+
+| What | Policy name | Used for |
+| --- | --- | --- |
+| Model keys | `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `OPENAI_API_KEY`, a provider's `key` | the [model proxy](authority.md#credentials-the-model-proxy-and-the-vault) |
+| The GitHub token | `github` | threads' `rux git-credential` (the thread's vault), reading a branch's `.rox.json`, the repo picker and [pull request cards](pull-requests.md) (the authority's default vault) |
+| [Action](actions.md) secrets | the secret's name, `NAME@ACCOUNT` for a named account's | the actions a thread runs |
+| Git SSH keys | `ssh-agent`, or `ssh-agent:GUEST` | `rux agent` guests (see [Git keys](#git-keys)) |
+
+A member keeps what it fetched in memory only, for 10 minutes, and drops it all when the replicated config changes (a policy change takes effect at once). Nothing is written to disk. Members with `vault: local` use their own rix and never ask; a thread can choose either source.
+
+**No fallback.** When a thread's vault is `leader`, a credential the vault host can't give is an error, never the member's own instead:
+
+- **Denied:** the error names the secret and the command to run on the vault host, such as `the vault host a doesn't let laptop read github. On the vault host, run: rux quorum policy allow laptop github`. A guest's git sees it from the credential helper; an action run fails with it; the model proxy answers 502 with it.
+- **Unreachable:** `github comes from the vault host, which isn't reachable, and this authority's vault is the leader's, so its own rix isn't used instead`. Credentials fetched in the last 10 minutes keep working.
+- **Missing:** the error says what to run on the vault host (`rix auth github`, `rix secret set NAME`, `rix secret set NAME --account ACCOUNT`).
 
 ### Policy
 
@@ -74,7 +89,7 @@ rux quorum policy allow laptop ANTHROPIC_API_KEY github
 rux quorum policy deny laptop github
 ```
 
-Edit the policy on the vault host. Names are `github`, `claude`, `codex`, the credential names `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and `OPENAI_API_KEY`, any secret from `rix secret set NAME`, and `ssh-agent` for the Git key relay. `*` allows everything.
+Edit the policy on the vault host. Names are `github`, `claude`, `codex`, the credential names `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and `OPENAI_API_KEY`, any secret from `rix secret set NAME` (and `NAME@ACCOUNT` from `rix secret set NAME --account ACCOUNT`), and `ssh-agent` for the Git key relay (`ssh-agent:GUEST` for one guest). `*` allows everything.
 
 **Named model accounts.** A thread pinned to a [named account](../rix/accounts.md) asks the vault host for
 `NAME@ACCOUNT` (`ANTHROPIC_API_KEY@work`, `CLAUDE_CODE_OAUTH_TOKEN@work`, `OPENAI_API_KEY@client-x`,
@@ -97,7 +112,17 @@ Every request to the vault host is appended to `~/.rux/quorum-audit.jsonl`: time
 
 ### Git keys
 
-The vault host's rix can run each guest's `ssh-agent`; a member relays that socket over `/quorum/ssh-agent/GUEST` into the guest, so private keys never leave the vault host. This needs the vault host's authority to say which socket belongs to which guest, and members to serve the relayed socket; neither is wired up yet. Until it is, members use their local rix for Git keys, and `rux quorum status` says so on the `git keys` line. Thread and sub-agent guests don't use Git keys at all: they clone over HTTPS with the GitHub token (see [credentials](credentials.md#github-access)).
+On a member whose vault is the leader's, guests that get a Git agent use the vault host's Git keys, and private keys never leave the vault host. That's the guests [`rux agent`](rux-agent.md) starts, which clone over SSH. Thread and sub-agent guests don't use Git keys at all: they clone over HTTPS with the GitHub token (see [credentials](credentials.md#github-access)) and launch with `--no-git-agent`.
+
+How it works:
+
+1. `rux agent` runs rox with rux's hook in rix's place (`ROX_HOOKS`; rux hands every event that isn't about Git keys to rix unchanged).
+2. At pre-clone the hook asks the member's authority to start a relay for the guest. The authority first asks the vault host for the guest's agent over `/quorum/ssh-agent/GUEST`. The vault host checks the policy (`ssh-agent` or `ssh-agent:GUEST`), audits the request, and has its rix start an agent with its Git keys (`rix git-agent start GUEST@MEMBER --json`). A refusal fails the launch with the command that allows it. rux doesn't fall back to the member's keys.
+3. The authority serves a unix socket (`/tmp/rux-UID/ga-HASH.sock`, kept short for macOS) and rox forwards it into the guest as its Git agent. Each agent connection the guest makes is its own WebSocket to the vault host, so after a network blip the next git command just works.
+4. The authority lists its relays in `~/.rux/ssh-relays.json` and serves them again, at the same paths, when it restarts. A resume through rux (`rux agent`'s `rox shell`) serves the relay again too.
+5. When the guest goes down (`rux agent stop`), the relay stops and the vault host stops its agent (`rix git-agent stop GUEST@MEMBER --forget`).
+
+Keys with a passphrase the vault host's rix can't unlock without a terminal fail with rix's message: run `rix git-agent start GUEST@MEMBER` in a terminal on the vault host. `rux quorum status` shows on the `git keys` line whether this authority relays. A guest started or resumed by plain `rox`, outside rux, uses its local rix as before.
 
 ## Degraded states
 

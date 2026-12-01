@@ -14,7 +14,9 @@ import (
 
 // Every credential rux uses comes from rix: guests' Claude Code and Codex sign-ins through
 // rox's hooks (rox up --agents), the GitHub token from rix credential github, and the
-// secrets actions list from rix secret get. rux keeps none of them on disk.
+// secrets actions list from rix secret get. In a pack, a thread on the leader vault gets the
+// token, its actions' secrets and its model keys from the vault host's rix instead
+// (quorum_vault.go). rux keeps none of them on disk.
 
 // rixBin is rix from RIX_BIN, PATH, or beside this binary.
 func rixBin() (string, error) {

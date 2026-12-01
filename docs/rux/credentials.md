@@ -14,11 +14,13 @@ rux stores no credentials. Everything it needs comes from rix, on the machine ru
 | What | From | Set it with |
 | --- | --- | --- |
 | Claude Code or Codex in thread guests, Claude Code or Codex in `rux agent` guests | rox's hooks into rix, because rux starts guests with `rox up --agents claude` (or `codex`) | `rix auth claude`, `rix auth codex` |
-| GitHub, for the repo picker and for git in guests | `rix credential github` | `rix auth github` (a token), or nothing to use `gh`'s login |
-| Secrets that [actions](actions.md) list | `rix secret get` | `rix secret set NAME` |
+| GitHub, for the repo picker and for git in guests | `rix credential github`, through the vault source | `rix auth github` (a token), or nothing to use `gh`'s login |
+| Secrets that [actions](actions.md) list | `rix secret get`, through the thread's vault source | `rix secret set NAME` (`--account ACCOUNT` for `NAME@ACCOUNT`) |
 | Model API keys for the [harness](models.md) | rix secrets named for the provider | `rix secret set ANTHROPIC_API_KEY`, … |
 
 rux's own per-thread tokens only let a guest's runner talk to its own thread.
+
+In a [pack](quorum.md), "this host's rix" depends on the thread's [vault source](#vault-sources): `local` is the authority's own rix, `leader` the vault host's, for the GitHub token, action secrets and model keys (not for the sign-ins rix pushes into `rux agent` guests, which are this host's). The repo picker and pull request cards use the authority's default source.
 
 ## The model proxy
 
@@ -102,7 +104,14 @@ is `rix secret get KEY`, then the environment. Keys are held in
 memory for 10 minutes and never written to disk. The `leader` vault source asks the pack's vault host
 over the quorum link, under its [policy and audit](quorum.md#policy); it is the default for threads
 in a pack. When the vault source can't give a key (vault host unreachable, denied, missing), the proxy
-answers 502 with the reason. Turn the proxy off with `--model-proxy=false`. Without the proxy, rix signs the guest's agent in itself, and rux passes the thread's anthropic and openai accounts to `rox up --account claude=NAME --account codex=NAME`.
+answers 502 with the reason; a denial names the `rux quorum policy allow MEMBER NAME` command to run on
+the vault host. The `leader` source never falls back to this host's rix.
+
+The thread's vault source gives its GitHub token (for its guest's `rux git-credential` and the
+authority's read of its branch) and its actions' secrets the same way: `local` reads `rix credential github`
+and `rix secret get` on this host, unchanged; `leader` asks the vault host for `github` and for each
+secret by name (`NAME@ACCOUNT` for a named account's), each policed and audited there. The repo picker and
+pull request cards, which belong to no thread, use the authority's default source. Turn the proxy off with `--model-proxy=false`. Without the proxy, rix signs the guest's agent in itself, and rux passes the thread's anthropic and openai accounts to `rox up --account claude=NAME --account codex=NAME`.
 
 Thread and sub-agent guests are launched with `rox up --credentials=false --no-git-agent`.
 `--credentials=false` sets `launch.credentials: false` in the hook payload ([contract](../rox/rix-contract.md)),
@@ -117,7 +126,8 @@ This is for [`rux serve`](serve.md) threads:
 - The repo picker lists what the account can see (`GET /user/repos` with rix's token).
 - The runner clones the repo inside the guest. Git there, for the clone and for anything Claude runs,
   uses `rux git-credential`, which fetches the token from `rux serve` when git needs it. `rux serve`
-  asks rix for it, at most every five minutes. The token isn't written to the guest's disk or git
+  gets it from the thread's [vault source](#vault-sources): this host's rix (asked at most every five
+  minutes), or in a pack the vault host's (held for 10 minutes). The token isn't written to the guest's disk or git
   config. Commits use your host `git config --global` name and email when both are set, else your GitHub name and noreply address. Guests started by `rox up` get the same identity from rix as their global Git config.
 - That token can reach everything the account can, so treat a guest like your own shell, or give rix
   a fine-grained token limited to the repositories agents work on. `rux serve --github=false` turns
@@ -130,4 +140,4 @@ This is for [`rux serve`](serve.md) threads:
   (`rox up --clone-here`), so the guest never holds the token while it's set up or while `.rox.sh` runs.
   See [the repo's .rox.json and .rox.sh](projects-and-managers.md#the-repos-roxjson-and-roxsh).
 
-The harness and `rux agent` guests are different: they clone over SSH with your key through rix's Git agent (see [sub-agent guests](rux-agent.md#sub-agent-guests)).
+The harness and `rux agent` guests are different: they clone over SSH with your key through rix's Git agent (see [sub-agent guests](rux-agent.md#sub-agent-guests)). On a pack member whose vault is the leader's, that agent is a relay to the vault host's keys (see [quorum: Git keys](quorum.md#git-keys)).

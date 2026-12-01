@@ -78,7 +78,7 @@ prints the log, `wait` and `stop` work as usual, and `send` and `focus` need a p
 
 These apply to guests started by `rux agent spawn`:
 
-- GitHub repos are cloned over SSH, with your key from rix's Git agent, so private repos work and agents can push.
+- GitHub repos are cloned over SSH, with your key from rix's Git agent, so private repos work and agents can push. On a [pack](quorum.md) member whose vault is the leader's, the agent relays the vault host's keys instead (see [Git keys](quorum.md#git-keys)).
 - Without a branch, rox uses the repo's default branch.
 - New container guests get 4 GB of memory (`rux agent spawn --memory` changes it): an agent and a project's installs need more than Apple container's 1 GB default.
 

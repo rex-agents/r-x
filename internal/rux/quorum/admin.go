@@ -40,6 +40,15 @@ type adminRequest struct {
 	Member  string   `json:"member,omitempty"`
 	Secrets []string `json:"secrets,omitempty"`
 	Action  string   `json:"action,omitempty"`
+	Guest   string   `json:"guest,omitempty"`
+}
+
+// SSHRelayInfo is the answer to ssh-agent: whether this authority's guests get Git keys over
+// the relay, and the relay socket for the guest asked about.
+type SSHRelayInfo struct {
+	Relay     bool   `json:"relay"`
+	VaultHost string `json:"vault_host,omitempty"`
+	Socket    string `json:"socket,omitempty"`
 }
 
 // InviteInfo is the answer to invite.
@@ -85,6 +94,25 @@ func (n *Node) AdminHandler() http.Handler {
 			return nil, n.Deny(ctx, r.Member, r.Secrets...)
 		}
 		return nil, fmt.Errorf("unknown policy action %q", r.Action)
+	})
+	// ssh-agent: check (does the relay apply?), start (serve GUEST's relay, asking the vault host
+	// first), resume (serve it again if GUEST had one) and stop (stop it and release the vault
+	// host's agent). rux's rox hook calls it.
+	do("ssh-agent", func(ctx context.Context, r adminRequest) (any, error) {
+		info := SSHRelayInfo{Relay: n.WantsSSHRelay(), VaultHost: n.Config().VaultHost}
+		var err error
+		switch r.Action {
+		case "check":
+		case "start":
+			info.Socket, err = n.StartSSHRelay(ctx, r.Guest)
+		case "resume":
+			info.Socket, err = n.ResumeSSHRelay(r.Guest)
+		case "stop":
+			n.StopSSHRelay(ctx, r.Guest)
+		default:
+			err = fmt.Errorf("unknown ssh-agent action %q", r.Action)
+		}
+		return info, err
 	})
 	mux.HandleFunc("GET /admin/status", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, http.StatusOK, n.Status()) })
 	mux.HandleFunc("GET /admin/policy", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, http.StatusOK, n.Config().Policy) })

@@ -1,6 +1,7 @@
 package rux
 
 import (
+	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"fmt"
@@ -16,13 +17,23 @@ import (
 // login on this machine. The repo picker lists what that account can see, and guests fetch
 // the same token on demand through a git credential helper (rux git-credential), so it's
 // never written into a guest's disk, config or command line.
+//
+// The token comes through a vault source like the model keys: a thread's own vault for its
+// guest's git credential helper and its branch read, the authority's default vault for the repo
+// picker and pull request cards. In a pack that is usually the vault host's rix ("leader").
 type github struct {
 	off bool
+	// fetch reads the token from a vault source; thread is "" for the authority's own use.
+	// nil reads this host's rix (tests).
+	fetch func(ctx context.Context, vault, thread string) (*rixGitHubCred, error)
+	// vault is the authority's default vault source; nil is "local".
+	vault func() string
 
 	mu       sync.Mutex
-	token    string
-	tokenAt  time.Time
-	ident    *ghIdent
+	token    string    // the local vault's token, asked again every few minutes
+	tokenAt  time.Time //
+	ident    *ghIdent  // the commit identity for identTok
+	identTok string
 	repos    []ghRepo
 	reposAt  time.Time
 	reposErr error
@@ -104,37 +115,77 @@ func nextLink(link string) string {
 	return ""
 }
 
-// credential returns the token from rix (asked again every few minutes, in case it
-// changed or gh refreshed it) and the commit identity for that account.
-func (g *github) credential() (string, *ghIdent, error) {
+// defaultVault is the vault source for the authority's own GitHub use.
+func (g *github) defaultVault() string {
+	if g.vault == nil {
+		return "local"
+	}
+	return g.vault()
+}
+
+// tokenFrom is the token from a vault source. The local one is asked again every few minutes,
+// in case it changed or gh refreshed it. Others are asked every time: the leader vault keeps
+// what the vault host answered in memory for its TTL, and tells the vault host which thread
+// used it, so its audit names every thread.
+func (g *github) tokenFrom(ctx context.Context, vault, thread string) (string, error) {
+	fetch := func() (*rixGitHubCred, error) {
+		if g.fetch == nil {
+			return rixGitHubCredential()
+		}
+		return g.fetch(ctx, vault, thread)
+	}
+	if vault != "local" {
+		c, err := fetch()
+		if err != nil {
+			return "", err
+		}
+		return c.Password, nil
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.token == "" || time.Since(g.tokenAt) > 5*time.Minute {
-		c, err := rixGitHub()
+		c, err := fetch()
 		if err != nil {
-			return "", nil, err
-		}
-		if c.Password != g.token {
-			g.ident = nil
+			g.token = ""
+			return "", err
 		}
 		g.token, g.tokenAt = c.Password, time.Now()
 	}
-	if g.ident == nil {
+	return g.token, nil
+}
+
+// credential returns the token from a vault source for a thread ("" for the authority's own
+// use) and the commit identity for that account.
+func (g *github) credential(ctx context.Context, vault, thread string) (string, *ghIdent, error) {
+	token, err := g.tokenFrom(ctx, vault, thread)
+	if err != nil {
+		return "", nil, err
+	}
+	g.mu.Lock()
+	ident := g.ident
+	if g.identTok != token {
+		ident = nil
+	}
+	g.mu.Unlock()
+	if ident == nil {
 		var u struct {
 			ID    int64  `json:"id"`
 			Login string `json:"login"`
 			Name  string `json:"name"`
 		}
-		if _, err := ghAPI(g.token, "user", &u); err != nil {
+		if _, err := ghAPI(token, "user", &u); err != nil {
 			return "", nil, err
 		}
 		name := u.Name
 		if name == "" {
 			name = u.Login
 		}
-		g.ident = &ghIdent{Login: u.Login, Name: name, Email: fmt.Sprintf("%d+%s@users.noreply.github.com", u.ID, u.Login)}
+		ident = &ghIdent{Login: u.Login, Name: name, Email: fmt.Sprintf("%d+%s@users.noreply.github.com", u.ID, u.Login)}
+		g.mu.Lock()
+		g.ident, g.identTok = ident, token
+		g.mu.Unlock()
 	}
-	return g.token, g.ident, nil
+	return token, ident, nil
 }
 
 // listRepos returns the cached repo list, refreshing it in the background once
@@ -157,7 +208,9 @@ func (g *github) listRepos() ([]ghRepo, error) {
 
 func (g *github) fetchRepos() {
 	repos, err := func() ([]ghRepo, error) {
-		token, _, err := g.credential()
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		token, err := g.tokenFrom(ctx, g.defaultVault(), "")
 		if err != nil {
 			return nil, err
 		}
@@ -220,7 +273,7 @@ func (s *server) handleGitCredential(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.mu.Lock()
-	tok, gone := t.meta.Token, t.meta.Status == "destroyed"
+	tok, gone, meta := t.meta.Token, t.meta.Status == "destroyed", t.meta
 	t.mu.Unlock()
 	auth := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if gone || subtle.ConstantTimeCompare([]byte(auth), []byte(tok)) != 1 {
@@ -231,9 +284,12 @@ func (s *server) handleGitCredential(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "GitHub access is off (rux serve --github=false)", 404)
 		return
 	}
-	token, ident, err := s.gh.credential()
+	// The thread's vault: the vault host's token for a thread on the leader vault, never this
+	// host's instead.
+	token, ident, err := s.gh.credential(r.Context(), s.vaultFor(&meta), meta.ID)
 	if err != nil {
-		http.Error(w, err.Error(), 502)
+		log.Printf("git credential for thread %s: %v", meta.ID, err)
+		http.Error(w, "rux has no GitHub token for this thread: "+err.Error(), 502)
 		return
 	}
 	name, email := ident.Name, ident.Email
