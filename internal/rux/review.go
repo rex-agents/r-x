@@ -141,7 +141,7 @@ func newReviewHub(s *server) (*reviewHub, error) {
 	h.serveLocal = rox.ServeLocal
 	h.simdAddr = net.JoinHostPort("127.0.0.1", strconv.Itoa(sim.DefaultPort))
 	h.deleteDevice = deleteSimDevice
-	h.dial =func(addr string) bool {
+	h.dial = func(addr string) bool {
 		c, err := net.DialTimeout("tcp", addr, 500*time.Millisecond)
 		if err == nil {
 			c.Close()

@@ -214,7 +214,7 @@ type toolRun struct {
 	// It's only in the run's environment on the host, and stops working when the run ends.
 	token string
 
-	mu      sync.Mutex
+	mu       sync.Mutex
 	lines    []string
 	notify   chan struct{} // closed and replaced on every change
 	state    string        // approval, queued, running, done, failed, denied
