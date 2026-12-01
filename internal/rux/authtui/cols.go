@@ -84,9 +84,10 @@ func (m *Model) projectName(id string) string {
 
 // projectGroup is a project's manager and its other threads.
 type projectGroup struct {
-	id      string
-	mgr     *authapi.ThreadSummary
-	threads []*authapi.ThreadSummary // everything but the manager, newest first
+	id       string
+	mgr      *authapi.ThreadSummary
+	mgrLocal bool                     // mgr is this authority's
+	threads  []*authapi.ThreadSummary // everything but the manager, newest first
 }
 
 // groups sorts every thread in the pack into its project: the manager apart, the rest newest
@@ -109,8 +110,16 @@ func (m *Model) groups() []*projectGroup {
 				continue
 			}
 			g := get(t.Project)
+			if t.Kind == "manager" && deadThread(t) {
+				continue // a destroyed manager is no project's manager (the project starts a new one)
+			}
 			if t.Kind == "manager" && t.Project != "" {
-				g.mgr = t
+				// Several authorities can have a manager for the same project id (repo projects share
+				// ids across the pack): prefer this authority's, then the newest, never pack order.
+				local := m.pack.Authorities[i].Local
+				if g.mgr == nil || (local && !g.mgrLocal) || (local == g.mgrLocal && t.Created > g.mgr.Created) {
+					g.mgr, g.mgrLocal = t, local
+				}
 			} else {
 				g.threads = append(g.threads, t)
 			}
@@ -249,7 +258,7 @@ func (m *Model) leaderNodes() []node {
 func (m *Model) leadThread() *authapi.ThreadSummary {
 	for i := range m.pack.Authorities {
 		for j := range m.pack.Authorities[i].Threads {
-			if t := &m.pack.Authorities[i].Threads[j]; t.Kind == "lead" && t.Status != "destroyed" {
+			if t := &m.pack.Authorities[i].Threads[j]; t.Kind == "lead" && !deadThread(t) {
 				return t
 			}
 		}
@@ -508,4 +517,10 @@ func (m *Model) mselected(c int) *node {
 		return nil
 	}
 	return &col[min(max(m.msel[c], 0), len(col)-1)]
+}
+
+// deadThread reports whether t's guest is gone or going, so it can't be a project's manager or
+// the lead any more.
+func deadThread(t *authapi.ThreadSummary) bool {
+	return t.Status == "destroyed" || t.Status == "destroying" || t.Archived
 }
