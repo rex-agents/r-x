@@ -242,3 +242,18 @@ func plural(n int, one, many string) string {
 	}
 	return many
 }
+
+// GitLaunchSettings is what a pre-clone answers besides the agent: the pinned Git server keys
+// for the launch (override is its --git-known-hosts) and whether the guest keeps its Git agent
+// for its whole life. rux's hook uses it when the keys come from the pack's vault host.
+func GitLaunchSettings(override string) (knownHostsText string, forward bool, err error) {
+	c, err := LoadConfig("")
+	if err != nil {
+		return "", false, err
+	}
+	if knownHostsText, err = knownHosts(c, override); err != nil {
+		return "", false, err
+	}
+	forward, err = c.GitAgent()
+	return knownHostsText, forward, err
+}

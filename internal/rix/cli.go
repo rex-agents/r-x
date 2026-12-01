@@ -669,62 +669,81 @@ func statusCommand() *cobra.Command {
 
 func gitAgentCommand() *cobra.Command {
 	c := &cobra.Command{Use: "git-agent", Short: "manage a guest's Git SSH agent"}
-	c.AddCommand(
-		&cobra.Command{Use: "start NAME", Short: "start the guest's Git agent, asking for key passphrases here", Args: cobra.ExactArgs(1),
-			RunE: func(_ *cobra.Command, args []string) error {
-				name := args[0]
-				state, err := loadState(name)
+	var startJSON, stopJSON, forget bool
+	start := &cobra.Command{Use: "start NAME", Short: "start the guest's Git agent, asking for key passphrases here", Args: cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			name := args[0]
+			if startJSON {
+				// For a program (the pack's vault host relaying the agent to a member): no
+				// terminal, so keys rix can't unlock without one are an error.
+				sock, err := ensureAgent(name)
 				if err != nil {
 					return err
 				}
-				keys := state.GitKeys
-				if len(keys) == 0 {
-					c, err := LoadConfig("")
-					if err != nil {
-						return err
-					}
-					if keys, _, err = resolveKeys(c, nil); err != nil {
-						return err
-					}
-					state.Forward = true
-				}
-				if len(keys) == 0 {
-					return errors.New("No Git SSH keys to load. Add one with rix key add PATH")
-				}
-				var pid int
-				err = ui.Suspend(func() error {
-					var err error
-					pid, err = startAgent(name, agentSocket(name), keys, true)
-					return err
-				})
+				return json.NewEncoder(os.Stdout).Encode(map[string]string{"socket": sock})
+			}
+			state, err := loadState(name)
+			if err != nil {
+				return err
+			}
+			keys := state.GitKeys
+			if len(keys) == 0 {
+				c, err := LoadConfig("")
 				if err != nil {
 					return err
 				}
-				if pid > 0 {
-					recordAgent(state, pid)
-				}
-				state.GitKeys = keys
-				if err := saveState(name, state); err != nil {
-					discardAgent(name, pid)
+				if keys, _, err = resolveKeys(c, nil); err != nil {
 					return err
 				}
-				ui.Done("Git agent for %s holds %s", name, keyNames(keys))
-				ui.Hint("Run " + ui.Code("rox reconnect "+name) + " to forward it into the guest")
-				return nil
-			}},
-		&cobra.Command{Use: "stop NAME", Short: "stop the guest's Git agent", Args: cobra.ExactArgs(1),
-			RunE: func(_ *cobra.Command, args []string) error {
-				state, err := loadState(args[0])
-				if err != nil {
-					return err
-				}
-				stopAgent(args[0], state)
-				if err := saveState(args[0], state); err != nil {
-					return err
-				}
-				ui.Done("Stopped the Git agent for %s", args[0])
-				return nil
-			}},
+				state.Forward = true
+			}
+			if len(keys) == 0 {
+				return errors.New("No Git SSH keys to load. Add one with rix key add PATH")
+			}
+			var pid int
+			err = ui.Suspend(func() error {
+				var err error
+				pid, err = startAgent(name, agentSocket(name), keys, true)
+				return err
+			})
+			if err != nil {
+				return err
+			}
+			if pid > 0 {
+				recordAgent(state, pid)
+			}
+			state.GitKeys = keys
+			if err := saveState(name, state); err != nil {
+				discardAgent(name, pid)
+				return err
+			}
+			ui.Done("Git agent for %s holds %s", name, keyNames(keys))
+			ui.Hint("Run " + ui.Code("rox reconnect "+name) + " to forward it into the guest")
+			return nil
+		}}
+	start.Flags().BoolVar(&startJSON, "json", false, "don't ask for passphrases; print the agent's socket as JSON")
+	stop := &cobra.Command{Use: "stop NAME", Short: "stop the guest's Git agent", Args: cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			state, err := loadState(args[0])
+			if err != nil {
+				return err
+			}
+			stopAgent(args[0], state)
+			if forget {
+				os.RemoveAll(filepath.Join(StateRoot(), args[0]))
+				os.RemoveAll(runtimeDir(args[0]))
+			} else if err := saveState(args[0], state); err != nil {
+				return err
+			}
+			if stopJSON {
+				return json.NewEncoder(os.Stdout).Encode(map[string]bool{"ok": true})
+			}
+			ui.Done("Stopped the Git agent for %s", args[0])
+			return nil
+		}}
+	stop.Flags().BoolVar(&forget, "forget", false, "forget the guest too, as when it's removed")
+	stop.Flags().BoolVar(&stopJSON, "json", false, "print the result as JSON")
+	c.AddCommand(start, stop,
 		&cobra.Command{Use: "sock NAME", Short: "print the guest's Git agent socket", Args: cobra.ExactArgs(1),
 			RunE: func(_ *cobra.Command, args []string) error {
 				fmt.Println(agentSocket(args[0]))
@@ -732,6 +751,42 @@ func gitAgentCommand() *cobra.Command {
 			}},
 	)
 	return c
+}
+
+// ensureAgent starts NAME's Git agent without a terminal (or finds it running) with the keys
+// its state names, else the configured ones, and returns its socket.
+func ensureAgent(name string) (string, error) {
+	state, err := loadState(name)
+	if err != nil {
+		return "", err
+	}
+	keys := state.GitKeys
+	if len(keys) == 0 {
+		c, err := LoadConfig("")
+		if err != nil {
+			return "", err
+		}
+		if keys, _, err = resolveKeys(c, nil); err != nil {
+			return "", err
+		}
+	}
+	if len(keys) == 0 {
+		return "", errors.New("No Git SSH keys to load. Add one with rix key add PATH")
+	}
+	sock := agentSocket(name)
+	pid, err := startAgent(name, sock, keys, false)
+	if err != nil {
+		return "", err
+	}
+	if pid > 0 {
+		recordAgent(state, pid)
+	}
+	state.GitKeys, state.Forward = keys, true
+	if err := saveState(name, state); err != nil {
+		discardAgent(name, pid)
+		return "", err
+	}
+	return sock, nil
 }
 
 func hookCommand() *cobra.Command {

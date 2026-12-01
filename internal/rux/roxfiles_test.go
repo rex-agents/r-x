@@ -247,7 +247,7 @@ func TestPrivateRepoReadsWithTheGitHubToken(t *testing.T) {
 	}
 
 	s, th, _ = testServer(t)
-	s.gh = &github{token: token, tokenAt: time.Now(), ident: &ghIdent{Login: "u"}}
+	s.gh = &github{token: token, tokenAt: time.Now(), ident: &ghIdent{Login: "u"}, identTok: token}
 	log = fakeRoxUp(t, s, false)
 	up := provisionFor(t, s, th, log, repo, "main", nil)
 	if !strings.Contains(up, "--clone-here") || !strings.Contains(threadLog(th), "found .rox.sh on main") {

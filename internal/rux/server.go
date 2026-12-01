@@ -254,11 +254,9 @@ func runServe(args []string) {
 	s.allowTailnet()
 	s.models = &modelCache{claudeBin: *claudeBin, dir: filepath.Join(s.dataDir, "tmp")}
 	go s.models.list()
-	s.gh = &github{off: !*ghOn}
+	s.gh = &github{off: !*ghOn, fetch: s.vaultGitHub, vault: s.defaultVault}
 	s.tools = newToolHost(s.dataDir)
-	if s.gh.enabled() {
-		go s.gh.listRepos() // warm the repo picker
-	}
+	s.tools.leaderVault = func() bool { return s.defaultVault() == "leader" }
 	if err := s.loadThreads(); err != nil {
 		log.Fatal(err)
 	}
@@ -318,6 +316,9 @@ func runServe(args []string) {
 	}
 	if err := s.node.ServeAdmin(context.Background()); err != nil {
 		log.Printf("warning: no quorum admin socket (%v), so rux quorum can't manage this authority while it runs", err)
+	}
+	if s.gh.enabled() {
+		go s.gh.listRepos() // warm the repo picker, from the vault the authority uses once it is in its pack
 	}
 	go func() { log.Fatal(serveUnix(sockLn, s.userOnly(s.federate(app)))) }()
 	log.Printf("authority %s: web app on %s and %s (backend %s, data %s)", s.authName(), s.selfURL, sockLn.Addr(), s.backend, s.dataDir)

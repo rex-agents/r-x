@@ -381,6 +381,9 @@ func agentPane(args []string) {
 	if err != nil {
 		failed("rox isn't on PATH")
 	}
+	// On a pack member whose vault is the leader's, the guest's Git agent relays the vault host's
+	// keys (githook.go). Set for this process, so rox shell's resumes use it too.
+	useGitRelay()
 	// A stop or a closed pane cancels rox add, but not rox up: an up that has begun owns
 	// a guest only its launch line names, so it finishes and the result is recorded.
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGHUP, syscall.SIGTERM, syscall.SIGINT, syscall.SIGPIPE)
@@ -1182,6 +1185,7 @@ func removeGuest(a *subAgent) error {
 	if cur.Guest == "" || cur.Shared {
 		return nil
 	}
+	useGitRelay() // so the down hook stops the guest's Git key relay, if it has one
 	down := []string{"down"}
 	if cur.Host != "" {
 		down = append(down, "-S", cur.Host)

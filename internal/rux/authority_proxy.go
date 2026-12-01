@@ -52,9 +52,39 @@ type Credential struct {
 // named secret, a configured provider's key. account is "" for the default credentials or a
 // named rix account, which must be there: a missing one is an error, never the default.
 // Implementations needn't cache: the proxy holds results for vaultTTL.
+//
+// The same source gives the authority's other credentials, so a thread's vault decides all of
+// them: Secrets are the secrets an action lists, each NAME or NAME@ACCOUNT (a named account's,
+// never the default's), all present or an error; GitHub is the GitHub token. thread is "" for
+// the authority's own use (repo listing, pull request cards).
 type VaultSource interface {
 	Credential(ctx context.Context, thread, provider, account string) (Credential, error)
 	Secret(ctx context.Context, thread, name, account string) (string, error)
+	Secrets(ctx context.Context, thread string, names []string) (map[string]string, error)
+	GitHub(ctx context.Context, thread string) (*rixGitHubCred, error)
+}
+
+// vaultSource is the vault source registered under name.
+func (s *server) vaultSource(name string) (VaultSource, error) {
+	s.mu.Lock()
+	src := s.vaults[name]
+	s.mu.Unlock()
+	if src == nil {
+		return nil, fmt.Errorf("vault source %q isn't available on this authority", name)
+	}
+	return src, nil
+}
+
+// defaultVault is the vault source for the authority's own use, outside any thread.
+func (s *server) defaultVault() string { return s.vaultFor(&threadMeta{}) }
+
+// vaultGitHub is the GitHub token from the named vault source.
+func (s *server) vaultGitHub(ctx context.Context, vault, thread string) (*rixGitHubCred, error) {
+	src, err := s.vaultSource(vault)
+	if err != nil {
+		return nil, err
+	}
+	return src.GitHub(ctx, thread)
 }
 
 // SetVaultSource registers a vault source under a name ("local", "leader").
@@ -182,11 +212,9 @@ func (p *modelProxy) credential(ctx context.Context, vault, thread, account stri
 	if ok && p.now().Sub(c.at) < vaultTTL {
 		return c.cred, nil
 	}
-	p.s.mu.Lock()
-	src := p.s.vaults[vault]
-	p.s.mu.Unlock()
-	if src == nil {
-		return Credential{}, fmt.Errorf("vault source %q isn't available on this authority", vault)
+	src, err := p.s.vaultSource(vault)
+	if err != nil {
+		return Credential{}, err
 	}
 	var cred Credential
 	if rt.legacy {
@@ -355,10 +383,12 @@ type localVault struct {
 	agent          func(agent, setting string) string                               // a rix agent credential file's contents
 	accountAgent   func(agent, account, setting string) string                      // a named account's credential file's contents
 	env            func(string) string
+	github         func() (*rixGitHubCred, error) // rix credential github
 }
 
 func newLocalVault() *localVault {
 	return &localVault{
+		github: func() (*rixGitHubCred, error) { return rixGitHubCredential() },
 		secrets: func(names ...string) (map[string]string, error) {
 			v, _, err := rixSecrets(names)
 			return v, err
@@ -523,4 +553,56 @@ func (v *localVault) Secret(ctx context.Context, thread, name, account string) (
 		return val, nil
 	}
 	return "", fmt.Errorf("%s isn't in rix. Store it with: rix secret set %s", name, name)
+}
+
+// Secrets reads an action's secrets from rix (rix secret get, with --account for NAME@ACCOUNT),
+// and nothing else: unlike a model key, an action's secret never comes from the environment.
+func (v *localVault) Secrets(ctx context.Context, thread string, names []string) (map[string]string, error) {
+	out := map[string]string{}
+	byAccount := map[string][]string{}
+	var accounts, missing []string
+	for _, n := range names {
+		base, account, _ := strings.Cut(n, "@")
+		if _, ok := byAccount[account]; !ok {
+			accounts = append(accounts, account)
+		}
+		byAccount[account] = append(byAccount[account], base)
+	}
+	for _, account := range accounts {
+		bases := byAccount[account]
+		var got map[string]string
+		var err error
+		if account == "" {
+			got, err = v.secrets(bases...)
+		} else {
+			got, err = v.accountSecrets(account, bases...)
+		}
+		if err != nil {
+			return nil, err
+		}
+		for _, b := range bases {
+			if val, ok := got[b]; ok {
+				out[b+atAccount(account)] = val
+			} else {
+				missing = append(missing, b+atAccount(account))
+			}
+		}
+	}
+	if len(missing) > 0 {
+		return nil, fmt.Errorf("rix has no secret %s; run %s", strings.Join(missing, ", "), secretSetHint(missing[0]))
+	}
+	return out, nil
+}
+
+// secretSetHint is the rix command that stores a secret, NAME or NAME@ACCOUNT.
+func secretSetHint(name string) string {
+	if base, account, ok := strings.Cut(name, "@"); ok {
+		return "rix secret set " + base + " --account " + account
+	}
+	return "rix secret set " + name
+}
+
+// GitHub is rix credential github on this host.
+func (v *localVault) GitHub(ctx context.Context, thread string) (*rixGitHubCred, error) {
+	return v.github()
 }

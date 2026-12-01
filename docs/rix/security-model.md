@@ -10,7 +10,8 @@ What rix keeps on your machine, what it puts in guests, and how.
 ## Stays on your machine
 
 Git private keys and their passphrases (only the agent socket is forwarded; guests can sign with the keys while
-the forward is up but cannot read them); [named secrets](named-secrets.md); the GitHub token (served to tools on
+the forward is up but cannot read them; in a rux pack, members' guests sign with the vault host's keys through a
+relay, and the keys stay on the vault host); [named secrets](named-secrets.md); the GitHub token (served to tools on
 stdout on request); every config and secret file, all mode 0600 in 0700 folders, and rix refuses credential
 files that others can read.
 

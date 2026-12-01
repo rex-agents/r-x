@@ -34,8 +34,14 @@ type Config struct {
 	Execute func(ctx context.Context, p Placement) (json.RawMessage, error)
 	// Vault is where this authority's secrets come from when it is the vault host. Default: rix.
 	Vault VaultProvider
-	// SSHAgentSocket returns the vault host's ssh-agent socket for a guest (phase 2).
-	SSHAgentSocket func(guest string) (string, error)
+	// SSHAgentSocket returns the vault host's ssh-agent socket for a member's guest, starting
+	// the agent with the vault host's Git keys if it isn't running. Unset: no relay is served.
+	SSHAgentSocket func(member, guest string) (string, error)
+	// SSHAgentRelease stops that agent once the member's guest is gone.
+	SSHAgentRelease func(member, guest string)
+	// LeaderVault reports whether this authority's own vault is the vault host's (its guests'
+	// Git keys come over the relay). Unset: it is whenever it's a member.
+	LeaderVault func() bool
 
 	HTTPClient     *http.Client  // for dialing other authorities (e.g. with TLS roots)
 	ReportInterval time.Duration // default 2s
@@ -67,6 +73,7 @@ type Node struct {
 	pack    *packHub
 	vault   *LeaderVault
 	vhost   *vaultHost
+	relays  sshRelays
 	hostMu  sync.Mutex // serializes recovery and leave
 }
 
@@ -115,7 +122,9 @@ func New(cfg Config) (*Node, error) {
 	n.pack = newPackHub(n)
 	n.vault = newLeaderVault(n)
 	n.vhost = newVaultHost(n)
-	n.fsm.onChange = func() { n.persistSeed(); n.pack.membershipChanged(); n.NotifyChange() }
+	// A change to the replicated config (a policy change, a new vault host) drops the secrets this
+	// member holds, so a deny takes effect now, not when they expire.
+	n.fsm.onChange = func() { n.vault.Invalidate(); n.persistSeed(); n.pack.membershipChanged(); n.NotifyChange() }
 	return n, nil
 }
 
@@ -174,6 +183,9 @@ func (n *Node) Start(ctx context.Context) error {
 	if err := n.startRaft(nil); err != nil {
 		return err
 	}
+	if n.InPack() {
+		n.restoreSSHRelays()
+	}
 	n.wg.Add(2)
 	go func() { defer n.wg.Done(); n.leaderLoop() }()
 	go func() { defer n.wg.Done(); n.reportLoop() }()
@@ -190,6 +202,7 @@ func (n *Node) Close() error {
 		cancel()
 	}
 	n.wg.Wait()
+	n.closeSSHRelays()
 	n.stopRaft()
 	return nil
 }

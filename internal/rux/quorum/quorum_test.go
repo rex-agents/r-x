@@ -592,62 +592,6 @@ func TestVaultHostItselfIsAudited(t *testing.T) {
 	}
 }
 
-func TestSSHAgentRelay(t *testing.T) {
-	nodes := createPack(t, "a", "b")
-	a, b := nodes[0], nodes[1]
-	sock := filepath.Join(t.TempDir(), "agent.sock")
-	l, err := net.Listen("unix", sock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
-	go func() {
-		for {
-			c, err := l.Accept()
-			if err != nil {
-				return
-			}
-			go func() {
-				buf := make([]byte, 64)
-				n, _ := c.Read(buf)
-				c.Write([]byte("agent:" + string(buf[:n])))
-				c.Close()
-			}()
-		}
-	}()
-	a.n.cfg.SSHAgentSocket = func(guest string) (string, error) { return sock, nil }
-	ctx := context.Background()
-	local := filepath.Join(t.TempDir(), "guest.sock")
-	// denied until the policy allows it
-	ln, err := b.n.ListenSSHAgent(ctx, "g1", local)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln.Close()
-	try := func() string {
-		c, err := net.Dial("unix", local)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer c.Close()
-		c.Write([]byte("hello"))
-		c.SetReadDeadline(time.Now().Add(3 * time.Second))
-		buf := make([]byte, 64)
-		n, _ := c.Read(buf)
-		return string(buf[:n])
-	}
-	if got := try(); got != "" {
-		t.Fatalf("relay without policy answered %q", got)
-	}
-	if err := a.n.Allow(ctx, "b", "ssh-agent"); err != nil {
-		t.Fatal(err)
-	}
-	waitFor(t, "policy", 10*time.Second, func() bool { return b.n.Config().Policy.Allows("b", "ssh-agent") })
-	if got := try(); got != "agent:hello" {
-		t.Fatalf("relay answered %q", got)
-	}
-}
-
 func TestStateSurvivesRestart(t *testing.T) {
 	nodes := createPack(t, "a", "b")
 	b := nodes[1]

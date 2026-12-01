@@ -48,6 +48,27 @@ func (f *fakeVault) Secret(ctx context.Context, thread, name, account string) (s
 	return "", errors.New("no " + name)
 }
 
+func (f *fakeVault) Secrets(ctx context.Context, thread string, names []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, n := range names {
+		f.asked = append(f.asked, n)
+		v := f.secrets[n]
+		if v == "" {
+			return nil, errors.New("no " + n)
+		}
+		out[n] = v
+	}
+	return out, nil
+}
+
+func (f *fakeVault) GitHub(ctx context.Context, thread string) (*rixGitHubCred, error) {
+	f.calls.Add(1)
+	if v := f.secrets["github"]; v != "" {
+		return &rixGitHubCred{Username: "x-access-token", Password: v}, nil
+	}
+	return nil, errors.New("no github")
+}
+
 // proxyServer is an authority with one thread (token "tok"), a vault and a fake upstream.
 func proxyServer(t *testing.T, v VaultSource) (*server, *httptest.Server, *httptest.Server, chan *http.Request) {
 	t.Helper()

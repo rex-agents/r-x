@@ -157,7 +157,7 @@ func readRoxFiles(repo, branch, token string) (roxFiles, error) {
 func (s *server) threadRoxFiles(t *thread, m threadMeta) roxFiles {
 	token := ""
 	if s.gh.enabled() && strings.HasPrefix(m.Repo, githubGitURL+"/") {
-		token, _, _ = s.gh.credential() // without one, a public repo still reads
+		token, _ = s.gh.tokenFrom(context.Background(), s.vaultFor(&m), m.ID) // without one, a public repo still reads
 	}
 	where := cmpOr(m.Branch, "the default branch")
 	f, err := readRoxFiles(m.Repo, m.Branch, token)
