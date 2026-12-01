@@ -174,16 +174,20 @@ func findThread(p authapi.Pack, ok func(*authapi.ThreadSummary) bool) *authapi.T
 
 // resolve finds the lead's or the manager's thread in the pack, once it exists.
 func (m *chatModel) resolve() tea.Cmd {
+	// A lead or a project's manager can be replaced (its guest destroyed, a new one started, maybe on
+	// another authority): follow the live one rather than stay on the dead thread.
+	if m.thread != "" && m.havePack && (m.tg.Lead || m.tg.Project != "") && m.sub == "" {
+		if cur := packThread(m.pack, m.thread); cur == nil || deadThread(cur) {
+			if next := m.liveTarget(); next != nil && next.ID != m.thread {
+				m.thread = next.ID
+				return m.fetchEvents()
+			}
+		}
+	}
 	if m.thread != "" || !m.havePack {
 		return nil
 	}
-	var t *authapi.ThreadSummary
-	switch {
-	case m.tg.Lead:
-		t = findThread(m.pack, func(t *authapi.ThreadSummary) bool { return t.Kind == "lead" })
-	case m.tg.Project != "":
-		t = findThread(m.pack, func(t *authapi.ThreadSummary) bool { return t.Kind == "manager" && t.Project == m.tg.Project })
-	}
+	t := m.liveTarget()
 	if t == nil {
 		return nil
 	}
@@ -522,4 +526,27 @@ func (m *chatModel) decoded() chatview.Data {
 		*d = decodedEvents{slot: m.slot(), first: first, n: len(evs), data: decodeThread(evs)}
 	}
 	return m.dec.data
+}
+
+// liveTarget is the lead's or the project's manager thread that's alive now, if any.
+func (m *chatModel) liveTarget() *authapi.ThreadSummary {
+	switch {
+	case m.tg.Lead:
+		return findThread(m.pack, func(t *authapi.ThreadSummary) bool { return t.Kind == "lead" })
+	case m.tg.Project != "":
+		return findThread(m.pack, func(t *authapi.ThreadSummary) bool { return t.Kind == "manager" && t.Project == m.tg.Project })
+	}
+	return nil
+}
+
+// packThread is the thread with id in p, live or not.
+func packThread(p authapi.Pack, id string) *authapi.ThreadSummary {
+	for i := range p.Authorities {
+		for j := range p.Authorities[i].Threads {
+			if t := &p.Authorities[i].Threads[j]; t.ID == id {
+				return t
+			}
+		}
+	}
+	return nil
 }

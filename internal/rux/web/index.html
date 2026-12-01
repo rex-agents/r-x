@@ -1865,6 +1865,21 @@ function packFeed(onChange, onLive) {
   return () => { es.close(); packFeedOn = false; };
 }
 const projName = (id) => !id ? "scratch" : (projects.find(x => x.id === id) || {}).name || id;
+// A thread whose guest is gone or going: it can't be a project's manager any more.
+const deadThread = (t) => t.status === "destroyed" || t.status === "destroying" || t.archived;
+// The project's live manager among list: several authorities can have one for the same project id
+// (repo ids are shared across the pack), so prefer this authority's, then the newest; never a
+// destroyed one, and never just the first in pack order.
+function liveManager(list, p) {
+  const local = (p?.authorities || []).find(a => a.local)?.name;
+  let best = null;
+  for (const t of list) {
+    if (t.kind !== "manager" || deadThread(t)) continue;
+    const tl = t.authority === local, bl = best && best.authority === local;
+    if (!best || (tl && !bl) || (tl === bl && String(t.created || "") > String(best.created || ""))) best = t;
+  }
+  return best;
+}
 // Group the pack's threads by project: the manager, its workers (children of the manager plus threads
 // started by hand), newest first. Threads that are another thread's sub-agent stay under that thread.
 function packProjects(p) {
@@ -1874,8 +1889,8 @@ function packProjects(p) {
   for (const t of ts) { const k = t.project || ""; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); }
   const out = [];
   for (const [id, list] of groups) {
-    const manager = list.find(t => t.kind === "manager");
-    const rest = list.filter(t => t !== manager && !(t.parent && t.parent !== manager?.id && byId.has(t.parent)));
+    const manager = liveManager(list, p);
+    const rest = list.filter(t => t !== manager && !(t.kind === "manager" && deadThread(t)) && !(t.parent && t.parent !== manager?.id && byId.has(t.parent)));
     const workers = rest.sort((a, b) => String(b.updated || "").localeCompare(String(a.updated || "")));
     out.push({ id, manager, workers, all: list });
   }
@@ -4553,7 +4568,7 @@ function resolveLinks(refs) {
 function fixtureLink(ref) {
   const [, kind = "", a = "", b = ""] = ref.match(/^(lead|project|thread)\/?([^/]*)\/?(.*)$/) || [];
   const ts = allThreads(packState);
-  if (kind === "project") { const m = ts.find(t => t.kind === "manager" && t.project === a); return m ? { ref, state: "ok", kind: "manager", thread: m.id, title: projName(a) + " manager", project: a, project_name: projName(a), status: m.status, updated: m.updated } : { ref, state: "missing" }; }
+  if (kind === "project") { const m = liveManager(ts.filter(t => t.project === a), packState); return m ? { ref, state: "ok", kind: "manager", thread: m.id, title: projName(a) + " manager", project: a, project_name: projName(a), status: m.status, updated: m.updated } : { ref, state: "missing" }; }
   const t = ts.find(t => t.id === a);
   if (!t) return { ref, state: "missing" };
   const s = b && (t.subagents || []).find(x => x.id === b || x.name === b);
