@@ -52,7 +52,7 @@ func newCheckout(t *testing.T, dir, remote string) string {
 
 func dirServer(t *testing.T) *server {
 	t.Helper()
-	dir := t.TempDir()
+	dir := dataTempDir(t)
 	return &server{threads: map[string]*thread{}, projects: map[string]*project{}, backend: "rox", dataDir: dir, name: "mac",
 		started: time.Now(), roxBin: "/nonexistent/rox", advertise: "127.0.0.1:1", memory: "1g",
 		models: &modelCache{claudeBin: "/nonexistent/claude", dir: dir}, tools: newToolHost(dir)}
