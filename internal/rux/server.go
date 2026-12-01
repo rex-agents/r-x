@@ -1180,6 +1180,7 @@ func (s *server) destroyThread(t *thread) {
 		t.mu.Unlock()
 	}
 	go func() {
+		s.reviews.stopHostSims(t) // the thread's simulator devices on this Mac go with it
 		if backend == "local" {
 			s.stopLocal(t)
 			destroyed()
@@ -1974,6 +1975,7 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	guest.HandleFunc("GET /tools", s.handleGuestTools)
 	guest.HandleFunc("POST /tools/run", s.handleGuestToolRun)
 	guest.HandleFunc("GET /tools/runs/{run}", s.handleGuestToolStatus)
+	guest.HandleFunc("POST /tools/runs/{run}/host-sim", s.handleHostSim) // loopback only: ios-sim runs on this machine
 	guest.HandleFunc("GET /dl/rux-runner", func(w http.ResponseWriter, r *http.Request) {
 		path, err := s.runnerFor(guestOS(r.URL.Query().Get("os")), guestArch(r.URL.Query().Get("arch")))
 		if err != nil {

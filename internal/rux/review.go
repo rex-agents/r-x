@@ -115,6 +115,10 @@ type reviewHub struct {
 	closeTunnel func(guest string, port int) error
 	serveLocal  func(public bool, candidates []int, local int) (int, string, error)
 	dial        func(addr string) bool
+	// simdAddr is this Mac's own rox-simd (host-sim reviews), and deleteDevice removes a
+	// simulator device the ios-sim action made.
+	simdAddr     string
+	deleteDevice func(udid string) error
 	// render makes a note's screenshot (review.Renderer.Render); nil when there's no browser,
 	// and shotsOff says why.
 	render   func(ctx context.Context, f review.Feedback, cookies []*http.Cookie) ([]byte, error)
@@ -135,7 +139,9 @@ func newReviewHub(s *server) (*reviewHub, error) {
 	h.openTunnel = h.roxTunnelAdd
 	h.closeTunnel = h.roxTunnelRemove
 	h.serveLocal = rox.ServeLocal
-	h.dial = func(addr string) bool {
+	h.simdAddr = net.JoinHostPort("127.0.0.1", strconv.Itoa(sim.DefaultPort))
+	h.deleteDevice = deleteSimDevice
+	h.dial =func(addr string) bool {
 		c, err := net.DialTimeout("tcp", addr, 500*time.Millisecond)
 		if err == nil {
 			c.Close()
@@ -457,8 +463,11 @@ func (h *reviewHub) Upstream(_ context.Context, id string) (*url.URL, error) {
 	}
 	rec := *r
 	h.mu.Unlock()
-	if rec.Placement == "host" {
+	switch rec.Placement {
+	case placementHost:
 		return &url.URL{Scheme: "http", Host: net.JoinHostPort("127.0.0.1", strconv.Itoa(rec.Port))}, nil
+	case placementHostSim:
+		return &url.URL{Scheme: "http", Host: h.simdAddr}, nil
 	}
 	t := h.s.get(rec.Thread)
 	if t == nil {
@@ -698,12 +707,26 @@ type simTarget struct{ udid, name string }
 // URL paths, so nothing else is let through.
 var udidRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,63}$`)
 
+// Where a review's app runs, as the authority reaches it (reviewRec.Placement).
+const (
+	placementHost    = "host"     // on this machine, at 127.0.0.1:PORT (a thread with no guest)
+	placementTunnel  = "tunnel"   // in the thread's rox guest, through rox tunnel
+	placementHostSim = "host-sim" // this Mac's own rox-simd, for the ios-sim action (review_hostsim.go)
+)
+
+// startReview starts or updates a review the agent asked for. Its placement follows the
+// thread: a tunnel into its guest, or this machine for a thread without one.
 func (h *reviewHub) startReview(t *thread, port int, path, title string, dev *simTarget) (reviewView, error) {
 	m := t.view()
-	placement, guest := "tunnel", m.Guest
+	placement, guest := placementTunnel, m.Guest
 	if m.Backend != "rox" || m.Guest == "" {
-		placement, guest = "host", ""
+		placement, guest = placementHost, ""
 	}
+	return h.startReviewAt(t, placement, guest, port, path, title, dev)
+}
+
+func (h *reviewHub) startReviewAt(t *thread, placement, guest string, port int, path, title string, dev *simTarget) (reviewView, error) {
+	m := t.view()
 	kind := ""
 	if dev != nil {
 		kind, path = review.KindSim, "/"
@@ -711,7 +734,7 @@ func (h *reviewHub) startReview(t *thread, port int, path, title string, dev *si
 	h.mu.Lock()
 	var rec *reviewRec
 	for _, r := range h.recs {
-		if r.Thread == m.ID && r.Port == port && !r.Stopped && r.Kind == kind && (dev == nil || r.Device == dev.udid) {
+		if r.Thread == m.ID && r.Port == port && !r.Stopped && r.Kind == kind && r.Placement == placement && (dev == nil || r.Device == dev.udid) {
 			rec = r
 		}
 	}
@@ -739,7 +762,7 @@ func (h *reviewHub) startReview(t *thread, port int, path, title string, dev *si
 	if err != nil {
 		return reviewView{}, err
 	}
-	if placement == "tunnel" {
+	if placement == placementTunnel {
 		// Fail now, while the agent is there to read why, rather than on the reviewer's screen.
 		if _, err := h.tunnel(rec.ID); err != nil {
 			return reviewView{}, err
@@ -843,11 +866,14 @@ func (h *reviewHub) stop(t *thread, id string) error {
 		return nil
 	}
 	r.Stopped = true
-	guest, port, placement := r.Guest, r.Port, r.Placement
-	shared := false
+	guest, port, placement, udid := r.Guest, r.Port, r.Placement, r.Device
+	shared, devShared := false, false
 	for _, o := range h.recs {
 		if o != r && !o.Stopped && o.Guest == guest && o.Port == port {
 			shared = true
+		}
+		if o != r && !o.Stopped && o.Placement == placementHostSim && o.Device == udid {
+			devShared = true
 		}
 	}
 	err := h.saveLocked()
@@ -856,9 +882,15 @@ func (h *reviewHub) stop(t *thread, id string) error {
 		return err
 	}
 	h.links.RevokeReview(id)
-	if placement == "tunnel" && !shared {
+	if placement == placementTunnel && !shared {
 		if err := h.closeTunnel(guest, port); err != nil {
 			log.Printf("review %s: removing its tunnel: %v", id, err)
+		}
+	}
+	if placement == placementHostSim && !devShared {
+		// The ios-sim action made this device for the thread; nothing else uses it.
+		if err := h.deleteDevice(udid); err != nil {
+			log.Printf("review %s: deleting simulator %s: %v", id, udid, err)
 		}
 	}
 	t.event(ruxEv("rux_review", "review", id, "state", "stopped"))
