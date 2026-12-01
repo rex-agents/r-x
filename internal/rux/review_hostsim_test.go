@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -224,5 +225,22 @@ func TestHostSimCleanup(t *testing.T) {
 	}
 	if d := rig.deletedDevices(); len(d) != 3 || len(rig.reviews()) != 0 {
 		t.Fatalf("after archive: deleted %v, live %+v", d, rig.reviews())
+	}
+}
+
+// With no rox-simd in the guest, rux sim points to the thread's host-sim review.
+func TestSimHintsAtHostSimReview(t *testing.T) {
+	rig := newHostSimRig(t)
+	t.Setenv("RUX_UI_URL", rig.app.URL+"/ui?thread=t1")
+	t.Setenv("RUX_CRED_TOKEN", "tok")
+	t.Setenv("ROX_SIMD_SOCK", filepath.Join(t.TempDir(), "none"))
+	if _, err := simRun(t, "devices"); err == nil || strings.Contains(err.Error(), "Mac's iOS Simulator") {
+		t.Fatalf("before: %v", err)
+	}
+	var v reviewView
+	rig.call(t, "run1", "run-secret", startRux, &v)
+	_, err := simRun(t, "devices")
+	if err == nil || !strings.Contains(err.Error(), "Mac's iOS Simulator") || !strings.Contains(err.Error(), v.URL) {
+		t.Fatalf("hint: %v", err)
 	}
 }

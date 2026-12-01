@@ -113,6 +113,27 @@ func simExplain(err error, device string) error {
 	return simErrf("rox-simd: %s (%s)", cmpOr(msg, "error"), e.Code)
 }
 
+// hostSimHint explains, when this thread's app runs in the Mac's simulator through the ios-sim
+// action, that rux sim can't drive that one from the guest, and where it is. "" when it doesn't.
+func hostSimHint() string {
+	if _, _, err := uiEndpoint(); err != nil {
+		return ""
+	}
+	var views []reviewView
+	if reviewRequest("GET", "", nil, &views) != nil {
+		return ""
+	}
+	for _, v := range views {
+		if v.Placement == placementHostSim && !v.Stopped {
+			link := cmpOr(v.URL, "the review in the rux app")
+			return fmt.Sprintf("This thread's app runs in the Mac's iOS Simulator instead (the ios-sim action, device %s): "+
+				"rux sim can't drive it from this guest, but people use it at %s. After changes, run rux action ios-sim --source . again to rebuild and relaunch it.",
+				cmpOr(v.DevName, v.Device), link)
+		}
+	}
+	return ""
+}
+
 // shellQuote quotes s for a command line when it needs it.
 func shellQuote(s string) string {
 	if s != "" && !strings.ContainsAny(s, " \t'\"\\$`!*?;&|<>()[]{}#~") {
@@ -221,6 +242,9 @@ func simMain(out io.Writer, args []string) error {
 	}
 	c, err := sim.Dial("")
 	if err != nil {
+		if hint := hostSimHint(); hint != "" && errors.Is(err, sim.ErrNoHelper) {
+			return simErrf("%v here. %s", err, hint)
+		}
 		return simExplain(err, sc.device)
 	}
 	defer c.Close()
