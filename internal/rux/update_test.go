@@ -38,8 +38,8 @@ func withInstall(t *testing.T, in selfupdate.Install) {
 	t.Cleanup(func() { updateDetectFn = old })
 }
 
-// fakeGitHubAPI serves the latest-release endpoint and counts calls.
-func fakeGitHubAPI(t *testing.T, tag string) *atomic.Int32 {
+// fakeReleaseAPI serves GitHub's latest-release endpoint and counts calls.
+func fakeReleaseAPI(t *testing.T, tag string) *atomic.Int32 {
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
@@ -60,7 +60,7 @@ func fakeGitHubAPI(t *testing.T, tag string) *atomic.Int32 {
 func TestUpdateStatusFromGitHub(t *testing.T) {
 	withVersion(t, "v0.9.0")
 	withInstall(t, selfupdate.Install{Method: selfupdate.MethodHomebrew})
-	calls := fakeGitHubAPI(t, "v0.10.0")
+	calls := fakeReleaseAPI(t, "v0.10.0")
 	t.Setenv(selfupdate.NoCheckEnv, "")
 	s := dirServer(t)
 
@@ -113,7 +113,7 @@ func TestUpdateStatusFromGitHub(t *testing.T) {
 func TestUpdateStatusDevBuild(t *testing.T) {
 	withVersion(t, "development")
 	withInstall(t, selfupdate.Install{Method: selfupdate.MethodDev})
-	calls := fakeGitHubAPI(t, "v0.10.0")
+	calls := fakeReleaseAPI(t, "v0.10.0")
 	s := dirServer(t)
 	if st := s.refreshUpdate(context.Background(), 0, true); st.Available || st.Method != "dev" || calls.Load() != 0 {
 		t.Errorf("dev build: %+v, %d calls", st, calls.Load())
@@ -245,7 +245,7 @@ func TestRunUpdateDevBuildRefuses(t *testing.T) {
 
 func TestRunUpdateCheck(t *testing.T) {
 	withVersion(t, "v0.9.0")
-	fakeGitHubAPI(t, "v0.10.0")
+	fakeReleaseAPI(t, "v0.10.0")
 	h := newUpdateHarness(t, selfupdate.Install{Method: selfupdate.MethodHomebrew}, "")
 	h.io.pack = func() (authapi.Pack, error) {
 		return authapi.Pack{Authorities: []authapi.AuthorityInfo{
@@ -264,7 +264,7 @@ func TestRunUpdateCheck(t *testing.T) {
 
 func TestRunUpdateNonInteractiveNeedsYes(t *testing.T) {
 	withVersion(t, "v0.9.0")
-	fakeGitHubAPI(t, "v0.10.0")
+	fakeReleaseAPI(t, "v0.10.0")
 	h := newUpdateHarness(t, selfupdate.Install{Method: selfupdate.MethodArchive, Dir: t.TempDir()}, "")
 	if code := runUpdate(nil, h.io); code != 1 || !strings.Contains(h.out.String(), "--yes") {
 		t.Errorf("exit %d: %s", code, h.out)
@@ -273,7 +273,7 @@ func TestRunUpdateNonInteractiveNeedsYes(t *testing.T) {
 
 func TestRunUpdateHomebrew(t *testing.T) {
 	withVersion(t, "v0.9.0")
-	fakeGitHubAPI(t, "v0.10.0")
+	fakeReleaseAPI(t, "v0.10.0")
 	bin := t.TempDir()
 	calls := filepath.Join(bin, "calls")
 	os.WriteFile(filepath.Join(bin, "brew"), []byte("#!/bin/sh\necho \"$*\" >> "+calls+"\necho \"==> $1 done\"\n"), 0o755)
@@ -331,7 +331,7 @@ func fakeReleaseServer(t *testing.T, tag string, corrupt bool) {
 
 func TestRunUpdateArchiveEndToEnd(t *testing.T) {
 	withVersion(t, "v0.9.0")
-	fakeGitHubAPI(t, "v0.10.0")
+	fakeReleaseAPI(t, "v0.10.0")
 	fakeReleaseServer(t, "v0.10.0", false)
 	dir := t.TempDir()
 	for _, p := range selfupdate.Programs {
@@ -363,7 +363,7 @@ func TestRunUpdateArchiveEndToEnd(t *testing.T) {
 
 func TestRunUpdateArchiveChecksumMismatch(t *testing.T) {
 	withVersion(t, "v0.9.0")
-	fakeGitHubAPI(t, "v0.10.0")
+	fakeReleaseAPI(t, "v0.10.0")
 	fakeReleaseServer(t, "v0.10.0", true)
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "rux"), []byte("old rux"), 0o755)
@@ -379,7 +379,7 @@ func TestRunUpdateArchivePermissionError(t *testing.T) {
 		t.Skip("root can write anywhere")
 	}
 	withVersion(t, "v0.9.0")
-	fakeGitHubAPI(t, "v0.10.0")
+	fakeReleaseAPI(t, "v0.10.0")
 	fakeReleaseServer(t, "v0.10.0", false)
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "rux"), []byte("old rux"), 0o755)
@@ -393,7 +393,7 @@ func TestRunUpdateArchivePermissionError(t *testing.T) {
 
 func TestRunUpdateUpToDate(t *testing.T) {
 	withVersion(t, "v0.10.0")
-	fakeGitHubAPI(t, "v0.10.0")
+	fakeReleaseAPI(t, "v0.10.0")
 	h := newUpdateHarness(t, selfupdate.Install{Method: selfupdate.MethodArchive, Dir: t.TempDir()}, "")
 	h.io.install = func(string, string, []string, func(string)) (selfupdate.ArchiveResult, error) {
 		return selfupdate.ArchiveResult{}, errors.New("must not install")
