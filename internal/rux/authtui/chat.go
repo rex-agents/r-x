@@ -219,6 +219,7 @@ func (m *chatModel) repaint() {
 	c := buildConv(m.source())
 	c.Links = m.links.lookup(&m.pack)
 	c.PRs = m.links.prLookup()
+	c.Notice = authapi.UpdateNotice(m.pack) // the pack's cached statuses: no network here
 	m.chat.EscBack = len(m.linkBack) > 0
 	m.chat.Set(c)
 }

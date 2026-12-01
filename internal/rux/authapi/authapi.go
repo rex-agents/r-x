@@ -85,6 +85,23 @@ type HostInfo struct {
 	// Caps is the kinds of guest the authority can run (macos, macos:xcode, linux, container:apple, container:docker,
 	// container:podman, fly, railway, host), from its latest check; absent before the first.
 	Caps []string `json:"caps,omitempty"`
+	// Update is the authority's version and whether a newer r-x release is out; absent from an
+	// authority older than update checks.
+	Update *UpdateStatus `json:"update,omitempty"`
+}
+
+// UpdateStatus is GET /api/update, and HostInfo.Update: the r-x release an authority runs
+// (rux, rox, rix and rox-rex ship together), the latest one, and how to update to it.
+type UpdateStatus struct {
+	Current   string `json:"current"`            // the running version, such as v0.9.0, or "development"
+	Latest    string `json:"latest,omitempty"`   // the latest release, from the last check
+	Available bool   `json:"available"`          // Latest is newer than Current
+	Method    string `json:"method"`             // how it was installed: homebrew, archive or dev
+	Command   string `json:"command,omitempty"`  // the command that updates it, on its host, when Available
+	URL       string `json:"url,omitempty"`      // Latest's release notes
+	Checked   string `json:"checked,omitempty"`  // RFC 3339 time GitHub last answered
+	Error     string `json:"error,omitempty"`    // why the last check failed (offline, rate limit)
+	Disabled  bool   `json:"disabled,omitempty"` // checks are off here (RUX_NO_UPDATE_CHECK, or update_check: false)
 }
 
 // Capabilities is GET /api/capabilities: what an authority can run, and why not the rest.

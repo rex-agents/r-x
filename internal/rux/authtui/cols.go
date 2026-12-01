@@ -414,9 +414,15 @@ func (m *Model) monitorColumn(c int) []node {
 			}
 			n := node{kind: mcHost, key: a.Name, name: name, host: a, status: a.Status}
 			if a.Status == "up" {
+				ver := ""
+				if u := a.Host.Update; u != nil && u.Available {
+					ver = "↑ " + u.Current + " → " + u.Latest
+				} else if u != nil {
+					ver = u.Current
+				}
 				n.body = [3]string{fmt.Sprintf("%s · %d cpu · load %.2f", cmpOr(a.Host.OS, "?"), a.Host.CPUs, a.Host.Load),
 					fmt.Sprintf("guests %d/%d · %d working", a.Host.GuestsUsed, a.Host.GuestsMax, work),
-					strings.TrimSpace(strings.Join(filled(up, role), " · "))}
+					strings.TrimSpace(strings.Join(filled(up, role, ver), " · "))}
 			} else {
 				n.body = [3]string{a.Status + " · unreachable", cmpOr(a.Host.OS, "?"), role}
 			}

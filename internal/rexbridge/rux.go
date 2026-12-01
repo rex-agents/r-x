@@ -45,6 +45,8 @@ var RuxSpecs = map[string]Spec{
 	"theme reset":   {Mode: "text", Title: "Rux: Reset the Theme"},
 
 	"version": {Mode: "text", Title: "Rux: Version"},
+	// In a terminal: it asks before updating, and streams brew's output.
+	"update": {Title: "Rux: Update rux, rox, rix and rox-rex"},
 
 	// Interactive or with many forms; run them in a terminal.
 	"quorum": {Skip: true},

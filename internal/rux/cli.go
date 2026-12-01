@@ -589,6 +589,17 @@ The first run installs Chromium, which takes about a minute.`,
 					{name: "uninstall", summary: "remove rux.lua and its line in init.lua", usage: "rux rex uninstall"},
 					{name: "lua", summary: "print rux.lua", usage: "rux rex lua"},
 				}},
+			{name: "update", group: groupOther, synopsis: "rux update [--check] [--yes] [--version vX.Y.Z]",
+				summary: "update rux, rox, rix and rox-rex to the latest release (with Homebrew, or from the release archive)",
+				usage:   "rux update [--check] [-y|--yes] [--version vX.Y.Z] [--restart]",
+				long:    updateLong,
+				flags: func(fs *flag.FlagSet) {
+					fs.Bool("check", false, "only say whether a newer release is out (here and on the pack's other authorities)")
+					fs.Bool("yes", false, "don't ask before updating")
+					fs.String("version", "", "install this release (archive installs only)")
+					fs.Bool("restart", false, "restart the local authority afterwards without asking")
+				},
+				run: runUpdateCmd},
 			{name: "version", aliases: []string{"--version"}, group: groupOther, summary: "print the version", usage: "rux version",
 				run: func([]string) { fmt.Println("rux", Version) }},
 			{name: "help", group: groupOther, synopsis: "rux help [COMMAND...] [--all]", args: true,

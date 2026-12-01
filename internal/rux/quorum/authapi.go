@@ -26,6 +26,12 @@ func toAPIAuthority(a AuthorityInfo, withThreads bool) authapi.AuthorityInfo {
 	out := authapi.AuthorityInfo{Name: a.Name, URL: a.URL, Status: toAPIStatus(a.Status), Local: a.Local,
 		Started: a.Started,
 		Host:    authapi.HostInfo{OS: a.Host.OS, CPUs: a.Host.CPUs, Mem: a.Host.Mem, Load: a.Host.Load, GuestsMax: a.Host.GuestsMax, GuestsUsed: a.Host.GuestsUsed, Caps: a.Host.Caps}}
+	if len(a.Host.Update) > 0 {
+		var u authapi.UpdateStatus
+		if json.Unmarshal(a.Host.Update, &u) == nil {
+			out.Host.Update = &u
+		}
+	}
 	if withThreads {
 		out.Threads = decodeThreads(a)
 	}
