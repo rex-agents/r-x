@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 )
 
@@ -52,7 +51,8 @@ var lookPath = exec.LookPath
 // InstallArchive downloads tag's archive for this OS and architecture, checks its SHA-256
 // against the release's checksums.txt, and replaces each of programs in dir with its copy.
 //
-// Every binary is staged first (a temp file in dir, synced), so a failed download or a
+// Every binary is staged first (a new temp file in dir, synced, its extended attributes
+// dropped and its signature checked on macOS: see stageBinary), so a failed download or a
 // missing binary leaves the old set untouched. Then each is swapped in with rename(2), which
 // is atomic: a running process keeps its old inode, and anything started later gets the new
 // file. The previous binary stays beside it as NAME.old, to roll back by hand (mv rux.old
@@ -107,26 +107,12 @@ func InstallArchive(tag, dir string, programs []string, progress func(string)) (
 				}
 			}
 		}
-		if _, err := archive.Seek(0, 0); err != nil {
-			cleanup()
-			return res, err
-		}
-		tmp, err := os.CreateTemp(dir, "."+p+"-new-")
+		tmp, err := stageBinary(archive, dir, p)
 		if err != nil {
 			cleanup()
 			return res, err
 		}
-		tmp.Close()
-		stage = append(stage, staged{p, tmp.Name(), dest})
-		if err := extract(archive, p, tmp.Name()); err != nil {
-			cleanup()
-			return res, err
-		}
-		if err := syncFile(tmp.Name(), 0o755); err != nil {
-			cleanup()
-			return res, err
-		}
-		clearQuarantine(tmp.Name())
+		stage = append(stage, staged{p, tmp, dest})
 	}
 
 	// Swap them in.
@@ -206,16 +192,6 @@ func copyFile(src, dst string) error {
 		return err
 	}
 	return out.Close()
-}
-
-// clearQuarantine drops macOS's quarantine attribute, which Gatekeeper refuses unnotarized
-// binaries for, as the cask's postflight does. Go's HTTP client doesn't set the attribute
-// (only apps that opt into LSQuarantine do), so this is belt and braces.
-func clearQuarantine(path string) {
-	if runtime.GOOS != "darwin" {
-		return
-	}
-	_ = exec.Command("/usr/bin/xattr", "-d", "com.apple.quarantine", path).Run()
 }
 
 // BrewUpgrade updates a Homebrew install: brew update, so the tap knows the new release, then

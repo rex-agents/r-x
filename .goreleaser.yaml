@@ -10,6 +10,10 @@ before:
   hooks:
     - go test ./...
 
+# Each build's post hook re-signs its darwin binary with rcodesign under its own identifier
+# (com.rex-agents.NAME) and the hardened runtime, where the Go linker's signature says a.out.
+# It's ad hoc unless the MACOS_SIGN_* secrets are set, and notarized when the MACOS_NOTARY_*
+# ones are too: see scripts/macos-sign.sh and .github/workflows/release.yml.
 builds:
   - id: rox
     main: ./cmd/rox
@@ -20,6 +24,10 @@ builds:
     flags: [-trimpath]
     ldflags: ["-s -w -X main.version=v{{ .Version }}"]
     mod_timestamp: "{{ .CommitTimestamp }}"
+    hooks:
+      post:
+        - cmd: scripts/macos-sign.sh "{{ .Path }}" com.rex-agents.rox {{ .Os }} {{ .IsSnapshot }}
+          output: true
   - id: rix
     main: ./cmd/rix
     binary: rix
@@ -29,6 +37,10 @@ builds:
     flags: [-trimpath]
     ldflags: ["-s -w -X main.version=v{{ .Version }}"]
     mod_timestamp: "{{ .CommitTimestamp }}"
+    hooks:
+      post:
+        - cmd: scripts/macos-sign.sh "{{ .Path }}" com.rex-agents.rix {{ .Os }} {{ .IsSnapshot }}
+          output: true
   - id: rox-rex
     main: ./cmd/rox-rex
     binary: rox-rex
@@ -38,6 +50,10 @@ builds:
     flags: [-trimpath]
     ldflags: ["-s -w -X main.version=v{{ .Version }}"]
     mod_timestamp: "{{ .CommitTimestamp }}"
+    hooks:
+      post:
+        - cmd: scripts/macos-sign.sh "{{ .Path }}" com.rex-agents.rox-rex {{ .Os }} {{ .IsSnapshot }}
+          output: true
   - id: rux
     main: ./cmd/rux
     binary: rux
@@ -47,6 +63,10 @@ builds:
     flags: [-trimpath]
     ldflags: ["-s -w -X main.version=v{{ .Version }}"]
     mod_timestamp: "{{ .CommitTimestamp }}"
+    hooks:
+      post:
+        - cmd: scripts/macos-sign.sh "{{ .Path }}" com.rex-agents.rux {{ .Os }} {{ .IsSnapshot }}
+          output: true
 
 archives:
   - ids: [rox, rix, rox-rex, rux]
@@ -101,13 +121,15 @@ homebrew_casks:
       Moving from Python rox? Run rix migrate to bring over Git keys and agent credentials.
     hooks:
       post:
-        # The binaries aren't notarized, so clear the quarantine Gatekeeper would refuse them for.
+        # Clear every extended attribute on the four binaries: the quarantine Gatekeeper refuses
+        # binaries that aren't notarized for, and the com.apple.provenance a download leaves,
+        # which has stopped macOS from launching rox at all. They're files, so no -r.
         # This renders into Homebrew's postflight_steps DSL, which isn't Ruby: no #{staged_path},
         # OS.mac? or system_command. {{ .StagedPath }} renders to the DSL's {{staged_path}} token.
         install_steps: |
           on_macos do
             run "/usr/bin/xattr", args: [
-              "-dr", "com.apple.quarantine",
+              "-c",
               "{{ .StagedPath }}/rox", "{{ .StagedPath }}/rix", "{{ .StagedPath }}/rox-rex", "{{ .StagedPath }}/rux"
             ]
           end

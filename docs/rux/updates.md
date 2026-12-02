@@ -94,8 +94,14 @@ binary's path, with symlinks resolved:
   shadow it or be shadowed.
 - If the directory isn't writable, you get the directory and what to do: run the update as a user who can
   (`sudo rux update`), or move the binaries somewhere you own.
-- On macOS, the downloaded binaries don't carry the quarantine attribute (only apps that opt into LSQuarantine
-  set it, and Go's HTTP client doesn't). rux clears it anyway, as the cask's postflight does.
+- Each binary is a **new file** (created with `O_EXCL`), written byte for byte from the archive, so its signature
+  stays valid. A file is never rewritten in place: macOS caches a binary's signature per file, and rewriting a signed
+  binary can get it killed or held at launch.
+- On macOS, every extended attribute is dropped from the staged binaries (`com.apple.quarantine`,
+  `com.apple.provenance`), as the cask's postflight does, and `codesign --verify --strict` must pass before
+  any is swapped in. One that fails leaves the old set untouched. `rox self-update` and `rix self-update` stage their
+  binary the same way. If a binary hangs at launch anyway, see
+  [troubleshooting installs](../getting-started/troubleshooting.md).
 
 ### Restarting the authority
 

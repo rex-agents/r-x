@@ -14,6 +14,8 @@ brew install rex-agents/tap/r-x
 rox --version
 ```
 
+If a binary hangs at launch on macOS, see [troubleshooting installs](troubleshooting.md).
+
 ## Release archives
 
 Without Homebrew, download the archive for your OS and architecture from the [releases page](https://github.com/rex-agents/r-x/releases), unpack it, and put `rox`, `rix` and `rux` in a folder on your `PATH`. Each is a single binary with no runtime to install. A release build of `rux` also downloads the matching Linux `rux` that guests run, the first time a guest asks, and checks it against the release's `checksums.txt`.

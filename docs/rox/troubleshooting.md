@@ -6,6 +6,8 @@ sidebar:
 # Troubleshooting
 
 Common rox errors and what to do about them. Run any command with `-v` to see what rox runs.
+If `rox` itself hangs at launch on macOS, printing nothing even for `rox --version`, see
+[troubleshooting installs](../getting-started/troubleshooting.md).
 
 ### Backend and engine
 

@@ -1,9 +1,7 @@
 package selfupdate
 
 import (
-	"archive/tar"
 	"bytes"
-	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -22,14 +20,7 @@ import (
 func fakeRelease(t *testing.T, tag string, files map[string]string, corrupt bool) {
 	t.Helper()
 	var buf bytes.Buffer
-	gz := gzip.NewWriter(&buf)
-	tw := tar.NewWriter(gz)
-	for name, body := range files {
-		tw.WriteHeader(&tar.Header{Name: name, Mode: 0o755, Size: int64(len(body)), Typeflag: tar.TypeReg})
-		tw.Write([]byte(body))
-	}
-	tw.Close()
-	gz.Close()
+	writeTarGz(t, &buf, files)
 	archive := buf.Bytes()
 	sum := sha256.Sum256(archive)
 	if corrupt {
