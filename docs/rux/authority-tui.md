@@ -108,7 +108,7 @@ A **task** is a thread whose agent (the *orchestrator*) started other threads wi
                                                         │ ──────────────────────────────────────────────────────────────────────
 ```
 
-**The AGENTS block.** A task's conversation (docked or full screen) has the block over its transcript: the orchestrator first, then one row per agent, in fixed columns: a marker, the status dot, the name, engine/model in the engine's color, the step or state, cost (*–* for engines that report none), tokens, and time (since it started, until its last reply once it stops). Opening a task gives the block the keys:
+**The AGENTS block.** A task's conversation (docked or full screen) has the block over its transcript: the orchestrator first, then one row per agent, in fixed columns: a marker, the status dot, the name, engine/model in the engine's color, the step or state, estimated cost (from the [model proxy's metering](spend.md); *–* when nothing was metered and the engine reports none), tokens, *bud* (the share of its budget used, amber from 80%, red at 100%; only when an agent has a budget), and time (since it started, until its last reply once it stops). Under the rows, the task's total against its limit with a meter. An open agent's bar has its budget meter, its estimate and plan (*est., billed* or *est., covered by plan*), its tokens by kind and its account's quota. Opening a task gives the block the keys:
 
 | Key | Does |
 | --- | --- |
@@ -245,12 +245,13 @@ render, so both show the same thing:
 - **Activity**: agent turns per day for two weeks and per project. (No spend: on a subscription the per-turn price is an API estimate, which misleads.)
 - **Spend by account** (only once a [named model account](../rix/accounts.md) exists, in this authority's rix or
   pinned by any thread in the pack): a tile and a row per provider and account (`claude · work`, `claude · default`,
-  `gemini · research`) with cost today, over the last 7 days (today included) and all time, and the thread count;
-  then each thread's 7-day cost beside its account and authority. It covers every thread in the pack: each authority
-  counts its threads' cost in its own local days and reports `cost_today` / `cost_week` on its thread summaries.
-  The figure is Claude Code's reported cost, an API-price estimate (on a subscription it isn't what you pay), which is
-  why the Activity card shows none. The rux harness engine reports 0 and Codex reports nothing, so their threads read
-  **not tracked**, never $0; a `*` marks an account where only some threads are tracked.
+  `gemini · research`) with the estimated cost today, over the last 7 days (today included) and all time, tokens,
+  whether it's billed (an API key) or covered by a plan (a Claude subscription or ChatGPT sign-in), the account's
+  quota when the provider reports one, and the thread count; then each thread's 7-day cost beside its account and
+  authority. It covers every thread in the pack: each authority counts its threads' cost in its own local days and
+  reports `cost_today` / `cost_week` on its thread summaries. The figure is the [model proxy's estimate](spend.md) for
+  every engine, Codex and the harness included; only a thread the proxy never saw falls back to its engine's report
+  (Claude Code's, or **not tracked**); a `*` marks an account where only some threads are tracked.
 - **Connections**: your devices (the web app and TUIs holding the pack feed), the hosts they reach (Proxmox nodes too, with a PVE badge and the authorities they're reached through; their guests and the threads using them hang off the node, and guests rox didn't make are one "other guests" box),
   and each host's guests, live links animated. Tapping a host in the web app scrolls to its card.
 - **Hosts**: a card each, with CPU and memory for the last six hours and the guest slots in use,
