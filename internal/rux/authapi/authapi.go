@@ -15,6 +15,9 @@ type Pack struct {
 	Authorities []AuthorityInfo `json:"authorities"`
 	// Clients are the UIs connected to the pack right now (live GET /api/pack/stream connections).
 	Clients []ClientInfo `json:"clients"`
+	// Nodes are the Proxmox VE nodes the authorities reach, one per node (MergeNodes of the
+	// authorities' Nodes); absent when none does, or from an authority older than nodes.
+	Nodes []NodeInfo `json:"nodes,omitempty"`
 }
 
 // ClientInfo is a UI connected to the pack.
@@ -69,6 +72,9 @@ type AuthorityInfo struct {
 	Started string          `json:"started,omitempty"` // RFC 3339 time the authority started, for uptime
 	Threads []ThreadSummary `json:"threads,omitempty"`
 	Guests  []GuestInfo     `json:"guests,omitempty"` // rox guests on this host
+	// Nodes are the Proxmox VE nodes this authority's rox config points at, as it last read them
+	// (Via is just this authority). Pack.Nodes is them merged across the pack.
+	Nodes []NodeInfo `json:"nodes,omitempty"`
 }
 
 // HostInfo describes the machine an authority runs on.

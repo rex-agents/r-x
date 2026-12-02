@@ -152,6 +152,61 @@ qm template 9000
 Don't boot the template itself before `qm template`: cloud-init would make it its own host keys and
 user. rox grows the clone's disk to `disk` GB; cloud images grow their filesystem to fit at boot.
 
+## In the pack and the monitor
+
+The node isn't a rux [authority](../rux/authority.md), but rux shows it as a host of its own. Every
+authority whose rox config has a `proxmox` section reads the node through the API every 10 seconds,
+with the same URL, token and fingerprint rox uses (5 s timeout per request; while it fails, it waits
+twice as long each time, up to 2 minutes):
+
+| Read | What it gives | Privilege |
+| --- | --- | --- |
+| `GET /nodes/NODE/status` | CPU use, CPUs and cores, load average, memory, swap, root disk, uptime, the PVE release | `Sys.Audit` on `/nodes/NODE` |
+| `GET /nodes/NODE/storage/STORAGE/status` | the size and use of `storage`, where guests' disks go | `Datastore.Audit` on `/storage/STORAGE` |
+| `GET /nodes/NODE/lxc`, `/qemu` | each container and VM: VMID, name, status, CPU, memory, disk, uptime, tags (templates left out) | `VM.Audit` on each guest; Proxmox silently leaves out the ones the token can't audit |
+| `GET /version` | the release, when the node status can't be read | none |
+
+The role above already has these. For a token that only watches (or to check what a narrower role
+shows), Proxmox's built-in `PVEAuditor` role is enough: `pveum acl modify / -token 'rox@pve!rox' -role PVEAuditor`.
+A missing privilege doesn't hide the node: the monitor shows what the token can read and says what it
+can't ("the API token can't read node status (Sys.Audit on /nodes/pve)"). A node that can't be reached,
+refuses the token or presents another certificate shows as **unreachable**, with the error.
+
+What you see:
+
+- **Monitor, Connections**: the node as a host with a PVE badge and "proxmox · via jarvis, friday",
+  with rox's guests under it, each with the thread using it (rather than under the authority that
+  launched it), and the guests rox didn't make as one "N other guests" box. In the web app, tapping
+  the node scrolls to its card.
+- **Monitor, host card**: Proxmox VE release, CPUs, memory, uptime and who reaches it; CPU, memory and
+  disk for the last six hours; meters for CPU (with load), memory (with swap), the guest storage and the
+  root disk; guests running and stopped; a table of rox's guests (name, LXC or VM and VMID, status, CPU,
+  memory, thread and the authority it runs on); the other guests by name; and what can run there
+  (`proxmox`, `proxmox-vm`: the backends configured with a template that the reaching authority can run now).
+- **Monitor, Guests** lists a thread's Proxmox guest as `pve via jarvis`, with the node's CPU and memory figures.
+- **The TUI**: MONITOR's HOSTS column has a card for the node (marked ⬢), and GUESTS its guests.
+- **`rux authority status`** prints a `node:` line, and `GET /api/pack` has `nodes` ([fields](../rux/authority.md#proxmox-nodes)).
+
+rox tells its guests by the `rox` tag it gives them; their Proxmox name (container hostname, VM name) is
+the rox guest's name, which is how rux finds the thread using each. Several authorities can point at the
+same node, by the same address or different ones (an IP and a DNS name): rux treats reads with the same
+node name and either the same `host:port` or the same certificate fingerprint as one node, and lists
+every authority that reaches it. The fingerprint is read from the certificate the node presents, whether
+or not `fingerprint` pins it.
+
+### Checking it against your node
+
+1. On a machine with the `proxmox` section set up (as above), run the authority with the change and
+   wait 10 seconds. `rux authority status` should print `node:      pve   proxmox up via NAME · 16 CPUs …`.
+2. `curl -s --unix-socket ~/.rux/authority.sock http://authority/api/pack | jq .nodes`
+   shows the node, its `fingerprint`, CPU and memory, `storage`/`disk`, and its guests with `rox` and `thread`.
+   Compare with the node's **Summary** page and `pvesh get /nodes/pve/status`.
+3. Start a thread on it (`rux thread start --runtime proxmox …`) and check its guest appears under the node
+   with that thread, in the monitor and the TUI.
+4. To see the degraded view, take `Sys.Audit` off the token's role (or grant only `PVEAuditor` on
+   `/vms`) and look for the "can't read" line; stop `pveproxy` briefly, or point `url` at a wrong port,
+   to see **unreachable**.
+
 ## Troubleshooting
 
 - **`the API token was refused`**: the token is wrong or expired, or its user is disabled.
@@ -181,3 +236,6 @@ details are the ones most likely to differ on a real node:
 - `sshkeys` needing to be URL-encoded as a value (rox encodes everything but unreserved characters).
 - Whether `PUT …/resize` returns a task on this release (rox handles both).
 - The exact privileges each call needs, especially for the guest agent on 8.x versus 9.x.
+- For the pack view: the exact JSON of `/nodes/NODE/status` (rux reads `cpu`, `cpuinfo`, `loadavg` as
+  strings or numbers, `memory`, `swap`, `rootfs`, `uptime`, `pveversion`), a container's `vmid` arriving
+  as a string in `/lxc`, `tags` joined with `;`, and the 403 a token without `Sys.Audit` gets.

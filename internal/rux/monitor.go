@@ -37,6 +37,7 @@ type monSample struct {
 	Disk, Free   uint64
 	Guests       int
 	Up           bool
+	CPU          float64 // percent of all CPUs, where the host reports it (Proxmox nodes)
 }
 
 type monGuestSample struct {
@@ -50,6 +51,7 @@ type monitorHist struct {
 	mu     sync.Mutex
 	hosts  map[string][]monSample
 	guests map[string][]monGuestSample
+	nodes  map[string][]monSample // Proxmox nodes, by NodeInfo.Key
 
 	activityAt time.Time
 	activity   monActivity
@@ -65,6 +67,9 @@ func (h *monitorHist) record(p authapi.Pack, now time.Time) {
 	if h.hosts == nil {
 		h.hosts, h.guests = map[string][]monSample{}, map[string][]monGuestSample{}
 	}
+	if h.nodes == nil {
+		h.nodes = map[string][]monSample{}
+	}
 	t := now.UnixMilli()
 	for _, a := range p.Authorities {
 		h.hosts[a.Name] = keep(append(h.hosts[a.Name], monSample{T: t, Load: a.Host.Load, CPUs: a.Host.CPUs, Mem: a.Host.Mem,
@@ -72,6 +77,20 @@ func (h *monitorHist) record(p authapi.Pack, now time.Time) {
 		for _, g := range a.Guests {
 			k := a.Name + "/" + g.Name
 			h.guests[k] = keep(append(h.guests[k], monGuestSample{T: t, CPU: g.CPU, Mem: g.MemBytes}))
+		}
+	}
+	for _, n := range p.Nodes {
+		disk, used := nodeDisk(n)
+		h.nodes[n.Key] = keep(append(h.nodes[n.Key], monSample{T: t, Load: n.Load[0], CPUs: n.CPUs, Mem: n.Mem, MemUsed: n.MemUsed,
+			Disk: disk, Free: disk - used, Guests: n.Running(), Up: n.Status != "unreachable", CPU: n.CPU}))
+		for _, g := range n.Guests {
+			k := "node:" + n.Key + "/" + g.Name
+			h.guests[k] = keep(append(h.guests[k], monGuestSample{T: t, CPU: g.CPU, Mem: g.Mem}))
+		}
+	}
+	for k, ns := range h.nodes {
+		if len(ns) > 0 && t-ns[len(ns)-1].T > int64(24*time.Hour/time.Millisecond) {
+			delete(h.nodes, k)
 		}
 	}
 	// Forget guests that stopped being sampled a day ago.
@@ -382,12 +401,21 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 	for k, v := range s.mon.hosts {
 		hosts[k] = append([]monSample(nil), v...)
 	}
+	nodeHist := map[string][]monSample{}
+	for k, v := range s.mon.nodes {
+		nodeHist[k] = append([]monSample(nil), v...)
+	}
 	guests := map[string][]monGuestSample{}
 	for k, v := range s.mon.guests {
 		guests[k] = append([]monGuestSample(nil), v...)
 	}
 	s.mon.mu.Unlock()
 
+	pnodes := p.Nodes
+	if pnodes == nil {
+		pnodes = authapi.MergeNodes(p.Authorities)
+	}
+	onNode := nodeHosted(pnodes) // rox lists Proxmox guests too: they show under their node
 	threads := map[string]authapi.ThreadSummary{}
 	working, total := 0, 0
 	up, guestsRunning := 0, 0
@@ -406,7 +434,7 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 			}
 		}
 		for _, g := range a.Guests {
-			if g.Phase == "running" {
+			if g.Phase == "running" && !onNode[g.Name] {
 				guestsRunning++
 			}
 			for _, e := range g.Exposed {
@@ -414,6 +442,17 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 				if e.Access == "public" {
 					publicN++
 				}
+			}
+		}
+	}
+	hostsN := len(p.Authorities) + len(pnodes)
+	for _, n := range pnodes {
+		if n.Status != "unreachable" {
+			up++
+		}
+		for _, g := range n.Guests {
+			if g.Rox && g.Status == "running" {
+				guestsRunning++
 			}
 		}
 	}
@@ -430,7 +469,7 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 		week += d
 	}
 	tiles := []any{
-		el("Stat", P{"label": "hosts up", "value": fmt.Sprintf("%d/%d", up, len(p.Authorities)), "tone": map[bool]string{true: "green", false: "warn"}[up == len(p.Authorities)]}),
+		el("Stat", P{"label": "hosts up", "value": fmt.Sprintf("%d/%d", up, hostsN), "tone": map[bool]string{true: "green", false: "warn"}[up == hostsN]}),
 		el("Stat", P{"label": "devices connected", "value": live, "sub": fmt.Sprintf("%d client%s", len(p.Clients), map[bool]string{true: "", false: "s"}[len(p.Clients) == 1])}),
 		el("Stat", P{"label": "guests running", "value": guestsRunning}),
 		exposedTile(exposedN, publicN),
@@ -438,18 +477,28 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 		el("Stat", P{"label": "turns today", "value": sp.Days[len(sp.Days)-1], "sub": fmt.Sprintf("%d this week", week)}),
 	}
 	// The fullest disk: when it fills, guests can't start and their disks turn read-only.
-	var low *authapi.AuthorityInfo
-	for i, a := range p.Authorities {
-		if a.Host.Disk > 0 && (low == nil || a.Host.DiskFree < low.Host.DiskFree) {
-			low = &p.Authorities[i]
+	// A Proxmox node's guest storage counts too.
+	type disk struct {
+		name        string
+		size, avail uint64
+	}
+	var low *disk
+	for _, a := range p.Authorities {
+		if a.Host.Disk > 0 && (low == nil || a.Host.DiskFree < low.avail) {
+			low = &disk{a.Name, a.Host.Disk, a.Host.DiskFree}
+		}
+	}
+	for _, n := range pnodes {
+		if size, used := nodeDisk(n); size > 0 && (low == nil || size-used < low.avail) {
+			low = &disk{n.Name, size, size - used}
 		}
 	}
 	if low != nil {
-		sub := fmt.Sprintf("of %s", gb(low.Host.Disk))
-		if len(p.Authorities) > 1 {
-			sub += " on " + low.Name
+		sub := fmt.Sprintf("of %s", gb(low.size))
+		if hostsN > 1 {
+			sub += " on " + low.name
 		}
-		tiles = append(tiles, el("Stat", P{"label": "disk free", "value": gb(low.Host.DiskFree), "sub": sub, "tone": diskTone(low.Host.Disk, low.Host.DiskFree)}))
+		tiles = append(tiles, el("Stat", P{"label": "disk free", "value": gb(low.avail), "sub": sub, "tone": diskTone(low.size, low.avail)}))
 	}
 	if len(us.Windows) > 0 {
 		w := us.Windows[0]
@@ -526,8 +575,11 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 		if a.Name == p.Leader {
 			sub = "leader · " + sub
 		}
-		nodes = append(nodes, P{"id": "h:" + a.Name, "label": a.Name, "sub": sub, "status": st, "col": 1})
+		nodes = append(nodes, P{"id": "h:" + a.Name, "label": a.Name, "sub": sub, "status": st, "col": 1, "anchor": "host:" + a.Name})
 		for _, g := range a.Guests {
+			if onNode[g.Name] {
+				continue
+			}
 			gst := map[string]string{"running": "running", "stopped": "idle", "starting": "waiting"}[g.Phase]
 			sub := g.Phase
 			if t, ok := threads[g.Thread]; ok {
@@ -538,7 +590,13 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 			edges = append(edges, P{"from": "h:" + a.Name, "to": id, "live": g.Phase == "running", "dashed": g.Phase != "running"})
 		}
 	}
-	connections := el("Card", P{"title": "Connections", "subtitle": "your devices, the hosts they reach, and each host's guests"}, el("Graph", P{"nodes": nodes, "edges": edges}))
+	// Proxmox nodes are hosts of their own, reached through the authorities in Via, with their
+	// guests (and the threads using them) under them rather than under those authorities.
+	for _, n := range pnodes {
+		gn, ge := nodeGraph(n, threads)
+		nodes, edges = append(nodes, gn...), append(edges, ge...)
+	}
+	connections := el("Card", P{"title": "Connections", "subtitle": "your devices, the hosts they reach, and each host's guests · tap a host for its card"}, el("Graph", P{"nodes": nodes, "edges": edges}))
 
 	// A card per host, with the last six hours.
 	var hostCards []any
@@ -594,16 +652,38 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 		if a.Status != "up" {
 			tone = "error"
 		}
-		hostCards = append(hostCards, el("Card", P{"title": title, "subtitle": fmt.Sprintf("%s · %d CPUs · %s%s", cmpOr(a.Host.OS, "?"), a.Host.CPUs, gb(a.Host.Mem), upFor), "tone": tone},
+		hostCards = append(hostCards, el("Card", P{"title": title, "subtitle": fmt.Sprintf("%s · %d CPUs · %s%s", cmpOr(a.Host.OS, "?"), a.Host.CPUs, gb(a.Host.Mem), upFor), "tone": tone, "anchor": "host:" + a.Name},
 			el("Stack", P{"gap": 2}, kids...)))
 	}
 
+	for _, n := range pnodes {
+		hostCards = append(hostCards, nodeCard(n, nodeHist[n.Key], threads, now))
+	}
+	// A Proxmox guest's figures come from its node; rox ls has none for it.
+	type placed struct {
+		node string
+		g    authapi.NodeGuest
+	}
+	nodeGuest := map[string]placed{}
+	for _, n := range pnodes {
+		for _, g := range n.Guests {
+			if g.Rox {
+				nodeGuest[g.Name] = placed{n.Name, g}
+			}
+		}
+	}
 	// Guests: a table, and their CPU over the last two hours.
 	var rows, exposures []any
 	var gSeries []any
 	var gLabels []any
 	for _, a := range p.Authorities {
 		for _, g := range a.Guests {
+			host, histKey := a.Name, a.Name+"/"+g.Name
+			if ng, ok := nodeGuest[g.Name]; ok {
+				host, histKey = ng.node+" via "+a.Name, "node:"+nodeKeyOf(pnodes, ng.node)+"/"+g.Name
+				g.CPU, g.MemBytes, g.MemLimit = ng.g.CPU, ng.g.Mem, ng.g.MaxMem
+				g.Phase = cmpOr(ng.g.Status, g.Phase)
+			}
 			mem := "-"
 			if g.MemBytes > 0 {
 				mem = humanMem(g.MemBytes)
@@ -620,10 +700,10 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 				ports = append(ports, e.Access+" "+e.Ports())
 				exposures = append(exposures, P{"host": a.Name, "guest": g.Name, "ports": e.Ports(), "access": e.Access, "url": e.URL})
 			}
-			rows = append(rows, P{"host": a.Name, "guest": g.Name, "phase": g.Phase, "backend": cmpOr(g.Backend, "-"), "cpu": fmt.Sprintf("%.0f%%", g.CPU), "mem": mem,
+			rows = append(rows, P{"host": host, "guest": g.Name, "phase": g.Phase, "backend": cmpOr(g.Backend, "-"), "cpu": fmt.Sprintf("%.0f%%", g.CPU), "mem": mem,
 				"exposed": cmpOr(strings.Join(ports, ", "), "-"), "thread": thread})
 			if g.Phase == "running" && len(gSeries) < 6 {
-				l, d := series(guests[a.Name+"/"+g.Name], func(x monGuestSample) int64 { return x.T }, now, 2*time.Hour, 48, func(x monGuestSample) float64 { return x.CPU })
+				l, d := series(guests[histKey], func(x monGuestSample) int64 { return x.T }, now, 2*time.Hour, 48, func(x monGuestSample) float64 { return x.CPU })
 				gLabels = l
 				gSeries = append(gSeries, P{"name": g.Name, "data": d[0]})
 			}

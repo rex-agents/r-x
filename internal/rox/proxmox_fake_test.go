@@ -73,6 +73,8 @@ type fakePVE struct {
 	NoHostKeyLog bool
 	// FailTask makes tasks of this type (such as vzcreate or qmclone) fail.
 	FailTask string
+	// Forbid answers these paths 403 "Permission check failed", as for a token without the privilege.
+	Forbid map[string]string
 }
 
 func newFakePVE(t *testing.T) *fakePVE {
@@ -178,7 +180,38 @@ func (f *fakePVE) serve(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": nil, "message": message + "\n", "errors": errs})
 	}
 	node := "/nodes/" + f.node
+	if priv, ok := f.Forbid[path]; ok {
+		fail(403, "Permission check failed ("+strings.TrimSuffix(strings.TrimSuffix(path, "/status"), "/storage")+", "+priv+")", nil)
+		return
+	}
 	switch {
+	case path == node+"/status" && r.Method == http.MethodGet:
+		// As Proxmox VE 8 answers it (abridged): numbers, but the load average as strings.
+		reply(map[string]any{"cpu": 0.125, "loadavg": []string{"1.50", "1.20", "0.90"}, "uptime": 273600,
+			"cpuinfo":    map[string]any{"cpus": 16, "cores": 8, "sockets": 1, "model": "AMD Ryzen 7 5800X 8-Core Processor"},
+			"memory":     map[string]any{"total": 64 << 30, "used": 24 << 30, "free": 40 << 30},
+			"swap":       map[string]any{"total": 8 << 30, "used": 1 << 30, "free": 7 << 30},
+			"rootfs":     map[string]any{"total": 100 << 30, "used": 30 << 30, "avail": 70 << 30, "free": 70 << 30},
+			"pveversion": "pve-manager/8.3.0/c1689ccb1065a83b", "kversion": "Linux 6.8.12-4-pve #1 SMP PREEMPT_DYNAMIC"})
+		return
+	case strings.HasPrefix(path, node+"/storage/") && strings.HasSuffix(path, "/status"):
+		name := strings.TrimSuffix(strings.TrimPrefix(path, node+"/storage/"), "/status")
+		if name != "local-lvm" {
+			fail(500, "storage '"+name+"' does not exist", nil)
+			return
+		}
+		reply(map[string]any{"type": "lvmthin", "total": 900 << 30, "used": 300 << 30, "avail": 600 << 30, "active": 1, "enabled": 1, "content": "rootdir,images"})
+		return
+	case path == node+"/lxc" && r.Method == http.MethodGet:
+		// Proxmox lists a container's vmid as a string.
+		var list []map[string]any
+		for _, g := range f.guests {
+			if g.Kind == "lxc" {
+				list = append(list, f.listEntry(g, strconv.Itoa(g.VMID)))
+			}
+		}
+		reply(list)
+		return
 	case path == "/version":
 		reply(map[string]any{"version": "8.3.0", "release": "8.3", "repoid": "fake"})
 		return
@@ -223,7 +256,7 @@ func (f *fakePVE) serve(w http.ResponseWriter, r *http.Request) {
 		var list []map[string]any
 		for _, g := range f.guests {
 			if g.Kind == "qemu" {
-				list = append(list, map[string]any{"vmid": g.VMID, "name": g.Config["name"], "status": g.Status, "template": map[bool]int{true: 1}[g.Template]})
+				list = append(list, f.listEntry(g, g.VMID))
 			}
 		}
 		reply(list)
@@ -321,6 +354,22 @@ func (f *fakePVE) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		fail(501, "Method '"+r.Method+" "+path+"' not implemented", nil)
 	}
+}
+
+// listEntry is a guest as /nodes/NODE/lxc or /qemu lists it.
+func (f *fakePVE) listEntry(g *fakeGuest, vmid any) map[string]any {
+	e := map[string]any{"vmid": vmid, "name": g.Config["name"] + g.Config["hostname"], "status": g.Status, "type": g.Kind,
+		"cpus": 2, "maxmem": 4 << 30, "maxdisk": 16 << 30, "disk": 3 << 30, "cpu": 0, "mem": 0, "uptime": 0}
+	if g.Status == "running" {
+		e["cpu"], e["mem"], e["uptime"] = 0.25, 1<<30, 3600
+	}
+	if t := g.Config["tags"]; t != "" {
+		e["tags"] = t
+	}
+	if g.Template {
+		e["template"] = 1
+	}
+	return e
 }
 
 func (f *fakePVE) take(params url.Values, fail func(int, string, map[string]string)) (int, bool) {

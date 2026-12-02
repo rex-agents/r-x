@@ -313,6 +313,7 @@ func statusAuthority(dir string, w io.Writer) int {
 			fmt.Fprintf(w, "runs:      %-14s %s\n", a.Name, strings.Join(a.Host.Caps, ", "))
 		}
 	}
+	writeNodes(w, p.Nodes)
 	return 0
 }
 

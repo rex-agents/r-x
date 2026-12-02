@@ -293,14 +293,16 @@ func (s *server) localAuthority() authapi.AuthorityInfo {
 		Name: s.authName(), URL: s.selfURL, Status: "up", Host: s.localHost(), Local: true, Started: s.started.UTC().Format(time.RFC3339),
 		Threads: s.threadSummaries(),
 		Guests:  s.localGuests(),
+		Nodes:   s.localNodes(),
 	}
 }
 
 func (s *server) localPackView() authapi.Pack {
 	name := s.authName()
+	a := s.localAuthority()
 	return authapi.Pack{
 		Leader: name, Term: 0, VaultHost: name, VaultOK: true,
-		Authorities: []authapi.AuthorityInfo{s.localAuthority()}, Clients: s.clients.list(),
+		Authorities: []authapi.AuthorityInfo{a}, Clients: s.clients.list(), Nodes: authapi.MergeNodes([]authapi.AuthorityInfo{a}),
 	}
 }
 

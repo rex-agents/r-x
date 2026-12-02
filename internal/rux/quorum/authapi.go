@@ -25,7 +25,8 @@ func toAPIStatus(s string) string {
 func toAPIAuthority(a AuthorityInfo, withThreads bool) authapi.AuthorityInfo {
 	out := authapi.AuthorityInfo{Name: a.Name, URL: a.URL, Status: toAPIStatus(a.Status), Local: a.Local,
 		Started: a.Started,
-		Host:    authapi.HostInfo{OS: a.Host.OS, CPUs: a.Host.CPUs, Mem: a.Host.Mem, Load: a.Host.Load, GuestsMax: a.Host.GuestsMax, GuestsUsed: a.Host.GuestsUsed, Caps: a.Host.Caps}}
+		Host: authapi.HostInfo{OS: a.Host.OS, CPUs: a.Host.CPUs, Mem: a.Host.Mem, MemUsed: a.Host.MemUsed, Disk: a.Host.Disk, DiskFree: a.Host.DiskFree,
+			Load: a.Host.Load, GuestsMax: a.Host.GuestsMax, GuestsUsed: a.Host.GuestsUsed, Caps: a.Host.Caps}}
 	if len(a.Host.Update) > 0 {
 		var u authapi.UpdateStatus
 		if json.Unmarshal(a.Host.Update, &u) == nil {
@@ -39,6 +40,12 @@ func toAPIAuthority(a AuthorityInfo, withThreads bool) authapi.AuthorityInfo {
 		var g authapi.GuestInfo
 		if json.Unmarshal(raw, &g) == nil {
 			out.Guests = append(out.Guests, g)
+		}
+	}
+	for _, raw := range a.Nodes {
+		var n authapi.NodeInfo
+		if json.Unmarshal(raw, &n) == nil {
+			out.Nodes = append(out.Nodes, n)
 		}
 	}
 	return out
@@ -69,6 +76,7 @@ func toAPIPack(s PackSnapshot) authapi.Pack {
 	for _, a := range s.Authorities {
 		p.Authorities = append(p.Authorities, toAPIAuthority(a, true))
 	}
+	p.Nodes = authapi.MergeNodes(p.Authorities)
 	return p
 }
 

@@ -88,7 +88,7 @@ the other can't see. The web app's existing `/api/*` endpoints stay and gain:
 
 | Endpoint | Returns |
 | --- | --- |
-| `GET /api/pack` | `{"leader","term","vault_host","vault_ok","authorities":[{"name","url","status","host":{...,"caps":[...]},"local":bool,"guests":[...]}],"clients":[...]}` |
+| `GET /api/pack` | `{"leader","term","vault_host","vault_ok","authorities":[{"name","url","status","host":{...,"caps":[...]},"local":bool,"guests":[...],"nodes":[...]}],"clients":[...],"nodes":[...]}`. The top-level `nodes` are the [Proxmox nodes](#proxmox-nodes) the pack reaches, one per node; an authority's `nodes` are its own reads. `rux authority status` prints a `node:` line for each |
 | `GET /api/pack/stream` | SSE: `pack` snapshots, then `pack.delta`, `pack.clients` and `thread.*` events. The single live feed both clients render from. Each open stream is a connected client (see below). |
 | `GET /api/threads?authority=NAME` | Threads across the pack (each with `authority`, `guest`, `placement`, `subagents`). |
 | `POST /api/threads` | Gains `placement` and `vault`. |
@@ -108,6 +108,22 @@ The pack view carries three more things, all additive:
 - **Thread `kind`.** A thread summary has `"kind": "manager"` when it is a project's manager (see [projects and managers](projects-and-managers.md)); it is omitted for every other thread. A manager's workers are the threads whose `parent` is the manager's id. `POST /api/projects/{id}/manager` with `{"text": ...}` starts a project's manager when it has none.
 - **Guests.** Each authority in the pack lists the rox guests on its host in `guests`: `{"name","phase","backend","cpu","mem_bytes","mem_limit","thread","exposed"}`. `phase` is `running`, `stopped`, `starting`, and so on; `backend` is `container`, `linux`, `macos`, `proxmox`, `proxmox-vm`, `fly` or `railway`; `cpu` is a percent of one CPU; `thread` is the id of the thread whose `guest` is this one, if any. `exposed` lists the guest's ports the host's Tailscale serves, each `{"port","https","path","url","access"}`: `port` is the guest's, `https` and `path` are on the host's tailnet name, and `access` is `tailnet` (`rox serve`) or `public` (`rox funnel`); it is omitted when there are none. CPU and memory come from the host's container stats, which refresh while a pack stream or the overview is open. Guests travel in `pack.delta` with the rest of the authority.
 - **Clients.** `clients` lists the UIs connected to the pack right now, each a live `GET /api/pack/stream` connection: `{"id","kind","device","authority","since","last_seen"}`. `kind` is `tui` or `web`: the TUI sends `X-Rux-Client: tui` and `X-Rux-Device: <host name>`, and anything else is `web`. `device` is `X-Rux-Device`, else the tailnet peer name or remote host. `authority` is the authority the client connected through. `last_seen` is refreshed on every keepalive (20 s). Each authority reports its own clients to the leader with its host report, so the leader lists every client exactly once, under the authority it came through; a member that proxies a stream to the leader sets `X-Rux-Via: <its name>` and the leader uses that name. The `pack.clients` event carries the whole list (`[]ClientInfo`) whenever clients connect or leave (not when only `last_seen` changes).
+- **Proxmox nodes.** <a id="proxmox-nodes"></a>A [Proxmox VE](../rox/proxmox.md) node isn't an authority, but guests run on it, so the pack lists it as a host of its own. Each authority whose rox config has a `proxmox` section reads the node through its API every 10 s (5 s timeout per request, backing off to 2 min while it fails) and reports what it read in its `nodes`; the top-level `nodes` merges those, one per node. A node is `{"key","kind","name","url","fingerprint","via","down","status","error","missing","checked","version","cpu","cpus","cores","load","mem","mem_used","swap","swap_used","rootfs","rootfs_used","uptime","storage","storage_type","disk","disk_used","caps","guests"}`:
+
+  | Field | Meaning |
+  | --- | --- |
+  | `key` | `proxmox:NODE@FINGERPRINT` (the SHA-256 of the node's TLS certificate, read on every connection, pinned or not), or `proxmox:NODE@HOST:PORT` before the node has been reached |
+  | `kind`, `name`, `url` | `proxmox`, the node's name, its API |
+  | `via`, `down` | the authorities that reach it, and those that report it unreachable |
+  | `status` | `up`; `partial` when the token can't read part of it (`missing` lists what, with the privilege it needs); `unreachable` with `error` |
+  | `checked`, `version` | when it was read (RFC 3339); the Proxmox VE release |
+  | `cpu`, `cpus`, `cores`, `load` | CPU use in percent of all its CPUs, logical CPUs, physical cores, the 1/5/15 minute load averages |
+  | `mem`, `mem_used`, `swap`, `swap_used`, `rootfs`, `rootfs_used`, `uptime` | bytes, and seconds |
+  | `storage`, `storage_type`, `disk`, `disk_used` | the storage rox puts guests on (`proxmox.storage`), its type and bytes |
+  | `caps` | the guest types an authority that reaches it can run there now: `proxmox`, `proxmox-vm` |
+  | `guests` | `{"vmid","name","type","status","cpu","cpus","mem","maxmem","disk","maxdisk","uptime","tags","rox","thread","authority"}`: `type` is `lxc` or `qemu`, `cpu` is a percent of one CPU (as for `guests` above), `rox` marks the guests rox made (its `rox` tag), and `thread` is the thread using it, on `authority` |
+
+  Two authorities' reads are the same node when they share its name and either the API's host and port (case and the default port 8006 aside) or the certificate's fingerprint, so one that reaches it by IP and one by DNS name still meet. The merged node is the most complete, freshest read, with `via` and `down` from all of them, and each guest takes its thread from whichever authority runs it. A node only authorities that are down report shows `unreachable`. Proxmox guests are also in their authority's `guests` (rox lists them); clients show them under the node instead. Nodes travel in `pack.delta` with the rest of the authority; clients merge the authorities' `nodes` themselves (`authapi.MergeNodes`) so a delta keeps them current.
 
 ## The authority TUI
 

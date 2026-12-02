@@ -37,7 +37,7 @@ func enum(name string, vals ...string) Prop {
 
 // Catalog is every component, in the order the catalog lists them.
 var Catalog = []Component{
-	{Name: "Card", Group: "Layout", Children: true, Props: []Prop{p("title", "string", ""), p("subtitle", "string", ""), enum("tone", "green", "warn", "error")}},
+	{Name: "Card", Group: "Layout", Children: true, Props: []Prop{p("title", "string", ""), p("subtitle", "string", ""), enum("tone", "green", "warn", "error"), p("anchor", "string", "a name a Graph node can open")}},
 	{Name: "Stack", Group: "Layout", Children: true, Props: []Prop{enum("direction", "vertical", "horizontal"), p("gap", "number", "0-6"), enum("align", "start", "center", "end", "stretch"), p("wrap", "boolean", "")}},
 	{Name: "Grid", Group: "Layout", Children: true, Props: []Prop{p("columns", "number", "1-6"), p("minWidth", "number", "px, responsive")}},
 	{Name: "Tabs", Group: "Layout", Children: true, Props: []Prop{req("tabs", "array", "labels, one per child")}},
@@ -60,7 +60,7 @@ var Catalog = []Component{
 
 	{Name: "Chart", Group: "Charts", Props: []Prop{enum("kind", "line", "area", "bar", "stackedBar", "sparkline"), p("labels", "array", "x labels"), req("series", "array", "[{name, data* [numbers]}]"),
 		p("height", "number", "px"), p("yUnit", "string", ""), p("xLabel", "string", ""), p("yLabel", "string", ""), p("max", "number", "")}},
-	{Name: "Graph", Group: "Charts", Props: []Prop{req("nodes", "array", "[{id*, label*, sub, status, col}]"), p("edges", "array", "[{from*, to*, label, live (animated), dashed}]")},
+	{Name: "Graph", Group: "Charts", Props: []Prop{req("nodes", "array", "[{id*, label*, sub, status, col, badge, anchor (opens the Card with that anchor)}]"), p("edges", "array", "[{from*, to*, label, live (animated), dashed}]")},
 		Doc: `columns come from "col" or from the edges (left to right)`},
 
 	{Name: "Choice", Group: "Inputs", Props: []Prop{req("options", "array", "[string | {value, label, description}]"), p("multiple", "boolean", ""), p("value", "any", ""), p("label", "string", "")}},
