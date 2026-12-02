@@ -397,7 +397,8 @@ func AuthAccount(agent, account string, apiKey bool, authFile string, off bool) 
 		ui.Done("Guests start %s signed out", AgentNames[agent])
 	case update["auth_file"] != "":
 		ui.Done("Guests sign %s in with %s", AgentNames[agent], ui.Code(strings.TrimPrefix(update["auth_file"], "@")))
-		ui.Info("Each guest refreshes this login on its own. If guests sign each other out, use %s", ui.Code("rix auth codex --api-key"))
+		ui.Info("rux threads use it through the authority's model proxy, which refreshes it and never copies it into their guests")
+		ui.Info("Other guests you push it to refresh it on their own. If they sign each other out, use %s", ui.Code("rix auth codex --api-key"))
 	default:
 		ui.Done("Guests sign %s in with it", AgentNames[agent])
 	}

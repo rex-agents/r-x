@@ -10,6 +10,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/rex-agents/r-x/internal/rix"
+	"github.com/rex-agents/r-x/internal/sys"
 )
 
 // The web composer picks a model in three steps: provider type, model, effort. A provider type is
@@ -24,6 +27,10 @@ type modelProvider struct {
 	Engine string        `json:"engine,omitempty"` // "harness" for the API providers; the engine create takes
 	Models []claudeModel `json:"models,omitempty"` // absent until listed: GET /api/models?provider=ID
 	Lazy   bool          `json:"lazy,omitempty"`   // the models come from the provider's API; ask for them
+	// Codex: what its threads sign in with through the model proxy ("API key", "ChatGPT
+	// sign-in", "vault host"), or, when there's nothing, Missing says what to store.
+	Auth    string `json:"auth,omitempty"`
+	Missing string `json:"missing,omitempty"`
 }
 
 var openAIEffortRe = regexp.MustCompile(`^(gpt-5|o\d)`)
@@ -131,9 +138,10 @@ var providerTitles = map[string]string{"openrouter": "OpenRouter", "groq": "Groq
 // modelProviders is the picker's first step. Claude Code's models come with it; the others are listed on
 // request. After the four fixed ones come the other providers the model proxy serves that are usable here.
 func (s *server) modelProviders(models []claudeModel) []modelProvider {
+	auth, missing := s.codexSignIn()
 	out := []modelProvider{
 		{ID: "claude-code", Name: "Claude Code", Models: models},
-		{ID: "codex", Name: "Codex", Lazy: true},
+		{ID: "codex", Name: "Codex", Lazy: true, Auth: auth, Missing: missing},
 		{ID: "anthropic", Name: "Anthropic API", Engine: "harness", Lazy: true},
 		{ID: "openai", Name: "OpenAI API", Engine: "harness", Lazy: true},
 	}
@@ -264,3 +272,63 @@ func servedProvider(cfg harnessConfig, name string) (string, bool) {
 type errString string
 
 func (e errString) Error() string { return string(e) }
+
+// Hooks for tests: what rix auth codex recorded on this host.
+var (
+	codexAPIKeyFileFn = func() string { return rixAgentCredential("codex", "api_key_file") }
+	codexAuthFileFn   = func() string {
+		cfg, err := rix.LoadConfig("")
+		if err != nil {
+			return ""
+		}
+		agents, err := cfg.Agents()
+		if err != nil || agents["codex"] == nil {
+			return ""
+		}
+		return sys.Expand(agents["codex"].Credential["auth_file"])
+	}
+)
+
+var codexSignInCache struct {
+	mu            sync.Mutex
+	at            time.Time
+	vault         string
+	auth, missing string
+}
+
+// codexSignIn says what the model proxy would sign the default account's Codex threads in with,
+// in the order it tries (an API key, then the ChatGPT sign-in), for the picker: auth names it,
+// or missing says what to store. It reads what rix has without refreshing anything; on the
+// leader vault it doesn't ask the vault host (that would read and audit a secret per page load).
+// Cached for 30 seconds.
+func (s *server) codexSignIn() (auth, missing string) {
+	vault := s.defaultVault()
+	c := &codexSignInCache
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.vault == vault && time.Since(c.at) < 30*time.Second {
+		return c.auth, c.missing
+	}
+	auth, missing = localCodexSignIn()
+	if vault == "leader" {
+		auth, missing = "vault host", ""
+	}
+	c.vault, c.at, c.auth, c.missing = vault, time.Now(), auth, missing
+	return auth, missing
+}
+
+func localCodexSignIn() (auth, missing string) {
+	have, _ := secretNamesFn()
+	if have["OPENAI_API_KEY"] || codexAPIKeyFileFn() != "" || os.Getenv("OPENAI_API_KEY") != "" {
+		return "API key", ""
+	}
+	if p := codexAuthFileFn(); p != "" {
+		switch rix.CodexLoginKind(p) {
+		case "chatgpt":
+			return "ChatGPT sign-in", ""
+		case "api_key":
+			return "API key", ""
+		}
+	}
+	return "", "no OpenAI API key or ChatGPT sign-in in rix: rix secret set OPENAI_API_KEY, or codex login then rix auth codex"
+}

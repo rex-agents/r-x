@@ -3056,8 +3056,11 @@ function modelPicker({ provider, model, effort, allow = null, lock = false, onCh
   function fill() {
     const ps = provs(), p = ps.find(x => x.id === cur.provider) || ps[0];
     cur.provider = p.id;
-    provSel.replaceChildren(...ps.map(x => h("option", { value: x.id }, x.name.toLowerCase())));
+    // Codex says what its threads sign in with (API key or ChatGPT sign-in), or that there's none.
+    provSel.replaceChildren(...ps.map(x => h("option", { value: x.id, title: x.missing || "" },
+      x.name.toLowerCase() + (x.auth ? " · " + x.auth.toLowerCase() : x.missing ? " · not signed in" : ""))));
     provSel.value = p.id; provSel.disabled = lock || ps.length < 2;
+    provDdl.title = p.missing || (p.auth ? p.name + " signs in with: " + p.auth : "provider type");
     if (p.lazy && !p.models && !p.loading) {
       p.loading = true;
       api("GET", "/api/models?provider=" + encodeURIComponent(p.id)).then(r => { p.models = r.models || []; p.error = r.error; }).catch(e => { p.models = []; p.error = e.message; })

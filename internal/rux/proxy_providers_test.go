@@ -508,3 +508,47 @@ func TestPickerCustomProviders(t *testing.T) {
 		t.Errorf("settings model_kind = %q", msg.Info["model_kind"])
 	}
 }
+
+// The picker says what Codex threads sign in with, in the proxy's order, or that there's nothing.
+func TestPickerCodexSignIn(t *testing.T) {
+	dir := t.TempDir()
+	secrets := map[string]bool{}
+	apiKeyFile, authFile := "", ""
+	oldS, oldK, oldA := secretNamesFn, codexAPIKeyFileFn, codexAuthFileFn
+	secretNamesFn = func() (map[string]bool, error) { return secrets, nil }
+	codexAPIKeyFileFn = func() string { return apiKeyFile }
+	codexAuthFileFn = func() string { return authFile }
+	t.Setenv("OPENAI_API_KEY", "")
+	t.Cleanup(func() {
+		secretNamesFn, codexAPIKeyFileFn, codexAuthFileFn = oldS, oldK, oldA
+		codexSignInCache.at = time.Time{}
+	})
+	s := &server{models: &modelCache{models: fallbackModels, at: time.Now()}}
+	codex := func() modelProvider {
+		codexSignInCache.at = time.Time{}
+		for _, p := range s.modelProviders(nil) {
+			if p.ID == "codex" {
+				return p
+			}
+		}
+		t.Fatal("no codex provider")
+		return modelProvider{}
+	}
+	if p := codex(); p.Auth != "" || !strings.Contains(p.Missing, "rix auth codex") || !strings.Contains(p.Missing, "rix secret set OPENAI_API_KEY") {
+		t.Errorf("nothing stored: %+v", p)
+	}
+	authFile = filepath.Join(dir, "auth.json")
+	os.WriteFile(authFile, []byte(`{"tokens":{"access_token":"at","refresh_token":"rt"}}`), 0o600)
+	if p := codex(); p.Auth != "ChatGPT sign-in" || p.Missing != "" {
+		t.Errorf("ChatGPT sign-in: %+v", p)
+	}
+	secrets["OPENAI_API_KEY"] = true
+	if p := codex(); p.Auth != "API key" {
+		t.Errorf("an API key wins: %+v", p)
+	}
+	delete(secrets, "OPENAI_API_KEY")
+	os.WriteFile(authFile, []byte(`{"OPENAI_API_KEY":null,"tokens":null}`), 0o600)
+	if p := codex(); p.Auth != "" || p.Missing == "" {
+		t.Errorf("a signed-out login file: %+v", p)
+	}
+}

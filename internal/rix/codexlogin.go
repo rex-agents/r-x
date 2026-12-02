@@ -272,3 +272,18 @@ func lockWithin(path string, d time.Duration) (*sys.Lock, error) {
 		time.Sleep(50 * time.Millisecond)
 	}
 }
+
+// CodexLoginKind says what a Codex login file holds without refreshing it: "chatgpt" (a
+// ChatGPT sign-in), "api_key", or "" (none, or no such file).
+func CodexLoginKind(path string) string {
+	f, err := readCodexAuth(path)
+	switch {
+	case err != nil:
+		return ""
+	case f.str("access_token") != "":
+		return "chatgpt"
+	case f.apiKey != "":
+		return "api_key"
+	}
+	return ""
+}
