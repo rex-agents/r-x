@@ -354,8 +354,8 @@ func TestWebComparePage(t *testing.T) {
 
 	// Pick impl-claude: a PR, impl-codex stopped, never merged.
 	b.eval(`document.querySelector('.ccol[data-agent="impl-claude"] button[data-pick]').click()`, nil)
-	waitJS("the pick", `!!document.querySelector('.pnote2.done[data-pick="impl-claude"]') && document.querySelector('.ccol[data-agent="impl-claude"]').innerText.includes("✓ picked")`)
-	if p := text(`.pnote2.done`); !strings.Contains(p, "PR #12") || !strings.Contains(p, "not merged") || !strings.Contains(p, "stopped impl-codex") {
+	waitJS("the pick", `!!document.querySelector('.pnote2.kept[data-pick="impl-claude"]') && document.querySelector('.ccol[data-agent="impl-claude"]').innerText.includes("✓ picked")`)
+	if p := text(`.pnote2.kept`); !strings.Contains(p, "PR #12") || !strings.Contains(p, "not merged") || !strings.Contains(p, "stopped impl-codex") {
 		t.Errorf("pick note: %s", p)
 	}
 	if h := text(`#hdr`); strings.Contains(h, "needs your pick") || !strings.Contains(h, "picked impl-claude · PR #12") {

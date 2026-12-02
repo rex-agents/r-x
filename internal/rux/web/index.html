@@ -1195,7 +1195,7 @@ html[data-light] { --e-claude: #b3561a; --e-codex: #1f5fbf; --e-harness: #6d4bd8
 .pnote2 .al-t { flex: 1 1 220px; font-weight: 600; color: var(--bright); min-width: 0; overflow-wrap: anywhere; }
 .pnote2 .al-q { color: var(--muted); border-left: 2px solid var(--line3); padding-left: 10px; font-style: italic; }
 .pnote2.need { border-left-color: var(--warn); max-width: none; } .pnote2.need .al-k { color: var(--warn); }
-.pnote2.done { border-left-color: var(--ok); } .pnote2.done .al-k { color: var(--ok); }
+.pnote2.kept { border-left-color: var(--ok); } .pnote2.kept .al-k { color: var(--ok); }
 .mseg { display: flex; justify-content: flex-end; padding: 0 0 8px; }
 .lpick { font-size: 12.5px; color: var(--text); } .lpick .rh { color: var(--ok); }
 .lpick.need .rh { color: var(--warn); }
@@ -4863,7 +4863,7 @@ function resultsView(task, { onPick, onCombine } = {}) {
     const out = [];
     // Where the pick stands.
     if (pick) {
-      out.push(h("div", { class: "pnote2 done", "data-pick": pick.agent },
+      out.push(h("div", { class: "pnote2 kept", "data-pick": pick.agent },
         h("div", { class: "al-h" }, h("span", { class: "al-k" }, "◆ picked"), h("span", { class: "al-t" }, pick.agent + (pick.branch ? " · " + pick.branch : "")),
           pick.pr_url ? h("a", { class: "btn sm", href: pick.pr_url, target: "_blank", rel: "noopener" }, prLabel(pick) + " ↗") : null, h("span", { class: "pill" }, "not merged")),
         h("div", { class: "al-q" }, [pick.by === "auto" ? "auto-picked" : pick.by === "orchestrator" ? "picked for you by the orchestrator" : "you picked it",
