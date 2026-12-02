@@ -16,12 +16,20 @@ import (
 // URLs and paths, long inline code, fenced code, tables and diffs, tool output, PR cards, file
 // chips with long names, rux ui tables, charts, code and diffs, an image, a thread card, a long
 // branch and an account pill.
-func overflowThread(t *testing.T) *httptest.Server {
+func overflowThread(t *testing.T) (*httptest.Server, string) {
 	t.Helper()
 	fakeGitHubPRs(t)
 	s, th, _ := testServer(t)
 	s.name = "friday"
 	s.gh = &github{token: "tok", tokenAt: time.Now()}
+	// a project whose settings carry a long model name and a branch, for its settings page
+	if s.projects == nil {
+		s.projects = map[string]*project{}
+	}
+	s.mu.Lock()
+	p := s.ensureProjectLocked("https://github.com/rex-agents/r-x-with-a-rather-long-repository-name-for-testing")
+	p.Branch, p.Model, p.Effort = "main", "claude-opus-5-5-with-a-very-long-model-identifier", "xhigh"
+	s.mu.Unlock()
 	th.meta.Title = "Make the conversation never scroll sideways on a phone, whatever_the_agent_prints_into_it"
 	th.meta.Repo = "https://github.com/rex-agents/r-x-with-a-rather-long-repository-name-for-testing"
 	th.meta.Branch = "fix/mobile-chat-hscroll-with-an-absurdly-long-branch-name-that-never-breaks"
@@ -84,7 +92,7 @@ func overflowThread(t *testing.T) *httptest.Server {
 	ev(map[string]any{"type": "result", "subtype": "success", "duration_ms": 3000, "num_turns": 2})
 	ev(map[string]any{"type": "rux_user", "mid": "m2", "text": "[rux] worker w-abc123 (\"a worker with a long title " + strings.Repeat("unbroken", 8) + "\") finished. Its last message:\n\n" + long + "\n\nUse read_thread"})
 	ev(map[string]any{"type": "rux_queued", "mid": "m3", "text": strings.Repeat("queued", 20) + " " + long})
-	return srv
+	return srv, p.ID
 }
 
 // overflowJS measures sideways scroll: the document's and every scroll container's, and lists
@@ -142,7 +150,7 @@ const overflowJS = `(() => {
 // step opened, and on a computer and with the full-width setting so they stay as they were.
 // RUX_TEST_SHOTS=DIR saves screenshots.
 func TestWebNoSidewaysScroll(t *testing.T) {
-	srv := overflowThread(t)
+	srv, pid := overflowThread(t)
 	b := startChrome(t)
 	shots := os.Getenv("RUX_TEST_SHOTS")
 	shot := func(name string) {
@@ -199,4 +207,49 @@ func TestWebNoSidewaysScroll(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	check("1280×900, full width")
 	shot("desktop-wide")
+	b.eval(`delete document.body.dataset.wide, true`, new(bool))
+
+	// The pages with the model picker (provider, model and effort): the project's settings
+	// ("defaults for new threads" once reached past a phone's edge: a long model name, then a
+	// listed one with its effort), a new thread in the project and on its own, with the phone's
+	// model sheet open, and the authority's settings.
+	pages := []struct{ name, hash, ready, open string }{
+		{"project-settings", "#/p/" + pid + "/settings", `document.querySelector(".mpick select[aria-label=model]")?.value === "claude-opus-5-5-with-a-very-long-model-identifier"`,
+			// then a listed model, so the effort shows too
+			`(() => { const set = (l, v) => { const e = document.querySelector(".mpick select[aria-label=" + l + "]"); e.value = v; e.dispatchEvent(new Event("change")); return e; }; set("model", "opus"); return !set("effort", "xhigh").closest(".ddl").hidden; })()`},
+		{"new-thread-project", "#/new/p/" + pid, `!!document.querySelector(".composer-card")`, ""},
+		{"new-thread", "#/new", `!!document.querySelector(".composer-card")`, `document.querySelector(".composer-card .mpill")?.click(), !!document.querySelector(".msheet")`},
+		{"settings", "#/settings", `!!document.querySelector(".col.form h2")`, ""},
+	}
+	for _, pg := range pages {
+		for _, sz := range []struct {
+			w, h   int
+			dpr    float64
+			mobile bool
+		}{{390, 844, 3, true}, {375, 667, 2, true}, {1280, 900, 1, false}} {
+			size(sz.w, sz.h, sz.dpr, sz.mobile)
+			b.navigate(srv.URL + "/#/archive") // a fresh page each time, not the same hash again
+			b.navigate(srv.URL + "/" + pg.hash)
+			deadline := time.Now().Add(15 * time.Second)
+			for ok := false; !ok; time.Sleep(100 * time.Millisecond) {
+				if b.eval(pg.ready, &ok); !ok && time.Now().After(deadline) {
+					t.Fatalf("%s didn't render", pg.name)
+				}
+			}
+			time.Sleep(300 * time.Millisecond)
+			what := fmt.Sprintf("%s at %d×%d", pg.name, sz.w, sz.h)
+			check(what)
+			b.eval(`document.querySelector(".mpick, .composer-card, .col.form h2").scrollIntoView({block: "center"}), true`, new(bool))
+			shot(fmt.Sprintf("%s-%d", pg.name, sz.w))
+			if pg.open != "" && (sz.mobile || pg.name == "project-settings") {
+				var opened bool
+				if b.eval(pg.open, &opened); !opened {
+					t.Errorf("%s: the model sheet or effort didn't open", what)
+				}
+				time.Sleep(300 * time.Millisecond)
+				check(what + ", opened")
+				shot(fmt.Sprintf("%s-%d-open", pg.name, sz.w))
+			}
+		}
+	}
 }
