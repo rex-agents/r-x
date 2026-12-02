@@ -662,7 +662,8 @@ The first run installs Chromium, which takes about a minute.`,
 
 const authorityFiles = `Files, in the data directory (default ~/.rux, or $RUX_HOME):
   authority.pid, authority.url, authority.sock (the HTTP API on a unix socket),
-  authority.log (its output in the background), authority.json (its name and vault).`
+  authority.log (its output in the background), authority.json (its name and vault),
+  skills.json (the default skills list; rux authority skills).`
 
 const projectLong = `PROJECT is a project id or name (rux project ls); the default is this checkout's, from its
 origin remote. TYPE is one of: macos, linux (Tart VMs; macos covers macos:xcode), macos:xcode (a
