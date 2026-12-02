@@ -277,7 +277,7 @@ func mustJSON(v any) []byte { b, _ := json.Marshal(v); return b }
 // fakeRoxCwd logs each rox call with the directory it ran in.
 func fakeRoxCwd(t *testing.T) (log string) {
 	t.Helper()
-	dir := t.TempDir()
+	dir := dataTempDir(t) // the fake rox may still be logging as the test ends
 	log = filepath.Join(dir, "calls.log")
 	script := "#!/bin/sh\necho \"$PWD|$@\" >> " + log + "\necho \"Started " + fakeGuest + "\"\n"
 	if err := os.WriteFile(filepath.Join(dir, "rox"), []byte(script), 0o755); err != nil {

@@ -14,7 +14,7 @@ const fakeGuest = "rv-fake-0123456789ab"
 // fakeRox puts a rox on PATH that logs its calls to a file. MODE picks what rox up does.
 func fakeRox(t *testing.T, mode string) (log string) {
 	t.Helper()
-	dir := t.TempDir()
+	dir := dataTempDir(t) // the fake rox may still be logging as the test ends
 	log = filepath.Join(dir, "calls.log")
 	script := `#!/bin/sh
 echo "$@" >> "` + log + `"

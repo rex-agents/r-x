@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// dataTempDir is a temporary data dir for a test server. Not t.TempDir: a thread's guest is set
+// dataTempDir is a temporary dir for a test server's data, or a fake rox's log. Not t.TempDir: a thread's guest is set
 // up in the background (rox up, then the runner, then the guest's kind), and those goroutines may
 // still save a thread's files just after the test returns, which fails t.TempDir's cleanup with
 // "directory not empty" (seen on macOS CI). This one is removed with retries while they finish.
