@@ -91,6 +91,7 @@ type server struct {
 	push     *pushHub      // Web Push: the VAPID key, devices and pending notes (push.go)
 	local    localSessions // rux claude and rux codex sessions on this machine (localsession.go)
 	reviews  *reviewHub    // the review host (review.go); nil when off
+	roster   rosterHub     // task rosters: coalesced agent changes and the task pages watching (task.go)
 }
 
 type threadMeta struct {
@@ -133,6 +134,14 @@ type threadMeta struct {
 	CPUs            int               `json:"cpus,omitempty"`     // the guest's rox up --cpus; 0: the default
 	Memory          string            `json:"memory,omitempty"`   // the guest's rox up --memory; "": the default
 	Day             string            `json:"day,omitempty"`      // a lead: the local day (YYYY-MM-DD) its session is for; days.go
+	// A task's agent (#53): its name in the task (unique there; used in rux:thread/TASK/NAME and @name),
+	// its role (free text: orchestrator, implementer, reviewer, …), what it may spend (stored and
+	// shown; not enforced yet) and the result it reported with report_result. A task is a thread with
+	// agents; its own agent, the orchestrator, has none of these.
+	Name   string               `json:"name,omitempty"`
+	Role   string               `json:"role,omitempty"`
+	Budget *authapi.Budget      `json:"budget,omitempty"`
+	Result *authapi.AgentResult `json:"result,omitempty"`
 	// View is where you are in it, for every device: viewstate.go.
 	View *viewState `json:"view,omitempty"`
 }
@@ -174,6 +183,19 @@ type thread struct {
 	outbox       []outItem // user messages the runner hasn't acked; see outbox.go
 	outLog       *os.File
 	kick         chan struct{} // wakes the current connection to send the outbox
+
+	// For rosters (task.go): what it's doing and what its turns reported.
+	step   string // the last tool it started in the current turn; "" between turns
+	tokens int64  // tokens its results reported
+	turns  int    // results seen
+	asked  string // the ui id of a question it asked that isn't answered yet
+	// The timeline's digest of its events (task.go), built as events arrive and cached.
+	digest   []tlItem
+	digested int
+	// What the user told this agent directly since its parent last heard from it, for the parent's
+	// next wake-up (task.go).
+	directNotes []string
+	resultNew   bool // it reported a result its parent hasn't been told of
 }
 
 // serveFlags are rux serve's flags that aren't fields of the server.
@@ -498,6 +520,7 @@ func openThread(dir string, meta *threadMeta) (*thread, error) {
 		}
 		t.events = append(t.events, line)
 		t.addCost(line)
+		t.noteRoster(se.Ev)
 	}
 	t.logf = f
 	if err := sc.Err(); err != nil {
@@ -525,6 +548,7 @@ func (t *thread) appendLocked(src string, rseq int64, ev json.RawMessage) {
 	t.noteActive(se.TS)
 	t.meta.Updated = now
 	t.addCost(line)
+	t.noteRoster(ev)
 	if t.onEvent != nil {
 		t.onEvent(line)
 	}
@@ -701,6 +725,11 @@ type createReq struct {
 	// the thread applies them once it knows the runtime (see applyDefaults).
 	DefaultCPUs   int    `json:"default_cpus,omitempty"`
 	DefaultMemory string `json:"default_memory,omitempty"`
+
+	// A task's agent (start_thread's name, role and budget; task.go).
+	Name   string          `json:"name,omitempty"`
+	Role   string          `json:"role,omitempty"`
+	Budget *authapi.Budget `json:"budget,omitempty"`
 }
 
 type reqError struct {
@@ -897,7 +926,7 @@ func (s *server) createThread(req createReq) (*thread, error) {
 		Repo: req.Repo, Branch: req.Branch, Prompt: req.Prompt, Model: req.Model, Effort: req.Effort,
 		Status: "provisioning", Backend: s.backend, Created: now, Updated: now, Token: randHex(24),
 		Runtime: req.Runtime, GuestEngine: guestEngine, GuestKind: guestKindKnown, Zone: req.Zone, Guest: req.Guest, SharedGuest: req.Guest != "", Vault: vault, Engine: engine, LocalDir: proj.Dir,
-		CPUs: req.CPUs, Memory: req.Memory, Accounts: copyAccounts(accounts),
+		CPUs: req.CPUs, Memory: req.Memory, Accounts: copyAccounts(accounts), Name: req.Name, Role: req.Role, Budget: req.Budget,
 	}
 	if req.Kind == "lead" {
 		meta.Day = dayKey(now)
@@ -1058,11 +1087,12 @@ func (s *server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *server) sendToRunner(w http.ResponseWriter, r *http.Request, m wireMsg) {
+// It reports whether the message was queued (an interrupt: sent).
+func (s *server) sendToRunner(w http.ResponseWriter, r *http.Request, m wireMsg) bool {
 	t := s.get(r.PathValue("id"))
 	if t == nil {
 		httpErr(w, 404, "no such thread")
-		return
+		return false
 	}
 	if m.T == "interrupt" { // only for a live turn, so it isn't kept
 		t.mu.Lock()
@@ -1076,15 +1106,15 @@ func (s *server) sendToRunner(w http.ResponseWriter, r *http.Request, m wireMsg)
 				t.mu.Unlock()
 				httpErr(w, 503, "runner busy")
 			}
-			return
+			return true
 		}
 		t.mu.Unlock()
 		if asleep {
 			writeJSONResp(w, 202, map[string]bool{"ok": true})
-			return
+			return false
 		}
 		httpErr(w, 409, errNoRunner.Error())
-		return
+		return false
 	}
 	waking, err := s.enqueueUser(t, m, false)
 	switch {
@@ -1097,6 +1127,7 @@ func (s *server) sendToRunner(w http.ResponseWriter, r *http.Request, m wireMsg)
 	default:
 		writeJSONResp(w, 202, map[string]bool{"ok": true})
 	}
+	return err == nil
 }
 
 func (s *server) handleMessage(w http.ResponseWriter, r *http.Request) {
@@ -1143,7 +1174,9 @@ func (s *server) handleMessage(w http.ResponseWriter, r *http.Request) {
 		f.URL = u
 		m.Files = append(m.Files, f)
 	}
-	s.sendToRunner(w, r, m)
+	if s.sendToRunner(w, r, m) {
+		s.noteDirectMessage(t, req.Text) // an agent of a task: its orchestrator hears of it
+	}
 }
 
 func (s *server) handleInterrupt(w http.ResponseWriter, r *http.Request) {
@@ -1891,6 +1924,10 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("GET /api/threads/{id}/events/page", s.handleEventsPage)
 	app.HandleFunc("POST /api/threads/{id}/messages", s.handleMessage)
 	app.HandleFunc("POST /api/threads/{id}/interrupt", s.handleInterrupt)
+	app.HandleFunc("GET /api/threads/{id}/agents", s.handleAgents)
+	app.HandleFunc("GET /api/threads/{id}/agents/stream", s.handleTaskStream)
+	app.HandleFunc("POST /api/threads/{id}/agents/interrupt", s.handleAgentsInterrupt)
+	app.HandleFunc("GET /api/threads/{id}/timeline", s.handleTimeline)
 	app.HandleFunc("POST /api/threads/{id}/native", s.handleNative)
 	app.HandleFunc("POST /api/threads/{id}/native/release", s.handleNativeRelease)
 	app.HandleFunc("POST /api/threads/{id}/sleep", s.handleSleep)

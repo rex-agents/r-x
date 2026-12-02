@@ -43,6 +43,7 @@ type node struct {
 	// A card stands for one of these.
 	th      *authapi.ThreadSummary // a thread; a project's manager
 	sub     *authapi.SubAgentSummary
+	ag      *authapi.AgentSummary // a task's agent (then th is its thread)
 	host    *authapi.AuthorityInfo
 	client  *authapi.ClientInfo
 	guest   *authapi.GuestInfo
@@ -105,10 +106,12 @@ func (m *Model) groups() []*projectGroup {
 		return g
 	}
 	var ids []string
+	agents := m.agentSet()
 	for i := range m.pack.Authorities {
 		for j := range m.pack.Authorities[i].Threads {
 			t := &m.pack.Authorities[i].Threads[j]
-			if !m.visible(*t) || t.Kind == "lead" { // the lead is the leader node's, not a project's
+			// The lead is the leader node's, not a project's; a task's agents are its task's.
+			if !m.visible(*t) || t.Kind == "lead" || agents[t.ID] {
 				continue
 			}
 			g := get(t.Project)
@@ -189,7 +192,7 @@ func (m *Model) column(c int) []node {
 				where += " · local"
 			}
 			out = append(out, node{kind: colThread, key: t.ID, name: cmpOr(t.Title, t.ID), th: t, status: t.Status, spark: []string{t.ID},
-				body: [3]string{t.Status, where, plural(len(t.SubAgents), "sub-agent")}})
+				body: [3]string{t.Status, where, kidsLine(t)}})
 		}
 		return out
 	case colSub:
@@ -198,6 +201,12 @@ func (m *Model) column(c int) []node {
 			return nil
 		}
 		var out []node
+		if len(t.th.Agents) > 0 { // a task: its agents, each a thread of its own
+			for _, ag := range t.th.Agents {
+				out = append(out, m.agentNode(t.th, ag))
+			}
+			return out
+		}
 		for i := range t.th.SubAgents {
 			s := &t.th.SubAgents[i]
 			out = append(out, node{kind: colSub, key: s.ID, name: cmpOr(s.Name, s.ID), sub: s, status: s.Status,

@@ -67,14 +67,27 @@ func (m *Model) syncDock() tea.Cmd {
 }
 
 // dockTalk is enter on a docked selection: the keys go to the panel's input.
+// A task's (or an agent's) conversation gives its AGENTS block the keys first.
 func (m *Model) dockTalk() tea.Cmd {
 	m.dockFocus = true
+	if task := m.openTask(); task != nil {
+		m.roster.keys, m.roster.sel = true, agentIndex(task, m.convID)+1
+		m.chat.Blur()
+		m.repaint()
+		return m.wakeSoon(m.convID)
+	}
+	m.roster.keys = false
 	return tea.Batch(m.chat.Focus(), m.wakeSoon(m.convID))
 }
 
 // dockKey takes the keys while the panel has them: esc (unless it interrupts a working agent)
 // and tab go back to the list; everything else is the conversation's.
 func (m *Model) dockKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if k.String() != "tab" {
+		if ok, cmd := m.agentKey(k); ok {
+			return m, cmd
+		}
+	}
 	if s := k.String(); s == "tab" || (s == "esc" && !m.working()) {
 		m.dockFocus = false
 		m.chat.Blur()
@@ -138,6 +151,9 @@ func (m *Model) dockView(h int) []string {
 // dockChips are the footer's key hints while docked.
 func (m *Model) dockChips() []string {
 	if m.dockFocus {
+		if ac := m.agentChips("list"); ac != nil && m.chat.LinkSel() < 0 {
+			return ac
+		}
 		esc := chip("esc", "list")
 		if m.working() {
 			esc = chip("esc", "interrupt") + "  " + chip("tab", "list")

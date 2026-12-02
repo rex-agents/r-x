@@ -912,6 +912,7 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
 .sendup.stop { background: none; color: var(--err); border: 1px solid var(--err); }
 body[data-bar] #ftr { padding: 16px 0 18px; }
 body[data-bar] .col { max-width: 1180px; padding: 0 40px; }
+body[data-task] .col { max-width: 1240px; }
 .go, .pickup, .bring, .apanel-h button { display: inline-flex; align-items: center; gap: 7px; }
 .pickup, .bring { gap: 9px; }
 .dcaret { display: inline-flex; align-items: center; }
@@ -969,6 +970,10 @@ body[data-bar] .tx { padding-top: 24px; gap: 18px; }
   body:not([data-panel]) #ftr { padding: 0; border: 0; }
   body:not([data-panel]) .dp-f { padding: 0; border: 0; }
   body[data-cbar]:not([data-panel]) #main { padding-bottom: var(--cbar-h); }
+  /* A task's "to" row rides just above the floating composer. */
+  body:not([data-panel]) #ftr .to-row { position: fixed; z-index: 29; left: 0; right: 0; bottom: 0; padding: 4px 20px calc(var(--cbar-h) - 8px); background: var(--bg); }
+  body:not([data-panel]) #ftr .to-row .hint { display: none; }
+  body[data-task][data-cbar]:not([data-panel]) #main { padding-bottom: calc(var(--cbar-h) + 30px); }
   .msheet-wrap { display: block; position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .45); }
   .msheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 75vh; overflow-y: auto; background: var(--raise); border-top: 1px solid var(--line3); border-radius: 20px 20px 0 0;
     padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); box-shadow: 0 -8px 30px rgba(0, 0, 0, .4); }
@@ -1066,6 +1071,104 @@ body[data-bar] .tx { padding-top: 24px; gap: 18px; }
   .rvpanel { width: 100%; max-height: 88vh; border-radius: 18px 18px 0 0; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
   .rv-note { grid-template-columns: 22px 1fr; } .rv-acts { grid-column: 2; }
 }
+/* ---------- tasks: a thread with agents (#53) ----------
+   The roster under the header, the combined timeline, the drill-down into one agent. One hue per
+   engine: Claude Code, Codex, the rux harness; the orchestrator takes the accent. */
+:root { --e-claude: #e8a46b; --e-codex: #7fb4ff; --e-harness: #a78bfa; }
+html[data-light] { --e-claude: #b3561a; --e-codex: #1f5fbf; --e-harness: #6d4bd8; }
+#tstrip { flex: none; border-bottom: 1px solid var(--line); }
+.e-claude { --e: var(--e-claude); } .e-codex { --e: var(--e-codex); } .e-harness { --e: var(--e-harness); } .e-lead { --e: var(--accent); }
+.eng { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; line-height: 1.5; padding: 0 8px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--e) 55%, transparent); color: var(--e); background: color-mix(in srgb, var(--e) 9%, transparent); white-space: nowrap; flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.eng i { width: 7px; height: 7px; border-radius: 2px; background: var(--e); flex: none; }
+.arole { font-size: 11px; color: var(--muted); border: 1px solid var(--line3); border-radius: 4px; padding: 0 5px; flex: none; }
+.task-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 10px 0 2px; font-size: 12px; color: var(--muted); }
+.task-sum b { color: var(--bright); font-weight: 500; }
+.task-sum .spacer { flex: 1; }
+.roster { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; padding: 10px 0 14px; }
+.acard { display: grid; gap: 6px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line3); background: var(--panel); text-align: left; border-top: 3px solid var(--e, var(--line3)); min-width: 0; color: var(--text); align-content: start; }
+.acard:hover { border-color: var(--muted); border-top-color: var(--e); color: var(--text); }
+.acard[aria-current="true"] { box-shadow: inset 0 0 0 1px var(--accent); border-color: var(--accent); border-top-color: var(--e); }
+.acard .a1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.acard .a1 b { color: var(--bright); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.acard .a2 { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; min-width: 0; }
+.acard .a3 { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.acard .a3 .sg { color: var(--faint); }
+.acard .a4 { display: flex; gap: 10px; white-space: nowrap; overflow: hidden; font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.acard .a4 b { color: var(--muted); font-weight: 400; }
+.st-wait { color: var(--warn); } .st-bad { color: var(--err); } .st-done { color: var(--muted); } .st-ok { color: var(--ok); }
+.tfilter { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--muted); padding: 18px 0 4px; }
+.tfilter .spacer { flex: 1; }
+.tfilter button { padding: 1px 10px; border-radius: 12px; border: 1px solid var(--line3); color: var(--muted); }
+.tfilter button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.tl { display: grid; gap: 14px; padding: 12px 0 24px; }
+.lane { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; }
+.lane .gut { display: flex; justify-content: center; position: relative; }
+.lane .gut::before { content: ""; position: absolute; top: 0; bottom: -14px; width: 2px; background: color-mix(in srgb, var(--e) 45%, transparent); border-radius: 1px; }
+.lane .gut i { position: relative; margin-top: 2px; width: 22px; height: 22px; border-radius: 6px; font-style: normal; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; background: var(--bg); border: 1.5px solid var(--e); color: var(--e); }
+.lane .lbody { min-width: 0; display: grid; gap: 6px; }
+.lane .who { font-size: 12px; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.lane .who b { color: var(--e); font-weight: 600; }
+.lane .who .t { color: var(--faint); margin-left: auto; font-variant-numeric: tabular-nums; }
+.lane .bubble { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 8px 14px; font-size: 13.5px; line-height: 1.7; overflow-wrap: anywhere; }
+.lane .bubble > :first-child { margin-top: 0; } .lane .bubble > :last-child { margin-bottom: 0; }
+.lane .lstep { display: flex; gap: 8px; align-items: baseline; font-size: 13px; color: var(--muted); min-width: 0; }
+.lane .lstep .sg { color: var(--faint); flex: none; }
+.lane .lstep .nm { color: var(--text); flex: none; }
+.lane .lstep .ar { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lane .lstep .mk { flex: none; font-size: 12px; }
+.lane .lstep .n { flex: none; color: var(--faint); font-size: 12px; }
+.lane .open { font-size: 12px; color: var(--accent); justify-self: start; }
+.lane .lres { border: 1px solid color-mix(in srgb, var(--ok) 40%, var(--line)); border-radius: 10px; padding: 8px 14px; font-size: 13px; display: grid; gap: 4px; }
+.lane .lres .rh { font-size: 12px; color: var(--ok); }
+.lane .err-line { font-size: 13px; }
+.evt { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 10px; text-align: center; }
+.evt::before, .evt::after { content: ""; flex: 1; min-width: 16px; height: 1px; background: var(--line); }
+.evt .dm { color: var(--text); }
+.tl .ubub { margin: 4px 0; }
+.tl-more { justify-self: center; font-size: 12px; color: var(--accent); }
+.to-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); padding: 0 4px 8px; flex-wrap: wrap; }
+.to-row select { font: inherit; color: var(--bright); background: var(--raise); border: 1px solid var(--line3); border-radius: 6px; padding: 1px 6px; }
+.to-row .spacer { flex: 1; }
+.to-row button { color: var(--muted); } .to-row button:hover { color: var(--err); }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 0; align-items: center; }
+.achip { display: inline-flex; align-items: center; gap: 7px; padding: 2px 10px; border-radius: 14px; border: 1px solid var(--line3); font-size: 12px; color: var(--text); white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.achip i { width: 7px; height: 7px; border-radius: 2px; background: var(--e, var(--accent)); flex: none; }
+.achip[aria-current="true"] { border-color: var(--e, var(--accent)); color: var(--bright); background: color-mix(in srgb, var(--e, var(--accent)) 10%, transparent); }
+.achip small { color: var(--faint); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+.thdr .crumb { color: var(--muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
+.thdr .crumb:hover { color: var(--bright); }
+.thdr .crumb + .sep { color: var(--faint); flex: none; }
+.agwrap { display: grid; grid-template-columns: minmax(0, 1fr) 280px; column-gap: 24px; max-width: 1240px; }
+.agwrap .agside { padding: 20px 0; display: grid; gap: 12px; align-content: start; position: sticky; top: 0; align-self: start; }
+.akv { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 12px 14px; display: grid; grid-template-columns: 92px minmax(0, 1fr); row-gap: 5px; font-size: 12px; }
+.akv > span { color: var(--muted); } .akv > b { font-weight: 400; color: var(--bright); overflow-wrap: anywhere; }
+.akv h3 { grid-column: 1 / -1; font-size: 11.5px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+.akv .full { grid-column: 1 / -1; color: var(--text); overflow-wrap: anywhere; }
+.agacts { display: flex; gap: 8px; flex-wrap: wrap; }
+.agacts button { padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line3); font-size: 12px; }
+.agacts button.danger { color: var(--err); border-color: color-mix(in srgb, var(--err) 55%, transparent); }
+.mroster { padding: 6px 0 8px; display: grid; gap: 4px; }
+.mroster .msum { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); padding: 2px 0; width: 100%; text-align: left; }
+.mroster .msum b { color: var(--bright); font-weight: 500; }
+.mroster .msum .spacer { flex: 1; }
+.mrow { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 10px; border-radius: 8px; background: var(--panel); border-left: 3px solid var(--e); font-size: 12.5px; color: var(--text); }
+.mrow .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mrow .nm b { color: var(--bright); font-weight: 600; } .mrow .nm span { color: var(--muted); }
+.mrow .r { font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ptask { display: block; padding: 0 0 4px 42px; }
+.ptask a { display: grid; grid-template-columns: 14px 10px 8px minmax(0, max-content) minmax(0, 1fr); gap: 7px; align-items: center; font-size: 12px; color: var(--muted); padding: 1px 0; min-width: 0; }
+.ptask a:hover { color: var(--bright); }
+.ptask .tr { color: var(--faint); }
+.ptask .sq { width: 8px; height: 8px; border-radius: 2px; background: var(--e); }
+.ptask b { color: var(--text); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ptask .st { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 899px) {
+  .agwrap { grid-template-columns: minmax(0, 1fr); } .agwrap .agside { display: none; }
+  .chips { flex-wrap: nowrap; overflow-x: auto; padding: 8px 0; }
+  .tfilter { display: none; }
+  .ptask { padding-left: 30px; }
+  .thdr .tlink { display: none; }
+}
 </style>
 </head>
 <body data-view="pack" data-mode="work">
@@ -1080,6 +1183,7 @@ body[data-bar] .tx { padding-top: 24px; gap: 18px; }
 <div id="app">
   <section class="pane">
     <div class="hbar pane-bar"><div class="col bar-in" id="hdr"></div></div>
+    <div id="tstrip" hidden><div class="col" id="tstrip-in"></div></div>
     <main id="main"></main>
     <footer id="ftr" hidden><div class="col" id="ftr-in"></div></footer>
   </section>
@@ -1468,6 +1572,7 @@ function applyTheme(t, preview) {
   if (t.default && !preview) THEME_VARS.forEach(n => st.removeProperty(n));
   else for (const [k, v] of Object.entries(themeVars(t.resolved))) st.setProperty(k, v);
   st.colorScheme = light ? "light" : "dark";
+  document.documentElement.toggleAttribute("data-light", light); // the engine hues have a light set
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t.default && !preview ? "#313438" : t.resolved.bg);
 }
 async function loadTheme() {
@@ -1765,12 +1870,13 @@ function route() {
   linkNav = false;
   $("#ftr").hidden = true;
   delete document.body.dataset.nobar;
+  delete document.body.dataset.task;
   if (location.hash === "#/pack") history.replaceState(null, "", "#/"); // PACK is WORK's home now
   const mode = location.hash === "#/monitor" ? "monitor" : "work";
   document.body.dataset.mode = mode;
   store.set("rux.mode", mode);
   if (mode === "work") lastWork = location.hash || "#/";
-  const m = location.hash.match(/^#\/t\/([^/]+)(?:\/s\/(.+?))?(\/review)?$/), pm = location.hash.match(/^#\/p\/([^/]+)(\/settings)?$/), nm = location.hash.match(/^#\/new\/p\/([^/]+)$/), dm = location.hash.match(/^#\/day\/(\d{4}-\d\d-\d\d)$/);
+  const m = location.hash.match(/^#\/t\/([^/]+)(?:\/s\/(.+?)|\/a\/([^/]+))?(\/review)?$/), pm = location.hash.match(/^#\/p\/([^/]+)(\/settings)?$/), nm = location.hash.match(/^#\/new\/p\/([^/]+)$/), dm = location.hash.match(/^#\/day\/(\d{4}-\d\d-\d\d)$/);
   currentId = m ? decodeURIComponent(m[1]) : null;
   currentProject = pm ? decodeURIComponent(pm[1]) : null;
   if (isGuest()) { // a friend: the threads shared with them, and nothing else
@@ -1792,7 +1898,9 @@ function route() {
   else if (pm) packSel = { ...packSel, kind: "project", project: currentProject, thread: null };
   else if (dm) packSel = { ...packSel, kind: "day", day: dm[1], thread: null };
   else if (location.hash === "#/today") packSel = { ...packSel, kind: "leader", overview: true, thread: null, day: null };
-  if (m) { document.body.dataset.view = "thread"; showThread(currentId, null, m[2] ? decodeURIComponent(m[2]) : null, { review: !!m[3] }); }
+  if (m && m[3]) { document.body.dataset.view = "thread"; showAgent(currentId, decodeURIComponent(m[3])); }
+  else if (m && !m[2] && taskIds.has(currentId) && !m[4]) { document.body.dataset.view = "thread"; showTask(currentId); }
+  else if (m) { document.body.dataset.view = "thread"; showThread(currentId, null, m[2] ? decodeURIComponent(m[2]) : null, { review: !!m[4] }); }
   else if (pm && pm[2]) { document.body.dataset.view = "project"; showProjectSettings(currentProject); }
   else if (pm) { document.body.dataset.view = "project"; showProject(currentProject); }
   else if (nm) { document.body.dataset.view = "new"; showNew(decodeURIComponent(nm[1])); }
@@ -1818,7 +1926,17 @@ addEventListener("keydown", (e) => {
     if (linkTrail.length && !typingIn(t)) { e.preventDefault(); linkBack(); return; } // back along an agent link
     if (PANEL) { if (typingIn(t)) t.blur(); e.preventDefault(); parent.postMessage({ rux: "panel-esc" }, location.origin); return; }
     if (typingIn(t)) { t.blur(); e.preventDefault(); return; } // a way out of an autofocused composer; a second esc leaves
+    const am = location.hash.match(/^#\/t\/([^/]+)\/a\//); // an agent of a task: back to the task
+    if (am) { e.preventDefault(); location.hash = "#/t/" + am[1]; return; }
     if (document.body.dataset.view !== "pack") { e.preventDefault(); location.hash = "#/"; }
+    return;
+  }
+  // [ and ]: the task's previous and next agent, inside one.
+  const am = (e.key === "[" || e.key === "]") && !t?.closest?.("input, textarea, select, [contenteditable]") && location.hash.match(/^#\/t\/([^/]+)\/a\/([^/]+)$/);
+  if (am) {
+    const list = agentsOf(taskCache.get(decodeURIComponent(am[1]))), i = list.findIndex(a => a.name === decodeURIComponent(am[2]));
+    const next = list[(i + (e.key === "]" ? 1 : -1) + list.length) % list.length];
+    if (next && i >= 0) { e.preventDefault(); location.hash = agentHref(decodeURIComponent(am[1]), next.name); }
     return;
   }
   if (t?.closest?.("input, textarea, select, [contenteditable]") || e.shiftKey || PANEL) return;
@@ -1851,6 +1969,7 @@ function packApply(name, data) {
     const a = packState.authorities.find(x => x.name === data.authority);
     if (a) { const i = (a.threads = a.threads || []).findIndex(t => t.id === data.id); if (i < 0) a.threads.push(data); else a.threads[i] = data; }
   } else if (name === "pack.clients") packState.clients = data || [];
+  for (const t of name === "thread.status" ? [data] : name === "pack" ? allThreads(packState) : []) if ((t.agents || []).length && !t.kind) taskIds.add(t.id);
 }
 // Subscribe to the feed (or the fixture); onChange runs after every update. Returns a stop function.
 function packFeed(onChange, onLive) {
@@ -2241,7 +2360,16 @@ function showPack() {
     };
     const threadLines = (t) => [`${t.status} · ${t.guest || (t.placement?.local ? "local" : t.authority)}${t.cpus || t.memory ? " · " + guestSize(t) : ""}`, (t.parent ? "worker" : "by hand") + (t.updated ? " · " + ago(t.updated) : "")];
     // A thread outside its project's zone (or on a host that lost its guest type) is flagged: it takes the second line.
-    const threadNodeLines = (t) => { const [a, b] = threadLines(t); return [["", a], t.zone_flag ? ["warn", "⚠ " + t.zone_flag] : ["", b]]; };
+    const threadNodeLines = (t) => { const [a, b] = threadLines(t); return [["", a], t.zone_flag ? ["warn", "⚠ " + t.zone_flag] : (t.agents || []).length ? ["", taskLine(t)] : ["", b]]; };
+    // A task (a thread with agents) is one row; its agents nest under it, each opening its own page.
+    const taskLine = (t) => `task · ${plural(t.agents.length, "agent")} · ${t.agents.filter(a => a.status === "running").length} working`;
+    const agentNest = (t) => {
+      const ag = (all.find(x => x.id === t.id) || t).agents || [];
+      if (!ag.length || t.kind) return null;
+      return h("div", { class: "ptask", role: "list", "aria-label": "agents of " + (t.title || t.id) }, ...ag.map((a, i) => h("a", { class: engClass(a), href: agentHref(t.id, a.name), role: "listitem" },
+        h("span", { class: "tr" }, i === ag.length - 1 ? "└" : "├"), h("span", { class: "sq" }), h("span", { class: "dot " + packDot(a.status) }), h("b", {}, a.name),
+        h("span", { class: "st" }, [a.needs_input ? "needs input" : a.status === "running" ? "working" : agentState(a)[2], agentElapsed(a)].filter(Boolean).join(" · ")))));
+    };
     const leadName = persona?.name || p.leader || "lead"; // the leader node is the lead agent: it goes by the authority's name
     const leaderDot = p.degraded ? "provisioning" : packDot(leader ? leader.status : "down");
     const projDot = (g) => g.manager ? packDot(g.manager.status) : "idle";
@@ -2363,8 +2491,10 @@ function showPack() {
           for (const t of ts) {
             const s = liveStatus(t), live = all.find(x => x.id === t.id);
             row("t:" + t.id + "@" + today, { kind: "thread", project: dp.id, thread: t.id, day: today, parentKey: "p:" + dp.id }, "l2", k === "thread" && packSel.thread === t.id && packSel.day === today, packDot(s), t.title,
-              [live?.zone_flag ? h("span", { class: "zflag", title: live.zone_flag }, "⚠ " + live.zone_flag + " · ") : "", [s, t.guest, ago(live?.updated || t.last)].filter(Boolean).join(" · ")],
+              [live?.zone_flag ? h("span", { class: "zflag", title: live.zone_flag }, "⚠ " + live.zone_flag + " · ") : "", [s, (live?.agents || []).length ? taskLine(live) : t.guest, ago(live?.updated || t.last)].filter(Boolean).join(" · ")],
               () => phone ? open("thread", t.id) : select("thread", dp.id, t.id, today));
+            const nest = live && agentNest(live);
+            if (nest) rows.push(nest);
           }
           rows.push(h("div", { class: "lgap" }));
         }
@@ -2413,6 +2543,7 @@ function showPack() {
         for (const t of g.threads)
           row("t:" + t.id, { kind: "thread", project: g.id, thread: t.id }, 2, k === "thread" && t.id === packSel.thread, packDot(t.status), t.title || t.id, [t.zone_flag ? h("span", { class: "zflag", title: t.zone_flag }, "⚠ " + t.zone_flag + " · ") : "", threadLines(t)[0] + (t.updated ? " · " + ago(t.updated) : "")],
             () => phone ? open("thread", t.id) : select("thread", g.id, t.id));
+        for (const t of g.threads) { const nest = agentNest(t), at = nest && rows.findIndex(r => r.querySelector?.(`[data-k="t:${CSS.escape(t.id)}"]`)); if (nest && at >= 0) rows.splice(at + 1, 0, nest); }
       }
       at = null;
       plist.replaceChildren(...rows);
@@ -3729,6 +3860,9 @@ function reviewPanel(tid, onChange) {
 // manager's conversation, under the project's open threads.
 function showThread(id, proj = null, sub = null, opts = {}) {
   prThread = id;
+  // An agent of a task (#/t/TASK/a/NAME): its transcript, the task's agents as chips, a side panel.
+  const ag = opts.agentOf || null;
+  const side = ag ? h("div", { class: "agside", role: "complementary", "aria-label": "agent" }) : null;
   const evBase = `/api/threads/${id}` + (sub ? `/subagents/${sub}` : "");
   let meta = null, es = null, lastId = 0, closed = false, caughtUp = false;
   const main = $("#main");
@@ -3741,7 +3875,8 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   // Opened from an agent link: the way back to the conversation it was in.
   const from = linkTrail[linkTrail.length - 1];
   const fromBar = from ? h("button", { type: "button", class: "linkback", onclick: () => linkBack() }, "‹ back to ", h("b", {}, from.title || "the conversation"), wide.matches ? h("kbd", {}, "esc") : null) : null;
-  main.replaceChildren(h("div", { class: "col" }, fromBar, panel?.el, proj || sub ? null : card, txEmpty, tx, working));
+  if (ag) main.replaceChildren(h("div", { class: "col agwrap" }, h("div", { class: "agmain" }, fromBar, txEmpty, tx, working), side));
+  else main.replaceChildren(h("div", { class: "col" }, fromBar, panel?.el, proj || sub ? null : card, txEmpty, tx, working));
 
   const titleEl = h("span", { class: "title" }, proj ? proj.name : "");
   // the key hints: enter sends, except in a read-only conversation (a sub-agent, an earlier day's lead)
@@ -3752,9 +3887,12 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const menu = h("div", { class: "menu" }, h("button", { class: "icon-btn", "aria-label": "More", onclick: (e) => { e.stopPropagation(); toggleMenu(); } }, ico(["M5 12h.01", "M12 12h.01", "M19 12h.01"], 18, { "stroke-width": 3 })));
   const canReview = !proj && !sub && !isGuest(); // the queue is the owner's; friends leave feedback instead
   const rvBtn = h("button", { type: "button", class: "btn rvbtn", hidden: true, title: "reviewers' notes on the agent's dev server", onclick: () => openReviews() }, "review", h("span", { class: "n", hidden: true }));
-  const back = BAR ? h("button", { type: "button", class: "back", "aria-label": "Back", onclick: () => { if (!linkBack()) parent.postMessage({ rux: "panel-back" }, location.origin); } }, "‹")
+  const back = ag ? h("a", { class: "back", href: "#/t/" + encodeURIComponent(ag.task), "aria-label": "Back to the task", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, "‹")
+    : BAR ? h("button", { type: "button", class: "back", "aria-label": "Back", onclick: () => { if (!linkBack()) parent.postMessage({ rux: "panel-back" }, location.origin); } }, "‹")
     : h("a", { class: "back", href: "#/", "aria-label": "Back", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, "‹");
-  $("#hdr").replaceChildren(h("div", { class: "thdr" }, ...[back, titleEl, statusHolder, projEl,
+  const crumb = ag ? h("a", { class: "crumb", href: "#/t/" + encodeURIComponent(ag.task), title: "the task" }, taskCache.get(ag.task)?.orchestrator?.title || "task") : null;
+  if (ag) titleEl.textContent = ag.name;
+  $("#hdr").replaceChildren(h("div", { class: "thdr" }, ...[back, crumb, crumb ? h("span", { class: "sep" }, "›") : null, titleEl, statusHolder, projEl,
     BAR ? h("button", { type: "button", class: "go", title: "full screen (f)", onclick: () => parent.postMessage({ rux: "panel-full" }, location.origin) }, ico(ICON_FULL, 13), " full screen") : null,
     proj && !isGuest() ? h("a", { class: "btn", href: "#/new/p/" + encodeURIComponent(proj.id) }, "+ thread") : null,
     canReview ? rvBtn : null,
@@ -3781,7 +3919,8 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       m.branch ? h("span", { class: "pill shrink", title: "branch" + (commit ? " · last pushed commit" : "") }, ico(ICON_BRANCH, 13), h("span", { class: "pt" }, m.branch + (commit ? " · " + commit : ""))) : null,
       m.account ? h("span", { class: "pill acct shrink", title: "model account (pinned when the thread started)" }, h("span", { class: "pt" }, accountLabel(m))) : null].filter(Boolean));
     projEl.textContent = proj ? "" : m.kind === "lead" || m.kind === "lead.past" ? "lead · " + (m.day || "") : projName(m.project);
-    if (proj || sub) return;
+    if (ag) { const a = agentNow(); if (a) statusHolder.prepend(engBadge(a)); drawSide(); }
+    if (proj || sub || ag) return;
     const kv = (k, v, cls = "") => [h("span", {}, k), h("b", { class: cls }, v)];
     card.hidden = false;
     card.replaceChildren(...kv("project", m.kind === "lead" || m.kind === "lead.past" ? "every project (lead)" : projName(m.project)), ...kv("status", st, pillCls(m)),
@@ -3810,7 +3949,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   }
   const comp = isGuest() ? composer({ placeholder: `feedback for ${ME.owner || "the owner"}…`, short: "leave feedback…", picker: null, attach: false, label: "send",
       onSend: async (text) => { await api("POST", `/api/threads/${id}/feedback`, { text, ref: fbRef?.ev || 0 }); setRef(null); } })
-    : composer({ placeholder: proj ? "message the manager…" : "reply…", picker: { lock: true, onChange: () => saveSettings() },
+    : composer({ placeholder: ag && ag.name !== "orchestrator" ? `message ${ag.name}… (the orchestrator sees it)` : proj ? "message the manager…" : "reply…", short: ag && ag.name !== "orchestrator" ? `to ${ag.name}…` : "", picker: { lock: true, onChange: () => saveSettings() },
     onStop: () => interrupt(),
     onSend: (text, { files }) => api("POST", `/api/threads/${id}/messages`, { text, files }) });
   const input = comp.input, mp = comp.mp;
@@ -3830,17 +3969,44 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const onDragLeave = (e) => { if (!e.relatedTarget) document.body.classList.remove("dropping"); };
   const onDrop = (e) => { if (e.dataTransfer?.files?.length && !e.defaultPrevented) { e.preventDefault(); comp.addFiles(e.dataTransfer.files); } document.body.classList.remove("dropping"); }; // a drop on the composer attached them already
   addEventListener("dragover", onDragOver); addEventListener("dragleave", onDragLeave); addEventListener("drop", onDrop);
-  $("#ftr-in").replaceChildren(...(isGuest() ? [refChip] : []), comp.el);
+  const toRow = ag && !isGuest() ? h("div", { class: "to-row" }, h("span", {}, "to"), h("b", {}, ag.name), h("span", { class: "hint" }, ag.name === "orchestrator" ? "· the task's own agent" : "· queued until its step ends; the orchestrator sees it in the timeline")) : null;
+  $("#ftr-in").replaceChildren(...(isGuest() ? [refChip] : []), toRow, comp.el);
   $("#ftr").hidden = false;
   // Read-only conversations keep the box, locked, saying why.
   if (sub) comp.setDisabled("a sub-agent's conversation is read-only · message its thread instead", "a sub-agent is read-only");
 
+  // The task's agents as chips, and this one's side panel: drawn on roster changes only.
+  let agRoster = ag?.roster || null, stopAgFeed = () => {};
+  const agentNow = () => agentsOf(agRoster).find(a => a.name === ag?.name);
+  const chips = ag ? h("nav", { class: "chips", "aria-label": "the task's agents" }) : null;
+  let chipsKey = "";
+  function drawChips() {
+    const list = agentsOf(agRoster), k = JSON.stringify(list.map(a => [a.name, a.status, a.step, a.needs_input, a.engine]));
+    if (k === chipsKey) return;
+    chipsKey = k;
+    window.__rosterRenders++;
+    chips.replaceChildren(h("a", { class: "achip", href: "#/t/" + encodeURIComponent(ag.task) }, "all · timeline"),
+      ...list.map(a => h("a", { class: "achip " + engClass(a), href: agentHref(ag.task, a.name), "aria-current": a.name === ag.name ? "true" : "false" }, h("i"), a.name,
+        h("small", {}, a.needs_input ? "needs input" : a.status === "running" ? (a.step || "working").split(" ")[0] : a.status === "idle" ? (a.result ? "reported" : "idle") : a.status))));
+  }
+  function drawSide() {
+    const a = agentNow();
+    if (side && a) side.replaceChildren(...agentSide(a, ag.task, meta).filter(Boolean));
+  }
+  if (ag) {
+    $("#tstrip-in").replaceChildren(chips); $("#tstrip").hidden = false;
+    if (agRoster) { drawChips(); drawSide(); }
+    stopAgFeed = taskFeed(ag.task, (r) => { agRoster = r; drawChips(); drawSide(); }, null);
+  }
   function setMeta(m) {
     const first = !meta;
+    // A thread with agents is a task: its page is the roster and the combined timeline.
+    if (!proj && !sub && !ag && !opts.noTask && !m.kind && (m.agents || []).length && !isGuest() && !PANEL) { taskIds.add(id); cleanup(); cleanup = () => {}; showTask(id); return; }
     meta = m;
     if (!["asleep", "sleeping"].includes(m.status)) woke = false;
     else if (first && !PANEL) wakeSoon();
-    if (!proj) {
+    if (ag) setFoot(["work", projName(m.project), "task", ag.name], [["enter", "send"], ["[ ]", "prev/next agent"], ["esc", "back to the task"]]);
+    else if (!proj) {
       titleEl.textContent = m.title; setFoot(["work", projName(m.project), m.title], keys(!!sub || m.kind === "lead.past"));
     }
     drawHead(m);
@@ -4500,9 +4666,339 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const leave = () => { if (!restored) return; clearTimeout(posT); clearTimeout(seenT); const p = posNow(); putView({ ...(p || {}), seen: savedSeen }, true); };
   const onVis = () => { if (document.visibilityState === "visible") { refresh(); if (es && es.readyState === 2) connect(); } else leave(); };
   document.addEventListener("visibilitychange", onVis);
-  cleanup = () => { leave(); main.removeEventListener("scroll", savePos); closed = true; es?.close(); olderIO.disconnect(); panel?.stop(); newReply?.remove(); io.disconnect(); document.removeEventListener("visibilitychange", onVisSeen); document.removeEventListener("click", closeMenu); document.removeEventListener("visibilitychange", onVis); removeEventListener("dragover", onDragOver); removeEventListener("dragleave", onDragLeave); removeEventListener("drop", onDrop); document.body.classList.remove("dropping"); };
+  cleanup = () => { leave(); stopAgFeed(); if (ag) { $("#tstrip").hidden = true; $("#tstrip-in").replaceChildren(); } main.removeEventListener("scroll", savePos); closed = true; es?.close(); olderIO.disconnect(); panel?.stop(); newReply?.remove(); io.disconnect(); document.removeEventListener("visibilitychange", onVisSeen); document.removeEventListener("click", closeMenu); document.removeEventListener("visibilitychange", onVis); removeEventListener("dragover", onDragOver); removeEventListener("dragleave", onDragLeave); removeEventListener("drop", onDrop); document.body.classList.remove("dropping"); };
 }
 
+
+// ---------- tasks (#53) ----------
+// A task is a thread with agents: threads it started with start_thread, each with a name and a role.
+// Its page (#/t/ID) shows a roster of the agents (cards; one line each on a phone) and the combined
+// timeline (GET /api/threads/ID/timeline), and the composer can message one agent (@name, or "to").
+// Opening an agent is a route, #/t/ID/a/NAME: its own transcript, with the roster folded to chips;
+// esc goes back. Both listen to GET /api/threads/ID/agents/stream, which sends "roster" only when an
+// agent's status, step, tokens, cost or result changed, and "timeline" when there are new events.
+// The roster is never drawn on a timer or a spinner frame (the lesson of #29): a card is rebuilt
+// only when what it shows changed, and the elapsed times tick in place.
+const taskIds = new Set(); // threads known to be tasks, so #/t/ID opens the task page at once
+const taskCache = new Map(); // task id → its last roster
+const engClass = (a) => a.name === "orchestrator" && a.role === "orchestrator" ? "e-lead" : a.engine === "codex" ? "e-codex" : a.engine === "harness" ? "e-harness" : "e-claude";
+const engName = (a) => a.engine === "codex" ? "codex" : a.engine === "harness" ? "harness" : "claude-code";
+const agentModel = (a) => { const m = a.model || ""; return a.engine === "codex" ? m.replace(/^codex\/?/, "") || "default" : a.engine === "harness" ? m : shortModel(m.replace(/^claude-code\/?/, "")) || "default"; };
+const engBadge = (a, full = true) => h("span", { class: "eng " + engClass(a).replace("e-lead", "e-claude") }, h("i"), full ? engName(a) + " · " + agentModel(a) : agentModel(a));
+const laneMark = (a) => a.name === "orchestrator" ? "O" : a.engine === "codex" ? "X" : a.engine === "harness" ? "H" : "C";
+const fmtTok = (n) => !n ? "" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M tok" : n >= 1000 ? Math.round(n / 1000) + "k tok" : n + " tok";
+const fmtDur = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? s + "s" : s < 3600 ? Math.round(s / 60) + "m" : s < 86400 ? (s / 3600).toFixed(s < 36000 ? 1 : 0).replace(/\.0$/, "") + "h" : Math.round(s / 86400) + "d"; };
+const agentActive = (a) => ["running", "provisioning", "starting", "waking"].includes(a.status);
+const agentElapsed = (a) => a.created ? fmtDur((agentActive(a) || !a.replied ? Date.now() : new Date(a.replied)) - new Date(a.created)) : "";
+// What an agent's cost reads: Claude Code reports one; Codex and the harness don't (yet).
+const agentCost = (a) => a.engine === "codex" || a.engine === "harness" ? (a.cost ? "$" + a.cost.toFixed(2) : "—") : "$" + (a.cost || 0).toFixed(2);
+// agentState is the card's third line: what it's doing, or what it waits for.
+function agentState(a) {
+  if (a.needs_input) return ["st-wait", "‖ ", "needs your input"];
+  if (a.status === "running") return ["", "● ", a.step || "working"];
+  if (["provisioning", "starting", "waking"].includes(a.status)) return ["st-wait", "◌ ", "starting its guest"];
+  if (a.status === "failed" || a.status === "lost") return ["st-bad", "✗ ", a.status];
+  if (a.status === "destroyed" || a.status === "archived" || a.status === "destroying") return ["st-done", "", "removed"];
+  if (a.status === "asleep" || a.status === "sleeping") return ["st-done", "", "asleep"];
+  if (a.result) return ["st-ok", "✓ ", "reported: " + a.result.summary];
+  return ["st-done", "", "idle · turn done"];
+}
+const agentsOf = (r) => r ? [r.orchestrator, ...(r.agents || [])] : [];
+const agentHref = (task, name) => "#/t/" + encodeURIComponent(task) + "/a/" + encodeURIComponent(name);
+// rosterKey is what a card shows, without the elapsed time (which ticks in place).
+const rosterKey = (a) => JSON.stringify([a.name, a.role, a.status, a.needs_input, a.engine, a.model, a.account, a.step, a.tokens, a.cost, a.result?.summary, a.budget, a.created, a.replied]);
+window.__rosterRenders = 0; // the headless test checks that only status changes draw cards
+
+// taskFeed follows a task's roster and timeline. onRoster gets each new roster; onTimeline a nudge.
+function taskFeed(task, onRoster, onTimeline) {
+  let es = null, closed = false;
+  const open = () => {
+    if (closed) return;
+    es = new EventSource(`/api/threads/${encodeURIComponent(task)}/agents/stream`);
+    es.addEventListener("roster", (e) => { try { const r = JSON.parse(e.data); taskCache.set(task, r); if ((r.agents || []).length) taskIds.add(task); onRoster(r); } catch {} });
+    es.addEventListener("timeline", () => onTimeline?.());
+    es.onerror = () => { if (es.readyState === 2) setTimeout(open, 3000); };
+  };
+  open();
+  return () => { closed = true; es?.close(); };
+}
+
+// rosterView draws the cards (or, on a phone, one line per agent); set(r) redraws only what changed.
+function rosterView(task, { current = "", phone = narrow() } = {}) {
+  const el = h("div", { class: phone ? "mroster" : "roster", role: "list", "aria-label": "agents" });
+  const cards = new Map(); // name → { key, el }
+  let folded = phone && store.get("rux.mroster") === "1", sum = null, last = null;
+  const card = (a) => {
+    window.__rosterRenders++;
+    const [cls, sg, txt] = agentState(a), href = agentHref(task, a.name);
+    if (phone) return h("a", { class: "mrow " + engClass(a), href, role: "listitem", "data-agent": a.name },
+      h("span", { class: "dot " + packDot(a.status) }), h("span", { class: "nm" }, h("b", {}, a.name), " ", h("span", { class: cls }, txt)),
+      h("span", { class: "r" }, a.name === "orchestrator" ? agentModel(a) : [agentCost(a), h("span", { class: "el" }, agentElapsed(a))].flatMap((x, i) => i ? [" · ", x] : [x])));
+    return h("a", { class: "acard " + engClass(a), href, role: "listitem", "data-agent": a.name, "aria-current": a.name === current ? "true" : "false" },
+      h("div", { class: "a1" }, h("span", { class: "dot " + packDot(a.status) }), h("b", {}, a.name), a.role ? h("span", { class: "arole" }, a.role) : null),
+      h("div", { class: "a2" }, engBadge(a), a.account ? h("span", {}, a.provider ? a.provider + "@" + a.account : a.account) : null),
+      h("div", { class: "a3 " + cls, title: a.result?.summary || a.step || "" }, h("span", { class: "sg" }, sg), txt),
+      h("div", { class: "a4" }, h("span", {}, h("b", {}, agentCost(a))), a.tokens ? h("span", {}, fmtTok(a.tokens)) : null, h("span", { class: "el" }, agentElapsed(a)),
+        a.budget?.usd ? h("span", {}, "cap $" + a.budget.usd) : null, a.result?.diff_stat ? h("span", {}, a.result.diff_stat) : null));
+  };
+  function drawSum(list) {
+    if (!phone) return;
+    const working = list.slice(1).filter(a => a.status === "running").length, cost = list.reduce((n, a) => n + (a.cost || 0), 0);
+    const nsum = h("button", { type: "button", class: "msum", "aria-expanded": folded ? "false" : "true", onclick: () => { folded = !folded; store.set("rux.mroster", folded ? "1" : "0"); set(last, true); } },
+      h("span", {}, `${plural(list.length - 1, "agent")} · ${working} working`), h("span", { class: "spacer" }), h("b", {}, "$" + cost.toFixed(2)), h("span", { class: "el0" }, agentElapsed(list[0])), h("span", {}, folded ? "▾" : "▴"));
+    if (sum) sum.replaceWith(nsum); else el.prepend(nsum);
+    sum = nsum;
+  }
+  function set(r, force) {
+    last = r;
+    const list = agentsOf(r), seen = new Set();
+    drawSum(list);
+    let prev = sum;
+    for (const a of list) {
+      seen.add(a.name);
+      const k = rosterKey(a) + (a.name === current);
+      let c = cards.get(a.name);
+      if (!c || c.key !== k || force) {
+        const nel = card(a);
+        if (c) c.el.replaceWith(nel);
+        c = { key: k, el: nel, a };
+        cards.set(a.name, c);
+      }
+      c.a = a;
+      c.el.hidden = folded;
+      if (prev ? prev.nextSibling !== c.el : el.firstChild !== c.el) prev ? prev.after(c.el) : el.prepend(c.el);
+      prev = c.el;
+    }
+    for (const [n, c] of cards) if (!seen.has(n)) { c.el.remove(); cards.delete(n); }
+  }
+  // The elapsed times move on once a minute, in place: no card is redrawn for it.
+  const tick = setInterval(() => { for (const c of cards.values()) { const e = c.el.querySelector(".el"); if (e) e.textContent = agentElapsed(c.a); } }, 30000);
+  return { el, set, stop: () => clearInterval(tick) };
+}
+
+// taskHead is the header of a task or of one of its agents: the title (with the agent after it), the
+// agents pill and the branch.
+function taskPill(r) {
+  const list = r?.agents || [], working = list.filter(a => a.status === "running").length;
+  return h("span", { class: "pill " + (working ? "ok" : "") }, h("span", { class: "dot " + (working ? "running" : "idle") }), `${plural(list.length, "agent")} · ${working} working`);
+}
+
+function showTask(id) {
+  prThread = id;
+  document.body.dataset.task = "";
+  taskIds.add(id);
+  let meta = null, roster = taskCache.get(id) || null, closed = false, items = [], more = false, loading = false, current = "";
+  let mode = store.get("rux.tl.mode") === "steps" ? "steps" : "milestones", filter = "";
+  const main = $("#main");
+  const tl = h("div", { class: "tl", "aria-label": "timeline" });
+  const filt = h("div", { class: "tfilter" });
+  const empty = h("div", { class: "tx-empty", hidden: true }, "nothing in this task's timeline yet");
+  main.replaceChildren(h("div", { class: "col" }, filt, empty, tl));
+  const titleEl = h("span", { class: "title" }, ""), pillBox = h("span", { style: "display:contents" }), projEl = h("span", { class: "tproj" });
+  const back = h("a", { class: "back", href: "#/", "aria-label": "Back", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, "‹");
+  const orchLink = h("a", { class: "btn tlink", href: agentHref(id, "orchestrator"), title: "the orchestrator's own transcript" }, "transcript");
+  $("#hdr").replaceChildren(h("div", { class: "thdr" }, back, titleEl, pillBox, projEl, orchLink));
+  const phone = narrow();
+  const rv = rosterView(id, { phone });
+  const sumRow = h("div", { class: "task-sum" });
+  $("#tstrip-in").replaceChildren(...(phone ? [rv.el] : [sumRow, rv.el]));
+  $("#tstrip").hidden = false;
+  setFoot(["work", "task"], [["enter", "send"], ["@name", "one agent"], ["esc", "back"]]);
+
+  // The composer: to the orchestrator, or one agent (the "to" picker, or @name at the start).
+  const toSel = h("select", { "aria-label": "send to", onchange: () => syncTo() });
+  const stopAll = h("button", { type: "button", title: "interrupt the orchestrator and every agent", onclick: async () => {
+    try { await api("POST", `/api/threads/${id}/agents/interrupt`, {}); } catch (err) { alert(err.message); }
+  } }, "■ stop all");
+  const toRow = h("div", { class: "to-row" }, h("span", {}, "to"), toSel, h("span", { class: "hint" }, "· @name sends to one agent"), h("span", { class: "spacer" }), stopAll);
+  const target = (text) => {
+    const m = text.match(/^@([a-z0-9][a-z0-9._-]*)\s+([\s\S]+)$/);
+    const named = m && agentsOf(roster).find(a => a.name === m[1]);
+    if (named) return { a: named, text: m[2] };
+    const sel = agentsOf(roster).find(a => a.name === toSel.value) || roster?.orchestrator;
+    return { a: sel, text };
+  };
+  const comp = composer({ placeholder: "reply to the orchestrator…", short: "reply…", picker: null,
+    onStop: () => api("POST", `/api/threads/${id}/agents/interrupt`, {}).catch(err => alert(err.message)),
+    onSend: async (text, { files }) => {
+      const t = target(text);
+      await api("POST", `/api/threads/${encodeURIComponent(t.a?.id || id)}/messages`, { text: t.text, files });
+      if (t.a && t.a.id !== id) loadSoon();
+    } });
+  function syncTo() {
+    const a = agentsOf(roster).find(x => x.name === toSel.value);
+    comp.setPlaceholder(a && a.name !== "orchestrator" ? `message ${a.name}… (the orchestrator sees it)` : "reply to the orchestrator…", a && a.name !== "orchestrator" ? "to " + a.name + "…" : "reply…");
+  }
+  $("#ftr-in").replaceChildren(toRow, comp.el);
+  $("#ftr").hidden = false;
+
+  function drawFilter() {
+    const b = (on, label, f) => h("button", { type: "button", "aria-pressed": on ? "true" : "false", onclick: f }, label);
+    filt.replaceChildren(h("span", {}, "show"),
+      b(!filter, "all agents", () => { filter = ""; drawFilter(); load(); }),
+      ...agentsOf(roster).map(a => b(filter === a.name, a.name, () => { filter = a.name; drawFilter(); load(); })),
+      h("span", { class: "spacer" }),
+      b(mode === "milestones", "milestones", () => { mode = "milestones"; store.set("rux.tl.mode", mode); drawFilter(); load(); }),
+      b(mode === "steps", "every step", () => { mode = "steps"; store.set("rux.tl.mode", mode); drawFilter(); load(); }));
+  }
+  function drawHead() {
+    if (!meta) return;
+    titleEl.textContent = meta.title;
+    projEl.textContent = projName(meta.project);
+    pillBox.replaceChildren(...[taskPill(roster), meta.branch ? h("span", { class: "pill shrink", title: "branch" }, ico(ICON_BRANCH, 13), h("span", { class: "pt" }, meta.branch)) : null].filter(Boolean));
+    setFoot(["work", projName(meta.project), meta.title], [["enter", "send"], ["@name", "one agent"], ["esc", "back"]]);
+    const list = agentsOf(roster), cost = list.reduce((n, a) => n + (a.cost || 0), 0), tok = list.reduce((n, a) => n + (a.tokens || 0), 0);
+    const cap = list.reduce((n, a) => n + (a.budget?.usd || 0), 0);
+    sumRow.replaceChildren(h("span", {}, plural(list.length - 1, "agent"), " · ", h("b", {}, list.slice(1).filter(a => a.status === "running").length + " working")),
+      h("span", { class: "spacer" }), h("span", {}, h("b", {}, "$" + cost.toFixed(2)), tok ? " · " + fmtTok(tok) : ""),
+      h("span", {}, h("b", {}, agentElapsed(roster?.orchestrator || meta)), " elapsed"), ...(cap ? [h("span", {}, "budgets ", h("b", {}, "$" + cap))] : []));
+  }
+  function setRoster(r) {
+    const names = agentsOf(roster).map(a => a.name).join();
+    roster = r;
+    rv.set(r);
+    if (agentsOf(r).map(a => a.name).join() !== names) {
+      drawFilter();
+      const keep = toSel.value || "orchestrator";
+      toSel.replaceChildren(...agentsOf(r).map(a => h("option", { value: a.name }, a.name === "orchestrator" ? "orchestrator" : "@" + a.name)));
+      toSel.value = agentsOf(r).some(a => a.name === keep) ? keep : "orchestrator";
+      syncTo();
+    }
+    drawHead();
+    comp.setStop(agentsOf(r).some(a => a.status === "running"));
+    if (items.length) drawTL(); // the running marks follow the agents' status
+  }
+
+  // The timeline: lane blocks of consecutive items from one agent; your messages stand alone.
+  const byName = (n) => agentsOf(roster).find(a => a.name === n) || { name: n };
+  const tm = (ts) => ts ? new Date(ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
+  const mark = (it, a, lastStep) => it.ok === true ? h("span", { class: "mk st-ok" }, "✓") : it.ok === false ? h("span", { class: "mk st-bad" }, "✗")
+    : lastStep && a.status === "running" ? h("span", { class: "mk st-wait" }, "…") : null;
+  function drawTL() {
+    const out = [];
+    if (more) out.push(h("button", { type: "button", class: "tl-more", onclick: () => load(items[0]?.ts) }, "load earlier"));
+    let lane = null;
+    const lastStepOf = new Map();
+    items.forEach((it, i) => { if (it.kind === "step" || it.kind === "steps") lastStepOf.set(it.agent, i); });
+    const close = () => {
+      if (lane && lane.a.name !== "orchestrator") lane.body.append(h("a", { class: "open", href: agentHref(id, lane.a.name) }, `open ${lane.a.name} ›`));
+      if (lane) { lane.who.append(...(lane.steps ? [h("span", {}, plural(lane.steps, "step"))] : []), h("span", { class: "t" }, tm(lane.t0) + (lane.t1 && tm(lane.t1) !== tm(lane.t0) ? "–" + tm(lane.t1) : ""))); }
+      lane = null;
+    };
+    const laneFor = (it) => {
+      if (lane && lane.a.name === it.agent) return lane;
+      close();
+      const a = byName(it.agent), body = h("div", { class: "lbody" }), who = h("div", { class: "who" }, h("b", {}, a.name), a.model != null ? engBadge(a, false) : null);
+      body.append(who);
+      out.push(h("div", { class: "lane " + engClass(a), "data-agent": a.name }, h("div", { class: "gut" }, h("i", {}, laneMark(a))), body));
+      lane = { a, body, who, steps: 0, t0: it.first_ts || it.ts, t1: it.ts };
+      return lane;
+    };
+    let spawns = null;
+    items.forEach((it, i) => {
+      if (it.kind !== "spawn") spawns = null;
+      if (it.kind === "user") { close(); out.push(h("div", { class: "ubub" }, h("span", { class: "who" }, "you · " + tm(it.ts)), h("div", { class: "user" }, h("div", { class: "ub" }, it.text)))); return; }
+      if (it.kind === "message") { close(); out.push(h("div", { class: "evt" }, h("span", {}, it.from || "you", " → ", h("a", { href: agentHref(id, it.to) }, it.to), ": ", h("span", { class: "dm" }, it.text)))); return; }
+      if (it.kind === "end" && it.ok !== false) return; // a turn ending is no news; a stop or an error is
+      const L = laneFor(it);
+      L.t1 = it.ts;
+      const a = L.a;
+      switch (it.kind) {
+        case "text": { const b = h("div", { class: "bubble" }, md(it.text)); L.body.append(b); break; }
+        case "steps": case "step": {
+          L.steps += it.n || 1;
+          L.body.append(h("div", { class: "lstep" }, h("span", { class: "sg" }, "●"), h("span", { class: "nm" }, it.tool), h("span", { class: "ar" }, it.arg || ""),
+            mark(it, a, lastStepOf.get(it.agent) === i)));
+          break;
+        }
+        case "spawn": {
+          const who = h("a", { href: agentHref(id, it.to) }, it.to);
+          if (spawns) { spawns.n++; spawns.names.append(", ", who); spawns.count.textContent = plural(spawns.n, "agent"); break; }
+          const count = h("span", {}, "1 agent"), names = h("span", {}, who);
+          L.body.append(h("div", { class: "evt" }, h("span", {}, "started ", count, " · ", names)));
+          spawns = { n: 1, count, names };
+          break;
+        }
+        case "result": {
+          const r = byName(a.name).result;
+          L.body.append(h("div", { class: "lres" }, h("span", { class: "rh" }, "✓ reported its result" + (r?.status ? " · " + r.status : "")), h("div", {}, it.text),
+            r ? h("div", { class: "hint" }, [r.tests ? (r.tests.text || `tests ${r.tests.passed || 0} passed, ${r.tests.failed || 0} failed`) : "", r.diff_stat || "", r.branch || "", ...(r.risks || []).map(x => "risk: " + x)].filter(Boolean).join(" · ")) : null));
+          break;
+        }
+        case "end": L.body.append(h("div", { class: "done" }, it.text || "stopped")); break;
+        case "error": L.body.append(h("div", { class: "err-line" }, it.text)); break;
+      }
+    });
+    close();
+    const stick = main.scrollHeight - main.scrollTop - main.clientHeight < 80;
+    tl.replaceChildren(...out);
+    empty.hidden = items.length > 0;
+    if (stick) main.scrollTop = main.scrollHeight;
+  }
+  let loadT = null;
+  const loadSoon = () => { clearTimeout(loadT); loadT = setTimeout(() => load(), 250); };
+  async function load(before) {
+    if (closed || loading) { if (!before) loadSoon(); return; }
+    loading = true;
+    try {
+      const q = new URLSearchParams({ mode: phone ? "milestones" : mode, limit: before ? 400 : 300 });
+      if (filter) q.set("agent", filter);
+      if (before) q.set("before", before);
+      const r = await api("GET", `/api/threads/${id}/timeline?` + q);
+      if (closed) return;
+      const first = !items.length;
+      items = before ? [...r.items, ...items] : r.items; more = r.more;
+      drawTL();
+      if (first && !before) main.scrollTop = main.scrollHeight;
+    } catch (err) { console.warn(err); }
+    loading = false;
+  }
+  async function refresh() {
+    try {
+      meta = await api("GET", `/api/threads/${id}`);
+      if (closed) return;
+      if (!(meta.agents || []).length && !taskCache.get(id)?.agents?.length) { taskIds.delete(id); route(); return; } // not a task after all
+      drawHead();
+    } catch (err) { console.warn(err); }
+  }
+  if (roster) setRoster(roster);
+  drawFilter();
+  refresh(); load();
+  const stopFeed = taskFeed(id, setRoster, loadSoon);
+  if (wide.matches && !PANEL) comp.focus();
+  cleanup = () => { closed = true; stopFeed(); rv.stop(); clearTimeout(loadT); $("#tstrip").hidden = true; $("#tstrip-in").replaceChildren(); };
+}
+
+// showAgent opens one agent of a task: its own transcript (showThread), with the task's agents as
+// chips above it, a side panel about the agent, and the composer messaging it.
+async function showAgent(task, name) {
+  document.body.dataset.task = "";
+  let r = taskCache.get(task);
+  const find = () => agentsOf(r).find(a => a.name === name);
+  if (!find()) { try { r = await api("GET", `/api/threads/${encodeURIComponent(task)}/agents`); taskCache.set(task, r); } catch {} }
+  const a = find();
+  if (location.hash !== agentHref(task, name) && decodeURIComponent(location.hash) !== decodeURIComponent(agentHref(task, name))) return; // gone elsewhere meanwhile
+  if (!a) { $("#main").replaceChildren(h("div", { class: "col" }, h("div", { class: "tx-empty" }, `no agent ${name} in this task`))); return; }
+  showThread(a.id, null, null, { agentOf: { task, name, roster: r } });
+}
+// agentSide is the side panel of an agent's page: who it is, where it runs, what it spent, its result.
+function agentSide(a, task, meta) {
+  const kv = (k, v) => v ? [h("span", {}, k), h("b", {}, v)] : [];
+  const r = a.result;
+  const interrupt = async () => { try { await api("POST", `/api/threads/${encodeURIComponent(task)}/agents/interrupt`, { names: [a.name] }); } catch (err) { alert(err.message); } };
+  return [
+    h("div", { class: "akv" }, h("h3", {}, "agent"), ...kv("role", a.role || (a.name === "orchestrator" ? "orchestrator" : "")), ...kv("engine", engName(a)), ...kv("model", agentModel(a) + (meta?.effort ? " · effort " + meta.effort : "")),
+      ...kv("account", a.account ? (a.provider ? a.provider + "@" : "") + a.account : "default"), ...kv("started", a.created ? new Date(a.created).toLocaleString([], { hour: "numeric", minute: "2-digit", month: "short", day: "numeric" }) : "")),
+    h("div", { class: "akv" }, h("h3", {}, "where"), ...kv("guest", a.guest || "none yet"), ...kv("branch", a.branch || meta?.branch || ""), ...kv("authority", a.authority)),
+    h("div", { class: "akv" }, h("h3", {}, "spend"), ...kv("tokens", a.tokens ? fmtTok(a.tokens) : "—"), ...kv("cost", agentCost(a) + (a.budget?.usd ? " of $" + a.budget.usd + " budget" : "")),
+      ...kv("turns", a.turns ? String(a.turns) : "0"), ...(a.budget && (a.budget.minutes || a.budget.tokens || a.budget.turns) ? kv("budget", [a.budget.minutes ? a.budget.minutes + "m" : "", a.budget.tokens ? fmtTok(a.budget.tokens) : "", a.budget.turns ? a.budget.turns + " turns" : ""].filter(Boolean).join(" · ")) : []),
+      a.budget ? h("div", { class: "full hint" }, "budgets are shown, not enforced yet") : null),
+    r ? h("div", { class: "akv" }, h("h3", {}, "result" + (r.status ? " · " + r.status : "")), h("div", { class: "full" }, r.summary),
+      ...kv("tests", r.tests ? (r.tests.text || `${r.tests.passed || 0} passed, ${r.tests.failed || 0} failed`) + (r.tests.cmd ? " (" + r.tests.cmd + ")" : "") : ""), ...kv("diff", r.diff_stat), ...kv("branch", r.branch),
+      ...(r.risks || []).flatMap(x => kv("risk", x))) : null,
+    h("div", { class: "agacts" }, h("button", { type: "button", onclick: interrupt }, "‖ interrupt"), h("a", { class: "btn", href: "#/t/" + encodeURIComponent(task) }, "timeline")),
+  ];
+}
 
 // ---------- monitor ----------
 // guestActions are a guest row's sleep/wake and down buttons: sleep keeps the disk (like rox stop),

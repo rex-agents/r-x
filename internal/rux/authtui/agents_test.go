@@ -1,0 +1,358 @@
+package authtui
+
+import (
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+
+	"github.com/charmbracelet/bubbles/spinner"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
+
+	"github.com/rex-agents/r-x/internal/rux/authapi"
+)
+
+// taskThreads is a task in project proj with three agents, as the pack carries it at now: the
+// task (its orchestrator idle), impl-claude running a test, impl-codex editing, critic queued.
+// The agents are threads of their own too.
+func taskThreads(now time.Time, proj string) []authapi.ThreadSummary {
+	ts := func(d time.Duration) string { return now.Add(-d).Format(time.RFC3339) }
+	agents := []authapi.AgentSummary{
+		{ID: "a-claude", Name: "impl-claude", Role: "implementer", Status: "running", Model: "opus", Step: "Bash go test ./cart/... -run Rounding",
+			Tokens: 204_000, Cost: 1.62, Created: ts(14 * time.Minute), Authority: "mac", Budget: &authapi.Budget{USD: 4},
+			Provider: "anthropic", Account: "work", Branch: "task/cart-rounding-claude"},
+		{ID: "a-codex", Name: "impl-codex", Role: "implementer", Status: "running", Engine: "codex", Model: "gpt-5.5", Step: "edit money.go",
+			Tokens: 131_000, Created: ts(14 * time.Minute), Authority: "mac"},
+		{ID: "a-critic", Name: "critic", Role: "reviewer", Status: "provisioning", Engine: "harness", Model: "deepseek/v4", Authority: "mac"},
+	}
+	out := []authapi.ThreadSummary{{ID: "t-task", Project: proj, Title: "Fix multi-currency rounding", Status: "idle", Authority: "mac",
+		Model: "opus", Cost: 0.41, Tokens: 38_000, Created: ts(17 * time.Minute), Updated: ts(0), Agents: agents}}
+	for _, a := range agents {
+		out = append(out, authapi.ThreadSummary{ID: a.ID, Project: proj, Title: a.Name, Name: a.Name, Role: a.Role, Status: a.Status,
+			Authority: "mac", Parent: "t-task", ParentAuthority: "mac", Engine: a.Engine, Model: a.Model, Step: a.Step,
+			Tokens: a.Tokens, Cost: a.Cost, Created: a.Created, Updated: ts(time.Minute)})
+	}
+	return out
+}
+
+var taskNow = time.Date(2026, 12, 2, 10, 17, 0, 0, time.UTC)
+
+// bootTask is boot on the usual fixture with the task added to project web, as the all-time list.
+func bootTask(t *testing.T, w, h int) (*Model, *fake) {
+	t.Helper()
+	f := newFake(t)
+	f.pack.Authorities[0].Threads = append(f.pack.Authorities[0].Threads, taskThreads(taskNow, "web")...)
+	m := boot(t, f, w, h)
+	m.opts.Now = func() time.Time { return taskNow }
+	m.packList = true
+	return m, f
+}
+
+// bootDailyTask is the daily fixture with the task among today's threads (its agents too, as
+// the days list them).
+func bootDailyTask(t *testing.T, w, h int) (*Model, *fake) {
+	t.Helper()
+	f := newFake(t)
+	pack, days := dailyFixture()
+	ths := taskThreads(dailyNow, pRux)
+	pack.Authorities[0].Threads = append(pack.Authorities[0].Threads, ths...)
+	var dts []authapi.DayThread
+	for _, th := range ths {
+		dts = append(dts, authapi.DayThread{ID: th.ID, Title: th.Title, Project: th.Project, Status: th.Status, Last: at(0), Created: th.Created, New: true})
+	}
+	days.Days[0].Threads = append(dts, days.Days[0].Threads...)
+	f.pack, f.days = pack, &days
+	m := boot(t, f, w, h)
+	m.opts.Now = func() time.Time { return dailyNow }
+	m.persona = authapi.Persona{Name: "jarvis", Setup: true}
+	m.packList = true
+	runCmd(m, m.fetchDays())
+	if !m.dailyOn() {
+		t.Fatal("the daily view isn't on")
+	}
+	return m, f
+}
+
+func (f *fake) stops() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return strings.Join(f.stopped, " ")
+}
+
+func (f *fake) sends() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return strings.Join(f.sent, "\n")
+}
+
+// The all-time list: the task is one row with its agents nested under it, and the agents
+// aren't rows of their own; enter on one opens its conversation.
+func TestTaskListNestsAgents(t *testing.T) {
+	m, _ := bootTask(t, 120, 50)
+	for _, g := range m.groups() {
+		for _, th := range g.threads {
+			if th.Parent == "t-task" {
+				t.Fatalf("agent %s is a row of its own", th.ID)
+			}
+		}
+	}
+	v := plain(m.View())
+	for _, want := range []string{"Fix multi-currency rounding", "task · 3 agents · 2 working · $2.03", "├ ■ impl-claude", "● Bash · 14m", "├ ■ impl-codex", "└ ■ critic", "● queued"} {
+		if !strings.Contains(v, want) {
+			t.Fatalf("the list has no %q:\n%s", want, v)
+		}
+	}
+	for range 30 {
+		if n := m.current(); n != nil && n.ag != nil && n.ag.Name == "impl-codex" {
+			break
+		}
+		press(m, "down")
+	}
+	if n := m.current(); n == nil || n.ag == nil || n.ag.Name != "impl-codex" {
+		t.Fatalf("can't select the nested agent: %+v", m.current())
+	}
+	press(m, "enter")
+	if m.tab != tabThread || m.convID != "a-codex" {
+		t.Fatalf("enter on the agent: tab %v conv %q", m.tab, m.convID)
+	}
+	v = plain(m.View())
+	if !strings.Contains(v, "‹ impl-codex  codex/gpt-5.5") || !strings.Contains(v, "agent 3 of 4") || !strings.Contains(v, "to impl-codex") {
+		t.Fatalf("the agent's bar or composer:\n%s", v)
+	}
+}
+
+// The daily list nests them too, and the docked task shows its AGENTS block.
+func TestDailyTaskNestsAgents(t *testing.T) {
+	m, _ := bootDailyTask(t, 160, 50)
+	rows := m.dayRows()
+	var keys []string
+	for _, r := range rows {
+		if r.kind == rowThread || r.kind == rowAgent {
+			keys = append(keys, r.key)
+		}
+	}
+	if got := strings.Join(keys, " "); !strings.Contains(got, "t:t-task a:a-claude a:a-codex a:a-critic t:") || strings.Contains(got, "t:a-") {
+		t.Fatalf("daily rows: %s", got)
+	}
+	selectRow(t, m, "t:t-task")
+	left, v := leftCol(m), plain(m.View())
+	if !strings.Contains(left, "task · 3 agents · 2 working · $2.03") || !strings.Contains(left, "└ ■ critic") {
+		t.Fatalf("the list:\n%s", left)
+	}
+	if !strings.Contains(v, "AGENTS") || !strings.Contains(v, "❯ ● orchestrator") || !strings.Contains(v, "to orchestrator") {
+		t.Fatalf("the docked task:\n%s", v)
+	}
+	selectRow(t, m, "a:a-claude")
+	if m.convID != "a-claude" || !strings.Contains(plain(m.View()), "‹ impl-claude") {
+		t.Fatalf("the docked agent: %q\n%s", m.convID, plain(m.View()))
+	}
+	press(m, "enter")
+	if !m.dockFocus || !m.roster.keys || m.chat.Focused() {
+		t.Fatalf("enter on the agent: dock %v keys %v composer %v", m.dockFocus, m.roster.keys, m.chat.Focused())
+	}
+}
+
+// The AGENTS block: the orchestrator first, then one row per agent in fixed columns.
+func TestTaskRosterBlock(t *testing.T) {
+	m, _ := bootTask(t, 160, 45)
+	runCmd(m, m.openConv("t-task", ""))
+	block := plain(strings.Join(m.agentBlock(m.convW()), "\n"))
+	lines := strings.Split(block, "\n")
+	if len(lines) != 6 || !strings.HasPrefix(strings.TrimSpace(lines[0]), "AGENTS") || !strings.HasSuffix(lines[0], "cost   tok   time") {
+		t.Fatalf("block:\n%s", block)
+	}
+	for i, want := range [][]string{
+		{"❯ ● orchestrator", "claude-code/opus", "‖ waiting", "$0.41", "38k", "17m"},
+		{"● impl-claude", "claude-code/opus", "Bash go test ./cart/... -run Rounding", "$1.62", "204k", "14m"},
+		{"● impl-codex", "codex/gpt-5.5", "edit money.go", "–", "131k", "14m"},
+		{"● critic", "deepseek/v4", "queued", "–", "0", "–"},
+	} {
+		for _, w := range want {
+			if !strings.Contains(lines[i+1], w) {
+				t.Fatalf("row %d has no %q:\n%s", i, w, block)
+			}
+		}
+	}
+	// Fixed columns: the cost column lines up.
+	col := func(l, s string) int { return utf8.RuneCountInString(l[:strings.Index(l, s)]) }
+	if col(lines[1], "$0.41") != col(lines[2], "$1.62") || col(lines[2], "204k") != col(lines[3], "131k") {
+		t.Fatalf("columns don't line up:\n%s", block)
+	}
+	if v := plain(m.View()); !strings.Contains(v, "Read auth.go") {
+		t.Fatalf("no transcript under the block:\n%s", v)
+	}
+}
+
+// ↑↓ move in the block, enter opens an agent, [ ] go to its neighbours, esc goes back to the
+// task, then to the list. x interrupts the selected agent; no tab binding cycles agents.
+func TestTaskRosterKeys(t *testing.T) {
+	m, f := bootTask(t, 120, 45)
+	runCmd(m, m.openConv("t-task", ""))
+	if !m.roster.keys || m.chat.Focused() {
+		t.Fatal("the block doesn't have the keys")
+	}
+	press(m, "down", "down")
+	if m.roster.sel != 2 {
+		t.Fatalf("sel %d", m.roster.sel)
+	}
+	press(m, "x")
+	if f.stops() != "t-task/agents:impl-codex" {
+		t.Fatalf("x: %q", f.stops())
+	}
+	press(m, "enter")
+	if m.convID != "a-codex" || m.tab != tabThread {
+		t.Fatalf("enter: %q", m.convID)
+	}
+	press(m, "]")
+	if m.convID != "a-critic" {
+		t.Fatalf("]: %q", m.convID)
+	}
+	press(m, "]") // the last: stays
+	press(m, "[", "[")
+	if m.convID != "a-claude" {
+		t.Fatalf("[ [: %q", m.convID)
+	}
+	press(m, "esc")
+	if m.convID != "t-task" || m.roster.sel != 1 || m.tab != tabThread {
+		t.Fatalf("esc in the agent: %q sel %d", m.convID, m.roster.sel)
+	}
+	press(m, "esc")
+	if m.tab != tabPack {
+		t.Fatal("esc on the task didn't go back")
+	}
+	if f.stops() != "t-task/agents:impl-codex" {
+		t.Fatalf("esc interrupted: %q", f.stops())
+	}
+	runCmd(m, m.openConv("t-task", ""))
+	press(m, "tab")
+	if m.tab != tabPack {
+		t.Fatal("tab is the list's")
+	}
+}
+
+// The task's composer talks to the orchestrator; @name text goes to that agent; inside an
+// agent it talks to the agent.
+func TestTaskComposerRoutesAtName(t *testing.T) {
+	m, f := bootTask(t, 120, 45)
+	runCmd(m, m.openConv("t-task", ""))
+	if !strings.Contains(plain(m.View()), "to orchestrator  (@name: one agent)") {
+		t.Fatalf("no to line:\n%s", plain(m.View()))
+	}
+	press(m, "@")
+	if m.roster.keys || m.chat.Value() != "@" {
+		t.Fatalf("@: keys %v value %q", m.roster.keys, m.chat.Value())
+	}
+	m.Update(keyRunes("impl-codex also cover JPY"))
+	press(m, "enter")
+	m.Update(keyRunes("how is it going?"))
+	press(m, "enter")
+	m.Update(keyRunes("@nobody hi"))
+	press(m, "enter")
+	if m.chat.Value() != "@nobody hi" || !strings.Contains(m.flash, "no agent named nobody") {
+		t.Fatalf("unknown agent: value %q flash %q", m.chat.Value(), m.flash)
+	}
+	m.chat.SetValue("")
+	press(m, "esc") // the block takes the keys back
+	if !m.roster.keys {
+		t.Fatal("esc didn't give the block the keys")
+	}
+	press(m, "down", "enter") // into impl-claude
+	press(m, "h")             // typing hands the keys to the composer
+	m.Update(keyRunes("i there"))
+	press(m, "enter")
+	want := "a-codex:also cover JPY\nt-task:how is it going?\na-claude:hi there"
+	if got := f.sends(); got != want {
+		t.Fatalf("sent:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// The block is drawn only when what it shows changes: never for a spinner frame (the lag #29
+// fixed), once for an agent.status that changes a row.
+func TestTaskRosterRendersOnlyOnChange(t *testing.T) {
+	m, _ := bootTask(t, 160, 45)
+	runCmd(m, m.openConv("t-task", ""))
+	m.View()
+	before := m.roster.cache.renders
+	if before == 0 {
+		t.Fatal("the block was never drawn")
+	}
+	for range 200 {
+		m.Update(spinner.TickMsg{ID: m.chat.Tr.Spin.ID()})
+		m.View()
+	}
+	m.Update(keyRunes("@")) // typing in the composer doesn't redraw it either
+	m.Update(keyRunes("impl"))
+	m.View()
+	m.chat.SetValue("")
+	if n := m.roster.cache.renders - before; n != 1 { // the one for the block losing the keys to the composer
+		t.Fatalf("%d redraws over 200 spinner frames and typing", n)
+	}
+	before = m.roster.cache.renders
+	st := authapi.AgentStatus{Task: "t-task", Authority: "mac", Agent: m.threadByID("t-task").Agents[1]}
+	st.Agent.Step, st.Agent.Tokens = "Bash go test ./...", 140_000
+	b, _ := json.Marshal(authapi.PackEvent{Type: authapi.EventAgentStatus, Data: st})
+	m.Update(feedMsg{SSE{Name: authapi.EventAgentStatus, Data: string(b)}})
+	for range 20 {
+		m.Update(spinner.TickMsg{ID: m.chat.Tr.Spin.ID()})
+		m.View()
+	}
+	if n := m.roster.cache.renders - before; n != 1 {
+		t.Fatalf("%d redraws for one agent.status", n)
+	}
+	if v := plain(m.View()); !strings.Contains(v, "Bash go test ./...") || !strings.Contains(v, "140k") {
+		t.Fatalf("the status didn't show:\n%s", v)
+	}
+}
+
+// BenchmarkTaskFrame is a spinner frame of an open task: the block costs a key compare.
+func BenchmarkTaskFrame(b *testing.B) {
+	f := newFake(b)
+	f.pack.Authorities[0].Threads = append(f.pack.Authorities[0].Threads, taskThreads(taskNow, "web")...)
+	m := New(NewClient(f.srv.URL), Options{Now: func() time.Time { return taskNow }})
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 45})
+	m.Update(packMsg{f.pack})
+	m.openConv("t-task", "")
+	m.View()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		m.Update(spinner.TickMsg{ID: m.chat.Tr.Spin.ID()})
+		m.View()
+	}
+}
+
+// The text snapshots of a task, for looking at:
+// TASK_DUMP=/tmp go test ./internal/rux/authtui -run TestTaskDump
+// writes tui-task-160.txt (the daily list with the task docked) and tui-agent-90.txt (one agent
+// full screen at 90 columns), and .ansi versions with the colors.
+func TestTaskDump(t *testing.T) {
+	dir := os.Getenv("TASK_DUMP")
+	if dir == "" {
+		t.Skip("TASK_DUMP names the directory")
+	}
+	lipgloss.SetColorProfile(termenv.TrueColor) // the .ansi files keep the colors
+	write := func(name string, m *Model) {
+		v := m.View()
+		var b strings.Builder
+		for _, l := range strings.Split(plain(v), "\n") {
+			b.WriteString(strings.TrimRight(l, " ") + "\n")
+		}
+		if err := os.WriteFile(dir+"/"+name+".txt", []byte(b.String()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dir+"/"+name+".ansi", []byte(v+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m, _ := bootDailyTask(t, 160, 48)
+	selectRow(t, m, "t:t-task")
+	press(m, "enter")
+	write("tui-task-160", m)
+	m, _ = bootDailyTask(t, 90, 40)
+	selectRow(t, m, "a:a-claude")
+	press(m, "enter")
+	write("tui-agent-90", m)
+}

@@ -49,6 +49,9 @@ func (m *Model) threadNode(t *authapi.ThreadSummary) node {
 	if t.Parent != "" {
 		kind = "worker"
 	}
+	if len(t.Agents) > 0 {
+		kind = taskMeta(t)
+	}
 	return node{kind: colThread, key: t.ID, name: cmpOr(t.Title, t.ID), th: t, status: t.Status, spark: []string{t.ID},
 		body: [3]string{t.Status, where, kind}}
 }
@@ -148,8 +151,10 @@ func (m *Model) selGroup() *projectGroup {
 
 type listRow struct {
 	level, pi, ti int
+	ai            int // a task's agent (level colSub): its place in the task's roster
 	n             node
 	folded, kids  bool
+	last          bool // the task's last agent
 }
 
 func (m *Model) listRows() []listRow {
@@ -165,6 +170,9 @@ func (m *Model) listRows() []listRow {
 		}
 		for ti, t := range g.threads {
 			rows = append(rows, listRow{level: colThread, pi: pi, ti: ti, n: m.threadNode(t)})
+			for ai, ag := range t.Agents { // a task's agents, nested under it
+				rows = append(rows, listRow{level: colSub, pi: pi, ti: ti, ai: ai, n: m.agentNode(t, ag), last: ai == len(t.Agents)-1})
+			}
 		}
 	}
 	return rows
@@ -173,7 +181,8 @@ func (m *Model) listRows() []listRow {
 // listIndex is the row of the current selection.
 func (m *Model) listIndex(rows []listRow) int {
 	for i, r := range rows {
-		if r.level == m.focus && (r.level == colLeader || r.pi == m.sel[colProject]) && (r.level < colThread || r.ti == m.sel[colThread]) {
+		if r.level == m.focus && (r.level == colLeader || r.pi == m.sel[colProject]) && (r.level < colThread || r.ti == m.sel[colThread]) &&
+			(r.level < colSub || r.ai == m.sel[colSub]) {
 			return i
 		}
 	}
@@ -191,8 +200,11 @@ func (m *Model) listMove(d int) {
 	if r.level >= colProject {
 		m.sel[colProject] = r.pi
 	}
-	if r.level == colThread {
+	if r.level >= colThread {
 		m.sel[colThread] = r.ti
+	}
+	if r.level == colSub {
+		m.sel[colSub] = r.ai
 	}
 }
 
@@ -240,6 +252,9 @@ func (m *Model) listView(h, w int) []string {
 // listLines is a list row: its name, and under it its context. The selected row is tinted across,
 // with an accent edge on its left.
 func (m *Model) listLines(r listRow, sel bool, w int) []string {
+	if r.level == colSub && r.n.ag != nil { // a task's agent: one line under it
+		return []string{m.agentLine(sel, w, "     │   ", *r.n.ag, r.last)}
+	}
 	bg, edge := lipgloss.NewStyle(), " "
 	if sel {
 		bg = lipgloss.NewStyle().Background(transcript.ChipBg)

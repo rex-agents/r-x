@@ -48,6 +48,7 @@ const (
 	rowThread            // one of today's threads
 	rowDay               // an earlier day
 	rowPastThread        // a thread of an expanded earlier day
+	rowAgent             // one of a today's task's agents, nested under it
 )
 
 type dayRow struct {
@@ -58,6 +59,8 @@ type dayRow struct {
 	proj authapi.DayProject
 	th   authapi.DayThread
 	gap  bool // a blank line above it
+	ag   authapi.AgentSummary
+	last bool // the task's last agent
 }
 
 func (r dayRow) selectable() bool { return r.kind != rowHead && r.kind != rowNote }
@@ -270,11 +273,13 @@ func (m *Model) dayVisible(t authapi.DayThread) bool {
 	return m.archived || (!t.Archived && t.Status != "archived")
 }
 
-// dayThreads are d's threads in project pid ("all" for every one) that show.
+// dayThreads are d's threads in project pid ("all" for every one) that show. A task's agents
+// aren't: they're rows of their task's.
 func (m *Model) dayThreads(d *authapi.Day, pid string, all bool) []authapi.DayThread {
 	var out []authapi.DayThread
+	agents := m.agentSet()
 	for _, t := range d.Threads {
-		if (all || t.Project == pid) && m.dayVisible(t) {
+		if (all || t.Project == pid) && m.dayVisible(t) && !agents[t.ID] {
 			out = append(out, t)
 		}
 	}
@@ -298,6 +303,11 @@ func (m *Model) dayRows() []dayRow {
 		rows = append(rows, dayRow{kind: rowProject, key: "proj:" + p.ID, day: t, proj: p, gap: true})
 		for _, th := range ths {
 			rows = append(rows, dayRow{kind: rowThread, key: "t:" + th.ID, day: t, th: th, proj: p})
+			if task := m.threadByID(th.ID); task != nil {
+				for i, ag := range task.Agents {
+					rows = append(rows, dayRow{kind: rowAgent, key: "a:" + ag.ID, day: t, th: th, proj: p, ag: ag, last: i == len(task.Agents)-1})
+				}
+			}
 		}
 	}
 	if !some {
@@ -395,6 +405,11 @@ func (m *Model) dayNode() *node {
 			noMgr: true, scratch: r.proj.ID == "", status: "none"}
 	case rowThread, rowPastThread:
 		return &node{kind: colThread, key: r.th.ID, name: cmpOr(r.th.Title, r.th.ID), status: r.th.Status, th: m.threadByID(r.th.ID)}
+	case rowAgent:
+		if task := m.threadByID(r.th.ID); task != nil {
+			n := m.agentNode(task, r.ag)
+			return &n
+		}
 	}
 	return nil
 }
@@ -408,7 +423,7 @@ func (m *Model) dayProject() (string, bool) {
 	switch r.kind {
 	case rowProject:
 		return r.proj.ID, true
-	case rowThread, rowPastThread:
+	case rowThread, rowPastThread, rowAgent:
 		return r.th.Project, true
 	}
 	return "", false

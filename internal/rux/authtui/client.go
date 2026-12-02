@@ -341,6 +341,12 @@ func (c *Client) Interrupt(id string) error {
 	return c.do("POST", "/api/threads/"+url.PathEscape(id)+"/interrupt", nil, nil)
 }
 
+// InterruptAgents is POST /api/threads/{task}/agents/interrupt: it ends the named agents'
+// turns (none named: the task's and every agent's).
+func (c *Client) InterruptAgents(task string, names []string) error {
+	return c.do("POST", "/api/threads/"+url.PathEscape(task)+"/agents/interrupt", map[string]any{"names": names}, nil)
+}
+
 // StartManager is POST /api/projects/{id}/manager: it starts the project's manager with its
 // first instruction. The response is the manager thread; only its id is used.
 func (c *Client) StartManager(project, text string) (string, error) {

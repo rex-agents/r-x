@@ -202,6 +202,9 @@ func (m *Model) footer() string {
 			esc = chip("esc", "back to the "+m.linkBackName())
 		}
 		chips = []string{chip("enter", "send"), esc, m.linkChip(), chip("ctrl+o", "commands"), chip("ctrl+t", "native"), chip("ctrl+e", "expand"), chip("↑↓", "scroll"), chip("ctrl+c", "quit")}
+		if ac := m.agentChips("back"); ac != nil && m.chat.LinkSel() < 0 && len(m.linkBack) == 0 {
+			chips = ac
+		}
 	case m.tab == tabMonitor && !m.monCols:
 		chips = m.dashboardChips()
 	case m.tab == tabMonitor:
@@ -272,10 +275,15 @@ func (m *Model) threadPreview(id string, n *node, w int) []string {
 // ---- other tabs ----
 
 // threadView is the open conversation, drawn by chatview (as rux agent draws it).
+// A task's conversation has its AGENTS block on top (an agent's, its bar), cached in agentBlock.
 func (m *Model) threadView(h int) []string {
 	w := m.convW()
-	m.chat.SetSize(w, h)
-	out := strings.Split(m.chat.View(), "\n")
+	top := m.agentBlock(w)
+	if len(top) > h/2 { // a short terminal keeps room for the transcript
+		top = top[:h/2]
+	}
+	m.chat.SetSize(w, h-len(top))
+	out := append(append([]string(nil), top...), strings.Split(m.chat.View(), "\n")...)
 	for i := range out {
 		out[i] = fit(out[i], w)
 	}
@@ -355,6 +363,7 @@ func (m *Model) helpView() string {
 		{"tab", "daily, docked: on the lead, the Today pane (talk to the lead, suggestions, pick up yesterday); on an earlier day, its pane (ask about it, bring it into today)"},
 		{"z", "tree rendering: all (every branch open) or focused (only the selected branch's threads; the rest show +N). Saved on the authority, for every screen"},
 		{"a", "show or hide archived threads"},
+		{"a task", "its agents nest under it in the list; its conversation has an AGENTS block: ↑↓ pick an agent, enter opens it, x interrupts it, @name text in the composer messages one. In an agent, [ ] go to the previous/next one and esc back to the task. No tab: tab goes back to the list"},
 		{"esc", "back to the pack"},
 		{"q  ctrl+c", "quit"},
 	}
@@ -451,6 +460,13 @@ func (m *Model) crumbs() []string {
 			return append(out, "lead")
 		}
 		return append(out, cmpOr(g.name, m.projectName(g.project)), "manager")
+	}
+	if task := m.openTask(); task != nil && task.ID != m.convID { // an agent: under its task
+		name := m.convID
+		if i := agentIndex(task, m.convID); i >= 0 {
+			name = task.Agents[i].Name
+		}
+		return append(out, m.projectName(task.Project), cmpOr(task.Title, task.ID), "agent "+name)
 	}
 	t := m.threadByID(m.convID)
 	if t == nil {
