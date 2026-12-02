@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rex-agents/r-x/internal/rix"
 )
 
 // accountThread adds a thread with token tok pinned to accounts.
@@ -32,11 +34,11 @@ func TestProxyUsesPinnedAccount(t *testing.T) {
 		"gemini": {Kind: "openai", BaseURL: up.URL + "/v1beta/openai", Key: "GEMINI_API_KEY"},
 	}}
 	v := &fakeVault{
-		cred: Credential{"api_key", "sk-ant-api03-DEFAULT"},
+		cred: Credential{Kind: "api_key", Value: "sk-ant-api03-DEFAULT"},
 		named: map[string]Credential{
-			"anthropic@work":   {"oauth", "sk-ant-oat01-WORK"},
-			"anthropic@client": {"api_key", "sk-ant-api03-CLIENT"},
-			"openai@client":    {"api_key", "sk-CLIENT"},
+			"anthropic@work":   {Kind: "oauth", Value: "sk-ant-oat01-WORK"},
+			"anthropic@client": {Kind: "api_key", Value: "sk-ant-api03-CLIENT"},
+			"openai@client":    {Kind: "api_key", Value: "sk-CLIENT"},
 		},
 		secrets: map[string]string{"GEMINI_API_KEY": "g-DEFAULT", "GEMINI_API_KEY@work": "g-WORK"},
 	}
@@ -120,8 +122,24 @@ func TestLocalVaultAccounts(t *testing.T) {
 	if _, err := v.Credential(ctx, "t", "openai", "work"); err == nil || !strings.Contains(err.Error(), "no openai account named work") {
 		t.Errorf("openai@work should be missing, not the env's: %v", err)
 	}
-	if _, err := v.Credential(ctx, "t", "openai", "chat"); err == nil || !strings.Contains(err.Error(), "ChatGPT login") {
-		t.Errorf("a ChatGPT login account: %v", err)
+	if _, err := v.Credential(ctx, "t", "openai", "chat"); err == nil || !strings.Contains(err.Error(), "no openai account named chat") {
+		t.Errorf("a ChatGPT login account, without a login reader: %v", err)
+	}
+	// With the login file rix recorded for the account, the proxy uses its ChatGPT sign-in; the
+	// default's login is never asked for a named account.
+	var asked []string
+	v.codexLogin = func(_ context.Context, account string) (rix.CodexToken, bool, error) {
+		asked = append(asked, account)
+		if account == "chat" {
+			return rix.CodexToken{Access: "at-CHAT", AccountID: "acct-chat"}, true, nil
+		}
+		return rix.CodexToken{}, false, nil
+	}
+	if c, err := v.Credential(ctx, "t", "openai", "chat"); err != nil || c.Kind != "chatgpt" || c.Value != "at-CHAT" || c.Account != "acct-chat" {
+		t.Errorf("a ChatGPT login account: %+v %v", c, err)
+	}
+	if _, err := v.Credential(ctx, "t", "openai", "work"); err == nil || strings.Join(asked, ",") != "chat,work" {
+		t.Errorf("openai@work with no login: %v, logins asked %v", err, asked)
 	}
 	if s, err := v.Secret(ctx, "t", "GEMINI_API_KEY", "work"); err != nil || s != "g-WORK" {
 		t.Errorf("gemini@work: %q %v", s, err)

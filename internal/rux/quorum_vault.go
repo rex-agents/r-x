@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/rex-agents/r-x/internal/rux/quorum"
 )
@@ -76,6 +77,25 @@ func (v *leaderVault) Credential(ctx context.Context, thread, provider, account 
 			return Credential{}, err
 		}
 		last = err
+	}
+	if provider == "openai" {
+		// No API key: the vault host's Codex ChatGPT sign-in (policy name codex[@ACCOUNT]),
+		// which it refreshes itself and sends as an access token only.
+		s, err := v.get(ctx, thread, "codex"+atAccount(account))
+		switch {
+		case err == nil && s.Value != "" && s.Fields["kind"] == "chatgpt":
+			c := Credential{Kind: "chatgpt", Value: s.Value, Account: s.Fields["account_id"]}
+			c.Expires, _ = time.Parse(time.RFC3339, s.Fields["expires"])
+			return c, nil
+		case err == nil && s.Value != "":
+			return credentialFor(s.Value), nil
+		case err != nil && !isMissing(err):
+			return Credential{}, err
+		}
+		if account != "" {
+			return Credential{}, fmt.Errorf("the vault host has no openai account named %s, as an API key or a ChatGPT sign-in (the thread is pinned to it, so the default isn't used). On the vault host, run: rix auth codex --account %s --api-key, or rix auth codex --account %s --auth-file PATH", account, account, account)
+		}
+		return Credential{}, errors.New("the vault host has no OpenAI API key or Codex ChatGPT sign-in. On the vault host, store a key with: rix secret set OPENAI_API_KEY, or sign in with: codex login, then: rix auth codex")
 	}
 	if account != "" {
 		return Credential{}, fmt.Errorf("the vault host has no %s account named %s (the thread is pinned to it, so the default isn't used): %w", provider, account, last)

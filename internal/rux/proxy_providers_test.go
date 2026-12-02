@@ -255,7 +255,7 @@ func TestProxyBuiltinOverrides(t *testing.T) {
 
 	// anthropic moved to a local Anthropic-compatible server: Claude Code's calls go there, with
 	// no key (harness.json named none), and the real Anthropic credential is never fetched.
-	v := &fakeVault{cred: Credential{"oauth", "sk-ant-oat01-REAL"}}
+	v := &fakeVault{cred: Credential{Kind: "oauth", Value: "sk-ant-oat01-REAL"}}
 	_, srv := customProxy(t, harnessConfig{Providers: map[string]providerConf{
 		"anthropic": {BaseURL: up.URL + "/omlx"},
 		"openai":    {BaseURL: up.URL + "/v1"},
@@ -285,7 +285,7 @@ func TestProxyBuiltinOverrides(t *testing.T) {
 	}
 
 	// An entry that doesn't move the host keeps today's path and credentials, plus its headers.
-	v = &fakeVault{cred: Credential{"oauth", "sk-ant-oat01-REAL"}}
+	v = &fakeVault{cred: Credential{Kind: "oauth", Value: "sk-ant-oat01-REAL"}}
 	_, srv = customProxy(t, harnessConfig{Providers: map[string]providerConf{
 		"anthropic": {Headers: map[string]string{"X-Extra": "1"}},
 	}}, v, up.URL+"/base")

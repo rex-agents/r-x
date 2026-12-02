@@ -137,12 +137,12 @@ func TestProxyInjectsKeys(t *testing.T) {
 		cred           Credential
 		check          func(t *testing.T, h http.Header)
 	}{
-		{"anthropic api key", "anthropic", Credential{"api_key", "sk-ant-api03-REAL"}, func(t *testing.T, h http.Header) {
+		{"anthropic api key", "anthropic", Credential{Kind: "api_key", Value: "sk-ant-api03-REAL"}, func(t *testing.T, h http.Header) {
 			if h.Get("x-api-key") != "sk-ant-api03-REAL" || h.Get("Authorization") != "" {
 				t.Errorf("headers %v", h)
 			}
 		}},
-		{"anthropic subscription token", "anthropic", Credential{"oauth", "sk-ant-oat01-REAL"}, func(t *testing.T, h http.Header) {
+		{"anthropic subscription token", "anthropic", Credential{Kind: "oauth", Value: "sk-ant-oat01-REAL"}, func(t *testing.T, h http.Header) {
 			if h.Get("Authorization") != "Bearer sk-ant-oat01-REAL" || h.Get("x-api-key") != "" {
 				t.Errorf("headers %v", h)
 			}
@@ -150,7 +150,7 @@ func TestProxyInjectsKeys(t *testing.T) {
 				t.Errorf("anthropic-beta = %q, want the client's beta plus oauth", b)
 			}
 		}},
-		{"openai", "openai", Credential{"api_key", "sk-REAL"}, func(t *testing.T, h http.Header) {
+		{"openai", "openai", Credential{Kind: "api_key", Value: "sk-REAL"}, func(t *testing.T, h http.Header) {
 			if h.Get("Authorization") != "Bearer sk-REAL" || h.Get("x-api-key") != "" {
 				t.Errorf("headers %v", h)
 			}
@@ -199,7 +199,7 @@ func TestProxyInjectsKeys(t *testing.T) {
 }
 
 func TestProxyCachesAndFailsClean(t *testing.T) {
-	v := &fakeVault{cred: Credential{"api_key", "sk-REAL"}}
+	v := &fakeVault{cred: Credential{Kind: "api_key", Value: "sk-REAL"}}
 	s, srv, _, seen := proxyServer(t, v)
 	now := time.Now()
 	s.proxy.now = func() time.Time { return now }

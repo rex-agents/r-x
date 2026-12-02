@@ -269,8 +269,8 @@ func TestPackEndToEnd(t *testing.T) {
 	req.Header.Set("x-api-key", tokC)
 	pr, _ = http.DefaultClient.Do(req)
 	pr.Body.Close()
-	if pr.StatusCode != 502 {
-		t.Errorf("a member the policy denies: status %d, want 502", pr.StatusCode)
+	if pr.StatusCode != 403 {
+		t.Errorf("a member the policy denies: status %d, want 403", pr.StatusCode)
 	}
 
 	// Every pack authority reports when it started.

@@ -38,14 +38,36 @@ const (
 	oauthBeta     = "oauth-2025-04-20"
 	anthropicHost = "https://api.anthropic.com"
 	openaiHost    = "https://api.openai.com"
+	// chatgptCodexBase is where Codex sends its Responses requests when signed in with ChatGPT
+	// (codex-rs/model-provider-info/src/lib.rs, CHATGPT_CODEX_BASE_URL): POST …/responses with
+	// the access token as Bearer and the chatgpt-account-id header.
+	chatgptCodexBase = "https://chatgpt.com/backend-api/codex"
+	// chatgptExpiryMargin: a ChatGPT access token is dropped from the cache this long before it
+	// expires, so the vault refreshes it in time.
+	chatgptExpiryMargin = 5 * time.Minute
 )
 
 // Credential is a model credential a vault source returns.
 type Credential struct {
 	// Kind is "api_key" (sent as x-api-key for Anthropic, Bearer for OpenAI) or "oauth" (a
-	// Claude Code subscription token, sk-ant-oat…, sent as Bearer with the oauth beta header).
+	// Claude Code subscription token, sk-ant-oat…, sent as Bearer with the oauth beta header) or
+	// "chatgpt" (a Codex ChatGPT sign-in's access token, for Codex threads only: the proxy sends
+	// their requests to the ChatGPT backend with it and Account).
 	Kind  string
 	Value string
+	// Account is a ChatGPT login's account ID (the chatgpt-account-id header).
+	Account string
+	// Expires is when Value stops working, if the vault knows: the proxy holds it no longer.
+	Expires time.Time
+}
+
+// chatgptCredential is the model credential a Codex login file gives: its API key, or its
+// ChatGPT sign-in.
+func chatgptCredential(t rix.CodexToken) Credential {
+	if t.APIKey != "" {
+		return credentialFor(t.APIKey)
+	}
+	return Credential{Kind: "chatgpt", Value: t.Access, Account: t.AccountID, Expires: t.Expires}
 }
 
 // VaultSource gives the authority model credentials. The local one reads rix on this host; the
@@ -110,6 +132,7 @@ type cachedCred struct {
 type modelProxy struct {
 	s         *server
 	upstreams map[string]*url.URL // built-in anthropic and openai at their own hosts
+	chatgpt   *url.URL            // the ChatGPT backend Codex uses with a ChatGPT sign-in
 	config    func() harnessConfig
 	now       func() time.Time
 
@@ -120,7 +143,8 @@ type modelProxy struct {
 func newModelProxy(s *server) *modelProxy {
 	a, _ := url.Parse(anthropicHost)
 	o, _ := url.Parse(openaiHost)
-	return &modelProxy{s: s, upstreams: map[string]*url.URL{"anthropic": a, "openai": o}, config: loadHarnessConfig,
+	c, _ := url.Parse(chatgptCodexBase)
+	return &modelProxy{s: s, upstreams: map[string]*url.URL{"anthropic": a, "openai": o}, chatgpt: c, config: loadHarnessConfig,
 		now: time.Now, cache: map[string]cachedCred{}}
 }
 
@@ -203,16 +227,27 @@ func (p *modelProxy) forget(vault string) {
 	}
 }
 
-func (p *modelProxy) credential(ctx context.Context, vault, thread, account string, rt proxyRoute) (Credential, error) {
+func cacheKey(vault, thread, account string, rt proxyRoute) string {
 	what := rt.name
 	if !rt.legacy {
 		what = "secret:" + rt.key
 	}
-	key := vault + "/" + what + "@" + account + "/" + thread
+	return vault + "/" + what + "@" + account + "/" + thread
+}
+
+// drop forgets a cached credential the upstream refused, so the next request asks the vault.
+func (p *modelProxy) drop(vault, thread, account string, rt proxyRoute) {
+	p.mu.Lock()
+	delete(p.cache, cacheKey(vault, thread, account, rt))
+	p.mu.Unlock()
+}
+
+func (p *modelProxy) credential(ctx context.Context, vault, thread, account string, rt proxyRoute) (Credential, error) {
+	key := cacheKey(vault, thread, account, rt)
 	p.mu.Lock()
 	c, ok := p.cache[key]
 	p.mu.Unlock()
-	if ok && p.now().Sub(c.at) < vaultTTL {
+	if ok && p.now().Sub(c.at) < vaultTTL && (c.cred.Expires.IsZero() || p.now().Before(c.cred.Expires.Add(-chatgptExpiryMargin))) {
 		return c.cred, nil
 	}
 	src, err := p.s.vaultSource(vault)
@@ -300,10 +335,10 @@ func (s *server) handleProxy(w http.ResponseWriter, r *http.Request) {
 	meta := t.meta
 	t.mu.Unlock()
 	var cred Credential
+	vault, account := s.vaultFor(&meta), meta.Accounts[provider] // pinned when the thread was made; "" is the default
 	if rt.legacy || rt.key != "" {
 		var err error
-		account := meta.Accounts[provider] // pinned when the thread was made; "" is the default
-		if cred, err = p.credential(r.Context(), s.vaultFor(&meta), meta.ID, account, rt); err != nil {
+		if cred, err = p.credential(r.Context(), vault, meta.ID, account, rt); err != nil {
 			log.Printf("model proxy: thread %s, %s%s: %v", meta.ID, provider, atAccount(account), err)
 			// Never forward without the credential: the provider would answer with its own
 			// "missing key" error, which doesn't say where rux looks. A missing or denied
@@ -318,6 +353,20 @@ func (s *server) handleProxy(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	base := rt.base
+	if cred.Kind == "chatgpt" {
+		// A ChatGPT sign-in is Codex's: it serves a Codex thread's Responses requests, sent where
+		// codex itself sends them when signed in with ChatGPT. Nothing else gets it.
+		if s.agentOf(meta.Model) != "codex" || meta.Engine == "harness" {
+			proxyError(w, rt.kind, http.StatusForbidden, "rux's "+provider+atAccount(account)+" credential is a ChatGPT sign-in, which only Codex threads use. For other OpenAI clients, store an API key: rix secret set OPENAI_API_KEY, or rix auth codex --api-key")
+			return
+		}
+		after, ok := strings.CutPrefix(rest, "/v1/")
+		if !ok {
+			proxyError(w, rt.kind, http.StatusNotFound, "the ChatGPT backend serves only Codex's /v1/... requests")
+			return
+		}
+		base, rest = p.chatgpt, "/"+after
+	}
 	rp := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(base)
@@ -334,6 +383,17 @@ func (s *server) handleProxy(w http.ResponseWriter, r *http.Request) {
 			if cred.Value != "" {
 				injectCredential(h, rt.auth, cred)
 			}
+			if cred.Kind == "chatgpt" && cred.Account != "" {
+				h.Set("chatgpt-account-id", cred.Account)
+			}
+		},
+		ModifyResponse: func(resp *http.Response) error {
+			// A refused credential (revoked, or refreshed elsewhere) isn't kept: the next request
+			// asks the vault again, which rereads and, if it's due, refreshes it.
+			if resp.StatusCode == http.StatusUnauthorized && cred.Value != "" {
+				p.drop(vault, meta.ID, account, rt)
+			}
+			return nil
 		},
 		Transport:     proxyTransport,
 		FlushInterval: -1, // stream server-sent events as they arrive
@@ -413,6 +473,30 @@ type localVault struct {
 	accountAgent   func(agent, account, setting string) string                      // a named account's credential file's contents
 	env            func(string) string
 	github         func() (*rixGitHubCred, error) // rix credential github
+	// codexLogin is the Codex login file rix auth codex [--account NAME] recorded, refreshed
+	// if due; ok is false when there's none.
+	codexLogin func(ctx context.Context, account string) (tok rix.CodexToken, ok bool, err error)
+}
+
+// rixCodexLogin reads the Codex login file rix recorded for the default or a named account.
+func rixCodexLogin(ctx context.Context, account string) (rix.CodexToken, bool, error) {
+	cfg, err := rix.LoadConfig("")
+	if err != nil {
+		return rix.CodexToken{}, false, nil
+	}
+	path := ""
+	if account == "" {
+		if agents, err := cfg.Agents(); err == nil && agents["codex"] != nil {
+			path = agents["codex"].Credential["auth_file"]
+		}
+	} else if cred, err := cfg.AgentAccount("codex", account); err == nil {
+		path = cred["auth_file"]
+	}
+	if path == "" {
+		return rix.CodexToken{}, false, nil
+	}
+	tok, err := rix.CodexLoginToken(ctx, sys.Expand(path))
+	return tok, true, err
 }
 
 func newLocalVault() *localVault {
@@ -429,6 +513,7 @@ func newLocalVault() *localVault {
 		agent:        rixAgentCredential,
 		accountAgent: rixAccountCredential,
 		env:          os.Getenv,
+		codexLogin:   rixCodexLogin,
 	}
 }
 
@@ -502,8 +587,10 @@ func (v *localVault) Credential(ctx context.Context, thread, provider, account s
 				return credentialFor(val), nil
 			}
 		}
-		if agent == "codex" && v.accountAgent(agent, account, "auth_file") != "" {
-			return Credential{}, fmt.Errorf("the openai account %s is a ChatGPT login, which the model proxy can't use. Give it an API key with: rix auth codex --account %s --api-key", account, account)
+		if agent == "codex" {
+			if c, ok, err := v.chatgpt(ctx, account); ok {
+				return c, err
+			}
 		}
 		return Credential{}, missingAccount(provider, account)
 	}
@@ -528,7 +615,30 @@ func (v *localVault) Credential(ctx context.Context, thread, provider, account s
 			return credentialFor(val), nil
 		}
 	}
+	if provider == "openai" {
+		// No API key anywhere: the ChatGPT sign-in rix auth codex recorded, if any.
+		if c, ok, err := v.chatgpt(ctx, ""); ok {
+			return c, err
+		}
+		return Credential{}, errors.New("rix has no OpenAI API key or Codex ChatGPT sign-in. Store a key with: rix secret set OPENAI_API_KEY (or rix auth codex --api-key), or sign in with: codex login, then: rix auth codex")
+	}
 	return Credential{}, fmt.Errorf("none of %s is in rix. Store one with: rix secret set %s", strings.Join(names, ", "), names[0])
+}
+
+// chatgpt is the Codex ChatGPT sign-in for the default or a named account; ok is false if rix
+// has none.
+func (v *localVault) chatgpt(ctx context.Context, account string) (Credential, bool, error) {
+	if v.codexLogin == nil {
+		return Credential{}, false, nil
+	}
+	tok, ok, err := v.codexLogin(ctx, account)
+	if !ok {
+		return Credential{}, false, nil
+	}
+	if err != nil {
+		return Credential{}, true, err
+	}
+	return chatgptCredential(tok), true, nil
 }
 
 // missingAccount is the error for a named account the vault doesn't have.
@@ -538,7 +648,7 @@ func missingAccount(provider, account string) error {
 	case "anthropic":
 		how = "rix auth claude --account " + account
 	case "openai":
-		how = "rix auth codex --account " + account + " --api-key"
+		how = "rix auth codex --account " + account + " --api-key, or a ChatGPT sign-in: rix auth codex --account " + account + " --auth-file PATH"
 	}
 	return fmt.Errorf("no %s account named %s in rix (the thread is pinned to it, so the default isn't used). Add it with: %s", provider, account, how)
 }
