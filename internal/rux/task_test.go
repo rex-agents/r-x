@@ -121,7 +121,7 @@ func TestStartThreadAgentFields(t *testing.T) {
 		`{"prompt":"x","name":"impl-codex"}`:      "already has an agent named impl-codex",
 		`{"prompt":"x","name":"orchestrator"}`:    "reserved",
 		`{"prompt":"x","name":"Bad Name"}`:        "lowercase",
-		`{"prompt":"x","placement":"shared"}`:     "isn't available yet",
+		`{"prompt":"x","placement":"shared"}`:     "placement shared:",
 		`{"prompt":"x","engine":"gemini-cli"}`:    `engine is "claude-code", "codex" or "harness"`,
 		`{"prompt":"x","account":"anthropic@no"}`: "no anthropic account named no",
 	} {

@@ -1090,6 +1090,23 @@ html[data-light] { --e-claude: #b3561a; --e-codex: #1f5fbf; --e-harness: #6d4bd8
 .acard .a3 .sg { color: var(--faint); }
 .acard .a4 { display: flex; gap: 10px; white-space: nowrap; overflow: hidden; font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
 .acard .a4 b { color: var(--muted); font-weight: 400; }
+.acard .a4 .wt { color: var(--faint); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.task-sum .gshare { display: inline-flex; gap: 6px; align-items: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-sum .gshare .meter { width: 54px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; flex: none; }
+.task-sum .gshare .meter b { display: block; height: 100%; background: var(--accent); }
+.task-sum .gshare.full .meter b { background: var(--warn); }
+.mroster .mgs { font-size: 11.5px; color: var(--faint); padding: 0 2px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dlg-diff { position: fixed; inset: 0; z-index: 60; background: color-mix(in srgb, var(--bg) 70%, transparent); display: flex; align-items: stretch; justify-content: center; padding: 4vh 3vw; }
+.dlg-diff .dd { background: var(--panel); border: 1px solid var(--line3); border-radius: 12px; width: min(1100px, 100%); display: grid; grid-template-rows: auto auto minmax(0, 1fr); min-height: 0; overflow: hidden; }
+.dlg-diff .dh { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 13px; flex-wrap: wrap; }
+.dlg-diff .dh b { color: var(--bright); } .dlg-diff .dh .spacer { flex: 1; }
+.dlg-diff .dstat { margin: 0; padding: 8px 14px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line2); white-space: pre-wrap; max-height: 22vh; overflow: auto; }
+.dlg-diff .dpatch { margin: 0; padding: 8px 0; font: 12px/1.5 var(--mono, ui-monospace, monospace); overflow: auto; min-height: 0; }
+.dlg-diff .dpatch span { display: block; padding: 0 14px; white-space: pre; }
+.dlg-diff .dpatch .a { color: var(--ok); background: color-mix(in srgb, var(--ok) 8%, transparent); }
+.dlg-diff .dpatch .d { color: var(--err); background: color-mix(in srgb, var(--err) 8%, transparent); }
+.dlg-diff .dpatch .hk { color: var(--accent); } .dlg-diff .dpatch .fh { color: var(--bright); font-weight: 600; padding-top: 8px; }
+@media (max-width: 700px) { .dlg-diff { padding: 0; } .dlg-diff .dd { border-radius: 0; } }
 .st-wait { color: var(--warn); } .st-bad { color: var(--err); } .st-done { color: var(--muted); } .st-ok { color: var(--ok); }
 .tfilter { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--muted); padding: 18px 0 4px; }
 .tfilter .spacer { flex: 1; }
@@ -4040,7 +4057,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   }
   function drawSide() {
     const a = agentNow();
-    if (side && a) side.replaceChildren(...agentSide(a, ag.task, meta).filter(Boolean));
+    if (side && a) side.replaceChildren(...agentSide(a, ag.task, meta, agRoster).filter(Boolean));
   }
   if (ag) {
     $("#tstrip-in").replaceChildren(chips); $("#tstrip").hidden = false;
@@ -4745,7 +4762,7 @@ const agentCost = (a) => a.engine === "codex" || a.engine === "harness" ? (a.cos
 function agentState(a) {
   if (a.needs_input) return ["st-wait", "‖ ", "needs your input"];
   if (a.status === "running") return ["", "● ", a.step || "working"];
-  if (["provisioning", "starting", "waking"].includes(a.status)) return ["st-wait", "◌ ", "starting its guest"];
+  if (["provisioning", "starting", "waking"].includes(a.status)) return ["st-wait", "◌ ", a.placement === "shared" ? "starting in the task's guest" : "starting its guest"];
   if (a.status === "failed" || a.status === "lost") return ["st-bad", "✗ ", a.status];
   if (a.status === "destroyed" || a.status === "archived" || a.status === "destroying") return ["st-done", "", "removed"];
   if (a.status === "asleep" || a.status === "sleeping") return ["st-done", "", "asleep"];
@@ -4755,7 +4772,39 @@ function agentState(a) {
 const agentsOf = (r) => r ? [r.orchestrator, ...(r.agents || [])] : [];
 const agentHref = (task, name) => "#/t/" + encodeURIComponent(task) + "/a/" + encodeURIComponent(name);
 // rosterKey is what a card shows, without the elapsed time (which ticks in place).
-const rosterKey = (a) => JSON.stringify([a.name, a.role, a.status, a.needs_input, a.engine, a.model, a.account, a.step, a.tokens, a.cost, a.result?.summary, a.budget, a.created, a.replied]);
+const rosterKey = (a) => JSON.stringify([a.name, a.role, a.status, a.needs_input, a.engine, a.model, a.account, a.step, a.tokens, a.cost, a.result?.summary, a.budget, a.created, a.replied, a.placement, a.worktree]);
+// Where an agent works (#53 phase 3): in its task's guest, in a worktree (shared), or a guest of its own.
+const homeDir = (p) => (p || "").replace(/^\/(?:home|Users)\/[^/]+\//, "~/").replace(/^\/root\//, "~/");
+const wtShort = (p) => { const m = (p || "").match(/\.rux\/wt\/[^/]+$/); return m ? m[0].slice(5) : homeDir(p); };
+function whereTag(a) {
+  if (a.name === "orchestrator" || !a.placement) return null;
+  if (a.placement !== "shared") return h("span", { class: "wt", title: "its own guest" + (a.guest ? " " + a.guest : "") }, "own guest");
+  return h("span", { class: "wt", title: (a.read_only ? "read-only, in " : "worktree ") + homeDir(a.worktree) + (a.branch ? " on " + a.branch : "") }, a.read_only ? "read-only · " + wtShort(a.worktree) : wtShort(a.worktree));
+}
+const gibOf = (b) => { const g = (b || 0) / (1 << 30); return (Math.round(g * 10) / 10) + " GiB"; };
+const guestShareText = (g) => `shared guest ${g.name || "on this host"} · ${plural(g.writers + g.readers, "agent")} · ${gibOf(g.need)} of ${gibOf(g.memory)} reserved · they share its CPU, memory and disk`;
+function guestShareChip(g) {
+  if (!g) return null;
+  const pct = Math.min(100, Math.round(100 * (g.need || 0) / Math.max(1, g.memory || 1)));
+  return h("span", { class: "gshare" + (pct >= 100 ? " full" : ""), title: guestShareText(g), "data-guest": g.name || "" }, "shared guest ", h("b", {}, g.name || "host"),
+    h("span", { class: "meter", "aria-hidden": "true" }, h("b", { style: `width:${pct}%` })), `${gibOf(g.need)} of ${gibOf(g.memory)}`);
+}
+// showDiff opens a shared agent's diff, read from its worktree branch in the task's guest.
+async function showDiff(task, name) {
+  const close = () => { box.remove(); removeEventListener("keydown", onKey, true); };
+  const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); close(); } };
+  const head = h("div", { class: "dh" }, h("b", {}, name), h("span", { class: "hint" }, "loading the diff…"), h("span", { class: "spacer" }), h("button", { type: "button", class: "btn sm quiet", onclick: close }, "close"));
+  const dd = h("div", { class: "dd", role: "dialog", "aria-label": name + "'s diff" }, head);
+  const box = h("div", { class: "dlg-diff", onclick: (e) => { if (e.target === box) close(); } }, dd);
+  document.body.append(box);
+  addEventListener("keydown", onKey, true);
+  try {
+    const d = await api("GET", `/api/threads/${encodeURIComponent(task)}/agents/${encodeURIComponent(name)}/diff`);
+    head.children[1].textContent = `${d.branch} vs ${d.base}` + (d.truncated ? " · cut at 400 KB" : "");
+    const lines = (d.patch || "").split("\n").map(l => h("span", { class: l.startsWith("diff --git") ? "fh" : l.startsWith("@@") ? "hk" : l.startsWith("+") && !l.startsWith("+++") ? "a" : l.startsWith("-") && !l.startsWith("---") ? "d" : "" }, l || " "));
+    dd.append(h("pre", { class: "dstat" }, (d.stat || "no changes on its branch yet") + (d.uncommitted ? "\n\nuncommitted in its worktree:\n" + d.uncommitted : "")), h("pre", { class: "dpatch" }, ...lines));
+  } catch (err) { head.children[1].textContent = err.message; }
+}
 window.__rosterRenders = 0; // the headless test checks that only status changes draw cards
 
 // taskFeed follows a task's roster and timeline. onRoster gets each new roster; onTimeline a nudge.
@@ -4776,7 +4825,7 @@ function taskFeed(task, onRoster, onTimeline) {
 function rosterView(task, { current = "", phone = narrow() } = {}) {
   const el = h("div", { class: phone ? "mroster" : "roster", role: "list", "aria-label": "agents" });
   const cards = new Map(); // name → { key, el }
-  let folded = phone && store.get("rux.mroster") === "1", sum = null, last = null;
+  let folded = phone && store.get("rux.mroster") === "1", sum = null, last = null, gline = null;
   const card = (a) => {
     window.__rosterRenders++;
     const [cls, sg, txt] = agentState(a), href = agentHref(task, a.name);
@@ -4788,7 +4837,7 @@ function rosterView(task, { current = "", phone = narrow() } = {}) {
       h("div", { class: "a2" }, engBadge(a), a.account ? h("span", {}, a.provider ? a.provider + "@" + a.account : a.account) : null),
       h("div", { class: "a3 " + cls, title: a.result?.summary || a.step || "" }, h("span", { class: "sg" }, sg), txt),
       h("div", { class: "a4" }, h("span", {}, h("b", {}, agentCost(a))), a.tokens ? h("span", {}, fmtTok(a.tokens)) : null, h("span", { class: "el" }, agentElapsed(a)),
-        a.budget?.usd ? h("span", {}, "cap $" + a.budget.usd) : null, a.result?.diff_stat ? h("span", {}, a.result.diff_stat) : null));
+        a.budget?.usd ? h("span", {}, "cap $" + a.budget.usd) : null, a.result?.diff_stat ? h("span", {}, a.result.diff_stat) : null, whereTag(a)));
   };
   function drawSum(list) {
     if (!phone) return;
@@ -4797,12 +4846,17 @@ function rosterView(task, { current = "", phone = narrow() } = {}) {
       h("span", {}, `${plural(list.length - 1, "agent")} · ${working} working`), h("span", { class: "spacer" }), h("b", {}, "$" + cost.toFixed(2)), h("span", { class: "el0" }, agentElapsed(list[0])), h("span", {}, folded ? "▾" : "▴"));
     if (sum) sum.replaceWith(nsum); else el.prepend(nsum);
     sum = nsum;
+    // The task's agents share its guest: say so, with what they reserve of it.
+    const ng = last?.guest ? h("div", { class: "mgs", "data-guest": last.guest.name || "" }, guestShareText(last.guest)) : null;
+    if (gline) gline.remove();
+    if (ng) sum.after(ng);
+    gline = ng;
   }
   function set(r, force) {
     last = r;
     const list = agentsOf(r), seen = new Set();
     drawSum(list);
-    let prev = sum;
+    let prev = gline || sum;
     for (const a of list) {
       seen.add(a.name);
       const k = rosterKey(a) + (a.name === current);
@@ -4867,7 +4921,7 @@ function resultsView(task, { onPick, onCombine } = {}) {
         h("div", { class: "al-h" }, h("span", { class: "al-k" }, "◆ picked"), h("span", { class: "al-t" }, pick.agent + (pick.branch ? " · " + pick.branch : "")),
           pick.pr_url ? h("a", { class: "btn sm", href: pick.pr_url, target: "_blank", rel: "noopener" }, prLabel(pick) + " ↗") : null, h("span", { class: "pill" }, "not merged")),
         h("div", { class: "al-q" }, [pick.by === "auto" ? "auto-picked" : pick.by === "orchestrator" ? "picked for you by the orchestrator" : "you picked it",
-          pick.reason ? ": " + pick.reason : "", pick.error ? " · " + pick.error : "", (pick.stopped || []).length ? " · stopped " + pick.stopped.join(", ") : "",
+          pick.reason ? ": " + pick.reason : "", pick.merged ? ` · ${pick.from} merged into ${pick.branch} (${pick.merged})` : "", pick.error ? " · " + pick.error : "", (pick.stopped || []).length ? " · stopped " + pick.stopped.join(", ") : "",
           pick.previous ? ` · switched from ${pick.previous}` : "", ". Merging is yours; pick another to switch."].join(""))));
     } else if (res.compare) {
       const d = res.decision || {}, auto = res.auto_pick || {};
@@ -4917,7 +4971,8 @@ function resultsView(task, { onPick, onCombine } = {}) {
         r ? h("div", { class: "cb" }, md(r.summary || "")) : null,
         h("div", { class: "cf" }, pickBtn, picked && pick.pr_url ? h("a", { class: "btn sm quiet", href: pick.pr_url, target: "_blank", rel: "noopener" }, prLabel(pick) + " ↗") : null,
           h("a", { class: "btn sm quiet", href: agentHref(task, a.name) }, "transcript"),
-          c.diff_url ? h("a", { class: "btn sm quiet", href: c.diff_url, target: "_blank", rel: "noopener", title: "the branch's diff on GitHub" }, "diff ↗") : null)));
+          a.placement === "shared" && !a.read_only ? h("button", { type: "button", class: "btn sm quiet", "data-diff": a.name, title: "its worktree branch's diff, read in the task's guest", onclick: () => showDiff(task, a.name) }, "diff")
+            : c.diff_url ? h("a", { class: "btn sm quiet", href: c.diff_url, target: "_blank", rel: "noopener", title: "the branch's diff on GitHub" }, "diff ↗") : null)));
     }
     if (take.length) {
       const who = (pick && cols.find(c => c.agent.name === pick.agent)) || rec || cols[0];
@@ -4929,7 +4984,7 @@ function resultsView(task, { onPick, onCombine } = {}) {
     else out.push(h("div", { class: "tx-empty" }, "no agent has reported a result yet"));
     if (cols.length && !pick) out.push(h("div", { class: "pnote2" }, h("div", { class: "al-h" }, h("span", { class: "al-k" }, "◆ picking"),
       h("span", { class: "al-t" }, (res.base || "the default branch") + " ← the agent's branch"), h("span", { class: "pill" }, "never merged")),
-      h("div", { class: "al-q" }, (res.repo ? "Picking opens a PR from the agent's branch" : "Picking marks the agent's work as the one kept") + ", stops the other agents and keeps their branches. Merging stays with you.")));
+      h("div", { class: "al-q" }, (cols.some(c => c.agent.placement === "shared") ? "Picking merges the agent's worktree branch into the task's branch, in the task's guest, and " + (res.repo ? "opens the task's PR" : "keeps it there") : res.repo ? "Picking opens a PR from the agent's branch" : "Picking marks the agent's work as the one kept") + ", stops the other agents and keeps their branches. A conflict stops the pick and asks you. Merging the PR stays with you.")));
     el.replaceChildren(...out);
   }
   return { el, set };
@@ -5050,7 +5105,7 @@ function showTask(id, { results: wantResults = false } = {}) {
     const cap = list.reduce((n, a) => n + (a.budget?.usd || 0), 0);
     sumRow.replaceChildren(h("span", {}, plural(list.length - 1, "agent"), " · ", h("b", {}, list.slice(1).filter(a => a.status === "running").length + " working")),
       h("span", { class: "spacer" }), h("span", {}, h("b", {}, "$" + cost.toFixed(2)), tok ? " · " + fmtTok(tok) : ""),
-      h("span", {}, h("b", {}, agentElapsed(roster?.orchestrator || meta)), " elapsed"), ...(cap ? [h("span", {}, "budgets ", h("b", {}, "$" + cap))] : []), phone ? "" : seg);
+      h("span", {}, h("b", {}, agentElapsed(roster?.orchestrator || meta)), " elapsed"), ...(cap ? [h("span", {}, "budgets ", h("b", {}, "$" + cap))] : []), guestShareChip(roster?.guest), phone ? "" : seg);
   }
   function setRoster(r) {
     const names = agentsOf(roster).map(a => a.name).join();
@@ -5183,22 +5238,34 @@ async function showAgent(task, name) {
   showThread(a.id, null, null, { agentOf: { task, name, roster: r } });
 }
 // agentSide is the side panel of an agent's page: who it is, where it runs, what it spent, its result.
-function agentSide(a, task, meta) {
+function agentSide(a, task, meta, roster) {
   const kv = (k, v) => v ? [h("span", {}, k), h("b", {}, v)] : [];
   const r = a.result;
   const interrupt = async () => { try { await api("POST", `/api/threads/${encodeURIComponent(task)}/agents/interrupt`, { names: [a.name] }); } catch (err) { alert(err.message); } };
   return [
     h("div", { class: "akv" }, h("h3", {}, "agent"), ...kv("role", a.role || (a.name === "orchestrator" ? "orchestrator" : "")), ...kv("engine", engName(a)), ...kv("model", agentModel(a) + (meta?.effort ? " · effort " + meta.effort : "")),
       ...kv("account", a.account ? (a.provider ? a.provider + "@" : "") + a.account : "default"), ...kv("started", a.created ? new Date(a.created).toLocaleString([], { hour: "numeric", minute: "2-digit", month: "short", day: "numeric" }) : "")),
-    h("div", { class: "akv" }, h("h3", {}, "where"), ...kv("guest", a.guest || "none yet"), ...kv("branch", a.branch || meta?.branch || ""), ...kv("authority", a.authority)),
+    whereBox(a, meta, roster),
     h("div", { class: "akv" }, h("h3", {}, "spend"), ...kv("tokens", a.tokens ? fmtTok(a.tokens) : "—"), ...kv("cost", agentCost(a) + (a.budget?.usd ? " of $" + a.budget.usd + " budget" : "")),
       ...kv("turns", a.turns ? String(a.turns) : "0"), ...(a.budget && (a.budget.minutes || a.budget.tokens || a.budget.turns) ? kv("budget", [a.budget.minutes ? a.budget.minutes + "m" : "", a.budget.tokens ? fmtTok(a.budget.tokens) : "", a.budget.turns ? a.budget.turns + " turns" : ""].filter(Boolean).join(" · ")) : []),
       a.budget ? h("div", { class: "full hint" }, "budgets are shown, not enforced yet") : null),
     r ? h("div", { class: "akv" }, h("h3", {}, "result" + (r.status ? " · " + r.status : "")), h("div", { class: "full" }, r.summary),
       ...kv("tests", r.tests ? (r.tests.text || `${r.tests.passed || 0} passed, ${r.tests.failed || 0} failed`) + (r.tests.cmd ? " (" + r.tests.cmd + ")" : "") : ""), ...kv("diff", r.diff_stat), ...kv("branch", r.branch),
       ...(r.risks || []).flatMap(x => kv("risk", x))) : null,
-    h("div", { class: "agacts" }, h("button", { type: "button", onclick: interrupt }, "‖ interrupt"), h("a", { class: "btn", href: "#/t/" + encodeURIComponent(task) }, "timeline")),
+    h("div", { class: "agacts" }, h("button", { type: "button", onclick: interrupt }, "‖ interrupt"),
+      a.placement === "shared" && !a.read_only && a.worktree ? h("button", { type: "button", onclick: () => showDiff(task, a.name) }, "diff") : null,
+      h("a", { class: "btn", href: "#/t/" + encodeURIComponent(task) }, "timeline")),
   ];
+}
+// whereBox is the side panel's "where": the guest (shared with the task, or its own), the worktree and branch.
+function whereBox(a, meta, roster) {
+  const kv = (k, v) => v ? [h("span", {}, k), h("b", {}, v)] : [];
+  const g = roster?.guest, shared = a.placement === "shared";
+  const guest = shared ? "shared · " + (a.guest || g?.name || "the task's") + (g?.memory ? ` (${gibOf(g.memory)})` : "") : a.placement === "own" ? "own · " + (a.guest || "starting") : a.guest || "none yet";
+  return h("div", { class: "akv", "data-where": a.placement || "" }, h("h3", {}, "where"), ...kv("guest", guest),
+    ...(shared ? kv("worktree", homeDir(a.worktree)) : []), ...kv("branch", a.read_only ? "none (read-only, detached)" : a.branch || meta?.branch || ""),
+    ...(shared && a.base ? kv("from", a.base) : []), ...(a.read_only ? kv("access", "read-only: can't write or push") : []), ...kv("authority", a.authority),
+    shared && g ? h("div", { class: "full hint" }, `shares the guest's CPU, memory and disk with ${plural(g.writers + g.readers - 1, "other agent")} and the orchestrator · ${gibOf(g.need)} of ${gibOf(g.memory)} reserved`) : null);
 }
 
 // ---------- monitor ----------
