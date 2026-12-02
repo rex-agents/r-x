@@ -1892,7 +1892,8 @@ function packProjects(p) {
   const out = [];
   for (const [id, list] of groups) {
     const manager = liveManager(list, p);
-    const rest = list.filter(t => t !== manager && !(t.kind === "manager" && deadThread(t)) && !(t.parent && t.parent !== manager?.id && byId.has(t.parent)));
+    const rest = list.filter(t => t.kind !== "manager" && // the project's other manager threads (an earlier one that failed, another host's) aren't workers
+      !(t.parent && t.parent !== manager?.id && byId.has(t.parent) && byId.get(t.parent).kind !== "manager")); // any manager's workers are the project's
     const workers = rest.sort((a, b) => String(b.updated || "").localeCompare(String(a.updated || "")));
     out.push({ id, manager, workers, all: list });
   }
