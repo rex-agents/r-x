@@ -202,6 +202,11 @@ func (s *server) createPlaced(ctx context.Context, req createReq) (any, error) {
 			req.Accounts = map[string]string{}
 		}
 	}
+	if req.Skills == nil && pid != "" {
+		// So is the skills policy: the authority that runs it may not have the project.
+		pol, _ := s.projectSkillPolicy(pid)
+		req.Skills = &pol
+	}
 	// The project id is this authority's; the one that runs the thread may not have it, so it
 	// gets the repo resolveProject filled in instead, and adopts (or makes) the repo's project.
 	req.Project = ""

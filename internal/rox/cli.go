@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/rex-agents/r-x/internal/contract"
+	"github.com/rex-agents/r-x/internal/rix"
 	"github.com/rex-agents/r-x/internal/selfupdate"
 	"github.com/rex-agents/r-x/internal/sys"
 	"github.com/rex-agents/r-x/internal/ui"
@@ -110,11 +111,21 @@ func projectFlags(c *cobra.Command, o *UpOptions) {
 	f.StringVar(&o.Agents, "agents", "", "agent CLIs to install for this launch, such as claude,codex or claude=1.2.3")
 	f.BoolVar(&o.NoAgents, "no-agents", false, "install no agent CLIs, whatever the project lists")
 	f.StringArrayVar(&o.Accounts, "account", nil, "sign an agent in with a named rix account, such as claude=work (repeatable; see rix account)")
+	f.StringVar(&o.Skills, "skills", "", "copy only these skills into the guest: a comma list of names, or none (default: every skill rix syncs)")
+	f.StringVar(&o.SkillsFrom, "skills-from", "", "have rix read skills from this folder, laid out like a home, instead of this machine's")
+	_ = f.MarkHidden("skills-from")
 	f.StringVar(&o.Vault, "vault", "host", "with --host: whose rix vault signs the guest in, host or here")
 	f.StringVar(&HookScope, "hooks", "all", "which hooks run: all or git")
 	_ = f.MarkHidden("hooks")
 	c.MarkFlagsMutuallyExclusive("remote", "repo")
-	c.PreRunE = func(*cobra.Command, []string) error {
+	c.PreRunE = func(cmd *cobra.Command, _ []string) error {
+		o.SkillsSet = cmd.Flags().Changed("skills")
+		if _, err := rix.ParseSkillList(o.Skills); err != nil {
+			return err
+		}
+		if o.SkillsFrom != "" && !filepath.IsAbs(o.SkillsFrom) {
+			return errors.New("--skills-from needs an absolute path")
+		}
 		_, err := ParseAccountFlag(o.Accounts)
 		return err
 	}

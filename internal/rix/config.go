@@ -401,6 +401,11 @@ type GuestState struct {
 	Synced string `json:"synced,omitempty"`
 	// SyncedWhat describes the last sync.
 	SyncedWhat string `json:"synced_what,omitempty"`
+	// Skills and SkillsFrom are the skill choice the guest was launched with (rox up --skills,
+	// --skills-from), or that rix apply was last given. SkillsChosen is false for every skill.
+	SkillsChosen bool     `json:"skills_chosen,omitempty"`
+	Skills       []string `json:"skills,omitempty"`
+	SkillsFrom   string   `json:"skills_from,omitempty"`
 }
 
 func statePath(name string) string { return filepath.Join(StateRoot(), name, "state.json") }

@@ -25,6 +25,7 @@ var RuxSpecs = map[string]Spec{
 	"authority stop":         {Mode: "text", Title: "Rux: Stop the Authority"},
 	"authority status":       {Mode: "text", Title: "Rux: Authority Status"},
 	"authority caps":         {Mode: "text", Title: "Rux: Guest Types This Machine Can Run"},
+	"authority skills":       {Args: "choices*", Mode: "text", Title: "Rux: Show or Choose the Default Skills"},
 	"authority logs":         {Title: "Rux: Follow the Authority's Log"},
 	"authority rename":       {Args: "name", Mode: "text", Title: "Rux: Rename the Authority"},
 	"authority mascot":       {Skip: true}, // draws in the terminal
@@ -40,6 +41,7 @@ var RuxSpecs = map[string]Spec{
 	"project accounts": {Args: "project?,choices*", Mode: "text", Title: "Rux: Show or Choose a Project's Model Accounts"},
 	"project autopick": {Args: "project?,choices*", Mode: "text", Title: "Rux: Show or Set a Project's Auto-pick"},
 	"project budget":   {Args: "project?,options*", Mode: "text", Title: "Rux: Show or Set a Project's Default Task Limit (--usd N, --tokens N)"},
+	"project skills":   {Args: "project?,choices*", Mode: "text", Title: "Rux: Show or Choose a Project's Skills"},
 
 	"theme":         {Mode: "text", Title: "Rux: Show the Theme"},
 	"theme show":    {Skip: true}, // rux theme

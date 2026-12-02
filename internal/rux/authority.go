@@ -126,6 +126,8 @@ func runAuthority(args []string) {
 		os.Exit(statusAuthority(dir, os.Stdout))
 	case "caps", "capabilities":
 		authorityCaps(args)
+	case "skills":
+		projectSkillsCmd(args, true, func() { helpExit("authority", "skills") })
 	case "rename":
 		authorityRename(args)
 	case "mascot":

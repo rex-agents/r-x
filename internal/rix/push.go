@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -174,31 +173,6 @@ func AgentHome(agent string) string {
 	return filepath.Join(sys.Home(), fallback)
 }
 
-func skillFolders(agent string) [][2]string {
-	folders := [][2]string{{filepath.Join(AgentHome(agent), "skills"), "." + agent + "/skills"}}
-	if agent == "codex" {
-		folders = append(folders, [2]string{filepath.Join(sys.Home(), ".agents", "skills"), ".agents/skills"})
-	}
-	return folders
-}
-
-func launcherSkills(agent string) map[string]string {
-	skills := map[string]string{}
-	for _, f := range skillFolders(agent) {
-		entries, err := os.ReadDir(f[0])
-		if err != nil {
-			continue
-		}
-		for _, e := range entries {
-			dir := filepath.Join(f[0], e.Name())
-			if skillName.MatchString(e.Name()) && !unsyncedSkills[e.Name()] && sys.IsFile(filepath.Join(dir, "SKILL.md")) {
-				skills[f[1]+"/"+e.Name()] = sys.Resolve(dir)
-			}
-		}
-	}
-	return skills
-}
-
 func claudeStateFile() string {
 	if dir := os.Getenv("CLAUDE_CONFIG_DIR"); dir != "" {
 		return filepath.Join(sys.Expand(dir), ".claude.json")
@@ -310,8 +284,13 @@ type Plan struct {
 	MCP      map[string]map[string]any
 }
 
-// MakePlan reads what to copy for the agents a guest has.
+// MakePlan reads what to copy for the agents a guest has: every skill.
 func MakePlan(agents map[string]*Agent, installed map[string]string, out *Outcome) *Plan {
+	return MakePlanFor(agents, installed, SkillChoice{}, out)
+}
+
+// MakePlanFor is MakePlan with the skills narrowed (or read from elsewhere) by choice.
+func MakePlanFor(agents map[string]*Agent, installed map[string]string, choice SkillChoice, out *Outcome) *Plan {
 	p := &Plan{Files: map[string][]byte{}, Dirs: map[string]string{}, Settings: map[string]map[string]any{}, MCP: map[string]map[string]any{}}
 	for _, name := range AgentOrder {
 		agent := agents[name]
@@ -319,7 +298,7 @@ func MakePlan(agents map[string]*Agent, installed map[string]string, out *Outcom
 			continue
 		}
 		if agent.Sync.Skills {
-			for k, v := range launcherSkills(name) {
+			for k, v := range choice.skillsFor(name) {
 				p.Dirs[k] = v
 			}
 		}
@@ -461,7 +440,23 @@ func SyncSetup(c *Config, g *contract.Guest, out *Outcome) error {
 	if len(g.Agents) == 0 {
 		return nil
 	}
-	plan := MakePlan(agents, g.Agents, out)
+	choice := SkillChoice{}
+	if state, err := loadState(g.Name); err == nil {
+		choice = state.skillChoice()
+	}
+	plan := MakePlanFor(agents, g.Agents, choice, out)
+	// Each skill is read once, under the hardening rules (skills.go); one that can't be copied at
+	// all is dropped before the guest is told what to install.
+	scans := map[string]*SkillScan{}
+	for _, target := range sortedStrings(plan.Dirs) {
+		scan, warn := scanForCopy(path.Base(target), plan.Dirs[target])
+		if scan == nil {
+			out.warn("%s", warn)
+			delete(plan.Dirs, target)
+			continue
+		}
+		scans[target] = scan
+	}
 	existing, err := readGuestFiles(g.Name, []string{syncRecord, ".claude.json", ".codex/config.toml"})
 	if err != nil {
 		return err
@@ -543,32 +538,19 @@ func SyncSetup(c *Config, g *contract.Guest, out *Outcome) error {
 		_, err := tw.Write(data)
 		return err
 	}
+	// Skills go in as ScanSkill found them: no link out of a skill's folder is followed, and no
+	// file that looks like a credential is copied (skills.go).
+	warned := map[string]bool{}
 	for _, target := range sortedStrings(plan.Dirs) {
-		folder := plan.Dirs[target]
-		err := filepath.WalkDir(folder, func(p string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			rel, _ := filepath.Rel(folder, p)
-			if d.IsDir() && d.Name() == ".git" {
-				return filepath.SkipDir
-			}
-			name := path.Join(target, filepath.ToSlash(rel))
-			info, err := os.Stat(p) // Links are followed.
-			if err != nil {
-				return nil
-			}
-			if info.IsDir() {
-				return tw.WriteHeader(&tar.Header{Name: name + "/", Mode: 0o755, ModTime: now, Typeflag: tar.TypeDir})
-			}
-			data, err := os.ReadFile(p)
-			if err != nil {
-				return err
-			}
-			return addBytes(name, data, int64(info.Mode().Perm()))
-		})
+		warnings, err := writeScan(tw, target, scans[target])
 		if err != nil {
 			return err
+		}
+		for _, w := range warnings {
+			if !warned[w] { // a skill in two folders is reported once
+				warned[w] = true
+				out.warn("%s", w)
+			}
 		}
 	}
 	for _, name := range sortedBytes(owned) {

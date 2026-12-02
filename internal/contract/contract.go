@@ -96,6 +96,13 @@ type Launch struct {
 	Accounts map[string]string `json:"accounts,omitempty"`
 	// NewAgents are the agents this step installed, which need credentials now.
 	NewAgents []string `json:"new_agents,omitempty"`
+	// Skills, when set, are the only skills (folder names) rix copies into the guest, as rox up
+	// --skills asks; an empty list copies none. Absent copies every skill, as rix always has.
+	Skills *[]string `json:"skills,omitempty"`
+	// SkillsFrom is a folder on the launcher laid out like a home (.claude/skills, .codex/skills,
+	// .agents/skills) that rix reads skills from instead of its own machine's: rux stages the
+	// vault host's skills there for a guest in a pack (rox up --skills-from).
+	SkillsFrom string `json:"skills_from,omitempty"`
 	// Project is the id of the project post-provision or open-shell is about; empty means the
 	// guest itself.
 	Project string `json:"project,omitempty"`

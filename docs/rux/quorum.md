@@ -110,6 +110,14 @@ travels with a thread placed on another authority, so it runs with the accounts 
 
 Every request to the vault host is appended to `~/.rux/quorum-audit.jsonl`: time, member, thread, secret name and result (`ok`, `denied`, `missing`, `error`). Secret values are never logged.
 
+### Skills
+
+Threads on the leader vault get the **vault host's** skills (its `~/.claude/skills`, `~/.codex/skills`, `~/.agents/skills`), not
+the member's: the member lists them with `GET /quorum/skills` and fetches the ones the project chose with
+`POST /quorum/skills/archive`. The vault host builds the archive under the same [hardening rules](../rix/agent-setup-sync.md#skill-sync-hardening)
+as any sync, so files that look like credentials never leave it. Any member may ask (skills aren't secrets, and
+no policy entry is needed); each archive is audited as the secret name `skills`. See [skills](projects-and-managers.md#skills).
+
 ### Git keys
 
 On a member whose vault is the leader's, guests that get a Git agent use the vault host's Git keys, and private keys never leave the vault host. That's the guests [`rux agent`](rux-agent.md) starts, which clone over SSH. Thread and sub-agent guests don't use Git keys at all: they clone over HTTPS with the GitHub token (see [credentials](credentials.md#github-access)) and launch with `--no-git-agent`.

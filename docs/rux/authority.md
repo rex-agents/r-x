@@ -157,6 +157,10 @@ app's header and `rux agent`'s welcome, and is what the lead calls itself; see [
 Settings change all of this later, along with the **theme** (`GET|PUT|DELETE /api/theme`, saved in
 `theme.json`, published as `theme` and `persona` events on the pack feed); see [settings and themes](theming.md).
 
+Authority settings also hold the **default skills list** (`skills.json`, `GET /api/skills`, `PUT /api/skills/default`,
+`rux authority skills`): which of the machine's skills go into the guests of projects that haven't chosen their own.
+See [skills](projects-and-managers.md#skills).
+
 ## Rex is optional: the rex rox hook
 
 rox must not assume a Rex server on every host or guest. Everything Rex moves behind rox's hook

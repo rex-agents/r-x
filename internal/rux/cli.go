@@ -461,6 +461,14 @@ rux project autopick [PROJECT] --json           as JSON`,
 rux project budget [PROJECT] --usd N [--tokens N] set it (0 removes one), such as --usd 10 or --tokens 5M
 rux project budget [PROJECT] --json               as JSON`,
 						long: "A task (a thread and the agents it starts) may spend this much, in dollars estimated at list\nprices and/or tokens, unless it has its own limit (rux thread budget THREAD --task). At 80% you're\ntold; at 100% the model proxy refuses the task's model calls until you raise it."},
+					{name: "skills", args: true, summary: "show or choose the skills a project's guests get",
+						usage: `rux project skills [PROJECT]                  the skills PROJECT's guests get, and its guests' sync status
+rux project skills [PROJECT] --choose         choose for this project (starting from what goes in now)
+rux project skills [PROJECT] on|off NAME...   switch skills on or off (choosing for this project)
+rux project skills [PROJECT] --all            every skill, as rix always synced
+rux project skills [PROJECT] --default        follow the authority's default (rux authority skills)
+rux project skills [PROJECT] --json           as JSON (GET /api/skills?project=ID)`,
+						long: skillsLong},
 				}},
 
 			// Authority & pack
@@ -488,6 +496,9 @@ rux project budget [PROJECT] --json               as JSON`,
 					{name: "view", args: true, summary: "what the list shows (web app and TUI): today and earlier days, or everything for all time",
 						usage: "rux authority view                the current setting\nrux authority view daily|all      set it; open screens redraw now",
 						long:  "Stored on the authority (GET/PUT /api/prefs, ~/.rux/prefs.json). The filter button at the top right of the list (y in the TUI) picks it too."},
+					{name: "skills", args: true, summary: "the default list of skills that projects without their own choice give their guests",
+						usage: "rux authority skills                     the default, and every skill there is\nrux authority skills --all|--choose      all on, or only the chosen\nrux authority skills on|off NAME...      switch skills on or off in the list (choosing)\nrux authority skills --json              as JSON (GET /api/skills)",
+						long:  skillsLong},
 					{name: "caps", aliases: []string{"capabilities"}, summary: "the guest types this machine can run, and why not the rest",
 						usage: "rux authority caps [--refresh] [--json]",
 						long:  "--refresh checks again (POST /api/capabilities); --json prints the result as JSON."},
@@ -662,7 +673,8 @@ The first run installs Chromium, which takes about a minute.`,
 
 const authorityFiles = `Files, in the data directory (default ~/.rux, or $RUX_HOME):
   authority.pid, authority.url, authority.sock (the HTTP API on a unix socket),
-  authority.log (its output in the background), authority.json (its name and vault).`
+  authority.log (its output in the background), authority.json (its name and vault),
+  skills.json (the default skills list; rux authority skills).`
 
 const projectLong = `PROJECT is a project id or name (rux project ls); the default is this checkout's, from its
 origin remote. TYPE is one of: macos, linux (Tart VMs; macos covers macos:xcode), macos:xcode (a
