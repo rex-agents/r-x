@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/rex-agents/r-x/internal/harness"
+	"github.com/rex-agents/r-x/internal/selfupdate"
 )
 
 // TestMain keeps the developer's own ~/.rux/harness.json out of the tests.
@@ -22,6 +23,8 @@ func TestMain(m *testing.M) {
 	if fakeHostTool() { // iossim_test.go: this binary as a fake xcodebuild, simctl...
 		return
 	}
+	// rux update's tests install fake release binaries, which aren't signed: skip the macOS check.
+	selfupdate.SetSignatureCheck(func(string) error { return nil })
 	dir, err := os.MkdirTemp("", "rux-test-harness")
 	if err == nil {
 		os.Setenv("RUX_HARNESS_CONFIG", filepath.Join(dir, "none.json"))
