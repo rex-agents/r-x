@@ -459,9 +459,14 @@ func (r *runner) codexBridge(model string) (string, []string) {
 	if err != nil {
 		exe = os.Args[0]
 	}
-	prompt := shareSystemPrompt
-	if strings.TrimSpace(r.notes) != "" {
-		prompt += "\n\nNotes from the user for every thread in this project:\n" + r.notes
+	// With the authority's tools, Codex gets Claude Code's prompt: its role and how to use them.
+	// Without (no authority to reach), only what applies.
+	prompt := r.systemPrompt()
+	if r.httpBase == "" {
+		prompt = shareSystemPrompt
+		if strings.TrimSpace(r.notes) != "" {
+			prompt += "\n\nNotes from the user for every thread in this project:\n" + r.notes
+		}
 	}
 	args := []string{"codex-bridge", "--state", filepath.Join(r.stateDir, "codex-thread"), "--system", prompt}
 	if model != "" {
@@ -473,15 +478,16 @@ func (r *runner) codexBridge(model string) (string, []string) {
 	if r.modelProxy != "" {
 		args = append(args, "--model-proxy", r.modelProxy)
 	}
+	if r.httpBase != "" {
+		// Every thread gets the authority's tools; the token goes by the environment.
+		args = append(args, "--mcp", r.httpBase+"/mcp")
+	}
 	return exe, args
 }
 
 // startAgent runs the agent process and wires its stream-json to the event log.
 // It must be called with procMu held.
 func (r *runner) startAgent(bin string, args []string) error {
-	if (r.role == "manager" || r.role == "lead") && len(args) > 0 && args[0] == "codex-bridge" {
-		return errors.New("managers and the lead run on Claude Code; Codex is for workers")
-	}
 	cmd := exec.Command(bin, args...)
 	cmd.Dir = r.dir
 	cmd.Env = r.modelEnv(append(os.Environ(), r.gitEnv...))
