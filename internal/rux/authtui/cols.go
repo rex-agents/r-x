@@ -46,6 +46,8 @@ type node struct {
 	host    *authapi.AuthorityInfo
 	client  *authapi.ClientInfo
 	guest   *authapi.GuestInfo
+	pnode   *authapi.NodeInfo  // a Proxmox node
+	nguest  *authapi.NodeGuest // a guest on a Proxmox node
 	project string // for a project card: the project id ("" for scratch)
 	scratch bool
 	noMgr   bool // a project with threads but no manager
@@ -437,20 +439,36 @@ func (m *Model) monitorColumn(c int) []node {
 			}
 			out = append(out, n)
 		}
+		// Proxmox nodes are hosts too, after the authorities that reach them.
+		nodes := m.nodes()
+		for i := range nodes {
+			out = append(out, nodeCard(&nodes[i], now))
+		}
 		return out
 	case mcGuest:
 		var hosts []*authapi.AuthorityInfo
+		var pnodes []*authapi.NodeInfo
 		all := m.mfocus == mcClient
+		nodes := m.nodes()
+		sel := min(max(m.msel[mcHost], 0), len(m.pack.Authorities)+len(nodes)-1)
 		for i := range m.pack.Authorities {
-			a := &m.pack.Authorities[i]
-			if all || i == min(max(m.msel[mcHost], 0), len(m.pack.Authorities)-1) {
-				hosts = append(hosts, a)
+			if all || i == sel {
+				hosts = append(hosts, &m.pack.Authorities[i])
 			}
 		}
+		for i := range nodes {
+			if all || len(m.pack.Authorities)+i == sel {
+				pnodes = append(pnodes, &nodes[i])
+			}
+		}
+		onNode := authapi.NodeGuestNames(nodes) // rox lists Proxmox guests too: they're the node's
 		var out []node
 		for _, a := range hosts {
 			for i := range a.Guests {
 				g := &a.Guests[i]
+				if onNode[g.Name] {
+					continue
+				}
 				thread := "no thread"
 				if g.Thread != "" {
 					thread = g.Thread
@@ -474,9 +492,104 @@ func (m *Model) monitorColumn(c int) []node {
 					body: [3]string{kind, usage, thread}})
 			}
 		}
+		for _, pn := range pnodes {
+			for _, g := range sortedGuests(pn.Guests) {
+				out = append(out, m.nodeGuestCard(pn, g, all))
+			}
+		}
 		return out
 	}
 	return nil
+}
+
+// nodes are the pack's Proxmox nodes, merged from the authorities' reports so a pack.delta
+// keeps them current; Pack.Nodes when no authority carries any (an older authority's view).
+func (m *Model) nodes() []authapi.NodeInfo {
+	if ns := authapi.MergeNodes(m.pack.Authorities); ns != nil {
+		return ns
+	}
+	return m.pack.Nodes
+}
+
+// nodeCard is a Proxmox node in HOSTS.
+func nodeCard(pn *authapi.NodeInfo, now time.Time) node {
+	n := node{kind: mcHost, key: "node:" + pn.Key, name: pn.Name + " ⬢", pnode: pn, status: map[string]string{"up": "up", "partial": "starting"}[pn.Status]}
+	if n.status == "" {
+		n.status = "down"
+	}
+	via := "via " + cmpOr(strings.Join(pn.Via, ", "), "none")
+	if len(pn.Down) > 0 {
+		via += " · not " + strings.Join(pn.Down, ", ")
+	}
+	threads := 0
+	for _, g := range pn.Guests {
+		if g.Thread != "" {
+			threads++
+		}
+	}
+	guests := fmt.Sprintf("guests %d/%d · %d threads", pn.Running(), len(pn.Guests), threads)
+	switch {
+	case pn.Status == "unreachable":
+		// The cause is at the end of a network error: "…dial tcp 10.0.0.5:8006: connect: connection refused".
+		n.body = [3]string{"proxmox · unreachable", tailFit(strings.Join(strings.Fields(pn.Error), " "), 40), via}
+	case pn.CPUs == 0: // the token can't read the node's status
+		n.body = [3]string{"proxmox " + pn.Version + " · no Sys.Audit", guests, via}
+	default:
+		up := ""
+		if pn.Uptime > 0 {
+			up = " · up " + nodeUptime(pn.Uptime)
+		}
+		n.body = [3]string{fmt.Sprintf("proxmox · %d cpu %.0f%% · load %.2f", pn.CPUs, pn.CPU, pn.Load[0]),
+			fmt.Sprintf("mem %s/%s · %s", humanBytes(int64(pn.MemUsed)), humanBytes(int64(pn.Mem)), guests), via + up}
+	}
+	return n
+}
+
+// nodeGuestCard is a guest on a Proxmox node in GUESTS. A guest rox made for a thread can be
+// stopped, removed and shelled into through the authority that runs the thread, like its own.
+func (m *Model) nodeGuestCard(pn *authapi.NodeInfo, g authapi.NodeGuest, all bool) node {
+	thread := "not rox's"
+	if g.Rox {
+		thread = "rox · no thread"
+	}
+	if g.Thread != "" {
+		thread = g.Thread
+		if t := m.threadByID(g.Thread); t != nil {
+			thread = cmpOr(t.Title, t.ID)
+		}
+	}
+	kind := strings.Join(filled(map[string]string{"lxc": "proxmox", "qemu": "proxmox-vm"}[g.Type], fmt.Sprintf("#%d", g.VMID), g.Status), " · ")
+	if all {
+		kind = pn.Name + " · " + kind
+	}
+	mem := humanBytes(g.Mem)
+	if g.MaxMem > 0 {
+		mem += "/" + humanBytes(g.MaxMem)
+	}
+	gg := g
+	n := node{kind: mcGuest, key: "node:" + pn.Key + "/" + g.Name, name: g.Name, nguest: &gg, status: g.Status,
+		body: [3]string{kind, fmt.Sprintf("cpu %.0f%% · mem %s", g.CPU, mem), thread}}
+	if g.Thread != "" && g.Authority != "" {
+		n.key = g.Authority + "/" + g.Name
+		n.guest = &authapi.GuestInfo{Name: g.Name, Phase: g.Status, Thread: g.Thread, Backend: strings.Fields(kind)[0]}
+	}
+	return n
+}
+
+// sortedGuests puts the guests threads use first, then rox's, then the rest.
+func sortedGuests(gs []authapi.NodeGuest) []authapi.NodeGuest {
+	out := append([]authapi.NodeGuest(nil), gs...)
+	rank := func(g authapi.NodeGuest) int {
+		switch {
+		case g.Thread != "":
+			return 0
+		case g.Rox:
+			return 1
+		}
+		return 2
+	}
+	sort.SliceStable(out, func(i, j int) bool { return rank(out[i]) < rank(out[j]) || rank(out[i]) == rank(out[j]) && out[i].VMID < out[j].VMID })
+	return out
 }
 
 func filled(s ...string) []string {
@@ -523,4 +636,16 @@ func (m *Model) mselected(c int) *node {
 // the lead any more.
 func deadThread(t *authapi.ThreadSummary) bool {
 	return t.Status == "destroyed" || t.Status == "destroying" || t.Archived
+}
+
+// nodeUptime is a node's uptime as "3d4h", "5h12m" or "40m": nodes stay up for weeks.
+func nodeUptime(secs int64) string {
+	d := time.Duration(secs) * time.Second
+	switch {
+	case d >= 24*time.Hour:
+		return fmt.Sprintf("%dd%dh", int(d.Hours())/24, int(d.Hours())%24)
+	case d >= time.Hour:
+		return fmt.Sprintf("%dh%02dm", int(d.Hours()), int(d.Minutes())%60)
+	}
+	return fmt.Sprintf("%dm", int(d.Minutes()))
 }
