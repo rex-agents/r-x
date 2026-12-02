@@ -462,10 +462,20 @@ func (s *server) callManagerToolCtx(ctx context.Context, mgr *thread, name strin
 			if a := s.threadAccount(&m); a != "" {
 				size = " · account " + a + size
 			}
+			if m.Name != "" {
+				role := ""
+				if m.Role != "" {
+					role = " (" + m.Role + ")"
+				}
+				who = "agent " + m.Name + role + " · engine " + engineName(&m) + " · " + who
+			}
 			fmt.Fprintf(&b, "- %s %q · %s · branch %s · model %s%s · %s · updated %s ago\n", m.ID, m.Title, status,
 				cmpOr(m.Branch, "default"), cmpOr(m.Model, "default"), size, who, time.Since(m.Updated).Round(time.Second))
 			if last != "" {
 				fmt.Fprintf(&b, "  latest: %s\n", strings.ReplaceAll(clipText(last, 300), "\n", " "))
+			}
+			if m.Result != nil {
+				fmt.Fprintf(&b, "  result (%s): %s\n", cmpOr(m.Result.Status, "reported"), strings.ReplaceAll(clipText(m.Result.Summary, 300), "\n", " "))
 			}
 			if f := s.zoneFlagOf(&m); f != "" {
 				fmt.Fprintf(&b, "  outside the zone: %s (the user may want it removed and restarted inside the zone)\n", f)
@@ -881,6 +891,30 @@ func (t *thread) condensed(max int) string {
 	if a := accountsText(m.Accounts); a != "" {
 		fmt.Fprintf(&b, " · accounts %s", a)
 	}
+	if m.Name != "" {
+		fmt.Fprintf(&b, " · agent %s", m.Name)
+		if m.Role != "" {
+			fmt.Fprintf(&b, " (%s)", m.Role)
+		}
+	}
+	if m.Budget != nil {
+		fmt.Fprintf(&b, " · budget %s", budgetText(m.Budget))
+	}
+	if r := m.Result; r != nil {
+		fmt.Fprintf(&b, "\nresult (%s): %s", cmpOr(r.Status, "reported"), r.Summary)
+		if r.Tests != nil {
+			fmt.Fprintf(&b, "\n  tests: %s", testsText(r.Tests))
+		}
+		if r.DiffStat != "" {
+			fmt.Fprintf(&b, "\n  diff: %s", r.DiffStat)
+		}
+		for _, k := range r.Risks {
+			fmt.Fprintf(&b, "\n  risk: %s", k)
+		}
+		if r.Branch != "" {
+			fmt.Fprintf(&b, "\n  branch: %s", r.Branch)
+		}
+	}
 	b.WriteString("\n\n")
 	tools := map[string]string{}
 	for _, l := range lines {
@@ -910,6 +944,17 @@ func (t *thread) condensed(max int) string {
 			fmt.Fprintf(&b, "(workspace %s on branch %s)\n", e.Dir, e.Branch)
 		case "rux_error":
 			fmt.Fprintf(&b, "ERROR: %s\n", e.Text)
+		case "rux_agent":
+			var g struct{ Op, Name, To, Text string }
+			json.Unmarshal(se.Ev, &g)
+			switch g.Op {
+			case "spawn":
+				fmt.Fprintf(&b, "(started agent %s)\n", g.Name)
+			case "message":
+				fmt.Fprintf(&b, "(the user messaged agent %s directly: %s)\n", g.To, clipText(g.Text, 500))
+			case "result":
+				fmt.Fprintf(&b, "(agent %s reported its result: %s)\n", g.Name, clipText(g.Text, 500))
+			}
 		case "rux_asset":
 			fmt.Fprintf(&b, "[shared file %s: %s]\n", e.File, e.Caption)
 		case "result":

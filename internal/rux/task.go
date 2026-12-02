@@ -1022,3 +1022,47 @@ func (s *server) pinAgentAccount(req *createReq, acct string) error {
 	}
 	return nil
 }
+
+// budgetText is a budget as read_thread shows it: "$4 · 30m".
+func budgetText(b *authapi.Budget) string {
+	var parts []string
+	if b.USD > 0 {
+		parts = append(parts, "$"+strconv.FormatFloat(b.USD, 'f', -1, 64))
+	}
+	if b.Tokens > 0 {
+		parts = append(parts, strconv.FormatInt(b.Tokens, 10)+" tokens")
+	}
+	if b.Minutes > 0 {
+		parts = append(parts, strconv.Itoa(b.Minutes)+"m")
+	}
+	if b.Turns > 0 {
+		parts = append(parts, strconv.Itoa(b.Turns)+" turns")
+	}
+	return cmpOr(strings.Join(parts, " · "), "none")
+}
+
+// testsText is a reported test outcome: "41 passed, 0 failed (go test ./...)".
+func testsText(t *authapi.AgentTests) string {
+	s := t.Text
+	if t.Passed > 0 || t.Failed > 0 || s == "" {
+		s = fmt.Sprintf("%d passed, %d failed", t.Passed, t.Failed)
+		if t.Text != "" {
+			s += "; " + t.Text
+		}
+	}
+	if t.Cmd != "" {
+		s += " (" + t.Cmd + ")"
+	}
+	return s
+}
+
+// engineName is what a thread runs on, as start_thread's engine: claude-code, codex or harness.
+func engineName(m *threadMeta) string {
+	switch {
+	case m.Engine == "harness":
+		return "harness"
+	case strings.HasPrefix(m.Model, codexEngine):
+		return "codex"
+	}
+	return "claude-code"
+}

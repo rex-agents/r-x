@@ -672,11 +672,13 @@ func (s *server) callRemoteTool(owner string, parent *thread, name string, raw j
 func linkSubagents(p *authapi.Pack) {
 	type key struct{ authority, id string }
 	kids := map[key][]authapi.SubAgentSummary{}
+	agents := map[key][]authapi.AgentSummary{}
 	for _, a := range p.Authorities {
 		for _, t := range a.Threads {
 			if t.Parent != "" {
 				k := key{cmpOr(t.ParentAuthority, a.Name), t.Parent}
 				kids[k] = append(kids[k], authapi.SubAgentSummary{ID: t.ID, Name: t.Title, Status: t.Status, Guest: t.Guest, Authority: a.Name})
+				agents[k] = append(agents[k], agentFromSummary(t, a.Name))
 			}
 		}
 	}
@@ -695,6 +697,20 @@ func linkSubagents(p *authapi.Pack) {
 			}
 			if t.SubAgents == nil {
 				t.SubAgents = []authapi.SubAgentSummary{}
+			}
+			// A task's agents on other authorities join its roster too.
+			haveAgent := map[string]bool{}
+			for _, ag := range t.Agents {
+				haveAgent[ag.ID] = true
+			}
+			added := false
+			for _, ag := range agents[key{a.Name, t.ID}] {
+				if !haveAgent[ag.ID] {
+					t.Agents, added = append(t.Agents, ag), true
+				}
+			}
+			if added {
+				sortAgents(t.Agents)
 			}
 		}
 	}
