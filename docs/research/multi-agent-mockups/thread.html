@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1 · multi-agent thread — rux mockup</title>
+<link rel="stylesheet" href="mock.css">
+<script src="mock.js"></script>
+</head>
+<body>
+<!-- 1. A work task: one thread, an orchestrator and three agents on three providers -->
+<div class="pane-bar"><div class="bar-in">
+  <a class="back" href="index.html">‹</a>
+  <div class="thdr">
+    <span class="title">Fix multi-currency rounding in cart totals</span>
+    <span class="pill ok"><span class="dot running"></span>3 agents · 2 working</span>
+    <span class="pill wide">⎇ task/cart-rounding</span>
+    <span class="tproj">acme/shop</span>
+  </div>
+  <button class="icon-btn" title="Agents">▦</button>
+  <button class="icon-btn" title="Menu">⋯</button>
+</div></div>
+
+<!-- NEW: task summary — the skill's phases, the task's totals -->
+<div class="task-sum">
+  <span class="phase"><span class="done">plan</span><em>→</em><span class="now">implement ×2</span><em>→</em><span>review</span><em>→</em><span>compare</span><em>→</em><span>pick</span></span>
+  <span class="spacer"></span>
+  <span>skill <b>/bake-off</b></span>
+  <span><b>$2.84</b> · 391k tok</span>
+  <span><b>17m</b> elapsed</span>
+  <span class="wide">limit <b>$10</b> / task</span>
+</div>
+
+<!-- NEW: the agents strip. One card per agent; a click drills down (agent.html). Status only:
+     it re-renders on thread.status / agent.status, never on a spinner frame (see #29). -->
+<div class="roster">
+  <a class="acard lead" href="#" data-toggle="ag" aria-pressed="true">
+    <div class="a1"><span class="dot idle"></span><b>orchestrator</b><span class="role">lead</span></div>
+    <div class="a2"><span class="eng claude"><i></i>claude-code · opus-5.5</span></div>
+    <div class="a3"><span class="sigil">‖ </span>waiting for 2 agents</div>
+    <div class="a4"><span><b>$0.41</b></span><span>38k tok</span><span>17m</span></div>
+  </a>
+  <a class="acard claude" href="agent.html">
+    <div class="a1"><span class="dot running"></span><b>impl-claude</b><span class="role">implementer</span></div>
+    <div class="a2"><span class="eng claude"><i></i>claude-code · opus-5.5</span><span>anthropic@work</span></div>
+    <div class="a3"><span class="sigil">● </span>Bash  go test ./cart/... -run Rounding</div>
+    <div class="bar"><b style="width:72%"></b></div>
+    <div class="a4"><span><b>$1.62</b></span><span>204k tok</span><span>14m</span><span>wt .claude</span></div>
+  </a>
+  <a class="acard codex" href="agent.html">
+    <div class="a1"><span class="dot running"></span><b>impl-codex</b><span class="role">implementer</span></div>
+    <div class="a2"><span class="eng codex"><i></i>codex · gpt-5.5</span><span>openai (sign-in)</span></div>
+    <div class="a3"><span class="sigil">● </span>edit  cart/money.go</div>
+    <div class="bar"><b style="width:55%"></b></div>
+    <div class="a4"><span><b>quota</b></span><span>131k tok</span><span>14m</span><span>wt .codex</span></div>
+  </a>
+  <a class="acard harness" href="agent.html">
+    <div class="a1"><span class="dot waiting"></span><b>critic</b><span class="role">reviewer</span></div>
+    <div class="a2"><span class="eng harness"><i></i>harness · deepseek/v4</span></div>
+    <div class="a3" style="color:var(--muted)">queued: starts when both implementers finish</div>
+    <div class="a4"><span><b>$0.00</b></span><span>0 tok</span><span>—</span><span>read-only</span></div>
+  </a>
+</div>
+
+<main><div class="col">
+  <div class="tx">
+    <div class="filter">
+      <span>show</span>
+      <button data-toggle="f" aria-pressed="true">all agents</button>
+      <button data-toggle="f">orchestrator</button>
+      <button data-toggle="f">impl-claude</button>
+      <button data-toggle="f">impl-codex</button>
+      <button data-toggle="f">critic</button>
+      <span class="spacer"></span>
+      <button data-toggle="d" aria-pressed="true">milestones</button>
+      <button data-toggle="d">every step</button>
+    </div>
+
+    <div class="ubub"><span class="who">you · 10:02</span>
+      <div class="user">/bake-off Cart totals are off by a cent when a percentage discount applies to a EUR cart shown in USD. Fix it, with a regression test. Have Claude and Codex both try; deepseek reviews.</div>
+    </div>
+
+    <div class="lane lead"><div class="gut"><i>O</i></div><div class="body">
+      <div class="who"><b>orchestrator</b><span class="eng claude"><i></i>opus-5.5</span><span class="t">10:02</span></div>
+      <div class="bubble text">
+        <p>Plan: the bug is in <code>cart.Total</code>, which converts each line and rounds per line before summing. I'm starting two implementers on their own worktrees of <code>task/cart-rounding</code> and a reviewer for after.</p>
+      </div>
+      <div class="evt">started 3 agents · impl-claude, impl-codex (worktrees) · critic (queued)</div>
+    </div></div>
+
+    <div class="lane claude"><div class="gut"><i>C</i></div><div class="body">
+      <div class="who"><b>impl-claude</b><span class="eng claude"><i></i>opus-5.5</span><span>12 steps</span><span class="t">10:03–10:14</span></div>
+      <div class="steps">
+        <div class="step"><span class="sigil">●</span><span class="name">Read</span><span class="arg">cart/total.go, cart/money.go, cart/total_test.go</span><span class="mark ok">✓</span></div>
+        <div class="step"><span class="sigil">●</span><span class="name">Task</span><span class="arg">explore: where else is Money.Round called? (subagent · 9 steps)</span><span class="mark ok">✓</span></div>
+        <div class="step"><span class="sigil">●</span><span class="name">Edit</span><span class="arg">cart/total.go  +18 −7</span><span class="mark ok">✓</span></div>
+        <div class="step"><span class="sigil">●</span><span class="name">Bash</span><span class="arg">go test ./cart/... -run Rounding</span><span class="mark run">…</span></div>
+      </div>
+      <a class="open" href="agent.html">open impl-claude ›</a>
+    </div></div>
+
+    <div class="lane codex"><div class="gut"><i>X</i></div><div class="body">
+      <div class="who"><b>impl-codex</b><span class="eng codex"><i></i>gpt-5.5</span><span>9 steps</span><span class="t">10:03–10:15</span></div>
+      <div class="bubble text"><p>The rounding should happen once, in the display currency, after the discount. I'm adding a <code>Money.SumExact</code> that keeps minor units as <code>big.Rat</code> until the end.</p></div>
+      <div class="steps">
+        <div class="step"><span class="sigil">●</span><span class="name">exec</span><span class="arg">rg -n "Round\(" cart/ pricing/</span><span class="mark ok">✓</span></div>
+        <div class="step"><span class="sigil">●</span><span class="name">edit</span><span class="arg">cart/money.go</span><span class="mark run">…</span></div>
+      </div>
+      <a class="open" href="agent.html">open impl-codex ›</a>
+    </div></div>
+
+    <div class="lane harness"><div class="gut"><i>R</i></div><div class="body">
+      <div class="who"><b>critic</b><span class="eng harness"><i></i>deepseek/v4</span><span class="t">queued</span></div>
+      <div class="hint">Starts when impl-claude and impl-codex report a result. It reads both diffs; it can't write.</div>
+    </div></div>
+
+    <div class="working"><span class="hint">2 agents working</span><span class="cursor"></span></div>
+  </div>
+</div></main>
+
+<div class="ftr"><div class="col">
+  <div class="opts"><span>to</span><b>orchestrator ▾</b><span class="hint">· @impl-codex sends to one agent</span><span class="spacer"></span><span>■ stop all</span></div>
+  <div class="composer"><textarea placeholder="Reply to the orchestrator…"></textarea><button class="send">Send</button></div>
+</div></div>
+</body>
+</html>

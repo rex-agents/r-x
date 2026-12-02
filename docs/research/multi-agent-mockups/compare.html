@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3 · compare results — rux mockup</title>
+<link rel="stylesheet" href="mock.css">
+<script src="mock.js"></script>
+</head>
+<body>
+<!-- 3. After fan-out: the results of a race/compare task, with the reviewer's verdict.
+     Each column is an agent's result message (report_result), not a scrape of its transcript. -->
+<div class="pane-bar"><div class="bar-in">
+  <a class="back" href="thread.html">‹</a>
+  <div class="thdr">
+    <span class="title">Fix multi-currency rounding in cart totals</span>
+    <span class="pill warn"><span class="dot waiting"></span>needs your pick</span>
+    <span class="pill wide">⎇ task/cart-rounding</span>
+    <span class="tproj">acme/shop</span>
+  </div>
+  <button class="icon-btn" title="Menu">⋯</button>
+</div></div>
+
+<div class="task-sum">
+  <span class="phase"><span class="done">plan</span><em>→</em><span class="done">implement ×2</span><em>→</em><span class="done">review</span><em>→</em><span class="done">compare</span><em>→</em><span class="now">pick</span></span>
+  <span class="spacer"></span>
+  <span><b>$4.17</b> · 612k tok</span>
+  <span><b>31m</b></span>
+  <span class="seg2"><button>timeline</button><button aria-pressed="true">results</button></span>
+</div>
+
+<main><div class="col" style="max-width:1180px">
+  <div class="tx">
+    <div class="verdict">
+      <div class="vh"><span class="avatar av-harness" style="width:26px;height:26px;font-size:12px">R</span><b>critic</b><span class="eng harness"><i></i>harness · deepseek/v4</span><span class="role">reviewer</span><span class="spacer"></span><span class="hint">read both diffs · 3m · $0.09</span></div>
+      <div class="text" style="font-size:13.5px;line-height:1.75">
+        <p><strong>Recommend impl-claude.</strong> Both fix the drift. impl-claude's change is smaller and keeps <code>Money</code> as int64 minor units. impl-codex's <code>big.Rat</code> sum is more general, but it allocates on every line, and it changed <code>invoice.Lines</code> without a test.</p>
+        <p>Worth taking from impl-codex: its JPY test case (zero minor units), which impl-claude only added after you asked.</p>
+      </div>
+      <div class="scorebar claude" style="--e:var(--e-claude)"><span>impl-claude</span><i><b style="width:86%"></b></i><span>8.6</span></div>
+      <div class="scorebar codex" style="--e:var(--e-codex)"><span>impl-codex</span><i><b style="width:74%"></b></i><span>7.4</span></div>
+    </div>
+
+    <div class="cmp" style="grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,.8fr)">
+      <div class="ccol claude pick">
+        <div class="ch">
+          <div class="a1"><span class="dot idle"></span><b>impl-claude</b><span class="pill ok" style="font-size:11.5px">recommended</span></div>
+          <div><span class="eng claude"><i></i>claude-code · opus-5.5</span></div>
+        </div>
+        <div class="row2"><span>tests</span><span class="g">41/41 pass<span class="best">best</span></span></div>
+        <div class="row2"><span>diff</span><span class="diffstat"><span class="a">+97</span> <span class="d">−7</span> · 2 files<span class="best">smallest</span></span></div>
+        <div class="row2"><span>go vet / lint</span><span class="g">clean</span></div>
+        <div class="row2"><span>bench Total-8</span><span>412 ns/op · 0 allocs</span></div>
+        <div class="row2"><span>time · cost</span><span>16m · $2.21</span></div>
+        <div class="cb">Sums in the cart currency, applies the discount, converts once, rounds once (banker's rounding, as <code>Money.Round</code> already did). New table test: 6 cases incl. JPY.</div>
+        <div class="cf"><button class="start">Pick &amp; open PR</button><a class="btn sm quiet" href="agent.html">transcript</a><button class="btn sm quiet">diff</button></div>
+      </div>
+      <div class="ccol codex">
+        <div class="ch">
+          <div class="a1"><span class="dot idle"></span><b>impl-codex</b></div>
+          <div><span class="eng codex"><i></i>codex · gpt-5.5</span></div>
+        </div>
+        <div class="row2"><span>tests</span><span class="g">40/40 pass</span></div>
+        <div class="row2"><span>diff</span><span class="diffstat"><span class="a">+143</span> <span class="d">−22</span> · 4 files</span></div>
+        <div class="row2"><span>go vet / lint</span><span class="w">1 warning</span></div>
+        <div class="row2"><span>bench Total-8</span><span class="w">1.9 µs/op · 7 allocs</span></div>
+        <div class="row2"><span>time · cost</span><span>19m · quota</span></div>
+        <div class="cb">Adds <code>Money.SumExact</code> (big.Rat) and routes cart, checkout and invoice through it. Changes <code>invoice.Lines</code> output order: untested.</div>
+        <div class="cf"><button class="btn sm">Pick</button><a class="btn sm quiet" href="agent.html">transcript</a><button class="btn sm quiet">diff</button></div>
+      </div>
+      <div class="ccol harness">
+        <div class="ch">
+          <div class="a1"><b>Combine</b></div>
+          <div class="hint">ask an agent to merge the best of both</div>
+        </div>
+        <div class="cb">
+          <p>Suggested by the critic:</p>
+          <p style="margin-top:6px">• take impl-claude's change<br>• cherry-pick impl-codex's <code>TestTotal/JPY</code><br>• leave <code>invoice.Lines</code> alone</p>
+        </div>
+        <div class="cf"><button class="btn sm">Ask impl-claude to combine</button></div>
+      </div>
+    </div>
+
+    <div class="alink">
+      <div class="al-h"><span class="al-k">◆ task branch</span><span class="al-t">task/cart-rounding ← task/cart-rounding.claude</span><span class="pill">not merged</span></div>
+      <div class="al-q">Picking fast-forwards the task branch to the chosen agent's branch, removes the other worktrees and keeps their branches for 7 days.</div>
+    </div>
+  </div>
+</div></main>
+</body>
+</html>

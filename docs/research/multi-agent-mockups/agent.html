@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2 · one agent's transcript — rux mockup</title>
+<link rel="stylesheet" href="mock.css">
+<script src="mock.js"></script>
+</head>
+<body>
+<!-- 2. Drill-down: rux:thread/ID/impl-claude. Same page as a thread, with the roster folded to chips. -->
+<div class="pane-bar"><div class="bar-in">
+  <a class="back" href="thread.html">‹</a>
+  <div class="thdr">
+    <span class="title"><span class="crumb">Fix multi-currency rounding ›</span> impl-claude</span>
+    <span class="eng claude"><i></i>claude-code · opus-5.5</span>
+    <span class="pill ok"><span class="dot running"></span>working · 14m</span>
+    <span class="tproj">acme/shop</span>
+  </div>
+  <button class="icon-btn" title="Menu">⋯</button>
+</div></div>
+
+<!-- NEW: the roster folded to chips: switch agent without going back. A link, not a tab: the URL is
+     #/t/ID/a/impl-codex, so back/esc and agent links behave the same as everywhere else. -->
+<div class="chips">
+  <a class="achip" href="thread.html">all · timeline</a>
+  <a class="achip" href="#" data-toggle="c"><i></i>orchestrator <small>waiting</small></a>
+  <a class="achip claude" href="#" data-toggle="c" aria-pressed="true"><i></i>impl-claude <small>Bash</small></a>
+  <a class="achip codex" href="#" data-toggle="c"><i></i>impl-codex <small>edit</small></a>
+  <a class="achip harness" href="#" data-toggle="c"><i></i>critic <small>queued</small></a>
+</div>
+
+<main><div class="col"><div class="split2">
+  <div class="tx">
+    <div class="ubub"><span class="who">orchestrator → impl-claude · 10:03</span>
+      <div class="user">Fix rounding in <code>cart.Total</code> for converted carts with percentage discounts. Work in your worktree on branch <code>task/cart-rounding.claude</code>. Add a regression test for EUR→USD with 15% off. Report: diff summary, test output, risks.</div>
+    </div>
+
+    <div class="amsg">
+      <span class="avatar av-claude">C</span>
+      <div class="aname">impl-claude <span class="eng claude"><i></i>opus-5.5</span></div>
+      <div class="text"><p>I'll read the cart code and find every caller of <code>Money.Round</code> before changing anything.</p></div>
+    </div>
+    <div class="step"><span class="sigil">●</span><span class="name">Read</span><span class="arg">cart/total.go</span><span class="mark ok">✓</span></div>
+    <div class="step"><span class="sigil">●</span><span class="name">Read</span><span class="arg">cart/money.go</span><span class="mark ok">✓</span></div>
+
+    <!-- NEW: Claude Code's own Task subagent, grouped by parent_tool_use_id (today it's one flat step) -->
+    <div class="subtask">
+      <div class="sh"><span>▾</span><b>Task · Explore</b><span>where else is Money.Round called?</span><span class="spacer"></span><span>9 steps · 41s</span><span class="mark ok">✓</span></div>
+      <div class="step"><span class="sigil">●</span><span class="name">Grep</span><span class="arg">Round\( in **/*.go — 6 files</span><span class="mark ok">✓</span></div>
+      <div class="step"><span class="sigil">●</span><span class="name">Read</span><span class="arg">pricing/discount.go, checkout/summary.go</span><span class="mark ok">✓</span></div>
+      <div class="text" style="font-size:13px;color:var(--muted)">→ 3 callers round per line: cart.Total, checkout.Summary, invoice.Lines. Only cart.Total converts currency first.</div>
+    </div>
+
+    <div class="amsg">
+      <span class="avatar av-claude">C</span>
+      <div class="aname">impl-claude</div>
+      <div class="text"><p>Found it: <code>cart.Total</code> converts each line to the display currency and rounds it, then applies the discount to the rounded sum. Two rounding steps put a 1-cent drift on carts with three or more lines.</p>
+      <p>Fix: sum in the cart currency, apply the discount, convert once, round once. <code>checkout.Summary</code> reuses <code>cart.Total</code> so it's covered.</p></div>
+    </div>
+    <div class="step"><span class="sigil">●</span><span class="name">Edit</span><span class="arg">cart/total.go  +18 −7</span><span class="mark ok">✓</span></div>
+    <div class="step"><span class="sigil">●</span><span class="name">Write</span><span class="arg">cart/total_rounding_test.go  +64</span><span class="mark ok">✓</span></div>
+    <div class="step"><span class="sigil">●</span><span class="name">Bash</span><span class="arg">go test ./cart/... -run Rounding</span><span class="mark run">running 38s</span></div>
+<pre>=== RUN   TestTotalRounding/EUR_to_USD_15pct_3_lines
+=== RUN   TestTotalRounding/EUR_to_USD_15pct_7_lines
+=== RUN   TestTotalRounding/JPY_to_USD_zero_minor_units
+…</pre>
+    <div class="working"><span class="hint">working</span><span class="cursor"></span></div>
+  </div>
+
+  <aside class="side">
+    <div class="kv">
+      <h3>agent</h3>
+      <span>role</span><b>implementer</b>
+      <span>engine</span><b>claude-code</b>
+      <span>model</span><b>opus-5.5 · effort high</b>
+      <span>account</span><b>anthropic@work</b>
+      <span>started by</span><b>orchestrator · 10:03</b>
+    </div>
+    <div class="kv">
+      <h3>where</h3>
+      <span>guest</span><b>shared · acme-shop-7f2 (8 GiB)</b>
+      <span>worktree</span><b>~/work/shop/.rux/wt/claude</b>
+      <span>branch</span><b>task/cart-rounding.claude</b>
+      <span>changes</span><b><span class="diffstat"><span class="a">+82</span> <span class="d">−7</span></span> · 2 files</b>
+    </div>
+    <div class="kv">
+      <h3>spend</h3>
+      <span>tokens</span><b>204k (171k cached)</b>
+      <span>cost</span><b>$1.62 of $4.00 cap</b>
+      <div class="meter2"><b style="width:40%"></b></div>
+      <span>turns</span><b>14 · 31 tool calls</b>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn sm quiet">‖ interrupt</button>
+      <button class="btn sm quiet">diff</button>
+      <button class="btn sm danger">stop agent</button>
+    </div>
+  </aside>
+</div></div></main>
+
+<div class="ftr"><div class="col">
+  <div class="opts"><span>to</span><b>impl-claude ▾</b><span class="hint">· queued until its current step ends; the orchestrator sees it in the timeline</span></div>
+  <div class="composer"><textarea placeholder="Message impl-claude…">Also cover the JPY case (no minor units).</textarea><button class="send">Send</button></div>
+</div></div>
+</body>
+</html>

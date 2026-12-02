@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4 · multi-agent thread on a phone — rux mockup</title>
+<link rel="stylesheet" href="mock.css">
+<script src="mock.js"></script>
+</head>
+<body>
+<!-- 4. Mockup 1 on a phone: the roster becomes one line per agent (tap = drill down), the timeline
+     shows milestones only, the composer targets the orchestrator. -->
+<div class="pane-bar"><div class="bar-in">
+  <a class="back" href="index.html">‹</a>
+  <div class="thdr">
+    <span class="title">Fix multi-currency rounding</span>
+  </div>
+  <span class="pill ok" style="font-size:12px"><span class="dot running"></span>2/3</span>
+  <button class="icon-btn" title="Menu">⋯</button>
+</div></div>
+
+<div class="mroster">
+  <div class="sum"><span>implement ×2 → review → pick</span><span class="spacer"></span><b>$2.84</b><span>17m</span><span>▴</span></div>
+  <a class="mrow lead" href="agent.html"><span class="dot idle"></span><span class="nm"><b>orchestrator</b> <span>‖ waiting for 2</span></span><span class="r">opus</span></a>
+  <a class="mrow claude" href="agent.html"><span class="dot running"></span><span class="nm"><b>impl-claude</b> <span>Bash go test ./cart/…</span></span><span class="r">$1.62 · 14m</span></a>
+  <a class="mrow codex" href="agent.html"><span class="dot running"></span><span class="nm"><b>impl-codex</b> <span>edit cart/money.go</span></span><span class="r">quota · 14m</span></a>
+  <a class="mrow harness" href="agent.html"><span class="dot waiting"></span><span class="nm"><b>critic</b> <span>queued</span></span><span class="r">deepseek</span></a>
+</div>
+
+<main><div class="col">
+  <div class="tx">
+    <div class="ubub"><span class="who">you · 10:02</span>
+      <div class="user" style="font-size:13.5px">/bake-off Cart totals are off by a cent when a percentage discount applies to a EUR cart shown in USD…</div>
+    </div>
+    <div class="lane lead"><div class="gut"><i>O</i></div><div class="body">
+      <div class="who"><b>orchestrator</b><span class="t">10:02</span></div>
+      <div class="bubble text" style="font-size:13px">Plan: <code>cart.Total</code> rounds per line before summing. Two implementers on their own worktrees, a reviewer after.</div>
+    </div></div>
+    <div class="lane claude"><div class="gut"><i>C</i></div><div class="body">
+      <div class="who"><b>impl-claude</b><span>12 steps</span><span class="t">10:14</span></div>
+      <div class="step"><span class="sigil">●</span><span class="name">Bash</span><span class="arg">go test ./cart/... -run Rounding</span><span class="mark run">…</span></div>
+    </div></div>
+    <div class="lane codex"><div class="gut"><i>X</i></div><div class="body">
+      <div class="who"><b>impl-codex</b><span>9 steps</span><span class="t">10:15</span></div>
+      <div class="bubble text" style="font-size:13px">Rounding should happen once, in the display currency, after the discount. Adding <code>Money.SumExact</code>…</div>
+    </div></div>
+    <div class="lane harness"><div class="gut"><i>R</i></div><div class="body">
+      <div class="who"><b>critic</b><span class="t">queued</span></div>
+    </div></div>
+  </div>
+</div></main>
+
+<div class="ftr"><div class="col">
+  <div class="opts" style="padding-left:14px"><span>to</span><b>orchestrator ▾</b><span class="spacer"></span><span>■ stop all</span></div>
+  <div class="composer"><textarea placeholder="Reply…"></textarea><button class="send">Send</button></div>
+</div></div>
+</body>
+</html>
