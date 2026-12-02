@@ -135,6 +135,64 @@ type SubAgentSummary struct {
 	Authority string `json:"authority,omitempty"`
 }
 
+// Budget is what an agent (or a task) may spend. Phase 1 of multi-agent threads (#53) stores and
+// shows it; nothing enforces it yet.
+type Budget struct {
+	USD     float64 `json:"usd,omitempty"`
+	Tokens  int64   `json:"tokens,omitempty"`
+	Minutes int     `json:"minutes,omitempty"`
+	Turns   int     `json:"turns,omitempty"`
+}
+
+// AgentTests is how an agent's tests went, as it reported them with report_result.
+type AgentTests struct {
+	Passed int    `json:"passed,omitempty"`
+	Failed int    `json:"failed,omitempty"`
+	Cmd    string `json:"cmd,omitempty"`
+	Text   string `json:"text,omitempty"` // a free-form report, when the agent gave one instead of counts
+}
+
+// AgentResult is what an agent reported with report_result: the structured end of its work.
+type AgentResult struct {
+	Summary  string      `json:"summary"`
+	Status   string      `json:"status,omitempty"` // ok, failed or partial
+	Tests    *AgentTests `json:"tests,omitempty"`
+	DiffStat string      `json:"diff_stat,omitempty"`
+	Risks    []string    `json:"risks,omitempty"`
+	Branch   string      `json:"branch,omitempty"`
+	Reported string      `json:"reported"` // RFC 3339
+}
+
+// AgentSummary is one agent of a task: a thread the task started, with its name and role. A task
+// is a thread with agents; the task's own agent, the orchestrator, isn't listed (it is the thread).
+type AgentSummary struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Role   string `json:"role,omitempty"`
+	Title  string `json:"title,omitempty"`
+	Status string `json:"status"` // the thread's status: provisioning, starting, running, idle, failed, asleep, destroyed, archived
+	// NeedsInput is set when the agent waits for an answer (an unanswered question it asked).
+	NeedsInput bool   `json:"needs_input,omitempty"`
+	Engine     string `json:"engine,omitempty"`   // "", codex or harness, as ThreadSummary.Engine
+	Model      string `json:"model,omitempty"`    // as ThreadSummary.Model
+	Provider   string `json:"provider,omitempty"` // the model proxy provider
+	Account    string `json:"account,omitempty"`  // the named account it's pinned to; "" for the default
+	// Step is what it's doing: the last tool it started in the current turn ("Bash go test ./..."),
+	// at most 80 characters; empty between turns. It changes on tool starts, never on text deltas.
+	Step    string  `json:"step,omitempty"`
+	Tokens  int64   `json:"tokens,omitempty"` // tokens its turns reported (input, output and cache), when its engine reports them
+	Cost    float64 `json:"cost"`             // as its engine reports cost (Claude Code does; Codex and the harness report none)
+	Turns   int     `json:"turns,omitempty"`
+	Created string  `json:"created,omitempty"` // RFC 3339
+	Replied string  `json:"replied,omitempty"` // RFC 3339: when it last finished a turn
+	Guest   string  `json:"guest,omitempty"`
+	Branch  string  `json:"branch,omitempty"`
+	// Authority is where it runs; it can differ from its task's.
+	Authority string       `json:"authority,omitempty"`
+	Budget    *Budget      `json:"budget,omitempty"`
+	Result    *AgentResult `json:"result,omitempty"`
+}
+
 // ThreadSummary is a thread as shown in the pack view.
 type ThreadSummary struct {
 	ID      string `json:"id"`
@@ -173,6 +231,15 @@ type ThreadSummary struct {
 	// rux harness and Codex report none, so theirs read 0 (see CostTracked).
 	CostToday float64 `json:"cost_today,omitempty"`
 	CostWeek  float64 `json:"cost_week,omitempty"`
+	// Name and Role are set on a task's agent (a thread started with start_thread's name and role):
+	// "impl-codex", "implementer". Agents are listed on the task's Agents too.
+	Name   string         `json:"name,omitempty"`
+	Role   string         `json:"role,omitempty"`
+	Budget *Budget        `json:"budget,omitempty"`
+	Result *AgentResult   `json:"result,omitempty"`
+	Step   string         `json:"step,omitempty"`   // as AgentSummary.Step
+	Tokens int64          `json:"tokens,omitempty"` // as AgentSummary.Tokens
+	Agents []AgentSummary `json:"agents,omitempty"` // a task's agents, oldest first: the threads it started
 }
 
 // Event types carried by PackEvent.
@@ -185,7 +252,17 @@ const (
 	EventTheme        = "theme"        // payload: ThemeInfo, sent when the theme changes
 	EventPersona      = "persona"      // payload: Persona, sent when the name or mascot changes
 	EventPrefs        = "prefs"        // payload: Prefs, sent when a display preference changes
+	// EventAgentStatus is sent when an agent of a task changes what a roster shows (its status,
+	// step, tokens, cost or result), at most once a second per agent. Payload: AgentStatus.
+	EventAgentStatus = "agent.status"
 )
+
+// AgentStatus is the payload of "agent.status": the agent, and the task it belongs to.
+type AgentStatus struct {
+	Task      string       `json:"task"`
+	Authority string       `json:"authority,omitempty"`
+	Agent     AgentSummary `json:"agent"`
+}
 
 // PackEvent is the envelope of every SSE event on GET /api/pack/stream. There is one form:
 //

@@ -1,0 +1,1024 @@
+package rux
+
+// Multi-agent threads, phase 1 (#53; docs/rux/lead-and-sub-agents.md).
+//
+// A task is a thread with agents, and an agent is a thread: one the task started with
+// start_thread, so its Parent is the task. It has a name (unique in the task), a role, an engine,
+// model and account, and maybe a budget (stored and shown; not enforced yet) and a result it
+// reported with report_result. Everything else (guests, the runner, events, accounts, placement,
+// zones) is a thread's. The task's own agent, the orchestrator, is the task thread itself.
+//
+// What this file adds on top of threads:
+//   - rosters: each agent's status, current step, tokens, cost and result (AgentSummary), kept up
+//     to date from events as they arrive, published as "agent.status" at most once a second per
+//     agent and only when something a roster shows changed (the #29 rule: never per frame);
+//   - the combined timeline: the task's and its agents' events, digested into milestones once
+//     (cached per thread) and merged by time on request;
+//   - wait_agents and report_result, the fan-in and the structured result;
+//   - direct messages: the user can message one agent; the task's log gets a note of it
+//     ("you → impl-codex: …"), and the orchestrator hears of it with the agent's next news.
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/rex-agents/r-x/internal/rix"
+	"github.com/rex-agents/r-x/internal/rux/authapi"
+)
+
+// orchestratorName is how the task's own agent is called in rosters, timelines and @mentions.
+const orchestratorName = "orchestrator"
+
+var agentNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,31}$`)
+
+// reservedAgentNames can't name an agent: they mean something else in a task.
+var reservedAgentNames = map[string]bool{orchestratorName: true, "all": true, "you": true, "user": true}
+
+// validAgentName checks a name an agent was asked to have.
+func validAgentName(n string) error {
+	if !agentNameRe.MatchString(n) {
+		return fmt.Errorf("name %q: use 1 to 32 lowercase letters, digits, '.', '_' or '-', starting with a letter or digit", n)
+	}
+	if reservedAgentNames[n] {
+		return fmt.Errorf("name %q is reserved; pick another", n)
+	}
+	return nil
+}
+
+// childrenOf lists the local threads parent started, oldest first.
+func (s *server) childrenOf(parent *thread) []*thread {
+	s.mu.Lock()
+	var out []*thread
+	for _, t := range s.threads {
+		if t != parent && t.meta.Parent == parent.meta.ID && cmpOr(t.meta.ParentAuthority, s.authName()) == cmpOr(parent.authority, s.authName()) {
+			out = append(out, t)
+		}
+	}
+	s.mu.Unlock()
+	sort.Slice(out, func(i, j int) bool { return out[i].meta.Created.Before(out[j].meta.Created) })
+	return out
+}
+
+// agentNameFor picks the name of a new agent of parent: the one asked for, which must be free, or
+// one made from the role or title, made unique with -2, -3, ….
+func (s *server) agentNameFor(parent *thread, asked, role, title string) (string, error) {
+	taken := map[string]bool{}
+	for _, c := range s.childrenOf(parent) {
+		c.mu.Lock()
+		if !c.meta.Archived {
+			taken[c.meta.Name] = true
+		}
+		c.mu.Unlock()
+	}
+	if asked = strings.TrimSpace(asked); asked != "" {
+		if err := validAgentName(asked); err != nil {
+			return "", err
+		}
+		if taken[asked] {
+			return "", fmt.Errorf("this task already has an agent named %s (list_threads shows them)", asked)
+		}
+		return asked, nil
+	}
+	base := slug(cmpOr(role, title))
+	if len(base) > 24 {
+		base = strings.Trim(base[:24], "-")
+	}
+	if base == "" || base == "scratch" || reservedAgentNames[base] {
+		base = "agent"
+	}
+	name := base
+	for i := 2; taken[name]; i++ {
+		name = base + "-" + strconv.Itoa(i)
+	}
+	return name, nil
+}
+
+// agentOfTask finds parent's agent by its thread id or its name.
+func (s *server) agentOfTask(parent *thread, ref string) *thread {
+	ref = strings.TrimPrefix(strings.TrimSpace(ref), "@")
+	if ref == "" {
+		return nil
+	}
+	if t := s.get(ref); t != nil && t != parent && t.meta.Parent == parent.meta.ID {
+		return t
+	}
+	var found *thread
+	for _, c := range s.childrenOf(parent) {
+		c.mu.Lock()
+		name, archived := c.meta.Name, c.meta.Archived
+		c.mu.Unlock()
+		if name == ref && (found == nil || !archived) {
+			found = c
+		}
+	}
+	return found
+}
+
+// ---- rosters ----
+
+// noteRoster keeps what a roster shows from each event as it's stored: the step, tokens, turns
+// and an open question. t.mu is held. Cheap for the events that don't matter.
+func (t *thread) noteRoster(ev json.RawMessage) {
+	if len(ev) == 0 {
+		return
+	}
+	switch {
+	case bytes.Contains(ev, []byte(`"tool_use"`)) && bytes.Contains(ev, []byte(`"assistant"`)):
+		var e struct {
+			Type    string
+			Message struct {
+				Content []struct {
+					Type, Name string
+					Input      map[string]any
+				}
+			}
+		}
+		if json.Unmarshal(ev, &e) != nil || e.Type != "assistant" {
+			return
+		}
+		for _, p := range e.Message.Content {
+			if p.Type == "tool_use" {
+				t.step = stepText(p.Name, p.Input)
+			}
+		}
+	case bytes.Contains(ev, []byte(`"result"`)):
+		var e struct {
+			Type  string
+			Usage struct {
+				In      int64 `json:"input_tokens"`
+				Out     int64 `json:"output_tokens"`
+				CacheW  int64 `json:"cache_creation_input_tokens"`
+				CacheR  int64 `json:"cache_read_input_tokens"`
+				Reasons int64 `json:"reasoning_tokens"`
+			}
+		}
+		if json.Unmarshal(ev, &e) != nil || e.Type != "result" {
+			return
+		}
+		t.step = ""
+		t.turns++
+		t.tokens += e.Usage.In + e.Usage.Out + e.Usage.CacheW + e.Usage.CacheR + e.Usage.Reasons
+	case bytes.Contains(ev, []byte(`"rux_ui"`)) && bytes.Contains(ev, []byte(`"ask":true`)):
+		var e struct{ Type, UI string }
+		if json.Unmarshal(ev, &e) == nil && e.Type == "rux_ui" {
+			t.asked = e.UI
+		}
+	case bytes.Contains(ev, []byte(`"rux_ui_answer"`)):
+		var e struct{ Type, UI string }
+		if json.Unmarshal(ev, &e) == nil && e.Type == "rux_ui_answer" && e.UI == t.asked {
+			t.asked = ""
+		}
+	case bytes.Contains(ev, []byte(`"rux_exit"`)) || bytes.Contains(ev, []byte(`"rux_interrupt"`)):
+		t.step = ""
+	case bytes.Contains(ev, []byte(`"rux_user"`)):
+		t.asked = "" // a new message moves on from the question
+	}
+}
+
+// stepText is a tool call as a roster shows it: "Bash go test ./cart/...".
+func stepText(name string, in map[string]any) string {
+	name = strings.TrimPrefix(name, "mcp__rux__")
+	arg := ""
+	for _, k := range []string{"command", "file_path", "pattern", "url", "query", "description", "target", "path", "title", "thread_id"} {
+		if v, ok := in[k].(string); ok && v != "" {
+			arg = v
+			break
+		}
+	}
+	arg = strings.Join(strings.Fields(arg), " ")
+	return clipText(strings.TrimSpace(name+" "+arg), 79)
+}
+
+// needsInputLocked: the agent waits for an answer, to a question it asked with rux ui --ask or
+// that its last turn ended with. t.mu is held.
+func (t *thread) needsInputLocked() bool {
+	if t.asked != "" {
+		return true
+	}
+	return t.meta.Status == "idle" && t.meta.Kind == "" && endsWithQuestion(t.lastText)
+}
+
+// agentSummaryLocked is the roster's view of t. t.mu is held.
+func (s *server) agentSummaryLocked(t *thread) authapi.AgentSummary {
+	m := &t.meta
+	status := m.Status
+	if m.Archived {
+		status = "archived"
+	}
+	a := authapi.AgentSummary{
+		ID: m.ID, Name: m.Name, Role: m.Role, Title: m.Title, Status: status, NeedsInput: t.needsInputLocked(),
+		Engine: m.Engine, Model: m.Model, Provider: s.threadProvider(m), Account: s.threadAccount(m),
+		Tokens: t.tokens, Cost: t.cost, Turns: t.turns, Guest: m.Guest, Branch: m.Branch,
+		Authority: s.authName(), Budget: m.Budget, Result: m.Result, Created: m.Created.UTC().Format(time.RFC3339),
+	}
+	if s.agentOf(m.Model) == "codex" && m.Engine != "harness" {
+		a.Engine = "codex"
+	}
+	if !m.Replied.IsZero() {
+		a.Replied = m.Replied.UTC().Format(time.RFC3339)
+	}
+	if status == "running" {
+		a.Step = t.step
+	}
+	return a
+}
+
+// rosterKeyLocked is what a roster shows of t, to tell whether it changed. t.mu is held.
+func (s *server) rosterKeyLocked(t *thread) string {
+	return fmt.Sprintf("%s|%v|%s|%d|%.4f|%d|%v|%t", t.meta.Status, t.meta.Archived, t.step, t.tokens, t.cost, t.turns, t.meta.Result != nil, t.needsInputLocked())
+}
+
+// taskRoster is GET /api/threads/{id}/agents and the task stream's "roster" event: the task's
+// orchestrator (the thread itself, named "orchestrator") and its agents, oldest first.
+type taskRoster struct {
+	Task         string                 `json:"task"`
+	Orchestrator authapi.AgentSummary   `json:"orchestrator"`
+	Agents       []authapi.AgentSummary `json:"agents"`
+}
+
+func (s *server) rosterOf(task *thread) taskRoster {
+	task.mu.Lock()
+	o := s.agentSummaryLocked(task)
+	task.mu.Unlock()
+	o.Name, o.Role = orchestratorName, cmpOr(o.Role, orchestratorName)
+	r := taskRoster{Task: o.ID, Orchestrator: o, Agents: []authapi.AgentSummary{}}
+	for _, c := range s.childrenOf(task) {
+		c.mu.Lock()
+		a := s.agentSummaryLocked(c)
+		c.mu.Unlock()
+		r.Agents = append(r.Agents, a)
+	}
+	r.Agents = append(r.Agents, s.remoteAgents(context.Background(), task.meta.ID)...)
+	return r
+}
+
+// remoteAgents are a task's agents on other authorities of the pack, from the pack's summaries.
+func (s *server) remoteAgents(ctx context.Context, taskID string) []authapi.AgentSummary {
+	if s.node == nil || !s.node.InPack() {
+		return nil
+	}
+	p, err := s.packSource().Pack(ctx)
+	if err != nil {
+		return nil
+	}
+	var out []authapi.AgentSummary
+	for _, a := range p.Authorities {
+		if a.Name == s.authName() {
+			continue
+		}
+		for _, t := range a.Threads {
+			if t.Parent == taskID && cmpOr(t.ParentAuthority, a.Name) == s.authName() {
+				out = append(out, agentFromSummary(t, a.Name))
+			}
+		}
+	}
+	return out
+}
+
+// agentFromSummary is an agent's roster entry from its thread summary.
+func agentFromSummary(t authapi.ThreadSummary, authority string) authapi.AgentSummary {
+	return authapi.AgentSummary{ID: t.ID, Name: cmpOr(t.Name, t.ID), Role: t.Role, Title: t.Title, Status: t.Status, Engine: t.Engine,
+		Model: t.Model, Provider: t.Provider, Account: t.Account, Step: t.Step, Tokens: t.Tokens, Cost: t.Cost, Created: t.Created,
+		Guest: t.Guest, Authority: authority, Budget: t.Budget, Result: t.Result}
+}
+
+// rosterHub coalesces roster changes: an agent's change is published at most once a second, and
+// only when what a roster shows changed. Task pages' streams are poked on every event of the task
+// or its agents, and coalesce on their side.
+type rosterHub struct {
+	mu      sync.Mutex
+	pending map[string]*time.Timer // agent id → its publish, scheduled
+	last    map[string]time.Time   // agent id → when it was last published
+	status  map[string]string      // agent id → the status it was last published with
+	watch   map[string]map[chan struct{}]struct{}
+}
+
+const rosterEvery = time.Second
+
+// rosterChanged is called (t.mu held) when what a roster shows of t changed.
+func (s *server) rosterChanged(t *thread) {
+	id, parent := t.meta.ID, t.meta.Parent
+	h := &s.roster
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.pending == nil {
+		h.pending, h.last, h.status = map[string]*time.Timer{}, map[string]time.Time{}, map[string]string{}
+	}
+	if h.pending[id] != nil {
+		return // already on its way, and it reads t when it goes
+	}
+	wait := max(rosterEvery-time.Since(h.last[id]), 0)
+	h.pending[id] = time.AfterFunc(wait, func() { s.publishRoster(t, parent) })
+}
+
+// publishRoster sends an agent's roster entry: "agent.status" for its task, and its task's
+// summary as "thread.status" when its status changed (so pack trees nest it right).
+func (s *server) publishRoster(t *thread, parent string) {
+	t.mu.Lock()
+	a := s.agentSummaryLocked(t)
+	t.mu.Unlock()
+	h := &s.roster
+	h.mu.Lock()
+	delete(h.pending, a.ID)
+	h.last[a.ID] = time.Now()
+	statusChanged := h.status[a.ID] != a.Status
+	h.status[a.ID] = a.Status
+	h.mu.Unlock()
+	s.taskPoke(a.ID)
+	if parent == "" {
+		return
+	}
+	s.taskPoke(parent)
+	if !s.hub.active() {
+		return
+	}
+	s.hub.publish(authapi.PackEvent{Type: authapi.EventAgentStatus, Data: authapi.AgentStatus{Task: parent, Authority: s.authName(), Agent: a}})
+	if p := s.get(parent); p != nil && statusChanged {
+		s.hub.publish(authapi.PackEvent{Type: authapi.EventThreadStatus, Data: s.summaryOf(p)})
+	}
+}
+
+// taskPoke tells the streams watching task id that something happened in it.
+func (s *server) taskPoke(id string) {
+	h := &s.roster
+	h.mu.Lock()
+	for ch := range h.watch[id] {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+	h.mu.Unlock()
+}
+
+func (s *server) taskWatch(id string) (chan struct{}, func()) {
+	ch := make(chan struct{}, 1)
+	h := &s.roster
+	h.mu.Lock()
+	if h.watch == nil {
+		h.watch = map[string]map[chan struct{}]struct{}{}
+	}
+	if h.watch[id] == nil {
+		h.watch[id] = map[chan struct{}]struct{}{}
+	}
+	h.watch[id][ch] = struct{}{}
+	h.mu.Unlock()
+	return ch, func() {
+		h.mu.Lock()
+		delete(h.watch[id], ch)
+		if len(h.watch[id]) == 0 {
+			delete(h.watch, id)
+		}
+		h.mu.Unlock()
+	}
+}
+
+// handleAgents is GET /api/threads/{id}/agents: the task's roster.
+func (s *server) handleAgents(w http.ResponseWriter, r *http.Request) {
+	t := s.get(r.PathValue("id"))
+	if t == nil {
+		httpErr(w, 404, "no such thread")
+		return
+	}
+	writeJSONResp(w, 200, s.rosterOf(t))
+}
+
+// handleTaskStream is GET /api/threads/{id}/agents/stream, the task page's feed (SSE):
+//
+//	event: roster    data: taskRoster, on connect and whenever what it shows changes
+//	event: timeline  data: {"ts": ms}, when the task or an agent has new events (GET …/timeline again)
+//
+// Both are coalesced to at most one every half second. Spinner frames and text never reach it.
+func (s *server) handleTaskStream(w http.ResponseWriter, r *http.Request) {
+	t := s.get(r.PathValue("id"))
+	if t == nil {
+		httpErr(w, 404, "no such thread")
+		return
+	}
+	fl, ok := w.(http.Flusher)
+	if !ok {
+		httpErr(w, 500, "no streaming")
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("X-Accel-Buffering", "no")
+	ch, stop := s.taskWatch(t.meta.ID)
+	defer stop()
+	// Its agents' events poke it too: they're watched under their own ids.
+	var kidStops []func()
+	watched := map[string]bool{}
+	watchKids := func() {
+		for _, c := range s.childrenOf(t) {
+			if watched[c.meta.ID] {
+				continue
+			}
+			watched[c.meta.ID] = true
+			kc, ks := s.taskWatch(c.meta.ID)
+			kidStops = append(kidStops, ks)
+			go func() {
+				for {
+					select {
+					case <-r.Context().Done():
+						return
+					case _, ok := <-kc:
+						if !ok {
+							return
+						}
+						select {
+						case ch <- struct{}{}:
+						default:
+						}
+					}
+				}
+			}()
+		}
+	}
+	defer func() {
+		for _, ks := range kidStops {
+			ks()
+		}
+	}()
+	send := func(ev string, v any) bool {
+		b, _ := json.Marshal(v)
+		if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev, b); err != nil {
+			return false
+		}
+		fl.Flush()
+		return true
+	}
+	watchKids()
+	lastRoster := ""
+	sendRoster := func() bool {
+		ro := s.rosterOf(t)
+		b, _ := json.Marshal(ro)
+		if string(b) == lastRoster {
+			return true
+		}
+		lastRoster = string(b)
+		return send("roster", ro)
+	}
+	if !sendRoster() {
+		return
+	}
+	lastEv := s.taskEvents(t)
+	keep := time.NewTicker(25 * time.Second)
+	defer keep.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-keep.C:
+			if _, err := fmt.Fprint(w, ": keep-alive\n\n"); err != nil {
+				return
+			}
+			fl.Flush()
+		case <-ch:
+			select { // coalesce a burst
+			case <-r.Context().Done():
+				return
+			case <-time.After(500 * time.Millisecond):
+			}
+			select {
+			case <-ch:
+			default:
+			}
+			watchKids() // a new agent
+			if !sendRoster() {
+				return
+			}
+			if n := s.taskEvents(t); n != lastEv {
+				lastEv = n
+				if !send("timeline", map[string]int64{"ts": time.Now().UnixMilli()}) {
+					return
+				}
+			}
+		}
+	}
+}
+
+// taskEvents counts the events of a task and its agents, to tell whether its timeline changed.
+func (s *server) taskEvents(task *thread) int {
+	n := 0
+	for _, t := range append([]*thread{task}, s.childrenOf(task)...) {
+		t.mu.Lock()
+		n += len(t.events)
+		t.mu.Unlock()
+	}
+	return n
+}
+
+// ---- the combined timeline ----
+
+// tlItem is one milestone or step of a thread's log, as the timeline shows it.
+type tlItem struct {
+	Ev   int64  `json:"ev"`             // the event's id in its thread's log
+	TS   int64  `json:"ts"`             // unix ms
+	Kind string `json:"kind"`           // user, text, step, steps, spawn, message, result, end, error
+	Text string `json:"text,omitempty"` // a message, a reply (clipped), an error, a result's summary
+	Tool string `json:"tool,omitempty"` // step: the tool
+	Arg  string `json:"arg,omitempty"`  // step: what it ran on
+	// OK is a step's outcome once its result is in; an "end" item's too (false: an error or a stop).
+	OK *bool `json:"ok,omitempty"`
+	N  int   `json:"n,omitempty"` // steps: how many were folded
+	// To and AgentID: the agent a spawn, a message or a result is about.
+	To      string `json:"to,omitempty"`
+	AgentID string `json:"agent_id,omitempty"`
+	From    string `json:"from,omitempty"` // message: "you", or the orchestrator
+	toolID  string
+	first   int64 // steps: the first folded step's time
+}
+
+// tlEntry is a timeline item with the agent it came from.
+type tlEntry struct {
+	Agent    string `json:"agent"`              // "orchestrator" or the agent's name
+	ThreadID string `json:"thread"`             // the thread whose log it's in
+	First    int64  `json:"first_ts,omitempty"` // steps: when the run began
+	tlItem
+}
+
+var bTrue, bFalse = true, false
+
+// digestLocked brings t's timeline digest up to date with its log and returns it. t.mu is held.
+func (t *thread) digestLocked() []tlItem {
+	for ; t.digested < len(t.events); t.digested++ {
+		line := t.events[t.digested]
+		var se storedEvent
+		if json.Unmarshal(line, &se) != nil {
+			continue
+		}
+		t.digestEvent(se)
+	}
+	return t.digest
+}
+
+func (t *thread) digestEvent(se storedEvent) {
+	var e struct {
+		Type, Subtype, Text, Op, To, ID, Name, Role, From, Summary string
+		Code                                                       int
+		IsError                                                    bool `json:"is_error"`
+		Message                                                    struct {
+			Content json.RawMessage
+		}
+	}
+	if json.Unmarshal(se.Ev, &e) != nil {
+		return
+	}
+	add := func(it tlItem) {
+		it.Ev, it.TS = se.ID, se.TS
+		t.digest = append(t.digest, it)
+	}
+	switch e.Type {
+	case "rux_user":
+		if !strings.HasPrefix(e.Text, wakePrefix) {
+			add(tlItem{Kind: "user", Text: clipText(e.Text, 2000)})
+		}
+	case "assistant":
+		var parts []struct {
+			Type, Text, Name, ID string
+			Input                map[string]any
+		}
+		json.Unmarshal(e.Message.Content, &parts)
+		for _, p := range parts {
+			switch p.Type {
+			case "text":
+				if txt := strings.TrimSpace(p.Text); txt != "" {
+					add(tlItem{Kind: "text", Text: clipText(txt, 1500)})
+				}
+			case "tool_use":
+				st := stepText(p.Name, p.Input)
+				tool, arg, _ := strings.Cut(st, " ")
+				add(tlItem{Kind: "step", Tool: tool, Arg: arg, toolID: p.ID})
+			}
+		}
+	case "user":
+		var parts []struct {
+			Type      string
+			ToolUseID string `json:"tool_use_id"`
+			IsError   bool   `json:"is_error"`
+		}
+		json.Unmarshal(e.Message.Content, &parts)
+		for _, p := range parts {
+			if p.Type != "tool_result" {
+				continue
+			}
+			for i := len(t.digest) - 1; i >= 0 && i >= len(t.digest)-200; i-- {
+				if t.digest[i].toolID == p.ToolUseID {
+					if p.IsError {
+						t.digest[i].OK = &bFalse
+					} else {
+						t.digest[i].OK = &bTrue
+					}
+					break
+				}
+			}
+		}
+	case "result":
+		ok := !e.IsError && (e.Subtype == "" || e.Subtype == "success")
+		it := tlItem{Kind: "end", OK: &bTrue}
+		if !ok {
+			it.OK, it.Text = &bFalse, cmpOr(e.Subtype, "error")
+		}
+		add(it)
+	case "rux_error", "rux_setup_failed":
+		add(tlItem{Kind: "error", Text: clipText(e.Text, 500)})
+	case "rux_exit":
+		if e.Code != 0 {
+			add(tlItem{Kind: "error", Text: fmt.Sprintf("the agent exited (%d)", e.Code)})
+		}
+	case "rux_interrupt":
+		add(tlItem{Kind: "end", OK: &bFalse, Text: "stopped"})
+	case "rux_agent":
+		switch e.Op {
+		case "spawn":
+			add(tlItem{Kind: "spawn", To: e.Name, AgentID: e.ID, Text: e.Role})
+		case "message":
+			add(tlItem{Kind: "message", To: e.To, AgentID: e.ID, From: cmpOr(e.From, "you"), Text: clipText(e.Text, 2000)})
+		}
+	case "rux_result":
+		add(tlItem{Kind: "result", Text: clipText(e.Summary, 1500)})
+	}
+}
+
+// timeline merges a task's digest with its agents' by time. mode "steps" keeps every step;
+// "milestones" (the default) folds each run of one agent's steps into one "steps" item. agent
+// keeps one agent's items ("orchestrator" for the task's own). It returns at most limit items,
+// the latest ones before before (unix ms; 0 for now), and whether there are earlier ones.
+func (s *server) timeline(task *thread, mode, agent string, before int64, limit int) ([]tlEntry, bool) {
+	type src struct {
+		name string
+		t    *thread
+	}
+	srcs := []src{{orchestratorName, task}}
+	for _, c := range s.childrenOf(task) {
+		c.mu.Lock()
+		n := cmpOr(c.meta.Name, c.meta.ID)
+		c.mu.Unlock()
+		srcs = append(srcs, src{n, c})
+	}
+	var all []tlEntry
+	for i, sr := range srcs {
+		if agent != "" && agent != sr.name {
+			continue
+		}
+		sr.t.mu.Lock()
+		items := append([]tlItem(nil), sr.t.digestLocked()...)
+		id := sr.t.meta.ID
+		sr.t.mu.Unlock()
+		for _, it := range items {
+			// An agent's messages come from the orchestrator (its tool steps show them) or from you
+			// (the task's log has a note of each), so the timeline has them once.
+			if i > 0 && it.Kind == "user" {
+				continue
+			}
+			if before > 0 && it.TS >= before {
+				continue
+			}
+			all = append(all, tlEntry{Agent: sr.name, ThreadID: id, tlItem: it})
+		}
+	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].TS < all[j].TS })
+	if mode != "steps" {
+		var out []tlEntry
+		for _, e := range all {
+			if e.Kind == "step" {
+				if n := len(out); n > 0 && out[n-1].Kind == "steps" && out[n-1].Agent == e.Agent {
+					last := &out[n-1]
+					last.N++
+					last.Tool, last.Arg, last.OK, last.Ev, last.TS = e.Tool, e.Arg, e.OK, e.Ev, e.TS
+					continue
+				}
+				e.Kind, e.N, e.First = "steps", 1, e.TS
+			}
+			out = append(out, e)
+		}
+		all = out
+	}
+	more := false
+	if limit > 0 && len(all) > limit {
+		all, more = all[len(all)-limit:], true
+	}
+	return all, more
+}
+
+// handleTimeline is GET /api/threads/{id}/timeline?mode=milestones|steps&agent=NAME&before=MS&limit=N:
+// the task's combined timeline, {"items": [...], "more": bool}.
+func (s *server) handleTimeline(w http.ResponseWriter, r *http.Request) {
+	t := s.get(r.PathValue("id"))
+	if t == nil {
+		httpErr(w, 404, "no such thread")
+		return
+	}
+	q := r.URL.Query()
+	before, _ := strconv.ParseInt(q.Get("before"), 10, 64)
+	limit, err := strconv.Atoi(q.Get("limit"))
+	if err != nil || limit <= 0 {
+		limit = 300
+	}
+	items, more := s.timeline(t, q.Get("mode"), q.Get("agent"), before, min(limit, 2000))
+	if items == nil {
+		items = []tlEntry{}
+	}
+	writeJSONResp(w, 200, map[string]any{"items": items, "more": more})
+}
+
+// ---- direct messages ----
+
+// noteDirectMessage records that the user messaged agent t directly: a note in its task's log
+// (not a turn for the orchestrator), and the text for the orchestrator's next news of the agent.
+func (s *server) noteDirectMessage(t *thread, text string) {
+	t.mu.Lock()
+	parent, name, id := t.meta.Parent, t.meta.Name, t.meta.ID
+	local := t.meta.ParentAuthority == "" || t.meta.ParentAuthority == s.authName()
+	if parent != "" && local {
+		t.directNotes = append(t.directNotes, clipText(text, 1000))
+		if len(t.directNotes) > 10 {
+			t.directNotes = t.directNotes[len(t.directNotes)-10:]
+		}
+	}
+	t.mu.Unlock()
+	p := s.get(parent)
+	if p == nil || !local || p.view().Kind != "" {
+		return // a manager's or the lead's worker isn't a task's agent
+	}
+	p.event(ruxEv("rux_agent", "op", "message", "from", "you", "to", cmpOr(name, id), "id", id, "text", clipText(text, 4000)))
+}
+
+// directNotesTextLocked is the orchestrator's note of what the user told t directly since it last
+// heard from t, and forgets them. t.mu is held.
+func (t *thread) directNotesTextLocked() string {
+	if len(t.directNotes) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\n\nThe user messaged it directly meanwhile:")
+	for _, n := range t.directNotes {
+		b.WriteString("\n- " + strings.ReplaceAll(n, "\n", " "))
+	}
+	t.directNotes = nil
+	return b.String()
+}
+
+// handleAgentsInterrupt is POST /api/threads/{id}/agents/interrupt {"names": [...]}: interrupt
+// the turns of the listed agents ("orchestrator" for the task's own), or, with none listed, of the
+// task and every agent. It answers with what each one did: interrupted, idle or an error.
+func (s *server) handleAgentsInterrupt(w http.ResponseWriter, r *http.Request) {
+	task := s.get(r.PathValue("id"))
+	if task == nil {
+		httpErr(w, 404, "no such thread")
+		return
+	}
+	var req struct{ Names []string }
+	json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req)
+	targets := map[string]*thread{}
+	if len(req.Names) == 0 {
+		targets[orchestratorName] = task
+		for _, c := range s.childrenOf(task) {
+			targets[cmpOr(c.view().Name, c.meta.ID)] = c
+		}
+	}
+	for _, n := range req.Names {
+		if n == orchestratorName {
+			targets[n] = task
+		} else if c := s.agentOfTask(task, n); c != nil {
+			targets[n] = c
+		} else {
+			httpErr(w, 404, "no agent "+n+" in this task")
+			return
+		}
+	}
+	out := map[string]string{}
+	for n, t := range targets {
+		out[n] = interruptTurn(t)
+	}
+	writeJSONResp(w, 200, out)
+}
+
+// interruptTurn ends t's turn if it's in one: "interrupted", "idle" (nothing to stop), or why not.
+func interruptTurn(t *thread) string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.meta.Status != "running" {
+		return "idle"
+	}
+	if t.send == nil {
+		return "not connected"
+	}
+	select {
+	case t.send <- wireMsg{T: "interrupt"}:
+		return "interrupted"
+	default:
+		return "busy; try again"
+	}
+}
+
+// ---- wait_agents and report_result ----
+
+// agentState is an agent as wait_agents reports it.
+type agentState struct {
+	Name    string               `json:"name"`
+	ID      string               `json:"id"`
+	State   string               `json:"state"`  // working, done, needs_input, failed, asleep, removed
+	Status  string               `json:"status"` // the thread's status
+	Last    string               `json:"last_message,omitempty"`
+	Result  *authapi.AgentResult `json:"result,omitempty"`
+	Elapsed string               `json:"elapsed,omitempty"`
+}
+
+// waitStateLocked is where t stands for wait_agents. t.mu is held.
+func (t *thread) waitStateLocked() string {
+	m := t.meta
+	switch {
+	case m.Archived || m.Status == "destroyed" || m.Status == "destroying":
+		return "removed"
+	case m.Status == "failed" || m.Status == "lost":
+		return "failed"
+	case t.asked != "":
+		return "needs_input"
+	case len(t.outbox) > 0 || m.Status == "running" || m.Status == "provisioning" || m.Status == "starting" || m.Status == "waking" || m.Status == "native" || !m.PromptSent:
+		return "working" // a message it hasn't taken yet counts: it's about to work
+	case asleepStatus(m.Status):
+		return "asleep"
+	case endsWithQuestion(t.lastText):
+		return "needs_input"
+	}
+	return "done"
+}
+
+func (s *server) waitAgents(ctx context.Context, task *thread, names []string, anyOne bool, timeout time.Duration) (string, error) {
+	var targets []*thread
+	if len(names) == 0 {
+		for _, c := range s.childrenOf(task) {
+			if v := c.view(); !v.Archived && v.Status != "destroyed" {
+				targets = append(targets, c)
+			}
+		}
+		if len(targets) == 0 {
+			return "", errors.New("this task has no agents to wait for (start_thread starts one)")
+		}
+	}
+	for _, n := range names {
+		c := s.agentOfTask(task, n)
+		if c == nil {
+			return "", fmt.Errorf("no agent %q in this task (list_threads shows them)", n)
+		}
+		targets = append(targets, c)
+	}
+	start := time.Now()
+	tick := time.NewTicker(250 * time.Millisecond)
+	defer tick.Stop()
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	timedOut := false
+	var states []agentState
+	for {
+		states = states[:0]
+		settled := 0
+		for _, c := range targets {
+			c.mu.Lock()
+			st := agentState{Name: cmpOr(c.meta.Name, c.meta.ID), ID: c.meta.ID, State: c.waitStateLocked(), Status: c.meta.Status, Result: c.meta.Result}
+			last := c.lastText
+			if last == "" {
+				last = c.lastAssistantTextLocked()
+			}
+			st.Last = clipText(last, 1500)
+			st.Elapsed = time.Since(c.meta.Created).Round(time.Second).String()
+			c.mu.Unlock()
+			if st.State != "working" {
+				settled++
+			}
+			states = append(states, st)
+		}
+		if settled == len(targets) || anyOne && settled > 0 || timedOut {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-deadline.C:
+			timedOut = true
+		case <-tick.C:
+		}
+	}
+	head := fmt.Sprintf("All %d agents are done or waiting (%s).", len(states), time.Since(start).Round(time.Second))
+	switch {
+	case timedOut:
+		head = fmt.Sprintf("Timed out after %s; some agents are still working. Call wait_agents again to keep waiting.", timeout)
+	case anyOne && len(states) > 1:
+		head = fmt.Sprintf("An agent is done or waiting (%s).", time.Since(start).Round(time.Second))
+	}
+	b, _ := json.MarshalIndent(states, "", " ")
+	return head + " States: done (ended its turn), needs_input (asked something), failed, asleep, removed, working.\n" + string(b) +
+		"\nread_thread has an agent's full transcript; link one for the user as [name](rux:thread/" + task.meta.ID + "/NAME).", nil
+}
+
+// reportResult records an agent's result on itself, and a note of it in its task's log.
+func (s *server) reportResult(t *thread, res authapi.AgentResult) error {
+	res.Summary = strings.TrimSpace(res.Summary)
+	if res.Summary == "" {
+		return errors.New("summary is required")
+	}
+	if res.Status != "" && res.Status != "ok" && res.Status != "failed" && res.Status != "partial" {
+		return errors.New(`status is "ok", "failed" or "partial"`)
+	}
+	res.Summary = clipText(res.Summary, 4000)
+	if len(res.Risks) > 20 {
+		res.Risks = res.Risks[:20]
+	}
+	res.Reported = time.Now().UTC().Format(time.RFC3339)
+	t.mu.Lock()
+	t.meta.Result, t.resultNew = &res, true
+	t.saveMeta()
+	b, _ := json.Marshal(res)
+	ev := map[string]json.RawMessage{}
+	json.Unmarshal(b, &ev)
+	ev["type"] = json.RawMessage(`"rux_result"`)
+	evb, _ := json.Marshal(ev)
+	t.appendLocked("rux", 0, evb)
+	s.rosterChanged(t)
+	parent, name, id := t.meta.Parent, cmpOr(t.meta.Name, t.meta.ID), t.meta.ID
+	t.mu.Unlock()
+	if p := s.get(parent); p != nil {
+		p.event(ruxEv("rux_agent", "op", "result", "name", name, "id", id, "text", res.Summary))
+	}
+	return nil
+}
+
+// parseTests takes report_result's tests: {"passed","failed","cmd"} or a sentence.
+func parseTests(raw json.RawMessage) *authapi.AgentTests {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+	var txt string
+	if json.Unmarshal(raw, &txt) == nil {
+		if txt = strings.TrimSpace(txt); txt == "" {
+			return nil
+		}
+		return &authapi.AgentTests{Text: clipText(txt, 2000)}
+	}
+	var t authapi.AgentTests
+	if json.Unmarshal(raw, &t) != nil {
+		return &authapi.AgentTests{Text: clipText(string(raw), 2000)}
+	}
+	t.Cmd, t.Text = clipText(t.Cmd, 300), clipText(t.Text, 2000)
+	return &t
+}
+
+// sortAgents orders a task's agents oldest first.
+func sortAgents(a []authapi.AgentSummary) []authapi.AgentSummary {
+	sort.SliceStable(a, func(i, j int) bool { return a[i].Created < a[j].Created })
+	return a
+}
+
+// pinAgentAccount pins the account start_thread asked for, PROVIDER@NAME or NAME for the agent's
+// own provider, on top of the accounts it would get anyway (its task's, else the project's).
+func (s *server) pinAgentAccount(req *createReq, acct string) error {
+	provider, name, ok := strings.Cut(acct, "@")
+	if !ok {
+		provider, name = "", acct
+		switch {
+		case req.Provider == "codex", req.Engine != "harness" && s.agentOf(req.Model) == "codex":
+			provider = "openai"
+		case req.Engine == "harness":
+			p, _, err := splitModel(req.Model)
+			if err != nil {
+				return fmt.Errorf("account %s: say which provider's, as PROVIDER@NAME", acct)
+			}
+			provider = p
+		default:
+			provider = "anthropic"
+		}
+	}
+	got, err := s.validProjectAccounts(map[string]string{provider: name})
+	if err != nil {
+		return err
+	}
+	if req.Accounts == nil {
+		s.mu.Lock()
+		if p := s.projects[req.Project]; p != nil {
+			req.Accounts = copyAccounts(p.Accounts)
+		}
+		s.mu.Unlock()
+		if req.Accounts == nil {
+			req.Accounts = map[string]string{}
+		}
+	}
+	for k, v := range got {
+		if v == "" || v == rix.DefaultAccount {
+			delete(req.Accounts, k)
+		} else {
+			req.Accounts[k] = v
+		}
+	}
+	return nil
+}
