@@ -37,6 +37,8 @@ func runProject(args []string) {
 		projectZoneCmd(args[1:], func() { helpExit("project", "zone") })
 	case "accounts":
 		projectAccountsCmd(args[1:], func() { helpExit("project", "accounts") })
+	case "skills":
+		projectSkillsCmd(args[1:], false, func() { helpExit("project", "skills") })
 	default:
 		usage()
 	}
@@ -272,3 +274,181 @@ func projectAccountsCmd(args []string, usage func()) {
 		fmt.Println(transcript.StDim.Render("  new threads use these; running ones keep the accounts they started with"))
 	}
 }
+
+// projectSkillsCmd is `rux project skills` (pid from the arguments) and, with forAuthority,
+// `rux authority skills`: the skills a project's guests get, or the authority's default list.
+func projectSkillsCmd(args []string, forAuthority bool, usage func()) {
+	var asJSON bool
+	mode, verb := "", ""
+	var pos []string
+	for _, a := range args {
+		switch a {
+		case "--json":
+			asJSON = true
+		case "--all", "--choose", "--default":
+			if mode != "" {
+				usage()
+			}
+			mode = strings.TrimPrefix(a, "--")
+		default:
+			if strings.HasPrefix(a, "-") {
+				usage()
+			}
+			pos = append(pos, a)
+		}
+	}
+	what := "rux project skills"
+	pid := ""
+	if forAuthority {
+		what = "rux authority skills"
+		if mode == "default" {
+			usage()
+		}
+	} else {
+		var ps []project
+		projectCall("GET", "/api/projects", nil, &ps)
+		if len(pos) > 0 && pos[0] != "on" && pos[0] != "off" {
+			for _, p := range ps {
+				if p.ID == pos[0] || strings.EqualFold(p.Name, pos[0]) {
+					pid, pos = p.ID, pos[1:]
+					break
+				}
+			}
+			if pid == "" {
+				fail("%s: there's no project %q (rux project ls lists them)", what, pos[0])
+			}
+		}
+		if pid == "" {
+			id := checkoutProject()
+			if slices.ContainsFunc(ps, func(p project) bool { return p.ID == id }) {
+				pid = id
+			} else {
+				fail("%s: name a project (rux project ls); this directory isn't one of the authority's", what)
+			}
+		}
+	}
+	if len(pos) > 0 {
+		verb, pos = pos[0], pos[1:]
+		if (verb != "on" && verb != "off") || len(pos) == 0 || mode != "" {
+			usage()
+		}
+	}
+	var v skillsView
+	projectCall("GET", "/api/skills?project="+url.QueryEscape(pid), nil, &v)
+	if mode != "" || verb != "" {
+		next := v.Policy
+		switch {
+		case mode == "default":
+			next = skillPolicy{}
+		case mode == "all":
+			next = skillPolicy{Mode: skillModeAll}
+		case next.Mode != skillModeChoose:
+			// Choosing starts from what goes in now: the default's list, or every skill.
+			next = skillPolicy{Mode: skillModeChoose, Enabled: chosenNow(v)}
+		}
+		for _, n := range pos {
+			if !slices.ContainsFunc(v.Skills, func(r skillRow) bool { return r.Name == n && r.Source == "host" }) {
+				fail("%s: %s has no skill named %s", what, v.From, n)
+			}
+			next.Enabled = slices.DeleteFunc(next.Enabled, func(e string) bool { return e == n })
+			if verb == "on" {
+				next.Enabled = append(next.Enabled, n)
+			}
+		}
+		switch {
+		case forAuthority:
+			projectCall("PUT", "/api/skills/default", next, nil)
+		case mode == "default":
+			projectCall("PATCH", "/api/projects/"+url.PathEscape(pid), map[string]any{"skills": nil}, nil)
+		default:
+			projectCall("PATCH", "/api/projects/"+url.PathEscape(pid), map[string]any{"skills": next}, nil)
+		}
+		projectCall("GET", "/api/skills?project="+url.QueryEscape(pid), nil, &v)
+	}
+	if asJSON {
+		b, _ := json.MarshalIndent(v, "", "  ")
+		fmt.Println(string(b))
+		return
+	}
+	fmt.Print(skillsText(&v))
+	if mode != "" || verb != "" {
+		if forAuthority {
+			fmt.Println(transcript.StDim.Render("  projects that follow the default get it; new guests now, running ones between turns"))
+		} else {
+			fmt.Println(transcript.StDim.Render("  new guests get it now; running ones between turns, asleep ones when they wake"))
+		}
+	}
+}
+
+// chosenNow is the host skills that go in under the current policy, for choose mode to start from.
+func chosenNow(v skillsView) []string {
+	var out []string
+	for _, r := range v.Skills {
+		if r.Source == "host" && v.Policy.on(r.Name) {
+			out = append(out, r.Name)
+		}
+	}
+	return out
+}
+
+// skillsText is the terminal listing of a skills view.
+func skillsText(v *skillsView) string {
+	var b strings.Builder
+	mode := "all on"
+	if v.Policy.Mode == skillModeChoose {
+		mode = "chosen"
+	}
+	whose := "this project's own choice"
+	if v.Following == "authority" {
+		whose = "the authority's default"
+	}
+	if v.Project == "" {
+		fmt.Fprintf(&b, "%s: %s · %d of %d skills from %s\n", transcript.StBold.Render("authority default"), mode, v.On, v.Total, v.From)
+	} else {
+		fmt.Fprintf(&b, "%s: %s (%s) · %d of %d go into its guests\n", transcript.StBold.Render(v.Project), mode, whose, v.On, v.Total)
+	}
+	for _, src := range []string{"host", "repo"} {
+		for _, r := range v.Skills {
+			if r.Source != src {
+				continue
+			}
+			mark := transcript.StDim.Render("·")
+			if r.On {
+				mark = transcript.StAccent.Render("✓")
+			}
+			where := strings.Join(r.Roots, ", ")
+			if src == "repo" {
+				where = "repo · always on"
+			}
+			var notes []string
+			if r.New {
+				notes = append(notes, "new")
+			}
+			if r.Secrets > 0 {
+				notes = append(notes, fmt.Sprintf("secret found: %d file(s) never copied", r.Secrets))
+			}
+			if r.TooLarge {
+				notes = append(notes, fmt.Sprintf("over %d MB: not copied", v.MaxMB))
+			}
+			if len(r.Clash) > 0 && src == "host" {
+				notes = append(notes, "same name in the repo: the repo's wins")
+			}
+			fmt.Fprintf(&b, "  %s %-24s %s %s\n", mark, r.Name, transcript.StDim.Render(where), transcript.StAccent.Render(strings.Join(notes, " · ")))
+		}
+	}
+	if v.HostError != "" {
+		fmt.Fprintf(&b, "  %s\n", transcript.StAccent.Render("couldn't list "+v.From+"'s skills: "+v.HostError))
+	}
+	for _, g := range v.Guests {
+		fmt.Fprintf(&b, "  guest %s: %s · %d skills\n", g.Guest, g.State, g.Skills)
+	}
+	return b.String()
+}
+
+const skillsLong = `Skills are folders (a SKILL.md plus files) an agent loads on demand. rix copies the chosen ones from
+~/.claude/skills, ~/.codex/skills and ~/.agents/skills on the machine whose vault the thread uses (this one,
+or in a pack the vault host) into each guest; the repo's own .claude/skills and .agents/skills come with the
+checkout, and win over a skill of the same name. Skills can run code: switch on only what you'd let the
+project's agents run. In choose mode, skills found later start off. Files that look like credentials are
+never copied. New guests get changes at once; running ones between turns, asleep ones when they wake.
+See docs/rux/projects-and-managers.md.`

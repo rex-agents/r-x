@@ -450,6 +450,14 @@ rux project accounts [PROJECT] PROVIDER=ACCOUNT...    choose them, such as anthr
 rux project accounts [PROJECT] --clear                every provider uses its default account again
 rux project accounts [PROJECT] --json                 the project as JSON`,
 						long: "Named accounts come from rix (rix auth claude --account NAME, rix secret set KEY --account NAME;\nrix account ls lists them). A thread pins its project's accounts when it starts: changing them\naffects new threads only. Sub-agents use their parent's."},
+					{name: "skills", args: true, summary: "show or choose the skills a project's guests get",
+						usage: `rux project skills [PROJECT]                  the skills PROJECT's guests get, and its guests' sync status
+rux project skills [PROJECT] --choose         choose for this project (starting from what goes in now)
+rux project skills [PROJECT] on|off NAME...   switch skills on or off (choosing for this project)
+rux project skills [PROJECT] --all            every skill, as rix always synced
+rux project skills [PROJECT] --default        follow the authority's default (rux authority skills)
+rux project skills [PROJECT] --json           as JSON (GET /api/skills?project=ID)`,
+						long: skillsLong},
 				}},
 
 			// Authority & pack
@@ -477,6 +485,9 @@ rux project accounts [PROJECT] --json                 the project as JSON`,
 					{name: "view", args: true, summary: "what the list shows (web app and TUI): today and earlier days, or everything for all time",
 						usage: "rux authority view                the current setting\nrux authority view daily|all      set it; open screens redraw now",
 						long:  "Stored on the authority (GET/PUT /api/prefs, ~/.rux/prefs.json). The filter button at the top right of the list (y in the TUI) picks it too."},
+					{name: "skills", args: true, summary: "the default list of skills that projects without their own choice give their guests",
+						usage: "rux authority skills                     the default, and every skill there is\nrux authority skills --all|--choose      all on, or only the chosen\nrux authority skills on|off NAME...      switch skills on or off in the list (choosing)\nrux authority skills --json              as JSON (GET /api/skills)",
+						long:  skillsLong},
 					{name: "caps", aliases: []string{"capabilities"}, summary: "the guest types this machine can run, and why not the rest",
 						usage: "rux authority caps [--refresh] [--json]",
 						long:  "--refresh checks again (POST /api/capabilities); --json prints the result as JSON."},
