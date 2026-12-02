@@ -49,6 +49,9 @@ func validAgentName(n string) error {
 	if !agentNameRe.MatchString(n) {
 		return fmt.Errorf("name %q: use 1 to 32 lowercase letters, digits, '.', '_' or '-', starting with a letter or digit", n)
 	}
+	if strings.Contains(n, "..") || strings.HasSuffix(n, ".lock") || strings.HasSuffix(n, ".") {
+		return fmt.Errorf("name %q: it names a git branch, so no \"..\" and no trailing \".\" or \".lock\"", n)
+	}
 	if reservedAgentNames[n] {
 		return fmt.Errorf("name %q is reserved; pick another", n)
 	}
@@ -220,6 +223,7 @@ func (s *server) agentSummaryLocked(t *thread) authapi.AgentSummary {
 		Engine: m.Engine, Model: m.Model, Provider: s.threadProvider(m), Account: s.threadAccount(m),
 		Tokens: t.tokens, Cost: t.cost, Turns: t.turns, Guest: m.Guest, Branch: m.Branch,
 		Authority: s.authName(), Budget: m.Budget, Result: m.Result, Created: m.Created.UTC().Format(time.RFC3339),
+		Placement: m.Placement, Worktree: m.Worktree, Base: m.WorktreeBase, ReadOnly: m.ReadOnly,
 	}
 	if s.agentOf(m.Model) == "codex" && m.Engine != "harness" {
 		a.Engine = "codex"
@@ -244,6 +248,8 @@ type taskRoster struct {
 	Task         string                 `json:"task"`
 	Orchestrator authapi.AgentSummary   `json:"orchestrator"`
 	Agents       []authapi.AgentSummary `json:"agents"`
+	// Guest is the task's guest when agents share it (worktree.go): its size and what they reserve.
+	Guest *guestShare `json:"guest,omitempty"`
 }
 
 func (s *server) rosterOf(task *thread) taskRoster {
@@ -259,6 +265,13 @@ func (s *server) rosterOf(task *thread) taskRoster {
 		r.Agents = append(r.Agents, a)
 	}
 	r.Agents = append(r.Agents, s.remoteAgents(context.Background(), task.meta.ID)...)
+	for _, a := range r.Agents {
+		if a.Placement == "shared" && a.Status != "archived" && a.Status != "destroyed" {
+			g := s.guestShareOf(task)
+			r.Guest = &g
+			break
+		}
+	}
 	return r
 }
 

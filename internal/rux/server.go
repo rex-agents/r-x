@@ -1984,6 +1984,7 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("GET /api/threads/{id}/agents", s.handleAgents)
 	app.HandleFunc("GET /api/threads/{id}/agents/stream", s.handleTaskStream)
 	app.HandleFunc("POST /api/threads/{id}/agents/interrupt", s.handleAgentsInterrupt)
+	app.HandleFunc("GET /api/threads/{id}/agents/{name}/diff", s.handleAgentDiff)
 	app.HandleFunc("GET /api/threads/{id}/timeline", s.handleTimeline)
 	app.HandleFunc("GET /api/threads/{id}/results", s.handleResults)
 	app.HandleFunc("POST /api/threads/{id}/pick", s.handlePick)

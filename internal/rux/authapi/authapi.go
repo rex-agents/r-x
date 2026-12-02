@@ -39,6 +39,8 @@ type GuestInfo struct {
 	MemBytes int64   `json:"mem_bytes"`
 	MemLimit int64   `json:"mem_limit,omitempty"`
 	Thread   string  `json:"thread,omitempty"` // the thread ID using it
+	// Agents are the task's agents sharing it (#53 phase 3), by thread ID.
+	Agents []string `json:"agents,omitempty"`
 	// Exposed are the guest's ports the host's Tailscale serves: rox serve (tailnet) and rox funnel (public).
 	Exposed []Exposure `json:"exposed,omitempty"`
 }
@@ -197,6 +199,13 @@ type AgentSummary struct {
 	Authority string       `json:"authority,omitempty"`
 	Budget    *Budget      `json:"budget,omitempty"`
 	Result    *AgentResult `json:"result,omitempty"`
+	// Where it works (#53 phase 3): Placement "shared" is in its task's guest, in a git worktree
+	// of the task's checkout (Worktree, from the task's branch Base); "own" is a guest of its own.
+	// ReadOnly agents (reviewers) can't write there or push.
+	Placement string `json:"placement,omitempty"`
+	Worktree  string `json:"worktree,omitempty"`
+	Base      string `json:"base,omitempty"`
+	ReadOnly  bool   `json:"read_only,omitempty"`
 }
 
 // ThreadSummary is a thread as shown in the pack view.

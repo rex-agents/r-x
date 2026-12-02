@@ -201,19 +201,25 @@ func (s *server) localGuests() []authapi.GuestInfo {
 	for _, c := range st {
 		stats[c.ID] = c
 	}
-	byGuest := map[string]string{}
+	// A guest's thread is the one that owns it; a task's agents sharing it are listed with it.
+	byGuest, agents := map[string]string{}, map[string][]string{}
 	s.mu.Lock()
 	for _, t := range s.threads {
 		t.mu.Lock()
 		if t.meta.Guest != "" && t.meta.Status != "destroyed" {
-			byGuest[t.meta.Guest] = t.meta.ID
+			if liveShared(&t.meta) {
+				agents[t.meta.Guest] = append(agents[t.meta.Guest], t.meta.ID)
+			} else if !t.meta.SharedGuest || byGuest[t.meta.Guest] == "" {
+				byGuest[t.meta.Guest] = t.meta.ID
+			}
 		}
 		t.mu.Unlock()
 	}
 	s.mu.Unlock()
 	out := make([]authapi.GuestInfo, 0, len(gs))
 	for _, g := range gs {
-		gi := authapi.GuestInfo{Name: g.Name, Phase: g.Phase, Backend: g.Backend, Thread: byGuest[g.Name], Exposed: g.exposed()}
+		sort.Strings(agents[g.Name])
+		gi := authapi.GuestInfo{Name: g.Name, Phase: g.Phase, Backend: g.Backend, Thread: byGuest[g.Name], Agents: agents[g.Name], Exposed: g.exposed()}
 		if c, ok := stats[g.Name]; ok {
 			gi.CPU, gi.MemBytes, gi.MemLimit = c.CPU*100, c.MemBytes, c.MemLimit
 		}
