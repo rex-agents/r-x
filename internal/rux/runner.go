@@ -470,6 +470,9 @@ func (r *runner) codexBridge(model string) (string, []string) {
 	if r.effort != "" {
 		args = append(args, "--effort", r.effort)
 	}
+	if r.modelProxy != "" {
+		args = append(args, "--model-proxy", r.modelProxy)
+	}
 	return exe, args
 }
 

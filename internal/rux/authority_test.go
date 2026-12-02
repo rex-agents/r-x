@@ -222,11 +222,11 @@ func TestProxyCachesAndFailsClean(t *testing.T) {
 	if v.calls.Load() != 2 {
 		t.Errorf("vault asked %d times after the TTL, want 2", v.calls.Load())
 	}
-	// A vault error surfaces as a 502 and never as a credential.
+	// A vault error surfaces as a 403 naming it, and never as a forwarded request.
 	v.err = errors.New("rix is down")
 	s.proxy.forget("local")
-	if resp := get(); resp.StatusCode != 502 {
-		t.Errorf("status %d, want 502", resp.StatusCode)
+	if resp := get(); resp.StatusCode != 403 {
+		t.Errorf("status %d, want 403", resp.StatusCode)
 	}
 	// A destroyed thread's token stops working.
 	s.threads["t1"].setStatus("destroyed")

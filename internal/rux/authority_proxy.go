@@ -3,6 +3,7 @@ package rux
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/rex-agents/r-x/internal/rix"
+	"github.com/rex-agents/r-x/internal/rux/quorum"
 	"github.com/rex-agents/r-x/internal/sys"
 )
 
@@ -125,6 +127,7 @@ func newModelProxy(s *server) *modelProxy {
 // proxyRoute is where /proxy/NAME/... goes.
 type proxyRoute struct {
 	name    string
+	kind    string // "anthropic" or "openai": the API it speaks
 	base    *url.URL
 	stripV1 bool   // OpenAI kind: the guest's /proxy/NAME/v1 is the provider's base_url
 	legacy  bool   // built-in anthropic or openai at its own host: Credential(provider)
@@ -140,7 +143,7 @@ func (p *modelProxy) route(name string) (proxyRoute, bool) {
 	if !ok || (pc.Kind != "anthropic" && pc.Kind != "openai") {
 		return proxyRoute{}, false
 	}
-	rt := proxyRoute{name: name, key: pc.Key, headers: pc.Headers, auth: proxyAuth(pc)}
+	rt := proxyRoute{name: name, kind: pc.Kind, key: pc.Key, headers: pc.Headers, auth: proxyAuth(pc)}
 	if legacyProvider(name, pc) && p.upstreams[name] != nil {
 		rt.base, rt.legacy = p.upstreams[name], true
 		return rt, true
@@ -302,7 +305,15 @@ func (s *server) handleProxy(w http.ResponseWriter, r *http.Request) {
 		account := meta.Accounts[provider] // pinned when the thread was made; "" is the default
 		if cred, err = p.credential(r.Context(), s.vaultFor(&meta), meta.ID, account, rt); err != nil {
 			log.Printf("model proxy: thread %s, %s%s: %v", meta.ID, provider, atAccount(account), err)
-			http.Error(w, "rux has no "+provider+atAccount(account)+" credential for this thread: "+err.Error(), http.StatusBadGateway)
+			// Never forward without the credential: the provider would answer with its own
+			// "missing key" error, which doesn't say where rux looks. A missing or denied
+			// credential is a 403 (clients retry it a few times at most); a vault host that's
+			// down is a 503, worth the clients' retries.
+			status := http.StatusForbidden
+			if errors.Is(err, quorum.ErrVaultUnreachable) {
+				status = http.StatusServiceUnavailable
+			}
+			proxyError(w, rt.kind, status, "rux has no "+provider+atAccount(account)+" credential for this thread: "+err.Error())
 			return
 		}
 	}
@@ -332,6 +343,24 @@ func (s *server) handleProxy(w http.ResponseWriter, r *http.Request) {
 		},
 	}
 	rp.ServeHTTP(w, r)
+}
+
+// proxyError answers with an error in the provider's own JSON shape, so the client shows the
+// message (Claude Code and Codex print error.message) rather than a bare status.
+func proxyError(w http.ResponseWriter, kind string, status int, msg string) {
+	typ := "permission_error"
+	if status >= 500 {
+		typ = "api_error"
+	}
+	var body any
+	if kind == "anthropic" {
+		body = map[string]any{"type": "error", "error": map[string]string{"type": typ, "message": msg}}
+	} else {
+		body = map[string]any{"error": map[string]any{"type": typ, "code": "rux_no_credential", "message": msg}}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(body)
 }
 
 // proxyTransport has no overall timeout: a model's answer can stream for many minutes, and the

@@ -71,7 +71,7 @@ func TestProxyUsesPinnedAccount(t *testing.T) {
 
 	// A missing account is an error naming provider and account; nothing goes upstream.
 	resp, body := proxyReq(t, "POST", srv.URL+"/proxy/anthropic/v1/messages", map[string]string{"x-api-key": "tok-gone"})
-	if resp.StatusCode != 502 || !strings.Contains(body, "anthropic@gone") || !strings.Contains(body, "rix auth claude --account gone") {
+	if resp.StatusCode != 403 || !strings.Contains(body, "anthropic@gone") || !strings.Contains(body, "rix auth claude --account gone") {
 		t.Errorf("missing account: %d %q", resp.StatusCode, body)
 	}
 	select {

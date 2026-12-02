@@ -172,7 +172,7 @@ func TestProxyCustomOpenAIProviders(t *testing.T) {
 	// A configured key that isn't in the vault fails clean.
 	delete(v.secrets, "ROUTER_KEY")
 	_, srv2 := customProxy(t, cfg, v, "")
-	if resp, body := proxyReq(t, "POST", srv2.URL+"/proxy/router/v1/chat/completions", bearer); resp.StatusCode != 502 || strings.Contains(body, "sk-or") {
+	if resp, body := proxyReq(t, "POST", srv2.URL+"/proxy/router/v1/chat/completions", bearer); resp.StatusCode != 403 || strings.Contains(body, "sk-or") {
 		t.Errorf("missing key: %d %q", resp.StatusCode, body)
 	}
 }
