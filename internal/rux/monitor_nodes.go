@@ -181,16 +181,17 @@ func nodeCard(n authapi.NodeInfo, hist []monSample, threads map[string]authapi.T
 		mem := "-"
 		if g.Mem > 0 {
 			mem = humanMem(g.Mem)
-			if g.MaxMem > 0 {
-				mem += " / " + humanMem(g.MaxMem)
-			}
 		}
-		rows = append(rows, P{"vmid": g.VMID, "guest": g.Name, "type": map[string]string{"lxc": "LXC", "qemu": "VM"}[g.Type], "status": g.Status,
-			"cpu": fmt.Sprintf("%.0f%%", g.CPU), "mem": mem, "thread": thread, "via": cmpOr(g.Authority, "-")})
+		if g.Authority != "" {
+			thread += " · on " + g.Authority
+		}
+		// Few columns: the card is half the dashboard's width, and a phone's.
+		rows = append(rows, P{"guest": fmt.Sprintf("%s · %s %d", g.Name, map[string]string{"lxc": "LXC", "qemu": "VM"}[g.Type], g.VMID), "status": g.Status,
+			"cpu": fmt.Sprintf("%.0f%%", g.CPU), "mem": mem, "thread": thread})
 	}
 	if len(rows) > 0 {
-		kids = append(kids, el("Table", P{"columns": []any{P{"key": "vmid", "label": "ID", "align": "right", "mono": true}, "guest", "type", "status",
-			P{"key": "cpu", "label": "CPU", "align": "right"}, P{"key": "mem", "label": "memory", "align": "right"}, "thread", "via"}, "rows": rows}))
+		kids = append(kids, el("Table", P{"columns": []any{"guest", "status",
+			P{"key": "cpu", "label": "CPU", "align": "right"}, P{"key": "mem", "label": "memory", "align": "right"}, "thread"}, "rows": rows}))
 	}
 	if len(others) > 0 {
 		kids = append(kids, el("Text", P{"text": fmt.Sprintf("%s rox didn't make: %s", otherGuests(len(others)), strings.Join(others, ", ")), "tone": "muted"}))

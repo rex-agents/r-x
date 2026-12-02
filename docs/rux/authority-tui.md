@@ -153,8 +153,8 @@ adding directories only work from the machine itself, so the TUI there talks to 
 MONITOR has three columns in the same card style, from the same feed. `←` `→` move between them, `↑` `↓` within one. `enter` opens a shell on the selected guest or host (nothing on a client), and `o` opens a guest's thread.
 
 - **CLIENTS**: every UI connected to the pack right now (`clients` in the pack view): TUI or web, the device, the authority it connected through, when it connected and when it was last seen. Selecting one selects the host it came through.
-- **HOSTS**: every authority: up, down or joining, a ★ for the leader, OS, CPUs, load, guest slots used and maximum, working threads, uptime.
-- **GUESTS**: the rox VMs (`guests`) on the selected host, or on every host while CLIENTS is focused: phase, backend, CPU %, memory used and limit, the ports its host's Tailscale serves from it (`tailnet 3000:8443/app` for [`rox serve`](../rox/funnels-and-tailscale.md#rox-serve), `public 5173:443` for `rox funnel`: guest port, then HTTPS port and path), and the thread using it.
+- **HOSTS**: every authority: up, down or joining, a ★ for the leader, OS, CPUs, load, guest slots used and maximum, working threads, uptime. Then each [Proxmox node](../rox/proxmox.md#in-the-pack-and-the-monitor) the pack reaches, marked ⬢: its CPUs, CPU use and load, memory, guests running out of all and how many threads use them, the authorities it's reached through and its uptime, or `unreachable` with the end of the error.
+- **GUESTS**: the rox VMs (`guests`) on the selected host, or on every host while CLIENTS is focused (a Proxmox guest is listed under its node, not the authority that launched it; on a node, its containers and VMs with their VMID, the threads using rox's, and `not rox's` for the others; a guest a thread uses can be slept, downed and shelled into through the authority that runs the thread): phase, backend, CPU %, memory used and limit, the ports its host's Tailscale serves from it (`tailnet 3000:8443/app` for [`rox serve`](../rox/funnels-and-tailscale.md#rox-serve), `public 5173:443` for `rox funnel`: guest port, then HTTPS port and path), and the thread using it.
 
 **Shell.** On a guest, `enter` runs `rox shell GUEST` (with `-S HOST` for a guest on another authority; rux's guests have no project checkout, so no directory is added). On the host this machine runs, it opens your `$SHELL`; on another host of the pack it runs `ssh <the authority URL's hostname>`, or says there's no address when the URL is only loopback. Inside Rex (`REX_BLOCK` set) the shell opens in a new pane to the right of the TUI with `rex split`, so the TUI stays live; otherwise the TUI suspends until the shell exits.
 
@@ -213,11 +213,11 @@ render, so both show the same thing:
   The figure is Claude Code's reported cost, an API-price estimate (on a subscription it isn't what you pay), which is
   why the Activity card shows none. The rux harness engine reports 0 and Codex reports nothing, so their threads read
   **not tracked**, never $0; a `*` marks an account where only some threads are tracked.
-- **Connections**: your devices (the web app and TUIs holding the pack feed), the hosts they reach,
-  and each host's guests, live links animated.
+- **Connections**: your devices (the web app and TUIs holding the pack feed), the hosts they reach (Proxmox nodes too, with a PVE badge and the authorities they're reached through; their guests and the threads using them hang off the node, and guests rox didn't make are one "other guests" box),
+  and each host's guests, live links animated. Tapping a host in the web app scrolls to its card.
 - **Hosts**: a card each, with CPU and memory for the last six hours and the guest slots in use,
   and what it can run (the guest types placement matches against a project's zone; `host` is marked).
-  The authority samples the pack every 30 seconds and keeps a day.
+  The authority samples the pack every 30 seconds and keeps a day. A Proxmox node gets a card too: Proxmox VE release, CPUs, memory and uptime, who reaches it, its CPU, memory and disk history, meters for CPU (with load), memory (with swap), the guest storage and the root disk, guests running and stopped, a table of rox's guests with the thread using each, the other guests by name, what can run there, and what the API token can't read.
 - **Guests**: a table (host, phase, backend, CPU, memory, exposed ports, thread) and the running guests' CPU over
   the last two hours.
 - **Tailscale**: every guest port a host serves to the tailnet ([`rox serve`](../rox/funnels-and-tailscale.md#rox-serve)) or the

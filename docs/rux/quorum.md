@@ -124,6 +124,20 @@ How it works:
 
 Keys with a passphrase the vault host's rix can't unlock without a terminal fail with rix's message: run `rix git-agent start GUEST@MEMBER` in a terminal on the vault host. `rux quorum status` shows on the `git keys` line whether this authority relays. A guest started or resumed by plain `rox`, outside rux, uses its local rix as before.
 
+## What the pack view carries
+
+Each member pushes a host report to the leader every 2 seconds (and when something changes), and the
+leader's pack view (`GET /api/pack`, [the fields](authority.md#one-api-two-clients-tui-and-web-app-in-sync))
+is built from them. A report carries the member's host (OS, CPUs, memory and memory used, the disk guests
+live on and its free space, load, guest slots, what it can run, its r-x version), its threads and
+sub-agents, its rox guests, the UIs connected through it, and the **Proxmox nodes** it reaches (`nodes`,
+one entry per node its rox config points at, as it last read it: see [Proxmox VE](../rox/proxmox.md#in-the-pack-and-the-monitor)).
+The quorum carries these opaquely; the leader's view keeps each member's `nodes` under it and adds a
+top-level `nodes` that merges them, one per node, with `via` listing every member that reaches it, so
+several members pointing at the same node or cluster show it once. Members get the leader's view back
+as the answer to their report, so every client sees the same thing whichever authority it talks to.
+An older member that sends no `nodes` simply contributes none.
+
 ## Degraded states
 
 | You see | What it means | What still works |
