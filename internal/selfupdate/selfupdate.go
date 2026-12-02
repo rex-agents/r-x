@@ -1,7 +1,7 @@
 // Package selfupdate replaces the running rox, rix or rox-rex with the latest release.
 //
 // Releases are GitHub releases of rex-agents/r-x, built by goreleaser: one archive per
-// OS and architecture holding both binaries, and a checksums.txt of their SHA-256s.
+// OS and architecture holding all four binaries (rux, rox, rix, rox-rex), and a checksums.txt of their SHA-256s.
 package selfupdate
 
 import (
@@ -18,7 +18,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -48,23 +47,7 @@ type Updater struct {
 // Released reports whether this binary came from a release, so it can update itself.
 func (u *Updater) Released() bool { return releasePattern.MatchString(u.Version) }
 
-func versionKey(v string) [3]int {
-	var key [3]int
-	for i, part := range strings.SplitN(strings.TrimPrefix(v, "v"), ".", 3) {
-		key[i], _ = strconv.Atoi(part)
-	}
-	return key
-}
-
-func newer(a, b string) bool {
-	ka, kb := versionKey(a), versionKey(b)
-	for i := range ka {
-		if ka[i] != kb[i] {
-			return ka[i] > kb[i]
-		}
-	}
-	return false
-}
+func newer(a, b string) bool { return IsNewer(a, b) }
 
 func latestRelease() (string, error) {
 	client := &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -201,8 +184,8 @@ func blocker(self string) string {
 	if syscall.Access(dir, 2) != nil {
 		return fmt.Sprintf("Can't write to %s. Reinstall from %s or with your package manager", dir, Releases)
 	}
-	if strings.Contains(self, "/Cellar/") || strings.Contains(self, "/homebrew/") {
-		return "This install is managed by Homebrew. Run brew upgrade r-x"
+	if DetectMethod("v0.0.0", self, self, DefaultBrewPrefixes) == MethodHomebrew {
+		return "This install is managed by Homebrew. Run " + BrewCommand
 	}
 	return ""
 }

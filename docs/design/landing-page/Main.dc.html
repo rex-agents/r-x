@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>r-x — coding agents in disposable sandboxes</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#17181c}
+.sl{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+.mono{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+a{color:#ec6fab}a:hover{color:#f5a9cb}
+pre{margin:0}
+h1,h2,h3,p{margin:0}
+code{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#23262f;border:1px solid #353841;border-radius:4px;padding:1px 5px;color:#eceef2}
+</style>
+</helmet>
+<div class="sl" style="background: #17181c; color: #eceef2; min-height: 100vh; -webkit-font-smoothing: antialiased">
+
+<!-- Starlight header (unchanged component) -->
+<header style="height: 64px; display: flex; align-items: center; gap: 24px; padding: 0 24px; background: #23262f; border-bottom: 1px solid #353841; box-sizing: border-box">
+<a href="#" style="font-size: 22px; font-weight: 700; letter-spacing: -0.02em; text-decoration: none; color: {{c.text}}; min-width: 120px">r-x</a>
+<button style="flex: 0 1 520px; height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: #17181c; border: 1px solid #353841; border-radius: 8px; color: #c0c2c7; font: inherit; font-size: 15px; cursor: pointer">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+<span style="flex: 1; text-align: left">Search</span>
+<span class="mono" style="font-size: 12px; border: 1px solid #353841; border-radius: 4px; padding: 2px 6px; color: #888b96">⌘K</span>
+</button>
+<div style="flex: 1"></div>
+<a href="#" aria-label="GitHub" style="color: #c0c2c7; display: flex; width: 44px; height: 44px; align-items: center; justify-content: center">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"></path></svg>
+</a>
+<label style="display: flex; align-items: center; gap: 8px; color: #c0c2c7; font-size: 15px; border-left: 1px solid #353841; padding-left: 16px">
+<span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Theme</span>
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1"></rect><path d="M2 19h20"></path></svg>
+<select style="background: transparent; border: 0; color: #c0c2c7; font: inherit; font-size: 15px; height: 44px"><option>Auto</option><option>Dark</option><option>Light</option></select>
+</label>
+</header>
+
+<!-- HERO -->
+<section style="padding: 88px 24px 96px; border-bottom: 1px solid #23262f">
+<div style="max-width: 1152px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(480px, 100%), 1fr)); gap: 64px; align-items: center">
+<div style="display: flex; flex-direction: column; gap: 28px">
+<div class="mono" style="display: flex; align-items: center; gap: 10px; font-size: 13px; color: #c0c2c7; flex-wrap: wrap">
+<span style="display: inline-flex; align-items: center; gap: 8px; border: 1px solid #353841; border-radius: 999px; padding: 6px 12px; background: #1d1f24"><span style="width: 8px; height: 8px; border-radius: 50%; background: #4ade80"></span>v0.6.0</span>
+<span>for Claude Code, Codex, Antigravity and local models</span>
+</div>
+<h1 style="font-size: clamp(40px, 5.2vw, 64px); line-height: 1.04; font-weight: 700; letter-spacing: -0.025em; text-wrap: balance">Your agents, each in its own sandbox. <span style="color: {{c.text}}">Your keys, at home.</span></h1>
+<p style="font-size: 20px; line-height: 1.55; color: #c0c2c7; max-width: 560px; text-wrap: pretty">r-x gives your coding agents a throwaway container or VM per task, a lead agent to split the work, and an app on your phone to steer it.</p>
+<div style="display: flex; gap: 16px; flex-wrap: wrap; align-items: center">
+<a href="#" style="display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 26px; border-radius: 999px; background: {{c.high}}; color: #17181c; font-weight: 600; font-size: 17px; text-decoration: none">Quick start
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+<a href="#" style="display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 24px; border-radius: 999px; border: 1px solid #545861; color: #eceef2; font-weight: 500; font-size: 17px; text-decoration: none">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"></path></svg>
+GitHub</a>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; max-width: 560px">
+<div class="mono" style="display: flex; align-items: center; gap: 12px; background: #0f1013; border: 1px solid #353841; border-radius: 10px; padding: 6px 6px 6px 18px; font-size: 15px">
+<span style="color: #888b96">$</span>
+<span style="flex: 1; color: #eceef2; overflow-x: auto; white-space: nowrap">brew install <span style="color: {{c.text}}">rex-agents/tap/r-x</span></span>
+<button aria-label="Copy install command" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; background: #23262f; border: 1px solid #353841; border-radius: 8px; color: #c0c2c7; cursor: pointer">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a1 1 0 0 1 1-1h10"></path></svg>
+</button>
+</div>
+<p style="font-size: 14px; color: #888b96; line-height: 1.5">Needs a container engine or Tart. Tailscale for the phone app. Or grab a <a href="#">release archive</a> for macOS or Linux.</p>
+</div>
+</div>
+
+<!-- hero visual: TUI + phone PWA -->
+<div style="position: relative; min-height: 560px">
+<div style="position: absolute; left: 0; top: 36px; width: calc(100% - 120px); background: #0f1013; border: 1px solid #353841; border-radius: 12px; overflow: hidden; box-shadow: 0 30px 60px rgba(0,0,0,.45)">
+<div style="height: 34px; display: flex; align-items: center; gap: 7px; padding: 0 14px; background: #1d1f24; border-bottom: 1px solid #2a2d35">
+<span style="width: 10px; height: 10px; border-radius: 50%; background: #545861"></span><span style="width: 10px; height: 10px; border-radius: 50%; background: #545861"></span><span style="width: 10px; height: 10px; border-radius: 50%; background: #545861"></span>
+<span class="mono" style="margin-left: 10px; font-size: 12px; color: #888b96">rux — authority</span>
+</div>
+<pre class="mono" style="padding: 18px 20px 22px; font-size: 13px; line-height: 1.7; color: #c0c2c7; overflow: hidden"><span style="color: {{c.text}}; font-weight: 600">▍rux</span>  <span style="color: #4ade80">●</span> live
+
+<span style="color: {{c.text}}">TODAY</span> <span style="color: #888b96">mon, nov 30</span>
+
+<span style="color: #4ade80">●</span> <span style="color: #eceef2; font-weight: 600">friday</span>  <span style="color: #888b96">today's lead</span>
+│ <span style="color: #888b96">session ready · 3 threads working</span>
+│
+├─ <span style="color: #4ade80">●</span> <span style="color: #eceef2">you/app</span>  <span style="color: #888b96">manager idle</span>
+│  ├─ <span style="color: #4ade80">●</span> add oauth callback tests
+│  │    <span style="color: #888b96">running · tart linux · now</span>
+│  ├─ <span style="color: #4ade80">●</span> fix flaky login spec
+│  │    <span style="color: #888b96">running · container · 2m</span>
+│  └─ <span style="color: #888b96">○</span> bump expo sdk
+│       <span style="color: #888b96">asleep · fly.io · 1h</span>
+│
+└─ <span style="color: #888b96">○</span> <span style="color: #eceef2">you/site</span>  <span style="color: #888b96">manager asleep</span></pre>
+</div>
+
+<div style="position: absolute; right: 0; top: 0; width: 256px; height: 540px; background: #17181c; border: 8px solid #2a2d35; border-radius: 42px; overflow: hidden; box-shadow: 0 30px 70px rgba(0,0,0,.55); display: flex; flex-direction: column">
+<div style="margin: 12px 10px 0; background: rgba(35,38,47,.96); border: 1px solid #353841; border-radius: 16px; padding: 10px 12px; display: flex; gap: 10px; align-items: flex-start">
+<div style="width: 28px; height: 28px; border-radius: 7px; background: {{c.low}}; border: 1px solid {{c.line}}; flex: none; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: {{c.text}}" class="mono">r</div>
+<div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+<span style="font-size: 11px; color: #888b96">rux · friday · now</span>
+<span style="font-size: 13px; line-height: 1.35; color: #eceef2">you/app needs you: approve the TestFlight upload</span>
+</div>
+</div>
+<div class="mono" style="display: flex; align-items: center; gap: 8px; padding: 14px 14px 10px; border-bottom: 1px solid #23262f; font-size: 11px">
+<span style="color: #888b96">‹</span>
+<span style="color: #eceef2; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">add oauth callback tests</span>
+<span style="color: #4ade80; background: rgba(74,222,128,.1); border-radius: 999px; padding: 2px 8px">running</span>
+</div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; font-size: 12.5px; line-height: 1.5">
+<div style="align-self: flex-end; max-width: 80%; background: {{c.low}}; border: 1px solid {{c.line}}; border-radius: 12px 12px 4px 12px; padding: 8px 10px; color: #eceef2">Cover the stale state param too.</div>
+<div style="color: #c0c2c7">Added 4 tests for the OAuth callback. All pass in the guest.</div>
+<div class="mono" style="background: #0f1013; border: 1px solid #2a2d35; border-radius: 8px; padding: 8px 10px; font-size: 10.5px; line-height: 1.6; color: #888b96">
+<div>auth/callback.test.ts</div>
+<div style="color: #4ade80">+ it('rejects a stale state')</div>
+<div style="color: #4ade80">+ it('rejects a reused code')</div>
+<div style="color: #f87171">- it.skip('state check')</div>
+</div>
+<div class="mono" style="font-size: 10.5px; color: #888b96">↑ pushed rux/add-oauth-tests</div>
+</div>
+<div style="margin: 0 10px 12px; display: flex; align-items: center; gap: 8px; border: 1px solid #353841; border-radius: 12px; padding: 6px 6px 6px 12px">
+<span class="mono" style="flex: 1; font-size: 11px; color: #888b96">message the thread…</span>
+<span style="width: 30px; height: 30px; border-radius: 8px; background: {{c.high}}; display: flex; align-items: center; justify-content: center; color: #17181c">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></span>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<!-- THE PROBLEM -->
+<section style="padding: 96px 24px; border-bottom: 1px solid #23262f">
+<div style="max-width: 1152px; margin: 0 auto; display: flex; flex-direction: column; gap: 48px">
+<div style="display: flex; flex-direction: column; gap: 14px; max-width: 760px">
+<span class="mono" style="font-size: 13px; letter-spacing: .08em; color: {{c.text}}">THE PROBLEM</span>
+<h2 style="font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; letter-spacing: -0.02em; font-weight: 700; text-wrap: balance">If you run coding agents seriously, you hit the same three walls.</h2>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 20px">
+<div style="background: #1d1f24; border: 1px solid #2a2d35; border-radius: 14px; padding: 28px; display: flex; flex-direction: column; gap: 14px">
+<span class="mono" style="font-size: 13px; color: #888b96">01</span>
+<h3 style="font-size: 21px; font-weight: 600">A shell agent on your laptop</h3>
+<p style="font-size: 16px; line-height: 1.6; color: #c0c2c7"><code>--dangerously-skip-permissions</code> on the machine that holds your SSH keys and every token you own.</p>
+<div style="margin-top: auto; padding-top: 16px; border-top: 1px dashed #353841; display: flex; gap: 10px; font-size: 15px; line-height: 1.5"><span class="mono" style="color: {{c.text}}">r-x</span><span style="color: #eceef2">Each agent runs in a throwaway guest.</span></div>
+</div>
+<div style="background: #1d1f24; border: 1px solid #2a2d35; border-radius: 14px; padding: 28px; display: flex; flex-direction: column; gap: 14px">
+<span class="mono" style="font-size: 13px; color: #888b96">02</span>
+<h3 style="font-size: 21px; font-weight: 600">One agent at a time</h3>
+<p style="font-size: 16px; line-height: 1.6; color: #c0c2c7">Agents in parallel trip over each other in one checkout, so you end up babysitting one.</p>
+<div style="margin-top: auto; padding-top: 16px; border-top: 1px dashed #353841; display: flex; gap: 10px; font-size: 15px; line-height: 1.5"><span class="mono" style="color: {{c.text}}">r-x</span><span style="color: #eceef2">Each worker gets its own guest and pushes its own branch.</span></div>
+</div>
+<div style="background: #1d1f24; border: 1px solid #2a2d35; border-radius: 14px; padding: 28px; display: flex; flex-direction: column; gap: 14px">
+<span class="mono" style="font-size: 13px; color: #888b96">03</span>
+<h3 style="font-size: 21px; font-weight: 600">Chained to the desk</h3>
+<p style="font-size: 16px; line-height: 1.6; color: #c0c2c7">Once you leave, you can't see what the agent is doing or answer when it's stuck.</p>
+<div style="margin-top: auto; padding-top: 16px; border-top: 1px dashed #353841; display: flex; gap: 10px; font-size: 15px; line-height: 1.5"><span class="mono" style="color: {{c.text}}">r-x</span><span style="color: #eceef2">A phone app with push, over your tailnet.</span></div>
+</div>
+</div>
+</div>
+</section>
+
+<!-- HOW IT WORKS -->
+<section style="padding: 96px 24px; border-bottom: 1px solid #23262f">
+<div style="max-width: 1152px; margin: 0 auto; display: flex; flex-direction: column; gap: 48px">
+<div style="display: flex; flex-direction: column; gap: 14px; max-width: 760px">
+<span class="mono" style="font-size: 13px; letter-spacing: .08em; color: {{c.text}}">HOW IT WORKS</span>
+<h2 style="font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; letter-spacing: -0.02em; font-weight: 700">Three small Go binaries. One <code style="font-size: .8em">brew install</code>.</h2>
+<p style="font-size: 18px; line-height: 1.6; color: #c0c2c7">Everything runs on your machines. There is no r-x cloud and no account.</p>
+</div>
+
+<!-- diagram -->
+<div style="display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; background: #131418; border: 1px solid #2a2d35; border-radius: 16px; padding: 32px">
+<div style="flex: 1 1 160px; display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 20px; border: 1px solid #353841; border-radius: 12px; background: #1d1f24">
+<span class="mono" style="font-size: 12px; color: #888b96">YOUR PHONE</span>
+<span style="font-size: 16px; font-weight: 600">rux app</span>
+<span style="font-size: 14px; color: #c0c2c7; line-height: 1.5">Installable web app. Push when an agent needs you.</span>
+</div>
+<div class="mono" style="flex: 0 1 110px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 12px 8px; font-size: 11px; color: #888b96; text-align: center">
+<span>tailscale</span>
+<span style="width: 100%; height: 1px; background: #545861"></span>
+<span>your login only</span>
+</div>
+<div style="flex: 2 1 300px; display: flex; flex-direction: column; gap: 12px; padding: 20px; border: 1px solid {{c.line}}; border-radius: 12px; background: #1d1f24">
+<span class="mono" style="font-size: 12px; color: {{c.text}}">YOUR MAC · THE AUTHORITY</span>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; gap: 12px; align-items: baseline; padding: 10px 12px; background: #17181c; border-radius: 8px"><span class="mono" style="font-weight: 600; color: #eceef2; width: 36px">rux</span><span style="font-size: 14px; color: #c0c2c7">lead, managers, threads · TUI and app</span></div>
+<div style="display: flex; gap: 12px; align-items: baseline; padding: 10px 12px; background: #17181c; border-radius: 8px"><span class="mono" style="font-weight: 600; color: #eceef2; width: 36px">rix</span><span style="font-size: 14px; color: #c0c2c7">vault · model proxy · git credentials</span></div>
+<div style="display: flex; gap: 12px; align-items: baseline; padding: 10px 12px; background: #17181c; border-radius: 8px"><span class="mono" style="font-weight: 600; color: #eceef2; width: 36px">rox</span><span style="font-size: 14px; color: #c0c2c7">makes, sleeps and wakes guests</span></div>
+</div>
+</div>
+<div class="mono" style="flex: 0 1 130px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 12px 8px; font-size: 11px; color: #888b96; text-align: center">
+<span>per-thread token</span>
+<span style="width: 100%; height: 1px; background: #545861"></span>
+<span>never the key</span>
+</div>
+<div style="flex: 2 1 260px; display: flex; flex-direction: column; gap: 8px">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border: 1px dashed #545861; border-radius: 10px">
+<span class="mono" style="font-size: 11px; color: #888b96">guest · tart linux</span>
+<span style="font-size: 14px; color: #eceef2">add oauth callback tests</span>
+<span class="mono" style="font-size: 11px; color: {{c.text}}">→ rux/add-oauth-tests</span>
+</div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border: 1px dashed #545861; border-radius: 10px">
+<span class="mono" style="font-size: 11px; color: #888b96">guest · apple container</span>
+<span style="font-size: 14px; color: #eceef2">fix flaky login spec</span>
+<span class="mono" style="font-size: 11px; color: {{c.text}}">→ rux/fix-login-spec</span>
+</div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border: 1px dashed #545861; border-radius: 10px">
+<span class="mono" style="font-size: 11px; color: #888b96">guest · fly.io</span>
+<span style="font-size: 14px; color: #eceef2">bump expo sdk</span>
+<span class="mono" style="font-size: 11px; color: #888b96">asleep until the next message</span>
+</div>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 4px 0">
+<span class="mono" style="font-size: 20px; font-weight: 600; color: {{c.text}}">rux</span>
+<p style="font-size: 16px; line-height: 1.6; color: #c0c2c7">The harness. A daily lead agent plans the work, each project gets a manager, managers start worker threads. <code>rux agent</code> runs them; <code>rux</code> is where you watch.</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 4px 0">
+<span class="mono" style="font-size: 20px; font-weight: 600; color: {{c.text}}">rix</span>
+<p style="font-size: 16px; line-height: 1.6; color: #c0c2c7">The vault. Model keys, Claude and Codex sign-in, your GitHub token and SSH agent. Guests get a token and a proxy, not the secrets.</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 4px 0">
+<span class="mono" style="font-size: 20px; font-weight: 600; color: {{c.text}}">rox</span>
+<p style="font-size: 16px; line-height: 1.6; color: #c0c2c7">The sandboxes. Containers, Tart VMs, Fly.io or Railway machines, with the repo cloned in. They sleep when idle.</p>
+</div>
+</div>
+<p style="font-size: 14px; color: #888b96">Rex, the terminal app, is optional.</p>
+</div>
+</section>
+
+<!-- TWO COMMANDS: rux agent vs rux -->
+<section style="padding: 96px 24px; border-bottom: 1px solid #23262f">
+<div style="max-width: 1152px; margin: 0 auto; display: flex; flex-direction: column; gap: 48px">
+<div style="display: flex; flex-direction: column; gap: 14px; max-width: 760px">
+<span class="mono" style="font-size: 13px; letter-spacing: .08em; color: {{c.text}}">TWO COMMANDS</span>
+<h2 style="font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; letter-spacing: -0.02em; font-weight: 700; text-wrap: balance">One runs the agents. One lets you watch them.</h2>
+<p style="font-size: 18px; line-height: 1.6; color: #c0c2c7">The work doesn't live in a window. Close the UI and the agents keep going; open it again, from your desk or your phone, and pick up where they are.</p>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 20px">
+<div style="background: #1d1f24; border: 1px solid #2a2d35; border-radius: 16px; padding: 28px; display: flex; flex-direction: column; gap: 18px">
+<div class="mono" style="display: flex; align-items: center; gap: 12px; background: #0f1013; border: 1px solid #353841; border-radius: 10px; padding: 14px 16px; font-size: 16px"><span style="color: #888b96">$</span><span style="color: #eceef2">rux <span style="color: {{c.text}}">agent</span></span></div>
+<h3 style="font-size: 24px; line-height: 1.2; font-weight: 700">Does the work. Headless.</h3>
+<p style="font-size: 16px; line-height: 1.6; color: #c0c2c7">Run it in your repo. The lead plans, starts workers in their own guests, and each one pushes its own branch. No UI attached, so start it from a terminal, a script or a remote host.</p>
+<ul class="mono" style="margin: 0; padding: 16px 0 0; list-style: none; border-top: 1px dashed #353841; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: #c0c2c7">
+<li style="display: flex; gap: 10px"><span style="color: {{c.text}}">→</span>lead, managers and worker threads</li>
+<li style="display: flex; gap: 10px"><span style="color: {{c.text}}">→</span>a sandboxed guest per thread</li>
+<li style="display: flex; gap: 10px"><span style="color: {{c.text}}">→</span>branches pushed, you merge</li>
+</ul>
+</div>
+<div style="background: #1d1f24; border: 1px solid {{c.line}}; border-radius: 16px; padding: 28px; display: flex; flex-direction: column; gap: 18px">
+<div class="mono" style="display: flex; align-items: center; gap: 12px; background: #0f1013; border: 1px solid #353841; border-radius: 10px; padding: 14px 16px; font-size: 16px"><span style="color: #888b96">$</span><span style="color: {{c.text}}">rux</span></div>
+<h3 style="font-size: 24px; line-height: 1.2; font-weight: 700">Shows you the work. Anywhere.</h3>
+<p style="font-size: 16px; line-height: 1.6; color: #c0c2c7">The terminal UI: a live graph of lead, projects and threads, a monitor, and settings. The phone app shares its API, so both stay in sync. Talk to any agent, review a diff, approve an action.</p>
+<ul class="mono" style="margin: 0; padding: 16px 0 0; list-style: none; border-top: 1px dashed #353841; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: #c0c2c7">
+<li style="display: flex; gap: 10px"><span style="color: {{c.text}}">→</span>terminal UI on your Mac</li>
+<li style="display: flex; gap: 10px"><span style="color: {{c.text}}">→</span>the same view on your phone, with push</li>
+<li style="display: flex; gap: 10px"><span style="color: {{c.text}}">→</span>daily view: yesterday's threads, recapped</li>
+</ul>
+</div>
+</div>
+</div>
+</section>
+
+<!-- VALUE PROPS -->
+<section style="padding: 96px 24px; border-bottom: 1px solid #23262f">
+<div style="max-width: 1152px; margin: 0 auto; display: flex; flex-direction: column; gap: 88px">
+<div style="display: flex; flex-direction: column; gap: 14px; max-width: 760px">
+<span class="mono" style="font-size: 13px; letter-spacing: .08em; color: {{c.text}}">IN v0.6.0</span>
+<h2 style="font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; letter-spacing: -0.02em; font-weight: 700">Parallel agents. Disposable machines. Nothing to leak.</h2>
+</div>
+
+<!-- 01 -->
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 56px; align-items: center">
+<div style="display: flex; flex-direction: column; gap: 16px">
+<span class="mono" style="font-size: 13px; color: #888b96">01</span>
+<h3 style="font-size: 28px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em">Every agent gets its own disposable machine</h3>
+<p style="font-size: 17px; line-height: 1.65; color: #c0c2c7">Each thread and sub-agent runs in its own guest: an Apple container, Docker or Podman container, a Tart Linux or macOS VM, or a Fly.io or Railway machine. Guests sleep when idle and wake on the next message. If one disappears, the thread rebuilds it from a recap.</p>
+<a href="#" class="mono" style="font-size: 14px; text-decoration: none">Guests and backends →</a>
+</div>
+<div class="mono" style="background: #0f1013; border: 1px solid #2a2d35; border-radius: 14px; padding: 24px; font-size: 13px; line-height: 1.6; display: flex; flex-direction: column; gap: 4px">
+<div style="display: grid; grid-template-columns: 90px 1fr; gap: 12px; padding: 10px 0; border-bottom: 1px solid #23262f"><span style="color: #888b96">container</span><span style="color: #eceef2">apple container · docker · podman</span></div>
+<div style="display: grid; grid-template-columns: 90px 1fr; gap: 12px; padding: 10px 0; border-bottom: 1px solid #23262f"><span style="color: #888b96">tart vm</span><span style="color: #eceef2">linux · macos <span style="color: {{c.text}}">· macos:xcode</span></span></div>
+<div style="display: grid; grid-template-columns: 90px 1fr; gap: 12px; padding: 10px 0; border-bottom: 1px solid #23262f"><span style="color: #888b96">cloud</span><span style="color: #eceef2">fly.io · railway <span style="color: #888b96">(joins your tailnet)</span></span></div>
+<div style="display: grid; grid-template-columns: 90px 1fr; gap: 12px; padding: 10px 0"><span style="color: #888b96">remote</span><span style="color: #eceef2">guests on another machine you own</span></div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; font-size: 12px">
+<span style="padding: 4px 10px; border-radius: 999px; background: rgba(74,222,128,.1); color: #4ade80">● running</span>
+<span style="color: #545861; align-self: center">→</span>
+<span style="padding: 4px 10px; border-radius: 999px; background: #23262f; color: #c0c2c7">○ asleep when idle</span>
+<span style="color: #545861; align-self: center">→</span>
+<span style="padding: 4px 10px; border-radius: 999px; background: {{c.low}}; color: {{c.text}}">↻ rebuilt from recap</span>
+</div>
+</div>
+</div>
+
+<!-- 02 -->
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 56px; align-items: center">
+<div style="display: flex; flex-direction: column; gap: 16px">
+<span class="mono" style="font-size: 13px; color: #888b96">02</span>
+<h3 style="font-size: 28px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em">Your keys never enter the sandbox</h3>
+<p style="font-size: 17px; line-height: 1.65; color: #c0c2c7">Agents call models through a proxy on your Mac with a per-thread token. The real key comes from rix and is held in memory for 10 minutes. Git uses HTTPS with a credential helper fetched on demand. Guests get no SSH keys and no named secrets.</p>
+<a href="#" class="mono" style="font-size: 14px; text-decoration: none">Credentials and the model proxy →</a>
+</div>
+<div style="background: #0f1013; border: 1px solid #2a2d35; border-radius: 14px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+<div style="flex: 1 1 120px; border: 1px dashed #545861; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 4px"><span class="mono" style="font-size: 11px; color: #888b96">GUEST</span><span class="mono" style="font-size: 13px; color: #eceef2">tok_thread_…</span></div>
+<span class="mono" style="color: #545861">→</span>
+<div style="flex: 1 1 150px; border: 1px solid {{c.line}}; background: {{c.low}}; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 4px"><span class="mono" style="font-size: 11px; color: {{c.text}}">PROXY ON YOUR MAC</span><span style="font-size: 13px; color: #eceef2">real key, 10 min in memory</span></div>
+<span class="mono" style="color: #545861">→</span>
+<div style="flex: 1 1 110px; border: 1px solid #353841; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 4px"><span class="mono" style="font-size: 11px; color: #888b96">MODEL SERVER</span><span style="font-size: 13px; color: #eceef2">hosted or local</span></div>
+</div>
+<div class="mono" style="font-size: 12.5px; line-height: 1.8; color: #888b96; border-top: 1px solid #23262f; padding-top: 14px">
+<div><span style="color: #eceef2">git push</span> → https credential helper → fetched on demand</div>
+<div><span style="color: #eceef2">ssh</span> → forwarded agent: signs, can't read the key</div>
+<div><span style="color: #eceef2">~/.ssh</span>, named secrets → <span style="color: {{c.text}}">not in the guest</span></div>
+</div>
+</div>
+</div>
+
+<!-- 03 -->
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 56px; align-items: center">
+<div style="display: flex; flex-direction: column; gap: 16px">
+<span class="mono" style="font-size: 13px; color: #888b96">03</span>
+<h3 style="font-size: 28px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em">A lead, managers and workers. Not one long chat.</h3>
+<p style="font-size: 17px; line-height: 1.65; color: #c0c2c7">A daily lead agent works across your projects. Each project gets a manager that starts worker threads, and agent links take you from parent to child. Workers push branches. You merge.</p>
+<a href="#" class="mono" style="font-size: 14px; text-decoration: none">Lead and sub-agents →</a>
+</div>
+<div class="mono" style="background: #1d1f24; border: 1px solid #2a2d35; border-radius: 14px; padding: 22px 0; font-size: 13px; line-height: 1.5; display: flex; flex-direction: column; gap: 4px">
+<div style="padding: 0 22px 12px; display: flex; gap: 10px"><span style="color: {{c.text}}; font-weight: 600">TODAY</span><span style="color: #888b96">mon, nov 30</span></div>
+<div style="padding: 8px 22px; display: flex; flex-direction: column; gap: 3px">
+<div style="display: flex; gap: 10px; align-items: center"><span style="color: #4ade80">●</span><span style="color: #eceef2; font-weight: 600">friday</span><span style="font-size: 11px; color: #c0c2c7; background: #2a2d35; border-radius: 4px; padding: 1px 6px">today's lead</span></div>
+<span style="color: #888b96; padding-left: 22px; font-size: 12px">session ready · 3 threads working</span>
+</div>
+<div style="padding: 14px 22px 6px; color: #888b96; font-size: 11px; letter-spacing: .08em">TODAY'S PROJECTS</div>
+<div style="margin: 0 12px; padding: 10px 10px; display: flex; flex-direction: column; gap: 3px; background: {{c.low}}; border-left: 3px solid {{c.text}}; border-radius: 6px">
+<div style="display: flex; gap: 10px"><span style="color: #4ade80">●</span><span style="color: #eceef2">you/app</span></div>
+<span style="color: #888b96; padding-left: 22px; font-size: 12px">manager idle · 2 threads</span>
+</div>
+<div style="margin-left: 34px; padding: 6px 22px 0 16px; border-left: 1px solid #353841; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; flex-direction: column; gap: 2px"><div style="display: flex; gap: 10px"><span style="color: #4ade80">●</span><span style="color: #eceef2">add oauth callback tests</span></div><span style="color: #888b96; padding-left: 22px; font-size: 12px">running · tart linux · now</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><div style="display: flex; gap: 10px"><span style="color: #4ade80">●</span><span style="color: #eceef2">fix flaky login spec</span></div><span style="color: #888b96; padding-left: 22px; font-size: 12px">running · container · 2m</span></div>
+</div>
+<div style="padding: 14px 22px 0; display: flex; flex-direction: column; gap: 3px">
+<div style="display: flex; gap: 10px"><span style="color: #888b96">○</span><span style="color: #eceef2">you/site</span></div>
+<span style="color: #888b96; padding-left: 22px; font-size: 12px">manager asleep · 0 threads</span>
+</div>
+</div>
+</div>
+
+<!-- 04 -->
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 56px; align-items: center">
+<div style="display: flex; flex-direction: column; gap: 16px">
+<span class="mono" style="font-size: 13px; color: #888b96">04</span>
+<h3 style="font-size: 28px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em">Drive it from your phone</h3>
+<p style="font-size: 17px; line-height: 1.65; color: #c0c2c7">Your Mac serves an installable web app over <code>tailscale serve</code>, locked to your Tailscale login. Push notifications when an agent needs you, a Markdown composer, charts, tables, diffs and screenshots from agents. Share a read-only link so a friend can watch a thread and leave feedback. The terminal UI and the app stay in sync.</p>
+<p style="font-size: 14px; color: #888b96">Needs Tailscale. There is no hosted relay.</p>
+<a href="#" class="mono" style="font-size: 14px; text-decoration: none">Notifications and sharing →</a>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px; background: #131418; border: 1px solid #2a2d35; border-radius: 14px; padding: 24px">
+<div style="background: #23262f; border: 1px solid #353841; border-radius: 14px; padding: 12px 14px; display: flex; gap: 12px; align-items: flex-start">
+<div class="mono" style="width: 32px; height: 32px; border-radius: 8px; background: {{c.low}}; border: 1px solid {{c.line}}; flex: none; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; color: {{c.text}}">r</div>
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #888b96">rux · fix flaky login spec · 2m</span><span style="font-size: 14px; color: #eceef2">Done. 3 files changed, branch pushed. Review the diff?</span></div>
+</div>
+<div style="background: #17181c; border: 1px solid #2a2d35; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<span class="mono" style="font-size: 11px; color: #888b96">spec/login_spec.rb</span>
+<div class="mono" style="font-size: 12px; line-height: 1.7">
+<div style="color: #f87171; background: rgba(248,113,113,.08); padding: 0 6px">- sleep 2</div>
+<div style="color: #4ade80; background: rgba(74,222,128,.08); padding: 0 6px">+ expect(page).to have_current_path(dashboard_path)</div>
+</div>
+</div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap">
+<span class="mono" style="font-size: 12px; padding: 6px 10px; border-radius: 999px; border: 1px solid #353841; color: #c0c2c7">web push</span>
+<span class="mono" style="font-size: 12px; padding: 6px 10px; border-radius: 999px; border: 1px solid #353841; color: #c0c2c7">markdown composer</span>
+<span class="mono" style="font-size: 12px; padding: 6px 10px; border-radius: 999px; border: 1px solid #353841; color: #c0c2c7">diffs · charts · tables</span>
+<span class="mono" style="font-size: 12px; padding: 6px 10px; border-radius: 999px; border: 1px solid #353841; color: #c0c2c7">read-only share links</span>
+<span class="mono" style="font-size: 12px; padding: 6px 10px; border-radius: 999px; border: 1px solid #353841; color: #c0c2c7">offline last view</span>
+</div>
+</div>
+</div>
+
+<!-- 05 -->
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 56px; align-items: center">
+<div style="display: flex; flex-direction: column; gap: 16px">
+<span class="mono" style="font-size: 13px; color: #888b96">05</span>
+<h3 style="font-size: 28px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em">Agents can use your Mac, safely</h3>
+<p style="font-size: 17px; line-height: 1.65; color: #c0c2c7">Actions are jobs on your Mac that agents trigger, like building an iOS app and uploading it to TestFlight, or publishing to itch.io. They need your approval by default, get only the secrets they list, and scrub those secrets from output. Guest code runs under <code>rux sandbox</code>: no network, home folder locked.</p>
+<a href="#" class="mono" style="font-size: 14px; text-decoration: none">Actions →</a>
+</div>
+<div style="background: #1d1f24; border: 1px solid #2a2d35; border-radius: 14px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: center; gap: 10px">
+<span class="mono" style="font-size: 12px; padding: 3px 10px; border-radius: 999px; background: {{c.low}}; color: {{c.text}}">action · testflight</span>
+<span style="font-size: 13px; color: #888b96">requested by friday</span>
+</div>
+<p style="font-size: 17px; line-height: 1.45; color: #eceef2">Build you/app and upload it to TestFlight?</p>
+<div class="mono" style="font-size: 12.5px; line-height: 1.9; color: #c0c2c7; background: #0f1013; border: 1px solid #23262f; border-radius: 10px; padding: 12px 14px">
+<div><span style="color: #888b96">runs on  </span>your Mac, from branch rux/release-build</div>
+<div><span style="color: #888b96">secrets  </span>ASC_API_KEY <span style="color: #888b96">(scrubbed from output)</span></div>
+<div><span style="color: #888b96">sandbox  </span>no network · home folder locked</div>
+</div>
+<div style="display: flex; gap: 10px; justify-content: flex-end">
+<button style="height: 44px; padding: 0 20px; border-radius: 10px; border: 1px solid #545861; background: transparent; color: #eceef2; font: inherit; font-size: 15px">Deny</button>
+<button style="height: 44px; padding: 0 22px; border-radius: 10px; border: 0; background: {{c.high}}; color: #17181c; font: inherit; font-size: 15px; font-weight: 600">Approve</button>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<!-- SECURITY -->
+<section style="padding: 96px 24px; border-bottom: 1px solid #23262f; background: #131418">
+<div style="max-width: 1152px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 56px; align-items: start">
+<div style="display: flex; flex-direction: column; gap: 24px">
+<span class="mono" style="font-size: 13px; letter-spacing: .08em; color: {{c.text}}">SECURITY</span>
+<h2 style="font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; letter-spacing: -0.02em; font-weight: 700">The security model in one list</h2>
+<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0; font-size: 16px; line-height: 1.6; color: #c0c2c7">
+<li style="display: flex; gap: 14px; padding: 14px 0; border-top: 1px solid #23262f"><span class="mono" style="color: {{c.text}}">✓</span><span>Model keys stay in rix. Guests reach models through a proxy with a per-thread token.</span></li>
+<li style="display: flex; gap: 14px; padding: 14px 0; border-top: 1px solid #23262f"><span class="mono" style="color: {{c.text}}">✓</span><span>SSH is a forwarded agent. A guest can sign with your key but can't read it.</span></li>
+<li style="display: flex; gap: 14px; padding: 14px 0; border-top: 1px solid #23262f"><span class="mono" style="color: {{c.text}}">✓</span><span>Apple container and Tart guests are VM-isolated. Docker and Podman on Linux are ordinary containers.</span></li>
+<li style="display: flex; gap: 14px; padding: 14px 0; border-top: 1px solid #23262f"><span class="mono" style="color: {{c.text}}">✓</span><span>rux stores no credentials, and there's no r-x cloud.</span></li>
+<li style="display: flex; gap: 14px; padding: 14px 0; border-top: 1px solid #23262f"><span class="mono" style="color: #fbbf24">!</span><span>The GitHub token does reach the guest when it needs it, and can do anything the account can. Use a fine-grained token.</span></li>
+<li style="display: flex; gap: 14px; padding: 14px 0; border-top: 1px solid #23262f; border-bottom: 1px solid #23262f"><span class="mono" style="color: #fbbf24">!</span><span>A plain <code>rox up</code> with no authority writes the model credential into the guest, in a 0600 file.</span></li>
+</ul>
+<a href="#" class="mono" style="font-size: 14px; text-decoration: none">Read the security model →</a>
+</div>
+<div style="display: flex; flex-direction: column; gap: 14px; padding-top: 8px">
+<div style="border: 1px solid {{c.line}}; border-radius: 14px; padding: 22px; background: #1d1f24; display: flex; flex-direction: column; gap: 12px">
+<span class="mono" style="font-size: 12px; color: {{c.text}}">STAYS ON YOUR MAC</span>
+<div class="mono" style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 12.5px">
+<span style="padding: 6px 10px; border-radius: 6px; background: #17181c; color: #eceef2">model API keys</span>
+<span style="padding: 6px 10px; border-radius: 6px; background: #17181c; color: #eceef2">Claude / Codex sign-in</span>
+<span style="padding: 6px 10px; border-radius: 6px; background: #17181c; color: #eceef2">SSH private keys</span>
+<span style="padding: 6px 10px; border-radius: 6px; background: #17181c; color: #eceef2">action secrets</span>
+</div>
+</div>
+<div class="mono" style="display: flex; align-items: center; gap: 12px; font-size: 11px; color: #888b96"><span style="flex: 1; border-top: 1px dashed #545861"></span>trust boundary<span style="flex: 1; border-top: 1px dashed #545861"></span></div>
+<div style="border: 1px dashed #545861; border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 12px">
+<span class="mono" style="font-size: 12px; color: #888b96">WHAT A GUEST GETS</span>
+<div class="mono" style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 12.5px">
+<span style="padding: 6px 10px; border-radius: 6px; background: #1d1f24; color: #eceef2">per-thread token</span>
+<span style="padding: 6px 10px; border-radius: 6px; background: #1d1f24; color: #eceef2">forwarded SSH agent</span>
+<span style="padding: 6px 10px; border-radius: 6px; background: #1d1f24; color: #eceef2">your repo, cloned</span>
+<span style="padding: 6px 10px; border-radius: 6px; background: rgba(251,191,36,.1); color: #fbbf24">GitHub token, on demand</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<!-- RUNS WHERE YOU DO -->
+<section style="padding: 80px 24px; border-bottom: 1px solid #23262f">
+<div style="max-width: 1152px; margin: 0 auto; display: flex; flex-direction: column; gap: 32px">
+<h2 style="font-size: clamp(26px, 2.8vw, 34px); line-height: 1.15; letter-spacing: -0.02em; font-weight: 700">Runs where you do</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 32px">
+<div style="display: flex; flex-direction: column; gap: 14px">
+<span class="mono" style="font-size: 12px; letter-spacing: .08em; color: #888b96">GUESTS</span>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<span style="height: 44px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 10px; border: 1px solid #353841; background: #1d1f24; font-size: 15px">Apple container</span>
+<span style="height: 44px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 10px; border: 1px solid #353841; background: #1d1f24; font-size: 15px">Docker</span>
+<span style="height: 44px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 10px; border: 1px solid #353841; background: #1d1f24; font-size: 15px">Podman</span>
+<span style="height: 44px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 10px; border: 1px solid #353841; background: #1d1f24; font-size: 15px">Tart (Linux, macOS)</span>
+<span style="height: 44px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 10px; border: 1px solid #353841; background: #1d1f24; font-size: 15px">Fly.io</span>
+<span style="height: 44px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 10px; border: 1px solid #353841; background: #1d1f24; font-size: 15px">Railway</span>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 14px">
+<span class="mono" style="font-size: 12px; letter-spacing: .08em; color: #888b96">AGENTS AND MODELS</span>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<span style="height: 44px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 10px; border: 1px solid #353841; background: #1d1f24; font-size: 15px">Claude Code</span>
+<span style="height: 44px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 10px; border: 1px solid #353841; background: #1d1f24; font-size: 15px">Codex</span>
+<span style="height: 44px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 10px; border: 1px solid #353841; background: #1d1f24; font-size: 15px">Antigravity</span>
+<span style="height: 44px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 10px; border: 1px solid #353841; background: #1d1f24; font-size: 15px">Ollama</span>
+<span style="height: 44px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 10px; border: 1px solid #353841; background: #1d1f24; font-size: 15px">oMLX</span>
+<span style="height: 44px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 10px; border: 1px solid #353841; background: #1d1f24; font-size: 15px">Any Anthropic- or OpenAI-compatible server</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<!-- QUICK START -->
+<section style="padding: 96px 24px; border-bottom: 1px solid #23262f">
+<div style="max-width: 1152px; margin: 0 auto; display: flex; flex-direction: column; gap: 40px">
+<div style="display: flex; flex-direction: column; gap: 14px; max-width: 760px">
+<span class="mono" style="font-size: 13px; letter-spacing: .08em; color: {{c.text}}">QUICK START</span>
+<h2 style="font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; letter-spacing: -0.02em; font-weight: 700">Four steps to your first sandboxed agent</h2>
+<p style="font-size: 16px; line-height: 1.6; color: #c0c2c7">You need a container engine (Apple container, Docker or Podman) or Tart. Tailscale for the phone app. Rex is optional.</p>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 16px">
+<div style="border: 1px solid #2a2d35; background: #1d1f24; border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 12px">
+<span class="mono" style="width: 30px; height: 30px; border-radius: 50%; border: 1px solid {{c.line}}; color: {{c.text}}; display: flex; align-items: center; justify-content: center; font-size: 13px">1</span>
+<h3 style="font-size: 18px; font-weight: 600">Install</h3>
+<div class="mono" style="background: #0f1013; border: 1px solid #23262f; border-radius: 8px; padding: 10px 12px; font-size: 12.5px; color: #eceef2; overflow-x: auto; white-space: nowrap">brew install rex-agents/tap/r-x</div>
+<p style="font-size: 14px; line-height: 1.5; color: #888b96">Or a release archive: macOS or Linux, arm64 or amd64.</p>
+</div>
+<div style="border: 1px solid #2a2d35; background: #1d1f24; border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 12px">
+<span class="mono" style="width: 30px; height: 30px; border-radius: 50%; border: 1px solid {{c.line}}; color: {{c.text}}; display: flex; align-items: center; justify-content: center; font-size: 13px">2</span>
+<h3 style="font-size: 18px; font-weight: 600">Sign in</h3>
+<div class="mono" style="background: #0f1013; border: 1px solid #23262f; border-radius: 8px; padding: 10px 12px; font-size: 12.5px; color: #eceef2; overflow-x: auto; white-space: nowrap">rix auth claude</div>
+<p style="font-size: 14px; line-height: 1.5; color: #888b96">The credential stays in rix on your Mac.</p>
+</div>
+<div style="border: 1px solid #2a2d35; background: #1d1f24; border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 12px">
+<span class="mono" style="width: 30px; height: 30px; border-radius: 50%; border: 1px solid {{c.line}}; color: {{c.text}}; display: flex; align-items: center; justify-content: center; font-size: 13px">3</span>
+<h3 style="font-size: 18px; font-weight: 600">Start the agents</h3>
+<div class="mono" style="background: #0f1013; border: 1px solid #23262f; border-radius: 8px; padding: 10px 12px; font-size: 12.5px; color: #eceef2; overflow-x: auto; white-space: nowrap">cd your-repo &amp;&amp; rux agent</div>
+<p style="font-size: 14px; line-height: 1.5; color: #888b96">Headless. The lead plans the work and starts workers in guests.</p>
+</div>
+<div style="border: 1px solid #2a2d35; background: #1d1f24; border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 12px">
+<span class="mono" style="width: 30px; height: 30px; border-radius: 50%; border: 1px solid {{c.line}}; color: {{c.text}}; display: flex; align-items: center; justify-content: center; font-size: 13px">4</span>
+<h3 style="font-size: 18px; font-weight: 600">Watch and steer</h3>
+<div class="mono" style="background: #0f1013; border: 1px solid #23262f; border-radius: 8px; padding: 10px 12px; font-size: 12.5px; color: #eceef2; overflow-x: auto; white-space: nowrap">rux</div>
+<p style="font-size: 14px; line-height: 1.5; color: #888b96">The terminal UI. The same view installs on your phone over Tailscale.</p>
+</div>
+</div>
+</div>
+</section>
+
+<!-- FOOTER CTA -->
+<section style="padding: 112px 24px 72px">
+<div style="max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 28px; text-align: center">
+<h2 style="font-size: clamp(32px, 4vw, 48px); line-height: 1.08; letter-spacing: -0.025em; font-weight: 700; text-wrap: balance">A team of coding agents you can run <span style="color: {{c.text}}">from your phone.</span></h2>
+<div class="mono" style="display: flex; align-items: center; gap: 12px; background: #0f1013; border: 1px solid #353841; border-radius: 10px; padding: 6px 6px 6px 18px; font-size: 15px; width: 100%; max-width: 520px; box-sizing: border-box; text-align: left">
+<span style="color: #888b96">$</span>
+<span style="flex: 1; color: #eceef2; overflow-x: auto; white-space: nowrap">brew install <span style="color: {{c.text}}">rex-agents/tap/r-x</span></span>
+<button aria-label="Copy install command" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; background: #23262f; border: 1px solid #353841; border-radius: 8px; color: #c0c2c7; cursor: pointer">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a1 1 0 0 1 1-1h10"></path></svg>
+</button>
+</div>
+<div style="display: flex; gap: 16px; flex-wrap: wrap; justify-content: center">
+<a href="#" style="display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 26px; border-radius: 999px; background: {{c.high}}; color: #17181c; font-weight: 600; font-size: 17px; text-decoration: none">Quick start
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+<a href="#" style="display: inline-flex; align-items: center; height: 52px; padding: 0 24px; border-radius: 999px; border: 1px solid #545861; color: #eceef2; font-weight: 500; font-size: 17px; text-decoration: none">Read the docs</a>
+</div>
+</div>
+<nav aria-label="Footer" style="max-width: 1152px; margin: 96px auto 0; padding-top: 28px; border-top: 1px solid #23262f; display: flex; flex-wrap: wrap; gap: 28px; justify-content: center; font-size: 15px">
+<a href="#" style="color: #888b96">GitHub</a>
+<a href="#" style="color: #888b96">Releases</a>
+<a href="#" style="color: #888b96">Issues</a>
+<span class="mono" style="color: #888b96; font-size: 13px">[LICENCE]</span>
+</nav>
+</section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"enum","options":["rux pink","starlight indigo"],"default":"rux pink"},"$preview":{"width":1440,"height":7100}}'>
+class Component extends DCLogic {
+  renderVals() {
+    var sets = {
+      'rux pink': { text: '#ec6fab', high: '#f5a9cb', low: '#331827', line: '#6b2a4c' },
+      'starlight indigo': { text: '#9fb3ff', high: '#b3c7ff', low: '#151d45', line: '#2f3f8f' }
+    };
+    var c = sets[this.props.accent] || sets['rux pink'];
+    return { c: c };
+  }
+}
+</script>
+</body>
+</html>

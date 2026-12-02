@@ -54,12 +54,19 @@ func hostTailnetName() string {
 	return tailnetName
 }
 
-// advertiseFor is the host:port a guest of runtime uses to reach the runner listener.
+// advertiseFor is the host:port a guest of runtime uses to reach the runner listener: the
+// tailnet name for remote runtimes; for Tart's, the host's vmnet address (their runners try
+// their default gateway first; see guestnet.go); else --advertise or Apple container's gateway.
 func (s *server) advertiseFor(runtime string) string {
+	_, port, _ := net.SplitHostPort(s.advertise)
 	if remoteRuntime(runtime) {
 		if name := hostTailnetName(); name != "" {
-			_, port, _ := net.SplitHostPort(s.advertise)
 			return net.JoinHostPort(name, port)
+		}
+	}
+	if tartRuntime(runtime) && s.nets != nil && !s.nets.fixedAddr {
+		if ip := s.nets.tartAddr(); ip != "" {
+			return net.JoinHostPort(ip, port)
 		}
 	}
 	return s.advertise
@@ -118,9 +125,32 @@ func (s *server) provisionShared(t *thread, m threadMeta) {
 			m.Guest, agentName, outputLine(string(out), err), agent))
 		return
 	}
-	script := loadAgentEnv +
-		`mkdir -p "$HOME/.rux"; nohup bash -lc ` + shQuote(s.runnerCommand(&m, s.advertiseFor(record.Backend))) +
-		` >>"$HOME/.rux/runner-` + m.ID + `.log" 2>&1 </dev/null &`
+	if m.Repo != "" && m.LocalDir == "" {
+		// A branch with .rox.json or .rox.sh is added the way rox add adds it, in a folder of
+		// the thread's own; its .rox.sh runs there. The guest already has its agent.
+		if files := s.threadRoxFiles(t, m); files.found() {
+			name := "rux-" + m.ID
+			add := []string{"add", m.Guest, "--project", name, "--repo", m.Repo, "--clone-here", "--hook-output", "--no-git-agent", "--no-agents"}
+			if m.Branch != "" {
+				add = append(add, "--branch", m.Branch)
+			}
+			hookFail := false
+			if err := s.runLogged(t, s.roxBin, add, func(line string) { hookFail = hookFail || hookFailed(line) }); err != nil {
+				if hookFail {
+					fail(hookFailure(m))
+				} else {
+					fail("rox add failed: " + err.Error())
+				}
+				return
+			}
+			m.Checkout = "$HOME/" + roxProjectID(name)
+			t.mu.Lock()
+			t.meta.Checkout = m.Checkout
+			t.saveMeta()
+			t.mu.Unlock()
+		}
+	}
+	script := s.runnerScript(&m, record.Backend, runnerLog(&m))
 	t.event(ruxEv("rux_setup", "text", "starting the runner in "+m.Guest))
 	if out, err := exec.Command(s.roxBin, "exec", m.Guest, "--", "sh", "-c", script).CombinedOutput(); err != nil {
 		fail("couldn't start the runner: " + outputLine(string(out), err))

@@ -51,7 +51,7 @@ phone (PWA) ──HTTPS (tailscale serve)──▶ rux serve        (Mac: web ap
   assistant turns (up to 8 KB). Unpushed work from the old guest is gone. A thread in a guest rux
   didn't start (`--guest`) is never replaced: sending to it returns 409.
 
-Threads are grouped in [projects with managers](projects-and-managers.md). In a thread, agents can [share screenshots and files](screenshots-and-files.md), show [rich UI](rich-ui.md) and trigger [actions](actions.md). GitHub access is described under [credentials](credentials.md#github-access).
+Threads are grouped in [projects with managers](projects-and-managers.md). In a thread, agents can [share screenshots and files](screenshots-and-files.md), show [rich UI](rich-ui.md), open [reviews](review.md) of their dev servers and trigger [actions](actions.md). GitHub access is described under [credentials](credentials.md#github-access).
 
 ## The daemon
 
@@ -188,8 +188,9 @@ picks the guest type, within the project's [zone](projects-and-managers.md#zonin
 
 `cpus` is a positive whole number and `memory` a size such as `8G` or `512M` (a number and `K`, `M`, `G`
 or `T`, as `rox up --memory` takes it). They go to `rox up` as `--cpus` and `--memory`, only when set.
-Unset, a thread gets what it got before: `--memory` from `rux serve --memory` (4G) for a container, and
-rox's own defaults (and the repo's `.rox.json`) otherwise. A [project](projects-and-managers.md) can set
+Unset, a thread gets the repo's `.rox.json` value for its runtime, if the branch sets one (see
+[the repo's .rox.json and .rox.sh](projects-and-managers.md#the-repos-roxjson-and-roxsh)). Otherwise a
+container gets `--memory` from `rux serve --memory` (4G), and other runtimes get rox's own defaults. A [project](projects-and-managers.md) can set
 defaults for both, used where a thread leaves them unset.
 
 The size is saved with the thread (`cpus` and `memory` in `/api/threads`, the thread's `ThreadSummary` in
@@ -232,8 +233,8 @@ Open the `https://<machine>.<tailnet>.ts.net` URL on your phone, then Share → 
 | `--listen` | `127.0.0.1:7700` | the web app's address |
 | `--allow-user LOGIN` | | only this Tailscale login through `tailscale serve` (recommended) |
 | `--runner-listen` | `0.0.0.0:7701` | where guests' runners connect |
-| `--advertise HOST:PORT` | Apple container's gateway, runner port | how guests reach the runner listener |
-| `--guest-cidrs` | the container network's subnet | networks allowed to reach the runner listener (loopback always allowed) |
+| `--advertise HOST:PORT` | per runtime; see below | the address every local guest dials to reach the runner listener |
+| `--guest-cidrs` | the container network's subnet and this host's vmnet networks | networks allowed to reach the runner listener, replacing the defaults (loopback always allowed) |
 | `--data DIR` | `~/.rux` | data directory |
 | `--agent claude\|codex` | `claude` | agent CLI for threads with no model; see [Codex threads](#codex-threads) |
 | `--backend rox\|local` | `rox` | see [testing without Rox](#testing-without-rox) |
@@ -243,8 +244,15 @@ Open the `https://<machine>.<tailnet>.ts.net` URL on your phone, then Share → 
 | `--sleep-after DURATION` | `15m` | stop an idle thread's guest, and start it again on the next message; `0` keeps guests running |
 | `--runner-bin PATH` | | the Linux `rux` served to guests |
 | `--github` | on | GitHub access for guests and the repo picker |
-| `--model-proxy` | on | serve `/proxy/anthropic` and `/proxy/openai` on the runner listener, and give guests those instead of model keys |
+| `--model-proxy` | on | serve `/proxy/NAME` for every [configured provider](credentials.md#the-model-proxy) (`anthropic`, `openai`, the other built-ins, `harness.json`'s) on the runner listener, and give guests those instead of model keys |
 | `--vault local\|leader` | `authority.json`, else `local` | the default vault source for model keys |
+| `--review` | on | the [review host](review.md) for `rux review` |
+| `--review-listen` | `127.0.0.1:7702` | review listener rux serves to the tailnet (`tailscale serve`) |
+| `--review-public-listen` | `127.0.0.1:7703` | review listener rux funnels for reviewer links, once the first is made |
+| `--review-https PORTS` | `8443,7443,9443` | tailnet HTTPS ports to try for reviews |
+| `--review-public-https PORTS` | `10000,8443,443` | Funnel ports to try for reviewer links |
+| `--review-allow LOGINS` | `--allow-user`, else the tailnet | tailnet logins that may review; `tailnet` for anyone on it |
+| `--review-browser PATH` | the first Chromium or Chrome found | renders [note screenshots](review.md#screenshots); `none` turns them off |
 
 Guests run the Linux `rux` for their architecture. A release build downloads it from its own release
 the first time a guest asks, checks it against `checksums.txt`, and caches it in `~/.rux/runner/`.
@@ -259,10 +267,29 @@ claude setup-token && rix auth claude    # Claude Code credentials for guests
 rix auth github                          # optional: a GitHub token, instead of gh's login
 ```
 
-Guests reach the runner listener at `--advertise`. By default that's the gateway of Apple
-`container`'s default network (`container network inspect default`) on port 7701. Only addresses in
-`--guest-cidrs` (default: that network's subnet) and loopback may connect, and each thread has its
-own token.
+Guests reach the runner listener on port 7701 of this host, at an address that depends on where they
+run:
+
+| Guests | Address they dial | Allowed by default |
+| --- | --- | --- |
+| Apple `container` | the gateway of its default network (`container network inspect default`) | that network's subnet |
+| Tart VMs (`linux`, `macos`) | their own default gateway (`ip route` on Linux, `route -n get default` on macOS), which on vmnet's NAT network is always this host; if they can't find one, this host's address on its vmnet bridge | any peer on one of this host's vmnet bridges (`bridge100` and up), and the subnet `com.apple.vmnet.plist` pins with `Shared_Net_Address`/`Shared_Net_Mask`, if it does |
+| Fly.io, Railway | this host's tailnet name | the tailnet |
+
+Tart's network isn't Apple container's: macOS picks vmnet's NAT subnet when the first VM starts
+(`192.168.64.0/24`, or the next free one, such as `192.168.65.0/24`, when Apple container holds that),
+so rux doesn't guess it in advance. The vmnet bridges only exist while VMs run, so rux checks them as
+peers connect. The Thunderbolt bridge (`bridge0`) never counts.
+
+`--advertise HOST:PORT` makes every local guest dial that address, with no gateway lookup.
+`--guest-cidrs` replaces the default allowlist, vmnet bridges included; loopback is always allowed.
+Each thread also has its own token.
+
+rux starts each guest's runner with `rox exec` once `rox up` finishes, so guests need SSH but not Rex. If that
+fails, the thread fails at once with rox's message. If the runner started but hasn't connected after 2
+minutes, the thread says whether the guest ever downloaded the runner, and quotes the last line of its log
+(`~/.rux/runner.log`). It also says which address the guest was told to dial, the guest's own address, and
+whether the runner listener refuses it.
 
 ### Testing without Rox
 
@@ -332,20 +359,21 @@ A thread's **engine** is chosen with `"engine"` on `POST /api/threads`:
 | Engine | Runs in the guest | Model |
 | --- | --- | --- |
 | `claude-code` (default) | `rux runner` → `claude -p`, with the authority's MCP server in its config | Claude Code's: aliases such as `opus`, subscription or API key through the proxy |
-| `harness` | `rux runner` → `rux headless`, rux's own agent loop (`internal/harness`) without a UI | `anthropic/MODEL` or `openai/MODEL`, through the [model proxy](credentials.md#the-model-proxy) |
+| `harness` | `rux runner` → `rux headless`, rux's own agent loop (`internal/harness`) without a UI | `PROVIDER/MODEL` on any provider the [model proxy](credentials.md#the-model-proxy) serves: `anthropic/…`, `openai/…`, `ollama/…`, or one in the authority's `~/.rux/harness.json` ([models](models.md#local-and-self-hosted-servers)) |
 
 `rux headless` speaks claude's stream-json on stdin and stdout, so the runner, the thread store and the
 app need no changes. It has the harness's coding tools in the thread's directory plus the authority's MCP
 tools. (`rux agent --headless`, its old alias, went with the in-process harness.)
 Limits: a restarted harness agent replays only the text of its last 20 turns, not its tool history;
-cost isn't tracked (`cost` stays 0); a model change on a running harness thread takes effect only on
-restart; other providers (OpenRouter, Ollama, …) aren't served by the proxy yet.
+cost isn't tracked (`cost` stays 0); a model change on a running harness thread ends its turn and the next
+message starts it on the new model. The authority tells the runner what API a harness thread's provider
+speaks (`anthropic` or `openai`), so no `harness.json` goes into the guest.
 
-Thread and sub-agent guests are launched with `rox up --credentials=false`, so rix pushes no Claude Code
-or Codex sign-in into them (Git agent and setup sync still apply); their models go through the proxy.
+Thread and sub-agent guests are launched with `rox up --credentials=false --no-git-agent`, so rix pushes no
+Claude Code or Codex sign-in and no Git SSH agent into them (setup sync still applies); their models go through
+the proxy and git uses the GitHub token on demand ([credentials](credentials.md)).
 
 ## Not yet
 
-Pinning to other authorities, the pack-wide view and `vault: leader` need the quorum.
 For `rux serve` threads: SQLite storage and a scheduler. (Push notifications: see [notifications](notifications.md).) Tools are pre-allowed
 (`--allowedTools`) and anything else is denied (`--permission-prompts none`), so a thread has no approval prompts.

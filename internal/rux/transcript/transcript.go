@@ -7,11 +7,13 @@ import (
 	"cmp"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/spinner"
 	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/glamour/styles"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	zone "github.com/lrstanley/bubblezone"
 
 	"github.com/rex-agents/r-x/internal/harness"
@@ -45,7 +47,10 @@ type Renderer struct {
 	// Links looks up an agent link's card (ok is false while it isn't known yet); nil draws every
 	// card unresolved. LinkSel is the focused card (-1: none) and Highlight an entry to mark (-1:
 	// none): the message a link pointed at.
-	Links     func(ref string) (authapi.AgentLink, bool)
+	Links func(ref string) (authapi.AgentLink, bool)
+	// PRs looks up a pull request's card (prs.go); ok is false while it isn't known yet. nil draws
+	// every PR card plain.
+	PRs       func(repo string, number int) (authapi.PullRequest, bool)
 	LinkSel   int
 	Highlight int
 	// Found is the links the last Render drew, in order; Offsets each entry's first line.
@@ -56,6 +61,32 @@ type Renderer struct {
 	md      *glamour.TermRenderer
 	mdWidth int
 	cache   map[string]string
+	// drawn is each entry as the last Render drew it, by index. An entry is redrawn only when what
+	// it's drawn from changes, so a frame of a long transcript (a spinner tick, a new event) is
+	// mostly lookups.
+	drawn    []drawnEntry
+	drawnGen int               // themeGen the entries were drawn in
+	prCards  map[string]string // PR cards as drawn, by what they show
+}
+
+// drawnEntry is an entry as Render drew it, and what it was drawn from.
+type drawnEntry struct {
+	key   drawKey
+	block string
+	links []Link
+	prs   []authapi.PRSpan
+}
+
+// drawKey is everything an entry's block depends on besides the palette (themeGen).
+type drawKey struct {
+	e      harness.Entry
+	w      int
+	open   bool
+	prefix string
+	live   bool   // the last entry of a working turn: text streams, thinking shows "thinking…"
+	reply  bool   // a text that ends its turn: it carries its time
+	spin   string // a running tool's spinner frame
+	day    string // today: a stamp shows the time today, and the date before
 }
 
 // New makes a renderer.
@@ -98,15 +129,18 @@ func (t *Renderer) Render(snap harness.Snapshot, w int, expandAll bool, expanded
 	defer func() { t.uiEntry = -1 }()
 	line := 0 // where the next block starts
 	bar := lipgloss.NewStyle().Foreground(Pink).Render("▌")
+	if t.drawnGen != themeGen {
+		t.drawn, t.drawnGen = nil, themeGen
+	}
+	if len(t.drawn) > len(snap.Entries) {
+		t.drawn = t.drawn[:len(snap.Entries)]
+	}
+	day := time.Now().Format("2006-01-02")
 	for i, e := range snap.Entries {
 		t.Offsets[i] = line
 		t.uiEntry = -1
-		if e.Kind == "ui" {
-			t.uiEntry = i
-		}
-		block := t.entry(snap, i, e, w, expandAll || expanded[i], prefix)
-		links := entryLinks(e)
-		if block == "" && len(links) == 0 {
+		block, links, prs := t.draw(snap, i, e, w, expandAll || expanded[i], prefix, day)
+		if block == "" && len(links) == 0 && len(prs) == 0 {
 			continue
 		}
 		if len(links) > 0 {
@@ -126,6 +160,18 @@ func (t *Renderer) Render(snap harness.Snapshot, w int, expandAll bool, expanded
 				cards = append(cards, c)
 				at += strings.Count(c, "\n") + 1
 				t.Found = append(t.Found, l)
+			}
+			card := HangIndent(strings.Join(cards, "\n"), "  ", "  ")
+			if block == "" {
+				block = card
+			} else {
+				block += "\n" + card
+			}
+		}
+		if len(prs) > 0 {
+			cards := make([]string, len(prs))
+			for j, p := range prs {
+				cards[j] = t.prCard(p, w-2)
 			}
 			card := HangIndent(strings.Join(cards, "\n"), "  ", "  ")
 			if block == "" {
@@ -154,6 +200,40 @@ func (t *Renderer) Render(snap harness.Snapshot, w int, expandAll bool, expanded
 	return strings.Join(out, "\n\n") + "\n"
 }
 
+// draw is entry i's block, links and pull requests: as drawn before when nothing it depends on
+// changed.
+func (t *Renderer) draw(snap harness.Snapshot, i int, e harness.Entry, w int, open bool, prefix, day string) (string, []Link, []authapi.PRSpan) {
+	if e.Kind == "ui" {
+		// A ui block's agent links count themselves into Found as it draws: drawn afresh.
+		t.uiEntry = i
+		t.keep(i, drawnEntry{})
+		return t.entry(snap, i, e, w, open, prefix), entryLinks(e), nil
+	}
+	k := drawKey{e: e, w: w, open: open, prefix: prefix, day: day,
+		live: snap.Status == harness.Working && i == len(snap.Entries)-1}
+	switch {
+	case e.Kind == "text":
+		k.reply = isReply(snap, i)
+	case e.Kind == "tool" && e.Running:
+		k.spin = t.Spin.View()
+	}
+	if i < len(t.drawn) && t.drawn[i].key == k {
+		return t.drawn[i].block, t.drawn[i].links, t.drawn[i].prs
+	}
+	d := drawnEntry{key: k, block: t.entry(snap, i, e, w, open, prefix), links: entryLinks(e), prs: entryPRs(e)}
+	t.keep(i, d)
+	return d.block, d.links, d.prs
+}
+
+// keep stores entry i as drawn.
+func (t *Renderer) keep(i int, d drawnEntry) {
+	if i < len(t.drawn) {
+		t.drawn[i] = d
+	} else {
+		t.drawn = append(t.drawn, d)
+	}
+}
+
 // entry draws entry i, or "" for nothing.
 func (t *Renderer) entry(snap harness.Snapshot, i int, e harness.Entry, w int, open bool, prefix string) string {
 	last := i == len(snap.Entries)-1
@@ -162,10 +242,11 @@ func (t *Renderer) entry(snap harness.Snapshot, i int, e harness.Entry, w int, o
 		from := cmp.Or(e.From, "you")
 		body := WrapText(e.Text, w-4)
 		if from == "you" {
+			files := attachedLines(e.Files, w)
 			if e.Queued { // sent, not yet handed to the agent
-				return StDim.Render(HangIndent(body, "❯ ", "  ")) + "\n" + StFaint.Render("  sent · waiting for the agent")
+				return StDim.Render(HangIndent(body, "❯ ", "  ")) + files + "\n" + StFaint.Render("  sent · waiting for the agent")
 			}
-			return StText.Render(HangIndent(body, StAccent.Render("❯ "), "  "))
+			return StText.Render(HangIndent(body, StAccent.Render("❯ "), "  ")) + files + stampLine(e.At)
 		}
 		if workerRef.MatchString(e.Text) && !open { // a worker's news: one line, then its card; a click opens the rest
 			first, _, _ := strings.Cut(e.Text, "\n")
@@ -176,6 +257,9 @@ func (t *Renderer) entry(snap harness.Snapshot, i int, e harness.Entry, w int, o
 			body = strings.Join(strings.Split(body, "\n")[:10], "\n") + "\n" + StFaint.Render("…")
 		}
 		head := StDim.Render("◂ " + from)
+		if !e.At.IsZero() {
+			head += StFaint.Render(" · " + Stamp(e.At, time.Now()))
+		}
 		if !open {
 			head = zone.Mark(fmt.Sprintf("%s%d", prefix, i), head)
 		}
@@ -191,7 +275,11 @@ func (t *Renderer) entry(snap harness.Snapshot, i int, e harness.Entry, w int, o
 		} else {
 			body = t.markdown(text, w-2)
 		}
-		return HangIndent(strings.TrimLeft(body, " "), "  ", "  ")
+		out := HangIndent(strings.TrimLeft(body, " "), "  ", "  ")
+		if isReply(snap, i) {
+			out += stampLine(e.At)
+		}
+		return out
 	case "thinking":
 		text := strings.TrimSpace(e.Text)
 		if text == "" {
@@ -295,15 +383,57 @@ func Truncate(s string, w int) string {
 	if w <= 1 || lipgloss.Width(s) <= w {
 		return s
 	}
-	r := []rune(s)
-	for len(r) > 0 && lipgloss.Width(string(r)) > w-1 {
-		r = r[:len(r)-1]
-	}
-	return string(r) + "…"
+	return ansi.Truncate(s, w, "…")
 }
 
 // Opens reports whether a click on the entry opens it: tool calls, thinking and messages
 // from other agents. Render marks these as zones.
 func Opens(e harness.Entry) bool {
 	return e.Kind == "tool" || e.Kind == "thinking" || e.Kind == "ui" || (e.Kind == "user" && e.From != "you" && e.From != "")
+}
+
+// Stamp is when a message was posted: the time today, with the date before that.
+func Stamp(at, now time.Time) string {
+	at = at.Local()
+	switch {
+	case at.Format("2006-01-02") == now.Local().Format("2006-01-02"):
+		return at.Format("3:04 PM")
+	case at.Year() == now.Year():
+		return at.Format("Jan 2, 3:04 PM")
+	}
+	return at.Format("Jan 2 2006, 3:04 PM")
+}
+
+// stampLine is a message's time on a faint line of its own under it, or "" without one.
+func stampLine(at time.Time) string {
+	if at.IsZero() {
+		return ""
+	}
+	return "\n" + StFaint.Render("  "+Stamp(at, time.Now()))
+}
+
+// attachedLines are a message's attachments (Entry.Files) under it, a line each, or "".
+func attachedLines(files string, w int) string {
+	if files == "" {
+		return ""
+	}
+	var b strings.Builder
+	for _, f := range strings.Split(files, "\n") {
+		b.WriteString("\n  " + StAccent.Render("▤ ") + StDim.Render(Truncate(f, max(w-6, 8))))
+	}
+	return b.String()
+}
+
+// isReply is whether text entry i ends its turn: no more text before the next message, and the
+// turn isn't still going.
+func isReply(snap harness.Snapshot, i int) bool {
+	for _, e := range snap.Entries[i+1:] {
+		switch e.Kind {
+		case "text":
+			return false
+		case "user":
+			return true
+		}
+	}
+	return snap.Status != harness.Working
 }

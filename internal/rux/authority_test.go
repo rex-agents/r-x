@@ -18,14 +18,55 @@ import (
 )
 
 type fakeVault struct {
-	cred  Credential
-	err   error
-	calls atomic.Int32
+	cred     Credential
+	err      error
+	calls    atomic.Int32
+	secrets  map[string]string // for Secret; asked names are in asked
+	asked    []string
+	named    map[string]Credential // PROVIDER@ACCOUNT -> credential
+	accounts []string              // PROVIDER[@ACCOUNT] asked of Credential
 }
 
-func (f *fakeVault) Credential(ctx context.Context, thread, provider string) (Credential, error) {
+func (f *fakeVault) Credential(ctx context.Context, thread, provider, account string) (Credential, error) {
 	f.calls.Add(1)
+	f.accounts = append(f.accounts, provider+atAccount(account))
+	if c, ok := f.named[provider+atAccount(account)]; ok {
+		return c, nil
+	}
+	if account != "" {
+		return Credential{}, missingAccount(provider, account)
+	}
 	return f.cred, f.err
+}
+
+func (f *fakeVault) Secret(ctx context.Context, thread, name, account string) (string, error) {
+	f.calls.Add(1)
+	f.asked = append(f.asked, name+atAccount(account))
+	if v := f.secrets[name+atAccount(account)]; v != "" {
+		return v, nil
+	}
+	return "", errors.New("no " + name)
+}
+
+func (f *fakeVault) Secrets(ctx context.Context, thread string, names []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, n := range names {
+		f.asked = append(f.asked, n)
+		v := f.secrets[n]
+		if v == "" {
+			return nil, errors.New("no " + n)
+		}
+		out[n] = v
+	}
+	return out, nil
+}
+
+func (f *fakeVault) GitHub(ctx context.Context, thread string) (*rixGitHubCred, error) {
+	f.calls.Add(1)
+	if v := f.secrets["github"]; v != "" {
+		return &rixGitHubCred{Username: "x-access-token", Password: v}, nil
+	}
+	return nil, errors.New("no github")
 }
 
 // proxyServer is an authority with one thread (token "tok"), a vault and a fake upstream.
@@ -41,6 +82,7 @@ func proxyServer(t *testing.T, v VaultSource) (*server, *httptest.Server, *httpt
 	s, _, _ := testServer(t)
 	s.vaults = map[string]VaultSource{"local": v}
 	s.proxy = newModelProxy(s)
+	s.proxy.config = func() harnessConfig { return harnessConfig{} }
 	for _, p := range []string{"anthropic", "openai"} {
 		s.proxy.upstreams[p], _ = url.Parse(up.URL + "/base")
 	}
@@ -199,7 +241,7 @@ func TestLocalVaultOrder(t *testing.T) {
 		agent:   func(a, s string) string { return "" },
 		env:     func(string) string { return "" },
 	}
-	if _, err := v.Credential(context.Background(), "t", "anthropic"); err == nil || !strings.Contains(err.Error(), "rix secret set") {
+	if _, err := v.Credential(context.Background(), "t", "anthropic", ""); err == nil || !strings.Contains(err.Error(), "rix secret set") {
 		t.Errorf("missing key error = %v", err)
 	}
 	v.agent = func(a, s string) string {
@@ -208,17 +250,17 @@ func TestLocalVaultOrder(t *testing.T) {
 		}
 		return ""
 	}
-	if c, err := v.Credential(context.Background(), "t", "anthropic"); err != nil || c.Kind != "oauth" {
+	if c, err := v.Credential(context.Background(), "t", "anthropic", ""); err != nil || c.Kind != "oauth" {
 		t.Errorf("rix auth claude token: %v %v", c, err)
 	}
 	v.secrets = func(names ...string) (map[string]string, error) {
 		return map[string]string{"ANTHROPIC_API_KEY": "sk-ant-api03-Y"}, nil
 	}
-	if c, _ := v.Credential(context.Background(), "t", "anthropic"); c.Kind != "api_key" || c.Value != "sk-ant-api03-Y" {
+	if c, _ := v.Credential(context.Background(), "t", "anthropic", ""); c.Kind != "api_key" || c.Value != "sk-ant-api03-Y" {
 		t.Errorf("a rix secret should win over the agent file: %v", c)
 	}
 	v.env = func(n string) string { return map[string]string{"OPENAI_API_KEY": "sk-O"}[n] }
-	if c, _ := v.Credential(context.Background(), "t", "openai"); c.Value != "sk-O" {
+	if c, _ := v.Credential(context.Background(), "t", "openai", ""); c.Value != "sk-O" {
 		t.Errorf("env fallback: %v", c)
 	}
 }

@@ -118,6 +118,7 @@ Updates rewrite the actions when they're installed. `rox-rex uninstall` removes 
 
 ```sh
 make install                                    # rox, rix and rux into ~/.local/bin, plus the Linux rux guests run
+make uninstall                                  # remove them again, so Homebrew's are used
 go test ./...                                   # unit and golden tests, against a fake command runner
 go test ./... -update                           # rewrite golden files
 go test -tags integration ./integration/...     # boots a real Docker guest

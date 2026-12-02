@@ -3,7 +3,6 @@ package rux
 import (
 	"bufio"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -39,6 +38,7 @@ type runner struct {
 	project                  string // project name
 	role                     string // "" for a worker, "manager" for a project's manager
 	modelProxy               string // the authority's base URL for /proxy/...; when set, claude gets it and the thread token instead of model keys
+	modelKind                string // for the harness engine: the API its provider speaks (anthropic or openai), as the authority says
 	engine                   string // "" or claude-code runs claude -p; "harness" runs rux headless (the harness) in its place
 	httpBase                 string // the server's runner listener, e.g. http://192.168.65.1:7701
 
@@ -330,6 +330,9 @@ func (r *runner) handle(m wireMsg, reply func(wireMsg)) {
 			r.authority = a
 			r.procMu.Unlock()
 		}
+		r.procMu.Lock()
+		r.modelKind = m.Info["model_kind"]
+		r.procMu.Unlock()
 		r.applySettings(m.Info["model"], m.Info["effort"], m.Info["notes"], m.Info["project"])
 	case "interrupt":
 		r.procMu.Lock()
@@ -372,28 +375,12 @@ func (r *runner) sendUser(id, text string, files ...attachment) error {
 			return fmt.Errorf("starting claude: %w", err)
 		}
 	}
-	// Attached images go to claude as images, and into the guest as files
-	// in case the work needs them (a mockup to match, an icon to use).
-	var urls, paths []string
-	var content []any
-	if len(files) > 0 {
-		dir := filepath.Join(r.stateDir, "attachments")
-		os.MkdirAll(dir, 0o755)
-		for _, f := range files {
-			p := filepath.Join(dir, time.Now().Format("150405")+"-"+safeAssetName(f.Name))
-			if os.WriteFile(p, f.Data, 0o644) == nil {
-				paths = append(paths, p)
-			}
-			urls = append(urls, f.URL)
-			content = append(content, map[string]any{"type": "image", "source": map[string]any{
-				"type": "base64", "media_type": f.Mime, "data": base64.StdEncoding.EncodeToString(f.Data)}})
-		}
-	}
-	ctext := text
-	if len(paths) > 0 {
-		ctext = strings.TrimSpace(text + "\n\n(The user attached " + map[bool]string{true: "an image", false: "images"}[len(paths) == 1] + ", also saved as " + strings.Join(paths, ", ") + ".)")
-	}
-	content = append(content, map[string]any{"type": "text", "text": ctext})
+	// Every attachment is saved into the guest and named in the message (attachments.go);
+	// Claude Code also sees images and small PDFs inline. Codex and the rux harness read the
+	// text only, so they go by the paths.
+	cli, _ := agentFor(r.model)
+	content := userContent(attachmentDir(r.stateDir, id), text, files, cli == "claude" && r.engine != "harness")
+	urls, others := attachmentRefs(files)
 	b, _ := json.Marshal(map[string]any{
 		"type": "user",
 		"message": map[string]any{
@@ -411,7 +398,7 @@ func (r *runner) sendUser(id, text string, files ...attachment) error {
 	}
 	r.inMu.Unlock()
 	if announce {
-		r.emit(ruxEv("rux_user", "text", text, "images", urls, "mid", id))
+		r.emit(ruxEv("rux_user", "text", text, "images", urls, "files", others, "mid", id))
 	}
 	if _, err := r.stdin.Write(append(b, '\n')); err != nil {
 		// Part of the line may have gone through. End this claude, so the half line dies with
@@ -454,6 +441,9 @@ func (r *runner) startClaude() error {
 		}
 		if r.modelProxy != "" {
 			args = append(args, "--model-proxy", r.modelProxy)
+		}
+		if r.modelKind != "" {
+			args = append(args, "--kind", r.modelKind)
 		}
 		if r.httpBase != "" {
 			args = append(args, "--mcp", r.httpBase+"/mcp")
@@ -794,7 +784,8 @@ func (r *runner) applySettings(model, effort, notes, project string) {
 		return
 	}
 	// Codex has no live model switch either: its next turn starts on the new settings.
-	if cli, _ := agentFor(model); effort != oldEffort || cli == "codex" || oldCLI == "codex" {
+	// Nor has rux's own loop (the harness engine): it starts again on the new model.
+	if cli, _ := agentFor(model); effort != oldEffort || cli == "codex" || oldCLI == "codex" || r.engine == "harness" {
 		r.stdin.Close()
 		r.retiring = r.cmd
 		return

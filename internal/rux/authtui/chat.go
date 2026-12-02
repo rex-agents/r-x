@@ -46,7 +46,8 @@ type chatModel struct {
 	starting bool
 	err      string
 	links    linkCache
-	linkBack []linkStop // the conversations agent links were opened from, latest last
+	linkBack []linkStop    // the conversations agent links were opened from, latest last
+	dec      decodedEvents // the shown conversation's events, decoded
 
 	feed   chan tea.Msg
 	cancel context.CancelFunc
@@ -62,9 +63,7 @@ type (
 
 func newChat(c *Client, tg Target, o Options) *chatModel {
 	zone.NewGlobal()
-	v := chatview.New()
-	v.TabCycles = true
-	return &chatModel{c: c, opts: o, tg: tg, chat: v, thread: tg.Thread, sub: tg.Sub,
+	return &chatModel{c: c, opts: o, tg: tg, chat: chatview.New(), thread: tg.Thread, sub: tg.Sub,
 		events: map[string][]StoredEvent{}, fetched: map[string]bool{}, feed: make(chan tea.Msg, 256)}
 }
 
@@ -175,16 +174,20 @@ func findThread(p authapi.Pack, ok func(*authapi.ThreadSummary) bool) *authapi.T
 
 // resolve finds the lead's or the manager's thread in the pack, once it exists.
 func (m *chatModel) resolve() tea.Cmd {
+	// A lead or a project's manager can be replaced (its guest destroyed, a new one started, maybe on
+	// another authority): follow the live one rather than stay on the dead thread.
+	if m.thread != "" && m.havePack && (m.tg.Lead || m.tg.Project != "") && m.sub == "" {
+		if cur := packThread(m.pack, m.thread); cur == nil || deadThread(cur) {
+			if next := m.liveTarget(); next != nil && next.ID != m.thread {
+				m.thread = next.ID
+				return m.fetchEvents()
+			}
+		}
+	}
 	if m.thread != "" || !m.havePack {
 		return nil
 	}
-	var t *authapi.ThreadSummary
-	switch {
-	case m.tg.Lead:
-		t = findThread(m.pack, func(t *authapi.ThreadSummary) bool { return t.Kind == "lead" })
-	case m.tg.Project != "":
-		t = findThread(m.pack, func(t *authapi.ThreadSummary) bool { return t.Kind == "manager" && t.Project == m.tg.Project })
-	}
+	t := m.liveTarget()
 	if t == nil {
 		return nil
 	}
@@ -204,14 +207,14 @@ func (m *chatModel) source() convSource {
 	s.t = m.threadSummary()
 	if s.t != nil {
 		s.pending, s.starting, s.err = "", false, ""
-		s.data = decodeThread(m.events[m.slot()])
+		s.data = m.decoded()
 		if s.project == "" {
 			s.project = s.t.Project
 		}
 	} else if m.thread != "" {
-		// Not in the pack (yet): show its events without the strip.
+		// Not in the pack (yet): show its events.
 		s.t = &authapi.ThreadSummary{ID: m.thread, Status: "idle"}
-		s.data = decodeThread(m.events[m.slot()])
+		s.data = m.decoded()
 	}
 	return s
 }
@@ -219,19 +222,20 @@ func (m *chatModel) source() convSource {
 func (m *chatModel) repaint() {
 	c := buildConv(m.source())
 	c.Links = m.links.lookup(&m.pack)
+	c.PRs = m.links.prLookup()
+	c.Notice = authapi.UpdateNotice(m.pack) // the pack's cached statuses: no network here
 	m.chat.EscBack = len(m.linkBack) > 0
 	m.chat.Set(c)
 }
 
 // Update handles msg, then asks the authority about agent links the transcript drew but doesn't know.
 func (m *chatModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if lm, ok := msg.(linksMsg); ok {
-		m.links.apply(lm)
+	if m.links.handle(msg) {
 		m.repaint()
-		return m, m.links.fetch(m.c)
+		return m, m.links.fetchAll(m.c)
 	}
 	mm, cmd := m.update(msg)
-	if f := m.links.fetch(m.c); f != nil {
+	if f := m.links.fetchAll(m.c); f != nil {
 		cmd = tea.Batch(cmd, f)
 	}
 	return mm, cmd
@@ -416,10 +420,6 @@ func (m *chatModel) do(a chatview.Action) tea.Cmd {
 		id := m.thread
 		m.chat.Flash = "Interrupted"
 		return func() tea.Msg { return sentMsg{m.c.Interrupt(id)} }
-	case chatview.Select:
-		if ag := m.chat.Conv().Agents; a.Index < len(ag) {
-			return m.selectSub(ag[a.Index].ID)
-		}
 	case chatview.OpenLink:
 		l, known := m.links.lookup(&m.pack)(a.Text)
 		if why := openable(l, known); why != "" {
@@ -429,6 +429,10 @@ func (m *chatModel) do(a chatview.Action) tea.Cmd {
 		m.linkBack = append(m.linkBack, linkStop{thread: m.thread, sub: m.sub, tg: m.tg, sel: a.Index})
 		return m.show(Target{Thread: l.Thread, Sub: l.Sub}, l.Thread, l.Sub, linkQuote(m.chat, a.Index))
 	case chatview.Send:
+		if len(a.Files) > 0 && m.thread != "" { // attachments go to the conversation that's open (chatview.Conv.Attach)
+			id, text, files := m.thread, a.Text, a.Files
+			return func() tea.Msg { return sentMsg{m.c.SendFiles(id, text, files)} }
+		}
 		return m.send(a.Text)
 	}
 	return nil
@@ -500,4 +504,49 @@ func (m *chatModel) show(tg Target, thread, sub, quote string) tea.Cmd {
 		cmd = tea.Batch(cmd, m.fetchEvents())
 	}
 	return cmd
+}
+
+// decodedEvents is a conversation's events as decoded last, and which events they were.
+type decodedEvents struct {
+	slot  string
+	first *StoredEvent // the slice's first event: a refetch or a trim moves it
+	n     int
+	data  chatview.Data
+}
+
+// decoded is the shown conversation's events, decoded. They're decoded again only when they
+// changed: every repaint (a pack update, any thread's status) used to decode them all.
+func (m *chatModel) decoded() chatview.Data {
+	evs := m.events[m.slot()]
+	var first *StoredEvent
+	if len(evs) > 0 {
+		first = &evs[0]
+	}
+	if d := &m.dec; d.slot != m.slot() || d.first != first || d.n != len(evs) || first == nil {
+		*d = decodedEvents{slot: m.slot(), first: first, n: len(evs), data: decodeThread(evs)}
+	}
+	return m.dec.data
+}
+
+// liveTarget is the lead's or the project's manager thread that's alive now, if any.
+func (m *chatModel) liveTarget() *authapi.ThreadSummary {
+	switch {
+	case m.tg.Lead:
+		return findThread(m.pack, func(t *authapi.ThreadSummary) bool { return t.Kind == "lead" })
+	case m.tg.Project != "":
+		return findThread(m.pack, func(t *authapi.ThreadSummary) bool { return t.Kind == "manager" && t.Project == m.tg.Project })
+	}
+	return nil
+}
+
+// packThread is the thread with id in p, live or not.
+func packThread(p authapi.Pack, id string) *authapi.ThreadSummary {
+	for i := range p.Authorities {
+		for j := range p.Authorities[i].Threads {
+			if t := &p.Authorities[i].Threads[j]; t.ID == id {
+				return t
+			}
+		}
+	}
+	return nil
 }

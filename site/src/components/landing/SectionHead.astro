@@ -1,0 +1,12 @@
+---
+// Eyebrow, heading and optional lede that open most sections. The heading is a slot so it can hold markup.
+interface Props { eyebrow?: string; lede?: string; id?: string; balance?: boolean }
+const { eyebrow, lede, id, balance } = Astro.props;
+---
+
+<div class="rx-head">
+  {eyebrow && <span class="rx-eyebrow">{eyebrow}</span>}
+  <h2 id={id} class:list={{ "rx-balance": balance }}><slot /></h2>
+  {lede && <p class="rx-lede">{lede}</p>}
+  <slot name="after" />
+</div>

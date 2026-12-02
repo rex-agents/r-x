@@ -22,6 +22,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/rex-agents/r-x/internal/rix"
 )
 
 // Host tools are small packages that run on the rux host (the Mac), which
@@ -63,6 +65,10 @@ type toolSpec struct {
 	Dir     string   `json:"dir"`
 	Error   string   `json:"error,omitempty"`   // why the manifest can't be used
 	Missing []string `json:"missing,omitempty"` // secrets not in the secrets file
+	// Builtin marks an action declared in rux (actions_builtin.go), which runs in its run's work
+	// folder instead of Dir. Warning is shown with it in the project's settings.
+	Builtin bool   `json:"builtin,omitempty"`
+	Warning string `json:"warning,omitempty"`
 	timeout time.Duration
 }
 
@@ -76,6 +82,9 @@ type toolHost struct {
 	sems      map[string]chan struct{}
 	runs      map[string]*toolRun
 	approvals map[string]chan string // UI id -> the user's answer
+	// leaderVault reports whether the authority's secrets come from the pack's vault host, whose
+	// secret names it can't list: then no secret is marked missing ahead of a run.
+	leaderVault func() bool
 }
 
 func newToolHost(dataDir string) *toolHost {
@@ -93,10 +102,15 @@ func envKey(name string) string {
 // load reads every tool's manifest. Broken ones come back with Error set.
 func (h *toolHost) load() []*toolSpec {
 	ents, _ := os.ReadDir(h.dir)
-	// Only the names: values are fetched from rix when an action runs.
-	sec, secErr := rixSecretNames()
-	if secErr != nil {
-		log.Printf("reading secret names from rix: %v", secErr)
+	// Only the names: values are fetched from the thread's vault when an action runs. The vault
+	// host's names can't be listed, and neither can a named account's: those aren't checked here.
+	remote := h.leaderVault != nil && h.leaderVault()
+	var sec map[string]bool
+	if !remote {
+		var secErr error
+		if sec, secErr = rixSecretNames(); secErr != nil {
+			log.Printf("reading secret names from rix: %v", secErr)
+		}
 	}
 	var out []*toolSpec
 	for _, e := range ents {
@@ -105,6 +119,11 @@ func (h *toolHost) load() []*toolSpec {
 		}
 		dir := filepath.Join(h.dir, e.Name())
 		t := &toolSpec{Name: e.Name(), Dir: dir}
+		if isBuiltinAction(e.Name()) {
+			t.Error = e.Name() + " is a built-in action's name: rename this folder"
+			out = append(out, t)
+			continue
+		}
 		b, err := os.ReadFile(filepath.Join(dir, "tool.json"))
 		if err == nil {
 			err = json.Unmarshal(b, t)
@@ -136,11 +155,23 @@ func (h *toolHost) load() []*toolSpec {
 				err = fmt.Errorf("argument %s: type must be string, file or bool", a.Name)
 			}
 		}
+		envs := map[string]bool{}
 		for _, k := range t.Secrets {
-			if err == nil && !envNameRE.MatchString(k) {
+			// NAME, or NAME@ACCOUNT for a named rix account's; the action sees it as $NAME.
+			base, account, named := strings.Cut(k, "@")
+			if err == nil && !envNameRE.MatchString(base) {
 				err = fmt.Errorf("bad secret name %q", k)
 			}
-			if !sec[k] {
+			if err == nil && named {
+				if aerr := rix.ValidAccount(account); aerr != nil {
+					err = fmt.Errorf("bad secret %q: %v", k, aerr)
+				}
+			}
+			if err == nil && envs[base] {
+				err = fmt.Errorf("secret %s is listed twice", base)
+			}
+			envs[base] = true
+			if !remote && !named && !sec[k] {
 				t.Missing = append(t.Missing, k)
 			}
 		}
@@ -149,13 +180,14 @@ func (h *toolHost) load() []*toolSpec {
 		}
 		out = append(out, t)
 	}
+	out = append(out, builtinActions()...)
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }
 
 func (h *toolHost) get(name string) *toolSpec {
 	for _, t := range h.load() {
-		if t.Name == name {
+		if t.Name == name && (t.Builtin || !isBuiltinAction(name)) {
 			return t
 		}
 	}
@@ -178,6 +210,9 @@ func (h *toolHost) sem(t *toolSpec) chan struct{} {
 
 type toolRun struct {
 	ID, Tool, Thread string
+	// token lets a built-in action's run call back to the authority on loopback (handleHostSim).
+	// It's only in the run's environment on the host, and stops working when the run ends.
+	token string
 
 	mu       sync.Mutex
 	lines    []string
@@ -354,7 +389,7 @@ func (s *server) handleGuestToolRun(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	run := &toolRun{ID: id, Tool: spec.Name, Thread: m.ID, notify: make(chan struct{}), state: "starting"}
+	run := &toolRun{ID: id, Tool: spec.Name, Thread: m.ID, notify: make(chan struct{}), state: "starting", token: randHex(24)}
 	s.tools.mu.Lock()
 	s.tools.runs[id] = run
 	s.tools.mu.Unlock()
@@ -623,23 +658,32 @@ func (s *server) execRun(run *toolRun, spec *toolSpec, proj *project, t *thread,
 		"RUX_STATE=" + state, "RUX_RESULT=" + result, "RUX_THREAD=" + t.meta.ID, "RUX_PROJECT=" + proj.ID, "RUX_REPO=" + proj.Repo,
 		"RUX_GIT_BRANCH=" + req.Git.Branch, "RUX_GIT_COMMIT=" + req.Git.Commit,
 	}
+	if spec.Builtin {
+		// Only built-in actions call back to the authority: on loopback, with the run's token.
+		env = append(env, "RUX_RUN_TOKEN="+run.token, "RUX_AUTHORITY="+s.hostCallbackURL(), "RUX_SIMD_ADDR="+s.simdAddr())
+	}
 	for k, v := range vals {
 		env = append(env, "RUX_ARG_"+envKey(k)+"="+v)
 	}
 	for _, st := range spec.Settings {
 		env = append(env, "RUX_SETTING_"+envKey(st.Name)+"="+cmpOr(proj.ToolSettings[spec.Name][st.Name], st.Default))
 	}
-	sec, missing, secErr := rixSecrets(spec.Secrets)
-	if secErr == nil && len(missing) > 0 {
-		secErr = fmt.Errorf("rix has no secret %s; run rix secret set %s", strings.Join(missing, ", "), missing[0])
-	}
+	// The secrets come from the thread's vault, like its model keys: this host's rix, or the
+	// pack's vault host (policed and audited there), never one standing in for the other.
+	vault := s.vaultFor(&t.meta)
+	sec, secErr := s.toolSecrets(vault, t.meta.ID, spec.Secrets)
 	if secErr != nil {
-		finish("failed", -1, "couldn't get its secrets from rix: "+secErr.Error())
+		from := "rix"
+		if vault != "local" {
+			from = "the " + vault + " vault"
+		}
+		finish("failed", -1, "couldn't get its secrets from "+from+": "+secErr.Error())
 		return
 	}
 	var secretVals []string
 	for _, k := range spec.Secrets {
-		env = append(env, k+"="+sec[k])
+		base, _, _ := strings.Cut(k, "@")
+		env = append(env, base+"="+sec[k])
 		if len(sec[k]) >= 6 {
 			secretVals = append(secretVals, sec[k])
 		}
@@ -655,6 +699,9 @@ func (s *server) execRun(run *toolRun, spec *toolSpec, proj *project, t *thread,
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", spec.Run)
 	cmd.Dir, cmd.Env = spec.Dir, env
+	if spec.Builtin {
+		cmd.Dir = work
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 5 * time.Second
@@ -783,6 +830,9 @@ func (s *server) askApproval(t *thread, run *toolRun, spec *toolSpec, vals map[s
 	kids := []any{}
 	if spec.Description != "" {
 		kids = append(kids, map[string]any{"type": "Text", "props": map[string]any{"text": spec.Description, "tone": "muted"}})
+	}
+	if spec.Warning != "" {
+		kids = append(kids, map[string]any{"type": "Text", "props": map[string]any{"text": "⚠ " + spec.Warning, "tone": "warn"}})
 	}
 	if len(items) > 0 {
 		kids = append(kids, map[string]any{"type": "KeyValue", "props": map[string]any{"items": items}})
@@ -915,4 +965,18 @@ func (s *server) storeAsset(t *thread, src, name, caption string, quiet bool) (s
 	t.appendLocked("rux", 0, ruxEv("rux_asset", "file", file, "name", name, "caption", caption,
 		"mime", strings.Split(ctype, ";")[0], "inline", inline, "size", n, "url", u, "quiet", quiet))
 	return u, nil
+}
+
+// toolSecrets reads an action's secrets (NAME or NAME@ACCOUNT) from a vault source.
+func (s *server) toolSecrets(vault, thread string, names []string) (map[string]string, error) {
+	if len(names) == 0 {
+		return map[string]string{}, nil
+	}
+	src, err := s.vaultSource(vault)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	return src.Secrets(ctx, thread, names)
 }

@@ -6,7 +6,7 @@ sidebar:
 # Guests and backends
 
 A guest is a disposable machine (container, VM, cloud machine or sandbox) that rox boots, reaches over
-SSH and runs a Rex server in. The backend decides what kind of machine it is.
+SSH. With the optional [rox-rex](rex-hook.md) hook it also runs a Rex server in it. The backend decides what kind of machine it is.
 
 `rox up [container|linux|macos|fly|railway|proxmox|proxmox-vm]` chooses a backend. Without the argument, rox uses
 `"backend"` from `.rox.local.json`, then from `.rox.json` on the branch; with neither it stops and
@@ -14,7 +14,7 @@ asks you to choose one. See [Project settings](project-settings.md).
 
 | Backend | What runs | User | Needs |
 | --- | --- | --- | --- |
-| `container` | a container from the `rox:linux` image (Debian, sshd, Rex, git, Docker) | `workspace` | an engine: Apple `container` (default on Apple Silicon Macs), `docker` (default elsewhere), or `podman` |
+| `container` | a container from the `rox:linux` image (Debian, sshd, git, Docker; rox-rex installs Rex on first boot) | `workspace` | an engine: Apple `container` (default on Apple Silicon Macs), `docker` (default elsewhere), or `podman` |
 | `linux` | a Linux VM cloned from a Tart template | `admin` by default | an Apple Silicon Mac, Tart, and a template from `rox template linux` |
 | `macos` | a macOS VM cloned from a Tart template | `admin` by default | the same, with `rox template macos` |
 | `fly` | a Fly Machine with a volume for the home directory | `workspace` | the Fly CLI, logged in |

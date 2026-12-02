@@ -48,6 +48,12 @@ func Hook(event, name string, stdin io.Reader, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if len(launch.Accounts) > 0 {
+		// The guest keeps the accounts it was launched with: later pushes (rix apply) use them too.
+		if err := rememberAccounts(g.Name, launch.Accounts); err != nil {
+			return err
+		}
+	}
 	reply := contract.Reply{Schema: contract.Schema}
 	out := &Outcome{}
 	write := func() error {
@@ -235,4 +241,19 @@ func plural(n int, one, many string) string {
 		return one
 	}
 	return many
+}
+
+// GitLaunchSettings is what a pre-clone answers besides the agent: the pinned Git server keys
+// for the launch (override is its --git-known-hosts) and whether the guest keeps its Git agent
+// for its whole life. rux's hook uses it when the keys come from the pack's vault host.
+func GitLaunchSettings(override string) (knownHostsText string, forward bool, err error) {
+	c, err := LoadConfig("")
+	if err != nil {
+		return "", false, err
+	}
+	if knownHostsText, err = knownHosts(c, override); err != nil {
+		return "", false, err
+	}
+	forward, err = c.GitAgent()
+	return knownHostsText, forward, err
 }

@@ -57,9 +57,9 @@ func listProviderModels(ctx context.Context, cfg harnessConfig, provider string)
 	var ids []string
 	var err error
 	if pc.Kind == "anthropic" {
-		ids, err = harness.ListAnthropicModels(ctx, key, pc.BaseURL)
+		ids, err = harness.ListAnthropicModels(ctx, key, normBase(pc.Kind, pc.BaseURL))
 	} else {
-		ids, err = harness.ListOpenAIModels(ctx, pc.BaseURL, key, pc.Headers)
+		ids, err = harness.ListOpenAIModels(ctx, normBase(pc.Kind, pc.BaseURL), key, pc.Headers)
 	}
 	out := make([]string, len(ids))
 	for i, id := range ids {

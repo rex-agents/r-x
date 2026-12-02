@@ -11,7 +11,9 @@ import (
 // A project's zone limits the kinds of guest its threads run on. Each kind is a rox runtime,
 // and for containers the engine that runs them:
 //
-//	macos, linux            Tart VMs (on a Mac)
+//	macos, linux            Tart VMs (on a Mac); macos covers macos:xcode too
+//	macos:xcode             a Tart macOS VM from a template with Xcode and the iOS Simulator
+//	                        (rox template macos --xcode), so rox up macos --image TEMPLATE
 //	container:apple         Apple's container CLI (rox's engine "container")
 //	container:docker        Docker
 //	container:podman        Podman
@@ -31,13 +33,13 @@ var zoneEngines = []struct{ zone, rox string }{{"apple", "container"}, {"docker"
 
 // guestKinds is every kind of guest, in the order a default is picked from: local containers
 // first, then Tart VMs, then a Proxmox node, then the cloud.
-var guestKinds = []string{"container:apple", "container:docker", "container:podman", "linux", "macos", "proxmox", "proxmox-vm", "fly", "railway"}
+var guestKinds = []string{"container:apple", "container:docker", "container:podman", "linux", "macos", "macos:xcode", "proxmox", "proxmox-vm", "fly", "railway"}
 
 // allKinds adds host, which isn't a guest.
 var allKinds = append(slices.Clone(guestKinds), "host")
 
 // zoneValues is what a zone may list, for messages.
-const zoneValues = "macos, linux, container, container:apple, container:docker, container:podman, proxmox, proxmox-vm, fly, railway or host"
+const zoneValues = "macos, macos:xcode, linux, container, container:apple, container:docker, container:podman, proxmox, proxmox-vm, fly, railway or host"
 
 // parseZone checks and normalizes a zone: lower case, no duplicates, in allKinds' order, with
 // "container" standing for every engine. Values may also be comma-separated.
@@ -63,12 +65,16 @@ func parseZone(values []string) ([]string, error) {
 		out = append(out, "container")
 	}
 	for _, k := range allKinds {
-		if seen[k] && !(seen["container"] && strings.HasPrefix(k, "container:")) {
+		if seen[k] && !(seen["container"] && strings.HasPrefix(k, "container:")) && !(seen["macos"] && k == xcodeKind) {
 			out = append(out, k)
 		}
 	}
 	return out, nil
 }
+
+// xcodeKind is a macOS guest with Xcode. A zone's macos allows it, as container allows every
+// engine: it's a macOS VM like any other, only from another template.
+const xcodeKind = "macos:xcode"
 
 // zoneKinds expands a zone to the kinds it allows. Unzoned allows every guest kind, not host.
 func zoneKinds(zone []string) map[string]bool {
@@ -80,11 +86,14 @@ func zoneKinds(zone []string) map[string]bool {
 		return out
 	}
 	for _, z := range zone {
-		if z == "container" {
+		switch z {
+		case "container":
 			for _, e := range zoneEngines {
 				out["container:"+e.zone] = true
 			}
-		} else {
+		case "macos":
+			out["macos"], out[xcodeKind] = true, true
+		default:
 			out[z] = true
 		}
 	}
@@ -165,15 +174,18 @@ func roxEngine(zoneName string) string {
 	return ""
 }
 
-// parseRuntime checks a request's runtime: "", a rox runtime, or container:ENGINE. It returns
-// the runtime and the engine by its zone name.
+// parseRuntime checks a request's runtime: "", a rox runtime, container:ENGINE or macos:xcode.
+// It returns the runtime and the engine by its zone name, or "xcode" for macos:xcode.
 func parseRuntime(want string) (rt, eng string, err error) {
 	rt, eng, _ = strings.Cut(strings.ToLower(strings.TrimSpace(want)), ":")
 	if rt == "" && eng == "" {
 		return "", "", nil
 	}
+	if rt == "macos" && eng == "xcode" {
+		return rt, eng, nil
+	}
 	if !runtimes[rt] || eng != "" && rt != "container" {
-		return "", "", &reqError{400, "runtime must be container, container:apple, container:docker, container:podman, linux, macos, proxmox, proxmox-vm, fly or railway"}
+		return "", "", &reqError{400, "runtime must be " + runtimeValues}
 	}
 	if eng != "" {
 		kind := guestKind("container", eng)
@@ -185,11 +197,22 @@ func parseRuntime(want string) (rt, eng string, err error) {
 	return rt, eng, nil
 }
 
+// runtimeValues is what a request's runtime may be, for messages.
+const runtimeValues = "container, container:apple, container:docker, container:podman, linux, macos, macos:xcode, proxmox, proxmox-vm, fly or railway"
+
 // placement is where pickRuntime puts a new thread: on the host, or in a new guest of rox up's
-// runtime, with an engine for rox up --engine ("" leaves it to rox's config).
+// runtime, with an engine for rox up --engine ("" leaves it to rox's config). xcode is a macOS
+// guest from the authority's Xcode template.
 type placement struct {
 	host       bool
 	rt, engine string
+	xcode      bool
+}
+
+// placementOf is the placement for a guest kind.
+func placementOf(kind string) placement {
+	r, e, _ := strings.Cut(kind, ":")
+	return placement{rt: r, engine: roxEngine(e), xcode: kind == xcodeKind}
 }
 
 // pickRuntime decides where a new thread runs. zone is its project's; caps is what this
@@ -267,8 +290,7 @@ func pickRuntime(zone, caps []string, want string, local bool, projectID, author
 		if len(engines) > 0 {
 			return container(engines), nil
 		}
-		r, e, _ := strings.Cut(ok[0], ":")
-		return placement{rt: r, engine: roxEngine(e)}, nil
+		return placementOf(ok[0]), nil
 	case rt == "container" && eng == "":
 		zoned, ok := usable(true)
 		if len(zoned) == 0 {
@@ -285,15 +307,18 @@ func pickRuntime(zone, caps []string, want string, local bool, projectID, author
 	}
 	kind := rt
 	if eng != "" {
-		kind = "container:" + eng
+		kind = rt + ":" + eng
 	}
 	if !zk[kind] {
 		return placement{}, zoneErr(kind)
 	}
 	if !can(kind) {
+		if kind == xcodeKind && can("macos") {
+			return placement{}, capErr(kind + " (it has no macOS template with Xcode; run rox template macos --xcode there)")
+		}
 		return placement{}, capErr(kind)
 	}
-	return placement{rt: rt, engine: roxEngine(eng)}, nil
+	return placementOf(kind), nil
 }
 
 // placeKinds is the kinds of guest a request could run on, for the pack to place it on an
@@ -314,7 +339,7 @@ func placeKinds(zone []string, want string, local bool) []string {
 		case rt == "":
 			out = append(out, k)
 		case rt == "container" && eng == "" && strings.HasPrefix(k, "container:"),
-			k == rt, eng != "" && k == "container:"+eng:
+			eng == "" && k == rt, eng != "" && k == rt+":"+eng:
 			out = append(out, k)
 		}
 	}

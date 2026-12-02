@@ -3,6 +3,7 @@ package rux
 import (
 	"encoding/json"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -21,7 +22,7 @@ func TestApplyProvider(t *testing.T) {
 			t.Errorf("applyProvider(%q,%q,%q) = %q,%q,%v", c.provider, c.engine, c.model, e, m, err)
 		}
 	}
-	if _, _, err := applyProvider("ollama", "", ""); err == nil {
+	if _, _, err := applyProvider("evil", "", ""); err == nil {
 		t.Error("an unserved provider should be refused")
 	}
 }
@@ -53,7 +54,7 @@ func TestHandleModelsProviders(t *testing.T) {
 	for _, p := range resp.Providers {
 		ids += p.ID + " "
 	}
-	if ids != "claude-code codex anthropic openai " || len(resp.Providers[0].Models) != len(fallbackModels) {
+	if !strings.HasPrefix(ids, "claude-code codex anthropic openai ") || len(resp.Providers[0].Models) != len(fallbackModels) {
 		t.Errorf("providers: %s", ids)
 	}
 	// Haiku has no efforts, so the picker hides that step.

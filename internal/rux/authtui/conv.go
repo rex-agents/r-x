@@ -20,11 +20,11 @@ import (
 
 // decodeThread decodes a thread's stored events for the transcript.
 func decodeThread(evs []StoredEvent) chatview.Data {
-	raw := make([]json.RawMessage, len(evs))
+	raw, ts := make([]json.RawMessage, len(evs)), make([]int64, len(evs))
 	for i, se := range evs {
-		raw[i] = se.Ev
+		raw[i], ts[i] = se.Ev, se.TS
 	}
-	return chatview.Decode(raw)
+	return chatview.DecodeAt(raw, ts)
 }
 
 // convSource is everything a conversation's view is made from.
@@ -115,23 +115,14 @@ func buildConv(s convSource) chatview.Conv {
 		if t.Guest != "" {
 			c.Where += " · " + t.Guest
 		}
-		if len(t.SubAgents) > 0 {
-			c.Agents = append(c.Agents, chatview.Agent{ID: "", Name: role(t), Status: t.Status})
-			for i, sa := range t.SubAgents {
-				c.Agents = append(c.Agents, chatview.Agent{ID: sa.ID, Name: cmpOr(sa.Name, sa.ID), Status: sa.Status})
-				if sa.ID == s.sub {
-					c.Sel = i + 1
-				}
-			}
-		}
-		if c.Snap.Status == harness.Working && s.sub == "" && len(c.Agents) > 0 {
-			c.Agents[0].Detail = c.Snap.Detail
-		}
 	}
 	// The composer's hint row: the harness, model and effort it runs (the defaults until it starts).
 	c.Harness, c.Model, c.Effort = "claude code", "", ""
 	if t != nil {
 		c.Harness, c.Model, c.Effort = transcript.ComposerHarness(t.Engine, t.Model), t.Model, t.Effort
+		if t.Account != "" {
+			c.Harness += " · " + t.Account // its named model account, as the web app shows it
+		}
 	}
 	lead := s.lead || (t != nil && t.Kind == "lead")
 	mgr := !lead && (t == nil || t.Kind == "manager")
@@ -179,6 +170,7 @@ func buildConv(s convSource) chatview.Conv {
 		}
 		c.Welcome = w
 	}
+	c.Attach = t != nil && !c.ReadOnly // files go with a message to a conversation that's started
 	return c
 }
 
@@ -243,6 +235,7 @@ func (m *Model) repaint() {
 	}
 	c := buildConv(m.convSource())
 	c.Links = m.links.lookup(&m.pack)
+	c.PRs = m.links.prLookup()
 	m.chat.EscBack = len(m.linkBack) > 0
 	m.chat.Set(c)
 }
@@ -268,11 +261,6 @@ func (m *Model) doChat(a chatview.Action) tea.Cmd {
 		id := m.convID
 		m.flash = "Interrupted " + id
 		return func() tea.Msg { return sentMsg{m.c.Interrupt(id)} }
-	case chatview.Select:
-		agents := m.chat.Conv().Agents
-		if a.Index < len(agents) {
-			return m.openConv(m.convID, agents[a.Index].ID)
-		}
 	case chatview.Send:
 		text := a.Text
 		if g := m.mgr; g != nil {
@@ -290,8 +278,8 @@ func (m *Model) doChat(a chatview.Action) tea.Cmd {
 				return mgrStartedMsg{g, id, err}
 			}
 		}
-		id := m.convID
-		return func() tea.Msg { return sentMsg{m.c.Send(id, text)} }
+		id, files := m.convID, a.Files
+		return func() tea.Msg { return sentMsg{m.c.SendFiles(id, text, files)} }
 	}
 	return nil
 }

@@ -128,7 +128,10 @@ type Guest struct {
 	Projects []*Project  `json:"projects"`
 	Funnels  []*Exposure `json:"funnels"`
 	// Serves are like Funnels, but Tailscale serves them only to the tailnet.
-	Serves       []*Exposure   `json:"serves"`
+	Serves []*Exposure `json:"serves"`
+	// Tunnels are guest ports reachable at 127.0.0.1:Local on this machine, without Tailscale
+	// (rox tunnel). Their HTTPS and URL are unset.
+	Tunnels      []*Exposure   `json:"tunnels,omitempty"`
 	ShellWindows []ShellWindow `json:"shell_windows"`
 	// Agents are the agent CLIs rox installed, as {agent: version}.
 	Agents map[string]string `json:"agents"`

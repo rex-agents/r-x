@@ -14,6 +14,10 @@ reports. Unless set to `off` or `notify` (config `updates`, or `RIX_UPDATES`), a
 before running other commands, at most every six hours, and then refreshes rox's Rex actions. Development builds
 don't update.
 
+`rix self-update` replaces only rix. rux, rox, rix and rox-rex ship as one release, so `rux update` updates all
+four together, with Homebrew or from the release archive. The rux authority also checks for new releases and shows
+them in the web app and TUIs. See [rux updates](../rux/updates.md).
+
 ## Migrating from Python rox
 
 ```sh

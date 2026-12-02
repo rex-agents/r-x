@@ -226,23 +226,66 @@ func (s *server) localHost() authapi.HostInfo {
 		}
 	}
 	h.Disk, h.DiskFree = homeDisk()
-	// One guest per CPU, and per 4 GiB of memory (the default guest size).
+	// One guest per CPU, and per 4 GiB of memory (slotMem, the default guest size).
 	h.GuestsMax = h.CPUs
 	if h.Mem > 0 {
-		h.GuestsMax = min(h.GuestsMax, int(h.Mem>>32))
+		h.GuestsMax = min(h.GuestsMax, int(h.Mem/slotMem))
 	}
 	h.GuestsMax = max(h.GuestsMax, 1)
 	h.Caps = s.capKinds()
-	s.mu.Lock()
-	for _, t := range s.threads {
-		t.mu.Lock()
-		if t.meta.Guest != "" && t.meta.Backend != "local" && t.meta.Status != "destroyed" && t.meta.Status != "destroying" {
-			h.GuestsUsed++
+	h.Update = s.updateStatus()
+	h.GuestsUsed = s.guestsUsed()
+	return h
+}
+
+// guestsUsed counts the guest slots this host's threads hold: one per guest, or one per 4 GiB of
+// memory for a bigger one (a 12G Xcode guest holds three), since a slot stands for memory. A
+// thread whose guest is gone (lost, or failed with no guest in rox ls) holds none: counting those
+// leaked a slot for every thread whose guest vanished or whose removal failed.
+func (s *server) guestsUsed() int {
+	var live map[string]bool // rox's guests, listed only if a failed thread needs checking
+	isLive := func(name string) bool {
+		if live == nil {
+			var gs []roxGuest
+			if s.guestLister != nil {
+				gs = s.guestLister()
+			} else {
+				gs = cachedRoxGuests()
+			}
+			live = map[string]bool{}
+			for _, g := range gs {
+				live[g.Name] = true
+			}
 		}
-		t.mu.Unlock()
+		return live[name]
+	}
+	s.mu.Lock()
+	ts := make([]*thread, 0, len(s.threads))
+	for _, t := range s.threads {
+		ts = append(ts, t)
 	}
 	s.mu.Unlock()
-	return h
+	n := 0
+	for _, t := range ts {
+		t.mu.Lock()
+		guest, backend, status, memory, runtime := t.meta.Guest, t.meta.Backend, t.meta.Status, t.meta.Memory, t.meta.Runtime
+		t.mu.Unlock()
+		if guest == "" || backend == "local" || remoteRuntime(runtime) { // Fly, Railway and Proxmox guests use another machine's room
+			continue
+		}
+		switch status {
+		case "destroyed", "destroying", "lost":
+			continue
+		case "failed":
+			// A failed thread may still hold a guest (its runner died) or none (its removal
+			// failed because the guest was already gone): rox ls decides.
+			if !isLive(guest) {
+				continue
+			}
+		}
+		n += slotsFor(memoryBytes(memory)) // a live thread counts even before rox ls lists the guest it's starting
+	}
+	return n
 }
 
 func (s *server) localAuthority() authapi.AuthorityInfo {
@@ -270,10 +313,11 @@ func (s *server) threadSummaries() []authapi.ThreadSummary {
 	}
 	s.mu.Unlock()
 	metas := make([]threadMeta, len(ts))
-	costs := make([]float64, len(ts))
+	costs := make([]threadCost, len(ts))
+	now := time.Now()
 	for i, t := range ts {
 		t.mu.Lock()
-		metas[i], costs[i] = t.meta, t.cost
+		metas[i], costs[i] = t.meta, t.costsLocked(now)
 		t.mu.Unlock()
 	}
 	children := map[string][]authapi.SubAgentSummary{}
@@ -294,7 +338,7 @@ func (s *server) threadSummaries() []authapi.ThreadSummary {
 	return out
 }
 
-func (s *server) summarize(m threadMeta, cost float64, subs []authapi.SubAgentSummary) authapi.ThreadSummary {
+func (s *server) summarize(m threadMeta, cost threadCost, subs []authapi.SubAgentSummary) authapi.ThreadSummary {
 	if subs == nil {
 		subs = []authapi.SubAgentSummary{}
 	}
@@ -309,16 +353,17 @@ func (s *server) summarize(m threadMeta, cost float64, subs []authapi.SubAgentSu
 	return authapi.ThreadSummary{
 		ID: m.ID, Project: m.Project, Title: m.Title, Status: status, Archived: m.Archived,
 		Authority: s.authName(), Guest: m.Guest, Placement: authapi.Placement{Local: m.Backend == "local", Authority: s.authName()},
-		SubAgents: subs, Cost: cost, Updated: m.Updated.UTC().Format(time.RFC3339),
+		SubAgents: subs, Cost: cost.Total, CostToday: cost.Today, CostWeek: cost.Week, Updated: m.Updated.UTC().Format(time.RFC3339),
 		Parent: m.Parent, ParentAuthority: parentAuth, Kind: publicKind(&m), Created: m.Created.UTC().Format(time.RFC3339),
 		ZoneFlag: s.zoneFlagOf(&m), CPUs: m.CPUs, Memory: m.Memory, Model: m.Model, Effort: m.Effort, Engine: m.Engine,
+		Provider: s.threadProvider(&m), Account: s.threadAccount(&m),
 	}
 }
 
 // summaryOf summarizes one thread.
 func (s *server) summaryOf(t *thread) authapi.ThreadSummary {
 	t.mu.Lock()
-	m, cost := t.meta, t.cost
+	m, cost := t.meta, t.costsLocked(time.Now())
 	t.mu.Unlock()
 	var subs []authapi.SubAgentSummary
 	s.mu.Lock()
@@ -431,6 +476,8 @@ type threadView struct {
 	Placement authapi.Placement         `json:"placement"`
 	SubAgents []authapi.SubAgentSummary `json:"subagents"`
 	Cost      float64                   `json:"cost"`
+	Provider  string                    `json:"provider,omitempty"` // the proxy provider its model uses
+	Account   string                    `json:"account,omitempty"`  // the named account its model uses, "" for the default
 }
 
 func (s *server) viewOf(t *thread) threadView {
@@ -438,7 +485,7 @@ func (s *server) viewOf(t *thread) threadView {
 	sum.SubAgents = append(sum.SubAgents, s.remoteChildren(context.Background())[sum.ID]...)
 	m := t.view()
 	m.ZoneFlag = sum.ZoneFlag
-	return threadView{threadMeta: m, Authority: sum.Authority, Placement: sum.Placement, SubAgents: sum.SubAgents, Cost: sum.Cost}
+	return threadView{threadMeta: m, Authority: sum.Authority, Placement: sum.Placement, SubAgents: sum.SubAgents, Cost: sum.Cost, Provider: sum.Provider, Account: sum.Account}
 }
 
 // subAgent serves a thread's sub-agent through one of the thread handlers: the sub-agent must
@@ -503,4 +550,12 @@ func darwinMemUsed() uint64 {
 	}
 	app := pages["Anonymous pages"] - min(pages["Pages purgeable"], pages["Anonymous pages"])
 	return (app + pages["Pages wired down"] + pages["Pages occupied by compressor"]) * page
+}
+
+// slotMem is the memory a guest slot stands for: the default guest size.
+const slotMem = 4 << 30
+
+// slotsFor is the slots a guest of mem bytes holds: one, or one per slotMem, rounded up.
+func slotsFor(mem uint64) int {
+	return max(1, int((mem+slotMem-1)/slotMem))
 }

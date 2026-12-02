@@ -33,8 +33,9 @@ var RuxSpecs = map[string]Spec{
 	"authority push revoke":  {Args: "device", Mode: "text", Title: "Rux: Stop Notifying a Device"},
 	"authority push contact": {Args: "contact?", Mode: "text", Title: "Rux: Show or Set the Push Contact"},
 
-	"project ls":   {Mode: "text", Title: "Rux: List Projects"},
-	"project zone": {Args: "project?,types*", Mode: "text", Title: "Rux: Show or Set a Project's Zone"},
+	"project ls":       {Mode: "text", Title: "Rux: List Projects"},
+	"project zone":     {Args: "project?,types*", Mode: "text", Title: "Rux: Show or Set a Project's Zone"},
+	"project accounts": {Args: "project?,choices*", Mode: "text", Title: "Rux: Show or Choose a Project's Model Accounts"},
 
 	"theme":         {Mode: "text", Title: "Rux: Show the Theme"},
 	"theme show":    {Skip: true}, // rux theme
@@ -44,6 +45,8 @@ var RuxSpecs = map[string]Spec{
 	"theme reset":   {Mode: "text", Title: "Rux: Reset the Theme"},
 
 	"version": {Mode: "text", Title: "Rux: Version"},
+	// In a terminal: it asks before updating, and streams brew's output.
+	"update": {Title: "Rux: Update rux, rox, rix and rox-rex"},
 
 	// Interactive or with many forms; run them in a terminal.
 	"quorum": {Skip: true},
@@ -52,9 +55,9 @@ var RuxSpecs = map[string]Spec{
 	// Deprecated: the Rex-pane lead and its tools.
 	"lead": {Skip: true}, "view": {Skip: true}, "skill": {Skip: true},
 	// Used by agents in guests and by rux itself, not by people in Rex.
-	"runner": {Skip: true}, "serve": {Skip: true}, "headless": {Skip: true}, "codex-bridge": {Skip: true},
-	"git-credential": {Skip: true}, "statusline": {Skip: true}, "__attach": {Skip: true},
-	"share": {Skip: true}, "screenshot": {Skip: true}, "ui": {Skip: true}, "diff": {Skip: true},
+	"runner": {Skip: true}, "serve": {Skip: true}, "headless": {Skip: true}, "codex-bridge": {Skip: true}, "hook": {Skip: true},
+	"git-credential": {Skip: true}, "statusline": {Skip: true}, "__attach": {Skip: true}, "__ios-sim": {Skip: true},
+	"share": {Skip: true}, "screenshot": {Skip: true}, "ui": {Skip: true}, "diff": {Skip: true}, "review": {Skip: true}, "sim": {Skip: true},
 	"action": {Skip: true}, "sandbox": {Skip: true}, "help": {Skip: true},
 	// rux agent's deprecated Rex-pane subcommands.
 	"agent spawn": {Skip: true}, "agent ls": {Skip: true}, "agent list": {Skip: true}, "agent read": {Skip: true},

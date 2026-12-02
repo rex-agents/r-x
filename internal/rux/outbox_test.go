@@ -19,7 +19,7 @@ import (
 
 func testServer(t *testing.T) (*server, *thread, *httptest.Server) {
 	t.Helper()
-	dir := t.TempDir()
+	dir := dataTempDir(t)
 	s := &server{threads: map[string]*thread{}, backend: "rox", dataDir: dir,
 		models: &modelCache{claudeBin: "/nonexistent/claude", dir: dir}, tools: newToolHost(dir)}
 	th, err := openThread(filepath.Join(dir, "threads", "t1"), &threadMeta{ID: "t1", Token: "tok", Status: "idle", Prompt: "do it", Backend: "rox", Guest: "rv-x-0123456789ab"})

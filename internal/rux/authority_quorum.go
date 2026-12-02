@@ -44,7 +44,9 @@ func (s *server) startQuorum(ctx context.Context, o quorumOptions) error {
 		o.Vault = &hostVault{base: quorum.RixVault{}, local: newLocalVault()}
 	}
 	cfg := quorum.Config{Dir: s.dataDir, Name: s.authName(), AdvertiseURL: o.Advertise,
-		LocalReport: s.quorumReport, Execute: s.executePlacement, Vault: o.Vault, Logf: o.Logf}
+		LocalReport: s.quorumReport, Execute: s.executePlacement, Vault: o.Vault, Logf: o.Logf,
+		SSHAgentSocket: rixPackAgent, SSHAgentRelease: rixPackAgentRelease,
+		LeaderVault: func() bool { return s.defaultVault() == "leader" }}
 	if o.Tune != nil {
 		o.Tune(&cfg)
 	}
@@ -74,7 +76,7 @@ func (s *server) startQuorum(ctx context.Context, o quorumOptions) error {
 // quorumReport is the host report this authority pushes to the leader.
 func (s *server) quorumReport(ctx context.Context) quorum.Report {
 	h := s.localHost()
-	rep := quorum.Report{Host: quorum.HostInfo{OS: h.OS, CPUs: h.CPUs, Mem: h.Mem, Load: h.Load, GuestsMax: h.GuestsMax, GuestsUsed: h.GuestsUsed, Caps: h.Caps},
+	rep := quorum.Report{Host: quorum.HostInfo{OS: h.OS, CPUs: h.CPUs, Mem: h.Mem, Load: h.Load, GuestsMax: h.GuestsMax, GuestsUsed: h.GuestsUsed, Caps: h.Caps, Update: updateJSON(h.Update)},
 		Threads: []json.RawMessage{}, Subagents: []json.RawMessage{}, Started: s.started.UTC().Format(time.RFC3339)}
 	for _, g := range s.localGuests() {
 		if b, err := json.Marshal(g); err == nil {
@@ -182,6 +184,19 @@ func (s *server) createPlaced(ctx context.Context, req createReq) (any, error) {
 		return s.viewOf(t), nil
 	}
 	req.Placement.Authority = p.Authority
+	if req.Accounts == nil && req.Kind != "lead" {
+		// The accounts are this authority's project's too, resolved here; {} (not nil) keeps
+		// the executing authority from using its own project's.
+		req.Accounts = map[string]string{}
+		s.mu.Lock()
+		if pr := s.projects[pid]; pr != nil {
+			req.Accounts = copyAccounts(pr.Accounts)
+		}
+		s.mu.Unlock()
+		if req.Accounts == nil {
+			req.Accounts = map[string]string{}
+		}
+	}
 	// The project id is this authority's; the one that runs the thread may not have it, so it
 	// gets the repo resolveProject filled in instead, and adopts (or makes) the repo's project.
 	req.Project = ""
@@ -486,6 +501,47 @@ func (h *hostVault) Get(ctx context.Context, name string) (quorum.Secret, error)
 		return quorum.Secret{Name: name, Value: v}, nil
 	}
 	return s, err
+}
+
+// ---- the vault host's Git agents for members' guests ----
+
+// packAgentName is the rix guest name the vault host keeps a member guest's Git agent under.
+// rix keys an agent's socket directory by the name's last dash-separated part, so the member's
+// dashes (and anything else that isn't a letter, digit or dot, since the name is a path in rix's
+// state) become underscores: the guest's own id, then @member, stays unique. The quorum has
+// already checked the guest's name.
+func packAgentName(member, guest string) string {
+	m := []byte(member)
+	for i, c := range m {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.') {
+			m[i] = '_'
+		}
+	}
+	return guest + "@" + strings.ReplaceAll(string(m), "..", "__")
+}
+
+// rixPackAgent starts (or finds) the vault host's Git agent for a member's guest, with this
+// host's Git keys, and returns its socket. Keys with a passphrase rix can't unlock without a
+// terminal make it fail with rix's message, which says what to run.
+func rixPackAgent(member, guest string) (string, error) {
+	var out struct {
+		Socket string `json:"socket"`
+	}
+	if err := rixJSON(&out, "git-agent", "start", packAgentName(member, guest), "--json"); err != nil {
+		return "", err
+	}
+	if out.Socket == "" {
+		return "", errors.New("rix started no Git agent")
+	}
+	return out.Socket, nil
+}
+
+// rixPackAgentRelease stops that agent and forgets the guest.
+func rixPackAgentRelease(member, guest string) {
+	var out map[string]any
+	if err := rixJSON(&out, "git-agent", "stop", packAgentName(member, guest), "--forget", "--json"); err != nil {
+		log.Printf("quorum: stopping the Git agent for %s's guest %s: %v", member, guest, err)
+	}
 }
 
 // wakeParent sends a message to the thread that started a sub-agent: here, or on the authority

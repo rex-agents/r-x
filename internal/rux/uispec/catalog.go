@@ -53,6 +53,8 @@ var Catalog = []Component{
 	{Name: "List", Group: "Data", Props: []Prop{req("items", "array", "[string | {title*, sub, badge, status (running|idle|done|failed|waiting), href}]")}},
 	{Name: "AgentLink", Group: "Data", Props: []Prop{req("ref", "string", "lead, project/NAME, thread/ID or thread/ID/SUB"), p("title", "string", ""), p("summary", "string", "the excerpt worth reading")},
 		Doc: "a card that opens another agent's conversation, with its kind, project and live status"},
+	{Name: "PullRequest", Group: "Data", Props: []Prop{p("repo", "string", "owner/name"), p("number", "number", ""), p("url", "string", "https://github.com/OWNER/REPO/pull/N, instead of repo and number")},
+		Doc: "a GitHub pull request's card: state, branches, size, checks, reviews, mergeable; opens it on GitHub"},
 	{Name: "Timeline", Group: "Data", Props: []Prop{req("items", "array", "[{label*, start* (ISO time or ms), end, status, lane}]"), p("from", "any", ""), p("to", "any", "")},
 		Doc: "a Gantt chart; lanes group bars into rows"},
 

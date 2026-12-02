@@ -70,10 +70,10 @@ func TestHeadlessStreamJSON(t *testing.T) {
 	if userText([]byte(`{"type":"user","message":{"role":"user","content":[{"type":"image"},{"type":"text","text":"hi"}]}}`)) != "hi" {
 		t.Error("userText")
 	}
-	if _, err := proxiedProvider("ollama/x", "", "http://h", "tok"); err == nil {
-		t.Error("only anthropic and openai go through the proxy")
+	if _, err := proxiedProvider("ollama/x", "", "", "http://h", "tok"); err == nil {
+		t.Error("a provider the authority gave no kind for is refused")
 	}
-	if _, err := proxiedProvider("anthropic/claude-sonnet-5-5", "", "", ""); err == nil {
+	if _, err := proxiedProvider("anthropic/claude-sonnet-5-5", "", "", "", ""); err == nil {
 		t.Error("a guest with no proxy has no keys")
 	}
 	_ = os.Remove
@@ -144,6 +144,18 @@ func TestAnyThreadSpawnsSubAgents(t *testing.T) {
 	if child.meta.Engine != "harness" || child.meta.Model != "anthropic/claude-sonnet-5-5" || child.meta.Project != pid {
 		t.Errorf("child = %+v", child.meta)
 	}
+	// The child's guest fails to start (there's no rox), in the background: its last write is the
+	// wake-up it queues for the parent. Wait for it, so nothing writes to the data dir as it goes.
+	waitFor(t, "the child's start to fail", func() bool {
+		agent.mu.Lock()
+		defer agent.mu.Unlock()
+		for _, it := range agent.outbox {
+			if strings.Contains(it.Msg.Text, "failed to start") {
+				return child.view().Status == "failed"
+			}
+		}
+		return false
+	})
 	// It shows up in the parent's subagents, and only the parent manages it.
 	var sub int
 	for _, ts := range s.threadSummaries() {
@@ -179,7 +191,7 @@ func TestResolveEngine(t *testing.T) {
 	}{
 		{"", "", "", false}, {"claude-code", "opus", "", false},
 		{"harness", "anthropic/claude-sonnet-5-5", "harness", false}, {"harness", "openai/gpt-5", "harness", false},
-		{"harness", "", "", true}, {"harness", "ollama/x", "", true}, {"other", "", "", true},
+		{"harness", "", "", true}, {"harness", "evil/x", "", true}, {"harness", "ollama/x", "harness", false}, {"other", "", "", true},
 	} {
 		got, err := s.resolveEngine(c.engine, c.model)
 		if got != c.want || (err != nil) != c.err {

@@ -15,7 +15,7 @@ The Rex-pane commands (`rux agent spawn|ls|read|send|wait|focus|stop|pane|type`,
 
 ## How the pieces fit
 
-- In every mode, each sub-agent works in its own rox guest, clones the repo over SSH with your key from rix's Git agent, and pushes its own branch `rux/NAME`. Only you merge.
+- In every mode, each sub-agent works in its own rox guest, clones the repo over HTTPS with the GitHub token the authority hands out on demand (guests get no SSH keys; see [credentials](credentials.md#github-access)), and pushes its own branch `rux/NAME`. Only you merge.
 - `rux agent` talks to the authority's lead, a project's manager or a thread; they run as the authority's threads, and their workers are threads too.
 - `rux claude` and `rux codex` leave the lead (or a project's manager) to Claude Code or Codex on your machine, with the authority's tools: their workers are the authority's threads. `rux agent spawn` uses Rex panes instead.
 - `rux serve` is a web app with a runner in each guest:
@@ -42,6 +42,8 @@ phone (PWA) ──HTTPS (tailscale serve)──▶ rux serve        (Mac: web ap
 | [Credentials](credentials.md) | What rux gets from rix, and GitHub access in guests. |
 | [Screenshots and files](screenshots-and-files.md) | `rux screenshot` and `rux share` in threads. |
 | [Rich UI, diffs and dashboards](rich-ui.md) | `rux ui` and `rux diff` in threads. |
+| [Reviews](review.md) | `rux review`: people use the agent's dev server and leave notes; you send the ones that matter. |
+| [iOS simulators](sim.md) | `rux sim`: an agent reads the simulator's screen as text, taps and types; `rux review --sim` for people (untested with the real helper). |
 | [Serve and threads](serve.md) | `rux serve`: how threads work, running it, host setup, flags. |
 | [The installed app and notifications](notifications.md) | The PWA on your home screen, HTTPS through tailscale serve, Web Push: what notifies, per-device settings, pack routing. |
 | [Projects and managers](projects-and-managers.md) | Projects, defaults, and the manager thread. |

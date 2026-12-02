@@ -15,6 +15,7 @@ config in `VISUAL`, `EDITOR` or `vi` (creating `{}` if absent) and checks that i
 | `$XDG_CONFIG_HOME/rix/config.json` (default `~/.config/rix/`) | settings; the folder is mode 0700 |
 | same folder: `claude-token`, `anthropic-api-key`, `openai-api-key`, `github-token` | secrets saved by `rix auth` (0600) |
 | same folder: `secrets.json` | [named secrets](named-secrets.md) (0600) |
+| same folder: `accounts/AGENT/NAME/…`, `accounts/secrets.json` | [named model accounts](accounts.md)' credentials (folders 0700, files 0600) |
 | same folder: `*.lock` | lock files (`config.json.lock`, `secrets.json.lock`) taken while a file is rewritten; harmless to leave |
 | `$XDG_STATE_HOME/rix/GUEST/state.json` (default `~/.local/state/rix/`) | per guest: keys held, whether to keep them, agent PID and start, agents signed in, last sync time and summary |
 | `$XDG_RUNTIME_DIR/rix/ID/agent.sock` or `/tmp/rix-UID/ID/agent.sock` | a guest's [Git agent](git-agent.md) socket |
@@ -44,6 +45,7 @@ Unknown keys are preserved when rix rewrites the file.
   `api_key_file`; both also `sync` and `version`. `version` (such as `1.2.3`) is the release rox installs when a project asks for the agent without pinning one; a version set in `.rox.json`, `.rox.local.json` or `--agents` wins, and unset means the latest release. Anything else, or two credentials
   for one agent, is an error. Credential files are read at push time, so rotating a token needs only `rix apply`.
 - `github` is `{"token_file": PATH}` or `{"off": true}`; absent means gh's login.
+- `accounts` (optional) holds [named model accounts](accounts.md): `{"claude": {"work": {"token_file": PATH}}, "codex": {"client-x": {"auth_file": PATH}}}`, one credential each, the same settings as `agents` minus `sync` and `version`. Absent means only the defaults.
 - `updates`: `auto`, `notify` or `off`; the `RIX_UPDATES` environment variable overrides it
   (see [updates](updates-and-migration.md#updates)).
 

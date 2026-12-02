@@ -1,6 +1,7 @@
 package transcript
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -8,8 +9,8 @@ import (
 
 // Composer is the one message box of the terminal UIs, wherever a message is typed: the web
 // app's composer card in text. A rounded box with who it's for at the top left and where the
-// agent works at the top right, the input inside, and the hint row on the bottom border: attach
-// (where images go with a message), harness · model · effort, and the send key.
+// agent works at the top right, any attached files and the input inside, and the hint row on the
+// bottom border: /attach (where files go with a message), harness · model · effort, and the send key.
 //
 //	╭─ api manager ─────────────────────────────────────── mac · g-api ─╮
 //	│ Tell the manager what to do                                        │
@@ -26,8 +27,9 @@ type Composer struct {
 	Disabled           string // why it's read-only ("" when it takes messages)
 	// Harness, Model and Effort are the hint row's pickers; with Harness empty they're left out.
 	Harness, Model, Effort string
-	Attach                 bool   // images can go with the message
-	Send                   string // the send hint; "" is "enter send ↑"
+	Attach                 bool     // files can go with the message (/attach, or paste or drop a path)
+	Files                  []string // the files attached so far, drawn above the input ("name · size")
+	Send                   string   // the send hint; "" is "enter send ↑"
 }
 
 // ComposerHarness names a thread's harness the way the web app's picker does.
@@ -62,7 +64,7 @@ func (c Composer) Hint(w int) string {
 	for {
 		var parts []string
 		if attach {
-			parts = append(parts, "+ attach")
+			parts = append(parts, "/attach")
 		}
 		parts = append(parts, picks...)
 		row := ""
@@ -113,6 +115,10 @@ func (c Composer) View() string {
 		input = StFaint.Render(Truncate(c.Placeholder, w-4))
 	}
 	var mid []string
+	for i, f := range c.Files {
+		line := StAccent.Render("▤ ") + StDim.Render(Truncate(fmt.Sprintf("%d %s", i+1, f), max(w-6, 4)))
+		mid = append(mid, b.Render("│")+" "+line+strings.Repeat(" ", max(w-4-lipgloss.Width(line), 0))+" "+b.Render("│"))
+	}
 	for _, line := range strings.Split(input, "\n") {
 		mid = append(mid, b.Render("│")+" "+line+strings.Repeat(" ", max(w-4-lipgloss.Width(line), 0))+" "+b.Render("│"))
 	}

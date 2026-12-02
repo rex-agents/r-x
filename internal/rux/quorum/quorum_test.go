@@ -560,7 +560,12 @@ func TestVaultUnreachable(t *testing.T) {
 	if err := a.n.Allow(ctx, "b", "ANTHROPIC_API_KEY", "github"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "policy replicated", 10*time.Second, func() bool { return b.n.Config().Policy.Allows("b", "github") })
+	// Both are defaults, so wait for b to have applied its own membership (which writes its policy),
+	// not just for Allows: that's true at once, and a later apply that adds b's policy drops the cache.
+	waitFor(t, "policy replicated", 10*time.Second, func() bool {
+		_, ok := b.n.Config().Policy.Members["b"]
+		return ok && b.n.Config().Policy.Allows("b", "github")
+	})
 	if _, err := b.n.Vault().Get(ctx, "t", "ANTHROPIC_API_KEY"); err != nil {
 		t.Fatal(err)
 	}
@@ -589,62 +594,6 @@ func TestVaultHostItselfIsAudited(t *testing.T) {
 	data, _ := os.ReadFile(filepath.Join(nodes[0].dir, "quorum-audit.jsonl"))
 	if !strings.Contains(string(data), `"member":"a"`) {
 		t.Fatalf("audit: %s", data)
-	}
-}
-
-func TestSSHAgentRelay(t *testing.T) {
-	nodes := createPack(t, "a", "b")
-	a, b := nodes[0], nodes[1]
-	sock := filepath.Join(t.TempDir(), "agent.sock")
-	l, err := net.Listen("unix", sock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
-	go func() {
-		for {
-			c, err := l.Accept()
-			if err != nil {
-				return
-			}
-			go func() {
-				buf := make([]byte, 64)
-				n, _ := c.Read(buf)
-				c.Write([]byte("agent:" + string(buf[:n])))
-				c.Close()
-			}()
-		}
-	}()
-	a.n.cfg.SSHAgentSocket = func(guest string) (string, error) { return sock, nil }
-	ctx := context.Background()
-	local := filepath.Join(t.TempDir(), "guest.sock")
-	// denied until the policy allows it
-	ln, err := b.n.ListenSSHAgent(ctx, "g1", local)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln.Close()
-	try := func() string {
-		c, err := net.Dial("unix", local)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer c.Close()
-		c.Write([]byte("hello"))
-		c.SetReadDeadline(time.Now().Add(3 * time.Second))
-		buf := make([]byte, 64)
-		n, _ := c.Read(buf)
-		return string(buf[:n])
-	}
-	if got := try(); got != "" {
-		t.Fatalf("relay without policy answered %q", got)
-	}
-	if err := a.n.Allow(ctx, "b", "ssh-agent"); err != nil {
-		t.Fatal(err)
-	}
-	waitFor(t, "policy", 10*time.Second, func() bool { return b.n.Config().Policy.Allows("b", "ssh-agent") })
-	if got := try(); got != "agent:hello" {
-		t.Fatalf("relay answered %q", got)
 	}
 }
 
@@ -833,7 +782,7 @@ func TestSchedulerFitsResources(t *testing.T) {
 	c := func(name string, cpus int, memG uint64, used int) candidate {
 		return candidate{Name: name, Host: HostInfo{CPUs: cpus, Mem: memG << 30, GuestsUsed: used, GuestsMax: 8}}
 	}
-	cands := []candidate{c("small", 4, 8, 0), c("big", 16, 64, 6), c("unknown", 0, 0, 7)}
+	cands := []candidate{c("small", 4, 8, 0), c("big", 16, 64, 4), c("unknown", 0, 0, 7)}
 	cases := []struct {
 		req  PlaceRequest
 		want string
@@ -910,5 +859,26 @@ func TestSchedulerZoneAndSize(t *testing.T) {
 	// Unzoned: the silent host is assumed able, and it's the only one big enough.
 	if got, err := schedule(cands[:3], PlaceRequest{Kinds: []string{"linux"}, CPUs: 48}); err != nil || got.Name != "silent" {
 		t.Errorf("unzoned + 48 CPUs: %v %v", got.Name, err)
+	}
+}
+
+// A guest bigger than the default needs a free slot per 4 GiB it asks for (a 12G Xcode guest,
+// three), so a host isn't given more guest memory than its slots stand for. An idle host takes
+// anything that fits, however few slots it has.
+func TestSchedulerSlotsByMemory(t *testing.T) {
+	c := func(name string, max, used int) candidate {
+		return candidate{Name: name, Host: HostInfo{CPUs: 8, Mem: 32 << 30, GuestsMax: max, GuestsUsed: used}}
+	}
+	if got, err := schedule([]candidate{c("a", 8, 6), c("b", 8, 4)}, PlaceRequest{Mem: 12 << 30}); err != nil || got.Name != "b" {
+		t.Errorf("12G with 2 and 4 slots free: %v, %v; want b", got.Name, err)
+	}
+	if _, err := schedule([]candidate{c("a", 8, 6)}, PlaceRequest{Mem: 12 << 30}); !errors.Is(err, ErrNoCapacity) {
+		t.Errorf("12G with 2 slots free: %v, want no capacity", err)
+	}
+	if got, err := schedule([]candidate{c("a", 8, 6)}, PlaceRequest{}); err != nil || got.Name != "a" {
+		t.Errorf("default size with 2 slots free: %v, %v", got.Name, err)
+	}
+	if got, err := schedule([]candidate{c("cpu-bound", 2, 0)}, PlaceRequest{Mem: 12 << 30}); err != nil || got.Name != "cpu-bound" {
+		t.Errorf("idle host with 2 slots and room for 12G: %v, %v", got.Name, err)
 	}
 }

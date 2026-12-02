@@ -12,9 +12,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -211,8 +213,46 @@ func (c *Client) ThreadEvents(id string, min int) ([]StoredEvent, error) {
 }
 
 // Send is POST /api/threads/{id}/messages.
-func (c *Client) Send(id, text string) error {
-	return c.do("POST", "/api/threads/"+url.PathEscape(id)+"/messages", map[string]string{"text": text}, nil)
+func (c *Client) Send(id, text string) error { return c.SendFiles(id, text, nil) }
+
+// Attachment limits, as the authority has them (rux attachments.go): checked here first, so a
+// file that's too big says so before it's uploaded.
+const (
+	maxSendFiles     = 10
+	maxSendFileBytes = 25 << 20
+	maxSendTotal     = 50 << 20
+)
+
+// SendFiles is POST /api/threads/{id}/messages with the files at paths attached.
+func (c *Client) SendFiles(id, text string, paths []string) error {
+	if len(paths) > maxSendFiles {
+		return fmt.Errorf("at most %d files per message", maxSendFiles)
+	}
+	type file struct {
+		Name string `json:"name"`
+		Mime string `json:"mime"`
+		Data []byte `json:"data"` // base64 in JSON
+	}
+	var files []file
+	total := 0
+	for _, p := range paths {
+		st, err := os.Stat(p)
+		if err != nil {
+			return err
+		}
+		if st.Size() > maxSendFileBytes {
+			return fmt.Errorf("%s is %d MB; each attachment must be under 25 MB", filepath.Base(p), st.Size()>>20)
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		if total += len(b); total > maxSendTotal {
+			return errors.New("the attachments are over 50 MB together")
+		}
+		files = append(files, file{Name: filepath.Base(p), Mime: mime.TypeByExtension(strings.ToLower(filepath.Ext(p))), Data: b})
+	}
+	return c.do("POST", "/api/threads/"+url.PathEscape(id)+"/messages", map[string]any{"text": text, "files": files}, nil)
 }
 
 // CreateReq is the body of POST /api/threads.

@@ -4,7 +4,9 @@
 // A source file may start with YAML frontmatter; it is kept, and `title` is added from the first
 // "# heading" (which is dropped, since Starlight renders the title) unless the frontmatter has one.
 // `editUrl` is added too. Relative .md/.mdx links are rewritten to site URLs.
-import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, existsSync } from 'node:fs';
+// Images under docs/ (svg, png, jpg, gif, webp) are copied to the same relative path, so a page's
+// relative `![...](./dir/x.svg)` works both on GitHub and on the site.
+import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, existsSync, copyFileSync } from 'node:fs';
 import { join, dirname, posix } from 'node:path';
 
 const root = new URL('../../', import.meta.url).pathname;
@@ -12,6 +14,8 @@ const siteDir = new URL('../', import.meta.url).pathname;
 const out = join(siteDir, 'src/content/docs');
 const base = (process.env.BASE ?? '/r-x').replace(/\/$/, '');
 const isDoc = (f) => /\.mdx?$/.test(f);
+const isImage = (f) => /\.(svg|png|jpe?g|gif|webp)$/i.test(f);
+const images = []; // { from, dest }: dest is the path under src/content/docs
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
@@ -26,6 +30,7 @@ const walk = (dir, rel) => {
   if (!existsSync(dir)) return;
   for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     if (e.isDirectory()) walk(join(dir, e.name), posix.join(rel, e.name));
+    else if (isImage(e.name)) images.push({ from: join(dir, e.name), dest: posix.join(rel, e.name) });
     else if (isDoc(e.name)) pages.push({ from: join(dir, e.name), repo: posix.join('docs', rel, e.name), dest: posix.join(rel, e.name) });
   }
 };
@@ -76,4 +81,9 @@ for (const p of [...seen.values()]) {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, `---\n${fm.replaceAll('__BASE__', base)}---\n\n${text}`);
 }
-console.log(`synced ${seen.size} pages`);
+for (const img of images) {
+  const file = join(out, img.dest);
+  mkdirSync(dirname(file), { recursive: true });
+  copyFileSync(img.from, file);
+}
+console.log(`synced ${seen.size} pages, ${images.length} images`);

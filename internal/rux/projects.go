@@ -27,10 +27,13 @@ type project struct {
 	Authority string `json:"authority,omitempty"`
 	Model     string `json:"model,omitempty"`
 	Effort    string `json:"effort,omitempty"`
-	CPUs      int    `json:"cpus,omitempty"`   // default rox up --cpus for new threads' guests; 0: rox's
-	Memory    string `json:"memory,omitempty"` // default rox up --memory, such as 8G; "": the authority's
-	Notes     string `json:"notes,omitempty"`
-	Archived  bool   `json:"archived,omitempty"`
+	// Accounts choose a named model account per proxy provider for new threads, such as
+	// {"anthropic": "work"}; a provider it doesn't list uses the default (accounts.go).
+	Accounts map[string]string `json:"accounts,omitempty"`
+	CPUs     int               `json:"cpus,omitempty"`   // default rox up --cpus for new threads' guests; 0: rox's
+	Memory   string            `json:"memory,omitempty"` // default rox up --memory, such as 8G; "": the authority's
+	Notes    string            `json:"notes,omitempty"`
+	Archived bool              `json:"archived,omitempty"`
 	// Zone limits the kinds of guest its threads run on (see zone.go); empty allows all.
 	Zone []string `json:"zone,omitempty"`
 	// Host tools turned on for the project, the ones that run without asking,
@@ -284,11 +287,21 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 		Tools                              *[]string
 		ToolsAllowed                       *[]string                    `json:"tools_allowed"`
 		ToolSettings                       map[string]map[string]string `json:"tool_settings"`
-		Zone                               *[]string                    `json:"zone"` // [] clears it
+		Zone                               *[]string                    `json:"zone"`     // [] clears it
+		Accounts                           *map[string]string           `json:"accounts"` // replaces the whole choice; {} or "default" values: the defaults
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		httpErr(w, 400, "bad JSON")
 		return
+	}
+	var accounts map[string]string
+	if req.Accounts != nil {
+		// Checked before the lock: it asks rix which accounts there are.
+		var err error
+		if accounts, err = s.validProjectAccounts(*req.Accounts); err != nil {
+			httpErr(w, 400, err.Error())
+			return
+		}
 	}
 	s.mu.Lock()
 	p := s.projects[r.PathValue("id")]
@@ -350,6 +363,9 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.ToolSettings != nil {
 		next.ToolSettings = req.ToolSettings
+	}
+	if req.Accounts != nil {
+		next.Accounts = accounts
 	}
 	if req.Zone != nil {
 		zone, err := projectZoneFor(&next, *req.Zone)

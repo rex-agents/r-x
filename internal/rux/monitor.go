@@ -55,6 +55,8 @@ type monitorHist struct {
 	activity   monActivity
 	usageAt    time.Time
 	usage      monUsage
+	accountsAt time.Time
+	accounts   map[string][]string // named model accounts, from rix
 }
 
 func (h *monitorHist) record(p authapi.Pack, now time.Time) {
@@ -206,7 +208,7 @@ func (s *server) fetchUsage(ctx context.Context) monUsage {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
-	cred, err := src.Credential(ctx, "monitor", "anthropic")
+	cred, err := src.Credential(ctx, "monitor", "anthropic", "")
 	if err != nil {
 		return monUsage{Note: "couldn't read the Anthropic credential: " + err.Error()}
 	}
@@ -217,7 +219,7 @@ func (s *server) fetchUsage(ctx context.Context) monUsage {
 	if err != nil {
 		return monUsage{Note: err.Error()}
 	}
-	injectCredential(req.Header, "anthropic", cred)
+	injectCredential(req.Header, "x-api-key", cred)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return monUsage{Note: "couldn't reach Anthropic: " + err.Error()}
@@ -582,6 +584,9 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 			canRun = append(canRun, el("Text", P{"text": map[bool]string{true: "checking…", false: a.Status}[a.Status == "up"], "tone": "faint"}))
 		}
 		kids = append(kids, el("Stack", P{"direction": "horizontal", "gap": 1, "wrap": true, "align": "center"}, canRun...))
+		if row := updateRow(a.Host.Update, now); row != nil {
+			kids = append(kids, row)
+		}
 		if len(hs) < 3 {
 			kids = append(kids, el("Text", P{"text": "graphs fill in as samples arrive (every 30s)", "tone": "faint"}))
 		}
@@ -645,9 +650,15 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 	}
 	exposureCard := el("Card", P{"title": "Tailscale", "subtitle": "guest ports the hosts serve to the tailnet (rox serve) or the internet (rox funnel)"}, el("Stack", P{"gap": 2}, exposureKids...))
 
+	var all []authapi.ThreadSummary
+	for _, t := range threads {
+		all = append(all, t)
+	}
+	accountsCard := s.accountsCard(all, s.monAccounts(now)) // nil, so left out, until named accounts exist
 	root := el("Stack", P{"gap": 4},
 		el("Grid", P{"columns": len(tiles), "minWidth": 140}, tiles...),
 		el("Grid", P{"columns": 2, "minWidth": 360}, subscription, activity),
+		accountsCard,
 		connections,
 		el("Grid", P{"columns": 2, "minWidth": 360}, hostCards...),
 		guestCard,

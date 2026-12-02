@@ -20,6 +20,8 @@ var builtin = struct{ orange, pink, violet, green, yellow, red, dim, faint, text
 var (
 	themeMu   sync.Mutex
 	themeHook []func()
+	// themeGen counts ApplyTheme calls: what was drawn in an older palette is drawn again.
+	themeGen int
 )
 
 // OnTheme registers fn to run after every ApplyTheme, for packages that derive their own styles
@@ -57,6 +59,7 @@ func ApplyTheme(info authapi.ThemeInfo) {
 	StBold = lipgloss.NewStyle().Bold(true).Foreground(Text)
 	StText = lipgloss.NewStyle().Foreground(Text)
 	themeMu.Lock()
+	themeGen++
 	hooks := append([]func(){}, themeHook...)
 	themeMu.Unlock()
 	for _, fn := range hooks {

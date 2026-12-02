@@ -82,9 +82,26 @@ type HostInfo struct {
 	Load       float64 `json:"load"`
 	GuestsMax  int     `json:"guests_max"`
 	GuestsUsed int     `json:"guests_used"`
-	// Caps is the kinds of guest the authority can run (macos, linux, container:apple, container:docker,
+	// Caps is the kinds of guest the authority can run (macos, macos:xcode, linux, container:apple, container:docker,
 	// container:podman, fly, railway, host), from its latest check; absent before the first.
 	Caps []string `json:"caps,omitempty"`
+	// Update is the authority's version and whether a newer r-x release is out; absent from an
+	// authority older than update checks.
+	Update *UpdateStatus `json:"update,omitempty"`
+}
+
+// UpdateStatus is GET /api/update, and HostInfo.Update: the r-x release an authority runs
+// (rux, rox, rix and rox-rex ship together), the latest one, and how to update to it.
+type UpdateStatus struct {
+	Current   string `json:"current"`            // the running version, such as v0.9.0, or "development"
+	Latest    string `json:"latest,omitempty"`   // the latest release, from the last check
+	Available bool   `json:"available"`          // Latest is newer than Current
+	Method    string `json:"method"`             // how it was installed: homebrew, archive or dev
+	Command   string `json:"command,omitempty"`  // the command that updates it, on its host, when Available
+	URL       string `json:"url,omitempty"`      // Latest's release notes
+	Checked   string `json:"checked,omitempty"`  // RFC 3339 time GitHub last answered
+	Error     string `json:"error,omitempty"`    // why the last check failed (offline, rate limit)
+	Disabled  bool   `json:"disabled,omitempty"` // checks are off here (RUX_NO_UPDATE_CHECK, or update_check: false)
 }
 
 // Capabilities is GET /api/capabilities: what an authority can run, and why not the rest.
@@ -141,6 +158,15 @@ type ThreadSummary struct {
 	Model  string `json:"model,omitempty"`
 	Effort string `json:"effort,omitempty"`
 	Engine string `json:"engine,omitempty"`
+	// Provider is the model proxy provider the thread's model uses (anthropic, openai, gemini, …), and
+	// Account the named account it's pinned to for it; empty is the default account.
+	Provider string `json:"provider,omitempty"`
+	Account  string `json:"account,omitempty"`
+	// CostToday and CostWeek are what its turns cost today and in the last 7 days (today included), in
+	// the local time of the authority that runs it, as its engine reports cost: Claude Code does; the
+	// rux harness and Codex report none, so theirs read 0 (see CostTracked).
+	CostToday float64 `json:"cost_today,omitempty"`
+	CostWeek  float64 `json:"cost_week,omitempty"`
 }
 
 // Event types carried by PackEvent.

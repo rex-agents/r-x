@@ -3,8 +3,10 @@ package chatview
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/rex-agents/r-x/internal/harness"
 )
@@ -25,11 +27,20 @@ var workerName = regexp.MustCompile(`^worker \S+ \("(.*?)"\)`)
 // Decode turns a thread's stored events (the "ev" of each record of GET
 // /api/threads/{id}/events) into transcript entries. Claude Code's stream-json goes through
 // the harness's parser; rux's own events become user, note, ui and error entries.
-func Decode(evs []json.RawMessage) Data {
+func Decode(evs []json.RawMessage) Data { return DecodeAt(evs, nil) }
+
+// DecodeAt is Decode with each event's time (unix ms, as stored): an entry's At is when the
+// event that started it was posted.
+func DecodeAt(evs []json.RawMessage, ts []int64) Data {
 	var d Data
 	var r harness.Replay
 	announced := map[string]bool{} // message ids the runner has handed to the agent
-	for _, raw := range evs {
+	for i, raw := range evs {
+		if i > 0 && i <= len(ts) && ts[i-1] > 0 { // entries the last event added
+			for j := len(r.Entries) - 1; j >= 0 && r.Entries[j].At.IsZero(); j-- {
+				r.Entries[j].At = time.UnixMilli(ts[i-1])
+			}
+		}
 		var ev map[string]any
 		if json.Unmarshal(raw, &ev) != nil {
 			continue
@@ -37,10 +48,22 @@ func Decode(evs []json.RawMessage) Data {
 		str := func(k string) string { s, _ := ev[k].(string); return s }
 		num := func(k string) float64 { f, _ := ev[k].(float64); return f }
 		switch str("type") {
+		case "rux_feedback": // a friend's note (members.go); the agent doesn't see it
+			about := ""
+			if a := str("about"); a != "" {
+				about = " (on " + a + ")"
+			}
+			r.Add(harness.Entry{Kind: "note", UI: str("fid"), Text: "💬 " + cmpOr(str("name"), str("login")) + about + ": " + str("text") + " · send it on from the web app"})
+		case "rux_feedback_sent":
+			for i := range r.Entries {
+				if r.Entries[i].Kind == "note" && r.Entries[i].UI == str("fid") {
+					r.Entries[i].Text = strings.TrimSuffix(r.Entries[i].Text, " · send it on from the web app") + " · ✓ sent to the agent"
+				}
+			}
 		case "rux_queued":
 			// Sent, not yet handed to the agent (a wake or a turn away): shown until its rux_user.
 			if mid := str("mid"); mid != "" && !announced[mid] {
-				r.Add(harness.Entry{Kind: "user", From: "you", Text: str("text"), UI: mid, Queued: true})
+				r.Add(harness.Entry{Kind: "user", From: "you", Text: str("text"), UI: mid, Queued: true, Files: attachedFiles(ev)})
 			}
 		case "rux_user":
 			if mid := str("mid"); mid != "" {
@@ -59,7 +82,7 @@ func Decode(evs []json.RawMessage) Data {
 					from = m[1]
 				}
 			}
-			r.Add(harness.Entry{Kind: "user", From: from, Text: text})
+			r.Add(harness.Entry{Kind: "user", From: from, Text: text, Files: attachedFiles(ev)})
 		case "rux_error":
 			r.Add(harness.Entry{Kind: "error", Text: str("text")})
 		case "rux_asset":
@@ -96,6 +119,11 @@ func Decode(evs []json.RawMessage) Data {
 			d.Cost += num("total_cost_usd")
 		default:
 			r.Event(ev)
+		}
+	}
+	if n := len(evs); n > 0 && n <= len(ts) && ts[n-1] > 0 {
+		for j := len(r.Entries) - 1; j >= 0 && r.Entries[j].At.IsZero(); j-- {
+			r.Entries[j].At = time.UnixMilli(ts[n-1])
 		}
 	}
 	d.Entries = r.Entries
@@ -191,4 +219,45 @@ func harnessName(h string) string {
 		return "Codex"
 	}
 	return cmpOr(h, "its harness")
+}
+
+// attachedFiles are a rux_user or rux_queued event's attachments, a line each (Entry.Files): the
+// images by name (their URL's file, without the shared-files number) and the other files
+// as "name · size".
+func attachedFiles(ev map[string]any) string {
+	var out []string
+	imgs, _ := ev["images"].([]any)
+	for _, u := range imgs {
+		s, _ := u.(string)
+		if s == "" {
+			continue
+		}
+		name := s[strings.LastIndexByte(s, '/')+1:]
+		if un, err := url.PathUnescape(name); err == nil {
+			name = un
+		}
+		if i := strings.IndexByte(name, '-'); i > 0 && strings.Trim(name[:i], "0123456789") == "" {
+			name = name[i+1:]
+		}
+		out = append(out, name)
+	}
+	files, _ := ev["files"].([]any)
+	for _, f := range files {
+		m, _ := f.(map[string]any)
+		name, _ := m["name"].(string)
+		size, _ := m["size"].(float64)
+		out = append(out, cmpOr(name, "file")+" · "+humanSize(int64(size)))
+	}
+	return strings.Join(out, "\n")
+}
+
+// humanSize is a file size for people: 512 B, 3 KB, 1.2 MB.
+func humanSize(n int64) string {
+	switch {
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%d KB", n>>10)
+	}
+	return fmt.Sprintf("%d B", n)
 }

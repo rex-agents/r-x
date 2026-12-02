@@ -1,22 +1,20 @@
 // Package chatview is the conversation view rux draws for an authority thread: `rux agent`
 // full screen, and the authority TUI's conversation, docked beside the list or full screen.
-// It is the look the in-process harness had: the transcript, the agents strip (the thread and
-// its sub-agents), the prompt in a rounded box, the welcome with the authority's mascot, the
+// It is the look the in-process harness had: the transcript, the prompt in a rounded box, the welcome with the authority's mascot, the
 // command palette (ctrl+o) and the shortcuts (?).
 //
 // The view holds no connection: its host feeds it a Conv (decoded from the thread's events
-// with Decode) and does what the Actions it returns ask (send, interrupt, select a sub-agent,
-// quit). Click zones are marked with bubblezone; the host scans its whole frame.
+// with Decode) and does what the Actions it returns ask (send, interrupt, open a link, quit). Click zones are marked with bubblezone; the host scans its whole frame.
 package chatview
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/charmbracelet/bubbles/spinner"
 	"github.com/charmbracelet/bubbles/textarea"
-	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	zone "github.com/lrstanley/bubblezone"
@@ -25,14 +23,6 @@ import (
 	"github.com/rex-agents/r-x/internal/rux/authapi"
 	"github.com/rex-agents/r-x/internal/rux/transcript"
 )
-
-// Agent is one agent of the strip above the prompt: the thread itself first, then its
-// sub-agents.
-type Agent struct {
-	ID, Name string
-	Status   string // the authority's status: running, idle, starting, failed...
-	Detail   string // what it's doing, shown while it works
-}
 
 // Welcome is what an empty conversation shows: the logo beside a greeting.
 type Welcome struct {
@@ -54,9 +44,10 @@ type Conv struct {
 	Key      string
 	Snap     harness.Snapshot
 	Header   string // the line above the transcript (status, totals); "" for none
-	Agents   []Agent
-	Sel      int  // the selected agent: the one whose conversation Snap is
-	ReadOnly bool // a sub-agent's conversation: no input, no interrupt
+	Notice   string // a line under Header, such as that an r-x update is out; "" for none
+	ReadOnly bool   // a sub-agent's conversation: no input, no interrupt
+	// Attach is that files can go with a message (/attach PATH, or paste or drop a path).
+	Attach bool
 	// Placeholder is the input's hint (for a read-only conversation: why it's read-only); Left
 	// labels the composer's top left and Where its top right. Harness, Model and Effort fill its
 	// hint row (transcript.Composer); with Harness empty the row has just the send key.
@@ -68,6 +59,9 @@ type Conv struct {
 	// Links looks up an agent link's card for the transcript (authapi/links.go); ok is false
 	// until the host knows it. nil: every card shows as unresolved.
 	Links func(ref string) (authapi.AgentLink, bool)
+	// PRs looks up a GitHub pull request's card (authapi/pr.go); ok is false until the host
+	// knows it. nil: every PR card is plain.
+	PRs func(repo string, number int) (authapi.PullRequest, bool)
 }
 
 // Kind is what an Action asks the host to do.
@@ -77,7 +71,6 @@ const (
 	None      Kind = iota
 	Send           // send Text to the conversation
 	Interrupt      // end the conversation's turn
-	Select         // show agent Index of the strip
 	Back           // esc with nothing to interrupt: the host decides (back to a list, the main thread)
 	Quit
 	Command  // a host command: Text is its Item's Act.Text
@@ -89,6 +82,7 @@ type Action struct {
 	Kind  Kind
 	Text  string
 	Index int
+	Files []string // Send: the paths of the files attached to the message
 }
 
 type panel int
@@ -109,26 +103,25 @@ type paletteState struct {
 type View struct {
 	W, H      int
 	Tr        *transcript.Renderer
-	VP        viewport.Model
+	VP        scroll
 	Input     textarea.Model
 	Follow    bool // stay at the bottom as entries arrive
 	ExpandAll bool
 	Expanded  map[string]map[int]bool // by Conv.Key, the tool calls opened with a click
 	Flash     string
 	Phase     float64 // the logo's light
-	// TabCycles makes tab and shift+tab cycle the agents (rux agent); otherwise the host has tab.
-	TabCycles bool
 	// EscBack makes esc go back even while the agent works (a conversation an agent link opened:
 	// esc returns to the one it was in); /stop and the palette still interrupt.
 	EscBack bool
 
-	linkSel int    // the focused agent link, -1 for none
-	quote   string // a message to find and mark once the conversation has entries (Highlight)
+	linkSel  int        // the focused agent link, -1 for none
+	attached []Attached // files for the next message (/attach)
+	quote    string     // a message to find and mark once the conversation has entries (Highlight)
 
 	c       Conv
 	panel   panel
 	palette *paletteState
-	zones   map[string]func() (tea.Cmd, Action)
+	zones   map[string]func() (tea.Cmd, Action) // the frame's own: the palette, the welcome
 }
 
 // New returns an empty view.
@@ -143,7 +136,7 @@ func New() *View {
 	ta.FocusedStyle.Placeholder = transcript.StFaint
 	ta.BlurredStyle = ta.FocusedStyle
 	ta.Focus()
-	return &View{Tr: transcript.New(), VP: viewport.New(80, 20), Input: ta, Follow: true, linkSel: -1,
+	return &View{Tr: transcript.New(), VP: scroll{Width: 80, Height: 20}, Input: ta, Follow: true, linkSel: -1,
 		Expanded: map[string]map[int]bool{}, zones: map[string]func() (tea.Cmd, Action){}}
 }
 
@@ -165,11 +158,12 @@ func (v *View) Set(c Conv) {
 	if c.Key != v.c.Key {
 		v.Follow = true
 		v.linkSel, v.Tr.Highlight = -1, -1
+		v.attached = nil // files attached here don't go to another conversation
+	}
+	if !c.Attach {
+		v.attached = nil
 	}
 	v.c = c
-	if c.Sel >= len(c.Agents) {
-		v.c.Sel = max(len(c.Agents)-1, 0)
-	}
 	v.Input.Placeholder = c.Placeholder
 	v.refresh()
 }
@@ -206,15 +200,8 @@ func (v *View) InsertNewline() {
 
 // Busy reports whether the conversation shows a spinner.
 func (v *View) Busy() bool {
-	if st := v.c.Snap.Status; st == harness.Working || st == harness.Starting {
-		return true
-	}
-	for _, a := range v.c.Agents {
-		if st := StatusOf(a.Status); st == harness.Working || st == harness.Starting {
-			return true
-		}
-	}
-	return false
+	st := v.c.Snap.Status
+	return st == harness.Working || st == harness.Starting
 }
 
 // Working reports whether esc interrupts.
@@ -252,13 +239,16 @@ func (v *View) Mouse(msg tea.MouseMsg) (tea.Cmd, Action) {
 				return f()
 			}
 		}
-		return nil, Action{}
+		return v.clickTranscript(msg)
 	}
 	if msg.Button == tea.MouseButtonWheelUp || msg.Button == tea.MouseButtonWheelDown {
-		var c tea.Cmd
-		v.VP, c = v.VP.Update(msg)
+		if msg.Button == tea.MouseButtonWheelUp {
+			v.VP.LineUp(wheel)
+		} else {
+			v.VP.LineDown(wheel)
+		}
 		v.Follow = v.VP.AtBottom()
-		return c, Action{}
+		return nil, Action{}
 	}
 	return nil, Action{}
 }
@@ -275,11 +265,14 @@ func (v *View) Key(k tea.KeyMsg) (tea.Cmd, Action) {
 			return nil, Action{}
 		}
 	}
-	n := len(v.c.Agents)
 	switch s := k.String(); s {
 	case "ctrl+c":
 		if v.Input.Value() != "" {
 			v.SetValue("")
+			return nil, Action{}
+		}
+		if len(v.attached) > 0 {
+			v.detach("")
 			return nil, Action{}
 		}
 		return nil, Action{Kind: Quit}
@@ -293,18 +286,6 @@ func (v *View) Key(k tea.KeyMsg) (tea.Cmd, Action) {
 			v.panel = panelShortcuts
 			return nil, Action{}
 		}
-	case "ctrl+n", "ctrl+p", "tab", "shift+tab":
-		if (s == "tab" || s == "shift+tab") && !v.TabCycles {
-			return nil, Action{}
-		}
-		if n < 2 {
-			return nil, Action{}
-		}
-		d := 1
-		if s == "ctrl+p" || s == "shift+tab" {
-			d = n - 1
-		}
-		return nil, Action{Kind: Select, Index: (v.c.Sel + d) % n}
 	case "esc":
 		if v.linkSel >= 0 {
 			v.linkSel = -1
@@ -332,10 +313,13 @@ func (v *View) Key(k tea.KeyMsg) (tea.Cmd, Action) {
 		v.VP.GotoBottom()
 	case "up", "down":
 		if v.c.ReadOnly || v.Input.LineCount() < 2 {
-			var c tea.Cmd
-			v.VP, c = v.VP.Update(k)
+			if s == "up" {
+				v.VP.LineUp(1)
+			} else {
+				v.VP.LineDown(1)
+			}
 			v.Follow = v.VP.AtBottom()
-			return c, Action{}
+			return nil, Action{}
 		}
 	case "enter":
 		text := strings.TrimSpace(v.Input.Value())
@@ -346,12 +330,14 @@ func (v *View) Key(k tea.KeyMsg) (tea.Cmd, Action) {
 			v.SetValue("")
 			return v.command(text)
 		}
-		if text == "" || v.c.ReadOnly {
+		if (text == "" && len(v.attached) == 0) || v.c.ReadOnly {
 			return nil, Action{}
 		}
+		files := v.attachedPaths()
 		v.SetValue("")
+		v.attached = nil
 		v.Follow = true
-		return nil, Action{Kind: Send, Text: text}
+		return nil, Action{Kind: Send, Text: text, Files: files}
 	}
 	switch k.String() {
 	case "pgup", "ctrl+u", "ctrl+b", "pgdown", "ctrl+f", "home", "end":
@@ -360,6 +346,16 @@ func (v *View) Key(k tea.KeyMsg) (tea.Cmd, Action) {
 	}
 	if v.c.ReadOnly {
 		return nil, Action{}
+	}
+	if k.Paste && v.c.Attach { // a dropped file pastes its path: attach it instead
+		if fs := pastedFiles(string(k.Runes)); fs != nil {
+			var paths []string
+			for _, f := range fs {
+				paths = append(paths, f.Path)
+			}
+			v.attach(paths)
+			return nil, Action{}
+		}
 	}
 	var c tea.Cmd
 	v.Input, c = v.Input.Update(k)
@@ -374,6 +370,10 @@ func (v *View) command(text string) (tea.Cmd, Action) {
 		return nil, Action{Kind: Quit}
 	case "/help", "/keys":
 		v.panel = panelShortcuts
+	case "/attach":
+		v.attach(splitPaths(strings.TrimSpace(strings.TrimPrefix(text, f[0]))))
+	case "/detach":
+		v.detach(strings.TrimSpace(strings.TrimPrefix(text, f[0])))
 	case "/interrupt", "/stop":
 		if v.Working() {
 			return nil, Action{Kind: Interrupt}
@@ -412,7 +412,7 @@ func (v *View) refresh() {
 		return
 	}
 	v.Tr.ReadOnly = v.c.ReadOnly || v.EscBack // no "esc to interrupt" when esc goes back
-	v.Tr.Links, v.Tr.LinkSel = v.c.Links, v.linkSel
+	v.Tr.Links, v.Tr.PRs, v.Tr.LinkSel = v.c.Links, v.c.PRs, v.linkSel
 	v.VP.Width = max(v.W-4, 10)
 	render := func() {
 		v.VP.SetContent(v.Tr.Render(v.c.Snap, v.VP.Width, v.ExpandAll, v.Expanded[v.c.Key], v.toolPrefix()))
@@ -432,6 +432,29 @@ func (v *View) refresh() {
 }
 
 func (v *View) toolPrefix() string { return "tool:" + v.c.Key + ":" }
+
+// clickTranscript is a click in the transcript: a tool call (or thinking, or another agent's
+// message) opens or closes, an agent link's card opens it. The transcript marks these zones as
+// it draws; they're looked up on a click rather than registered every frame, which for a long
+// transcript was most of a frame's work.
+func (v *View) clickTranscript(msg tea.MouseMsg) (tea.Cmd, Action) {
+	if v.welcoming() {
+		return nil, Action{}
+	}
+	p := v.toolPrefix()
+	for i, l := range v.Tr.Found {
+		if zone.Get(transcript.LinkZone(p, i)).InBounds(msg) {
+			return nil, Action{Kind: OpenLink, Text: l.Ref, Index: i}
+		}
+	}
+	for i, e := range v.c.Snap.Entries {
+		if transcript.Opens(e) && zone.Get(p+strconv.Itoa(i)).InBounds(msg) {
+			v.Toggle(i)
+			return nil, Action{}
+		}
+	}
+	return nil, Action{}
+}
 
 // Toggle opens or closes entry i of the conversation.
 func (v *View) Toggle(i int) {
@@ -466,9 +489,6 @@ func (v *View) View() string {
 	case panelShortcuts:
 		above = append(above, v.shortcutsView())
 	}
-	if strip := v.agentStrip(); strip != "" {
-		above = append(above, strip)
-	}
 	if v.Flash != "" {
 		above = append(above, lipgloss.PlaceHorizontal(w, lipgloss.Right, transcript.StDim.Render(transcript.Truncate(v.Flash, w-4))+"  "))
 	}
@@ -476,6 +496,9 @@ func (v *View) View() string {
 	var top []string
 	if v.c.Header != "" {
 		top = append(top, transcript.Truncate(" "+v.c.Header, w))
+	}
+	if v.c.Notice != "" {
+		top = append(top, transcript.Truncate(" "+transcript.StAccent.Render("↑ "+v.c.Notice), w))
 	}
 	rest := max(v.H-lipgloss.Height(bottom)-len(top), 3)
 
@@ -488,18 +511,6 @@ func (v *View) View() string {
 			if v.Follow {
 				v.VP.GotoBottom()
 			}
-		}
-		// Each tool call in view opens with a click.
-		for i, e := range v.c.Snap.Entries {
-			if transcript.Opens(e) {
-				i := i
-				v.zones[fmt.Sprintf("%s%d", v.toolPrefix(), i)] = func() (tea.Cmd, Action) { v.Toggle(i); return nil, Action{} }
-			}
-		}
-		// Each agent link's card opens it.
-		for i, l := range v.Tr.Found {
-			i, ref := i, l.Ref
-			v.zones[transcript.LinkZone(v.toolPrefix(), i)] = func() (tea.Cmd, Action) { return nil, Action{Kind: OpenLink, Text: ref, Index: i} }
 		}
 		body = "\n" + lipgloss.NewStyle().PaddingLeft(2).Render(v.VP.View())
 		body = lipgloss.NewStyle().Height(rest).MaxHeight(rest).Render(body)
@@ -552,46 +563,14 @@ func (v *View) welcome(h int) string {
 // with its Placeholder as the reason.
 func (v *View) promptBox() string {
 	c := transcript.Composer{Width: v.W, Border: transcript.StFaint, For: v.c.Left, Where: v.c.Where,
-		Input: v.Input.View(), Harness: v.c.Harness, Model: v.c.Model, Effort: v.c.Effort}
+		Input: v.Input.View(), Harness: v.c.Harness, Model: v.c.Model, Effort: v.c.Effort, Attach: v.c.Attach}
+	for _, a := range v.attached {
+		c.Files = append(c.Files, a.Label())
+	}
 	if v.c.ReadOnly {
 		c.Disabled = v.c.Placeholder
 	}
 	return c.View()
-}
-
-func (v *View) glyph(status string) string {
-	switch StatusOf(status) {
-	case harness.Working, harness.Starting:
-		return v.Tr.Spin.View()
-	case harness.Waiting:
-		return lipgloss.NewStyle().Foreground(transcript.Green).Render("●")
-	case harness.Failed:
-		return lipgloss.NewStyle().Foreground(transcript.Red).Render("✗")
-	}
-	return transcript.StFaint.Render("○")
-}
-
-// agentStrip lists the agents above the prompt once there are sub-agents. Click one to see it.
-func (v *View) agentStrip() string {
-	if len(v.c.Agents) < 2 {
-		return ""
-	}
-	var parts []string
-	for i, a := range v.c.Agents {
-		name := transcript.StDim.Render(a.Name)
-		if i == v.c.Sel {
-			name = lipgloss.NewStyle().Foreground(transcript.Text).Bold(true).Underline(true).Render(a.Name)
-		}
-		item := v.glyph(a.Status) + " " + name
-		if StatusOf(a.Status) == harness.Working && i != v.c.Sel && a.Detail != "" {
-			item += transcript.StFaint.Render(" " + transcript.Truncate(a.Detail, 18))
-		}
-		i := i
-		parts = append(parts, v.click(fmt.Sprintf("cv:agent:%d", i), item, func() (tea.Cmd, Action) {
-			return nil, Action{Kind: Select, Index: i}
-		}))
-	}
-	return transcript.Truncate(" "+strings.Join(parts, "   "), v.W)
 }
 
 func (v *View) panelBox(color lipgloss.Color, body string) string {
@@ -605,15 +584,11 @@ func (v *View) shortcutsView() string {
 		{"esc", "interrupt the agent"}, {"ctrl+o", "commands"},
 		{"ctrl+e", "open every tool call (or click one)"}, {"pgup / pgdn", "scroll (or the mouse wheel)"},
 	}
+	if v.c.Attach {
+		keys = append(keys, [2]string{"/attach PATH", "attach files to the message (or paste or drop them)"}, [2]string{"/detach [N]", "take them off (ctrl+c with no text: all)"})
+	}
 	if len(v.Tr.Found) > 0 {
 		keys = append(keys, [2]string{"ctrl+g, enter", "pick an agent link, open it (or click its card)"})
-	}
-	if len(v.c.Agents) > 1 {
-		k := "ctrl+n / ctrl+p"
-		if v.TabCycles {
-			k = "tab / shift+tab"
-		}
-		keys = append(keys, [2]string{k, "next / previous agent"})
 	}
 	keys = append(keys, v.c.Shortcuts...)
 	keys = append(keys, [2]string{"ctrl+c", "clear the prompt, or quit"})
@@ -629,11 +604,6 @@ func (v *View) shortcutsView() string {
 func (v *View) openPalette() {
 	p := &paletteState{}
 	add := func(label, hint string, a Action) { p.items = append(p.items, Item{label, hint, a}) }
-	for i, a := range v.c.Agents {
-		if i != v.c.Sel {
-			add("Go to "+a.Name, "ctrl+n", Action{Kind: Select, Index: i})
-		}
-	}
 	if v.Working() {
 		add("Interrupt the agent", "esc", Action{Kind: Interrupt})
 	}

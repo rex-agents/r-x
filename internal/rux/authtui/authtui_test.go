@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -28,6 +29,7 @@ type fake struct {
 	pack       authapi.Pack
 	created    []map[string]any
 	sent       []string
+	sentFiles  []string            // "id:name:mime:data" of the files sent with messages
 	stopped    []string            // threads interrupted
 	woken      []string            // threads woken
 	guestCalls []string            // "name:action?query" of guest actions
@@ -43,6 +45,8 @@ type fake struct {
 	events     map[string][]string          // a thread's own events for GET /api/threads/{id}/events/page; else the default ones
 	links      map[string]authapi.AgentLink // GET /api/links answers; missing refs are "missing"
 	linkAsks   []string
+	prs        map[string]authapi.PullRequest // GET /api/github/pr answers by "owner/repo#N"; others plain
+	prAsks     []string
 	sse        chan string
 	srv        *httptest.Server
 }
@@ -196,6 +200,18 @@ func newFake(t *testing.T) *fake {
 	mux.HandleFunc("GET /api/threads/{id}/subagents/{sub}/events/page", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, `{"start":1,"events":[{"id":1,"ts":1,"ev":{"type":"rux_user","text":"run the tests for %s"}},{"id":2,"ts":2,"ev":{"type":"assistant","message":{"content":[{"type":"text","text":"All green."}]}}}]}`, r.PathValue("sub"))
 	})
+	mux.HandleFunc("GET /api/github/pr", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		k := r.URL.Query().Get("repo") + "#" + r.URL.Query().Get("number")
+		f.prAsks = append(f.prAsks, k+" "+r.URL.Query().Get("refresh"))
+		pr, ok := f.prs[k]
+		if !ok {
+			n, _ := strconv.Atoi(r.URL.Query().Get("number"))
+			pr = authapi.PullRequest{Repo: r.URL.Query().Get("repo"), Number: n, URL: "https://github.com/" + k, Error: "no GitHub credential on the authority"}
+		}
+		json.NewEncoder(w).Encode(pr)
+	})
 	mux.HandleFunc("GET /api/links", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -211,10 +227,19 @@ func newFake(t *testing.T) *fake {
 		json.NewEncoder(w).Encode(out)
 	})
 	mux.HandleFunc("POST /api/threads/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
-		var b struct{ Text string }
+		var b struct {
+			Text  string
+			Files []struct {
+				Name, Mime string
+				Data       []byte
+			}
+		}
 		json.NewDecoder(r.Body).Decode(&b)
 		f.mu.Lock()
 		f.sent = append(f.sent, r.PathValue("id")+":"+b.Text)
+		for _, x := range b.Files {
+			f.sentFiles = append(f.sentFiles, r.PathValue("id")+":"+x.Name+":"+x.Mime+":"+string(x.Data))
+		}
 		f.mu.Unlock()
 	})
 	mux.HandleFunc("POST /api/guests/{name}/{action}", func(w http.ResponseWriter, r *http.Request) {

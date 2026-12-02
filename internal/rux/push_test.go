@@ -109,7 +109,8 @@ func pushServer(t *testing.T) (*server, *httptest.Server) {
 	s.pushes().delay = 50 * time.Millisecond
 	app, _ := s.routes()
 	srv := httptest.NewServer(app)
-	t.Cleanup(srv.Close)
+	// Before the data dir goes: a send still saving devices.json after the device got its note.
+	t.Cleanup(func() { srv.Close(); s.pushes().sending.Wait() })
 	return s, srv
 }
 

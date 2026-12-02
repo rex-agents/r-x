@@ -36,6 +36,9 @@ type authorityConfig struct {
 	Name        string `json:"name,omitempty"`         // this authority's name in the pack (default: the host name)
 	Vault       string `json:"vault,omitempty"`        // default vault source for threads: local or leader
 	PushContact string `json:"push_contact,omitempty"` // the VAPID contact push services see: mailto: or https: (push_contact.go)
+	// UpdateCheck false turns off the check for newer r-x releases (update.go), like
+	// RUX_NO_UPDATE_CHECK=1. Unset: on.
+	UpdateCheck *bool `json:"update_check,omitempty"`
 }
 
 func authorityHome() string {
@@ -401,16 +404,20 @@ func (s *server) threadModel(m *threadMeta) string {
 }
 
 // resolveEngine checks a thread's engine and model. The harness engine needs an explicit
-// anthropic/MODEL or openai/MODEL, the providers the model proxy serves.
+// PROVIDER/MODEL on a provider the model proxy serves: anthropic, openai, another built-in,
+// or one in this authority's harness.json.
 func (s *server) resolveEngine(engine, model string) (string, error) {
 	engine = strings.TrimSpace(engine)
 	switch engine {
 	case "", "claude-code":
 		return "", nil
 	case "harness":
-		name, _, err := splitModel(model)
-		if err != nil || (name != "anthropic" && name != "openai") {
-			return "", errors.New("the harness engine takes a model as anthropic/MODEL or openai/MODEL")
+		name, bare, err := splitModel(model)
+		if err != nil || bare == "" {
+			return "", errors.New("the harness engine takes a model as PROVIDER/MODEL, such as anthropic/claude-opus-5-5 or ollama/qwen3-coder")
+		}
+		if _, ok := servedProvider(loadHarnessConfig(), name); !ok {
+			return "", fmt.Errorf("the model proxy serves no provider %q: add it to ~/.rux/harness.json on this authority", name)
 		}
 		return "harness", nil
 	}

@@ -61,8 +61,15 @@ func agentEnvironment(agents map[string]*Agent, installed map[string]string) (st
 
 // PushCredentials writes each installed agent's credential into the guest, on stdin only.
 // It never pushes a credential for an agent the guest doesn't have.
+//
+// A guest launched with named accounts (rox up --account) gets those accounts' credentials,
+// and never the default's in place of a missing one.
 func PushCredentials(c *Config, g *contract.Guest, out *Outcome) error {
-	agents, err := c.Agents()
+	var accounts map[string]string
+	if state, err := loadState(g.Name); err == nil {
+		accounts = state.Accounts
+	}
+	agents, err := c.AgentsFor(accounts)
 	if err != nil {
 		return err
 	}

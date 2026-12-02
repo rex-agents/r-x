@@ -44,3 +44,9 @@ file named in the config that is group- or world-readable is refused with a `chm
 
 A new credential reaches running guests with [`rix apply`](pushing-to-guests.md); new guests get it from rox
 automatically.
+
+## More than one account
+
+The credential above is the agent's **default account**. To keep others beside it, such as a work Claude
+subscription and a client's OpenAI key, add `--account NAME` (`rix auth claude --account work`). Projects in rux
+choose which account their threads use: see [named model accounts](accounts.md).

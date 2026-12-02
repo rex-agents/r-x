@@ -6,7 +6,7 @@
 "use strict";
 (function () {
   const css = `
-.ui { display: grid; gap: 12px; min-width: 0; font-size: 13.5px; }
+.ui { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; font-size: 13.5px; overflow-wrap: break-word; }
 .ui-block { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 12px; min-width: 0; position: relative; }
 .ui-block > .ui-head { display: flex; gap: 10px; align-items: baseline; font-size: 12px; color: var(--muted); margin: -2px 0 10px; }
 .ui-block > .ui-head b { font-weight: 400; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -441,6 +441,14 @@ select.ui-input { appearance: none; -webkit-appearance: none; color: var(--text)
       // The app's agent link card (index.html's agentLink); elsewhere just its title.
       AgentLink: (p) => typeof window.agentLink === "function" ? window.agentLink(str(p.ref), { text: str(p.title), quote: str(p.summary) })
         : h("div", { class: "ui-card" }, h("div", { class: "ui-card-t" }, str(p.title || p.ref)), p.summary ? h("div", { class: "ui-card-s" }, str(p.summary)) : null),
+      // The app's pull request card (index.html's prCard); elsewhere a link.
+      PullRequest: (p) => {
+        const m = typeof p.url === "string" ? p.url.match(/^https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9][A-Za-z0-9-]*)\/([A-Za-z0-9._-]+)\/pull\/(\d+)/) : null;
+        const repo = m ? m[1] + "/" + m[2] : str(p.repo || "").replace(/#\d+$/, ""), n = m ? +m[3] : Math.floor(num(p.number, +(String(p.repo || "").match(/#(\d+)$/)?.[1] || 0)));
+        if (!/^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+$/.test(repo) || !(n > 0)) return h("div", { class: "ui-err" }, "PullRequest needs repo and number, or url");
+        return typeof window.prCard === "function" ? window.prCard(repo, n)
+          : h("a", { class: "ui-card", href: `https://github.com/${repo}/pull/${n}`, target: "_blank", rel: "noopener noreferrer" }, `${repo} #${n}`);
+      },
     };
     const field = (label, control) => label ? h("div", { class: "ui-field" }, h("label", {}, str(label)), control) : control;
 

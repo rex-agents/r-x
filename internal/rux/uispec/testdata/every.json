@@ -2,7 +2,7 @@
  "elements": {
   "main": {"type": "Card", "props": {"title": "Release check", "subtitle": {"$template": "for ${/who}"}, "tone": "green"}, "children": ["tabs"]},
   "tabs": {"type": "Tabs", "props": {"tabs": ["Overview", "Data", "Charts", "Inputs", "Code"]}, "children": ["ov", "data", "charts", "inputs", "code"]},
-  "ov": {"type": "Stack", "props": {"gap": 3}, "children": ["h1", "h3", "txt", "row", "div", "grid", "al"]},
+  "ov": {"type": "Stack", "props": {"gap": 3}, "children": ["h1", "h3", "txt", "row", "div", "grid", "al", "pr"]},
   "h1": {"type": "Heading", "props": {"text": "v1.4 is ready", "level": 1}},
   "h3": {"type": "Heading", "props": {"text": "summary", "level": 3}},
   "txt": {"type": "Text", "props": {"text": "All **checks** pass. One flaky test was retried."}},
@@ -11,6 +11,7 @@
   "b2": {"type": "Badge", "props": {"text": "1 warning", "tone": "warn"}},
   "div": {"type": "Divider"},
   "al": {"type": "AgentLink", "props": {"ref": "thread/t-fix01", "title": "the release worker", "summary": "tagged v1.4 and pushed"}},
+  "pr": {"type": "PullRequest", "props": {"repo": "rex-agents/r-x", "number": 38}},
   "grid": {"type": "Grid", "props": {"columns": 3}, "children": ["s1", "s2", "m1"]},
   "s1": {"type": "Stat", "props": {"label": "tests", "value": 412, "trend": 12, "sub": "vs last week", "tone": "green"}},
   "s2": {"type": "Stat", "props": {"label": "spend", "value": "$3.25", "trend": -0.4}},

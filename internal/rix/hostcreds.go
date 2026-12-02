@@ -242,6 +242,13 @@ func secretCommand() *cobra.Command {
 			"and only on this machine; guests never see them.",
 	}
 	var fromStdin bool
+	var setAccount, getAccount, rmAccount string
+	checkAccount := func(a string) error {
+		if a == "" {
+			return nil
+		}
+		return ValidAccount(a)
+	}
 	set := &cobra.Command{
 		Use:   "set NAME",
 		Short: "store a secret, typed without echo or read from --stdin",
@@ -250,6 +257,9 @@ func secretCommand() *cobra.Command {
 			name := args[0]
 			if !secretName.MatchString(name) {
 				return fmt.Errorf("%s isn't a valid name. Use letters, digits and underscores, such as ITCH_API_KEY", name)
+			}
+			if err := checkAccount(setAccount); err != nil {
+				return err
 			}
 			var value string
 			if fromStdin {
@@ -269,6 +279,20 @@ func secretCommand() *cobra.Command {
 			if value == "" {
 				return errors.New("Expected a value. To delete a secret, use rix secret rm " + name)
 			}
+			if setAccount != "" {
+				err := UpdateAccountSecrets(func(s map[string]map[string]string) error {
+					if s[name] == nil {
+						s[name] = map[string]string{}
+					}
+					s[name][setAccount] = value
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+				ui.Done("Saved %s for account %s %s", ui.Bold(name), ui.Bold(setAccount), ui.Muted("· "+accountSecretsPath()))
+				return nil
+			}
 			if err := UpdateSecrets(func(s map[string]string) error { s[name] = value; return nil }); err != nil {
 				return err
 			}
@@ -277,6 +301,7 @@ func secretCommand() *cobra.Command {
 		},
 	}
 	set.Flags().BoolVar(&fromStdin, "stdin", false, "read the value from stdin")
+	set.Flags().StringVar(&setAccount, "account", "", "store it as a named account's, not the default (see rix account)")
 
 	var lsJSON bool
 	ls := &cobra.Command{
@@ -309,7 +334,30 @@ func secretCommand() *cobra.Command {
 		Short: "delete secrets",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
+			if err := checkAccount(rmAccount); err != nil {
+				return err
+			}
 			var gone []string
+			if rmAccount != "" {
+				err := UpdateAccountSecrets(func(s map[string]map[string]string) error {
+					for _, k := range args {
+						if _, ok := s[k][rmAccount]; ok {
+							delete(s[k], rmAccount)
+							gone = append(gone, k)
+						}
+					}
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+				if len(gone) == 0 {
+					ui.Skip("Account %s has no secret named %s", rmAccount, strings.Join(args, ", "))
+					return nil
+				}
+				ui.Done("Deleted %s from account %s", strings.Join(gone, ", "), rmAccount)
+				return nil
+			}
 			err := UpdateSecrets(func(s map[string]string) error {
 				for _, k := range args {
 					if _, ok := s[k]; ok {
@@ -380,9 +428,25 @@ func secretCommand() *cobra.Command {
 			"one value per line and fail if any is missing.",
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
+			if err := checkAccount(getAccount); err != nil {
+				return err
+			}
 			secrets, err := LoadSecrets()
 			if err != nil {
 				return err
+			}
+			if getAccount != "" {
+				// A named account's secrets only: the default's never stand in for them.
+				all, err := LoadAccountSecrets()
+				if err != nil {
+					return err
+				}
+				secrets = map[string]string{}
+				for k, named := range all {
+					if v, ok := named[getAccount]; ok {
+						secrets[k] = v
+					}
+				}
 			}
 			values, missing := map[string]string{}, []string{}
 			for _, k := range args {
@@ -405,7 +469,9 @@ func secretCommand() *cobra.Command {
 		},
 	}
 	get.Flags().BoolVar(&asJSON, "json", false, "print values and missing names as JSON")
+	get.Flags().StringVar(&getAccount, "account", "", "a named account's secrets instead of the default's")
 
+	rm.Flags().StringVar(&rmAccount, "account", "", "delete a named account's secrets, not the default's")
 	c.AddCommand(set, ls, rm, imp, get)
 	return c
 }

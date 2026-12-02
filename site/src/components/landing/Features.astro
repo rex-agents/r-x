@@ -1,0 +1,289 @@
+---
+// Five feature rows: copy on the left, a small picture of the feature on the right.
+import SectionHead from './SectionHead.astro';
+import { docs } from './site';
+---
+
+<section class="rx-section">
+  <div class="rx-wrap rx-stack rx-features">
+    <SectionHead eyebrow="WHAT YOU GET">Parallel agents. Disposable machines. Nothing to leak.</SectionHead>
+
+    <div class="rx-feature">
+      <div class="rx-feature-copy">
+        <span class="rx-num">01</span>
+        <h3>Every agent gets its own disposable machine</h3>
+        <p>Each thread and sub-agent runs in its own guest: an Apple container, Docker or Podman container, a Tart Linux or macOS VM, or a Fly.io or Railway machine. Guests sleep when idle and wake on the next message. If one disappears, the thread rebuilds it from a recap.</p>
+        <a class="rx-more" href={docs('rox/guests-and-backends/')}>Guests and backends →</a>
+      </div>
+      <div class="rx-panel rx-term-panel rx-mono rx-specs">
+        <div><span>container</span><span>apple container · docker · podman</span></div>
+        <div><span>tart vm</span><span>linux · macos <span class="rx-accent">· macos with xcode</span></span></div>
+        <div><span>cloud</span><span>fly.io · railway <span class="rx-muted">(can join your tailnet)</span></span></div>
+        <div><span>remote</span><span>guests on another machine you own</span></div>
+        <div class="rx-lifecycle">
+          <span class="rx-chip-green">● running</span>
+          <span class="rx-faint">→</span>
+          <span class="rx-chip-gray">○ asleep when idle</span>
+          <span class="rx-faint">→</span>
+          <span class="rx-chip-accent">↻ rebuilt from recap</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="rx-feature">
+      <div class="rx-feature-copy">
+        <span class="rx-num">02</span>
+        <h3>Your keys never enter the sandbox</h3>
+        <p>Agents call models through a proxy on your Mac with a per-thread token. The real key comes from rix and is held in memory for 10 minutes. Git uses HTTPS, with a credential helper that fetches the GitHub token on demand. Guests get no SSH keys and no named secrets.</p>
+        <a class="rx-more" href={docs('rux/credentials/#the-model-proxy')}>Credentials and the model proxy →</a>
+      </div>
+      <div class="rx-panel rx-term-panel rx-keys">
+        <div class="rx-flow">
+          <div class="rx-flow-box rx-dashed"><span class="rx-mono rx-tiny rx-muted">GUEST</span><span class="rx-mono">tok_thread_…</span></div>
+          <span class="rx-mono rx-faint">→</span>
+          <div class="rx-flow-box rx-flow-proxy"><span class="rx-mono rx-tiny rx-accent">PROXY ON YOUR MAC</span><span>real key, 10 min in memory</span></div>
+          <span class="rx-mono rx-faint">→</span>
+          <div class="rx-flow-box"><span class="rx-mono rx-tiny rx-muted">MODEL SERVER</span><span>hosted or local</span></div>
+        </div>
+        <div class="rx-mono rx-key-lines">
+          <div><b>git push</b> → https credential helper → fetched on demand</div>
+          <div><b>ssh</b> → no key, no agent: GitHub SSH URLs become HTTPS</div>
+          <div><b>~/.ssh</b>, named secrets → <span class="rx-accent">not in the guest</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="rx-feature">
+      <div class="rx-feature-copy">
+        <span class="rx-num">03</span>
+        <h3>A lead, managers and workers. Not one long chat.</h3>
+        <p>A daily lead agent works across your projects. Each project gets a manager that starts worker threads, and agent links take you from parent to child. Workers push branches. You merge.</p>
+        <a class="rx-more" href={docs('rux/lead-and-sub-agents/')}>Lead and sub-agents →</a>
+      </div>
+      <div class="rx-panel rx-mono rx-days">
+        <div class="rx-days-head"><span class="rx-accent">TODAY</span><span class="rx-muted">mon, nov 30</span></div>
+        <div class="rx-days-row">
+          <div><span class="rx-green">●</span><b>friday</b><span class="rx-tag">today's lead</span></div>
+          <span class="rx-days-sub">idle · 2/3 threads working</span>
+        </div>
+        <div class="rx-days-label">TODAY'S PROJECTS</div>
+        <div class="rx-days-row rx-days-sel">
+          <div><span class="rx-green">●</span><span>you/app</span></div>
+          <span class="rx-days-sub">manager idle · 2 threads</span>
+        </div>
+        <div class="rx-days-threads">
+          <div class="rx-days-row"><div><span class="rx-green">●</span><span>add oauth callback tests</span></div><span class="rx-days-sub">running · app-oauth · now</span></div>
+          <div class="rx-days-row"><div><span class="rx-green">●</span><span>fix flaky login spec</span></div><span class="rx-days-sub">running · app-login · 2m</span></div>
+        </div>
+        <div class="rx-days-row rx-days-last">
+          <div><span class="rx-muted">○</span><span>you/site</span></div>
+          <span class="rx-days-sub">manager asleep · 0 threads</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="rx-feature">
+      <div class="rx-feature-copy">
+        <span class="rx-num">04</span>
+        <h3>Drive it from your phone</h3>
+        <p>Your Mac serves an installable web app over <code>tailscale serve</code>, and <code>--allow-user</code> locks it to your Tailscale login. Push notifications when an agent needs you, a Markdown composer, charts, tables, diffs and screenshots from agents. Share a thread with a friend on your tailnet so they can watch it, read-only, and leave feedback. The terminal UI and the app stay in sync.</p>
+        <p class="rx-note">Needs Tailscale. There is no hosted relay.</p>
+        <span class="rx-more-row">
+          <a class="rx-more" href={docs('rux/notifications/')}>Notifications →</a>
+          <a class="rx-more" href={docs('rux/sharing/')}>Sharing →</a>
+        </span>
+      </div>
+      <div class="rx-panel rx-phone-panel">
+        <div class="rx-notif">
+          <div class="rx-app-icon">r</div>
+          <div><span>rux · fix flaky login spec · 2m</span><span>Done. 3 files changed, branch pushed. Review the diff?</span></div>
+        </div>
+        <div class="rx-diff">
+          <span class="rx-mono rx-tiny rx-muted">spec/login_spec.rb</span>
+          <div class="rx-mono">
+            <div class="rx-del">- sleep 2</div>
+            <div class="rx-add">+ expect(page).to have_current_path(dashboard_path)</div>
+          </div>
+        </div>
+        <div class="rx-chips rx-mono">
+          <span>web push</span><span>markdown composer</span><span>diffs · charts · tables</span><span>read-only sharing</span><span>offline last view</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="rx-feature">
+      <div class="rx-feature-copy">
+        <span class="rx-num">05</span>
+        <h3>Agents can use your Mac, safely</h3>
+        <p>Actions are jobs on your Mac that agents trigger, like building an iOS app and uploading it to TestFlight, or publishing to itch.io. They need your approval by default, get only the secrets they list, and scrub those secrets from output. Builds of guest code run under <code>rux sandbox</code>: no network, home folder locked.</p>
+        <a class="rx-more" href={docs('rux/actions/')}>Actions →</a>
+      </div>
+      <div class="rx-panel rx-action">
+        <div class="rx-action-head">
+          <span class="rx-mono rx-chip-accent">action · testflight</span>
+          <span class="rx-muted">requested by friday</span>
+        </div>
+        <p class="rx-action-q">Build you/app and upload it to TestFlight?</p>
+        <div class="rx-mono rx-action-spec">
+          <div><span class="rx-muted">runs on  </span>your Mac, from branch rux/release-build</div>
+          <div><span class="rx-muted">secrets  </span>ASC_API_KEY <span class="rx-muted">(scrubbed from output)</span></div>
+          <div><span class="rx-muted">sandbox  </span>no network · home folder locked</div>
+        </div>
+        <div class="rx-action-buttons" aria-hidden="true">
+          <span class="rx-fake-btn">Deny</span>
+          <span class="rx-fake-btn rx-fake-primary">Approve</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .rx-features { gap: 88px; }
+  .rx-feature {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr));
+    gap: 56px;
+    align-items: center;
+  }
+  .rx-feature-copy { display: flex; flex-direction: column; gap: 16px; }
+  .rx-feature-copy h3 { font-size: 28px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em; }
+  .rx-feature-copy p:not(.rx-note) { font-size: 17px; line-height: 1.65; color: var(--rx-text-2); }
+  .rx-more { font: 14px var(--__sl-font-mono); text-decoration: none; color: var(--rx-accent); align-self: flex-start; }
+  .rx-more:hover { text-decoration: underline; }
+  .rx-more-row { display: flex; gap: 24px; flex-wrap: wrap; }
+
+  /* 01 */
+  .rx-specs { font-size: 13px; line-height: 1.6; gap: 4px; }
+  .rx-specs > div:not(.rx-lifecycle) {
+    display: grid;
+    grid-template-columns: 90px 1fr;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--rx-hair);
+  }
+  .rx-specs > div:nth-child(4) { border-bottom: 0; }
+  .rx-specs > div:not(.rx-lifecycle) > span:first-child { color: var(--rx-muted); }
+  .rx-specs > div:not(.rx-lifecycle) > span:last-child { color: var(--rx-text); }
+  .rx-lifecycle { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; font-size: 12px; align-items: center; }
+
+  /* 02 */
+  .rx-keys { gap: 14px; }
+  .rx-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .rx-flow-box {
+    flex: 1 1 110px;
+    border: 1px solid var(--rx-border);
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 13px;
+    color: var(--rx-text);
+  }
+  .rx-flow-box:first-child { flex-basis: 120px; }
+  .rx-flow-proxy { flex-basis: 150px; border-color: var(--rx-accent-line); background: var(--rx-accent-low); }
+  .rx-dashed { border-style: dashed; border-color: var(--rx-strong); }
+  .rx-key-lines { font-size: 12.5px; line-height: 1.8; color: var(--rx-muted); border-top: 1px solid var(--rx-hair); padding-top: 14px; }
+  .rx-key-lines b { font-weight: 400; color: var(--rx-text); }
+
+  /* 03 */
+  .rx-days { background: var(--rx-panel); padding: 22px 0; font-size: 13px; line-height: 1.5; gap: 4px; }
+  .rx-days-head { padding: 0 22px 12px; display: flex; gap: 10px; }
+  .rx-days-head .rx-accent { font-weight: 600; }
+  .rx-days-row { padding: 8px 22px; display: flex; flex-direction: column; gap: 3px; color: var(--rx-text); }
+  .rx-days-row > div { display: flex; gap: 10px; align-items: center; }
+  .rx-days-row b { font-weight: 600; }
+  .rx-days-sub { color: var(--rx-muted); padding-left: 22px; font-size: 12px; }
+  .rx-tag { font-size: 11px; color: var(--rx-text-2); background: var(--rx-line); border-radius: 4px; padding: 1px 6px; }
+  .rx-days-label { padding: 14px 22px 6px; color: var(--rx-muted); font-size: 11px; letter-spacing: 0.08em; }
+  .rx-days-sel { margin: 0 12px; padding: 10px; background: var(--rx-accent-low); border-left: 3px solid var(--rx-accent); border-radius: 6px; }
+  .rx-days-threads {
+    margin-left: 34px;
+    padding: 6px 22px 0 16px;
+    border-left: 1px solid var(--rx-border);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .rx-days-threads .rx-days-row { padding: 0; gap: 2px; }
+  .rx-days-last { padding-top: 14px; padding-bottom: 0; }
+
+  /* 04 */
+  .rx-phone-panel { background: var(--rx-panel-2); gap: 12px; }
+  .rx-notif {
+    background: var(--rx-chip);
+    border: 1px solid var(--rx-border);
+    border-radius: 14px;
+    padding: 12px 14px;
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  .rx-notif > div:last-child { display: flex; flex-direction: column; gap: 2px; }
+  .rx-notif > div:last-child span:first-child { font-size: 12px; color: var(--rx-muted); }
+  .rx-notif > div:last-child span:last-child { font-size: 14px; color: var(--rx-text); }
+  .rx-app-icon {
+    width: 32px;
+    height: 32px;
+    flex: none;
+    border-radius: 8px;
+    background: var(--rx-accent-low);
+    border: 1px solid var(--rx-accent-line);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font: 700 13px var(--__sl-font-mono);
+    color: var(--rx-accent);
+  }
+  .rx-diff {
+    background: var(--rx-bg);
+    border: 1px solid var(--rx-line);
+    border-radius: 12px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .rx-diff .rx-mono:last-child { font-size: 12px; line-height: 1.7; overflow-x: auto; }
+  .rx-del { color: var(--rx-red); background: var(--rx-red-bg); padding: 0 6px; white-space: nowrap; }
+  .rx-add { color: var(--rx-green); background: var(--rx-green-bg); padding: 0 6px; white-space: nowrap; }
+  .rx-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .rx-chips span { font-size: 12px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--rx-border); color: var(--rx-text-2); }
+
+  /* 05 */
+  .rx-action { gap: 16px; background: var(--rx-panel); }
+  .rx-action-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+  .rx-action-head .rx-chip-accent { font-size: 12px; padding: 3px 10px; }
+  .rx-action-q { font-size: 17px; line-height: 1.45; color: var(--rx-text); }
+  .rx-action-spec {
+    font-size: 12.5px;
+    line-height: 1.9;
+    color: var(--rx-text-2);
+    background: var(--rx-term);
+    border: 1px solid var(--rx-hair);
+    border-radius: 10px;
+    padding: 12px 14px;
+    white-space: pre-wrap;
+  }
+  .rx-action-buttons { display: flex; gap: 10px; justify-content: flex-end; }
+  .rx-fake-btn {
+    height: 44px;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 20px;
+    border-radius: 10px;
+    border: 1px solid var(--rx-strong);
+    color: var(--rx-text);
+    font-size: 15px;
+  }
+  .rx-fake-primary { border: 0; padding: 0 22px; background: var(--rx-btn-bg); color: var(--rx-btn-fg); font-weight: 600; }
+
+  @media (max-width: 40rem) {
+    .rx-features { gap: 64px; }
+    .rx-feature { gap: 28px; }
+    .rx-feature-copy h3 { font-size: 24px; }
+    .rx-specs > div:not(.rx-lifecycle) { grid-template-columns: 72px 1fr; }
+    .rx-flow > .rx-faint { display: none; }
+  }
+</style>

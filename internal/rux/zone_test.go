@@ -260,7 +260,9 @@ func TestDetectCaps(t *testing.T) {
 	for _, n := range []string{"tart", "container", "docker", "podman", "fly", "railway", "ssh-keyscan"} {
 		installed[n] = true
 	}
-	if kinds, missing := detectCaps(true); !slices.Equal(kinds, allKinds) || len(missing) != 0 {
+	// macos:xcode depends on rox's templates, which withXcode checks after detectCaps.
+	noXcode := slices.DeleteFunc(slices.Clone(allKinds), func(k string) bool { return k == xcodeKind })
+	if kinds, missing := detectCaps(true); !slices.Equal(kinds, noXcode) || len(missing) != 0 {
 		t.Errorf("full Mac: %v %v", kinds, missing)
 	}
 	// Podman installed but stopped, Railway signed out, no Tailscale for Fly.
@@ -434,6 +436,9 @@ func TestZoneChangeFlagsThreads(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "rox up", func() bool { return strings.Contains(readLog(log), "up linux") })
+	// Only a thread with a guest is flagged, and rux records the guest rox up printed once rox
+	// up returns, a moment after the fake rox logs its call.
+	waitFor(t, "guest recorded", func() bool { return th.view().Guest != "" })
 	if f := s.viewOf(th).ZoneFlag; f != "" {
 		t.Errorf("unzoned flag: %q", f)
 	}

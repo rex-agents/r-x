@@ -2,8 +2,10 @@
 BIN ?= $(HOME)/.local/bin
 VERSION ?= v0.0.0-dev+$(shell date +%Y%m%d)
 LDFLAGS := -X main.version=$(VERSION)
+# Everything install puts in BIN, for uninstall.
+INSTALLED := rox rix rox-rex rux rux-linux-arm64 rux-linux-amd64
 
-.PHONY: install build test vet
+.PHONY: install uninstall build test vet rox-simd rox-simd-test
 
 install:
 	mkdir -p $(BIN)
@@ -15,8 +17,47 @@ install:
 	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o $(BIN)/rux-linux-arm64 ./cmd/rux
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o $(BIN)/rux-linux-amd64 ./cmd/rux
 
+# Removes only what install built, so the Homebrew binaries are next on PATH. Config and state stay.
+uninstall:
+	@rm -f $(addprefix "$(BIN)"/,$(INSTALLED))
+	@echo "Removed the development build from $(BIN)"
+	@if command -v brew >/dev/null && brew list --cask r-x >/dev/null 2>&1; then \
+		echo "Using Homebrew's $$(brew list --cask --versions r-x). Run hash -r if your shell still looks in $(BIN)"; \
+	else \
+		echo "Install the release with: brew install rex-agents/tap/r-x"; \
+	fi
+	@echo "A running authority keeps the old build until you run rux authority stop, then start it with its usual flags"
+
 test:
 	go test ./...
 
 vet:
 	go vet ./...
+
+# rox-simd, the iOS Simulator helper for macOS Xcode guests (tools/rox-simd). Needs Xcode; the Xcode
+# guest image builds it with this target. Not part of the GoReleaser release.
+SIMD_DIR := tools/rox-simd
+SIMD_OUT ?= $(SIMD_DIR)/build
+SIMD_TARGET ?= arm64-apple-macos14.0
+SIMD_LIB := $(filter-out $(SIMD_DIR)/Sources/main.swift,$(wildcard $(SIMD_DIR)/Sources/*.swift))
+
+$(SIMD_OUT)/SimBridge.o: $(SIMD_DIR)/bridge/SimBridge.m $(SIMD_DIR)/bridge/SimBridge.h
+	mkdir -p $(SIMD_OUT)
+	xcrun clang -c -fobjc-arc -O2 -Wall -target $(SIMD_TARGET) -o $@ $<
+
+$(SIMD_OUT)/Version.swift: FORCE
+	mkdir -p $(SIMD_OUT)
+	@printf 'let roxSimdVersion = "%s"\n' "$(VERSION)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
+
+rox-simd: $(SIMD_OUT)/SimBridge.o $(SIMD_OUT)/Version.swift
+	xcrun swiftc -O -target $(SIMD_TARGET) -import-objc-header $(SIMD_DIR)/bridge/SimBridge.h \
+		$(SIMD_DIR)/Sources/*.swift $(SIMD_OUT)/Version.swift $(SIMD_OUT)/SimBridge.o -framework AppKit -o $(SIMD_OUT)/rox-simd
+
+rox-simd-test: $(SIMD_OUT)/SimBridge.o $(SIMD_OUT)/Version.swift
+	xcrun swiftc -target $(SIMD_TARGET) -import-objc-header $(SIMD_DIR)/bridge/SimBridge.h \
+		$(SIMD_LIB) $(SIMD_DIR)/Tests/*.swift $(SIMD_OUT)/Version.swift $(SIMD_OUT)/SimBridge.o -framework AppKit -o $(SIMD_OUT)/rox-simd-tests
+	$(SIMD_OUT)/rox-simd-tests
+
+.PHONY: FORCE
+FORCE:

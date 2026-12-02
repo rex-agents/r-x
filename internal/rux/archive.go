@@ -41,6 +41,8 @@ func (s *server) archiveThread(t *thread) {
 	t.mu.Unlock()
 	if live {
 		s.destroyThread(t)
+	} else {
+		go s.reviews.stopHostSims(t) // a host-sim review outlives its thread's guest
 	}
 }
 

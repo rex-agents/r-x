@@ -52,10 +52,13 @@ branch needs to change here must be called out in its report.
   (the vault host's authority over the quorum link). Precedence: spawn flag `--vault` > project setting >
   `~/.rux/authority.json` `"vault"` > pack default (`leader`). Outside a pack: `local`.
 - Fetched credentials are held in memory only, with a TTL (default 10 min), never written to disk.
-- GitHub token: `rux git-credential` → own authority → vault source (unchanged chain otherwise).
-- Git SSH keys: the vault host's rix runs the guest's `ssh-agent`; the member authority relays the
-  socket over the quorum link (`/quorum/ssh-agent/{guest}` WebSocket) into the guest. (Phase 2 may land
-  after the rest; until then members fall back to their local rix for Git keys and say so in `status`.)
+- GitHub token: `rux git-credential` → own authority → the thread's vault source. Action secrets → the
+  thread's vault source. The repo picker and pull request cards → the authority's default vault source.
+  A `leader` source never falls back to the member's own rix.
+- Git SSH keys: the vault host's rix runs an `ssh-agent` per member guest; the member authority serves a
+  relay socket (`/quorum/ssh-agent/{guest}` WebSocket) that rox forwards into the guest. It applies to
+  guests that get a Git agent (`rux agent` guests) on members whose vault is the leader's; thread guests
+  clone over HTTPS with `--no-git-agent`. See [quorum: Git keys](quorum.md#git-keys).
 - The vault host enforces a policy: `{"members": {"NAME": {"allow": ["ANTHROPIC_API_KEY", "github", ...]}}}`
   (`rux quorum policy`). Every vault request is audited (member, thread, secret name, time).
 
@@ -90,6 +93,7 @@ the other can't see. The web app's existing `/api/*` endpoints stay and gain:
 | `GET /api/threads?authority=NAME` | Threads across the pack (each with `authority`, `guest`, `placement`, `subagents`). |
 | `POST /api/threads` | Gains `placement` and `vault`. |
 | `GET /api/capabilities` | `{"authority","kinds":[...],"missing":{kind: why},"checked"}`: the guest types this authority can run. `POST` checks again. |
+| `GET /api/update` | `{"current","latest","available","method","command","url","checked","error","disabled"}`: the r-x release this authority runs and whether a newer one is out ([updates](updates.md)). It is also in `/api/pack` as each authority's `host.update`. `POST` checks GitHub now. |
 
 The leader serves the pack-wide view; a member's `/api/pack*` proxies to the leader (or serves its local
 view, flagged `"degraded": true`, when there is none). Every mutating action in the TUI is a call to this

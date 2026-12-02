@@ -226,6 +226,8 @@ select.sel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px
 .tool-item .tn b { font-weight: 500; color: var(--bright); }
 .tool-item .td { color: var(--muted); font-size: 13px; }
 .tool-item .tw { color: var(--err); font-size: 12px; }
+.tool-item .twarn { color: var(--warn); font-size: 13px; }
+.tool-item .tbuilt { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
 .tool-item label.ck { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); white-space: nowrap; flex: none; }
 .tool-item label.ck input { flex: none; width: auto; margin: 0; accent-color: var(--accent); }
 .zone-set { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
@@ -256,6 +258,8 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .install-steps { margin: 6px 0 0 18px; padding: 0; font-size: 12px; color: var(--text); line-height: 1.8; }
 .install-steps b { color: var(--bright); font-weight: 500; }
 .zone-set label.ck.host { border-style: dashed; }
+.acct-set { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-top: 4px; }
+.thdr .pill.acct { color: var(--muted); }
 .zone-warn { color: var(--warn); }
 .zflag { color: var(--warn) !important; }
 .caps-list { display: grid; gap: 6px; }
@@ -327,6 +331,29 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .user { color: var(--bright); white-space: pre-wrap; overflow-wrap: anywhere; display: flex; gap: 10px; padding: 10px 14px; background: var(--raise); border-radius: 10px; }
 .user::before { content: "›"; color: var(--accent); flex: none; }
 .user.queued { opacity: .6; }
+/* multiplayer: feedback cards, a friend's 💬 and the share dialog */
+.fb { border: 1px solid var(--line3); border-left: 3px solid var(--accent2); background: var(--panel); border-radius: 8px; padding: 8px 12px; display: grid; gap: 4px; margin: 4px 0; }
+.fb-h { font-size: 12.5px; color: var(--muted); } .fb-h b { color: var(--accent2); font-weight: 600; }
+.fb-about { color: var(--faint); }
+.fb-t { color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.fb-f { display: flex; gap: 8px; align-items: center; font-size: 12px; } .fb-sent { color: var(--ok); } .fb-wait { color: var(--faint); }
+.btn.sm { min-height: 26px; padding: 2px 10px; font-size: 12px; }
+.text, .asset, .ui-block { position: relative; }
+.fb-pin { position: absolute; top: 0; right: 0; opacity: 0; font-size: 13px; padding: 2px 6px; border-radius: 6px; background: var(--raise); border: 1px solid var(--line3); transition: opacity .15s; }
+.text:hover > .fb-pin, .asset:hover > .fb-pin, .ui-block:hover > .fb-pin, .fb-pin:focus-visible { opacity: 1; }
+@media (hover: none) { .fb-pin { opacity: .55; } }
+.fb-ref { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); padding: 4px 10px; } .fb-ref i { color: var(--text); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.guest-badge { font-size: 12px; color: var(--accent2); border: 1px solid var(--accent2); border-radius: 10px; padding: 1px 8px; }
+.guest-note { color: var(--muted); margin: 4px 0 12px; }
+body[data-guest] #top, body[data-guest] #foot { display: none !important; }
+.share-wrap { position: fixed; inset: 0; z-index: 60; background: var(--scrim); display: grid; place-items: center; padding: 16px; }
+.share-box { width: 100%; max-width: 480px; background: var(--panel); border: 1px solid var(--line3); border-radius: 14px; padding: 16px; display: grid; gap: 10px; }
+.share-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .share-h b { color: var(--bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-list { display: grid; gap: 2px; }
+.share-row { display: flex; gap: 10px; align-items: center; padding: 6px 4px; border-radius: 6px; } .share-row:hover { background: var(--raise); }
+.share-row input { width: auto; accent-color: var(--accent); } .share-row .sn { color: var(--bright); } .share-row .sl { color: var(--faint); font-size: 12px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.share-add, .share-link { display: flex; gap: 8px; flex-wrap: wrap; }
+.share-add input, .share-link input { flex: 1; min-width: 140px; border: 1px solid var(--line3); border-radius: 8px; padding: 6px 10px; }
 .user .qnote { font-size: 12px; color: var(--dim); margin-top: 4px; animation: blink 1.6s steps(2, start) infinite; }
 .work { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .work:empty { display: none; }
@@ -359,6 +386,10 @@ pre { font: 12.5px/1.55 var(--mono); background: var(--panel); border: 1px solid
 .step:not(.open) .detail { display: none; }
 .step.wake .name { color: var(--accent-dim); }
 .err-line { color: var(--err); font-size: 13px; }
+/* The conversation never scrolls sideways: a long URL, path or word wraps wherever it must. Wide
+   things that shouldn't wrap (pre, rux ui tables, code and diffs) scroll in their own box. */
+.tx { overflow-wrap: break-word; }
+.err-line, .done, .rv-line, .rv-card, .fb-h, .wrow b, .alink .al-q { overflow-wrap: anywhere; min-width: 0; }
 .err-line::before { content: "! "; }
 .tool-run { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: var(--panel); }
 .tool-run .sum { margin: 4px 0 2px 16px; color: var(--text); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -403,6 +434,16 @@ pre { font: 12.5px/1.55 var(--mono); background: var(--panel); border: 1px solid
 .attach-strip img { height: 56px; max-width: 120px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); display: block; }
 .attach-strip .th button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 10px; background: var(--raise); border: 1px solid var(--line3); color: var(--text); font-size: 12px; line-height: 1; }
 .attach-strip .busy { color: var(--muted); font-size: 12px; align-self: center; }
+/* a file that isn't an image: a chip with its type, name and size */
+.fchip { display: inline-flex; align-items: center; gap: 8px; height: 56px; max-width: 240px; padding: 0 12px 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--raise); color: var(--text); font-size: 13px; text-decoration: none; box-sizing: border-box; }
+.fchip .fx { flex: none; width: 30px; height: 36px; border-radius: 5px; background: var(--accent-bg); color: var(--accent); font: 600 9px/36px var(--mono, ui-monospace, monospace); text-align: center; text-transform: uppercase; overflow: hidden; }
+.fchip .fn { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.fchip .fn b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fchip .fn span { color: var(--muted); font-size: 11px; }
+a.fchip:hover { border-color: var(--accent-dim); }
+.user .files { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.user .files .fchip { height: 44px; }
+.user .files .fchip .fx { height: 30px; line-height: 30px; }
 .user .imgs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .user .imgs img { max-height: 160px; max-width: 100%; border-radius: 6px; border: 1px solid var(--line); cursor: zoom-in; }
 .older { display: contents; }
@@ -702,6 +743,8 @@ a.dtile:hover { border-color: var(--line3); }
 .pill svg { color: var(--muted); }
 .thdr .tproj { margin-left: auto; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .thdr .go { color: var(--accent); font-size: 13px; white-space: nowrap; }
+.thdr .pill { flex: none; } .thdr .pill.shrink { flex: 0 1 auto; min-width: 0; } /* a long branch or account ends in … rather than pushing the menu off */
+.thdr .pill .pt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 body[data-bar] .pane-bar { display: flex !important; }
 body[data-bar] .pane-bar .bar-in { max-width: none; padding: 0 34px 0 40px; min-height: 64px; }
 body[data-bar] .back::after { content: none; }
@@ -719,6 +762,7 @@ body[data-bar] .back::after { content: none; }
 @keyframes txload { from { opacity: .35; } to { opacity: 1; } }
 .ubub { justify-self: end; max-width: min(860px, 88%); display: grid; gap: 6px; }
 .ubub .who { justify-self: end; font-size: 12px; color: var(--muted); }
+.stamp { margin-left: 8px; font-size: 11px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
 .ubub .user { display: block; padding: 18px 20px; border-radius: 12px; font-size: 14px; line-height: 1.75; }
 .ubub .user::before { content: none; }
 .ubub .user .ub { max-height: 15.5em; overflow: hidden; }
@@ -744,10 +788,10 @@ body[data-bar] .back::after { content: none; }
 .wrow b { color: var(--bright); font-weight: 400; }
 .wrow + .detail, .wake-d { margin: 6px 0 0 18px; }
 /* agent links: a card that opens another agent's conversation (agentLink in the script) */
-.alinks { display: grid; gap: 8px; margin: 10px 0; }
-.wnews { display: grid; gap: 8px; }
+.alinks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 10px 0; }
+.wnews { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .wnews .alink { margin-left: 18px; }
-.alink { display: grid; gap: 6px; max-width: 560px; padding: 11px 16px 10px; border: 1px solid var(--line3); border-left: 3px solid var(--accent2); border-radius: 10px; background: var(--panel); cursor: pointer; font-size: 13px; line-height: 1.45; color: var(--text); text-align: left; }
+.alink { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 6px; max-width: 560px; padding: 11px 16px 10px; border: 1px solid var(--line3); border-left: 3px solid var(--accent2); border-radius: 10px; background: var(--panel); cursor: pointer; font-size: 13px; line-height: 1.45; color: var(--text); text-align: left; }
 .alink:hover, .alink:focus-visible { border-color: var(--accent); border-left-color: var(--accent); }
 .alink:hover .al-o { text-decoration: underline; }
 .alink .al-h { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -769,6 +813,37 @@ body[data-bar] .back::after { content: none; }
 .linkhl { background: var(--accent-bg); box-shadow: 0 0 0 10px var(--accent-bg); border-radius: 2px; animation: linkhl 2.4s ease-out 1; }
 @keyframes linkhl { from { background: color-mix(in srgb, var(--accent) 20%, transparent); } }
 @media (max-width: 899px) { .alink { max-width: none; padding: 10px 12px; } .wnews .alink { margin-left: 0; } .alink .al-q { -webkit-line-clamp: 2; } .amsg .alinks { margin-left: -46px; } }
+/* pull request cards: the state's color on the left edge and in the pill */
+.prcard { --pr: var(--line3); display: grid; gap: 6px; max-width: 560px; padding: 11px 16px 10px; border: 1px solid var(--line3); border-left: 3px solid var(--pr); border-radius: 10px; background: var(--panel); font-size: 13px; line-height: 1.45; color: var(--text); text-decoration: none; text-align: left; min-width: 0; }
+.prcard:hover, .prcard:focus-visible { border-color: var(--accent); border-left-color: var(--pr); }
+.prcard:hover .al-o { text-decoration: underline; }
+.prcard.pr-open { --pr: var(--ok); } .prcard.pr-draft { --pr: var(--faint); } .prcard.pr-merged { --pr: var(--accent2); } .prcard.pr-closed { --pr: var(--err); }
+.prcard .pr-h { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.prcard .pr-i { flex: none; display: inline-flex; color: var(--pr); }
+.prcard.plain .pr-i { color: var(--muted); }
+.prcard .pr-r { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prcard .pr-r b { color: var(--bright); font-weight: 600; }
+.prcard .pr-s { flex: none; padding: 1px 9px; font-size: 12px; text-transform: capitalize; color: var(--pr); background: color-mix(in srgb, var(--pr) 15%, transparent); }
+.prcard.plain .pr-s { color: var(--faint); background: var(--raise); text-transform: none; }
+.prcard .pr-t { font-weight: 600; color: var(--bright); font-size: 14px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.prcard .pr-m, .prcard .pr-c, .prcard .pr-st { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--muted); font-size: 12.5px; min-width: 0; }
+.prcard .pr-m .sep { color: var(--faint); }
+.prcard .pr-mi { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.prcard .pr-br { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.prcard .pr-br code { font-family: var(--mono); font-size: 11.5px; color: var(--text); background: var(--raise); padding: 0 5px; border-radius: 4px; }
+.prcard .add { color: var(--ok); } .prcard .del { color: var(--err); }
+.prcard .pr-chip { display: inline-flex; padding: 0 8px; border-radius: 10px; font-size: 12px; background: var(--raise); color: var(--muted); white-space: nowrap; }
+.prcard .pr-chip.ok { background: var(--ok-bg); color: var(--ok); } .prcard .pr-chip.bad { background: color-mix(in srgb, var(--err) 16%, transparent); color: var(--err); } .prcard .pr-chip.warn { background: var(--warn-bg); color: var(--warn); }
+.prcard .pr-fail { color: var(--err); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 140px; }
+.prcard .pr-f { display: flex; align-items: center; gap: 10px; color: var(--faint); font-size: 12px; }
+.prcard .pr-st { flex: 1; }
+.prcard .pr-ago { color: var(--faint); font-size: 12px; }
+.prcard .pr-why { color: var(--muted); font-size: 12.5px; }
+.prcard .pr-u { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prcard .al-o { flex: none; color: var(--accent); font-size: 12.5px; }
+.user .alinks { justify-items: end; }
+.user .prcard { width: min(560px, 100%); }
+@media (max-width: 899px) { .prcard { max-width: none; padding: 9px 12px; gap: 4px; } .prcard .pr-t { font-size: 13.5px; -webkit-line-clamp: 1; } .prcard .pr-br code { font-size: 11px; } .prcard .pr-f .al-o, .prcard .pr-m .sep { display: none; } .prcard .pr-m { gap: 2px 10px; } .user .prcard { width: 100%; } }
 .diffcard { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden; font-size: 13px; }
 .diffcard .dc-h { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--line); color: var(--bright); }
 .diffcard .dc-h .n { margin-left: auto; color: var(--muted); }
@@ -794,14 +869,41 @@ body[data-bar] .back::after { content: none; }
 @media (max-width: 899px) { .diffcard .dc-b { grid-template-columns: minmax(0, 1fr); } .diffcard .dc-files { border-right: 0; border-bottom: 1px solid var(--line); } .scard2 { grid-template-columns: 110px minmax(0, 1fr); padding: 14px 16px; font-size: 13px; } .amsg { column-gap: 12px; } }
 /* the composer: one card everywhere (composer() in the script) */
 #ftr .composer-card { max-width: 1110px; margin: 0 auto; padding: 14px 18px 10px; gap: 8px; box-shadow: none; }
-.composer-card .prompt { padding: 4px 2px; max-height: 40vh; overflow-y: hidden; }
+.composer-card .prompt { padding: 4px 2px; max-height: 40vh; overflow-y: auto; overscroll-behavior: contain; }
 .composer-card .prompt.normal { min-height: 46px; font-size: 14px; line-height: 1.55; }
 .composer-card .prompt.big { min-height: 96px; font-size: 15px; }
 .composer-card .picks { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
 .composer-card .crow { gap: 6px 10px; }
 .composer-card.locked { opacity: .75; }
 .composer-card.locked .sendup { display: none; }
-.composer-card.locked .prompt::placeholder { color: var(--muted); font-style: italic; }
+.composer-card.locked .prompt .ph::before { color: var(--muted); font-style: italic; }
+/* the prompt is a ProseMirror editor (mdEditor): its base rules, the placeholder (.ph, on the empty
+   first paragraph) and the Markdown it shows, compact so a message still reads as a message */
+.ProseMirror { position: relative; outline: 0; color: var(--bright); caret-color: var(--accent); white-space: pre-wrap; white-space: break-spaces; overflow-wrap: anywhere; font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; cursor: text; }
+.ProseMirror[contenteditable="false"] { cursor: default; }
+.ProseMirror pre { white-space: pre-wrap; }
+.ProseMirror li { position: relative; }
+.ProseMirror-hideselection *::selection { background: transparent; }
+.ProseMirror-hideselection { caret-color: transparent; }
+.ProseMirror [draggable][contenteditable=false] { user-select: text; }
+.ProseMirror-selectednode { outline: 2px solid var(--accent-dim); }
+img.ProseMirror-separator { display: inline !important; border: none !important; margin: 0 !important; }
+.prompt .ph { position: relative; }
+.prompt .ph::before { content: attr(data-placeholder); position: absolute; left: 0; right: 0; color: var(--muted); opacity: .8; pointer-events: none; }
+.prompt > * + * { margin-top: .45em; }
+.prompt h1, .prompt h2, .prompt h3, .prompt h4, .prompt h5, .prompt h6 { font-size: 1em; font-weight: 700; line-height: inherit; color: var(--bright); }
+.prompt h1 { font-size: 1.3em; } .prompt h2 { font-size: 1.15em; } .prompt h3 { font-size: 1.05em; }
+.prompt ul, .prompt ol { padding-left: 1.6em; }
+.prompt li > * + * { margin-top: .2em; }
+.prompt blockquote { border-left: 3px solid var(--line3); padding-left: 10px; color: var(--text); }
+.prompt code { font-family: var(--mono); font-size: .92em; padding: 1px 4px; border-radius: 4px; background: color-mix(in srgb, var(--bright) 10%, transparent); }
+.prompt pre { font-family: var(--mono); font-size: .92em; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--bright) 8%, transparent); border: 1px solid var(--line3); }
+.prompt pre code { padding: 0; background: none; font-size: inherit; }
+.prompt pre, .prompt code { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+.prompt a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.prompt strong { font-weight: 700; color: var(--bright); }
+.prompt hr { border: 0; border-top: 1px solid var(--line3); margin: .6em 0; }
+.prompt img { max-width: 100%; max-height: 120px; }
 .sendup.stop { background: none; color: var(--err); border: 1px solid var(--err); }
 body[data-bar] #ftr { padding: 16px 0 18px; }
 body[data-bar] .col { max-width: 1180px; padding: 0 40px; }
@@ -815,6 +917,19 @@ body[data-bar] .col { max-width: 1180px; padding: 0 40px; }
   #top .pack-tools { flex-wrap: wrap; row-gap: 8px; }
 }
 body[data-bar] .tx { padding-top: 24px; gap: 18px; }
+/* full width (settings → Display, rux.wide in localStorage): the conversation, composer, daily view,
+   monitor and new-thread page drop their max-widths and fill the pane, with side padding that grows a
+   little with the screen. Forms (.col.form: settings) keep their width, and so do the things that
+   read worse stretched: a user's bubble widens but stays short of the full line, agent-link cards and
+   the daily view's centered blurb keep theirs. Phones are already full width and don't change. */
+@media (min-width: 900px) {
+  body[data-wide] { --wide-pad: clamp(24px, 3vw, 56px); }
+  body[data-wide] .col:not(.form), body[data-wide][data-bar] .col:not(.form) { max-width: none; padding: 0 var(--wide-pad); }
+  body[data-wide] #ftr .composer-card, body[data-wide] .dp-f .composer-card, body[data-wide] .today .composer-card { max-width: none; }
+  body[data-wide] .today, body[data-wide] .pastday, body[data-wide] .mon-in, body[data-wide] .mon-dash, body[data-wide] .nt { max-width: none; padding-left: var(--wide-pad); padding-right: var(--wide-pad); }
+  body[data-wide] .sugg { max-width: none; }
+  body[data-wide] .ubub { max-width: min(1200px, 80%); }
+}
 .turn { gap: 16px; }
  (max-width: 899px) { body[data-bar] .col { padding: 0 16px; } }
 /* the composer on a phone (barMode in the script): a compact bar pinned to the bottom, above the
@@ -824,7 +939,7 @@ body[data-bar] .tx { padding-top: 24px; gap: 18px; }
 .composer-card .extras { display: contents; }
 .nt-chips:empty { display: none; }
 @media (max-width: 899px) {
-  input, textarea, select { font-size: 16px !important; } /* under 16px, iOS Safari zooms in on focus */
+  input, textarea, select, .composer-card .prompt { font-size: 16px !important; } /* under 16px, iOS Safari zooms in on focus */
   body:not([data-panel]) #app .composer-card { position: fixed; z-index: 30; left: 10px; right: 10px; bottom: max(8px, env(safe-area-inset-bottom)); width: auto; max-width: none; margin: 0;
     padding: 10px 8px 8px 8px; gap: 6px; border-radius: 24px; background: var(--raise); border: 1px solid var(--line3); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); opacity: 1; }
   body[data-kb]:not([data-panel]) #app .composer-card { bottom: calc(var(--kb) + 8px); }
@@ -843,6 +958,7 @@ body[data-bar] .tx { padding-top: 24px; gap: 18px; }
   body:not([data-panel]) #app .composer-card .sendup .sl { display: none; }
   body:not([data-panel]) #app .composer-card.locked { background: var(--panel); }
   body:not([data-panel]) #app .composer-card.locked .prompt { padding-right: 52px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body:not([data-panel]) #app .composer-card.locked .prompt .ph::before { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   body:not([data-panel]) #app .composer-card.locked .crow { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
   body:not([data-panel]) #app .composer-card.locked .lockico { display: inline-flex; width: 36px; height: 36px; border-radius: 50%; align-items: center; justify-content: center; background: var(--line); color: var(--muted); }
   body:not([data-panel]) #ftr { padding: 0; border: 0; }
@@ -865,12 +981,93 @@ body[data-bar] .tx { padding-top: 24px; gap: 18px; }
   .msheet .chips .opt:disabled { opacity: 1; }
   .msheet .ck svg { display: block; }
 }
+/* review queue (reviewPanel) */
+.rvwrap { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .45); display: grid; place-items: center; }
+.rvpanel { width: min(620px, calc(100vw - 24px)); max-height: 86vh; overflow-y: auto; background: var(--raise); border: 1px solid var(--line3); border-radius: 14px; padding: 14px 16px; color: var(--text); box-shadow: 0 20px 60px rgba(0,0,0,.4); }
+.rvpanel button { font: inherit; font-size: 13px; color: var(--text); background: var(--line); border: 0; border-radius: 7px; padding: 5px 10px; cursor: pointer; }
+.rvpanel button:disabled { opacity: .5; cursor: default; }
+.rvpanel button.danger { color: var(--err); }
+.rvpanel .rv-primary { background: var(--accent); color: var(--ink); font-weight: 600; }
+.rvpanel input[type=text], .rvpanel select, .rvpanel textarea { font: inherit; font-size: 14px; background: var(--bg); color: var(--text); border: 1px solid var(--line3); border-radius: 7px; padding: 6px 8px; }
+.rvpanel .spacer { flex: 1; }
+.rv-head, .rv-rh, .rv-qh, .rv-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rv-head { margin-bottom: 10px; } .rv-head b { font-size: 16px; color: var(--bright); }
+.rv-ago { font-size: 12px; color: var(--muted); }
+.rv-review { border: 1px solid var(--line3); border-radius: 10px; padding: 10px; margin-bottom: 10px; display: grid; gap: 6px; }
+.rv-rh b { color: var(--bright); }
+.rv-open { color: var(--accent); text-decoration: none; font-size: 13px; }
+.rv-share { display: grid; gap: 8px; background: var(--bg); border-radius: 8px; padding: 10px; }
+.rv-share input[type=text] { flex: 1; min-width: 160px; }
+.rv-warn { font-size: 13px; color: var(--warn); }
+.rv-links { display: flex; gap: 6px; flex-wrap: wrap; }
+.rv-link { display: inline-flex; align-items: center; gap: 6px; background: var(--line); border-radius: 999px; padding: 2px 4px 2px 10px; font-size: 13px; }
+.rv-link small { color: var(--muted); } .rv-link button { padding: 0 6px; background: transparent; }
+.rv-qh { margin: 12px 0 6px; } .rv-qh b { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.rv-note { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: start; padding: 10px 6px; border-top: 1px solid var(--line); }
+.rv-note.closed { opacity: .6; }
+.rv-note input[type=checkbox] { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--accent); }
+.rv-st { font-size: 11px; color: var(--muted); margin-top: 3px; }
+.rv-meta { font-size: 13px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.rv-who { color: var(--bright); display: inline-flex; gap: 6px; align-items: center; }
+.rv-badge { font-size: 11px; color: var(--muted); border: 1px solid var(--line3); border-radius: 999px; padding: 0 6px; }
+.rv-badge.ok { color: var(--ok); border-color: var(--ok); }
+.rv-text { margin: 3px 0; white-space: pre-wrap; color: var(--text); }
+.rv-where { font: 12px var(--mono); color: var(--faint); word-break: break-all; }
+.rv-react { font: 12px var(--mono); color: var(--accent); word-break: break-all; }
+.rv-shot { display: block; margin-top: 6px; width: fit-content; }
+.rv-shot img { display: block; max-width: min(220px, 100%); max-height: 260px; border-radius: 8px; border: 1px solid var(--line3); background: var(--bg); }
+.rv-shotnote { font-size: 12px; color: var(--faint); margin-top: 4px; }
+.rv-rnd { font-size: 12px; color: var(--muted); padding: 10px 6px 2px; display: flex; gap: 6px; align-items: baseline; }
+.rv-rnd b { color: var(--text); font-weight: 600; }
+.rv-acts { display: flex; gap: 4px; }
+.rv-more { margin: 8px 0; background: transparent !important; color: var(--muted) !important; }
+.rv-send { position: sticky; bottom: -14px; background: var(--raise); padding: 10px 0 4px; display: grid; gap: 8px; border-top: 1px solid var(--line3); margin-top: 8px; }
+.rv-words { width: 100%; resize: vertical; }
+.rv-empty { color: var(--muted); font-size: 14px; padding: 8px 2px; }
+.rv-line { font-size: 13px; color: var(--muted); padding: 4px 0; }
+.rv-line b { color: var(--text); font-weight: 500; }
+.rv-line button { font: inherit; font-size: 12px; background: transparent; border: 0; color: var(--accent); cursor: pointer; padding: 0 4px; }
+.rv-card { border: 1px solid var(--line3); border-radius: 10px; padding: 10px 12px; margin: 6px 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.rv-card b { color: var(--bright); } .rv-card .spacer { flex: 1; }
+.rv-card a, .rv-card button { font: inherit; font-size: 13px; color: var(--accent); background: transparent; border: 1px solid var(--line3); border-radius: 7px; padding: 4px 10px; cursor: pointer; text-decoration: none; }
+.thdr .rvbtn .n { background: var(--accent); color: var(--ink); border-radius: 999px; padding: 0 6px; margin-left: 4px; font-size: 11px; font-weight: 700; }
+/* r-x update: a chip in the top bar when an authority in the pack has one, and its panel */
+.upd { position: relative; }
+.upd-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--accent); border: 1px solid var(--accent-dim); background: var(--accent-bg); border-radius: 999px; padding: 2px 10px 2px 8px; white-space: nowrap; }
+.upd-chip:hover { color: var(--bright); border-color: var(--accent); }
+.upd-chip .n { background: var(--accent); color: var(--ink); border-radius: 999px; padding: 0 6px; font-size: 11px; font-weight: 700; }
+.upd-pop { position: absolute; right: 0; top: 34px; z-index: 20; width: min(460px, calc(100vw - 24px)); background: var(--raise); border: 1px solid var(--line3); border-radius: 12px; padding: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); display: grid; gap: 12px; }
+.upd-pop h3 { font-size: 13px; color: var(--bright); font-weight: 600; }
+.upd-pop .sub { font-size: 12px; color: var(--muted); }
+.upd-host { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.upd-host .who { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+.upd-host .who b { color: var(--bright); font-weight: 600; }
+.upd-host .ver { color: var(--muted); }
+.upd-host .ver em { font-style: normal; color: var(--ok); }
+.upd-host .how { font-size: 11px; color: var(--faint); }
+.upd-cmd { display: flex; align-items: center; gap: 8px; background: var(--ink); border: 1px solid var(--line); border-radius: 7px; padding: 6px 6px 6px 10px; }
+.upd-cmd code { flex: 1; font: 12px var(--mono); color: var(--bright); overflow-wrap: anywhere; }
+.upd-cmd button { font-size: 11px; color: var(--muted); border: 1px solid var(--line3); border-radius: 5px; padding: 2px 8px; }
+.upd-cmd button:hover { color: var(--bright); }
+.upd-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 12px; }
+.upd-foot a { color: var(--accent); }
+.upd-foot button { margin-left: auto; color: var(--muted); border: 1px solid var(--line3); border-radius: 7px; padding: 3px 10px; }
+.upd-foot button:hover { color: var(--bright); }
+@media (max-width: 700px) {
+  .upd-pop { position: fixed; left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 80vh; overflow: auto; border-radius: 18px 18px 0 0; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 700px) {
+  .rvwrap { place-items: end stretch; }
+  .rvpanel { width: 100%; max-height: 88vh; border-radius: 18px 18px 0 0; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+  .rv-note { grid-template-columns: 22px 1fr; } .rv-acts { grid-column: 2; }
+}
 </style>
 </head>
 <body data-view="pack" data-mode="work">
 <header id="top">
   <div class="strip" id="strip"></div>
   <span class="spacer"></span>
+  <div class="upd" id="topupd" hidden></div>
   <div class="pack-tools" id="toptools"></div>
   <a class="topset" id="topmon" href="#/monitor" aria-label="Monitor" title="monitor (m)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></a>
   <a class="topset" id="topset" href="#/settings" aria-label="Settings" title="settings (,)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></a>
@@ -893,20 +1090,28 @@ body[data-bar] .tx { padding-top: 24px; gap: 18px; }
 </div>
 <footer id="foot"><span id="crumb"></span><span class="spacer"></span><span id="hints"></span></footer>
 <script src="ui.js"></script>
+<script src="vendor/prosemirror.js"></script>
 <script>
 "use strict";
 const FIXTURE = new URLSearchParams(location.search).has("fixture"); // render fixture.json instead of a live authority
 // ?panel: the app inside the list view's agent panel: just the conversation, no bars; esc hands
 // the keyboard back to the list.
 const PANEL = new URLSearchParams(location.search).has("panel");
+// Who's using the app (GET /api/me): the owner, or a friend watching the threads shared with
+// them. A friend can't talk to the agents (they run on the owner's Claude sign-in); they leave
+// feedback, and the owner chooses what goes to the agent.
+let ME = { role: "owner" };
+const isGuest = () => ME.role === "guest";
 if (PANEL) document.body.dataset.panel = "";
 // ?panel&bar: the daily list's panel, where a thread draws its own header (back, title, status, branch, full screen).
 const BAR = PANEL && new URLSearchParams(location.search).has("bar");
 if (BAR) document.body.dataset.bar = "";
 addEventListener("message", (e) => {
   if (e.origin !== location.origin || !PANEL) return;
-  if (e.data?.rux === "focus") $("#ftr textarea")?.focus();
+  if (e.data?.rux === "focus") $("#ftr .prompt")?.focus();
 });
+// The home keeps its route in step with the panel: a sub-agent opened here shows in its URL.
+if (PANEL) addEventListener("hashchange", () => parent.postMessage({ rux: "panel-at", hash: location.hash }, location.origin));
 const $ = (s, el = document) => el.querySelector(s);
 function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
@@ -929,6 +1134,8 @@ const ago = (t) => { const s = (Date.now() - new Date(t)) / 1000;
   return s < 60 ? "now" : s < 3600 ? Math.floor(s / 60) + "m" : s < 86400 ? Math.floor(s / 3600) + "h" : Math.floor(s / 86400) + "d"; };
 const shortRepo = (r) => (r || "").replace(/^https:\/\/github\.com\//, "").replace(/^git@github\.com:/, "").replace(/\.git$/, "");
 const offline = (t) => !t.connected && (t.status === "running" || t.status === "idle");
+// accountLabel: the agent or provider a thread's model runs on and its named account, "claude · work".
+const accountLabel = (t) => (t.provider === "openai" && /codex/.test(t.model || "") ? "codex" : t.provider === "anthropic" && t.engine !== "harness" ? "claude" : t.provider || "model") + " · " + t.account;
 const statusText = (t) => offline(t) ? "offline"
   : ({ provisioning: "setting up", starting: "starting", running: "working", idle: "ready", sleeping: "going to sleep", asleep: "asleep", lost: "guest gone — next message starts a new one", waking: "waking up", failed: "failed", destroying: "removing", destroyed: "removed" }[t.status] || t.status);
 const dot = (t) => h("span", { class: "dot " + (offline(t) ? "" : t.status) });
@@ -990,11 +1197,53 @@ function drawStrip() {
     h("span", { class: "brandmark" }, h("i"), "rux"),
     sp("", h("span", { class: "dot " + (!p ? "" : !packLive ? "failed" : p.degraded ? "provisioning" : "ok"), "aria-hidden": "true" }), h("b", {}, state)),
     p && !p.vault_ok ? sp("", h("span", { class: "dot failed", "aria-hidden": "true" }), "vault ", h("b", {}, "unreachable")) : null].filter(Boolean)); // the rest is in the monitor
+  drawUpdate();
   const lc = $("#leadcard");
   lc.hidden = !p;
   if (p) lc.replaceChildren(h("span", { class: "dot " + (!packLive ? "failed" : p.degraded ? "provisioning" : "ok"), "aria-hidden": "true" }),
     h("div", {}, h("b", {}, p.leader || "no leader"), h("small", {}, "leader · term " + (p.term || 0))));
 }
+// r-x updates: each authority checks GitHub itself and reports host.update in the pack
+// (GET /api/pack); this shows a chip in the top bar while one or more has a newer release,
+// and a panel listing them with the command for each. Dismissing hides the chip until a
+// release newer than the dismissed one is out (kept in this browser).
+let updOpen = false;
+const updDismissed = () => { try { return JSON.parse(store.get("rux.update.dismissed") || "[]"); } catch { return []; } };
+function updBehind(p) {
+  return (p?.authorities || []).filter(a => a.host?.update?.available).map(a => ({ name: a.name, local: a.local, leader: a.name === p.leader, ...a.host.update }))
+    .sort((a, b) => (b.leader - a.leader) || (b.local - a.local) || a.name.localeCompare(b.name)); // the leader, this one, then by name
+}
+function drawUpdate() {
+  const box = $("#topupd");
+  const all = updBehind(packState), gone = updDismissed();
+  const shown = all.filter(u => !gone.includes(u.latest));
+  box.hidden = !shown.length;
+  if (!shown.length) { updOpen = false; box.replaceChildren(); return; }
+  const latest = shown[0].latest;
+  const chip = h("button", { type: "button", class: "upd-chip", "aria-haspopup": "dialog", "aria-expanded": updOpen ? "true" : "false",
+    title: shown.map(u => `${u.name}: ${u.current} → ${u.latest}`).join("\n"), onclick: (e) => { e.stopPropagation(); updOpen = !updOpen; drawUpdate(); } },
+    ico(["M12 19V5", "M5 12l7-7 7 7"], 13), "update", h("span", { class: "n", "aria-label": shown.length + " authorities" }, String(shown.length)));
+  const kids = [chip];
+  if (updOpen) {
+    const copy = (text) => (e) => { e.stopPropagation(); navigator.clipboard?.writeText(text).then(() => { e.target.textContent = "copied"; setTimeout(() => { e.target.textContent = "copy"; }, 1200); }).catch(() => {}); };
+    const notes = shown.find(u => u.url)?.url;
+    kids.push(h("div", { class: "upd-pop", role: "dialog", "aria-label": "r-x update", onclick: (e) => e.stopPropagation() },
+      h("div", {}, h("h3", {}, `r-x ${latest} is out`),
+        h("div", { class: "sub" }, shown.length === 1 ? "1 authority in the pack runs an older release." : `${shown.length} authorities in the pack run an older release.`, " Run the command on each one's host, then restart its authority.")),
+      ...shown.map(u => h("div", { class: "upd-host" },
+        h("div", { class: "who" }, h("b", {}, u.name), u.leader || u.local ? h("span", { class: "ver" }, [u.leader && "leader", u.local && "this authority"].filter(Boolean).join(" · ")) : null,
+          h("span", { class: "ver" }, u.current, " → ", h("em", {}, u.latest))),
+        h("div", { class: "upd-cmd" }, h("code", {}, u.command), h("button", { type: "button", onclick: copy(u.command) }, "copy")),
+        h("div", { class: "how" }, u.method === "homebrew" ? "installed with Homebrew" : "installed from a release archive"))),
+      h("div", { class: "upd-foot" }, notes ? h("a", { href: notes, target: "_blank", rel: "noopener" }, "release notes ↗") : null,
+        h("button", { type: "button", onclick: () => { store.set("rux.update.dismissed", JSON.stringify([...new Set([...gone, ...shown.map(u => u.latest)])])); updOpen = false; drawUpdate(); } }, "dismiss"))));
+  }
+  box.replaceChildren(...kids);
+}
+document.addEventListener("click", () => { if (updOpen) { updOpen = false; drawUpdate(); } });
+addEventListener("hashchange", () => { if (updOpen) { updOpen = false; drawUpdate(); } }); // it belongs to the view it was opened on
+addEventListener("keydown", (e) => { if (e.key === "Escape" && updOpen) { updOpen = false; drawUpdate(); e.stopPropagation(); } }, true);
+
 // Slow poll of /api/pack for the header while no view holds the SSE feed.
 async function pollPack() {
   if (!FIXTURE) { loadTheme(); loadPrefs(); }
@@ -1050,7 +1299,7 @@ const threadRow = (t, cls = "") => h("a", { class: "row " + cls + (t.id === curr
   dot(t),
   h("div", { class: "row-main" },
     h("div", { class: "row-title" }, t.title),
-    h("div", { class: "row-sub" }, `${t.branch ? t.branch + " · " : ""}${t.model ? t.model + " · " : ""}${statusText(t)} · ${ago(t.updated)}`),
+    h("div", { class: "row-sub" }, `${t.branch ? t.branch + " · " : ""}${t.model ? t.model + " · " : ""}${t.account ? accountLabel(t) + " · " : ""}${statusText(t)} · ${ago(t.updated)}`),
     t.zone_flag ? h("div", { class: "row-sub zflag", title: t.zone_flag }, "⚠ " + t.zone_flag) : null));
 function renderList() {
   const list = $("#list");
@@ -1231,8 +1480,10 @@ async function loadTheme() {
 // "all" shows every project and thread for all time.
 let prefs = { tree: store.get("rux.tree") === "focused" ? "focused" : "all", view: store.get("rux.view") === "all" ? "all" : "daily" };
 let onPrefs = () => {}; // the open pack view redraws
+let viewOverride = null; // the filter a #/home route asked for, over prefs.view, until you pick one
+let homeNav = "replace"; // how the home's next change of selection lands in history: "push" for a click, else "replace"
 const treeFocused = () => prefs.tree === "focused";
-const dailyOn = () => prefs.view !== "all";
+const dailyOn = () => (viewOverride || prefs.view) !== "all";
 function applyPrefs(p) {
   const tree = p?.tree === "focused" ? "focused" : p?.tree === "all" ? "all" : prefs.tree;
   const view = p?.view === "all" ? "all" : p?.view === "daily" ? "daily" : prefs.view; // an older authority has no view: keep ours
@@ -1243,6 +1494,8 @@ function applyPrefs(p) {
 }
 async function setListView(view) {
   const was = prefs.view;
+  viewOverride = null; homeNav = "push"; // picked here: the pref, not the link's filter
+  if (prefs.view === view) onPrefs(); // the pref stands, but the list was showing the link's
   applyPrefs({ view });
   if (FIXTURE) return;
   try { applyPrefs(await api("PUT", "/api/prefs", { view })); } catch (e) { applyPrefs({ view: was }); throw e; }
@@ -1256,12 +1509,20 @@ async function setTree(tree) {
   if (FIXTURE) return;
   try { applyPrefs(await api("PUT", "/api/prefs", { tree })); } catch (e) { applyPrefs({ tree: was }); throw e; }
 }
+// Full width: this browser's choice (rux.wide), not shared with the TUI or other devices. body[data-wide]
+// drops the content max-widths on screens 900px and up (the CSS by "full width"). The storage event
+// carries a change to the agent panel's frame and other tabs.
+const fullWidth = () => store.get("rux.wide") === "1";
+const applyWidth = () => { document.body.toggleAttribute("data-wide", fullWidth()); };
+function setFullWidth(on) { store.set("rux.wide", on ? "1" : "0"); applyWidth(); }
+applyWidth();
+addEventListener("storage", (e) => { if (e.key === "rux.wide") { applyWidth(); if (location.hash === "#/settings") showSettings(true); } });
 
 // ---------- settings: the authority's name, mascot and theme ----------
 function showSettings(keep) {
   setFoot(["settings"]);
   $("#hdr").replaceChildren(h("a", { class: "back", href: "#/", "aria-label": "Back" }, "‹"), h("span", { class: "title" }, "settings"));
-  const col = h("div", { class: "col" });
+  const col = h("div", { class: "col form" });
   const prev = keep && $("#main .col") ? $("#main").scrollTop : 0;
   $("#main").replaceChildren(col);
   // Name
@@ -1364,15 +1625,136 @@ function showSettings(keep) {
         } }, v === "all" ? "all time" : v)))),
       h("div", { class: "hint", style: "margin-top:6px" }, "daily: today's lead, today's projects and threads, and earlier days one row each. all time: every project and thread. The filter at the top right of the list (y) picks it too; ",
         h("code", {}, "rux authority view all"), " from a terminal.")),
+    friendsSection(),
+    h("section", { class: "psec" }, h("h2", {}, "Display"),
+      h("div", { class: "field" }, h("label", {}, "width"),
+        h("div", { class: "seg2", role: "group", "aria-label": "Content width" }, ...[["fitted", false], ["full", true]].map(([l, on]) => h("button", { type: "button", "aria-pressed": fullWidth() === on ? "true" : "false", onclick: () => {
+          setFullWidth(on); showSettings(true);
+        } }, l)))),
+      h("div", { class: "hint", style: "margin-top:6px" }, "full: conversations, the composer, the daily view and the monitor use the whole width of a wide screen. fitted keeps them to a readable column. Phones are unchanged. Kept in this browser only.")),
     h("section", { class: "psec" }, h("h2", {}, "Theme"), tBox,
       h("div", { class: "agent-tip" }, "The theme colors this app and the terminal UI everywhere at once. Agents can change it too: ",
         h("code", {}, "rux theme use matrix"), ", ", h("code", {}, "rux theme set accent=#ff8a3d"), ", ", h("code", {}, "rux theme reset"), ".")));
   if (prev) $("#main").scrollTop = prev;
 }
+// ---------- sharing: friends who watch threads and leave feedback ----------
+// showShared is a friend's home: the threads shared with them.
+async function showShared() {
+  setFoot(["shared with you"]);
+  $("#hdr").replaceChildren(h("span", { class: "title" }, `shared by ${ME.owner || "a friend"}`));
+  const col = h("div", { class: "col" }, h("div", { class: "empty" }, "loading…"));
+  $("#main").replaceChildren(col);
+  let ts;
+  try { ts = await api("GET", "/api/shared"); } catch (e) { col.replaceChildren(h("div", { class: "err" }, e.message)); return; }
+  const note = h("p", { class: "guest-note" }, `Hi ${ME.name || "there"}. You can watch these live and leave feedback; ${ME.owner || "the owner"} chooses what goes to the agent.`);
+  if (!ts.length) { col.replaceChildren(note, h("div", { class: "empty" }, "Nothing's shared with you yet.")); return; }
+  col.replaceChildren(note, ...ts.map(t => h("a", { class: "row", href: "#/t/" + encodeURIComponent(t.id) },
+    h("div", { class: "row-top" }, dot(t), h("span", { class: "row-title" }, t.title || t.id)),
+    h("div", { class: "row-sub" }, [t.project, statusText(t)].filter(Boolean).join(" · ")))));
+}
+// openShare is the owner's share dialog for a thread: which friends can watch it, adding one,
+// and the link to send them.
+function openShare(id, title, onChange) {
+  $(".share-wrap")?.remove();
+  const box = h("div", { class: "share-box", role: "dialog", "aria-label": "Share" });
+  const wrap = h("div", { class: "share-wrap", onclick: (e) => { if (e.target === wrap) close(); } }, box);
+  document.body.append(wrap);
+  const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); close(); } };
+  function close() { wrap.remove(); document.removeEventListener("keydown", onKey, true); }
+  document.addEventListener("keydown", onKey, true);
+  const msg = h("div", { class: "err" });
+  const login = h("input", { placeholder: "their Tailscale login, e.g. sam@github", autocapitalize: "off", autocorrect: "off", spellcheck: "false" });
+  const name = h("input", { placeholder: "name (optional)", maxlength: 40 });
+  const link = `${location.origin}/#/t/${encodeURIComponent(id)}`;
+  const set = async (l, v) => {
+    try { await api("PUT", `/api/threads/${encodeURIComponent(id)}/share`, { login: l, shared: v }); msg.textContent = ""; onChange?.(); draw(); }
+    catch (e) { msg.textContent = e.message; }
+  };
+  const add = async () => {
+    const l = login.value.trim();
+    if (!l) return;
+    try { await api("POST", "/api/members", { login: l, name: name.value.trim() }); login.value = ""; name.value = ""; await set(l, true); }
+    catch (e) { msg.textContent = e.message; }
+  };
+  login.onkeydown = name.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); add(); } };
+  async function draw() {
+    let ms = [], shared = [];
+    try {
+      const [r, t] = await Promise.all([api("GET", "/api/members"), api("GET", `/api/threads/${encodeURIComponent(id)}`)]);
+      ms = r.members || []; shared = t.shared || [];
+    } catch (e) { msg.textContent = e.message; }
+    const on = (l) => shared.some(x => x.toLowerCase() === l.toLowerCase());
+    box.replaceChildren(
+      h("div", { class: "share-h" }, h("b", {}, "Share “" + (title || id) + "”"), h("button", { class: "icon-btn", "aria-label": "Close", onclick: close }, "×")),
+      h("p", { class: "hint" }, "Friends watch it live and leave feedback. They can't message the agent: you choose what to send."),
+      ms.length ? h("div", { class: "share-list" }, ...ms.map(m => h("label", { class: "share-row" },
+        h("input", { type: "checkbox", checked: on(m.login), onchange: (e) => set(m.login, e.target.checked) }),
+        h("span", { class: "sn" }, m.name || m.login.split("@")[0]), h("span", { class: "sl" }, m.login)))) : null,
+      h("div", { class: "share-add" }, login, name, h("button", { class: "btn", onclick: add }, "add & share")),
+      h("div", { class: "share-link" }, h("input", { value: link, readonly: true, onclick: (e) => e.target.select() }),
+        h("button", { class: "plain", onclick: (e) => { navigator.clipboard?.writeText(link); e.target.textContent = "copied"; } }, "copy link")),
+      h("p", { class: "hint" }, "They also need this machine shared with them in Tailscale (admin console › Machines › ⋯ › Share)."),
+      msg);
+  }
+  draw();
+  setTimeout(() => login.focus(), 0);
+}
+// friendsSection is settings' list of friends, with how much each can see.
+function friendsSection() {
+  const list = h("div", { class: "share-list" }, h("div", { class: "hint" }, "loading…"));
+  const draw = async () => {
+    let r;
+    try { r = await api("GET", "/api/members"); } catch (e) { list.replaceChildren(h("div", { class: "err" }, e.message)); return; }
+    if (!r.members.length) { list.replaceChildren(h("div", { class: "hint" }, "No friends yet. Share a thread from its ⋯ menu to add one.")); return; }
+    list.replaceChildren(...r.members.map(m => h("div", { class: "share-row" },
+      h("span", { class: "sn" }, m.name || m.login.split("@")[0]), h("span", { class: "sl" }, `${m.login} · ${m.threads.length} thread${m.threads.length === 1 ? "" : "s"}`),
+      h("button", { class: "plain danger", onclick: async () => {
+        if (!confirm(`Remove ${m.login}? They lose every thread you shared with them.`)) return;
+        try { await api("DELETE", "/api/members/" + encodeURIComponent(m.login)); draw(); } catch (e) { alert(e.message); }
+      } }, "remove"))));
+  };
+  draw();
+  return h("section", { class: "psec" }, h("h2", {}, "Friends"), list,
+    h("div", { class: "hint", style: "margin-top:6px" }, "Friends watch the threads you share and leave feedback. Only you message the agents: they run on your Claude sign-in."));
+}
 // ---------- routing ----------
 let cleanup = () => {};
 let lastWork = "#/";
+// The WORK home's own routes: what the list (or tree) has selected, so a reload, back and forward and a
+// shared link show the same thing. They mirror the full-pane routes under #/home:
+//   #/home/lead · #/home/today          the lead: its conversation, or (daily) the today pane
+//   #/home/p/ID                         a project
+//   #/home/t/ID[/s/SUB]                 a thread (today's, in the daily list), with a sub-agent open in the panel
+//   #/home/day/DATE[/t/ID[/s/SUB]]      an earlier day, or a thread in that day's rows
+// then ?view=daily|all (the list's filter, for this tab: it doesn't change the saved pref) and
+// &layout=tree. #/ is the home as it was last left. Anything that doesn't parse is the home too.
+function homeRoute(hash) {
+  if (!hash || hash === "#" || hash === "#/") return {};
+  const m = hash.match(/^#\/home(\/[^?]*)?(?:\?(.*))?$/);
+  if (!m) return null;
+  const seg = (m[1] || "").split("/").slice(1).map(s => { try { return decodeURIComponent(s); } catch { return s; } });
+  const q = new URLSearchParams(m[2] || ""), r = { view: q.get("view") === "all" ? "all" : q.get("view") === "daily" ? "daily" : null, layout: q.get("layout") === "tree" ? "tree" : "list", kind: "leader", overview: false };
+  const thread = (i) => { if (seg[i] === "t" && seg[i + 1]) { r.kind = "thread"; r.thread = seg[i + 1]; if (seg[i + 2] === "s" && seg[i + 3]) r.sub = seg[i + 3]; } };
+  if (seg[0] === "today") r.overview = true;
+  else if (seg[0] === "p" && seg.length > 1) { r.kind = "project"; r.project = seg[1]; }
+  else if (seg[0] === "day" && /^\d{4}-\d\d-\d\d$/.test(seg[1] || "")) { r.kind = "day"; r.day = seg[1]; thread(2); }
+  else thread(0);
+  return r;
+}
+let homeLive = null; // the open home redraws for a route of its own, rather than starting over
+function applyHome(r) {
+  if (!r.kind) return; // #/: as it was
+  viewOverride = r.view; packView = r.layout;
+  packSel = { ...packSel, kind: r.kind, thread: r.thread || null, sub: r.sub || null, day: r.day || null, overview: r.overview,
+    project: r.kind === "project" ? r.project : r.kind === "thread" ? undefined : packSel.project };
+  if (r.kind === "thread" && r.day && !daysOpen.has(r.day)) { daysOpen.add(r.day); saveOpen(); }
+}
 function route() {
+  const home = isGuest() || PANEL ? null : homeRoute(location.hash);
+  if (home && homeLive && document.body.dataset.view === "pack") { // back, forward or a link within the home
+    linkTrail = []; linkNav = false; lastWork = location.hash || "#/";
+    applyHome(home); homeLive(); return;
+  }
   cleanup(); cleanup = () => {};
   if (!linkNav) linkTrail = []; // gone somewhere by other means: no way back along links
   linkNav = false;
@@ -1383,21 +1765,29 @@ function route() {
   document.body.dataset.mode = mode;
   store.set("rux.mode", mode);
   if (mode === "work") lastWork = location.hash || "#/";
-  const m = location.hash.match(/^#\/t\/([^/]+)(?:\/s\/(.+))?$/), pm = location.hash.match(/^#\/p\/([^/]+)(\/settings)?$/), nm = location.hash.match(/^#\/new\/p\/([^/]+)$/), dm = location.hash.match(/^#\/day\/(\d{4}-\d\d-\d\d)$/);
+  const m = location.hash.match(/^#\/t\/([^/]+)(?:\/s\/(.+?))?(\/review)?$/), pm = location.hash.match(/^#\/p\/([^/]+)(\/settings)?$/), nm = location.hash.match(/^#\/new\/p\/([^/]+)$/), dm = location.hash.match(/^#\/day\/(\d{4}-\d\d-\d\d)$/);
   currentId = m ? decodeURIComponent(m[1]) : null;
   currentProject = pm ? decodeURIComponent(pm[1]) : null;
+  if (isGuest()) { // a friend: the threads shared with them, and nothing else
+    if (m) { document.body.dataset.view = "thread"; showThread(currentId, null, m[2] ? decodeURIComponent(m[2]) : null); }
+    else { document.body.dataset.view = "project"; if (location.hash && location.hash !== "#/") history.replaceState(null, "", "#/"); showShared(); }
+    return;
+  }
   renderList();
   $("#sb-set")?.classList.toggle("sel", location.hash === "#/settings");
   $("#topset")?.classList.toggle("sel", location.hash === "#/settings");
   if (mode === "monitor") { document.body.dataset.view = "monitor"; showMonitor(); return; }
-  if (!location.hash || location.hash === "#/" || location.hash === "#") {
+  if (!location.hash || location.hash === "#/" || location.hash === "#" || home) {
     if (PANEL) { document.body.dataset.view = "thread"; $("#hdr").replaceChildren(); $("#main").replaceChildren(h("div", { class: "empty" }, "nothing to show")); return; }
+    if (home) applyHome(home);
     document.body.dataset.view = "pack"; showPack(); return;
   }
   // Everything else fills the pane; the tree keeps its place on what was opened, so esc lands there.
-  if (m) packSel = { ...packSel, kind: "thread", thread: currentId, project: undefined };
+  if (m) packSel = { ...packSel, kind: "thread", thread: currentId, sub: m[2] ? decodeURIComponent(m[2]) : null, project: undefined, day: packSel.thread === currentId ? packSel.day : null };
   else if (pm) packSel = { ...packSel, kind: "project", project: currentProject, thread: null };
-  if (m) { document.body.dataset.view = "thread"; showThread(currentId, null, m[2] ? decodeURIComponent(m[2]) : null); }
+  else if (dm) packSel = { ...packSel, kind: "day", day: dm[1], thread: null };
+  else if (location.hash === "#/today") packSel = { ...packSel, kind: "leader", overview: true, thread: null, day: null };
+  if (m) { document.body.dataset.view = "thread"; showThread(currentId, null, m[2] ? decodeURIComponent(m[2]) : null, { review: !!m[3] }); }
   else if (pm && pm[2]) { document.body.dataset.view = "project"; showProjectSettings(currentProject); }
   else if (pm) { document.body.dataset.view = "project"; showProject(currentProject); }
   else if (nm) { document.body.dataset.view = "new"; showNew(decodeURIComponent(nm[1])); }
@@ -1477,6 +1867,21 @@ function packFeed(onChange, onLive) {
   return () => { es.close(); packFeedOn = false; };
 }
 const projName = (id) => !id ? "scratch" : (projects.find(x => x.id === id) || {}).name || id;
+// A thread whose guest is gone or going: it can't be a project's manager any more.
+const deadThread = (t) => t.status === "destroyed" || t.status === "destroying" || t.archived;
+// The project's live manager among list: several authorities can have one for the same project id
+// (repo ids are shared across the pack), so prefer this authority's, then the newest; never a
+// destroyed one, and never just the first in pack order.
+function liveManager(list, p) {
+  const local = (p?.authorities || []).find(a => a.local)?.name;
+  let best = null;
+  for (const t of list) {
+    if (t.kind !== "manager" || deadThread(t)) continue;
+    const tl = t.authority === local, bl = best && best.authority === local;
+    if (!best || (tl && !bl) || (tl === bl && String(t.created || "") > String(best.created || ""))) best = t;
+  }
+  return best;
+}
 // Group the pack's threads by project: the manager, its workers (children of the manager plus threads
 // started by hand), newest first. Threads that are another thread's sub-agent stay under that thread.
 function packProjects(p) {
@@ -1486,8 +1891,8 @@ function packProjects(p) {
   for (const t of ts) { const k = t.project || ""; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); }
   const out = [];
   for (const [id, list] of groups) {
-    const manager = list.find(t => t.kind === "manager");
-    const rest = list.filter(t => t !== manager && !(t.parent && t.parent !== manager?.id && byId.has(t.parent)));
+    const manager = liveManager(list, p);
+    const rest = list.filter(t => t !== manager && !(t.kind === "manager" && deadThread(t)) && !(t.parent && t.parent !== manager?.id && byId.has(t.parent)));
     const workers = rest.sort((a, b) => String(b.updated || "").localeCompare(String(a.updated || "")));
     out.push({ id, manager, workers, all: list });
   }
@@ -1533,7 +1938,7 @@ function showPack() {
     onSent: (id) => { pendingLead = pendingLead || id; packSel = { ...packSel, kind: "leader", overview: false, day: null }; draw(); },
     onOpenDay: (date) => { daysOpen.add(date); saveOpen(); select("day", null, null, date); },
     onOpenThread: (id, date) => select("thread", allThreads(packState).find(t => t.id === id)?.project ?? null, id, date),
-    onBack: () => { packSel = { ...packSel, kind: "leader", overview: true, day: null }; draw(); },
+    onBack: () => { packSel = { ...packSel, kind: "leader", overview: true, day: null }; homeNav = "push"; draw(); },
     onFull: () => openCur(),
   });
   function updatePanel() {
@@ -1552,21 +1957,28 @@ function showPack() {
     }
     if (pane) { pane.stop(); pane = null; paneKey = ""; paneBox.replaceChildren(); }
     const lead = todaysLead();
-    const target = k === "leader" ? (lead ? "#/t/" + encodeURIComponent(lead.id) : "#/lead") : k === "thread" ? "#/t/" + encodeURIComponent(packSel.thread) : canOpenProject(g) ? "#/p/" + encodeURIComponent(g.id) : null;
+    const target = k === "leader" ? (lead ? "#/t/" + encodeURIComponent(lead.id) : "#/lead") : k === "thread" ? "#/t/" + encodeURIComponent(packSel.thread) + (packSel.sub ? "/s/" + encodeURIComponent(packSel.sub) : "") : canOpenProject(g) ? "#/p/" + encodeURIComponent(g.id) : null;
     panelTitle.textContent = k === "leader" ? "lead" : k === "thread" ? (g?.threads.find(t => t.id === packSel.thread)?.title || "thread") : projName(g?.id) + (g?.manager ? " · manager" : "");
     frame.hidden = !target; panelEmpty.hidden = !!target;
     const base = "/?panel" + (daily() ? "&bar" : "") + (FIXTURE ? "&fixture" : "");
     if (!target || (target === panelAt && base === frameBase)) return;
     panelAt = target;
     if (!frame.getAttribute("src") || base !== frameBase) { frameBase = base; frame.src = base + target; }
-    else try { frame.contentWindow.location.hash = target; } catch { frame.src = base + target; }
+    else try { frame.contentWindow.location.replace(base + target); } catch { frame.src = base + target; } // replace: the panel's moves aren't steps of the tab's history
   }
   const talk = () => { if (!paneBox.hidden && pane) return pane.focus(); if (frame.hidden) return openCur(); frame.focus(); frame.contentWindow?.postMessage({ rux: "focus" }, location.origin); };
   const onPanelMsg = (e) => {
     if (e.origin !== location.origin) return;
     if (e.data?.rux === "panel-esc") { window.focus(); body.querySelector('.lrow[aria-pressed="true"]')?.focus({ preventScroll: true }); }
     else if (e.data?.rux === "panel-full") openCur();
-    else if (e.data?.rux === "panel-back") { packSel = { ...packSel, kind: "leader", overview: true, thread: null, day: null }; draw(); }
+    else if (e.data?.rux === "panel-back") { packSel = { ...packSel, kind: "leader", overview: true, thread: null, day: null }; homeNav = "push"; draw(); }
+    else if (e.data?.rux === "panel-at" && e.source === frame.contentWindow) { // the panel opened a sub-agent of the selected thread, or went back from one
+      const m = String(e.data.hash || "").match(/^#\/t\/([^/]+)(?:\/s\/(.+))?$/);
+      if (!m || packSel.kind !== "thread" || decodeURIComponent(m[1]) !== packSel.thread) return;
+      const sub = m[2] ? decodeURIComponent(m[2]) : null;
+      if (sub === (packSel.sub || null)) return;
+      packSel = { ...packSel, sub }; panelAt = e.data.hash; draw(); // replace: the panel's own navigation is already the step in history
+    }
   };
   addEventListener("message", onPanelMsg);
   const tv = h("div", { class: "tv" }), tw = h("div", { class: "tw" }), svg = document.createElementNS(SVGNS, "svg");
@@ -1588,7 +2000,8 @@ function showPack() {
   const visible = (t) => packArchived || (t.status !== "archived" && !t.archived);
   const selKey = () => packSel.kind === "leader" ? "leader" : packSel.kind === "project" ? "p:" + packSel.project : packSel.kind === "day" ? "d:" + packSel.day
     : "t:" + packSel.thread + (daily() && packSel.day ? "@" + packSel.day : "");
-  const select = (kind, projectId, threadId, day = null) => { packSel = { ...packSel, kind, project: projectId ?? packSel.project, thread: threadId ?? null, day, overview: kind === "leader" ? packSel.overview : false }; draw(); };
+  let keyNav = false; // a move by key replaces the route rather than adding to history
+  const select = (kind, projectId, threadId, day = null) => { packSel = { ...packSel, kind, project: projectId ?? packSel.project, thread: threadId ?? null, sub: null, day, overview: kind === "leader" ? packSel.overview : false }; homeNav = keyNav ? "replace" : "push"; draw(); };
   const canOpenProject = (g) => g && (g.manager || projects.some(x => x.id === g.id));
   const openCur = () => {
     if (!model) return;
@@ -1601,9 +2014,9 @@ function showPack() {
       if (canOpenProject(g)) open("project", g.id);
       else if (g?.threads.length) select("thread", g.id, g.threads[0].id); // scratch: nothing to open, so into its threads
     }
-    else if (packSel.thread) open("thread", packSel.thread);
+    else if (packSel.thread) location.hash = "#/t/" + encodeURIComponent(packSel.thread) + (packSel.sub ? "/s/" + encodeURIComponent(packSel.sub) : "");
   };
-  const setView = (v) => { packView = v; store.set("rux.packview", v); draw(); };
+  const setView = (v) => { packView = v; store.set("rux.packview", v); homeNav = "push"; draw(); };
   onPrefs = () => { pan = { x: 0, y: 0 }; draw(); };
   // Daily: earlier days fold open and shut (kept like the folded projects); the filter picks the view.
   const toggleDay = (date) => { if (daysOpen.has(date)) daysOpen.delete(date); else daysOpen.add(date); saveOpen(); select("day", null, null, date); };
@@ -1623,7 +2036,8 @@ function showPack() {
 
   // ←↑↓→ walk the tree; enter opens. In the tree ↑↓ stay on one level; in the list they walk the rows,
   // and ← → also fold and unfold a project.
-  function onKey(e) {
+  function onKey(e) { keyNav = true; try { onKeyNow(e); } finally { keyNav = false; } }
+  function onKeyNow(e) {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || typingIn(e.target) || document.querySelector(".lightbox")) return;
     const t = e.target, onCard = t === document.body || t?.matches?.(".pcard, .lrow, .tv");
     if (!model || !onCard) return;
@@ -1751,7 +2165,8 @@ function showPack() {
     tw.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
     zoomLbl.textContent = Math.round(s * 100) + "%";
   }
-  cleanup = () => { onPrefs = () => {}; onDay = () => {}; pane?.stop(); stop(); clearInterval(tick); clearInterval(daysTick); clearTimeout(daysSoon); document.removeEventListener("click", onDocClick); toolBox.removeEventListener("closefilt", onCloseFilt); removeEventListener("keydown", onKey); removeEventListener("pointermove", onMove); removeEventListener("pointerup", onUp); removeEventListener("pointercancel", onUp); removeEventListener("resize", onResize); removeEventListener("click", onClickCtl); removeEventListener("message", onPanelMsg); };
+  homeLive = () => { lastMode = ""; draw(); };
+  cleanup = () => { homeLive = null; onPrefs = () => {}; onDay = () => {}; pane?.stop(); stop(); clearInterval(tick); clearInterval(daysTick); clearTimeout(daysSoon); document.removeEventListener("click", onDocClick); toolBox.removeEventListener("closefilt", onCloseFilt); removeEventListener("keydown", onKey); removeEventListener("pointermove", onMove); removeEventListener("pointerup", onUp); removeEventListener("pointercancel", onUp); removeEventListener("resize", onResize); removeEventListener("click", onClickCtl); removeEventListener("message", onPanelMsg); };
   setFoot(["…"], []);
 
   function draw() {
@@ -1760,24 +2175,25 @@ function showPack() {
   }
   function drawNow() {
     const p = packState;
-    if (!p) { body.replaceChildren(h("div", { class: "empty" }, "connecting…")); return; }
+    if (!p) { body.replaceChildren(h("div", { class: "empty" }, "connecting…")); homeNav = "replace"; return; }
     const auths = p.authorities || [], all = allThreads(p);
     const groups = packProjects(p).map(g => ({ ...g, threads: g.workers.filter(visible) }));
     const isDaily = daily();
     if (isDaily) { // daily: the selection is a row of the daily list; a thread opened by link finds its day
       if (packSel.kind === "thread" && !all.some(t => t.id === packSel.thread)) packSel = { ...packSel, kind: "leader", thread: null };
+      if (packSel.kind === "thread" && daysState && packSel.day && !daysState.days.find(d => d.date === packSel.day)?.threads.some(t => t.id === packSel.thread)) packSel.day = null; // not that day's: find its own
       if (packSel.kind === "thread" && daysState && !packSel.day) {
         const d = daysState.days.find(x => x.threads.some(t => t.id === packSel.thread));
         if (d) { packSel.day = d.date; if (d.date !== daysState.today) daysOpen.add(d.date); }
       }
-      if (packSel.kind === "day" && daysState && !daysState.days.some(d => d.date === packSel.day)) packSel = { ...packSel, kind: "leader", day: null };
+      if (packSel.kind === "day" && daysState && (packSel.day === daysState.today || !daysState.days.some(d => d.date === packSel.day))) packSel = { ...packSel, kind: "leader", overview: packSel.day === daysState.today, day: null };
       if (packSel.kind === "project" && !groups.some(g => g.id === packSel.project)) packSel.kind = "leader";
     } else {
     if (packSel.kind === "day") packSel = { ...packSel, kind: "leader", day: null };
     if (packSel.kind === "thread" && packSel.thread) { // opened by link: find where it sits in the tree
       const t = all.find(x => x.id === packSel.thread), pt = t?.parent && all.find(x => x.id === t.parent && x.kind !== "manager");
       if (t?.kind === "manager") packSel = { ...packSel, kind: "project", project: t.project || "", thread: null };
-      else if (t) packSel = { ...packSel, project: t.project || "", thread: pt ? pt.id : t.id };
+      else if (t) packSel = { ...packSel, project: t.project || "", thread: pt ? pt.id : t.id, sub: pt ? null : packSel.sub };
     }
     if (!groups.some(g => g.id === packSel.project)) packSel.project = (groups.find(g => g.manager) || groups[0])?.id ?? null;
     const s0 = groups.find(g => g.id === packSel.project);
@@ -1795,8 +2211,8 @@ function showPack() {
       !p.vault_ok ? h("div", { class: "pack-banner err" }, "vault unreachable: cached keys work until their TTL, new credentialed work will fail") : null,
       !live ? h("div", { class: "pack-banner warn" }, "live feed disconnected, reconnecting…") : null].filter(Boolean));
     const seg = (v, label) => h("button", { type: "button", "aria-pressed": packView === v ? "true" : "false", onclick: () => setView(v) }, label);
-    const fopt = (v, label, sub) => h("button", { type: "button", role: "radio", "aria-checked": prefs.view === v ? "true" : "false", onclick: () => { filterOpen = false; setListView(v).catch(err => alert(err.message)); } },
-      h("span", { class: "ck" }, prefs.view === v ? ico("M5 12l5 5L20 7", 13, { "stroke-width": 2.4 }) : ""), h("span", {}, label, h("small", {}, sub)));
+    const fopt = (v, label, sub) => h("button", { type: "button", role: "radio", "aria-checked": (dailyOn() ? "daily" : "all") === v ? "true" : "false", onclick: () => { filterOpen = false; setListView(v).catch(err => alert(err.message)); } },
+      h("span", { class: "ck" }, (dailyOn() ? "daily" : "all") === v ? ico("M5 12l5 5L20 7", 13, { "stroke-width": 2.4 }) : ""), h("span", {}, label, h("small", {}, sub)));
     toolBox.replaceChildren(...[
       mode === "list" ? h("div", { class: "filt" },
         h("button", { type: "button", "aria-haspopup": "menu", "aria-expanded": filterOpen ? "true" : "false", title: "what the list shows (y)", onclick: () => toggleFilter() },
@@ -1845,7 +2261,20 @@ function showPack() {
       [["←↑↓→", "move"], ...(split() ? [["enter", "talk"], ["f", "full screen"]] : [["enter", "open"]]), ["esc", "back here"], ["v", mode === "tree" ? "list" : "tree"], ["z", treeFocused() ? "show all" : "focus"], ...(mode === "tree" ? [["+ −", "zoom"]] : []), ["n", "new thread"], ["p", "new project"], ["m", "monitor"], [",", "settings"]]);
     if (split()) updatePanel();
     lastSel = key; lastMode = mode;
+    syncHome();
 
+    // The route says what's selected: a click adds it to history, anything else (a key, a correction) replaces it.
+    function syncHome() {
+      const how = homeNav; homeNav = "replace";
+      const thread = () => "t/" + encodeURIComponent(packSel.thread) + (packSel.sub ? "/s/" + encodeURIComponent(packSel.sub) : "");
+      const path = k === "leader" ? (isDaily && leaderPane() ? "today" : "lead") : k === "project" ? "p/" + encodeURIComponent(packSel.project ?? "")
+        : k === "day" ? "day/" + packSel.day
+        : (isDaily && packSel.day && packSel.day !== daysState?.today ? "day/" + packSel.day + "/" : "") + thread();
+      const want = "#/home/" + path + "?view=" + (dailyOn() ? "daily" : "all") + (mode === "tree" ? "&layout=tree" : "");
+      if (location.hash === want || !homeRoute(location.hash)) return;
+      history[how === "push" && location.hash && location.hash !== "#/" ? "pushState" : "replaceState"](null, "", want);
+      lastWork = want;
+    }
     function drawTree() {
       const { cw, ch, gx, gy, gg } = TREE, col = (i) => i * (cw + gx);
       const nodes = [], links = [];
@@ -1913,7 +2342,7 @@ function showPack() {
       sec(h("b", {}, "today"), h("span", {}, td?.short || ""));
       const leadMeta = `${!lead ? "fresh session" : lead.status === "running" ? "working" : lead.status === "idle" ? "session ready" : lead.status} · ${all.filter(isWorking).length}/${all.length} threads working`;
       row("leader", { kind: "leader" }, "l0", k === "leader", lead ? packDot(lead.status) : leaderDot, [leadName, h("span", { class: "tag" }, "today's lead")], leadMeta,
-        () => phone ? (location.hash = lead ? "#/t/" + encodeURIComponent(lead.id) : "#/today") : k === "leader" && todaysLead() ? (packSel.overview = !packSel.overview, draw()) : select("leader"));
+        () => phone ? (location.hash = lead ? "#/t/" + encodeURIComponent(lead.id) : "#/today") : k === "leader" && todaysLead() ? (packSel.overview = !packSel.overview, homeNav = "push", draw()) : select("leader"));
       if (!ds) { rows.push(h("div", { class: "dnone" }, "loading days…")); }
       else {
         sec("today's projects");
@@ -2039,7 +2468,7 @@ const askDayPrompt = (d, q) => [`A question about ${d.label}, ${fmtLong(d)}: an 
 
 // sendToLead sends to today's lead, starting today's session with the message when there's none.
 // It returns the lead's thread id.
-async function sendToLead(text, { images = [], model, effort } = {}) {
+async function sendToLead(text, { files = [], model, effort } = {}) {
   const lead = leadOf(packState) || threads.find(t => t.kind === "lead" && t.status !== "destroyed");
   if (lead) {
     if (model !== undefined) {
@@ -2048,12 +2477,12 @@ async function sendToLead(text, { images = [], model, effort } = {}) {
         if ((m.model || "") !== (model || "") || (m.effort || "") !== (effort || "")) await api("POST", `/api/threads/${encodeURIComponent(lead.id)}/settings`, { model, effort });
       } catch (err) { console.warn("lead settings:", err.message); } // a lead keeps its agent; the message still goes
     }
-    await api("POST", `/api/threads/${encodeURIComponent(lead.id)}/messages`, { text, images });
+    await api("POST", `/api/threads/${encodeURIComponent(lead.id)}/messages`, { text, files });
     return lead.id;
   }
-  const t = await api("POST", "/api/lead", { text: text || "(see the images)", model, effort });
+  const t = await api("POST", "/api/lead", { text: text || "(see the attached files)", model, effort });
   pendingLead = t.id;
-  if (images.length) await api("POST", `/api/threads/${encodeURIComponent(t.id)}/messages`, { text: "", images }).catch(() => {});
+  if (files.length) await api("POST", `/api/threads/${encodeURIComponent(t.id)}/messages`, { text: "", files }).catch(() => {});
   loadDays();
   return t.id;
 }
@@ -2062,30 +2491,266 @@ const ICON_FULL = ["M15 3h6v6", "M9 21H3v-6", "M21 3l-7 7", "M3 21l7-7"], ICON_R
 const ICON_RIGHT = "M9 6l6 6-6 6", ICON_DOWN = "M6 9l6 6 6-6";
 const ICON_CLIP = "M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48";
 const ICON_UP = ["M12 19V5", "M5 12l7-7 7 7"], ICON_PLUS = ["M12 5v14", "M5 12h14"], ICON_LOCK = ["M6 11h12v9H6z", "M8.5 11V8a3.5 3.5 0 0 1 7 0v3"];
+// mdEditor: the composer's prompt, a ProseMirror editor (vendor/prosemirror.js, the global PM) that
+// formats Markdown as it's typed and gives back Markdown text: what's sent is what the old textarea
+// would have sent (no escaping; a newline in a paragraph is a "\n"), with the formatting written out.
+//   **bold** __bold__ *italic* _italic_ `code` [text](url) as they close; ⌘/ctrl+B, I, E
+//   at the start of a line: # … ###### heading, - + * bullet, 1. or 1) numbered, > quote, ``` code
+//   backspace right after one undoes it; tab and shift+tab nest and lift list items
+//   pasting Markdown text formats it, rich HTML keeps its structure, an editor's code (a <pre>-ish
+//   HTML with no structure) becomes a code block; shift+⌘/ctrl+V pastes plain text
+// o: { cls, label, placeholder() (current, read on each update), editable(), onChange(),
+//      onSubmit(), newlineSends() (enter sends, else it's a newline), onPaste(event) and
+//      onDrop(event) (true when they took the event: files) }
+const MD = (() => {
+  const base = PM.markdownSchema.spec;
+  // Lists are tight unless their Markdown says otherwise: no blank lines between typed items.
+  const tight = (spec) => ({ ...spec, attrs: { ...spec.attrs, tight: { default: true } },
+    parseDOM: spec.parseDOM.map(r => ({ ...r, getAttrs: (d) => ({ ...(r.getAttrs ? r.getAttrs(d) : {}), tight: true }) })) });
+  const schema = new PM.Schema({ nodes: base.nodes.update("bullet_list", tight(base.nodes.get("bullet_list"))).update("ordered_list", tight(base.nodes.get("ordered_list"))), marks: base.marks });
+  const md = PM.MarkdownIt("commonmark", { html: false });
+  // A single newline in Markdown (a softbreak) is a line break here, both ways.
+  const parser = new PM.MarkdownParser(schema, md, { ...PM.defaultMarkdownParser.tokens, softbreak: { node: "hard_break" } });
+  const d = PM.defaultMarkdownSerializer;
+  const serializer = new PM.MarkdownSerializer({ ...d.nodes,
+    bullet_list(state, node) { state.renderList(node, "  ", () => "- "); },
+    hard_break(state, node, parent, index) {
+      for (let i = index + 1; i < parent.childCount; i++) if (parent.child(i).type !== node.type) { state.write("\n"); return; }
+    },
+  }, d.marks);
+  // No escaping: text that wasn't formatted goes out as typed (a_b, 2*3, [x]), as the textarea sent it.
+  PM.MarkdownSerializerState.prototype.esc = (s) => s;
+  return { schema, md, parser, serializer };
+})();
+function mdEditor(o) {
+  const { schema: S, md, parser, serializer } = MD, N = S.nodes, M = S.marks;
+  const parse = (text) => { try { return parser.parse(text || ""); } catch { return plainDoc(text); } };
+  const lines = (text) => text.replace(/\r\n?/g, "\n").split("\n").flatMap((l, i) => [...(i ? [N.hard_break.create()] : []), ...(l ? [S.text(l)] : [])]);
+  const plainDoc = (text) => N.doc.create(null, N.paragraph.create(null, lines(text || "")));
+  const toMarkdown = (doc) => serializer.serialize(doc).trim();
+
+  // Block shortcuts work at the start of any line: after a line break, the paragraph splits there.
+  const BR = "\ufffc"; // a hard break, in the text the input rules match
+  const blockRule = (re, apply) => new PM.InputRule(new RegExp("(?:^|" + BR + ")" + re), (state, m, start, end) => {
+    const $s = state.doc.resolve(start);
+    if ($s.parent.type !== N.paragraph) return null;
+    const tr = state.tr.delete(start, end);
+    let pos = start;
+    if (m[0][0] === BR) { tr.split(start); pos = start + 2; }
+    return apply(tr, pos, m) === false ? null : tr;
+  });
+  const wrapIn = (type, attrs = () => null, join = () => true) => (tr, pos, m) => {
+    const range = tr.doc.resolve(pos).blockRange(), w = range && PM.findWrapping(range, type, attrs(m));
+    if (!w) return false;
+    tr.wrap(range, w);
+    const before = tr.doc.resolve(pos - 1).nodeBefore;
+    if (before && before.type === type && PM.canJoin(tr.doc, pos - 1) && join(m, before)) tr.join(pos - 1);
+  };
+  const setBlock = (type, attrs) => (tr, pos, m) => {
+    const $p = tr.doc.resolve(pos);
+    if (!$p.node(-1).canReplaceWith($p.index(-1), $p.indexAfter(-1), type)) return false;
+    tr.setBlockType(pos, pos, type, attrs(m));
+  };
+  // A mark as its closing delimiter is typed: m[1] is the whole span, m[2] the text inside.
+  const inner = (c) => `([^${c}\\s${BR}](?:[^${c}${BR}]*[^${c}\\s${BR}])?)`;
+  const markRule = (re, type, open, close = open) => new PM.InputRule(re, (state, m, start, end) => {
+    const s = start + m[0].length - m[1].length, e = end - (close - 1); // the last delimiter isn't in the doc yet
+    if (type !== M.code && state.doc.rangeHasMark(s, end, M.code)) return null;
+    const tr = state.tr.delete(e, end).delete(s, s + open);
+    tr.addMark(s, e - open, type.create()).removeStoredMark(type);
+    return tr;
+  });
+  const rules = [
+    blockRule("(#{1,6})\\s$", setBlock(N.heading, (m) => ({ level: m[1].length }))),
+    blockRule("```([\\w+#.-]*)\\s$", setBlock(N.code_block, (m) => ({ params: m[1] || "" }))),
+    blockRule("\\s*([-+*])\\s$", wrapIn(N.bullet_list)),
+    blockRule("(\\d+)[.)]\\s$", wrapIn(N.ordered_list, (m) => ({ order: +m[1] }), (m, before) => before.childCount + before.attrs.order === +m[1])),
+    blockRule("\\s*>\\s$", wrapIn(N.blockquote)),
+    markRule(new RegExp(`(?:^|[^*\\\\])(\\*\\*${inner("*")}\\*\\*)$`), M.strong, 2),
+    markRule(new RegExp(`(?:^|[^_\\w\\\\])(__${inner("_")}__)$`), M.strong, 2),
+    markRule(new RegExp(`(?:^|[^*\\\\])(\\*${inner("*")}\\*)$`), M.em, 1),
+    markRule(new RegExp(`(?:^|[^_\\w\\\\])(_${inner("_")}_)$`), M.em, 1),
+    markRule(new RegExp(`(?:^|[^\`\\\\])(\`([^\`${BR}]+)\`)$`), M.code, 1),
+    // [text](url): open is "[", close is "](url)"; the replacement keeps only the text
+    new PM.InputRule(new RegExp(`(?:^|[^!\\\\])(\\[([^\\]${BR}]+)\\]\\(([^)\\s${BR}]+)\\))$`), (state, m, start, end) => {
+      const s = start + m[0].length - m[1].length, e = s + 1 + m[2].length;
+      if (state.doc.rangeHasMark(s, end, M.code)) return null;
+      return state.tr.delete(e, end).delete(s, s + 1).addMark(s, e - 1, M.link.create({ href: m[3] })).removeStoredMark(M.link);
+    }),
+  ];
+
+  // Keys. newline: a new item in a list, a "\n" in code (twice at the end leaves the block), a new
+  // paragraph after a heading, out of a quote on an empty line, else a line break.
+  const inCode = (state) => state.selection.$from.parent.type.spec.code;
+  const atEnd = ($p) => $p.parentOffset === $p.parent.content.size;
+  function codeNewline(state, dispatch) {
+    if (!inCode(state)) return false;
+    const { $from, $to } = state.selection, text = $from.parent.textContent;
+    if (atEnd($to) && $from.pos === $to.pos && text.endsWith("\n")) { // an empty last line: leave the block
+      const after = $from.after(), tr = state.tr.delete($from.pos - 1, $from.pos);
+      tr.insert(after - 1, N.paragraph.create()).setSelection(PM.TextSelection.create(tr.doc, after));
+      dispatch?.(tr.scrollIntoView()); return true;
+    }
+    dispatch?.(state.tr.insertText("\n").scrollIntoView()); return true;
+  }
+  function quoteExit(state, dispatch) {
+    const { $from, empty } = state.selection;
+    if (!empty || $from.parent.type !== N.paragraph || $from.node(-1).type !== N.blockquote || !atEnd($from)) return false;
+    const br = $from.nodeBefore;
+    if ($from.parent.content.size === 0) return PM.lift(state, dispatch);
+    if (br?.type !== N.hard_break) return false;
+    if (dispatch) {
+      const tr = state.tr.delete($from.pos - 1, $from.pos).split($from.pos - 1);
+      const range = tr.doc.resolve($from.pos + 1).blockRange(), target = range && PM.liftTarget(range);
+      if (target != null) tr.lift(range, target);
+      dispatch(tr.scrollIntoView());
+    }
+    return true;
+  }
+  function headingNewline(state, dispatch) {
+    if (state.selection.$from.parent.type !== N.heading) return false;
+    return PM.baseKeymap.Enter(state, dispatch);
+  }
+  function hardBreak(state, dispatch) {
+    if (inCode(state)) return false;
+    dispatch?.(state.tr.replaceSelectionWith(N.hard_break.create()).scrollIntoView()); return true;
+  }
+  function emptyItem(state, dispatch) { // newline in an empty list item leaves the list
+    const { $from } = state.selection;
+    if ($from.parent.content.size > 0 || $from.node(-1).type !== N.list_item) return false;
+    return PM.liftListItem(N.list_item)(state, dispatch);
+  }
+  const newline = PM.chainCommands(codeNewline, PM.splitListItem(N.list_item), emptyItem, quoteExit, headingNewline, hardBreak);
+  // enter on a line that is just ``` (or ```go) opens a code block, rather than sending
+  function fenceEnter(state, dispatch) {
+    const { $from, empty } = state.selection;
+    if (!empty || $from.parent.type !== N.paragraph || !atEnd($from)) return false;
+    const m = $from.parent.textBetween(0, $from.parentOffset, null, BR).match(new RegExp("(?:^|" + BR + ")```([\\w+#.-]*)$"));
+    if (!m) return false;
+    const start = $from.pos - m[0].length;
+    const tr = state.tr.delete(start, $from.pos);
+    let pos = start;
+    if (m[0][0] === BR) { tr.split(start); pos = start + 2; }
+    tr.setBlockType(pos, pos, N.code_block, { params: m[1] || "" });
+    dispatch?.(tr.scrollIntoView()); return true;
+  }
+  const submit = () => { o.onSubmit(); return true; };
+  // backspace at the start of a heading, code block, list item or quote turns it back into text
+  function unformat(state, dispatch) {
+    const { $from, empty } = state.selection;
+    if (!empty || $from.parentOffset > 0) return false;
+    if ($from.parent.type === N.heading || $from.parent.type === N.code_block) return PM.setBlockType(N.paragraph)(state, dispatch);
+    if ($from.index(-1) === 0 && $from.node(-1).type === N.list_item) return PM.liftListItem(N.list_item)(state, dispatch);
+    if ($from.index(-1) === 0 && $from.node(-1).type === N.blockquote) return PM.lift(state, dispatch);
+    return false;
+  }
+  // down or right at the very end of a list, quote, code block or heading opens a paragraph after it
+  function escapeEnd(state, dispatch) {
+    const { $head, empty } = state.selection, last = state.doc.lastChild;
+    if (!empty || last.type === N.paragraph || !atEnd($head) || $head.pos + $head.depth !== state.doc.content.size) return false;
+    const tr = state.tr.insert(state.doc.content.size, N.paragraph.create());
+    dispatch?.(tr.setSelection(PM.TextSelection.create(tr.doc, tr.doc.content.size - 1)).scrollIntoView()); return true;
+  }
+  const keys = {
+    "Enter": (state, dispatch) => o.newlineSends() ? fenceEnter(state, dispatch) || submit() : newline(state, dispatch),
+    "Shift-Enter": newline, "Mod-Enter": submit,
+    "Backspace": PM.chainCommands(PM.undoInputRule, unformat),
+    "Mod-b": PM.toggleMark(M.strong), "Mod-i": PM.toggleMark(M.em), "Mod-e": PM.toggleMark(M.code),
+    "Mod-z": PM.undo, "Shift-Mod-z": PM.redo, "Mod-y": PM.redo,
+    "Tab": PM.sinkListItem(N.list_item), "Shift-Tab": PM.liftListItem(N.list_item),
+    "ArrowDown": escapeEnd, "ArrowRight": escapeEnd,
+  };
+
+  // Paste: files go to o.onPaste; code from an editor (HTML that's only styled divs and spans) is a
+  // code block; Markdown text is parsed, unless it has indented code (likely a log or source: plain).
+  const textSlice = (text) => new PM.Slice(PM.Fragment.from(N.paragraph.create(null, lines(text))), 1, 1);
+  const docSlice = (doc) => doc.childCount === 1 && doc.firstChild.type === N.paragraph ? new PM.Slice(doc.content, 1, 1) : new PM.Slice(doc.content, 0, 0);
+  function handlePaste(view, e) {
+    if (o.onPaste(e)) return true;
+    const dt = e.clipboardData, html = dt?.getData("text/html") || "", text = dt?.getData("text/plain") || "";
+    if (!text && !html) return [...(dt?.items || [])].some(it => it.kind === "file"); // a file nobody takes: not as HTML
+    if (html && text && !inCode(view.state) && !/<(p|h[1-6]|ul|ol|li|blockquote|pre|code|strong|b|em|i|a|br|table|img)\b/i.test(html.replace(/<meta[^>]*>/gi, ""))) {
+      const code = /white-space:\s*pre/i.test(html) && text.includes("\n");
+      const slice = code ? new PM.Slice(PM.Fragment.from(N.code_block.create({ params: "" }, S.text(text.replace(/\r\n?/g, "\n").replace(/\n+$/, "")))), 0, 0) : clipboardText(text, view.state.selection.$from, false);
+      view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView());
+      return true;
+    }
+    return false;
+  }
+  function clipboardText(text, $at, plain) {
+    if (plain || $at.parent.type.spec.code) return textSlice(text);
+    if (md.parse(text, {}).some(t => t.type === "code_block")) return textSlice(text);
+    // text with no Markdown in it goes in as it is, line by line (keeping its indentation)
+    const doc = parse(text);
+    return formatted(doc) ? docSlice(doc) : textSlice(text);
+  }
+  const formatted = (doc) => {
+    let any = false;
+    doc.descendants((n) => { if (any) return false; any = (n.isBlock && n.type !== N.paragraph) || (n.isInline && n.type !== N.hard_break && n.marks.length > 0) || (n.isLeaf && n.isInline && n.type !== N.hard_break && !n.isText); });
+    return any;
+  };
+
+  // The placeholder: a decoration on the empty first paragraph (CSS draws its data-placeholder).
+  const emptyDoc = (doc) => doc.childCount === 1 && doc.firstChild.type === N.paragraph && doc.firstChild.content.size === 0;
+  const plugins = () => [PM.inputRules({ rules }), PM.keymap(keys), PM.keymap(PM.baseKeymap), PM.history()];
+  const fresh = (doc) => PM.EditorState.create({ schema: S, doc, plugins: plugins() });
+  const view = new PM.EditorView(null, {
+    state: fresh(undefined),
+    editable: () => o.editable(),
+    attributes: (state) => ({ class: o.cls + (emptyDoc(state.doc) ? " empty" : ""), role: "textbox", "aria-multiline": "true", "aria-label": o.label,
+      "aria-placeholder": o.placeholder(), "aria-disabled": String(!o.editable()), "data-k": "composer", autocapitalize: "sentences", autocorrect: "on", spellcheck: "true" }),
+    decorations: (state) => emptyDoc(state.doc) ? PM.DecorationSet.create(state.doc, [PM.Decoration.node(0, state.doc.firstChild.nodeSize, { class: "ph", "data-placeholder": o.placeholder() })]) : null,
+    handlePaste, clipboardTextParser: (text, $at, plain) => clipboardText(text, $at, plain),
+    handleDrop: (view, e) => o.onDrop(e),
+    // esc is the app's (blur, then back; the agent panel's own): ProseMirror would swallow it
+    handleDOMEvents: { keydown: (view, e) => e.key === "Escape" },
+    dispatchTransaction(tr) { view.updateState(view.state.apply(tr)); if (tr.docChanged) o.onChange(); },
+  });
+  return {
+    view, dom: view.dom,
+    text: () => toMarkdown(view.state.doc),
+    set(text) { // replaces the content (parsed as Markdown) with a fresh history, the cursor at the end
+      const doc = text ? parse(text) : undefined; // text with no Markdown in it is kept as it is ("in X: ")
+      view.updateState(fresh(doc && !formatted(doc) ? plainDoc(text) : doc));
+      view.dispatch(view.state.tr.setSelection(PM.Selection.atEnd(view.state.doc)));
+      o.onChange();
+    },
+    refresh: () => view.setProps({}), // the placeholder or editable changed
+  };
+}
+
 // composer: the one message box, wherever a message is typed: a card with the prompt, then a row
 // with attach, any extra chips, harness, model and effort, and send ↑. enter sends on a computer
-// (shift+enter for a new line), ⌘/ctrl+enter everywhere; images attach by the clip, paste or drop.
+// (shift+enter for a new line), ⌘/ctrl+enter everywhere; files attach by the clip, paste or drop.
+// The prompt is mdEditor: Markdown formats as it's typed, and onSend gets Markdown text.
 // On a phone (barMode) it's a bar pinned to the bottom: a one-line prompt that grows, then +, one
 // pill with the model and effort (a sheet picks harness, model and effort) and a round send; enter
 // is a new line there, and the extra chips leave the bar (moveExtras puts them elsewhere).
 //   o.size: "big" (the today pane), "normal" (a conversation's reply), "small"
 //   o.short: the placeholder on a phone, when the full one is long (a string or a function)
 //   o.picker: false for none, else modelPicker's options (lock, onChange…)
-//   o.attach: false where the message can't carry images
+//   o.attach: false where the message can't carry attachments
 //   o.extra: chips between attach and the pickers (the new thread's repo and branch)
-//   o.onSend(text, {images, provider, engine, model, effort}): rejects to keep the text
+//   o.onSend(text, {files, provider, engine, model, effort}): rejects to keep the text
 //   o.onStop: with stop mode on (setStop) and nothing typed, the button stops the agent
 // setDisabled(reason, short) locks it with the reason as its placeholder (a read-only conversation).
 function composer(o) {
   let { placeholder = "", short = "", size = "normal", picker = {}, attach = true, extra = [], label = "send", onSend, onStop = null } = o;
-  const rows = size === "big" ? 3 : 2;
-  const input = h("textarea", { class: "prompt " + size, rows, placeholder, "aria-label": placeholder.replace(/…$/, "") || "message", "data-k": "composer" });
   const mp = picker ? modelPicker(picker) : null;
   const attached = [], strip = h("div", { class: "attach-strip", hidden: true });
-  const fileIn = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true });
-  let busy = false, prepping = false, stopMode = false, reason = "", reasonShort = "";
+  // No accept filter: any file, and on a phone the picker offers Files as well as Photos.
+  const fileIn = h("input", { type: "file", multiple: true, hidden: true });
+  let busy = false, prepping = false, stopMode = false, reason = "", reasonShort = "", shown = placeholder;
+  const filesIn = (dt) => [...(dt?.files?.length ? dt.files : [...(dt?.items || [])].filter(it => it.kind === "file").map(it => it.getAsFile()).filter(Boolean))];
+  const ed = mdEditor({ cls: "prompt " + size, label: placeholder.replace(/…$/, "") || "message", placeholder: () => shown, editable: () => !reason,
+    onChange: () => sync(), onSubmit: () => go(), newlineSends: () => finePointer && !barMode(),
+    // files pasted or dropped attach (where the message can carry them), and never land in the text;
+    // a paste with text keeps the text unless it has an image (a copied file's name, a spreadsheet's cells)
+    onPaste: (e) => { const fs = filesIn(e.clipboardData); if (!attach || !fs.length || (e.clipboardData.getData("text/plain") && !fs.some(f => f.type.startsWith("image/")))) return false; addFiles(fs); return true; },
+    onDrop: (e) => { const fs = filesIn(e.dataTransfer); if (!fs.length) return false; addFiles(fs); return true; } });
+  const input = ed.dom;
   const btn = h("button", { type: "button", class: "sendup" + (size === "big" ? "" : " sm"), disabled: true, onclick: () => stopNow() ? onStop() : go() });
-  const has = () => !!input.value.trim() || attached.length > 0;
+  const has = () => !!ed.text() || attached.length > 0;
   const stopNow = () => stopMode && onStop && !has() && !reason;
   function sync() {
     const stop = stopNow();
@@ -2099,43 +2764,48 @@ function composer(o) {
   const val = (v) => typeof v === "function" ? v() : v;
   function setMode() {
     const bar = barMode();
-    input.placeholder = reason ? (bar && reasonShort) || reason : (bar && val(short)) || placeholder;
-    input.rows = bar ? 1 : rows;
-    if (input.style.height) autogrow(input);
+    shown = reason ? (bar && reasonShort) || reason : (bar && val(short)) || placeholder;
+    ed.refresh();
   }
   const onMode = () => { if (input.isConnected) setMode(); else wide.removeEventListener("change", onMode); };
   wide.addEventListener("change", onMode);
   const drawStrip = () => {
     strip.hidden = !attached.length && !prepping;
-    strip.replaceChildren(...attached.map((a, i) => h("div", { class: "th" }, h("img", { src: a.url, alt: a.name }), h("button", { type: "button", "aria-label": "Remove", onclick: () => { attached.splice(i, 1); drawStrip(); sync(); } }, "×"))),
-      prepping ? h("span", { class: "busy" }, "preparing…") : null);
+    const rm = (i) => h("button", { type: "button", "aria-label": "Remove " + attached[i].name, onclick: () => { attached.splice(i, 1); drawStrip(); sync(); } }, "×");
+    strip.replaceChildren(...attached.map((a, i) => h("div", { class: "th" }, a.url ? h("img", { src: a.url, alt: a.name }) : fileChip(a), rm(i))),
+      ...(prepping ? [h("span", { class: "busy" }, "preparing…")] : []));
   };
-  async function addImages(files) {
+  // addFiles attaches files: images are scaled down for Claude (prepImage), anything else goes as
+  // it is, within the server's limits (attachments.go).
+  async function addFiles(files) {
     if (!attach || reason) return;
-    const imgs = [...files].filter(f => f.type.startsWith("image/"));
-    if (!imgs.length) return;
+    files = [...files];
+    if (!files.length) return;
     prepping = true; drawStrip(); sync();
-    for (const f of imgs) {
-      if (attached.length >= 10) { alert("at most 10 images per message"); break; }
-      try { attached.push(await prepImage(f)); } catch (err) { alert(`couldn't read ${f.name || "the image"}: ${err.message}`); }
+    for (const f of files) {
+      if (attached.length >= ATTACH.max) { alert(`at most ${ATTACH.max} attachments per message`); break; }
+      if (f.size > ATTACH.file) { alert(`${f.name || "that file"} is ${fmtSize(f.size)}; each attachment must be under ${fmtSize(ATTACH.file)}`); continue; }
+      if (f.size === 0) { alert(`${f.name || "that file"} is empty`); continue; }
+      let a = null;
+      if (f.type.startsWith("image/") && f.type !== "image/svg+xml") a = await prepImage(f).catch(() => null); // one the browser can't draw (HEIC…) goes as a file; an SVG as its source
+      try { a ||= await prepFile(f); } catch (err) { alert(`couldn't read ${f.name || "the file"}: ${err.message}`); continue; }
+      if (attached.reduce((n, x) => n + x.size, 0) + a.size > ATTACH.total) { alert(`the attachments would be over ${fmtSize(ATTACH.total)} together`); continue; }
+      attached.push(a);
     }
     prepping = false; drawStrip(); sync(); input.focus();
   }
-  fileIn.addEventListener("change", () => { addImages(fileIn.files); fileIn.value = ""; });
-  input.addEventListener("paste", (e) => { const fs = [...(e.clipboardData?.items || [])].filter(it => it.kind === "file").map(it => it.getAsFile()).filter(Boolean); if (attach && fs.some(f => f.type.startsWith("image/"))) { e.preventDefault(); addImages(fs); } });
-  input.addEventListener("input", () => { autogrow(input); sync(); });
-  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && ((finePointer && !barMode()) || e.metaKey || e.ctrlKey)) { e.preventDefault(); go(); } });
-  async function go(text = input.value.trim()) {
+  fileIn.addEventListener("change", () => { addFiles(fileIn.files); fileIn.value = ""; });
+  async function go(text = ed.text()) {
     if ((!text && !attached.length) || busy || reason) return;
     busy = true; sync();
     try {
-      await onSend(text, { images: attached.map(({ name, mime, data }) => ({ name, mime, data })), ...(mp ? mp.get() : {}) });
-      if (text === input.value.trim()) input.value = "";
-      autogrow(input); attached.length = 0; drawStrip();
+      await onSend(text, { files: attached.map(({ name, mime, data }) => ({ name, mime, data })), ...(mp ? mp.get() : {}) });
+      if (text === ed.text()) ed.set("");
+      attached.length = 0; drawStrip();
     } catch (err) { if (err) alert(err.message); }
     busy = false; sync();
   }
-  const clip = attach ? h("button", { type: "button", class: "attach-btn", "aria-label": "Attach images", title: "attach images (or paste, or drop)", onclick: () => fileIn.click() },
+  const clip = attach ? h("button", { type: "button", class: "attach-btn", "aria-label": "Attach files", title: "attach files (or paste, or drop)", onclick: () => fileIn.click() },
     ico(ICON_CLIP, 17, { class: "de" }), ico(ICON_PLUS, 18, { class: "mo", "stroke-width": 2 })) : null;
   const picks = h("span", { class: "picks" }, ...(mp ? mp.els : []));
   const extras = h("span", { class: "extras" }, ...extra);
@@ -2149,16 +2819,17 @@ function composer(o) {
   barRO.observe(el);
   setMode(); sync();
   return {
-    el, input, mp, addImages,
+    el, input, mp, addFiles,
+    text: () => ed.text(), // the prompt as Markdown
     send: (t) => go(t),
-    focus: () => input.focus(),
-    set(t) { input.value = t; autogrow(input); sync(); input.focus(); input.setSelectionRange(t.length, t.length); },
+    focus: () => ed.view.focus(),
+    set(t) { ed.set(t); ed.view.focus(); }, // t is Markdown
     setStop(on) { stopMode = !!on; sync(); },
     setPlaceholder(full, phone = short) { placeholder = full; short = phone; setMode(); },
     // moveExtras(home) puts the extra chips in home on a phone, and back in the card on a computer
     moveExtras(home) { const put = () => (barMode() ? home : extras).append(...extra); put(); wide.addEventListener("change", put); },
     setDisabled(why = "", whyShort = "") {
-      reason = why; reasonShort = whyShort; input.disabled = !!why; setMode();
+      reason = why; reasonShort = whyShort; setMode();
       el.classList.toggle("locked", !!why); picks.hidden = !!why; pill.hidden = !mp || !!why; if (clip) clip.hidden = !!why; sync();
     },
   };
@@ -2347,8 +3018,10 @@ async function loadModels() {
   return modelList;
 }
 const shortModel = (m) => (m || "").replace(/^claude-/, "").replace(/-(\d+)-(\d+)(-\d{8})?$/, " $1.$2");
+// isHarness says whether a provider id runs on rux's own loop: anthropic, openai, or any other API provider /api/models lists (ollama, omlx, …).
+const isHarness = (id) => id === "anthropic" || id === "openai" || (providerList || []).some(p => p.id === id && p.engine === "harness");
 // providerOf says which provider type a thread or project model belongs to.
-const providerOf = (model, engine) => { const m = model || ""; return engine === "harness" || /^(anthropic|openai)\//.test(m) ? m.split("/")[0] || "anthropic" : m === "codex" || m.startsWith("codex/") ? "codex" : "claude-code"; };
+const providerOf = (model, engine) => { const m = model || "", pre = m.includes("/") ? m.split("/")[0] : ""; return engine === "harness" || isHarness(pre) ? pre || "anthropic" : m === "codex" || m.startsWith("codex/") ? "codex" : "claude-code"; };
 // guestSize describes a thread's (or project's) guest size, such as "4 CPUs · 8G".
 const guestSize = (m) => [m.cpus ? plural(m.cpus, "CPU") : "", m.memory || ""].filter(Boolean).join(" · ");
 
@@ -2392,6 +3065,7 @@ function modelPicker({ provider, model, effort, allow = null, lock = false, onCh
     }
     const ms = p.models || [];
     if (p.id === "codex" && cur.model === "") cur.model = "codex";
+    if (p.engine === "harness" && !cur.model && ms.length) cur.model = mval(ms[0]); // an API provider has no default model: take its first
     const opts = ms.map(m => h("option", { value: mval(m), title: m.description || "" },
       m.value === "default" ? "default" + (m.description ? " · " + m.description.split(" · ")[0].toLowerCase() : "") : m.value === p.id ? "default" : (m.name || m.value).toLowerCase()));
     if (cur.model && !ms.some(m => mval(m) === cur.model)) opts.push(h("option", { value: cur.model }, cur.model));
@@ -2422,7 +3096,7 @@ function modelPicker({ provider, model, effort, allow = null, lock = false, onCh
     // callback whenever the choice (or the list behind it) changes
     short: () => shown, selects: { provider: provSel, model: modelSel, effort: effortSel }, hasEffort: () => !effDdl.hidden, locked: lock,
     watch: (f) => { watchers.push(f); return () => watchers.splice(watchers.indexOf(f) >>> 0, 1); },
-    get: () => ({ provider: cur.provider, engine: cur.provider === "anthropic" || cur.provider === "openai" ? "harness" : "", model: cur.model, effort: cur.effort }),
+    get: () => ({ provider: cur.provider, engine: isHarness(cur.provider) ? "harness" : "", model: cur.model, effort: cur.effort }),
     set(m, e, eng) { cur = { provider: providerOf(m, eng), model: m || "", effort: e || "" }; fill(); },
   };
 }
@@ -2496,7 +3170,7 @@ function showNew(pid) {
   const authDdl = h("label", { class: "ddl", hidden: true }, authSel);
   api("GET", "/api/pack").then(pk => { const as = (pk.authorities || []).filter(a => a.status !== "down"); if (as.length > 1) { authSel.append(...as.map(a => h("option", { value: a.name }, a.name + (a.name === pk.leader ? " · leader" : "")))); authDdl.hidden = false; } }).catch(() => {});
   // The task: the shared composer, with the repo and branch chips and run in place of send. A new
-  // thread's first message has no images, so it has no attach.
+  // thread's first message has no attachments, so it has no attach.
   const comp = composer({ placeholder: "describe the task, paste an issue, or ask a question…", short: "describe the task…", size: "big", label: "run", attach: false,
     picker: { provider: saved.provider, model: saved.model, effort: saved.effort }, extra: [repoChip, branchChip], onSend: (text) => run(text) });
   const prompt = comp.input, mp = comp.mp;
@@ -2535,7 +3209,7 @@ function showNew(pid) {
   };
   addEventListener("keydown", onArrow);
   cleanup = () => removeEventListener("keydown", onArrow);
-  form.addEventListener("submit", (e) => { e.preventDefault(); if (!prompt.value.trim()) prompt.focus(); else comp.send(); });
+  form.addEventListener("submit", (e) => { e.preventDefault(); if (!comp.text()) prompt.focus(); else comp.send(); });
   async function run(text) {
     if (!proj) store.set("rux.new", JSON.stringify({ repo: state.repo, branch: branch.value, provider: mp.get().provider, model: mp.get().model, effort: mp.get().effort }));
     const size = placeSel.value === "local" ? {} : { ...(cpusIn.value ? { cpus: parseInt(cpusIn.value, 10) } : {}), ...(memIn.value.trim() ? { memory: memIn.value.trim() } : {}) };
@@ -2629,9 +3303,9 @@ async function showProject(pid) {
     h("div", { class: "intro" },
       h("div", {}, h("b", {}, "project manager")),
       h("div", {}, "Talk to it about ", p.repo ? shortRepo(p.repo) : "this project", ". It reads the code in its own guest, starts worker threads for the actual work, reviews what they push and screenshot, and reports back here. It starts with your first message."))));
-  const comp = composer({ placeholder: "message the manager…", label: "start", onSend: async (text, { images, model, effort }) => {
-    const m = await api("POST", `/api/projects/${encodeURIComponent(pid)}/manager`, { text: text || "(see the images)", model, effort });
-    if (images.length) await api("POST", `/api/threads/${encodeURIComponent(m.id)}/messages`, { text: "", images }).catch(() => {});
+  const comp = composer({ placeholder: "message the manager…", label: "start", onSend: async (text, { files, model, effort }) => {
+    const m = await api("POST", `/api/projects/${encodeURIComponent(pid)}/manager`, { text: text || "(see the attached files)", model, effort });
+    if (files.length) await api("POST", `/api/threads/${encodeURIComponent(m.id)}/messages`, { text: "", files }).catch(() => {});
     await loadList(); if (location.hash === hash) route();
   } });
   $("#ftr-in").replaceChildren(comp.el);
@@ -2699,7 +3373,7 @@ function showProjectSettings(pid) {
   setFoot(["work", projName(pid), "settings"]);
   const titleEl = h("span", { class: "title" }, "settings");
   $("#hdr").replaceChildren(h("a", { class: "back", href: "#/p/" + encodeURIComponent(pid), "aria-label": "Back" }, "‹"), titleEl);
-  const col = h("div", { class: "col" });
+  const col = h("div", { class: "col form" });
   $("#main").replaceChildren(col);
   const dBranch = h("input", { placeholder: "repo default", autocapitalize: "off", autocorrect: "off", spellcheck: "false" });
   const dPick = modelPicker({ allow: ["claude-code", "codex"] }); // project defaults carry a model and effort, not an API engine
@@ -2730,16 +3404,18 @@ function showProjectSettings(pid) {
         return h("div", { class: "field", title: st.description || "" }, h("label", {}, st.name), inp);
       });
       return h("div", { class: "tool-item" },
-        h("div", { class: "tn" }, h("label", { class: "ck" }, on, h("b", {}, t.name)),
+        h("div", { class: "tn" }, h("label", { class: "ck" }, on, h("b", {}, t.name), t.builtin ? h("span", { class: "tbuilt" }, "built-in") : null),
           t.approval === "ask" ? h("label", { class: "ck" }, al, "run without asking") : h("span", { class: "td" }, t.approval === "none" ? "never asks" : "asks every run")),
         t.description ? h("div", { class: "td" }, t.description) : null,
+        t.warning ? h("div", { class: "twarn" }, "⚠ " + t.warning) : null,
         t.error ? h("div", { class: "tw" }, "can't load: " + t.error) : null,
         t.missing?.length ? h("div", { class: "tw" }, `needs ${t.missing.join(", ")}: run rix secret set ${t.missing[0]} on the Mac`) : null,
         ...sets);
     }));
+    if (!list.tools.some(t => !t.builtin)) toolsBox.append(h("div", { class: "pnote" }, `Add your own: an action is a folder in ${list.dir} with a tool.json and a script; its secrets are kept by rix: run rix secret set NAME on the Mac.`));
   }
   // The zone: which kinds of guest the project's threads may run on. None checked: any.
-  const zoneKinds = [["container:apple", "Apple container"], ["container:docker", "Docker"], ["container:podman", "Podman"], ["linux", "Linux VM"], ["macos", "macOS VM"], ["fly", "Fly.io"], ["railway", "Railway"], ["host", "host (no sandbox)"]];
+  const zoneKinds = [["container:apple", "Apple container"], ["container:docker", "Docker"], ["container:podman", "Podman"], ["linux", "Linux VM"], ["macos", "macOS VM"], ["macos:xcode", "macOS + Xcode"], ["fly", "Fly.io"], ["railway", "Railway"], ["host", "host (no sandbox)"]];
   const zoneBoxes = zoneKinds.map(([k, label]) => {
     const cb = h("input", { type: "checkbox", value: k });
     const lab = h("label", { class: "ck" + (k === "host" ? " host" : ""), title: k === "host" ? "run threads directly on the authority's machine, unsandboxed (placement local)" : k }, cb, label);
@@ -2749,15 +3425,42 @@ function showProjectSettings(pid) {
   const zoneHint = h("div", { class: "pnote" });
   const hostWarn = h("div", { class: "pnote zone-warn" }, "⚠ host: no sandbox. Threads run directly on the authority's machine, with its files and credentials. Off unless checked, even when unzoned.");
   const zoneNote = () => {
-    const on = zoneBoxes.filter(b => b.cb.checked).map(b => b.k);
+    // macos allows macOS guests with Xcode too, as rux's zones do.
+    const mac = zoneBoxes.find(b => b.k === "macos"), xc = zoneBoxes.find(b => b.k === "macos:xcode");
+    if (mac.cb.checked) xc.cb.checked = true;
+    xc.cb.disabled = mac.cb.checked;
+    xc.lab.classList.toggle("on", xc.cb.checked);
+    const on = zoneBoxes.filter(b => b.cb.checked && !(b.k === "macos:xcode" && mac.cb.checked)).map(b => b.k);
     const guests = on.filter(k => k !== "host");
     zoneHint.textContent = (guests.length ? `threads run only on ${guests.join(", ")}; one that doesn't pick gets a container if allowed, else the first the authority can run` : on.length ? "threads run only on the host" : "unzoned: threads may run on any guest type (a container unless they pick one), not on the host") + "  ·  unchecked types are off";
   };
   const setZone = (zone) => {
     const z = new Set(zone || []);
-    for (const b of zoneBoxes) { b.cb.checked = z.has(b.k) || (z.has("container") && b.k.startsWith("container:")); b.lab.classList.toggle("on", b.cb.checked); }
+    for (const b of zoneBoxes) { b.cb.checked = z.has(b.k) || (z.has("container") && b.k.startsWith("container:")) || (z.has("macos") && b.k === "macos:xcode"); b.lab.classList.toggle("on", b.cb.checked); }
     zoneNote();
   };
+  // Model accounts: a picker per provider that has a named account in rix. Hidden until one exists.
+  const acctHead = h("h2", { style: "margin-top:28px", hidden: true }, "model accounts");
+  const acctBox = h("div", { class: "acct-set", hidden: true });
+  let acctSel = null; // { provider: <select> } once drawn
+  const ACCT_NAMES = { anthropic: "Claude (anthropic)", openai: "OpenAI / Codex" };
+  function drawAccounts(list, p) {
+    const provs = list.providers || {};
+    const cur = p.accounts || {};
+    const names = [...new Set([...Object.keys(provs), ...Object.keys(cur)])].sort();
+    if (!names.length) return;
+    acctSel = {};
+    acctBox.replaceChildren(...names.map(pv => {
+      const opts = [h("option", { value: "" }, "default")];
+      for (const a of provs[pv] || []) opts.push(h("option", { value: a }, a));
+      if (cur[pv] && !(provs[pv] || []).includes(cur[pv])) opts.push(h("option", { value: cur[pv] }, cur[pv] + " (not in rix)"));
+      const sel = h("select", { class: "sel", "aria-label": pv + " account" }, ...opts);
+      sel.value = cur[pv] || "";
+      acctSel[pv] = sel;
+      return h("div", { class: "field" }, h("label", {}, ACCT_NAMES[pv] || pv), sel);
+    }), h("div", { class: "pnote", style: "grid-column: 1 / -1" }, "new threads pin these when they start; running threads keep theirs · add accounts with rix auth claude --account NAME or rix secret set KEY --account NAME"));
+    acctHead.hidden = acctBox.hidden = false;
+  }
   const form = h("form", { class: "new" },
     repoLine,
     h("h2", {}, "defaults for new threads"),
@@ -2771,6 +3474,8 @@ function showProjectSettings(pid) {
     h("div", { class: "zone-set" }, ...zoneBoxes.map(b => b.lab)),
     zoneHint,
     hostWarn,
+    acctHead,
+    acctBox,
     h("h2", { style: "margin-top:28px" }, "notes"),
     notes,
     h("h2", { style: "margin-top:28px" }, "actions"),
@@ -2786,7 +3491,8 @@ function showProjectSettings(pid) {
     save.disabled = true;
     try {
       await api("PATCH", `/api/projects/${encodeURIComponent(pid)}`, { branch: dBranch.value, model: dPick.get().model, effort: dPick.get().effort, cpus: dCPUs.value ? parseInt(dCPUs.value, 10) : 0, memory: dMem.value.trim(), notes: notes.value, zone: zoneBoxes.filter(b => b.cb.checked).map(b => b.k),
-        ...(toolState ? { tools: [...toolState.on], tools_allowed: [...toolState.allowed], tool_settings: toolState.settings } : {}) });
+        ...(toolState ? { tools: [...toolState.on], tools_allowed: [...toolState.allowed], tool_settings: toolState.settings } : {}),
+        ...(acctSel ? { accounts: Object.fromEntries(Object.entries(acctSel).filter(([, s]) => s.value).map(([pv, s]) => [pv, s.value])) } : {}) });
       saved.textContent = "saved"; setTimeout(() => saved.textContent = "", 2000);
       loadList();
     } catch (err) { alert(err.message); }
@@ -2803,6 +3509,7 @@ function showProjectSettings(pid) {
       dCPUs.value = p.cpus ? String(p.cpus) : ""; dMem.value = p.memory || "";
       notes.value = p.notes || ""; autogrow(notes);
       setZone(p.zone);
+      api("GET", "/api/accounts").then(list => drawAccounts(list, p)).catch(() => {});
       api("GET", "/api/tools").then(list => drawTools(list, p)).catch(err => toolsBox.replaceChildren(h("div", { class: "pnote" }, err.message)));
     } catch (err) { col.replaceChildren(h("div", { class: "empty" }, err.message)); }
   });
@@ -2825,8 +3532,24 @@ async function prepImage(file) {
   }
   bmp.close?.();
   const base = (file.name || "screenshot").replace(/\.[^.]+$/, "");
-  return { name: base + (blob.type === "image/jpeg" ? ".jpg" : blob.type === "image/png" ? ".png" : "." + blob.type.split("/")[1]), mime: blob.type, data: await toB64(blob), url: URL.createObjectURL(blob) };
+  return { name: base + (blob.type === "image/jpeg" ? ".jpg" : blob.type === "image/png" ? ".png" : "." + blob.type.split("/")[1]), mime: blob.type, size: blob.size, data: await toB64(blob), url: URL.createObjectURL(blob) };
 }
+
+// ATTACH: the attachment limits, as the server has them (attachments.go).
+const ATTACH = { max: 10, file: 25 << 20, total: 50 << 20 };
+const readB64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+// prepFile reads any other file to send as it is.
+async function prepFile(file) {
+  return { name: file.name || "file", mime: file.type || "", size: file.size, data: await readB64(file) };
+}
+// fileChip draws an attachment that isn't an image: its type, name and size; a link with href.
+function fileChip({ name = "file", mime = "", size = 0 }, href) {
+  const ext = (/\.([A-Za-z0-9]{1,5})$/.exec(name)?.[1] || mime.split("/")[1]?.replace(/^x-/, "").slice(0, 4) || "file").toLowerCase();
+  const body = [h("span", { class: "fx", "aria-hidden": "true" }, ext), h("span", { class: "fn" }, h("b", {}, name), h("span", {}, fmtSize(size)))];
+  return href ? h("a", { class: "fchip", href, target: "_blank", rel: "noopener", title: name }, ...body) : h("span", { class: "fchip", title: name }, ...body);
+}
+// fileChips: a message's attached files that aren't images, as chips that open (or download) them.
+const fileChips = (files) => (files || []).length ? h("div", { class: "files" }, ...files.map(f => fileChip(f, f.url))) : null;
 
 // ---------- image viewer ----------
 function openImage(src, name) {
@@ -2846,10 +3569,157 @@ function openImage(src, name) {
 }
 const fmtSize = (n) => n >= 1 << 20 ? (n / (1 << 20)).toFixed(1) + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + " B";
 
+// ---------- reviews ----------
+// reviewPanel: a thread's review queue (docs/rux/review.md). Reviewers' notes wait here; the
+// developer sends the ones that matter to the agent as one message, with their own words first,
+// and dismisses or marks done the rest. Reviewer links for people outside the tailnet are made
+// here too, and shown once.
+function reviewPanel(tid, onChange) {
+  const box = h("div", { class: "rvpanel", role: "dialog", "aria-modal": "true", "aria-label": "review queue" });
+  const wrap = h("div", { class: "rvwrap", onclick: (e) => { if (e.target === wrap) close(); } }, box);
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  function close() { wrap.remove(); removeEventListener("keydown", onKey); onChange?.(); }
+  addEventListener("keydown", onKey);
+  document.body.append(wrap);
+  const picked = new Set();
+  let data = null, showClosed = false, sharing = null, shared = null, busy = false;
+  const words = h("textarea", { class: "rv-words", rows: 2, placeholder: "add your own words for the agent (optional)" });
+  async function load() {
+    try { data = await api("GET", `/api/threads/${tid}/reviews`); } catch (err) { data = { reviews: [], notes: [], error: err.message }; }
+    for (const id of [...picked]) if (!data.notes.some(n => n.id === id && n.status === "new")) picked.delete(id);
+    draw();
+  }
+  const act = async (fn) => { if (busy) return; busy = true; try { await fn(); } catch (err) { alert(err.message); } busy = false; await load(); onChange?.(); };
+  const setStatus = (n, status) => act(() => api("PATCH", `/api/threads/${tid}/review-notes/${encodeURIComponent(n.id)}`, { status }));
+  const send = () => act(async () => {
+    await api("POST", `/api/threads/${tid}/review-notes/send`, { notes: [...picked], text: words.value });
+    picked.clear(); words.value = "";
+  });
+  const pathOf = (u) => { try { const x = new URL(u); return x.pathname + x.search; } catch { return u || ""; } };
+  const who = (r) => h("span", { class: "rv-who" }, r?.name || "a reviewer",
+    h("span", { class: "rv-badge " + (r?.kind === "tailnet" ? "ok" : "") }, r?.kind === "tailnet" ? "verified" : r?.kind === "link" ? "via link" : r?.kind || ""));
+  function noteCard(n, i) {
+    const open = n.status === "new";
+    const ck = h("input", { type: "checkbox", "aria-label": "pick note " + (i + 1) });
+    ck.checked = picked.has(n.id);
+    ck.addEventListener("change", () => { ck.checked ? picked.add(n.id) : picked.delete(n.id); draw(); });
+    const kind = { pin: "📍", drawing: "✏️", note: "📝" }[n.kind] || "•";
+    const se = n.sim?.element;
+    const where = n.sim ? [n.sim.name || "simulator", n.sim.app_name || n.sim.app, se ? se.role + (se.label ? " “" + se.label + "”" : "") : null, n.point ? Math.round(n.point.x) + "," + Math.round(n.point.y) + " px" : null].filter(Boolean).join(" · ")
+      : [pathOf(n.url), n.element ? n.element.selector : null].filter(Boolean).join(" · ");
+    const comps = n.element?.components || [];
+    const react = comps.length || n.element?.source ? [comps.map(c => "<" + c + ">").join(" in "), n.element?.source].filter(Boolean).join(" · ") : "";
+    return h("div", { class: "rv-note" + (open ? "" : " closed") },
+      open ? ck : h("span", { class: "rv-st" }, n.status === "sent" ? "sent" : n.status),
+      h("div", { class: "rv-body" },
+        h("div", { class: "rv-meta" }, kind, " ", who(n.reviewer), h("span", { class: "rv-ago" }, agoT(n.at))),
+        h("div", { class: "rv-text" }, n.comment || "(a drawing)"),
+        where ? h("div", { class: "rv-where" }, where) : null,
+        n.element?.text ? h("div", { class: "rv-where" }, "“" + n.element.text.slice(0, 120) + "”") : null,
+        react ? h("div", { class: "rv-react", title: "from the page's React development build" }, react) : null,
+        n.shot ? h("a", { class: "rv-shot", href: n.shot, target: "_blank", rel: "noopener", title: n.sim ? "the screen as the reviewer saw it, with their mark in red" : "the page as the reviewer saw it, with their mark in red" },
+          h("img", { src: n.shot, loading: "lazy", alt: "screenshot of the note" }))
+          : n.shot_note ? h("div", { class: "rv-shotnote" }, n.shot_note === "rendering" ? "making a screenshot…" : n.shot_note) : null),
+      h("div", { class: "rv-acts" },
+        open ? h("button", { type: "button", onclick: () => setStatus(n, "dismissed") }, "dismiss") : null,
+        open ? h("button", { type: "button", onclick: () => setStatus(n, "done") }, "done") : null,
+        !open && n.status !== "sent" ? h("button", { type: "button", onclick: () => setStatus(n, "new") }, "reopen") : null));
+  }
+  function shareForm(rv) {
+    const name = h("input", { type: "text", placeholder: "who it's for, e.g. Sam", maxlength: 60 });
+    const days = h("select", {}, ...[[1, "1 day"], [7, "7 days"], [30, "30 days"]].map(([v, l]) => h("option", { value: v, selected: v === 7 }, l)));
+    const devices = h("select", {}, ...[1, 2, 3, 5].map(v => h("option", { value: v }, v === 1 ? "1 device" : v + " devices")));
+    const go = h("button", { type: "button", class: "rv-primary", onclick: () => act(async () => {
+      const out = await api("POST", `/api/threads/${tid}/reviews/${rv.id}/links`, { name: name.value, days: +days.value, devices: +devices.value });
+      shared = { rv: rv.id, url: out.url, name: out.link.name, devices: out.link.max_devices }; sharing = null;
+    }) }, "make link");
+    setTimeout(() => name.focus(), 0);
+    return h("div", { class: "rv-share" },
+      h("div", { class: "rv-warn" }, "A reviewer link opens this review from anywhere on the internet, as the person you name, on the first device that opens it. Your tailnet stays closed to them."),
+      h("div", { class: "rv-row" }, name, days, devices, go, h("button", { type: "button", onclick: () => { sharing = null; draw(); } }, "cancel")));
+  }
+  function sharedBox() {
+    const field = h("input", { type: "text", readonly: true, value: shared.url, onclick: (e) => e.target.select() });
+    return h("div", { class: "rv-share" },
+      h("div", {}, h("b", {}, "Link for " + shared.name), " · send it to them now: it's only shown once and works on " + (shared.devices === 1 ? "one device" : shared.devices + " devices") + "."),
+      h("div", { class: "rv-row" }, field,
+        h("button", { type: "button", class: "rv-primary", onclick: async () => { try { await navigator.clipboard.writeText(shared.url); } catch { field.select(); } } }, "copy"),
+        h("button", { type: "button", onclick: () => { shared = null; draw(); } }, "done")));
+  }
+  function reviewRow(rv) {
+    const counts = rv.counts || {};
+    const live = (rv.links || []).filter(l => l.state === "open" || l.state === "claimed");
+    return h("div", { class: "rv-review" },
+      h("div", { class: "rv-rh" },
+        h("b", {}, rv.title || rv.id),
+        h("span", { class: "rv-ago" }, rv.stopped ? "stopped" : "round " + (rv.round + 1) + (rv.kind === "sim" ? " · 📱 " + (rv.device_name || "iOS simulator") : " · port " + rv.port) + (rv.placement === "host" ? " on this host" : "")),
+        h("span", { class: "spacer" }),
+        !rv.stopped && rv.url ? h("a", { class: "rv-open", href: rv.url, target: "_blank", rel: "noopener" }, "open ↗") : null,
+        !rv.stopped ? h("button", { type: "button", onclick: () => { sharing = rv.id; shared = null; draw(); } }, "share…") : null,
+        !rv.stopped ? h("button", { type: "button", class: "danger", onclick: () => { if (confirm("Stop this review? Its links stop working.")) act(() => api("DELETE", `/api/threads/${tid}/reviews/${rv.id}`)); } }, "stop") : null),
+      !rv.stopped && !rv.url && rv.url_error ? h("div", { class: "err-line" }, rv.url_error) : null,
+      sharing === rv.id ? shareForm(rv) : null,
+      shared?.rv === rv.id ? sharedBox() : null,
+      live.length ? h("div", { class: "rv-links" }, ...live.map(l => h("span", { class: "rv-link" }, l.name, h("small", {}, l.state === "claimed" ? "opened" : "not opened yet"),
+        h("button", { type: "button", title: "turn the link off", onclick: () => act(() => api("DELETE", `/api/threads/${tid}/reviews/${rv.id}/links/${l.id}`)) }, "×")))) : null,
+      h("div", { class: "rv-ago" }, `${counts.new || 0} new · ${counts.sent || 0} sent · ${counts.done || 0} done · ${counts.dismissed || 0} dismissed`));
+  }
+  // byRound lays notes out under a heading per review round (rux review again starts one),
+  // newest first. One review in its first round needs no headings.
+  function byRound(list) {
+    const groups = new Map();
+    for (const n of list) {
+      const k = n.review + "\n" + (n.round || 0);
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(n);
+    }
+    const rv = (id) => data.reviews.find(r => r.id === id);
+    const keys = [...groups.keys()].sort((a, b) => {
+      const [ra, na] = a.split("\n"), [rb, nb] = b.split("\n");
+      return (+nb - +na) || (new Date(rv(rb)?.created || 0) - new Date(rv(ra)?.created || 0));
+    });
+    const plain = keys.length === 1 && data.reviews.length === 1 && !(data.reviews[0].round > 0);
+    const out = [];
+    let i = 0;
+    for (const k of keys) {
+      const [id, round] = k.split("\n"), r = rv(id);
+      if (!plain) out.push(h("div", { class: "rv-rnd" }, h("b", {}, "round " + (+round + 1)),
+        r && !r.stopped && r.round === +round ? "· now" : r && r.round > +round ? "· before the agent's changes" : null,
+        data.reviews.length > 1 && r ? "· " + (r.title || r.id) : null));
+      for (const n of groups.get(k)) out.push(noteCard(n, i++));
+    }
+    return out;
+  }
+  function draw() {
+    if (!data) { box.replaceChildren(h("div", { class: "rv-head" }, h("b", {}, "review"), h("span", { class: "spacer" }), h("button", { type: "button", onclick: close }, "close")), h("div", { class: "rv-empty" }, "loading…")); return; }
+    const open = data.notes.filter(n => n.status === "new");
+    const closed = data.notes.filter(n => n.status !== "new");
+    const allPicked = open.length > 0 && open.every(n => picked.has(n.id));
+    box.replaceChildren(...[
+      h("div", { class: "rv-head" }, h("b", {}, "review"), h("span", { class: "rv-ago" }, open.length ? open.length + " waiting for you" : "nothing waiting"), h("span", { class: "spacer" }), h("button", { type: "button", onclick: close }, "close")),
+      data.error ? h("div", { class: "err-line" }, data.error) : null,
+      ...data.reviews.slice().sort((a, b) => (a.stopped - b.stopped) || (new Date(b.created) - new Date(a.created))).map(reviewRow),
+      !data.reviews.length ? h("div", { class: "rv-empty" }, "No reviews yet. The agent starts one with rux review.") : null,
+      data.reviews.length ? h("div", { class: "rv-qh" }, h("b", {}, "notes"),
+        open.length ? h("button", { type: "button", onclick: () => { open.forEach(n => allPicked ? picked.delete(n.id) : picked.add(n.id)); draw(); } }, allPicked ? "pick none" : "pick all") : null) : null,
+      data.reviews.length && data.shots_off ? h("div", { class: "rv-shotnote" }, data.shots_off) : null,
+      ...byRound(open),
+      data.reviews.length && !open.length ? h("div", { class: "rv-empty" }, "No new notes. Reviewers' notes land here, and nothing reaches the agent until you send it.") : null,
+      closed.length ? h("button", { type: "button", class: "rv-more", onclick: () => { showClosed = !showClosed; draw(); } }, (showClosed ? "hide" : "show") + ` handled (${closed.length})`) : null,
+      ...(showClosed ? byRound(closed) : []),
+      open.length ? h("div", { class: "rv-send" }, words,
+        h("button", { type: "button", class: "rv-primary", disabled: !picked.size, onclick: send }, picked.size ? `send ${picked.size} to the agent` : "pick notes to send")) : null].filter(Boolean));
+  }
+  draw();
+  load();
+  return { reload: load, close };
+}
+
 // ---------- thread ----------
 // showThread shows a thread. With proj, it's that project's page: the
 // manager's conversation, under the project's open threads.
-function showThread(id, proj = null, sub = null) {
+function showThread(id, proj = null, sub = null, opts = {}) {
+  prThread = id;
   const evBase = `/api/threads/${id}` + (sub ? `/subagents/${sub}` : "");
   let meta = null, es = null, lastId = 0, closed = false, caughtUp = false;
   const main = $("#main");
@@ -2871,22 +3741,43 @@ function showThread(id, proj = null, sub = null) {
   const statusHolder = h("span", { style: "display:contents" }), projEl = h("span", { class: "tproj" });
   let commit = ""; // the commit it last pushed, when the transcript says
   const menu = h("div", { class: "menu" }, h("button", { class: "icon-btn", "aria-label": "More", onclick: (e) => { e.stopPropagation(); toggleMenu(); } }, ico(["M5 12h.01", "M12 12h.01", "M19 12h.01"], 18, { "stroke-width": 3 })));
+  const canReview = !proj && !sub && !isGuest(); // the queue is the owner's; friends leave feedback instead
+  const rvBtn = h("button", { type: "button", class: "btn rvbtn", hidden: true, title: "reviewers' notes on the agent's dev server", onclick: () => openReviews() }, "review", h("span", { class: "n", hidden: true }));
   const back = BAR ? h("button", { type: "button", class: "back", "aria-label": "Back", onclick: () => { if (!linkBack()) parent.postMessage({ rux: "panel-back" }, location.origin); } }, "‹")
     : h("a", { class: "back", href: "#/", "aria-label": "Back", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, "‹");
   $("#hdr").replaceChildren(h("div", { class: "thdr" }, ...[back, titleEl, statusHolder, projEl,
     BAR ? h("button", { type: "button", class: "go", title: "full screen (f)", onclick: () => parent.postMessage({ rux: "panel-full" }, location.origin) }, ico(ICON_FULL, 13), " full screen") : null,
-    proj ? h("a", { class: "btn", href: "#/new/p/" + encodeURIComponent(proj.id) }, "+ thread") : null, menu].filter(Boolean)));
+    proj && !isGuest() ? h("a", { class: "btn", href: "#/new/p/" + encodeURIComponent(proj.id) }, "+ thread") : null,
+    canReview ? rvBtn : null,
+    isGuest() ? h("span", { class: "guest-badge" }, "watching") : menu].filter(Boolean)));
+  // The review queue (reviewPanel): the header button shows how many notes wait for you.
+  let rvPanel = null, rvTimer = 0;
+  async function refreshReviews() {
+    if (!canReview) return;
+    try {
+      const d = await api("GET", `/api/threads/${id}/reviews`);
+      const n = d.notes.filter(x => x.status === "new").length, badge = $(".n", rvBtn);
+      rvBtn.hidden = !d.reviews.length; badge.hidden = !n; badge.textContent = n;
+    } catch {}
+  }
+  function rvSoon() { clearTimeout(rvTimer); rvTimer = setTimeout(() => { refreshReviews(); rvPanel?.reload(); }, 400); }
+  function openReviews() { rvPanel?.close(); rvPanel = reviewPanel(id, () => { rvPanel = null; refreshReviews(); }); }
+  refreshReviews();
+  if (opts.review && canReview) openReviews();
+
   const pillCls = (m) => m.archived ? "" : m.status === "failed" || m.status === "destroyed" || m.status === "lost" ? "bad" : m.status === "running" || m.status === "idle" ? "ok" : m.status === "asleep" ? "" : "warn";
   function drawHead(m) {
     const st = m.archived ? "archived" : m.kind === "lead.past" ? "read only" : m.status === "destroyed" ? "destroyed" : statusText(m);
     statusHolder.replaceChildren(...[h("span", { class: "pill " + pillCls(m) }, h("span", { class: "dot " + (offline(m) ? "" : m.status) }), st),
-      m.branch ? h("span", { class: "pill", title: "branch" + (commit ? " · last pushed commit" : "") }, ico(ICON_BRANCH, 13), m.branch + (commit ? " · " + commit : "")) : null].filter(Boolean));
+      m.branch ? h("span", { class: "pill shrink", title: "branch" + (commit ? " · last pushed commit" : "") }, ico(ICON_BRANCH, 13), h("span", { class: "pt" }, m.branch + (commit ? " · " + commit : ""))) : null,
+      m.account ? h("span", { class: "pill acct shrink", title: "model account (pinned when the thread started)" }, h("span", { class: "pt" }, accountLabel(m))) : null].filter(Boolean));
     projEl.textContent = proj ? "" : m.kind === "lead" || m.kind === "lead.past" ? "lead · " + (m.day || "") : projName(m.project);
     if (proj || sub) return;
     const kv = (k, v, cls = "") => [h("span", {}, k), h("b", { class: cls }, v)];
     card.hidden = false;
     card.replaceChildren(...kv("project", m.kind === "lead" || m.kind === "lead.past" ? "every project (lead)" : projName(m.project)), ...kv("status", st, pillCls(m)),
       ...kv("guest", m.guest || (m.backend === "local" ? "this host" : "none yet")), ...kv("last activity", ago(m.updated)),
+      ...(m.account ? kv("account", accountLabel(m)) : []),
       wsRow);
   }
 
@@ -2896,19 +3787,28 @@ function showThread(id, proj = null, sub = null) {
   // focused), so it's usually up by the time the message is typed.
   let woke = false;
   function wakeSoon() {
-    if (sub || woke || !["asleep", "sleeping"].includes(meta?.status)) return;
+    if (sub || woke || isGuest() || !["asleep", "sleeping"].includes(meta?.status)) return;
     woke = true;
     api("POST", `/api/threads/${id}/wake`).catch(() => {});
   }
   let shownSettings = null;
-  const comp = composer({ placeholder: proj ? "message the manager…" : "reply…", picker: { lock: true, onChange: () => saveSettings() },
+  // A friend's box leaves feedback, optionally about one message (💬 on it), instead.
+  let fbRef = null;
+  const refChip = h("div", { class: "fb-ref", hidden: true });
+  function setRef(r) {
+    fbRef = r; refChip.hidden = !r;
+    refChip.replaceChildren(...(r ? [h("span", {}, "about: "), h("i", {}, r.gist), h("button", { type: "button", "aria-label": "Clear", onclick: () => setRef(null) }, "×")] : []));
+  }
+  const comp = isGuest() ? composer({ placeholder: `feedback for ${ME.owner || "the owner"}…`, short: "leave feedback…", picker: null, attach: false, label: "send",
+      onSend: async (text) => { await api("POST", `/api/threads/${id}/feedback`, { text, ref: fbRef?.ev || 0 }); setRef(null); } })
+    : composer({ placeholder: proj ? "message the manager…" : "reply…", picker: { lock: true, onChange: () => saveSettings() },
     onStop: () => interrupt(),
-    onSend: (text, { images }) => api("POST", `/api/threads/${id}/messages`, { text, images }) });
+    onSend: (text, { files }) => api("POST", `/api/threads/${id}/messages`, { text, files }) });
   const input = comp.input, mp = comp.mp;
   input.addEventListener("focus", wakeSoon);
   function syncSettings(force) {
     const key = (meta?.model || "") + "|" + (meta?.effort || "") + "|" + (meta?.engine || "");
-    if (!force && key === shownSettings) return;
+    if (!mp || (!force && key === shownSettings)) return;
     shownSettings = key;
     mp.set(meta?.model || "", meta?.effort || "", meta?.engine);
   }
@@ -2919,9 +3819,9 @@ function showThread(id, proj = null, sub = null) {
   }
   const onDragOver = (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) { e.preventDefault(); document.body.classList.add("dropping"); } };
   const onDragLeave = (e) => { if (!e.relatedTarget) document.body.classList.remove("dropping"); };
-  const onDrop = (e) => { if (e.dataTransfer?.files?.length) { e.preventDefault(); comp.addImages(e.dataTransfer.files); } document.body.classList.remove("dropping"); };
+  const onDrop = (e) => { if (e.dataTransfer?.files?.length && !e.defaultPrevented) { e.preventDefault(); comp.addFiles(e.dataTransfer.files); } document.body.classList.remove("dropping"); }; // a drop on the composer attached them already
   addEventListener("dragover", onDragOver); addEventListener("dragleave", onDragLeave); addEventListener("drop", onDrop);
-  $("#ftr-in").replaceChildren(comp.el);
+  $("#ftr-in").replaceChildren(...(isGuest() ? [refChip] : []), comp.el);
   $("#ftr").hidden = false;
   // Read-only conversations keep the box, locked, saying why.
   if (sub) comp.setDisabled("a sub-agent's conversation is read-only · message its thread instead", "a sub-agent is read-only");
@@ -2936,7 +3836,7 @@ function showThread(id, proj = null, sub = null) {
     }
     drawHead(m);
     if (!sub) comp.setDisabled(m.kind === "lead.past" ? "an earlier day's lead session is read-only · talk to today's lead" : "", "past day's lead · read-only");
-    if (m.kind === "lead") comp.setPlaceholder("reply…", `Chat with ${leadName()}…`);
+    if (m.kind === "lead" && !isGuest()) comp.setPlaceholder("reply…", `Chat with ${leadName()}…`);
     working.hidden = m.status !== "running";
     if (caughtUp && !document.hidden && !unseen.size) markSeen(m.id, m.replied);
     comp.setStop(m.status === "running");
@@ -2950,6 +3850,7 @@ function showThread(id, proj = null, sub = null) {
       h("div", { class: "info" }, meta?.repo ? shortRepo(meta.repo) + (meta.branch ? "@" + meta.branch : "") : "blank workspace"),
       meta?.guest ? h("div", { class: "info" }, (proj ? "manager · " : "") + meta.guest) : null,
       meta?.cpus || meta?.memory ? h("div", { class: "info" }, guestSize(meta)) : null,
+      h("button", { onclick: () => { closeMenu(); openShare(id, meta?.title, refresh); } }, (meta?.shared || []).length ? `share · ${meta.shared.length}` : "share…"),
       proj ? h("button", { onclick: () => { location.hash = "#/p/" + encodeURIComponent(proj.id) + "/settings"; } }, "settings") : null,
       !proj && !meta?.archived ? h("button", { onclick: archive }, "archive") : null,
       !proj && meta?.archived ? h("button", { onclick: () => setArchived(false) }, "unarchive") : null,
@@ -2987,7 +3888,20 @@ function showThread(id, proj = null, sub = null) {
 
   // --- rendering ---
   const tools = new Map(), toolRuns = new Map();
-  const queued = new Map(), announced = new Set(); // rux_queued bubbles by mid, until their rux_user
+  const queued = new Map(), announced = new Set();
+  // Friends' feedback cards by id: the owner's "send to agent", or that it went.
+  const fbCards = new Map();
+  function drawFb(fid) {
+    const c = fbCards.get(fid);
+    if (!c) return;
+    if (c.sent) { c.foot.replaceChildren(h("span", { class: "fb-sent" }, "✓ sent to the agent")); return; }
+    if (isGuest()) { c.foot.replaceChildren(h("span", { class: "fb-wait" }, `for ${ME.owner || "the owner"} to send on`)); return; }
+    const b = h("button", { class: "btn sm", onclick: async () => {
+      b.disabled = true;
+      try { await api("POST", `/api/threads/${id}/feedback/${encodeURIComponent(fid)}/send`, {}); } catch (err) { alert(err.message); b.disabled = false; }
+    } }, "send to agent");
+    c.foot.replaceChildren(b);
+  } // rux_queued bubbles by mid, until their rux_user
   let setup = null, stderr = null, ws = null, curModel = "";
   let renderInto = tx; // where new turns go: tx, or an older page being built
   const uiBlocks = new Map(); // ui id -> { el, view, ask }
@@ -3002,10 +3916,16 @@ function showThread(id, proj = null, sub = null) {
   }
   const atBottom = () => main.scrollHeight - main.scrollTop - main.clientHeight < 80;
   // Each message starts a turn: the message, then its work (tool steps, which
-  // fold into one line when the turn ends), then the reply. Claude handles
-  // queued messages in order, so output goes to the oldest unfinished turn.
+  // fold into one line when the turn ends), then the reply. Output goes to the
+  // newest turn, so it always shows below the last message sent before it: the
+  // runner hands a message to the agent as soon as it's sent, and Claude Code
+  // takes one sent mid-turn into the running turn (one result for both), so
+  // results don't pair off with messages. A result ends every open turn; if the
+  // agent did keep a message for a turn of its own, that turn's output opens a
+  // continuation (owed counts the messages a result may still owe a turn).
   const turns = [];
-  let newReply = null, curEv = 0;
+  let owed = 0;
+  let newReply = null, curEv = 0, curTs = 0;
   // Unseen: everything Claude says or shows after the last event you saw in
   // this thread gets a marker that fades once it has been on screen.
   // What you've seen and where you were scrolled are kept by the authority (the page opens at
@@ -3105,12 +4025,21 @@ function showThread(id, proj = null, sub = null) {
     if (!newReply) { newReply = h("button", { class: "newreply", onclick: () => { firstUnseenBelow()?.scrollIntoView({ behavior: "smooth", block: "start" }); } }); $("#ftr").append(newReply); }
     newReply.textContent = `↓ ${n} new`;
   }
-  const visibleKinds = (el) => el.classList.contains("text") || el.classList.contains("tool-run") || el.classList.contains("asset") || el.classList.contains("ui-block") || el.classList.contains("err-line");
+  const visibleKinds = (el) => el.classList.contains("text") || el.classList.contains("tool-run") || el.classList.contains("asset") || el.classList.contains("ui-block") || el.classList.contains("err-line") || el.classList.contains("fb");
+  // A friend's 💬 on a reply, a file or a UI block: feedback about that one.
+  const pinnable = (el) => el.classList.contains("text") || el.classList.contains("asset") || el.classList.contains("ui-block");
+  function pin(el) {
+    const ev = curEv;
+    el.append(h("button", { type: "button", class: "fb-pin", title: "leave feedback on this", "aria-label": "leave feedback on this",
+      onclick: (e) => { e.stopPropagation(); setRef({ ev, gist: el.textContent.replace(/💬/g, "").replace(/\s+/g, " ").trim().slice(0, 80) || "this" }); input.focus(); } }, "💬"));
+  }
   function add(el) {
     // While the first page renders (off screen) nothing scrolls: it lands once, when it's done.
     const stick = caughtUp && atBottom() && !firstUnseenBelow();
     if (el?.dataset && !el.dataset.ev) el.dataset.ev = curEv;
-    (turns[0]?.work || renderInto).append(el);
+    if (el?.dataset && !el.dataset.ts && curTs) el.dataset.ts = curTs;
+    (turns[turns.length - 1]?.work || renderInto).append(el);
+    if (isGuest() && pinnable(el)) pin(el);
     if (visibleKinds(el)) markNew(el);
     if (stick) main.scrollTop = main.scrollHeight;
     if (caughtUp) syncPill();
@@ -3132,7 +4061,7 @@ function showThread(id, proj = null, sub = null) {
     // The reply is the last text; it and anything shown to the user stay out.
     const texts = kids.filter(k => k.classList.contains("text"));
     const final = texts[texts.length - 1];
-    const keep = kids.filter(k => k === final || k.classList.contains("asset") || k.classList.contains("ui-block") || k.classList.contains("err-line") || k.classList.contains("tool-run") || k.classList.contains("diffcard") || k.classList.contains("alinks"));
+    const keep = kids.filter(k => k === final || k.classList.contains("asset") || k.classList.contains("ui-block") || k.classList.contains("err-line") || k.classList.contains("tool-run") || k.classList.contains("diffcard") || k.classList.contains("alinks") || k.classList.contains("fb"));
     const steps = kids.filter(k => !keep.includes(k));
     // The reply: who said it, the text, then its time, turns and model with a copy button.
     for (const k of keep) t.el.append(k === final ? replyBlock(final, summary) : k);
@@ -3146,6 +4075,12 @@ function showThread(id, proj = null, sub = null) {
     if (unseen.size && steps.length) saveUnseen(); // the folded steps no longer count
     if (caughtUp) syncPill();
   }
+  // endTurns: a result. It ends every open turn, and its summary goes on the newest.
+  function endTurns(summary) {
+    owed = Math.max(turns.length - 1, 0);
+    while (turns.length > 1) endTurn(null);
+    endTurn(summary);
+  }
   main.addEventListener("scroll", () => { if (newReply) syncPill(); });
   const onVisSeen = () => { if (!document.hidden) for (const el of unseen) { io.unobserve(el); io.observe(el); } };
   document.addEventListener("visibilitychange", onVisSeen);
@@ -3155,12 +4090,22 @@ function showThread(id, proj = null, sub = null) {
     const cp = h("button", { type: "button", class: "cp", title: "copy the reply", "aria-label": "Copy", onclick: () => {
       navigator.clipboard?.writeText(textEl._src || textEl.textContent).then(() => { cp.style.color = "var(--ok)"; setTimeout(() => { cp.style.color = ""; }, 900); }).catch(() => {});
     } }, ico(["M9 9h10v10H9z", "M5 15V5h10"], 15));
-    return h("div", { class: "amsg" }, h("span", { class: "avatar", "aria-hidden": "true" }, "›"), h("div", { class: "aname" }, who), textEl,
+    return h("div", { class: "amsg" }, h("span", { class: "avatar", "aria-hidden": "true" }, "›"), h("div", { class: "aname" }, who, stamp(+textEl.dataset.ts)), textEl,
       h("div", { class: "ameta" }, summary ? summary.textContent : "", cp));
   }
-  // userBubble: your message, right-aligned; a long one is clipped with "show full prompt".
-  function userBubble(content) {
-    const ub = h("div", { class: "ub" }, content), wrap = h("div", { class: "ubub" }, h("span", { class: "who" }, "you"), h("div", { class: "user" }, ub));
+  // stamp: when a message was posted. Today it's the time; earlier it has the date too; hover for all of it.
+  function stamp(ms) {
+    if (!ms) return null;
+    const d = new Date(ms), now = new Date();
+    const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const text = d.toDateString() === now.toDateString() ? time
+      : d.toLocaleDateString([], { month: "short", day: "numeric", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) }) + ", " + time;
+    return h("time", { class: "stamp", datetime: d.toISOString(), title: d.toLocaleString() }, text);
+  }
+  // userBubble: your message, right-aligned; a long one is clipped with "show full prompt". after
+  // (its attachments) goes under it, never clipped.
+  function userBubble(content, after = null) {
+    const ub = h("div", { class: "ub" }, content), wrap = h("div", { class: "ubub" }, h("span", { class: "who" }, "you", stamp(curTs)), h("div", { class: "user" }, ub, after));
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (ub.scrollHeight > ub.clientHeight + 4) ub.after(h("button", { type: "button", class: "more", onclick: (e) => { const on = wrap.classList.toggle("full"); e.currentTarget.textContent = on ? "show less" : "show full prompt"; } }, "show full prompt"));
     }));
@@ -3259,8 +4204,9 @@ function showThread(id, proj = null, sub = null) {
       case "rux_ui": {
         const blk = { ask: !!ev.ask };
         const view = window.ruxUI ? ruxUI.render(ev.spec, {
+          locked: isGuest(),
           onAction: async (action, params, state) => {
-            if (blk.done) return;
+            if (blk.done || isGuest()) return;
             try {
               await api("POST", `/api/threads/${id}/ui/${encodeURIComponent(ev.ui)}/answer`, { action, params, state });
               if (blk.ask) { blk.done = true; uiAnswered(blk, action, state); }
@@ -3331,15 +4277,39 @@ function showThread(id, proj = null, sub = null) {
       case "rux_error": add(h("div", { class: "err-line" }, ev.text));
         for (const st of [ws, setup]) if (st && !st.mark.textContent) { setMark(st.mark, false); break; }
         break;
+      case "rux_review": {
+        if (ev.state === "stopped") add(h("div", { class: "rv-line" }, "review stopped · its links no longer work"));
+        else if (ev.state === "updated") add(h("div", { class: "rv-line" }, "review updated: ", h("b", {}, ev.title || "")));
+        else add(h("div", { class: "rv-card" }, h("span", {}, "🔎"), h("b", {}, ev.title || "review"),
+          h("span", { class: "rv-ago" }, ev.state === "again" ? `round ${(ev.round || 0) + 1} · the agent made changes` : ev.kind === "sim" ? `📱 ${ev.device_name || "iOS simulator"}` : `the agent's dev server, port ${ev.port}`),
+          h("span", { class: "spacer" }),
+          ev.url && !isGuest() ? h("a", { href: ev.url, target: "_blank", rel: "noopener" }, "open ↗") : null,
+          isGuest() ? null : h("button", { type: "button", onclick: () => openReviews() }, "notes & sharing")));
+        rvSoon(); break;
+      }
+      case "rux_review_note":
+        add(h("div", { class: "rv-line" }, ({ pin: "📍", drawing: "✏️", note: "📝" }[ev.kind] || "•") + " ", h("b", {}, ev.reviewer || "a reviewer"),
+          ev.verified ? "" : " (via link)", ": ", (ev.text || "").replace(/^[^:]*: /, ""), isGuest() ? null : h("button", { type: "button", onclick: () => openReviews() }, "review queue")));
+        rvSoon(); break;
+      case "rux_review_status": {
+        const n = (ev.notes || []).length;
+        add(h("div", { class: "rv-line" }, `${n} review note${n === 1 ? "" : "s"} ` + ({ sent: "sent to the agent", done: "marked done", dismissed: "dismissed", new: "reopened" }[ev.status] || ev.status)));
+        rvSoon(); break;
+      }
+      case "rux_review_shot": rvSoon(); break; // a note's screenshot is ready: the queue shows it
+      case "rux_review_link":
+        add(h("div", { class: "rv-line" }, "reviewer link for ", h("b", {}, ev.name || "someone"), ev.state === "revoked" ? " turned off" : " made"));
+        rvSoon(); break;
       case "rux_queued":
         if (!ev.mid || announced.has(ev.mid) || queued.has(ev.mid)) break;
         { const el = h("div", { class: "user queued" }, h("div", {}, ev.text || "",
-            (ev.images || []).length ? h("div", { class: "imgs" }, ...ev.images.map(u => h("img", { src: u, loading: "lazy" }))) : null,
+            (ev.images || []).length ? h("div", { class: "imgs" }, ...ev.images.map(u => h("img", { src: u, loading: "lazy" }))) : null, fileChips(ev.files),
             h("div", { class: "qnote" }, "sent · waiting for the agent")));
           queued.set(ev.mid, el); renderInto.append(el);
           if (caughtUp && atBottom()) main.scrollTop = main.scrollHeight; }
         break;
       case "rux_user":
+        owed = 0; // a new message: whatever comes next answers it
         if (ev.mid) { announced.add(ev.mid); queued.get(ev.mid)?.remove(); queued.delete(ev.mid); }
         if (ev.text.startsWith("[rux] ")) {
           const m = ev.text.match(/^\[rux\] worker \S+ \("(.*?)"\)(?::| )(.*?)(?:\. Its last message|$)/m);
@@ -3356,10 +4326,21 @@ function showThread(id, proj = null, sub = null) {
             : step("worker", ev.text.slice(6, 120), [h("pre", {}, ev.text.slice(6))], "#");
           s.el.classList.add("wake"); startTurn(s.el);
         } else {
-          const imgs = (ev.images || []).length ? h("div", { class: "imgs" }, ...ev.images.map(u => h("img", { src: u, loading: "lazy", onclick: () => openImage(u) }))) : null;
-          startTurn(ev.text?.trim() || imgs ? userBubble(imgs ? h("div", {}, ev.text ? h("div", {}, ev.text) : null, imgs) : ev.text) : h("div", { hidden: true }));
+          const imgs = (ev.images || []).length ? h("div", { class: "imgs" }, ...ev.images.map(u => h("img", { src: u, loading: "lazy", onclick: () => openImage(u) }))) : null, files = fileChips(ev.files);
+          const prs = prCards(ev.text);
+          startTurn(ev.text?.trim() || imgs || files ? userBubble(ev.text || null, imgs || files || prs ? [imgs || files ? h("div", { class: "atts" }, imgs, files) : null, prs] : null) : h("div", { hidden: true }));
         }
         break;
+      case "rux_feedback": {
+        const foot = h("div", { class: "fb-f" });
+        const el = h("div", { class: "fb" }, h("div", { class: "fb-h" }, h("b", {}, ev.name || ev.login), ev.about ? h("span", { class: "fb-about" }, " on " + ev.about) : null),
+          h("div", { class: "fb-t" }, ev.text || ""), foot);
+        fbCards.set(ev.fid, { foot, sent: false });
+        drawFb(ev.fid);
+        add(el);
+        break;
+      }
+      case "rux_feedback_sent": { const c = fbCards.get(ev.fid); if (c) { c.sent = true; drawFb(ev.fid); } break; }
       case "rux_interrupt": add(h("div", { class: "done" }, "stopped")); break;
       case "rux_guest_lost": add(h("div", { class: "done" }, "guest gone · the next message starts a new one")); break;
       case "rux_asleep": add(h("div", { class: "done" }, "asleep · the guest is stopped until the next message")); break;
@@ -3371,8 +4352,10 @@ function showThread(id, proj = null, sub = null) {
       case "rux_exit":
         if (ev.code) add(h("div", { class: "err-line" }, `claude exited (${ev.code})`));
         while (turns.length) endTurn(null); // no results are coming for these
+        owed = 0;
         break;
       case "assistant":
+        if (!turns.length && owed > 0) { owed--; startTurn(h("div", { hidden: true })); } // a message the last result didn't answer
         for (const p of ev.message?.content || []) {
           if (p.type === "text" && p.text.trim()) { const el = h("div", { class: "text" }, md(p.text)); el._src = p.text; noteCommit(p.text); add(el); }
           else if (p.type === "thinking" && p.thinking) add(step("thinking", "", [h("pre", {}, p.thinking)], "~").el);
@@ -3397,7 +4380,7 @@ function showThread(id, proj = null, sub = null) {
           const text = textOf(parts.length ? parts.filter(c => c.type !== "image") : p.content);
           if (text.trim()) s.det.append(h("pre", {}, clip(text)));
           if (s.diffCmd && !p.is_error && text.includes("diff --git")) { const dc = diffCard(s.diffCmd, text); if (dc) add(dc); }
-          if (s.nameEl.textContent === "Bash") noteCommit(text);
+          if (s.nameEl.textContent === "Bash") { noteCommit(text); if (!p.is_error) { const pc = prCards(text, 2); if (pc) add(pc); } }
           if (/^(start|read)_thread$/.test(s.nameEl.textContent) && !p.is_error) { // the worker it's about
             const wid = text.match(/^Started worker (\S+) /)?.[1] || text.match(/\(rux:thread\/([^\s)"]+)/)?.[1];
             if (wid) add(h("div", { class: "alinks" }, agentLink("thread/" + wid)));
@@ -3410,7 +4393,7 @@ function showThread(id, proj = null, sub = null) {
         if (ev.duration_ms) bits.push(Math.round(ev.duration_ms / 1000) + "s");
         if (ev.num_turns) bits.push(ev.num_turns + (ev.num_turns === 1 ? " turn" : " turns"));
         if (curModel) bits.push(shortModel(curModel));
-        endTurn(bits.length ? h("div", { class: "done" }, bits.join(" · ")) : null);
+        endTurns(bits.length ? h("div", { class: "done" }, bits.join(" · ")) : null);
         break;
       }
     }
@@ -3439,7 +4422,7 @@ function showThread(id, proj = null, sub = null) {
       renderInto = box;
       let n = 0;
       for (const se of pg.events) {
-        lastId = se.id; curEv = se.id; render(se.ev || {});
+        lastId = se.id; curEv = se.id; curTs = se.ts; render(se.ev || {});
         if (++n % 40 === 0) { await new Promise(r => setTimeout(r)); if (closed) return; }
       }
       renderInto = tx; tx.append(box);
@@ -3454,13 +4437,14 @@ function showThread(id, proj = null, sub = null) {
     try {
       const pg = await api("GET", pageURL({ before: firstId, min: 150 }));
       // Render the page on its own: its turns are complete, so close them all.
-      const saved = { turns: turns.splice(0), setup, stderr, ws, curModel, curEv };
+      const saved = { turns: turns.splice(0), owed, setup, stderr, ws, curModel, curEv, curTs };
+      owed = 0;
       const box = h("div", { class: "older" });
       renderInto = box; setup = stderr = ws = null;
-      for (const se of pg.events) { curEv = se.id; render(se.ev || {}); }
+      for (const se of pg.events) { curEv = se.id; curTs = se.ts; render(se.ev || {}); }
       while (turns.length) endTurn(null);
       turns.push(...saved.turns); renderInto = tx;
-      ({ setup, stderr, ws, curModel, curEv } = saved);
+      ({ owed, setup, stderr, ws, curModel, curEv, curTs } = saved);
       const h0 = main.scrollHeight, top0 = main.scrollTop;
       earlier.after(box);
       main.scrollTop = top0 + (main.scrollHeight - h0); // stay where you were
@@ -3479,14 +4463,14 @@ function showThread(id, proj = null, sub = null) {
       if (se.id <= lastId) return;
       lastId = se.id;
       const ev = se.ev || {};
-      curEv = se.id;
+      curEv = se.id; curTs = se.ts;
       render(ev);
       if (ev.type === "rux_status" || ev.type === "rux_runner_connected" || ev.type === "rux_runner_disconnected" || ev.type === "rux_guest") refresh();
     };
     es.addEventListener("caughtup", () => {
       if (caughtUp) return;
       caughtUp = true;
-      txEmpty.hidden = !!proj || !!sub || !!tx.querySelector(".turn, .text, .asset, .ui-block, .err-line");
+      txEmpty.hidden = !!proj || !!sub || !!tx.querySelector(".turn, .text, .asset, .ui-block, .err-line, .rv-card, .rv-line");
       txLoad.remove();
       if (seenPtr === Infinity) { seenPtr = lastId; saveSeen(lastId); } // first visit: nothing is "new"
       const first = [...unseen].filter(el => el.isConnected).sort((a, b) => +a.dataset.ev - +b.dataset.ev)[0];
@@ -3588,7 +4572,7 @@ function resolveLinks(refs) {
 function fixtureLink(ref) {
   const [, kind = "", a = "", b = ""] = ref.match(/^(lead|project|thread)\/?([^/]*)\/?(.*)$/) || [];
   const ts = allThreads(packState);
-  if (kind === "project") { const m = ts.find(t => t.kind === "manager" && t.project === a); return m ? { ref, state: "ok", kind: "manager", thread: m.id, title: projName(a) + " manager", project: a, project_name: projName(a), status: m.status, updated: m.updated } : { ref, state: "missing" }; }
+  if (kind === "project") { const m = liveManager(ts.filter(t => t.project === a), packState); return m ? { ref, state: "ok", kind: "manager", thread: m.id, title: projName(a) + " manager", project: a, project_name: projName(a), status: m.status, updated: m.updated } : { ref, state: "missing" }; }
   const t = ts.find(t => t.id === a);
   if (!t) return { ref, state: "missing" };
   const s = b && (t.subagents || []).find(x => x.id === b || x.name === b);
@@ -3667,21 +4651,145 @@ function linkMark(root, id, sub) {
   box.classList.add("linkhl");
   box.scrollIntoView({ block: "center" });
 }
+// ---------- pull request cards ----------
+// A GitHub PR link (https://github.com/OWNER/REPO/pull/N) in a message, or a rux ui PullRequest,
+// is a card: repo #number, its state, title, author, base ← head, +/− and files, CI checks,
+// review and mergeability, and when it changed. Tapping opens it on GitHub. The authority fetches
+// it (GET /api/github/pr, cached ~45s); a card coming back into view, or the app coming back to
+// the front, asks again with refresh=1. Without GitHub access the card is plain, with why.
+const prCache = new Map(); // "owner/repo#n" (lower case) -> { pr, at, wait }
+var prThread = ""; // the conversation on screen: a friend may only ask about its PRs
+const PR_RE = /https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9._-]{1,100})\/pull\/(\d{1,9})(?![A-Za-z_\-])(?:\/[A-Za-z0-9._-]*)*(?:[?#][^\s<>()\[\]"'`]*)?/g;
+const PR_TRAIL = /[.,;:!?'")\]}>*_`]+$/;
+// findPRs is the PR links in s, each PR once: {repo, number, url, text (as written)}.
+function findPRs(s, max = 6) {
+  const out = [], seen = new Set();
+  for (const m of String(s || "").matchAll(PR_RE)) {
+    const n = +m[3], repo = m[1] + "/" + m[2].replace(/\.git$/, ""), k = repo.toLowerCase() + "#" + n;
+    if (!n || seen.has(k)) continue;
+    seen.add(k);
+    out.push({ repo, number: n, url: `https://github.com/${repo}/pull/${n}`, text: m[0].replace(PR_TRAIL, "") });
+    if (out.length >= max) break;
+  }
+  return out;
+}
+const prKey = (repo, n) => String(repo).toLowerCase() + "#" + n;
+function fetchPR(repo, n, refresh = false) {
+  const k = prKey(repo, n), c = prCache.get(k);
+  if (c?.wait) return c.wait;
+  const keep = c?.pr?.mergeable === "unknown" ? 5000 : refresh ? 10000 : 45000; // the authority's own TTLs
+  if (c?.pr && Date.now() - c.at < keep) return Promise.resolve(c.pr);
+  const q = new URLSearchParams({ repo, number: n });
+  if (refresh) q.set("refresh", "1");
+  if (prThread) q.set("thread", prThread);
+  const wait = (FIXTURE ? fixturePR(repo, n) : api("GET", "/api/github/pr?" + q))
+    .catch(() => ({ repo, number: n, url: `https://github.com/${repo}/pull/${n}`, error: "couldn't ask the authority" }))
+    .then(pr => {
+      const old = prCache.get(k)?.pr;
+      if (old?.state && !pr.state) pr = old; // keep what the card showed
+      prCache.set(k, { pr, at: Date.now() });
+      return pr;
+    });
+  prCache.set(k, { ...(c || {}), wait });
+  return wait;
+}
+// fixturePR is a PR for ?fixture: fixture.json's prs, else plain.
+function fixturePR(repo, n) {
+  return fetch("fixture.json").then(r => r.json()).then(f => (f.prs || {})[repo + "#" + n]
+    || { repo, number: n, url: `https://github.com/${repo}/pull/${n}`, error: "no GitHub credential on the authority (rix auth github)" });
+}
+const PR_ICON = ["M6 3v12", "M6 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "M6 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "M18 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "M18 17V9a4 4 0 0 0-4-4h-3", "M13 2l-3 3 3 3"];
+let prSeen = null; // IntersectionObserver: a card back in view refreshes
+function prCard(repo, number, text = "") {
+  const url = `https://github.com/${repo}/pull/${number}`;
+  const el = h("a", { class: "prcard", href: url, target: "_blank", rel: "noopener noreferrer", "data-pr": prKey(repo, number) });
+  el._repo = repo; el._n = number;
+  el.addEventListener("click", (e) => e.stopPropagation());
+  drawPR(el);
+  fetchPR(repo, number).then(() => drawPR(el));
+  if ("IntersectionObserver" in window) {
+    prSeen ||= new IntersectionObserver((es) => es.forEach(e => {
+      const c = e.target;
+      if (!e.isIntersecting) { c._away = true; return; }
+      if (c._away) { c._away = false; fetchPR(c._repo, c._n, true).then(() => drawPR(c)); }
+    }));
+    prSeen.observe(el);
+  }
+  return el;
+}
+function drawPR(el) {
+  const c = prCache.get(prKey(el._repo, el._n)), pr = c?.pr, known = !!pr;
+  if (pr?.mergeable === "unknown" && !el._retried) { // GitHub works it out after the first ask: once more, soon
+    el._retried = true;
+    setTimeout(() => fetchPR(el._repo, el._n, true).then(() => drawPR(el)), 6000);
+  }
+  const st = pr?.state || "";
+  el.className = "prcard" + (st ? " pr-" + st : known ? " plain" : "");
+  el.title = "open on GitHub";
+  const chip = (cls, ...kids) => h("span", { class: "pr-chip " + cls }, ...kids);
+  const head = h("div", { class: "pr-h" }, h("span", { class: "pr-i" }, ico(PR_ICON, 14)),
+    h("span", { class: "pr-r" }, (pr?.repo || el._repo) + " ", h("b", {}, "#" + el._n)),
+    h("span", { class: "pill pr-s" }, !known ? "…" : st || "GitHub"));
+  if (!st) {
+    el.replaceChildren(...[head, known && pr.error ? h("div", { class: "pr-why" }, pr.error) : null, h("div", { class: "pr-f" }, h("span", { class: "pr-u" }, el.href.replace(/^https:\/\//, "")), h("span", { class: "al-o" }, "open ↗"))].filter(Boolean));
+    return;
+  }
+  for (const k of ["additions", "deletions", "files"]) pr[k] ||= 0; // the authority leaves out zeros
+  const meta = [pr.author ? h("span", {}, pr.author) : null,
+    pr.base || pr.head ? h("span", { class: "pr-br", title: `${pr.base} ← ${pr.head}` }, h("code", {}, pr.base), " ← ", h("code", {}, pr.head)) : null,
+    pr.additions + pr.deletions + pr.files ? h("span", { class: "pr-sz" }, h("span", { class: "add" }, "+" + pr.additions), " ", h("span", { class: "del" }, "−" + pr.deletions), ` · ${pr.files} file${pr.files === 1 ? "" : "s"}`) : null].filter(Boolean);
+  const ch = pr.checks, checks = ch ? h("div", { class: "pr-c" },
+    chip("ok", "✓ " + ch.passing), ch.failing ? chip("bad", "✗ " + ch.failing) : null, ch.pending ? chip("warn", "◌ " + ch.pending) : null, ch.skipped ? chip("", ch.skipped + " skipped") : null,
+    ch.failed?.length ? h("span", { class: "pr-fail", title: ch.failed.join(", ") }, "failing: " + ch.failed.join(", ")) : null) : null;
+  const review = { approved: chip("ok", "✓ approved"), changes_requested: chip("bad", "± changes requested"), review_required: chip("warn", "○ review required") }[pr.review] || null;
+  const merge = pr.mergeable === "conflicts" ? chip("bad", "✗ conflicts") : pr.mergeable === "mergeable" ? chip("", "no conflicts") : null;
+  el.replaceChildren(...[head, h("div", { class: "pr-t" }, pr.title || ""),
+    h("div", { class: "pr-m" }, ...meta.map((m, i) => i ? h("span", { class: "pr-mi" }, h("span", { class: "sep" }, "·"), m) : m)),
+    checks,
+    h("div", { class: "pr-f" }, h("span", { class: "pr-st" }, review, merge, pr.updated ? h("span", { class: "pr-ago" }, "updated " + (ago(pr.updated) === "now" ? "just now" : ago(pr.updated) + " ago")) : null),
+      h("span", { class: "al-o" }, h("span", { class: "long" }, "open on GitHub "), "↗"))].filter(Boolean));
+}
+// prCards is the cards for the PRs text links, in a row of cards; null for none.
+function prCards(text, max = 6) {
+  const ps = findPRs(text, max);
+  return ps.length ? h("div", { class: "alinks" }, ...ps.map(p => prCard(p.repo, p.number))) : null;
+}
+// Coming back to the app: the cards on screen ask again.
+const prRefreshAll = () => {
+  if (document.hidden) return;
+  for (const el of document.querySelectorAll(".prcard")) {
+    const r = el.getBoundingClientRect();
+    if (r.bottom > 0 && r.top < innerHeight) fetchPR(el._repo, el._n, true).then(() => drawPR(el));
+  }
+};
+document.addEventListener("visibilitychange", prRefreshAll);
+setInterval(prRefreshAll, 60000);
+window.prCard = prCard;
 function md(src) {
   const frag = document.createDocumentFragment();
   // Agent links ([text](rux:REF "quote")) read as their text, accented, and their cards follow the
-  // paragraph or list they're in.
+  // paragraph or list they're in; so do GitHub pull request links, bare or [text](url), each PR once.
   let cards = [];
+  const prsSeen = new Set();
   const flush = () => { if (cards.length) frag.append(h("div", { class: "alinks" }, ...cards)); cards = []; };
-  const inline = (el, line) => line.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]\n]+\]\(rux:[^\s)]+?[.,;]*(?:\s+"[^"\n]*")?\))/).forEach((s, j) => {
+  const prLink = (url, text) => {
+    const p = findPRs(url, 1)[0];
+    if (!p) return /^https:\/\/github\.com\//.test(url) ? h("a", { class: "alink-t", href: url, target: "_blank", rel: "noopener noreferrer" }, text) : document.createTextNode(text);
+    const k = prKey(p.repo, p.number);
+    if (!prsSeen.has(k) && prsSeen.size < 6) { prsSeen.add(k); cards.push(prCard(p.repo, p.number)); }
+    return h("a", { class: "alink-t", href: p.url, target: "_blank", rel: "noopener noreferrer" }, text);
+  };
+  const inline = (el, line) => line.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]\n]+\]\(rux:[^\s)]+?[.,;]*(?:\s+"[^"\n]*")?\)|\[[^\]\n]+\]\(https?:\/\/(?:www\.)?github\.com\/[^\s)]+\)|https?:\/\/(?:www\.)?github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/pull\/\d+(?![A-Za-z_\-])(?:\/[A-Za-z0-9._-]*)*(?:[?#][^\s<>()\[\]"'`]*)?)/).forEach((s, j) => {
     if (!(j % 2)) el.append(s);
     else if (s[0] === "`") el.append(h("code", {}, s.slice(1, -1)));
-    else if (s[0] === "[") {
+    else if (s[0] === "[" && s.includes("](rux:")) {
       const m = s.match(LINK_RE), card = agentLink(m[2], { text: m[1], quote: m[3] || "" });
       cards.push(card);
       el.append(h("a", { class: "alink-t", href: "#", onclick: (e) => { e.preventDefault(); card.click(); } }, m[1]));
     }
-    else el.append(h("strong", {}, s.slice(2, -2)));
+    else if (s[0] === "[") { const m = s.match(/^\[([^\]\n]+)\]\((\S+)\)$/); el.append(prLink(m[2], m[1])); }
+    else if (s[0] === "h") { const tail = s.match(PR_TRAIL)?.[0] || "", u = s.slice(0, s.length - tail.length); el.append(prLink(u, u), tail); }
+    else { el.append(h("strong", {}, s.slice(2, -2))); for (const p of findPRs(s)) prLink(p.url, ""); }
   });
   src.split(/```[^\n]*\n?/).forEach((chunk, i) => {
     if (i % 2) { frag.append(h("pre", {}, chunk.replace(/\n$/, ""))); return; }
@@ -3925,8 +5033,12 @@ function notificationsSection() {
 pwaRegister();
 const lastMode = store.get("rux.mode");
 if (!location.hash && (lastMode === "monitor" || lastMode === "pack")) location.replace("#/" + lastMode);
-if (!FIXTURE) { loadTheme(); loadPersona(); loadPrefs(); }
-route();
+if (FIXTURE) route();
+else api("GET", "/api/me").then(m => { if (m?.role) ME = m; }).catch(() => {}).finally(() => {
+  loadTheme(); loadPersona();
+  if (isGuest()) document.body.dataset.guest = "1"; else loadPrefs();
+  route();
+});
 </script>
 </body>
 </html>

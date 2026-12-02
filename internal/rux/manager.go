@@ -226,7 +226,7 @@ var managerTools = []mcpTool{
 			"cpus":      map[string]any{"type": "integer", "minimum": 1, "description": "CPUs for the worker's guest (default: the project's, else rox's; railway guests take none)"},
 			"memory":    map[string]any{"type": "string", "pattern": "^[0-9]+[KMGTkmgt]$", "description": "memory for the worker's guest, such as 8G or 512M (default: the project's, else 4G for a container; railway guests take none)"},
 			"authority": str("run it on this authority (host) of the pack; by default the pack picks the one with the most free capacity"),
-			"runtime":   str("guest type: container, container:apple, container:docker, container:podman, linux, macos, proxmox (an LXC container on the Proxmox node), proxmox-vm (a Linux VM there), fly or railway (default: a container, or the first type the project's zone allows; get_project shows the zone)"),
+			"runtime":   str("guest type: container, container:apple, container:docker, container:podman, linux, macos, macos:xcode (a macOS guest with Xcode and the iOS Simulator), proxmox (an LXC container on the Proxmox node), proxmox-vm (a Linux VM there), fly or railway (default: a container, or the first type the project's zone allows; get_project shows the zone)"),
 			"project":   str("the lead only: the project to start it in (its id, such as owner/repo; list_threads shows them)")}, "prompt")},
 	{"send_message", "Send a message to a worker thread, like a reply from the user. It's queued if the worker is mid-turn.",
 		obj(map[string]any{"thread_id": str("worker thread id"), "text": str("the message")}, "thread_id", "text")},
@@ -410,6 +410,9 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 			if r := resourcesText(m.CPUs, m.Memory); r != "" {
 				size = " · " + r
 			}
+			if a := s.threadAccount(&m); a != "" {
+				size = " · account " + a + size
+			}
 			fmt.Fprintf(&b, "- %s %q · %s · branch %s · model %s%s · %s · updated %s ago\n", m.ID, m.Title, status,
 				cmpOr(m.Branch, "default"), cmpOr(m.Model, "default"), size, who, time.Since(m.Updated).Round(time.Second))
 			if last != "" {
@@ -451,6 +454,11 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 			// A project agent's sub-agents run the same engine, and can start sub-agents of their own.
 			if s.depth(mgr) >= maxAgentDepth {
 				return nil, fmt.Errorf("sub-agents can be nested %d deep, and this is the deepest", maxAgentDepth)
+			}
+			// …and use its accounts, as pinned when it started; {} for the defaults.
+			req.Accounts = copyAccounts(mgr.meta.Accounts)
+			if req.Accounts == nil {
+				req.Accounts = map[string]string{}
 			}
 			if mgr.meta.Engine == "harness" {
 				req.Engine, req.Model = "harness", cmpOr(a.Model, mgr.meta.Model)
@@ -741,6 +749,9 @@ func (t *thread) condensed(max int) string {
 	fmt.Fprintf(&b, "thread %s %q · status %s · branch %s", m.ID, m.Title, m.Status, cmpOr(m.Branch, "default"))
 	if r := resourcesText(m.CPUs, m.Memory); r != "" {
 		fmt.Fprintf(&b, " · %s", r)
+	}
+	if a := accountsText(m.Accounts); a != "" {
+		fmt.Fprintf(&b, " · accounts %s", a)
 	}
 	b.WriteString("\n\n")
 	tools := map[string]string{}

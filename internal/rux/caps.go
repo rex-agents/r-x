@@ -2,6 +2,8 @@ package rux
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
@@ -176,6 +178,7 @@ func (s *server) refreshCaps() {
 	c.running = ch
 	c.mu.Unlock()
 	kinds, missing := detectCapsFn(hostTailnetName() != "")
+	kinds, missing = withXcode(kinds, missing, s.roxBin)
 	c.mu.Lock()
 	c.kinds, c.missing, c.checked, c.running = kinds, missing, time.Now(), nil
 	c.mu.Unlock()
@@ -184,6 +187,65 @@ func (s *server) refreshCaps() {
 
 // detectCapsFn is detectCaps, swapped in tests.
 var detectCapsFn = detectCaps
+
+// withXcode adds macos:xcode to kinds when the host runs macOS guests and rox's config has a
+// macOS template marked xcode (rox template macos --xcode), or says why not.
+func withXcode(kinds []string, missing map[string]string, roxBin string) ([]string, map[string]string) {
+	if slices.Contains(kinds, xcodeKind) {
+		return kinds, missing
+	}
+	why := ""
+	if !slices.Contains(kinds, "macos") {
+		why = cmpOr(missing["macos"], "macOS guests aren't available")
+	} else if _, err := xcodeTemplate(roxBin); err != nil {
+		why = err.Error()
+	}
+	if why != "" {
+		if missing == nil {
+			missing = map[string]string{}
+		}
+		missing[xcodeKind] = why
+		return kinds, missing
+	}
+	var out []string
+	for _, k := range allKinds {
+		if k == xcodeKind || slices.Contains(kinds, k) {
+			out = append(out, k)
+		}
+	}
+	return out, missing
+}
+
+// roxTemplates is rox template ls --json.
+type roxTemplates struct {
+	Macos []struct {
+		Name    string `json:"name"`
+		Xcode   bool   `json:"xcode"`
+		Default bool   `json:"default"`
+	} `json:"macos"`
+}
+
+// xcodeTemplate is the macOS template rox up --image gets for a macos:xcode guest: the default
+// template if it has Xcode, else the first that does. Tests replace it.
+var xcodeTemplate = func(roxBin string) (string, error) {
+	if roxBin == "" {
+		return "", errors.New("rox isn't installed")
+	}
+	var list roxTemplates
+	if err := runJSON(20*time.Second, &list, roxBin, "template", "ls", "--json"); err != nil {
+		return "", fmt.Errorf("couldn't list rox's templates (rox template ls --json: %v); update rox", err)
+	}
+	return pickXcodeTemplate(list)
+}
+
+func pickXcodeTemplate(list roxTemplates) (string, error) {
+	for _, t := range list.Macos { // the default comes first
+		if t.Xcode {
+			return t.Name, nil
+		}
+	}
+	return "", errors.New("no macOS template with Xcode (run rox template macos --xcode)")
+}
 
 func (s *server) capsLoop() {
 	for {

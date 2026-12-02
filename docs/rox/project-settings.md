@@ -59,3 +59,14 @@ command-line flags. For `backend`: flag, `.rox.local.json`, `.rox.json`.
 It never gets your Git keys. A missing or unreadable branch (for example, no network to the remote)
 is a warning: rox then runs `.rox.sh` at boot and ignores `.rox.json`. A broken `.rox.json` stops the
 launch. `--no-hook` skips `.rox.sh`.
+
+With `--clone-here`, failing to read the branch stops the launch, because there would be nothing to copy into the
+guest. `--hook-output` shows `.rox.sh`'s output as it runs. Without it, rox shows the output only when the hook fails.
+
+## In rux
+
+[rux](../rux/index.md) threads honor these files too. When a thread's branch has `.rox.json` or `.rox.sh`, rux
+starts its guest with `rox up --project … --clone-here --hook-output`, so `.rox.json` applies, and `.rox.sh` runs (or a
+project image is used) the way it would for `rox up`. Settings rux sets for the thread (CPUs, memory, the runtime and
+its engine) win over `.rox.json`, and `.rox.local.json` isn't read. See
+[the repo's .rox.json and .rox.sh](../rux/projects-and-managers.md#the-repos-roxjson-and-roxsh).

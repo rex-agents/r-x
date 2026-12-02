@@ -392,6 +392,9 @@ type GuestState struct {
 	AgentPid int `json:"agent_pid,omitempty"`
 	// AgentStart is when that process started. A record without it predates it.
 	AgentStart string `json:"agent_start,omitempty"`
+	// Accounts are the named accounts the guest's agents sign in with, {agent: account}, from
+	// rox up --account. Empty means the defaults.
+	Accounts map[string]string `json:"accounts,omitempty"`
 	// Credentials are the agents whose credentials rix pushed.
 	Credentials []string `json:"credentials,omitempty"`
 	// Synced is when rix last synced agent setup, as RFC 3339.

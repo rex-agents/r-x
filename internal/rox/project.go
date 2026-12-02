@@ -252,7 +252,11 @@ func gitEnv(lease *Lease, scratch string) (map[string]string, []string, error) {
 // ReadBranch fetches the branch into a cached mirror to find its .rox.sh and .rox.json.
 // It returns nil when the launcher can't read it, and the guest then runs .rox.sh at boot.
 // Only a broken .rox.json is an error.
-func ReadBranch(src *Source, lease *Lease) (*Branch, error) {
+func ReadBranch(src *Source, lease *Lease) (*Branch, error) { return readBranch(src, lease, false) }
+
+// readBranch is ReadBranch. With cloneHere the mirror is what the guest gets, so the fetch
+// uses rix's GitHub token for a GitHub repo over HTTPS, and failing to fetch is an error.
+func readBranch(src *Source, lease *Lease, cloneHere bool) (*Branch, error) {
 	var branch *Branch
 	s := ui.Start("Reading %s for .rox.sh and %s", src.Branch, ProjectConfig)
 	err := func() error {
@@ -282,9 +286,16 @@ func ReadBranch(src *Source, lease *Lease) (*Branch, error) {
 			return err
 		}
 		ref := branchCacheRef(src.Branch)
-		if _, err := sys.Run(sys.Cmd{Env: env, Unset: unset, Timeout: 5 * time.Minute, Argv: []string{"git", "-C", mirror,
-			"-c", "credential.helper=", "fetch", "--quiet", "--no-tags", "--", src.URL,
-			"+refs/heads/" + src.Branch + ":" + ref}}); err != nil {
+		auth := []string{"-c", "credential.helper="}
+		if cloneHere && githubHTTPS(src.URL) {
+			if token, err := rixGitHubToken(); err == nil {
+				// The token stays in git's environment, out of its arguments and config.
+				env["ROX_GITHUB_TOKEN"] = token
+				auth = append(auth, "-c", "credential.https://github.com.helper="+gitTokenHelper)
+			}
+		}
+		if _, err := sys.Run(sys.Cmd{Env: env, Unset: unset, Timeout: 5 * time.Minute, Argv: append(append([]string{"git", "-C", mirror}, auth...),
+			"fetch", "--quiet", "--no-tags", "--", src.URL, "+refs/heads/"+src.Branch+":"+ref)}); err != nil {
 			return err
 		}
 		commit, err := git(mirror, "rev-parse", ref+"^{commit}")
@@ -313,6 +324,11 @@ func ReadBranch(src *Source, lease *Lease) (*Branch, error) {
 	if errors.As(err, &fatal) {
 		s.Fail(fatal.Err)
 		return nil, fatal.Err
+	}
+	if err != nil && cloneHere {
+		err = fmt.Errorf("Couldn't fetch %s of %s on this machine, which --clone-here copies into the guest: %s", src.Branch, src.URL, firstLine(err.Error()))
+		s.Fail(err)
+		return nil, err
 	}
 	if err != nil {
 		s.Warn("Could not read %s here, so .rox.sh runs at boot and %s is ignored", src.Branch, ProjectConfig)
@@ -665,19 +681,12 @@ func githubDefaultBranch(url string) (string, error) {
 	if m == nil {
 		return "", errors.New("not a GitHub repo")
 	}
-	if _, err := sys.R.LookPath("rix"); err != nil {
-		return "", err
-	}
-	out, err := sys.Output("rix", "credential", "github", "--json")
+	token, err := rixGitHubToken()
 	if err != nil {
 		return "", err
 	}
-	var cred struct{ Password string }
-	if err := json.Unmarshal([]byte(out), &cred); err != nil || cred.Password == "" {
-		return "", errors.New("rix has no GitHub token")
-	}
 	req, _ := http.NewRequest("GET", "https://api.github.com/repos/"+m[1]+"/"+m[2], nil)
-	req.Header.Set("Authorization", "Bearer "+cred.Password)
+	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/vnd.github+json")
 	resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
 	if err != nil {

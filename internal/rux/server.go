@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/subtle"
 	"embed"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -45,7 +44,10 @@ type server struct {
 	memory     string
 	backend    string // "rox" or "local" (no sandbox; for testing the app itself)
 	allowUser  string
+	membersMu  sync.Mutex   // members.json (members.go)
+	friendApp  http.Handler // what a friend's requests reach (guestApp)
 	guestNets  []*net.IPNet
+	nets       *guestNetState // local guests' networks (guestnet.go)
 	selfBin    string
 	gh         *github
 	models     *modelCache
@@ -77,49 +79,55 @@ type server struct {
 	mu       sync.Mutex
 	threads  map[string]*thread
 	projects map[string]*project
-	caps     capsState // what this machine can run (caps.go)
+	caps     capsState   // what this machine can run (caps.go)
+	update   updateState // the latest r-x release, and how to update to it (update.go)
 	viewers  viewers
 	pushOnce sync.Once
 	push     *pushHub      // Web Push: the VAPID key, devices and pending notes (push.go)
 	local    localSessions // rux claude and rux codex sessions on this machine (localsession.go)
+	reviews  *reviewHub    // the review host (review.go); nil when off
 }
 
 type threadMeta struct {
-	ID              string    `json:"id"`
-	Title           string    `json:"title"`
-	Project         string    `json:"project"`
-	Kind            string    `json:"kind,omitempty"`             // "" for a worker, "manager" for a project's manager, "lead" for the authority's lead
-	Parent          string    `json:"parent,omitempty"`           // the manager thread that started this one
-	ParentAuthority string    `json:"parent_authority,omitempty"` // where the parent runs; empty: here
-	Depth           int       `json:"depth,omitempty"`            // how many threads started this one, directly or not
-	Archived        bool      `json:"archived,omitempty"`
-	Replied         time.Time `json:"replied,omitempty"` // when claude last finished a turn
-	Repo            string    `json:"repo"`
-	Branch          string    `json:"branch"`
-	LocalDir        string    `json:"local_dir,omitempty"` // the project's directory on this host, copied into the guest by rox up --local
-	Model           string    `json:"model,omitempty"`     // claude --model; empty for the default
-	Effort          string    `json:"effort,omitempty"`    // claude --effort; empty for the default
-	Prompt          string    `json:"prompt"`
-	Status          string    `json:"status"` // provisioning, starting, running, idle, failed, destroying, destroyed
-	Guest           string    `json:"guest"`
-	Backend         string    `json:"backend"`
-	Runtime         string    `json:"runtime,omitempty"`      // rox up's backend: container, linux, macos, proxmox, proxmox-vm, fly or railway
-	GuestEngine     string    `json:"guest_engine,omitempty"` // rox up --engine for a container (container, docker or podman); empty: rox's default
-	GuestKind       string    `json:"guest_kind,omitempty"`   // the guest's kind (zone.go), once known: container:docker, macos, …
-	ZoneFlag        string    `json:"zone_flag,omitempty"`    // why it runs outside its project's zone; computed, never stored
-	Zone            []string  `json:"zone,omitempty"`         // the zone a placed thread brought, which its sub-agents keep to where the project isn't
-	SharedGuest     bool      `json:"shared_guest,omitempty"` // runs in an existing guest that rux didn't start, and mustn't stop or remove
-	Created         time.Time `json:"created"`
-	Updated         time.Time `json:"updated"`
-	PromptSent      bool      `json:"prompt_sent"`
-	SetupFailed     bool      `json:"setup_failed,omitempty"` // the runner couldn't check out the repo, so claude hasn't run
-	Connected       bool      `json:"connected"`
-	Token           string    `json:"token,omitempty"`
-	Vault           string    `json:"vault,omitempty"`  // which vault source serves this thread's model keys: "local" or "leader"
-	Engine          string    `json:"engine,omitempty"` // "" or claude-code: claude -p; "harness": rux's own agent loop (anthropic/… or openai/… models) via the model proxy
-	CPUs            int       `json:"cpus,omitempty"`   // the guest's rox up --cpus; 0: the default
-	Memory          string    `json:"memory,omitempty"` // the guest's rox up --memory; "": the default
-	Day             string    `json:"day,omitempty"`    // a lead: the local day (YYYY-MM-DD) its session is for; days.go
+	ID              string            `json:"id"`
+	Title           string            `json:"title"`
+	Project         string            `json:"project"`
+	Kind            string            `json:"kind,omitempty"`             // "" for a worker, "manager" for a project's manager, "lead" for the authority's lead
+	Parent          string            `json:"parent,omitempty"`           // the manager thread that started this one
+	ParentAuthority string            `json:"parent_authority,omitempty"` // where the parent runs; empty: here
+	Depth           int               `json:"depth,omitempty"`            // how many threads started this one, directly or not
+	Archived        bool              `json:"archived,omitempty"`
+	Replied         time.Time         `json:"replied,omitempty"` // when claude last finished a turn
+	Repo            string            `json:"repo"`
+	Branch          string            `json:"branch"`
+	LocalDir        string            `json:"local_dir,omitempty"` // the project's directory on this host, copied into the guest by rox up --local
+	Checkout        string            `json:"checkout,omitempty"`  // the guest folder rox checked the repo out in, for a branch with .rox.json or .rox.sh; the runner works there
+	Model           string            `json:"model,omitempty"`     // claude --model; empty for the default
+	Effort          string            `json:"effort,omitempty"`    // claude --effort; empty for the default
+	Prompt          string            `json:"prompt"`
+	Status          string            `json:"status"` // provisioning, starting, running, idle, failed, destroying, destroyed
+	Guest           string            `json:"guest"`
+	Backend         string            `json:"backend"`
+	Runtime         string            `json:"runtime,omitempty"`      // rox up's backend: container, linux, macos, proxmox, proxmox-vm, fly or railway
+	GuestEngine     string            `json:"guest_engine,omitempty"` // rox up --engine for a container (container, docker or podman); empty: rox's default
+	GuestKind       string            `json:"guest_kind,omitempty"`   // the guest's kind (zone.go), once known: container:docker, macos, …; macos:xcode from the start
+	GuestImage      string            `json:"guest_image,omitempty"`  // rox up --image: the Xcode template a macos:xcode guest came from
+	ZoneFlag        string            `json:"zone_flag,omitempty"`    // why it runs outside its project's zone; computed, never stored
+	Zone            []string          `json:"zone,omitempty"`         // the zone a placed thread brought, which its sub-agents keep to where the project isn't
+	SharedGuest     bool              `json:"shared_guest,omitempty"` // runs in an existing guest that rux didn't start, and mustn't stop or remove
+	Created         time.Time         `json:"created"`
+	Updated         time.Time         `json:"updated"`
+	PromptSent      bool              `json:"prompt_sent"`
+	SetupFailed     bool              `json:"setup_failed,omitempty"` // the runner couldn't check out the repo, so claude hasn't run
+	Connected       bool              `json:"connected"`
+	Token           string            `json:"token,omitempty"`
+	Shared          []string          `json:"shared,omitempty"`   // Tailscale logins of friends who can watch it (members.go)
+	Vault           string            `json:"vault,omitempty"`    // which vault source serves this thread's model keys: "local" or "leader"
+	Engine          string            `json:"engine,omitempty"`   // "" or claude-code: claude -p; "harness": rux's own agent loop (anthropic/… or openai/… models) via the model proxy
+	Accounts        map[string]string `json:"accounts,omitempty"` // named model accounts, {proxy provider: account}, pinned at creation from the project (or the parent); unlisted: default
+	CPUs            int               `json:"cpus,omitempty"`     // the guest's rox up --cpus; 0: the default
+	Memory          string            `json:"memory,omitempty"`   // the guest's rox up --memory; "": the default
+	Day             string            `json:"day,omitempty"`      // a lead: the local day (YYYY-MM-DD) its session is for; days.go
 	// View is where you are in it, for every device: viewstate.go.
 	View *viewState `json:"view,omitempty"`
 }
@@ -147,10 +155,11 @@ type thread struct {
 	subs      map[chan sseItem]struct{}
 	send      chan wireMsg // current runner connection; nil if none
 	cancel    context.CancelFunc
-	cost      float64   // summed total_cost_usd of the thread's result events
-	acts      []int64   // the quarter hours (unix seconds / 900) its log has events in, ascending; days.go
-	pastSleep time.Time // when this past lead was last put to sleep for being done; retries wait (leadsleep.go)
-	authority string    // set on a stand-in for a parent that runs on another authority
+	cost      float64            // summed total_cost_usd of the thread's result events
+	costDays  map[string]float64 // the same by local day (YYYY-MM-DD), for the monitor's windows
+	acts      []int64            // the quarter hours (unix seconds / 900) its log has events in, ascending; days.go
+	pastSleep time.Time          // when this past lead was last put to sleep for being done; retries wait (leadsleep.go)
+	authority string             // set on a stand-in for a parent that runs on another authority
 
 	onEvent  func(line []byte) // set by server.attach; called with t.mu held
 	onStatus func()            // likewise, on a status change
@@ -166,6 +175,7 @@ type thread struct {
 type serveFlags struct {
 	listen, runnerListen, cidrs, claudeBin, quorumListen, quorumURL, vault *string
 	github, modelProxy                                                     *bool
+	review                                                                 reviewFlags
 }
 
 // defineServeFlags defines rux serve's flags on flags, setting s's fields; rux authority start
@@ -174,8 +184,8 @@ func defineServeFlags(flags *flag.FlagSet, s *server) serveFlags {
 	var o serveFlags
 	o.listen = flags.String("listen", "127.0.0.1:7700", "web app listen address (front it with `tailscale serve`)")
 	o.runnerListen = flags.String("runner-listen", "0.0.0.0:7701", "listen address for guest runners")
-	o.cidrs = flags.String("guest-cidrs", "", "comma-separated networks allowed to reach the runner listener (default: Apple container's default network; loopback always allowed)")
-	flags.StringVar(&s.advertise, "advertise", "", "host:port guests use to reach the runner listener (default: Apple container's gateway, runner port)")
+	o.cidrs = flags.String("guest-cidrs", "", "comma-separated networks allowed to reach the runner listener, replacing the defaults: Apple container's default network and this host's vmnet networks, where Tart's guests are (loopback always allowed)")
+	flags.StringVar(&s.advertise, "advertise", "", "host:port every local guest uses to reach the runner listener (default: Apple container's gateway for container guests; Tart guests dial their own default gateway; runner port)")
 	flags.StringVar(&s.dataDir, "data", authorityHome(), "data directory")
 	flags.StringVar(&s.runnerBin, "runner-bin", "", "Linux rux binary served to guests (default: rux-linux-ARCH beside rux, or this version's release)")
 	flags.StringVar(&s.roxBin, "rox", "rox", "rox binary")
@@ -190,6 +200,7 @@ func defineServeFlags(flags *flag.FlagSet, s *server) serveFlags {
 	o.quorumListen = flags.String("quorum-listen", "0.0.0.0:7710", "listen address for other authorities in a pack")
 	o.quorumURL = flags.String("quorum-url", "", "where other authorities reach the quorum listener (default: the tailnet address, port 7710)")
 	o.vault = flags.String("vault", "", `default vault source for model keys: "local" (this host's rix) or "leader" (default: authority.json, else local)`)
+	o.review = defineReviewFlags(flags)
 	return o
 }
 
@@ -213,10 +224,12 @@ func runServe(args []string) {
 		s.proxy = newModelProxy(s)
 	}
 
+	s.nets = &guestNetState{auto: *cidrs == "", fixedAddr: s.advertise != ""}
 	if s.advertise == "" || *cidrs == "" {
 		gw, subnet, err := containerNetwork()
 		if err != nil && s.backend == "rox" {
-			log.Fatalf("can't detect Apple container's network (%v); pass --advertise and --guest-cidrs", err)
+			// Tart guests still work: they find this host as their default gateway.
+			log.Printf("warning: can't detect Apple container's network (%v); container guests need --advertise and --guest-cidrs", err)
 		}
 		_, port, _ := net.SplitHostPort(*runnerListen)
 		if s.advertise == "" {
@@ -226,7 +239,7 @@ func runServe(args []string) {
 			}
 		}
 		if *cidrs == "" {
-			*cidrs = subnet
+			*cidrs = defaultGuestCIDRs(subnet, s.nets)
 		}
 	}
 	for _, c := range strings.Split(*cidrs, ",") {
@@ -242,11 +255,9 @@ func runServe(args []string) {
 	s.allowTailnet()
 	s.models = &modelCache{claudeBin: *claudeBin, dir: filepath.Join(s.dataDir, "tmp")}
 	go s.models.list()
-	s.gh = &github{off: !*ghOn}
+	s.gh = &github{off: !*ghOn, fetch: s.vaultGitHub, vault: s.defaultVault}
 	s.tools = newToolHost(s.dataDir)
-	if s.gh.enabled() {
-		go s.gh.listRepos() // warm the repo picker
-	}
+	s.tools.leaderVault = func() bool { return s.defaultVault() == "leader" }
 	if err := s.loadThreads(); err != nil {
 		log.Fatal(err)
 	}
@@ -265,15 +276,24 @@ func runServe(args []string) {
 
 	app, guest := s.routes()
 	s.inner = app
+	if *o.review.on {
+		if h, err := newReviewHub(s); err != nil {
+			log.Printf("warning: no review host: %v", err)
+		} else {
+			s.reviews = h
+			go h.start(o.review)
+		}
+	}
 	go s.statsLoop()
 	go s.capsLoop()
+	go s.updateLoop()
 	go s.monitorLoop()
 	go s.sleepLoop()
 	go s.recapLoop(context.Background())
 	go s.pastLeadLoop()
 	go fetchContainerStats() // warm the cache so the first monitor view is instant
 	go func() {
-		log.Printf("runner listener on %s (guests use %s)", *runnerListen, s.advertise)
+		log.Printf("runner listener on %s (container guests use %s; Tart guests their default gateway, else %s)", *runnerListen, s.advertise, s.advertiseFor("macos"))
 		log.Fatal(http.ListenAndServe(*runnerListen, s.guestOnly(guest)))
 	}()
 	ln, err := net.Listen("tcp", *listen)
@@ -298,6 +318,9 @@ func runServe(args []string) {
 	}
 	if err := s.node.ServeAdmin(context.Background()); err != nil {
 		log.Printf("warning: no quorum admin socket (%v), so rux quorum can't manage this authority while it runs", err)
+	}
+	if s.gh.enabled() {
+		go s.gh.listRepos() // warm the repo picker, from the vault the authority uses once it is in its pack
 	}
 	go func() { log.Fatal(serveUnix(sockLn, s.userOnly(s.federate(app)))) }()
 	log.Printf("authority %s: web app on %s and %s (backend %s, data %s)", s.authName(), s.selfURL, sockLn.Addr(), s.backend, s.dataDir)
@@ -339,6 +362,15 @@ func (s *server) userOnly(h http.Handler) http.Handler {
 			onSock, _ := r.Context().Value(unixConnKey).(bool)
 			direct := (onSock || ip != nil && ip.IsLoopback()) && !proxied
 			if !direct && !strings.EqualFold(login, s.allowUser) {
+				if m := s.memberFor(login); m != nil && login != "" && s.friendApp != nil {
+					// A friend: only the threads shared with them (members.go).
+					if _, dup := seen.LoadOrStore("friend:"+login, true); !dup {
+						log.Printf("web app used by friend %s", login)
+					}
+					s.viewers.note(r)
+					s.friendApp.ServeHTTP(w, withGuest(r, m))
+					return
+				}
 				if _, dup := seen.LoadOrStore("deny:"+login, true); !dup {
 					log.Printf("denied web request from %q (login %q)", r.RemoteAddr, login)
 				}
@@ -359,19 +391,29 @@ func (s *server) userOnly(h http.Handler) http.Handler {
 func (s *server) guestOnly(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, _, _ := net.SplitHostPort(r.RemoteAddr)
-		ip := net.ParseIP(host)
-		ok := ip != nil && ip.IsLoopback()
-		for _, n := range s.guestNets {
-			if ip != nil && n.Contains(ip) {
-				ok = true
-			}
-		}
-		if !ok {
+		if !s.guestAllowed(net.ParseIP(host)) {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
 		h.ServeHTTP(w, r)
 	})
+}
+
+// guestAllowed reports whether a peer at ip may use the runner listener: loopback,
+// --guest-cidrs (or its defaults), the tailnet, or a vmnet network Tart's guests are on.
+func (s *server) guestAllowed(ip net.IP) bool {
+	if ip == nil {
+		return false
+	}
+	if ip.IsLoopback() {
+		return true
+	}
+	for _, n := range s.guestNets {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return s.nets.allowedVmnet(ip)
 }
 
 // ---- thread store ----
@@ -516,6 +558,7 @@ func (t *thread) addCost(line []byte) {
 		return
 	}
 	var se struct {
+		TS int64 `json:"ts"`
 		Ev struct {
 			Type string  `json:"type"`
 			Cost float64 `json:"total_cost_usd"`
@@ -523,6 +566,12 @@ func (t *thread) addCost(line []byte) {
 	}
 	if json.Unmarshal(line, &se) == nil && se.Ev.Type == "result" {
 		t.cost += se.Ev.Cost
+		if se.Ev.Cost != 0 {
+			if t.costDays == nil {
+				t.costDays = map[string]float64{}
+			}
+			t.costDays[time.UnixMilli(se.TS).In(time.Local).Format(time.DateOnly)] += se.Ev.Cost
+		}
 	}
 }
 
@@ -634,6 +683,10 @@ type createReq struct {
 	Vault                                        string            `json:"vault"`    // "local" or "leader"; default: authority.json, else local
 	Engine                                       string            `json:"engine"`   // "claude-code" (default) or "harness", which takes a provider/model such as anthropic/claude-sonnet-5-5
 	Provider                                     string            `json:"provider"` // optional: claude-code, codex, anthropic or openai; sets engine and model prefix
+	// Accounts are the named model accounts the thread pins, {provider: account}. nil: the project's
+	// (none for the lead). Only rux itself sets it: a sub-agent gets its parent's, a placed thread the
+	// ones the placing authority resolved. The create API clears it: there's no per-thread choice.
+	Accounts map[string]string `json:"accounts"`
 
 	// The new guest's size, rox up --cpus and --memory (such as 8G); unset: the defaults (see resources.go).
 	CPUs   int    `json:"cpus,omitempty"`
@@ -666,6 +719,7 @@ func (s *server) handleCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Kind, req.Parent, req.ParentAuthority, req.Depth = "", "", "", 0
+	req.Accounts = nil // the project's: there's no per-thread choice of account
 	view, err := s.createPlaced(r.Context(), req)
 	if err != nil {
 		httpErr(w, errorCode(err), err.Error())
@@ -718,7 +772,7 @@ func (s *server) createThread(req createReq) (*thread, error) {
 	}
 	if engine == "harness" {
 		_, name, _ := splitModel(req.Model)
-		if _, req.Effort, err = validSettings(name, req.Effort); err != nil {
+		if _, req.Effort, err = validHarnessSettings(name, req.Effort); err != nil {
 			return nil, &reqError{400, err.Error()}
 		}
 	} else if req.Model, req.Effort, err = validSettings(req.Model, req.Effort); err != nil {
@@ -788,6 +842,9 @@ func (s *server) createThread(req createReq) (*thread, error) {
 			return nil, err
 		}
 		local, req.Runtime, guestEngine = pl.host, pl.rt, pl.engine
+		if pl.xcode {
+			guestKindKnown = xcodeKind
+		}
 	}
 	if local {
 		req.Runtime, req.Guest, guestEngine = "", "", ""
@@ -805,7 +862,14 @@ func (s *server) createThread(req createReq) (*thread, error) {
 	}
 	s.mu.Unlock()
 	projectResources(&req, &proj)
+	accounts := req.Accounts
+	if accounts == nil && req.Kind != "lead" {
+		accounts = proj.Accounts // pinned now: editing the project later changes new threads only
+	}
 	applyDefaults(&req, local)
+	if guestKindKnown == xcodeKind && req.Guest == "" {
+		req.CPUs, req.Memory = xcodeResources(req.CPUs, req.Memory, hostResources(s))
+	}
 	if err := s.checkFits(req.Runtime, req.CPUs, req.Memory); err != nil {
 		return nil, err
 	}
@@ -832,7 +896,7 @@ func (s *server) createThread(req createReq) (*thread, error) {
 		Repo: req.Repo, Branch: req.Branch, Prompt: req.Prompt, Model: req.Model, Effort: req.Effort,
 		Status: "provisioning", Backend: s.backend, Created: now, Updated: now, Token: randHex(24),
 		Runtime: req.Runtime, GuestEngine: guestEngine, GuestKind: guestKindKnown, Zone: req.Zone, Guest: req.Guest, SharedGuest: req.Guest != "", Vault: vault, Engine: engine, LocalDir: proj.Dir,
-		CPUs: req.CPUs, Memory: req.Memory,
+		CPUs: req.CPUs, Memory: req.Memory, Accounts: copyAccounts(accounts),
 	}
 	if req.Kind == "lead" {
 		meta.Day = dayKey(now)
@@ -1035,15 +1099,21 @@ func (s *server) sendToRunner(w http.ResponseWriter, r *http.Request, m wireMsg)
 }
 
 func (s *server) handleMessage(w http.ResponseWriter, r *http.Request) {
+	// files are the attachments (any type; attachments.go); images is their older name.
 	var req struct {
-		Text   string
-		Images []struct{ Name, Mime, Data string }
+		Text          string
+		Files, Images []struct{ Name, Mime, Data string }
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<20)).Decode(&req); err != nil {
-		httpErr(w, 400, "bad JSON (or the images are over 64 MB together)")
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxMessageBody)).Decode(&req); err != nil {
+		if tooBig := (*http.MaxBytesError)(nil); errors.As(err, &tooBig) {
+			httpErr(w, 413, "the attachments are over "+fmtBytes(maxAttachmentTotal)+" together")
+			return
+		}
+		httpErr(w, 400, "bad JSON")
 		return
 	}
-	if strings.TrimSpace(req.Text) == "" && len(req.Images) == 0 {
+	in := append(req.Images, req.Files...)
+	if strings.TrimSpace(req.Text) == "" && len(in) == 0 {
 		httpErr(w, 400, "text is required")
 		return
 	}
@@ -1056,38 +1126,21 @@ func (s *server) handleMessage(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 409, "this is an earlier day's lead session, kept read-only: talk to today's lead (POST /api/lead)")
 		return
 	}
-	if len(req.Images) > 10 {
-		httpErr(w, 400, "at most 10 images per message")
+	files, err := checkAttachments(in)
+	if err != nil {
+		httpErr(w, 400, err.Error())
 		return
 	}
 	s.pushes().markOpened(t.meta.ID) // the user talks to it now: its turns notify
 	m := wireMsg{T: "user", Text: req.Text}
-	for _, im := range req.Images {
-		switch im.Mime {
-		case "image/png", "image/jpeg", "image/gif", "image/webp":
-		default:
-			httpErr(w, 400, "images must be PNG, JPEG, GIF or WebP")
-			return
-		}
-		data, err := base64.StdEncoding.DecodeString(im.Data)
-		if err != nil || len(data) == 0 {
-			httpErr(w, 400, "bad image data")
-			return
-		}
-		if len(data) > 5<<20 {
-			httpErr(w, 400, "each image must be under 5 MB")
-			return
-		}
-		name := safeAssetName(cmpOr(im.Name, "image"))
-		if ext := map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}[im.Mime]; !strings.HasSuffix(strings.ToLower(name), ext) {
-			name = strings.TrimSuffix(name, filepath.Ext(name)) + ext
-		}
-		u, err := s.storeAssetBytes(t, data, name)
+	for _, f := range files {
+		u, err := s.storeAssetBytes(t, f.Data, f.Name)
 		if err != nil {
 			httpErr(w, 500, err.Error())
 			return
 		}
-		m.Files = append(m.Files, attachment{Name: name, Mime: im.Mime, Data: data, URL: u})
+		f.URL = u
+		m.Files = append(m.Files, f)
 	}
 	s.sendToRunner(w, r, m)
 }
@@ -1127,6 +1180,7 @@ func (s *server) destroyThread(t *thread) {
 		t.mu.Unlock()
 	}
 	go func() {
+		s.reviews.stopHostSims(t) // the thread's simulator devices on this Mac go with it
 		if backend == "local" {
 			s.stopLocal(t)
 			destroyed()
@@ -1146,7 +1200,11 @@ func (s *server) destroyThread(t *thread) {
 			t.setStatus("failed")
 			return
 		}
-		err := s.runLogged(t, s.roxBin, []string{"down", guest}, nil)
+		var out strings.Builder
+		err := s.runLogged(t, s.roxBin, []string{"down", guest}, func(l string) { out.WriteString(l + "\n") })
+		if err != nil && guestGone(out.String()) {
+			err = nil // already gone (a lost thread): nothing left to remove
+		}
 		if err != nil {
 			t.event(ruxEv("rux_error", "text", "rox down: "+err.Error()))
 			t.setStatus("failed")
@@ -1400,13 +1458,18 @@ func projectName(repo string) string {
 	return "project"
 }
 
-func (s *server) runnerCommand(t *threadMeta, serverHost string) string {
+// runnerCommand is the shell that downloads and starts a thread's runner in a guest of runtime.
+func (s *server) runnerCommand(t *threadMeta, runtime string) string {
 	extra := ""
-	if t.LocalDir != "" {
+	switch {
+	case t.LocalDir != "":
 		// rox up --local already put a copy of the checkout here; the runner finds its .git
 		// and doesn't clone.
 		extra += ` --dir "` + guestCheckoutDir(t.LocalDir) + `"`
-	} else {
+	case t.Checkout != "":
+		// rox checked the branch out and ran its .rox.sh there (rox up --clone-here).
+		extra += ` --dir "` + t.Checkout + `"`
+	default:
 		if t.Repo != "" {
 			extra += " --repo " + shQuote(t.Repo)
 		}
@@ -1427,18 +1490,19 @@ func (s *server) runnerCommand(t *threadMeta, serverHost string) string {
 		extra += " --role " + shQuote(t.Kind)
 	}
 	if s.proxy != nil {
-		extra += " --model-proxy " + shQuote("http://"+serverHost)
+		extra += ` --model-proxy "http://$srv"`
 	}
-	if t.SharedGuest {
+	if t.SharedGuest && t.Checkout == "" {
 		// Other work lives in this guest, so the thread gets a folder of its own.
 		extra += ` --dir "$HOME/work/rux-` + t.ID + `"`
 	}
 	// Download beside the binary and rename over it: other threads' runners in the same
 	// guest may be running it, and Linux refuses to overwrite a running executable.
-	return fmt.Sprintf(`set -e; mkdir -p "$HOME/.local/bin"; bin="$HOME/.local/bin/rux-runner"; `+
-		`curl -fsSL "http://%[1]s/dl/rux-runner?os=$(uname -s)&arch=$(uname -m)" -o "$bin.$$"; chmod +x "$bin.$$"; mv -f "$bin.$$" "$bin"; `+
-		`exec "$bin" runner --server ws://%[1]s/runner --thread %[2]s --token %[3]s%[4]s`,
-		serverHost, t.ID, t.Token, extra)
+	// (A macos:xcode guest's simctl check is runnerPreflight's, before the runner starts.)
+	return fmt.Sprintf(`set -e; %[1]smkdir -p "$HOME/.local/bin"; bin="$HOME/.local/bin/rux-runner"; `+
+		`curl -fsSL "http://$srv/dl/rux-runner?os=$(uname -s)&arch=$(uname -m)" -o "$bin.$$"; chmod +x "$bin.$$"; mv -f "$bin.$$" "$bin"; `+
+		`exec "$bin" runner --server "ws://$srv/runner" --thread %[2]s --token %[3]s%[4]s`,
+		s.runnerServerVar(runtime), t.ID, t.Token, extra)
 }
 
 func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
@@ -1458,10 +1522,17 @@ func (s *server) provisionRox(t *thread) {
 	//
 	// A local-directory project is the exception: rox up --local, run in the checkout, copies
 	// it (unpushed commits and uncommitted files too) into the guest, and the runner works there.
+	//
+	// A repo whose branch has .rox.json or .rox.sh is set up the way rox up sets that repo up:
+	// rox fetches the branch here and copies it into the guest (--clone-here, so the guest
+	// still gets no Git access while it's set up), applies .rox.json and runs .rox.sh, and the
+	// runner works in rox's checkout (roxfiles.go).
 	runtime := cmpOr(m.Runtime, "container")
-	projectFlag, dir := "--no-project", s.dataDir
-	if m.LocalDir != "" {
-		projectFlag, dir = "--local", m.LocalDir
+	project, dir := []string{"--no-project"}, s.dataDir
+	var files roxFiles
+	switch {
+	case m.LocalDir != "":
+		project, dir = []string{"--local"}, m.LocalDir
 		if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 			t.mu.Lock()
 			t.appendLocked("rux", 0, ruxEv("rux_error", "text", "the project's directory "+dir+" is gone, so there's nothing to copy into a guest"))
@@ -1469,23 +1540,65 @@ func (s *server) provisionRox(t *thread) {
 			t.mu.Unlock()
 			return
 		}
+		files = readLocalRoxFiles(dir)
+	case m.Repo != "":
+		files = s.threadRoxFiles(t, m)
 	}
-	args := []string{"up", runtime, projectFlag, "--no-git-agent", "--agents", s.agentOf(m.Model)}
+	checkout := ""
+	if m.LocalDir == "" && files.found() {
+		name := projectName(m.Repo)
+		project = []string{"--project", name, "--repo", m.Repo, "--clone-here", "--hook-output"}
+		if m.Branch != "" {
+			project = append(project, "--branch", m.Branch)
+		}
+		checkout = "$HOME/" + roxProjectID(name)
+	}
+	t.mu.Lock()
+	t.meta.Checkout = checkout
+	t.saveMeta()
+	t.mu.Unlock()
+	m.Checkout = checkout
+	args := append(append([]string{"up", runtime}, project...), "--no-git-agent", "--agents", s.agentOf(m.Model))
 	if s.proxy != nil {
 		// The guest's models go through the authority's proxy, so no real sign-in goes in.
 		args = append(args, "--credentials=false")
+	} else {
+		// Without the proxy, rix signs the guest's agent in itself: with the thread's accounts.
+		args = append(args, roxAccountArgs(m.Accounts)...)
 	}
 	if !remoteRuntime(runtime) {
 		// Local guests reach the runner listener on the host's own network; remote ones
 		// (Fly, Railway) need the tailnet.
 		args = append(args, "--no-tailscale")
 	}
-	args = append(args, roxResourceArgs(runtime, m.CPUs, m.Memory, s.memory)...)
+	// What the thread sets wins over .rox.json, and .rox.json wins over rux's default memory.
+	defaultMemory := s.memory
+	if _, ok := files.setting(runtime, "memory"); ok {
+		defaultMemory = ""
+	}
+	args = append(args, roxResourceArgs(runtime, m.CPUs, m.Memory, defaultMemory)...)
 	if runtime == "container" && m.GuestEngine != "" {
 		args = append(args, "--engine", m.GuestEngine) // the project's zone names the engine
 	}
-	args = append(args, "--", "bash", "-lc", s.runnerCommand(&m, s.advertiseFor(runtime)))
+	if m.GuestKind == xcodeKind {
+		image, err := s.xcodeImage(t)
+		if err != nil {
+			t.mu.Lock()
+			t.appendLocked("rux", 0, ruxEv("rux_error", "text", roxUpFailed+"this thread needs a macOS guest with Xcode, and "+err.Error()))
+			t.setStatusLocked("failed")
+			t.mu.Unlock()
+			return
+		}
+		m.GuestImage = image
+		args = append(args, "--image", image)
+	}
+	// The runner isn't the command after --: rox runs that in a Rex session, when the guest
+	// has Rex, and a session ties the runner to Rex. rux starts it itself once the guest is up.
+	hookFail := false
 	err := s.runLoggedIn(t, dir, s.roxBin, args, func(line string) {
+		if hookFailed(line) {
+			hookFail = true
+		}
 		if name := guestNameRe.FindString(line); name != "" {
 			t.mu.Lock()
 			if t.meta.Guest == "" {
@@ -1501,7 +1614,11 @@ func (s *server) provisionRox(t *thread) {
 	guest, connected := t.meta.Guest, t.meta.Connected
 	t.appendLocked("rux", 0, ruxEv("rux_guest", "name", guest))
 	if err != nil {
-		t.appendLocked("rux", 0, ruxEv("rux_error", "text", roxUpFailed+err.Error()))
+		why := err.Error()
+		if hookFail {
+			why = hookFailure(m)
+		}
+		t.appendLocked("rux", 0, ruxEv("rux_error", "text", roxUpFailed+why))
 		parent, parentAuth := t.meta.Parent, t.meta.ParentAuthority
 		if !connected {
 			t.setStatusLocked("failed")
@@ -1512,7 +1629,24 @@ func (s *server) provisionRox(t *thread) {
 		}
 		return
 	}
-	if !connected {
+	t.mu.Unlock()
+	if guest == "" {
+		s.failStart(t, m, "rox up finished but didn't say which guest it started, so there's nowhere to start the runner; check rox ls")
+		return
+	}
+	t.event(ruxEv("rux_setup", "text", "starting the runner in "+guest))
+	if out, err := exec.Command(s.roxBin, "exec", guest, "--", "sh", "-c", s.runnerScript(&m, runtime, runnerLog(&m))).CombinedOutput(); err != nil {
+		why := outputLine(string(out), err)
+		if strings.Contains(string(out), xcodeCheckFailed) {
+			// runnerPreflight's check, which runs in the foreground before the runner starts.
+			why = fmt.Sprintf("%s from template %s (%v). Rebuild it with rox template macos --xcode --name %s, or check xcrun simctl help in it",
+				xcodeCheckFailed, m.GuestImage, err, m.GuestImage)
+		}
+		s.failStart(t, m, fmt.Sprintf("couldn't start the runner in %s: %s", guest, why))
+		return
+	}
+	t.mu.Lock()
+	if !t.meta.Connected {
 		t.setStatusLocked("starting")
 	}
 	t.mu.Unlock()
@@ -1520,14 +1654,111 @@ func (s *server) provisionRox(t *thread) {
 	s.watchConnect(t)
 }
 
+// failStart fails a thread whose guest came up but whose runner couldn't start, and tells the
+// parent that started it, if any.
+func (s *server) failStart(t *thread, m threadMeta, why string) {
+	t.mu.Lock()
+	t.appendLocked("rux", 0, ruxEv("rux_error", "text", why))
+	connected := t.meta.Connected
+	if !connected {
+		t.setStatusLocked("failed")
+	}
+	t.mu.Unlock()
+	if m.Parent != "" && !connected {
+		s.wakeParent(m.Parent, m.ParentAuthority, fmt.Sprintf("%sworker %s (%q) failed to start: %s", wakePrefix, m.ID, m.Title, why))
+	}
+}
+
+// runnerLog is the runner's log in the guest: one per thread when threads share the guest.
+func runnerLog(m *threadMeta) string {
+	if m.SharedGuest {
+		return "$HOME/.rux/runner-" + m.ID + ".log"
+	}
+	return "$HOME/.rux/runner.log"
+}
+
+// runnerScript starts the thread's runner in the background in its guest, with the agents'
+// environment, logging to log. It runs through rox exec, which needs nothing but SSH (no Rex),
+// and returns as soon as the runner is started. runnerPreflight's checks run first, in the
+// foreground, so their failure is rox exec's status and output.
+func (s *server) runnerScript(m *threadMeta, runtime, log string) string {
+	return runnerPreflight(m) + loadAgentEnv + `mkdir -p "$HOME/.rux"; nohup bash -lc ` + shQuote(s.runnerCommand(m, runtime)) +
+		` >>"` + log + `" 2>&1 </dev/null &`
+}
+
+// runnerPreflight checks the guest can do the thread's work before its runner starts: a guest
+// for the iOS Simulator fails here when simctl doesn't run.
+func runnerPreflight(m *threadMeta) string {
+	if m.GuestKind == xcodeKind && !m.SharedGuest {
+		return `if ! xcrun simctl help >/dev/null 2>&1; then echo "` + xcodeCheckFailed + `: xcrun simctl help failed" >&2; exit 1; fi; `
+	}
+	return ""
+}
+
 func (s *server) watchConnect(t *thread) {
-	time.Sleep(2 * time.Minute)
+	time.Sleep(connectWait)
+	m := t.view()
+	if m.Connected || m.Status != "starting" {
+		return
+	}
+	// Both run rox, so not under t.mu.
+	why := s.runnerDiagnosis(m.Guest, runnerLog(&m))
+	hint := s.guestNetHint(guestRuntime(&m), m.Guest)
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if !t.meta.Connected && t.meta.Status == "starting" {
 		t.appendLocked("rux", 0, ruxEv("rux_error", "text",
-			fmt.Sprintf("the guest's runner hasn't connected after 2 minutes; check the guest can reach %s (rox shell %s)", s.advertiseFor(t.meta.Runtime), t.meta.Guest)))
+			fmt.Sprintf("the guest's runner hasn't connected after 2 minutes; %s%s. Check it can reach this host on that port (rox shell %s)", why, hint, t.meta.Guest)))
 	}
+}
+
+// connectWait is how long a started runner has to connect before rux says so.
+var connectWait = 2 * time.Minute
+
+// runnerDiagnosis says what the guest shows of a runner that hasn't connected: whether its
+// log exists, whether the runner was ever downloaded, and the log's last line. It's empty
+// when the guest can't be asked.
+func (s *server) runnerDiagnosis(guest, log string) string {
+	if guest == "" || s.roxBin == "" {
+		return ""
+	}
+	probe := `log="` + log + `"; if [ -x "$HOME/.local/bin/rux-runner" ]; then echo bin=yes; else echo bin=no; fi; ` +
+		`if [ -f "$log" ]; then echo log=yes; tail -n 20 "$log"; else echo log=no; fi`
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, s.roxBin, "exec", guest, "--", "sh", "-c", probe).Output()
+	if err != nil {
+		return ""
+	}
+	return diagnoseRunner(string(out), log)
+}
+
+// diagnoseRunner reads runnerDiagnosis's probe output.
+func diagnoseRunner(out, log string) string {
+	lines := strings.Split(strings.TrimSpace(ansiRe.ReplaceAllString(out, "")), "\n")
+	if len(lines) < 2 {
+		return ""
+	}
+	bin, haveLog, rest := lines[0] == "bin=yes", lines[1] == "log=yes", lines[2:]
+	shown := strings.Replace(log, "$HOME", "~", 1)
+	last := ""
+	for i := len(rest) - 1; i >= 0; i-- {
+		if l := strings.TrimSpace(rest[i]); l != "" {
+			last = l
+			break
+		}
+	}
+	switch {
+	case !haveLog:
+		return "the runner never started in the guest (there's no " + shown + "); "
+	case !bin && last != "":
+		return "the guest never downloaded the runner from this host (" + shown + " ends: " + last + "); "
+	case !bin:
+		return "the guest never downloaded the runner from this host; "
+	case last != "":
+		return "the runner's log " + shown + " ends: " + last + "; "
+	}
+	return ""
 }
 
 // runLogged runs a command, streaming its output into the thread as rux_setup events.
@@ -1630,6 +1861,13 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app = http.NewServeMux()
 	static, _ := fs.Sub(webFS, "web")
 	app.Handle("GET /", http.FileServerFS(static))
+	s.friendApp = s.guestApp(http.FileServerFS(static))
+	app.HandleFunc("GET /api/me", s.handleMe)
+	app.HandleFunc("GET /api/members", s.handleMembers)
+	app.HandleFunc("POST /api/members", s.handleMemberAdd)
+	app.HandleFunc("DELETE /api/members/{login}", s.handleMemberRemove)
+	app.HandleFunc("PUT /api/threads/{id}/share", s.handleShare)
+	app.HandleFunc("POST /api/threads/{id}/feedback/{fid}/send", s.handleFeedbackSend)
 	app.HandleFunc("GET /manifest.json", s.handleManifest)
 	app.HandleFunc("GET /sw.js", s.handleServiceWorker)
 	app.HandleFunc("GET /icons/{file}", s.handleIcon)
@@ -1666,6 +1904,7 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("POST /api/projects/{id}/archive", s.handleProjectArchive)
 	app.HandleFunc("DELETE /api/projects/{id}", s.handleProjectDelete)
 	app.HandleFunc("GET /api/repos", s.handleRepos)
+	app.HandleFunc("GET /api/github/pr", s.handlePR)
 	app.HandleFunc("GET /api/fs/dirs", s.handleFsDirs)
 	app.HandleFunc("POST /api/local/sessions", s.handleLocalSessionCreate)
 	app.HandleFunc("DELETE /api/local/sessions", s.handleLocalSessionDelete)
@@ -1679,7 +1918,15 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("GET /api/monitor", s.handleMonitor)
 	app.HandleFunc("GET /api/links", s.handleLinks)
 	app.HandleFunc("POST /api/threads/{id}/ui/{ui}/answer", s.handleUIAnswer)
+	app.HandleFunc("GET /api/threads/{id}/reviews", s.handleThreadReviews)
+	app.HandleFunc("DELETE /api/threads/{id}/reviews/{rid}", s.handleReviewStop)
+	app.HandleFunc("POST /api/threads/{id}/reviews/{rid}/links", s.handleReviewLinkCreate)
+	app.HandleFunc("DELETE /api/threads/{id}/reviews/{rid}/links/{lid}", s.handleReviewLinkRevoke)
+	app.HandleFunc("PATCH /api/threads/{id}/review-notes/{nid}", s.handleReviewNoteStatus)
+	app.HandleFunc("POST /api/threads/{id}/review-notes/send", s.handleReviewSend)
+	app.HandleFunc("GET /api/threads/{id}/review-notes/{nid}/shot", s.handleReviewShot)
 	app.HandleFunc("GET /api/models", s.handleModels)
+	app.HandleFunc("GET /api/accounts", s.handleAccounts)
 	app.HandleFunc("GET /api/tools", s.handleToolsList)
 	app.HandleFunc("POST /api/threads/{id}/settings", s.handleSettings)
 	app.HandleFunc("GET /api/threads/{id}/assets/{file}", s.handleAssetGet)
@@ -1707,6 +1954,8 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("GET /api/pack", s.handlePack)
 	app.HandleFunc("GET /api/capabilities", s.handleCapabilities)
 	app.HandleFunc("POST /api/capabilities", s.handleCapabilitiesRefresh)
+	app.HandleFunc("GET /api/update", s.handleUpdate)
+	app.HandleFunc("POST /api/update", s.handleUpdate)
 	app.HandleFunc("GET /api/pack/stream", s.handlePackStream)
 
 	guest = http.NewServeMux()
@@ -1715,6 +1964,10 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	guest.HandleFunc("POST /assets", s.handleAssetUpload)
 	guest.HandleFunc("/mcp", s.handleMCP)
 	guest.HandleFunc("POST /ui", s.handleUIPost)
+	guest.HandleFunc("POST /review", s.handleReviewStart)
+	guest.HandleFunc("GET /review", s.handleReviewList)
+	guest.HandleFunc("DELETE /review/{rid}", s.handleReviewStop)
+	guest.HandleFunc("POST /review/{rid}/again", s.handleReviewAgain)
 	guest.HandleFunc("/settings/{path...}", s.handleGuestSettings)
 	if s.proxy != nil {
 		guest.HandleFunc("/proxy/{provider}/{path...}", s.handleProxy)
@@ -1722,6 +1975,7 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	guest.HandleFunc("GET /tools", s.handleGuestTools)
 	guest.HandleFunc("POST /tools/run", s.handleGuestToolRun)
 	guest.HandleFunc("GET /tools/runs/{run}", s.handleGuestToolStatus)
+	guest.HandleFunc("POST /tools/runs/{run}/host-sim", s.handleHostSim) // loopback only: ios-sim runs on this machine
 	guest.HandleFunc("GET /dl/rux-runner", func(w http.ResponseWriter, r *http.Request) {
 		path, err := s.runnerFor(guestOS(r.URL.Query().Get("os")), guestArch(r.URL.Query().Get("arch")))
 		if err != nil {

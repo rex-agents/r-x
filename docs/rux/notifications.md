@@ -28,7 +28,7 @@ The settings section shows the permission, whether the page is a secure context,
 
 | Kind | When | Who |
 | --- | --- | --- |
-| **needs input** (urgent) | a question card (`rux ui --ask`), an action waiting for approval, or the lead or a manager ending its turn with a question (its last message ends in `?`) | any thread for cards and approvals; the lead, managers and your own threads for questions |
+| **needs input** (urgent) | a question card (`rux ui --ask`), an action waiting for approval, a reviewer's note in a [review](review.md) queue, or the lead or a manager ending its turn with a question (its last message ends in `?`) | any thread for cards and approvals; the lead, managers and your own threads for questions |
 | **finished** | a turn ends (claude's `result`) | the lead, a project's manager, a thread nobody else started, and any thread you've opened or messaged from the app |
 | **errors** (urgent) | a thread's status becomes `failed` (rox up failing, a checkout that fails) or `lost` (its guest is gone); the agent exiting with an error, or a turn ending in an error | failures of any thread; exits and error turns of the agents in the row above |
 

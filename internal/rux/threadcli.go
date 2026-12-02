@@ -215,7 +215,7 @@ func threadStartFlags(fs *flag.FlagSet) threadStartOpts {
 		title:      fs.String("title", "", "the thread's title (default: the prompt's first line)"),
 		model:      fs.String("model", "", "the model, such as claude-code/opus or codex (default: the project's)"),
 		effort:     fs.String("effort", "", "low, medium, high, xhigh or max (default: the project's)"),
-		runtime:    fs.String("runtime", "", "the guest type: container[:ENGINE], linux, macos, proxmox, proxmox-vm, fly, railway (default: the zone's)"),
+		runtime:    fs.String("runtime", "", "the guest type: container[:ENGINE], linux, macos, macos:xcode, proxmox, proxmox-vm, fly, railway (default: the zone's)"),
 		branch:     fs.String("branch", "", "the branch to start from (default: the project's)"),
 		promptFile: fs.String("prompt-file", "", "read the prompt from this file (- for stdin)"),
 		asJSON:     fs.Bool("json", false, "print the new thread as JSON instead of its id"),

@@ -30,7 +30,7 @@ import (
 // directory, plus every tool the authority's /mcp offers (start_thread, read_thread, ...), so a
 // thread can start sub-agents whatever engine it runs.
 //
-// Limits: only anthropic/MODEL and openai/MODEL go through the proxy; the conversation isn't
+// Limits: models are PROVIDER/MODEL on a provider the proxy serves; the conversation isn't
 // resumable across restarts (the last turns' text is replayed as context); cost isn't tracked.
 
 const headlessHistoryTurns = 20
@@ -48,7 +48,8 @@ type headless struct {
 
 func runHeadless(args []string) {
 	fs := flag.NewFlagSet("headless", flag.ExitOnError)
-	model := fs.String("model", "", "provider/model: anthropic/… or openai/…")
+	model := fs.String("model", "", "provider/model: anthropic/…, openai/…, ollama/…, or a provider in the authority's harness.json")
+	kind := fs.String("kind", os.Getenv("RUX_MODEL_KIND"), "the API the model's provider speaks, anthropic or openai (the authority says)")
 	dir := fs.String("dir", ".", "working directory")
 	effort := fs.String("effort", "", "effort for Claude models")
 	system := fs.String("system", "", "system prompt")
@@ -59,7 +60,7 @@ func runHeadless(args []string) {
 	state := fs.String("state", "", "directory for the text history kept across restarts")
 	fs.Parse(args)
 
-	prov, err := proxiedProvider(*model, *effort, *proxy, *token)
+	prov, err := proxiedProvider(*model, *kind, *effort, *proxy, *token)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "rux headless:", err)
 		os.Exit(1)
@@ -115,8 +116,10 @@ func toolNames(ts []harness.Tool) []string {
 	return n
 }
 
-// proxiedProvider builds a provider that calls the model through the authority's proxy.
-func proxiedProvider(spec, effort, proxy, token string) (harness.Provider, error) {
+// proxiedProvider builds a provider that calls the model through the authority's proxy, at
+// /proxy/NAME. kind is the API the provider speaks, anthropic or openai, as the authority says
+// (the guest has no harness.json); the built-in anthropic and openai needn't be told.
+func proxiedProvider(spec, kind, effort, proxy, token string) (harness.Provider, error) {
 	name, model, err := splitModel(spec)
 	if err != nil {
 		return nil, err
@@ -124,14 +127,24 @@ func proxiedProvider(spec, effort, proxy, token string) (harness.Provider, error
 	if proxy == "" || token == "" {
 		return nil, errors.New("--model-proxy and --token are required: a guest has no model keys of its own")
 	}
-	base := strings.TrimSuffix(proxy, "/")
-	switch name {
-	case "anthropic":
-		return &harness.Anthropic{Model: model, APIKey: token, BaseURL: base + "/proxy/anthropic", Effort: effort}, nil
-	case "openai":
-		return &harness.OpenAI{Label: "openai", Model: model, BaseURL: base + "/proxy/openai/v1", APIKey: token, Effort: effort}, nil
+	if !providerNameRe.MatchString(name) {
+		return nil, fmt.Errorf("bad provider name %q", name)
 	}
-	return nil, fmt.Errorf("the authority's model proxy serves anthropic and openai models, not %s", name)
+	if kind == "" && (name == "anthropic" || name == "openai") {
+		kind = name
+	}
+	base := strings.TrimSuffix(proxy, "/") + "/proxy/" + name
+	switch kind {
+	case "anthropic":
+		// The Anthropic SDK adds /v1/messages to its base, the API's root.
+		return &harness.Anthropic{Model: model, APIKey: token, BaseURL: base, Effort: effort}, nil
+	case "openai":
+		// The proxy maps NAME/v1 onto the provider's base_url, whatever its path.
+		return &harness.OpenAI{Label: name, Model: model, BaseURL: base + "/v1", APIKey: token, Effort: effort}, nil
+	case "":
+		return nil, fmt.Errorf("the authority didn't say what API provider %s speaks: is it in the authority's ~/.rux/harness.json?", name)
+	}
+	return nil, fmt.Errorf("provider %s has kind %q; the model proxy speaks anthropic and openai", name, kind)
 }
 
 // userText is the text of a stream-json user message.

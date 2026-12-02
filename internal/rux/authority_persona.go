@@ -235,7 +235,7 @@ func (s *server) askAnthropic(ctx context.Context, system, user string) (reply, 
 	if src == nil {
 		return "", "", fmt.Errorf("vault source %q isn't available on this authority", vault)
 	}
-	cred, err := src.Credential(ctx, "persona", "anthropic")
+	cred, err := src.Credential(ctx, "persona", "anthropic", "")
 	if err != nil {
 		return "", "", err
 	}
@@ -255,7 +255,7 @@ func (s *server) askAnthropic(ctx context.Context, system, user string) (reply, 
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("anthropic-version", "2023-06-01")
-	injectCredential(req.Header, "anthropic", cred)
+	injectCredential(req.Header, "x-api-key", cred)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return "", "", err

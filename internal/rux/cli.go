@@ -444,6 +444,12 @@ rux project zone [PROJECT] TYPE...      zone PROJECT to these types (replacing i
 rux project zone [PROJECT] --clear      unzone it: threads run on any type again
 rux project zone [PROJECT] --json       the project as JSON (GET /api/projects/ID)`,
 						long: projectLong},
+					{name: "accounts", args: true, summary: "show or choose the named model accounts a project's new threads use",
+						usage: `rux project accounts [PROJECT]                       the accounts PROJECT's new threads use
+rux project accounts [PROJECT] PROVIDER=ACCOUNT...    choose them, such as anthropic=work (=default: back to the default)
+rux project accounts [PROJECT] --clear                every provider uses its default account again
+rux project accounts [PROJECT] --json                 the project as JSON`,
+						long: "Named accounts come from rix (rix auth claude --account NAME, rix secret set KEY --account NAME;\nrix account ls lists them). A thread pins its project's accounts when it starts: changing them\naffects new threads only. Sub-agents use their parent's."},
 				}},
 
 			// Authority & pack
@@ -546,6 +552,16 @@ The first run installs Chromium, which takes about a minute.`,
 				long: `--ask          it's a question: the user's answer arrives as your next message, so end your turn
 -t, --title T  a title for it`,
 				run: runUI},
+			{name: "review", group: groupTools, synopsis: "rux review --port N | -- CMD", args: true, help: helpFirst,
+				summary: "let people use your dev server and leave notes; the developer sends you the ones that matter",
+				usage:   "rux review [--port N | --url URL] [--path /P] [--title T] [-- CMD...]\nrux review --sim [DEVICE] [--title T]\nrux review again [ID]\nrux review ls\nrux review stop [ID]",
+				long:    reviewLong,
+				run:     runReview},
+			{name: "sim", group: groupTools, synopsis: "rux sim snapshot|tap|text|screenshot|…", args: true, help: helpFirst,
+				summary: "drive iOS simulators in a macOS Xcode guest: read the screen as text, tap, type, screenshot",
+				usage:   "rux sim [-d DEVICE] [-s] COMMAND [ARGS]",
+				long:    simLong,
+				run:     runSim},
 			{name: "diff", group: groupTools, synopsis: "rux diff [GIT DIFF ARGS]", args: true,
 				summary: "show a diff in the thread (default: uncommitted changes, new files included)",
 				usage:   "rux diff [GIT DIFF ARGS] [--title TEXT]",
@@ -573,6 +589,17 @@ The first run installs Chromium, which takes about a minute.`,
 					{name: "uninstall", summary: "remove rux.lua and its line in init.lua", usage: "rux rex uninstall"},
 					{name: "lua", summary: "print rux.lua", usage: "rux rex lua"},
 				}},
+			{name: "update", group: groupOther, synopsis: "rux update [--check] [--yes] [--version vX.Y.Z]",
+				summary: "update rux, rox, rix and rox-rex to the latest release (with Homebrew, or from the release archive)",
+				usage:   "rux update [--check] [-y|--yes] [--version vX.Y.Z] [--restart]",
+				long:    updateLong,
+				flags: func(fs *flag.FlagSet) {
+					fs.Bool("check", false, "only say whether a newer release is out (here and on the pack's other authorities)")
+					fs.Bool("yes", false, "don't ask before updating")
+					fs.String("version", "", "install this release (archive installs only)")
+					fs.Bool("restart", false, "restart the local authority afterwards without asking")
+				},
+				run: runUpdateCmd},
 			{name: "version", aliases: []string{"--version"}, group: groupOther, summary: "print the version", usage: "rux version",
 				run: func([]string) { fmt.Println("rux", Version) }},
 			{name: "help", group: groupOther, synopsis: "rux help [COMMAND...] [--all]", args: true,
@@ -591,6 +618,7 @@ The first run installs Chromium, which takes about a minute.`,
 			internal("serve", "the authority in the foreground (rux authority start --foreground)", func(a []string) { runServe(a) }),
 			internal("runner", "the process in each guest that runs a thread", func(a []string) { runRunner(a) }),
 			internal("git-credential", "the Git credential helper guests use", func(a []string) { runGitCredential(a) }),
+			internal("hook", "rox's hook in rix's place, relaying Git keys from the pack's vault host", func(a []string) { runGitHook(a) }),
 			internal("codex-bridge", "Codex's bridge to a thread", func(a []string) { runCodexBridge(a) }),
 			internal("headless", "an agent without a UI, in stream-json", func(a []string) { runHeadless(a) }),
 			internal("__attach", "a thread's native harness on its handed-off session (rux agent --native)", func(a []string) { runAttach(a) }),
@@ -605,6 +633,7 @@ The first run installs Chromium, which takes about a minute.`,
 						tuiFn()
 					}
 				}},
+			internal("__ios-sim", "the ios-sim action's run, on the Mac (docs/rux/actions.md)", func(a []string) { runIOSSim(a) }),
 			internal("statusline", "Claude Code's status line", func(a []string) { runStatusLine(a) }),
 		},
 	}
@@ -625,9 +654,11 @@ const authorityFiles = `Files, in the data directory (default ~/.rux, or $RUX_HO
   authority.log (its output in the background), authority.json (its name and vault).`
 
 const projectLong = `PROJECT is a project id or name (rux project ls); the default is this checkout's, from its
-origin remote. TYPE is one of: macos, linux (Tart VMs), container (any engine), container:apple,
+origin remote. TYPE is one of: macos, linux (Tart VMs; macos covers macos:xcode), macos:xcode (a
+macOS VM from the Xcode template, for the iOS Simulator), container (any engine), container:apple,
 container:docker, container:podman, proxmox (an LXC container on a Proxmox VE node), proxmox-vm (a
-Linux VM there), fly, railway, or host: no guest, the thread runs unsandboxed on the authority's machine (placement.local). host is off unless a zone lists it, unzoned too.
+Linux VM there), fly, railway, or host: no guest, the thread runs unsandboxed on the authority's
+machine (placement.local). host is off unless a zone lists it, unzoned too.
 Threads that don't name a runtime get one the zone allows and their authority can run (rux
 authority caps). Threads already running keep their guests; those outside a new zone are
 flagged, and listed here.`
