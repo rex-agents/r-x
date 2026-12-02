@@ -393,8 +393,8 @@ start plain workers; any other thread's `start_thread` starts an agent of its ta
 | `pick_result` | `{"agent", "reason", "auto"}` keeps one agent's work: a PR from its branch (never merged; a shared agent's branch is first merged into the task's branch, and the PR comes from that, while a conflict stops the pick and is refused), the other agents interrupted, their branches kept. `auto: true` picks by the project's auto-pick rules and is refused when the setting is off, nobody is a clear winner, or the winner is another agent; without `auto` it relays the user's choice and is refused unless the user's latest message names the agent. |
 | `list_threads`, `read_thread` | show each agent's name, role, engine, budget and result, and a `spend:` line (estimate, plan, tokens by kind, budget used); `thread_id` also takes an agent's name |
 
-Depth limits and permissions are as for any sub-agent. A Codex orchestrator can't start agents yet: rux's
-MCP server isn't wired into `codex-bridge`.
+Depth limits and permissions are as for any sub-agent. Every engine's orchestrator can start agents: Codex
+threads reach rux's MCP server too (see [models](models.md)).
 
 The API (the agents' fields are `authapi.AgentSummary`; a thread's `name`, `role`, `budget` and `result`
 are in its `ThreadSummary` too, and a task's `agents`, with `step` and `tokens`, in `/api/pack`):
