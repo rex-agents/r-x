@@ -31,6 +31,7 @@ func syncPalette() {
 	hDim, hFaint, hText = transcript.Dim, transcript.Faint, transcript.Text
 	stDim, stFaint, stAccent, stBold, stText = transcript.StDim, transcript.StFaint, transcript.StAccent, transcript.StBold, transcript.StText
 	stGit = lipgloss.NewStyle().Foreground(hGreen)
+	paletteGen++ // what's cached in the old colors is drawn again
 }
 
 func statusColor(s string) lipgloss.Color {

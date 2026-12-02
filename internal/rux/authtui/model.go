@@ -121,6 +121,7 @@ type Model struct {
 	links    linkCache         // the agent links its transcripts show
 	linkBack []linkStop        // the conversations agent links were opened from, latest last
 	zones    map[string]func() // clickable crumbs of the frame
+	roster   rosterState       // a task's AGENTS block (agents.go)
 
 	mgr     *mgrConv // a project's manager conversation that has no thread yet
 	form    *newForm
@@ -346,6 +347,11 @@ func (m *Model) applyFeed(e SSE) tea.Cmd {
 			if t.ID == m.convID {
 				m.repaint()
 			}
+		}
+	case authapi.EventAgentStatus:
+		var s authapi.AgentStatus
+		if json.Unmarshal(data, &s) == nil && s.Agent.ID != "" {
+			m.applyAgentStatus(s) // the days don't show steps: no refetch
 		}
 	case authapi.EventThreadEvent:
 		var te authapi.ThreadEvent

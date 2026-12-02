@@ -97,7 +97,7 @@ func fixture() authapi.Pack {
 		}}
 }
 
-func newFake(t *testing.T) *fake {
+func newFake(t testing.TB) *fake {
 	f := &fake{pack: fixture(), sse: make(chan string, 16)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/pack", func(w http.ResponseWriter, r *http.Request) {
@@ -255,6 +255,13 @@ func newFake(t *testing.T) *fake {
 	mux.HandleFunc("POST /api/threads/{id}/interrupt", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.stopped = append(f.stopped, r.PathValue("id"))
+		f.mu.Unlock()
+	})
+	mux.HandleFunc("POST /api/threads/{id}/agents/interrupt", func(w http.ResponseWriter, r *http.Request) {
+		var b struct{ Names []string }
+		json.NewDecoder(r.Body).Decode(&b)
+		f.mu.Lock()
+		f.stopped = append(f.stopped, r.PathValue("id")+"/agents:"+strings.Join(b.Names, ","))
 		f.mu.Unlock()
 	})
 	mux.HandleFunc("GET /api/monitor", func(w http.ResponseWriter, r *http.Request) {

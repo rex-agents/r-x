@@ -154,8 +154,13 @@ func (m *Model) dayLines(r dayRow, sel bool, w int) []string {
 			dayLine(sel, w, none, sg("●", fg(statusColor(cmpOr(r.proj.Manager, "none")))), sg(" ", plainSt), sg(m.dayProjName(r.proj), nameSt)),
 			dayLine(sel, w, none, sg("  "+mgr+" · "+plural(n, "thread"), stDim)),
 		}
+	case rowAgent:
+		return []string{m.agentLine(sel, w, "  │   ", r.ag, r.last)}
 	case rowThread:
 		meta := strings.Join(filled(r.th.Status, r.th.Guest, age(m.opts.Now(), r.th.Last)), " · ")
+		if task := m.threadByID(r.th.ID); task != nil && len(task.Agents) > 0 {
+			meta = taskMeta(task)
+		}
 		ts := stText
 		if sel {
 			ts = nameSt
@@ -263,6 +268,11 @@ func (m *Model) dailyPane(h, w int) []string {
 		return m.todayPane(h, w)
 	case rowDay:
 		return m.pastPane(h, w)
+	case rowAgent: // the agent's bar is over its conversation
+		if m.dockTarget() != "" {
+			return m.threadView(h)
+		}
+		return center(stDim.Render("this agent is no longer on the authority"), w, h)
 	case rowThread, rowPastThread:
 		card := m.threadCard(r, w)
 		if m.dockTarget() != "" && h > len(card)+4 {
@@ -648,6 +658,8 @@ func (m *Model) dailyCrumb() string {
 			parts = append(parts, m.dayProjName(r.proj))
 		case rowThread:
 			parts = append(parts, m.dayProjectName(r.day, r.th.Project), cmpOr(r.th.Title, r.th.ID))
+		case rowAgent:
+			parts = append(parts, m.dayProjectName(r.day, r.th.Project), cmpOr(r.th.Title, r.th.ID), cmpOr(r.ag.Name, r.ag.ID))
 		case rowDay:
 			parts = append(parts, r.day.Label+" · "+r.day.Short)
 		case rowPastThread:
