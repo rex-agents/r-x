@@ -335,7 +335,6 @@ func TestAutoPickAfterFanIn(t *testing.T) {
 	})
 }
 
-
 // pick_result honours the setting: auto only when it's on and the winner is clear (and the one
 // named); otherwise only the agent the user named.
 func TestPickResultTool(t *testing.T) {
@@ -369,7 +368,10 @@ func TestPickResultTool(t *testing.T) {
 	}
 
 	s2, task2, _, _, _ := bakeOff(t, true)
-	call2 := func(args string) error { _, err := s2.callManagerTool(task2, "pick_result", json.RawMessage(args)); return err }
+	call2 := func(args string) error {
+		_, err := s2.callManagerTool(task2, "pick_result", json.RawMessage(args))
+		return err
+	}
 	if err := call2(`{"agent":"impl-codex","auto":true}`); err == nil || !strings.Contains(err.Error(), "the winner is impl-claude") {
 		t.Errorf("auto, the wrong one: %v", err)
 	}

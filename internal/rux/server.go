@@ -932,7 +932,7 @@ func (s *server) createThread(req createReq) (*thread, error) {
 	id := now.UTC().Format("20060102-150405") + "-" + randHex(3)
 	meta := threadMeta{
 		ID: id, Title: title, Project: req.Project, Kind: req.Kind, Parent: req.Parent, ParentAuthority: req.ParentAuthority, Depth: req.Depth,
-		Repo: req.Repo, Branch: req.Branch, Prompt: req.Prompt, Model: req.Model, Effort: req.Effort,
+		Repo: req.Repo, Branch: req.Branch, Prompt: firstPrompt(req), Model: req.Model, Effort: req.Effort,
 		Status: "provisioning", Backend: s.backend, Created: now, Updated: now, Token: randHex(24),
 		Runtime: req.Runtime, GuestEngine: guestEngine, GuestKind: guestKindKnown, Zone: req.Zone, Guest: req.Guest, SharedGuest: req.Guest != "", Vault: vault, Engine: engine, LocalDir: proj.Dir,
 		CPUs: req.CPUs, Memory: req.Memory, Accounts: copyAccounts(accounts), Name: req.Name, Role: req.Role, Budget: req.Budget,
@@ -1173,7 +1173,11 @@ func (s *server) handleMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pushes().markOpened(t.meta.ID) // the user talks to it now: its turns notify
-	m := wireMsg{T: "user", Text: req.Text}
+	text := req.Text
+	if v := t.view(); v.Kind == "" && v.Parent == "" {
+		text = expandSkill(text) // /bake-off and rux's other built-in skills (builtin_skills.go)
+	}
+	m := wireMsg{T: "user", Text: text}
 	for _, f := range files {
 		u, err := s.storeAssetBytes(t, f.Data, f.Name)
 		if err != nil {

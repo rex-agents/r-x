@@ -1,11 +1,13 @@
 package rux
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/url"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/rex-agents/r-x/internal/rux/authapi"
@@ -37,6 +39,8 @@ func runProject(args []string) {
 		projectZoneCmd(args[1:], func() { helpExit("project", "zone") })
 	case "accounts":
 		projectAccountsCmd(args[1:], func() { helpExit("project", "accounts") })
+	case "autopick", "auto-pick":
+		projectAutoPickCmd(args[1:], func() { helpExit("project", "autopick") })
 	default:
 		usage()
 	}
@@ -271,4 +275,74 @@ func projectAccountsCmd(args []string, usage func()) {
 	if mark != "" {
 		fmt.Println(transcript.StDim.Render("  new threads use these; running ones keep the accounts they started with"))
 	}
+}
+
+// projectAutoPickCmd is rux project autopick [PROJECT] [on|off] [--max-lines N] [--json]: whether
+// rux keeps a fan-out's clear winner without asking (results.go), and the largest diff it keeps.
+func projectAutoPickCmd(args []string, usage func()) {
+	var asJSON bool
+	var pos []string
+	maxLines := -1
+	for i := 0; i < len(args); i++ {
+		switch a := args[i]; {
+		case a == "--json":
+			asJSON = true
+		case a == "--max-lines" && i+1 < len(args):
+			n, err := strconv.Atoi(args[i+1])
+			if err != nil || n < 0 {
+				fail("rux project autopick: --max-lines takes a number of lines (0: the default, %d)", authapi.DefaultPickMaxLines)
+			}
+			maxLines, i = n, i+1
+		case strings.HasPrefix(a, "-"):
+			usage()
+		default:
+			pos = append(pos, a)
+		}
+	}
+	var ps []project
+	projectCall("GET", "/api/projects", nil, &ps)
+	id := ""
+	if len(pos) > 0 && pos[0] != "on" && pos[0] != "off" {
+		for _, p := range ps {
+			if p.ID == pos[0] || strings.EqualFold(p.Name, pos[0]) {
+				id = p.ID
+			}
+		}
+		if id == "" {
+			fail("rux project autopick: there's no project %q (rux project ls lists them)", pos[0])
+		}
+		pos = pos[1:]
+	}
+	if id == "" {
+		if id = checkoutProject(); id == "" {
+			fail("rux project autopick: name a project (rux project ls); this directory has no origin remote to pick one from")
+		}
+	}
+	if len(pos) > 1 || len(pos) == 1 && pos[0] != "on" && pos[0] != "off" {
+		usage()
+	}
+	path := "/api/projects/" + url.PathEscape(id)
+	patch := map[string]any{}
+	if len(pos) == 1 {
+		patch["auto_pick"] = pos[0] == "on"
+	}
+	if maxLines >= 0 {
+		patch["auto_pick_max_lines"] = maxLines
+	}
+	var p projectView
+	if len(patch) > 0 {
+		projectCall("PATCH", path, patch, &p)
+	} else {
+		projectCall("GET", path, nil, &p)
+	}
+	if asJSON {
+		b, _ := json.MarshalIndent(map[string]any{"project": p.ID, "auto_pick": p.AutoPick, "max_lines": cmp.Or(p.AutoPickMaxLines, authapi.DefaultPickMaxLines)}, "", "  ")
+		fmt.Println(string(b))
+		return
+	}
+	state := "off: the user picks after every fan-out"
+	if p.AutoPick {
+		state = fmt.Sprintf("on: rux keeps a clear winner (its tests alone pass, or the reviewer rates it clearly better; no reviewer risks; at most %d diff lines)", cmp.Or(p.AutoPickMaxLines, authapi.DefaultPickMaxLines))
+	}
+	fmt.Printf("%s: auto-pick %s\n", p.ID, state)
 }

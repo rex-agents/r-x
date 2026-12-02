@@ -3639,6 +3639,13 @@ function showProjectSettings(pid) {
     }), h("div", { class: "pnote", style: "grid-column: 1 / -1" }, "new threads pin these when they start; running threads keep theirs · add accounts with rix auth claude --account NAME or rix secret set KEY --account NAME"));
     acctHead.hidden = acctBox.hidden = false;
   }
+  // Auto-pick (#53): keep a fan-out's clear winner without asking. Off by default.
+  const apOn = h("input", { type: "checkbox", id: "set-autopick" });
+  const apMax = h("input", { type: "number", min: "0", max: "100000", placeholder: "400", style: "width:7em", "aria-label": "auto-pick diff limit" });
+  const apBox = h("div", { class: "field", id: "set-autopick-box" },
+    h("label", { style: "display:flex;gap:8px;align-items:center;cursor:pointer" }, apOn, "auto-pick clear winners"),
+    h("div", { style: "display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--muted)" }, "only diffs up to", apMax, "lines"),
+    h("div", { class: "pnote" }, "after a fan-out (such as /bake-off), keep an agent's work without asking only when its tests alone pass (or the reviewer rates it clearly better), the reviewer flagged no risk for it, and its diff is under the limit; otherwise you pick in the task's compare view. Either way you're notified, and picking opens a PR: rux never merges."));
   const form = h("form", { class: "new" },
     repoLine,
     h("h2", {}, "defaults for new threads"),
@@ -3654,6 +3661,8 @@ function showProjectSettings(pid) {
     hostWarn,
     acctHead,
     acctBox,
+    h("h2", { style: "margin-top:28px" }, "results"),
+    apBox,
     h("h2", { style: "margin-top:28px" }, "notes"),
     notes,
     h("h2", { style: "margin-top:28px" }, "actions"),
@@ -3669,6 +3678,7 @@ function showProjectSettings(pid) {
     save.disabled = true;
     try {
       await api("PATCH", `/api/projects/${encodeURIComponent(pid)}`, { branch: dBranch.value, model: dPick.get().model, effort: dPick.get().effort, cpus: dCPUs.value ? parseInt(dCPUs.value, 10) : 0, memory: dMem.value.trim(), notes: notes.value, zone: zoneBoxes.filter(b => b.cb.checked).map(b => b.k),
+        auto_pick: apOn.checked, auto_pick_max_lines: apMax.value ? Math.max(0, parseInt(apMax.value, 10) || 0) : 0,
         ...(toolState ? { tools: [...toolState.on], tools_allowed: [...toolState.allowed], tool_settings: toolState.settings } : {}),
         ...(acctSel ? { accounts: Object.fromEntries(Object.entries(acctSel).filter(([, s]) => s.value).map(([pv, s]) => [pv, s.value])) } : {}) });
       saved.textContent = "saved"; setTimeout(() => saved.textContent = "", 2000);
@@ -3687,6 +3697,7 @@ function showProjectSettings(pid) {
       dCPUs.value = p.cpus ? String(p.cpus) : ""; dMem.value = p.memory || "";
       notes.value = p.notes || ""; autogrow(notes);
       setZone(p.zone);
+      apOn.checked = !!p.auto_pick; apMax.value = p.auto_pick_max_lines ? String(p.auto_pick_max_lines) : "";
       api("GET", "/api/accounts").then(list => drawAccounts(list, p)).catch(() => {});
       api("GET", "/api/tools").then(list => drawTools(list, p)).catch(err => toolsBox.replaceChildren(h("div", { class: "pnote" }, err.message)));
     } catch (err) { col.replaceChildren(h("div", { class: "empty" }, err.message)); }

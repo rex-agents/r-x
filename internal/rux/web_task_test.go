@@ -382,6 +382,25 @@ func TestWebComparePage(t *testing.T) {
 		t.Errorf("page errors: %v", errs)
 	}
 
+	// The project's auto-pick setting: off by default; on, with a limit, from its settings page.
+	b.navigate(srv.URL + "/#/p/" + "acme%2Fshop" + "/settings")
+	waitJS("the settings", `!!document.querySelector("#set-autopick") && document.querySelector(".acct-set") !== undefined && document.querySelector("textarea") && !document.querySelector("#set-autopick").checked`)
+	time.Sleep(300 * time.Millisecond) // the project's values are in
+	b.eval(`(() => { document.querySelector("#set-autopick").click(); const m = document.querySelector('[aria-label="auto-pick diff limit"]'); m.value = "250"; document.querySelector("form.new").requestSubmit(); })()`, nil)
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		s.mu.Lock()
+		on := s.projects["acme/shop"].AutoPick && s.projects["acme/shop"].AutoPickMaxLines == 250
+		s.mu.Unlock()
+		if on {
+			break
+		}
+	}
+	s.mu.Lock()
+	if p := s.projects["acme/shop"]; !p.AutoPick || p.AutoPickMaxLines != 250 {
+		t.Errorf("auto-pick setting after saving: %v %d", p.AutoPick, p.AutoPickMaxLines)
+	}
+	s.mu.Unlock()
+
 	// The phone: the columns stack, nothing scrolls sideways.
 	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": true})
 	b.navigate(srv.URL + "/?phone#/t/T/results")

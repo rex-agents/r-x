@@ -43,10 +43,10 @@ type project struct {
 	ToolSettings map[string]map[string]string `json:"tool_settings,omitempty"`
 	// Auto-pick (#53, results.go): after a fan-out, keep a clear winner's work without asking. Off by
 	// default; AutoPickMaxLines is the largest diff it keeps (0: authapi.DefaultPickMaxLines).
-	AutoPick         bool `json:"auto_pick,omitempty"`
-	AutoPickMaxLines int  `json:"auto_pick_max_lines,omitempty"`
-	Created      time.Time                    `json:"created"`
-	Updated      time.Time                    `json:"updated"`
+	AutoPick         bool      `json:"auto_pick,omitempty"`
+	AutoPickMaxLines int       `json:"auto_pick_max_lines,omitempty"`
+	Created          time.Time `json:"created"`
+	Updated          time.Time `json:"updated"`
 }
 
 type projectView struct {

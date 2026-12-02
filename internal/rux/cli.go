@@ -450,6 +450,12 @@ rux project accounts [PROJECT] PROVIDER=ACCOUNT...    choose them, such as anthr
 rux project accounts [PROJECT] --clear                every provider uses its default account again
 rux project accounts [PROJECT] --json                 the project as JSON`,
 						long: "Named accounts come from rix (rix auth claude --account NAME, rix secret set KEY --account NAME;\nrix account ls lists them). A thread pins its project's accounts when it starts: changing them\naffects new threads only. Sub-agents use their parent's."},
+					{name: "autopick", aliases: []string{"auto-pick"}, args: true, summary: "whether rux keeps a fan-out's clear winner without asking (off by default)",
+						usage: `rux project autopick [PROJECT]                  the setting
+rux project autopick [PROJECT] on|off           turn it on or off
+rux project autopick [PROJECT] --max-lines N    the largest diff (lines added + deleted) it keeps (0: 400)
+rux project autopick [PROJECT] --json           as JSON`,
+						long: "After a task's agents report (a fan-out, such as /bake-off), rux keeps one agent's work only\nwhen it's a clear winner: its tests alone pass while the others' fail, or the reviewer rates it\nclearly better; the reviewer flagged no risk for it; and its diff is under the size limit.\nOtherwise it asks you, in the task's compare view. Either way you're notified, and you can\nswitch the pick. Keeping opens a PR from the agent's branch; rux never merges."},
 				}},
 
 			// Authority & pack

@@ -565,9 +565,9 @@ func (t *thread) digestLocked() []tlItem {
 func (t *thread) digestEvent(se storedEvent) {
 	var e struct {
 		Type, Subtype, Text, Op, To, ID, Name, Role, From, Summary, Agent string
-		Code                                                       int
-		IsError                                                    bool `json:"is_error"`
-		Message                                                    struct {
+		Code                                                              int
+		IsError                                                           bool `json:"is_error"`
+		Message                                                           struct {
 			Content json.RawMessage
 		}
 	}
