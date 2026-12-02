@@ -2,7 +2,10 @@
 # Signs one macOS binary that goreleaser has just built. Each darwin build's hooks.post in
 # .goreleaser.yaml calls it; for other targets it does nothing.
 #
-#   scripts/macos-sign.sh BINARY IDENTIFIER GOOS
+#   scripts/macos-sign.sh BINARY IDENTIFIER GOOS [SNAPSHOT]
+#
+# SNAPSHOT is goreleaser's {{ .IsSnapshot }}. A snapshot build without rcodesign keeps the
+# linker's signature, with a warning; a release without it fails.
 #
 # The Go linker signs darwin binaries ad hoc with the identifier a.out. This signs them again
 # with their own identifier (com.rex-agents.rox and so on) and the hardened runtime, using
@@ -19,14 +22,18 @@
 # weaker release. Nothing here reads stdin or prompts; only notarization uses the network.
 set -eu
 
-if [ $# -ne 3 ]; then
-	echo "usage: $0 BINARY IDENTIFIER GOOS" >&2
+if [ $# -ne 3 ] && [ $# -ne 4 ]; then
+	echo "usage: $0 BINARY IDENTIFIER GOOS [SNAPSHOT]" >&2
 	exit 2
 fi
-bin=$1 id=$2 goos=$3
+bin=$1 id=$2 goos=$3 snapshot=${4:-false}
 [ "$goos" = darwin ] || exit 0
 
 if ! command -v rcodesign >/dev/null 2>&1; then
+	if [ "$snapshot" = true ]; then
+		echo "macos-sign: warning: rcodesign isn't on PATH; this snapshot's $bin keeps the linker's a.out signature" >&2
+		exit 0
+	fi
 	echo "macos-sign: rcodesign isn't on PATH, so $bin would ship signed as a.out." >&2
 	echo "Install apple-codesign 0.29.0 from https://github.com/indygreg/apple-platform-rs/releases" >&2
 	exit 1
