@@ -36,6 +36,7 @@ var RuxSpecs = map[string]Spec{
 	"project ls":       {Mode: "text", Title: "Rux: List Projects"},
 	"project zone":     {Args: "project?,types*", Mode: "text", Title: "Rux: Show or Set a Project's Zone"},
 	"project accounts": {Args: "project?,choices*", Mode: "text", Title: "Rux: Show or Choose a Project's Model Accounts"},
+	"project autopick": {Args: "project?,choices*", Mode: "text", Title: "Rux: Show or Set a Project's Auto-pick"},
 
 	"theme":         {Mode: "text", Title: "Rux: Show the Theme"},
 	"theme show":    {Skip: true}, // rux theme

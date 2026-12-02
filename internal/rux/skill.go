@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-//go:embed skills/rux
+//go:embed skills/rux skills/bake-off
 var skillFS embed.FS
 
 // rux skill install [--agent claude|codex]... [--dir DIR] [--force]
@@ -19,13 +19,20 @@ var skillFS embed.FS
 // Installs the rux skill, which makes a Claude Code or Codex session the
 // orchestrator for `rux agent` sub-agents.
 func runSkill(args []string) {
-	const usage = "usage: rux skill install [--agent claude|codex] [--dir SKILLS_DIR] [--force]\n       rux skill show"
+	const usage = "usage: rux skill install [--agent claude|codex] [--dir SKILLS_DIR] [--force]\n       rux skill show [rux|bake-off]"
 	if len(args) == 0 {
 		usageExit(usage)
 	}
 	switch args[0] {
 	case "show":
-		b, _ := skillFS.ReadFile("skills/rux/SKILL.md")
+		name := "rux"
+		if len(args) > 1 {
+			name = args[1]
+		}
+		b, err := skillFS.ReadFile("skills/" + name + "/SKILL.md")
+		if err != nil || strings.Contains(name, "/") {
+			fail("rux skill show: no skill %q (rux and bake-off are rux's)", name)
+		}
 		os.Stdout.Write(b)
 	case "install":
 		skillInstall(args[1:])
@@ -72,34 +79,36 @@ func skillInstall(args []string) {
 		}
 	}
 	for _, t := range targets {
-		dest := filepath.Join(t.skills, "rux")
-		if b, err := os.ReadFile(filepath.Join(dest, "SKILL.md")); err == nil || fileExists(dest) {
-			if !strings.Contains(string(b), "name: rux") && !*force {
-				fail("rux skill install: %s exists and isn't the rux skill; pass --force to replace it", dest)
+		for _, name := range []string{"rux", "bake-off"} {
+			dest := filepath.Join(t.skills, name)
+			if b, err := os.ReadFile(filepath.Join(dest, "SKILL.md")); err == nil || fileExists(dest) {
+				if !strings.Contains(string(b), "name: "+name) && !*force {
+					fail("rux skill install: %s exists and isn't rux's %s skill; pass --force to replace it", dest, name)
+				}
 			}
-		}
-		if err := os.MkdirAll(t.skills, 0o755); err != nil {
-			fail("rux skill install: %v", err)
-		}
-		staging, err := os.MkdirTemp(t.skills, ".rux-skill-")
-		if err != nil {
-			fail("rux skill install: %v", err)
-		}
-		sub, _ := fs.Sub(skillFS, "skills/rux")
-		if err := os.CopyFS(staging, sub); err != nil {
-			os.RemoveAll(staging)
-			fail("rux skill install: %v", err)
-		}
-		os.RemoveAll(dest)
-		if err := os.Rename(staging, dest); err != nil {
-			os.RemoveAll(staging)
-			fail("rux skill install: %v", err)
-		}
-		os.Chmod(dest, 0o755)
-		if t.agent != "" {
-			fmt.Printf("Installed the rux skill for %s at %s\n", label[t.agent], dest)
-		} else {
-			fmt.Printf("Installed the rux skill at %s\n", dest)
+			if err := os.MkdirAll(t.skills, 0o755); err != nil {
+				fail("rux skill install: %v", err)
+			}
+			staging, err := os.MkdirTemp(t.skills, ".rux-skill-")
+			if err != nil {
+				fail("rux skill install: %v", err)
+			}
+			sub, _ := fs.Sub(skillFS, "skills/"+name)
+			if err := os.CopyFS(staging, sub); err != nil {
+				os.RemoveAll(staging)
+				fail("rux skill install: %v", err)
+			}
+			os.RemoveAll(dest)
+			if err := os.Rename(staging, dest); err != nil {
+				os.RemoveAll(staging)
+				fail("rux skill install: %v", err)
+			}
+			os.Chmod(dest, 0o755)
+			if t.agent != "" {
+				fmt.Printf("Installed the %s skill for %s at %s\n", name, label[t.agent], dest)
+			} else {
+				fmt.Printf("Installed the %s skill at %s\n", name, dest)
+			}
 		}
 	}
 	fmt.Println("Start a new agent session to load it.")

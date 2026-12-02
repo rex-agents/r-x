@@ -264,6 +264,14 @@ func newFake(t testing.TB) *fake {
 		f.stopped = append(f.stopped, r.PathValue("id")+"/agents:"+strings.Join(b.Names, ","))
 		f.mu.Unlock()
 	})
+	mux.HandleFunc("POST /api/threads/{id}/pick", func(w http.ResponseWriter, r *http.Request) {
+		var b struct{ Agent string }
+		json.NewDecoder(r.Body).Decode(&b)
+		f.mu.Lock()
+		f.stopped = append(f.stopped, r.PathValue("id")+"/pick:"+b.Agent)
+		f.mu.Unlock()
+		w.Write([]byte(`{"agent":"` + b.Agent + `","by":"user","pr":12,"pr_url":"https://github.com/o/r/pull/12"}`))
+	})
 	mux.HandleFunc("GET /api/monitor", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"at":1,"spec":{"root":"s","elements":{"s":{"type":"Stack","children":["a","b"]},"a":{"type":"Stat","props":{"label":"hosts up","value":"2/2"}},"b":{"type":"Meter","props":{"label":"5-hour","value":23,"max":100}}}}}`))
 	})

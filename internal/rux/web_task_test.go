@@ -1,6 +1,7 @@
 package rux
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -233,4 +234,185 @@ func lastOutboxText(th *thread) string {
 		return ""
 	}
 	return th.outbox[len(th.outbox)-1].Msg.Text
+}
+
+// compareDemo is taskDemo once the fan-out is in, as in the compare mockup (compare.html):
+// impl-claude's tests pass, impl-codex's fail on JPY, and the critic recommends impl-claude.
+// impl-codex went back to work after, so a pick stops it.
+func compareDemo(t *testing.T) (*server, map[string]*thread) {
+	s, th := taskDemo(t)
+	s.gh = &github{token: "tok", tokenAt: time.Now()}
+	for _, id := range []string{"A", "B", "C"} {
+		th[id].mu.Lock()
+		th[id].meta.Status = "idle"
+		th[id].mu.Unlock()
+	}
+	report := func(id, args string) {
+		t.Helper()
+		if _, err := s.callManagerTool(th[id], "report_result", json.RawMessage(args)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report("A", `{"summary":"Sums in the cart currency, applies the discount, converts once, rounds once (banker's rounding, as `+"`Money.Round`"+` already did). New table test: 6 cases incl. JPY.","status":"ok",
+		"tests":{"passed":41,"failed":0,"cmd":"go test ./..."},"diff_stat":"+97 -7 in 2 files","files":["cart/total.go","cart/total_rounding_test.go"],"branch":"task/cart-rounding.claude"}`)
+	report("B", `{"summary":"Adds `+"`Money.SumExact`"+` (big.Rat) and routes cart, checkout and invoice through it. Changes `+"`invoice.Lines`"+` output order: untested.","status":"ok",
+		"tests":{"passed":38,"failed":2,"failing":["TestTotal/JPY","TestInvoiceLines"],"cmd":"go test ./..."},"diff_stat":"+143 -22 in 4 files","branch":"task/cart-rounding.codex",
+		"risks":["invoice.Lines order changed"]}`)
+	report("C", `{"summary":"**Recommend impl-claude.** Both fix the drift. impl-claude's change is smaller and keeps `+"`Money`"+` as int64 minor units. impl-codex's `+"`big.Rat`"+` sum is more general, but it allocates on every line, and it changed `+"`invoice.Lines`"+` without a test.","status":"ok",
+		"review":{"recommend":"impl-claude","scores":{"impl-claude":8.6,"impl-codex":7.4},"risks":{"impl-codex":["changes invoice.Lines without a test","allocates on every line"]},
+		"take":["take impl-claude's change","cherry-pick impl-codex's TestTotal/JPY","leave invoice.Lines alone"]}}`)
+	if out := s.afterFanIn(context.Background(), th["T"]); !strings.Contains(out, "the user picks") { // asks the user: auto-pick is off
+		t.Fatalf("afterFanIn: %q", out)
+	}
+	th["B"].mu.Lock()
+	th["B"].meta.Status = "running" // back at it (the JPY fix), so a pick stops it
+	th["B"].mu.Unlock()
+	return s, th
+}
+
+// The compare view in headless Chrome: it shows itself once the fan-out is in, with the critic's
+// verdict, a column per agent (tests, failing names, diff and its link, scores and risks) and
+// Combine; picking opens a PR (fake GitHub), stops impl-codex, and says so; the phone stacks it.
+func TestWebComparePage(t *testing.T) {
+	gh := newFakeGitHubREST(t)
+	s, th := compareDemo(t)
+	s.mu.Lock()
+	s.projects["acme/shop"].Repo = "https://github.com/o/r.git" // the fake's repo
+	s.mu.Unlock()
+	app, _ := s.routes()
+	if addr := os.Getenv("RUX_COMPARE_DEMO"); addr != "" { // a long-running demo, for screenshots
+		ln, err := net.Listen("tcp", addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("demo on http://%s/#/t/T/results", addr)
+		go http.Serve(ln, app)
+		time.Sleep(20 * time.Minute)
+		return
+	}
+	srv := httptest.NewServer(app)
+	t.Cleanup(srv.Close)
+	b := startChrome(t)
+	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": false})
+	b.call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `window.__errs = []; addEventListener("error", e => __errs.push(e.message)); addEventListener("unhandledrejection", e => __errs.push(String(e.reason)));`})
+	b.navigate(srv.URL + "/#/t/T")
+	waitJS := func(what, expr string) {
+		t.Helper()
+		for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+			var ok bool
+			b.eval(expr, &ok)
+			if ok {
+				return
+			}
+		}
+		var page string
+		b.eval(`location.hash + " errors: " + JSON.stringify(window.__errs) + " ccols " + document.querySelectorAll(".cmp .ccol").length + " strip: " + document.querySelector("#tstrip").innerHTML.slice(0, 300) + " main: " + document.querySelector("#main").innerText.slice(0, 300)`, &page)
+		t.Fatalf("timed out waiting for %s; page: %s", what, page)
+	}
+	text := func(sel string) string {
+		var v string
+		b.eval(`(document.querySelector(`+"`"+sel+"`"+`) || {}).innerText || ""`, &v)
+		return v
+	}
+
+	// Two results are in: the compare view shows itself, and the header asks for a pick.
+	waitJS("the compare view", `location.hash === "#/t/T/results" && document.querySelectorAll(".cmp .ccol").length === 3 && !document.querySelector(".res").hidden && document.querySelector(".tl").hidden`)
+	if h := text(`#hdr`); !strings.Contains(h, "needs your pick") {
+		t.Errorf("header: %s", h)
+	}
+	if v := text(`.verdict`); !strings.Contains(v, "Recommend impl-claude.") || !strings.Contains(v, "harness · deepseek/v4") || !strings.Contains(v, "8.6") || !strings.Contains(v, "7.4") {
+		t.Errorf("verdict: %s", v)
+	}
+	claude, codex := text(`.ccol[data-agent="impl-claude"]`), text(`.ccol[data-agent="impl-codex"]`)
+	for _, want := range []string{"recommended", "claude-code · opus", "41/41 pass", "best", "+97", "−7", "2 files", "smallest", "8.6 / 10", "Sums in the cart currency", "Pick & open PR", "transcript", "diff ↗"} {
+		if !strings.Contains(claude, want) {
+			t.Errorf("impl-claude's column lacks %q:\n%s", want, claude)
+		}
+	}
+	for _, want := range []string{"codex · gpt-5.5", "38/40 pass · 2 fail", "✗ TestTotal/JPY", "✗ TestInvoiceLines", "+143", "4 files", "⚠ changes invoice.Lines without a test", "risk: invoice.Lines order changed", "Pick"} {
+		if !strings.Contains(codex, want) {
+			t.Errorf("impl-codex's column lacks %q:\n%s", want, codex)
+		}
+	}
+	if c := text(`.ccol.combine`); !strings.Contains(c, "cherry-pick impl-codex's TestTotal/JPY") || !strings.Contains(c, "Ask impl-claude to combine") {
+		t.Errorf("combine: %s", c)
+	}
+	var href string
+	b.eval(`document.querySelector('.ccol[data-agent="impl-codex"] a[href*="compare"]').href`, &href)
+	if href != "https://github.com/o/r/compare/task/cart-rounding.codex" {
+		t.Errorf("diff link: %s", href)
+	}
+	if n := text(`.pnote2.need`); !strings.Contains(n, "auto-pick is off for this project") {
+		t.Errorf("the ask: %s", n)
+	}
+
+	// The toggle: the timeline, with the ask in it, and back.
+	b.eval(`document.querySelector('.seg2 button[data-view="timeline"]').click()`, nil)
+	waitJS("the timeline", `location.hash === "#/t/T" && !document.querySelector(".tl").hidden && document.querySelector(".res").hidden && document.querySelector(".tl").innerText.includes("needs your pick")`)
+	b.eval(`document.querySelector('.seg2 button[data-view="results"]').click()`, nil)
+	waitJS("the results again", `location.hash === "#/t/T/results" && !document.querySelector(".res").hidden`)
+
+	// Pick impl-claude: a PR, impl-codex stopped, never merged.
+	b.eval(`document.querySelector('.ccol[data-agent="impl-claude"] button[data-pick]').click()`, nil)
+	waitJS("the pick", `!!document.querySelector('.pnote2.kept[data-pick="impl-claude"]') && document.querySelector('.ccol[data-agent="impl-claude"]').innerText.includes("✓ picked")`)
+	if p := text(`.pnote2.kept`); !strings.Contains(p, "PR #12") || !strings.Contains(p, "not merged") || !strings.Contains(p, "stopped impl-codex") {
+		t.Errorf("pick note: %s", p)
+	}
+	if h := text(`#hdr`); strings.Contains(h, "needs your pick") || !strings.Contains(h, "picked impl-claude · PR #12") {
+		t.Errorf("header after the pick: %s", h)
+	}
+	if p := th["T"].view().Pick; p == nil || p.PR != 12 || p.By != "user" {
+		t.Errorf("pick: %+v", p)
+	}
+	stopped := false
+	for len(th["B"].send) > 0 {
+		if m := <-th["B"].send; m.T == "interrupt" {
+			stopped = true
+		}
+	}
+	if !stopped {
+		t.Error("impl-codex wasn't interrupted")
+	}
+	if d := gh.destructive(); len(d) > 0 {
+		t.Errorf("merged, closed or deleted: %v", d)
+	}
+	var errs []string
+	b.eval(`window.__errs`, &errs)
+	if len(errs) > 0 {
+		t.Errorf("page errors: %v", errs)
+	}
+
+	// The project's auto-pick setting: off by default; on, with a limit, from its settings page.
+	b.navigate(srv.URL + "/#/p/" + "acme%2Fshop" + "/settings")
+	waitJS("the settings", `!!document.querySelector("#set-autopick") && document.querySelector(".acct-set") !== undefined && document.querySelector("textarea") && !document.querySelector("#set-autopick").checked`)
+	time.Sleep(300 * time.Millisecond) // the project's values are in
+	b.eval(`(() => { document.querySelector("#set-autopick").click(); const m = document.querySelector('[aria-label="auto-pick diff limit"]'); m.value = "250"; document.querySelector("form.new").requestSubmit(); })()`, nil)
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		s.mu.Lock()
+		on := s.projects["acme/shop"].AutoPick && s.projects["acme/shop"].AutoPickMaxLines == 250
+		s.mu.Unlock()
+		if on {
+			break
+		}
+	}
+	s.mu.Lock()
+	if p := s.projects["acme/shop"]; !p.AutoPick || p.AutoPickMaxLines != 250 {
+		t.Errorf("auto-pick setting after saving: %v %d", p.AutoPick, p.AutoPickMaxLines)
+	}
+	s.mu.Unlock()
+
+	// The phone: the columns stack, nothing scrolls sideways.
+	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": true})
+	b.navigate(srv.URL + "/?phone#/t/T/results")
+	waitJS("the phone's compare view", `document.querySelectorAll(".cmp .ccol").length === 3 && !!document.querySelector("#tstrip .mseg .seg2")`)
+	var xs []int
+	b.eval(`[...document.querySelectorAll(".cmp .ccol")].map(e => Math.round(e.getBoundingClientRect().left))`, &xs)
+	if len(xs) != 3 || xs[0] != xs[1] || xs[1] != xs[2] {
+		t.Errorf("phone columns aren't stacked: lefts %v", xs)
+	}
+	if w := b.evalInt(`document.documentElement.scrollWidth`); w > 390 {
+		var wide []string
+		b.eval(`[...document.querySelectorAll("body *")].filter(e => e.getBoundingClientRect().right > 391).slice(0, 8).map(e => e.tagName + "." + e.className + " " + Math.round(e.getBoundingClientRect().right))`, &wide)
+		t.Errorf("the phone page is %dpx wide: %v", w, wide)
+	}
 }

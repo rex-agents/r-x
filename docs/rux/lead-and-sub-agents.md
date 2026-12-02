@@ -130,6 +130,63 @@ Where you see a task:
 The roster only changes when an agent's status does (its state, step, spend, turns or result), at most
 once a second per agent; spinner frames and streamed text never redraw it.
 
+### Results, compare and pick
+
+When two or more agents have reported a result, the task's page shows the **compare view**
+(`#/t/TASK/results`; the **timeline | results** switch flips between it and the timeline at any time):
+
+- the **reviewer's verdict** on top: an agent whose role says it reviews (reviewer, critic, judge) or whose
+  `report_result` has a `review` (which agent it recommends and whether it's clearly better, a 0–10 score
+  and risks per agent, and what to take from the others), with a score bar per agent;
+- **one column per agent**: its status; its tests (passed of total, with the failing tests' names); its
+  diff (lines added and deleted, files, and the files themselves) with a link to its branch's diff on
+  GitHub; the reviewer's score and risks for it, and its own; time, cost and tokens; its summary; and
+  **Pick & open PR** (just **Pick** when the project isn't on GitHub or the agent has no branch), its
+  transcript and its diff. The best tests, smallest diff and top score are marked;
+- a **Combine** column when a reviewer listed what to take from the others: one button asks the picked
+  (or recommended) agent to fold it in;
+- where the pick stands: **needs your pick** (and why auto-pick didn't), or what was picked, its PR, and
+  which agents it stopped.
+
+On a phone the columns stack as cards. In the TUI, `r` on the task's AGENTS block shows the same as a
+compact table (tests, diff, the reviewer's score and ⚠ risks, cost, time; ★ recommended, ◆ picked), with
+the reviewer's verdict and the pick under it; `↑↓` choose an agent, `p` picks it, `enter` opens it, and `r`
+or `esc` go back to the agents.
+
+**Picking** keeps one agent's work. rux opens a PR from its branch into the project's branch (the repo's
+default when none is set; an open PR there already is reused), interrupts the other agents' turns, and
+records the pick on the task. It **never merges, closes or deletes anything**: the other agents' branches
+and guests stay, and merging the PR is yours. Pick another agent to switch; the first PR stays open for
+you to close.
+
+**Auto-pick** is a per-project setting, **off by default** (project settings → results,
+`rux project autopick on|off [--max-lines N]`, or `auto_pick` / `auto_pick_max_lines` on
+`PATCH /api/projects/{id}`). When the orchestrator's `wait_agents` sees the fan-out finish (two or more
+results, nobody still working, nothing picked), rux looks at the results once:
+
+- auto-pick on and a **clear winner**: rux picks it (`by: auto`). A winner is clear when exactly one agent's
+  tests pass while every other's fail, or a reviewer rates it clearly better (and no reviewer recommends
+  another, and the tests don't point elsewhere); **and** no reviewer flagged a risk for it; **and** its diff
+  was reported and is at most the limit (400 lines added + deleted by default); and it didn't report a
+  failure;
+- otherwise rux asks you: the task shows **needs your pick**.
+
+Either way you get a notification that opens the compare view ("auto-picked impl-claude: tests pass,
+impl-codex's fail · PR 12", or "needs your pick: …"), and the orchestrator's `wait_agents` reply says what
+happened. The orchestrator can pick only with `pick_result`: with `auto: true` by the same rules (refused
+when the setting is off or nobody is a clear winner), or without it to relay the agent you named in your
+latest message.
+
+### /bake-off
+
+rux ships a **`/bake-off`** skill: start a task with `/bake-off <the change>` and its orchestrator plans,
+starts `impl-claude` (Claude Code) and `impl-codex` (Codex) on the same prompt, waits for both, starts a
+`critic` on a third model to compare them, waits again, sums up the comparison with a link to the compare
+view, and picks only as above. Until per-project skills sync built-in skills into guests, rux expands
+`/bake-off` itself in the first message of a task (or a later message to it), whatever its engine;
+`rux skill show bake-off` prints it and `rux skill install` installs it next to the rux skill for local
+Claude Code and Codex sessions.
+
 ## What happened to the in-process harness
 
 `rux agent` used to run its own lead and sub-agents in this terminal, with model loops on this machine, a

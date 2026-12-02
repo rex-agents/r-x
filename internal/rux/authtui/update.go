@@ -160,6 +160,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.flash = "send failed: " + msg.err.Error()
 		}
+	case pickedMsg:
+		m.flash = pickedText(msg)
+		m.repaint()
 	case spinner.TickMsg:
 		c := m.chat.Tick(msg)
 		if m.setup != nil {

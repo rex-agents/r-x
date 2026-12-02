@@ -356,3 +356,51 @@ func TestTaskDump(t *testing.T) {
 	press(m, "enter")
 	write("tui-agent-90", m)
 }
+
+// r turns the AGENTS block into the compare table: a row per implementer (tests, diff, the
+// reviewer's score and risks, cost, time), the reviewer's verdict and the ask; p picks the
+// selected agent (POST …/pick), and r goes back to the agents.
+func TestTaskCompareTable(t *testing.T) {
+	f := newFake(t)
+	ths := taskThreads(taskNow, "web")
+	ag := ths[0].Agents
+	ag[0].Status, ag[1].Status, ag[2].Status = "idle", "idle", "idle"
+	ag[0].Result = &authapi.AgentResult{Summary: "rounds once", Status: "ok", Tests: &authapi.AgentTests{Passed: 41}, DiffStat: "+97 -7 in 2 files", Reported: taskNow.Add(-2 * time.Minute).Format(time.RFC3339)}
+	ag[1].Result = &authapi.AgentResult{Summary: "SumExact", Status: "ok", Tests: &authapi.AgentTests{Passed: 38, Failed: 2}, DiffStat: "+143 -22 in 4 files", Reported: taskNow.Add(-1 * time.Minute).Format(time.RFC3339)}
+	ag[2].Result = &authapi.AgentResult{Summary: "**Recommend impl-claude.** Smaller.", Reported: taskNow.Format(time.RFC3339),
+		Review: &authapi.AgentReview{Recommend: "impl-claude", Scores: map[string]float64{"impl-claude": 8.6, "impl-codex": 7.4}, Risks: map[string][]string{"impl-codex": {"untested"}}}}
+	ths[0].NeedsPick = true
+	f.pack.Authorities[0].Threads = append(f.pack.Authorities[0].Threads, ths...)
+	m := boot(t, f, 120, 45)
+	m.opts.Now = func() time.Time { return taskNow }
+	m.packList = true
+	runCmd(m, m.openConv("t-task", ""))
+	press(m, "r")
+	block := plain(strings.Join(m.agentBlock(m.convW()), "\n"))
+	t.Logf("the compare table:\n%s", block)
+	for _, want := range []string{"RESULTS", "tests", "review", "❯ ● impl-claude ★", "41/41 ✓", "+97 −7 2f", "8.6", "$1.62", "12m",
+		"impl-codex", "38/40 ✗", "+143 −22 4f", "7.4 ⚠1", "critic: Recommend impl-claude. Smaller.",
+		"● needs your pick: auto-pick is off · impl-claude looks like the winner (tests pass, impl-codex's fail)"} {
+		if !strings.Contains(block, want) {
+			t.Errorf("the table lacks %q:\n%s", want, block)
+		}
+	}
+	if strings.Contains(block, "critic ") && strings.Contains(block, "● critic") {
+		t.Errorf("the reviewer has a row:\n%s", block)
+	}
+	if v := plain(m.View()); !strings.Contains(v, "pick (opens a PR)") {
+		t.Errorf("no pick key in the footer:\n%s", v)
+	}
+	press(m, "down")
+	press(m, "p")
+	if got := f.stops(); !strings.Contains(got, "t-task/pick:impl-codex") {
+		t.Fatalf("pick: %q", got)
+	}
+	if !strings.Contains(m.flash, "Picked impl-codex: PR #12 (not merged)") {
+		t.Errorf("flash: %q", m.flash)
+	}
+	press(m, "r")
+	if b := plain(strings.Join(m.agentBlock(m.convW()), "\n")); !strings.Contains(b, "AGENTS") {
+		t.Errorf("r back:\n%s", b)
+	}
+}

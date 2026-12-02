@@ -238,3 +238,13 @@ the same MCP tools as a manager, across every project: `list_threads` shows ever
 project (managers included), `send_message` reaches any of them, and `start_thread` takes a
 `project`. It's told to hand work inside one project to that project's manager, and to start workers
 itself for quick or cross-project jobs. The monitor is on its own button (`m`).
+
+## Auto-pick
+
+After a task's agents report (a fan-out, such as `/bake-off`), rux can keep a **clear winner**'s work
+without asking. It's **off by default**; turn it on per project in its settings (**results → auto-pick
+clear winners**, with the largest diff it keeps, 400 lines by default), with
+`rux project autopick [PROJECT] on|off [--max-lines N]`, or with
+`PATCH /api/projects/{id} {"auto_pick": true, "auto_pick_max_lines": 250}`. The rules, and what a pick does
+(a PR from the agent's branch; never a merge), are in
+[results, compare and pick](lead-and-sub-agents.md#results-compare-and-pick).

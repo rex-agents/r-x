@@ -41,8 +41,12 @@ type project struct {
 	Tools        []string                     `json:"tools,omitempty"`
 	ToolsAllowed []string                     `json:"tools_allowed,omitempty"`
 	ToolSettings map[string]map[string]string `json:"tool_settings,omitempty"`
-	Created      time.Time                    `json:"created"`
-	Updated      time.Time                    `json:"updated"`
+	// Auto-pick (#53, results.go): after a fan-out, keep a clear winner's work without asking. Off by
+	// default; AutoPickMaxLines is the largest diff it keeps (0: authapi.DefaultPickMaxLines).
+	AutoPick         bool      `json:"auto_pick,omitempty"`
+	AutoPickMaxLines int       `json:"auto_pick_max_lines,omitempty"`
+	Created          time.Time `json:"created"`
+	Updated          time.Time `json:"updated"`
 }
 
 type projectView struct {
@@ -289,6 +293,8 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 		ToolSettings                       map[string]map[string]string `json:"tool_settings"`
 		Zone                               *[]string                    `json:"zone"`     // [] clears it
 		Accounts                           *map[string]string           `json:"accounts"` // replaces the whole choice; {} or "default" values: the defaults
+		AutoPick                           *bool                        `json:"auto_pick"`
+		AutoPickMaxLines                   *int                         `json:"auto_pick_max_lines"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		httpErr(w, 400, "bad JSON")
@@ -366,6 +372,17 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Accounts != nil {
 		next.Accounts = accounts
+	}
+	if req.AutoPick != nil {
+		next.AutoPick = *req.AutoPick
+	}
+	if req.AutoPickMaxLines != nil {
+		if *req.AutoPickMaxLines < 0 || *req.AutoPickMaxLines > 100000 {
+			s.mu.Unlock()
+			httpErr(w, 400, "auto_pick_max_lines is 0 (the default, 400) to 100000")
+			return
+		}
+		next.AutoPickMaxLines = *req.AutoPickMaxLines
 	}
 	if req.Zone != nil {
 		zone, err := projectZoneFor(&next, *req.Zone)
