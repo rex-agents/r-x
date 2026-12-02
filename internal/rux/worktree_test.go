@@ -493,6 +493,14 @@ func TestPickMergesWorktree(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(repo, ".git", "MERGE_HEAD")); err == nil {
 		t.Error("a merge is still in progress")
 	}
+	// Through the API it's a 409, and still nothing changes.
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest("POST", "/api/threads/x/pick", strings.NewReader(`{"agent":"impl-b"}`))
+	req.SetPathValue("id", task.view().ID)
+	s.handlePick(rec, req)
+	if rec.Code != 409 || !strings.Contains(rec.Body.String(), "a.txt") || gitIn(t, repo, "rev-parse", "HEAD") != before {
+		t.Errorf("POST pick with a conflict: %d %s", rec.Code, rec.Body)
+	}
 	if e := lastEventOf(t, task, "rux_pick_needed"); e == nil || !strings.Contains(e["text"].(string), "picking impl-b stopped") {
 		t.Errorf("rux_pick_needed: %v", e)
 	}

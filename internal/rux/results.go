@@ -7,7 +7,8 @@ package rux
 // side by side (authapi.BuildResults: tests, diff size, the reviewer's verdict and risks, cost and
 // time), and a pick keeps one agent's work: it opens a PR from that agent's branch (or only marks
 // it chosen), interrupts the other agents and leaves their branches alone. Nothing here merges,
-// deletes a branch or closes a PR: those stay with the user.
+// deletes a branch or closes a PR: those stay with the user. (A shared agent's pick merges its worktree
+// branch into the task's own branch first, worktree.go's mergePick; the PR is still the user's to merge.)
 //
 // Auto-pick is a project setting, off by default. When a wait_agents call sees a fan-out finish
 // (two or more results, nobody still working), rux either picks the clear winner (the setting is
@@ -83,7 +84,11 @@ func (s *server) handlePick(w http.ResponseWriter, r *http.Request) {
 	}
 	p, err := s.pickAgent(r.Context(), t, req.Agent, "user", strings.TrimSpace(req.Reason), req.PR == nil || *req.PR)
 	if err != nil {
-		httpErr(w, 400, err.Error())
+		code := 400
+		if ce := (*conflictError)(nil); errors.As(err, &ce) {
+			code = 409 // the merge conflicts: nothing was picked
+		}
+		httpErr(w, code, err.Error())
 		return
 	}
 	writeJSONResp(w, 200, p)
