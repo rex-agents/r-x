@@ -1157,7 +1157,51 @@ html[data-light] { --e-claude: #b3561a; --e-codex: #1f5fbf; --e-harness: #6d4bd8
 .ptask .sq { width: 8px; height: 8px; border-radius: 2px; background: var(--e); }
 .ptask b { color: var(--text); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ptask .st { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The compare view (results of a fan-out; #53 phase 2): the reviewers' verdicts, a column per agent, a pick. */
+.res { display: grid; gap: 14px; padding: 14px 0 28px; }
+.verdict { border: 1px solid var(--line3); border-left: 3px solid var(--accent); border-radius: 10px; background: var(--panel); padding: 12px 16px; display: grid; gap: 8px; }
+.verdict .vh { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12.5px; }
+.verdict .vh b { color: var(--bright); }
+.verdict .vh .avatar { width: 26px; height: 26px; font-size: 12px; border-radius: 7px; display: inline-grid; place-items: center; background: color-mix(in srgb, var(--e) 22%, transparent); color: var(--e); font-weight: 700; }
+.verdict .text { font-size: 13.5px; line-height: 1.7; }
+.verdict .take { font-size: 12.5px; color: var(--muted); }
+.scorebar { display: grid; grid-template-columns: minmax(70px, 110px) 1fr 34px; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
+.scorebar i { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; display: block; }
+.scorebar i b { display: block; height: 100%; background: var(--e); }
+.cmp { display: grid; gap: 12px; align-items: start; }
+.ccol { border: 1px solid var(--line3); border-top: 3px solid var(--e); border-radius: 10px; background: var(--panel); display: grid; align-content: start; min-width: 0; }
+.ccol.pick { box-shadow: 0 0 0 2px var(--accent); }
+.ccol .ch { padding: 10px 14px; display: grid; gap: 6px; border-bottom: 1px solid var(--line); }
+.ccol .ch .a1 { display: flex; align-items: center; gap: 8px; }
+.ccol .ch .a1 b { color: var(--bright); font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ccol .row2 { display: flex; justify-content: space-between; gap: 12px; padding: 6px 14px; font-size: 12.5px; border-bottom: 1px solid var(--line2); }
+.ccol .row2 > span:first-child { color: var(--muted); flex: none; }
+.ccol .row2 > span:last-child { text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.ccol .g { color: var(--ok); } .ccol .r { color: var(--err); } .ccol .w { color: var(--warn); }
+.ccol .best { color: var(--ok); font-size: 11px; margin-left: 6px; }
+.ccol .sub { padding: 2px 14px 8px; font-size: 11.5px; color: var(--muted); border-bottom: 1px solid var(--line2); display: grid; gap: 2px; }
+.ccol .sub.r { color: var(--err); } .ccol .sub.w { color: var(--warn); }
+.ccol details.sub summary { cursor: pointer; }
+.ccol .cb { padding: 10px 14px; font-size: 12.5px; line-height: 1.7; color: var(--text); min-width: 0; overflow-wrap: anywhere; }
+.ccol .cb p { margin: 0 0 6px; }
+.ccol .cf { padding: 10px 14px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; border-top: 1px solid var(--line); }
+.ccol .cf .start { padding: 4px 14px; min-height: 30px; font-size: 13px; }
+.ccol.combine { --e: var(--e-harness); }
+.diffstat .a { color: var(--ok); } .diffstat .d { color: var(--err); }
+.btn.quiet { border-color: var(--line3); color: var(--text); }
+.pnote2 { display: grid; gap: 6px; max-width: 640px; padding: 11px 16px 10px; border: 1px solid var(--line3); border-left: 3px solid var(--accent2); border-radius: 10px; background: var(--panel); font-size: 13px; line-height: 1.45; }
+.pnote2 .al-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pnote2 .al-k { color: var(--accent2); font-size: 12px; }
+.pnote2 .al-t { flex: 1; font-weight: 600; color: var(--bright); min-width: 0; overflow-wrap: anywhere; }
+.pnote2 .al-q { color: var(--muted); border-left: 2px solid var(--line3); padding-left: 10px; font-style: italic; }
+.pnote2.need { border-left-color: var(--warn); } .pnote2.need .al-k { color: var(--warn); }
+.pnote2.done { border-left-color: var(--ok); } .pnote2.done .al-k { color: var(--ok); }
+.mseg { display: flex; justify-content: flex-end; padding: 0 0 8px; }
+.lpick { font-size: 12.5px; color: var(--text); } .lpick .rh { color: var(--ok); }
+.lpick.need .rh { color: var(--warn); }
 @media (max-width: 899px) {
+  .cmp { grid-template-columns: minmax(0, 1fr) !important; }
+  .verdict { padding: 10px 12px; }
   .agwrap { grid-template-columns: minmax(0, 1fr); } .agwrap .agside { display: none; }
   .chips { flex-wrap: nowrap; overflow-x: auto; padding: 8px 0; }
   .tfilter { display: none; }
@@ -1871,7 +1915,7 @@ function route() {
   document.body.dataset.mode = mode;
   store.set("rux.mode", mode);
   if (mode === "work") lastWork = location.hash || "#/";
-  const m = location.hash.match(/^#\/t\/([^/]+)(?:\/s\/(.+?)|\/a\/([^/]+))?(\/review)?$/), pm = location.hash.match(/^#\/p\/([^/]+)(\/settings)?$/), nm = location.hash.match(/^#\/new\/p\/([^/]+)$/), dm = location.hash.match(/^#\/day\/(\d{4}-\d\d-\d\d)$/);
+  const m = location.hash.match(/^#\/t\/([^/]+)(?:\/s\/(.+?)|\/a\/([^/]+))?(\/review|\/results)?$/), pm = location.hash.match(/^#\/p\/([^/]+)(\/settings)?$/), nm = location.hash.match(/^#\/new\/p\/([^/]+)$/), dm = location.hash.match(/^#\/day\/(\d{4}-\d\d-\d\d)$/);
   currentId = m ? decodeURIComponent(m[1]) : null;
   currentProject = pm ? decodeURIComponent(pm[1]) : null;
   if (isGuest()) { // a friend: the threads shared with them, and nothing else
@@ -1894,8 +1938,8 @@ function route() {
   else if (dm) packSel = { ...packSel, kind: "day", day: dm[1], thread: null };
   else if (location.hash === "#/today") packSel = { ...packSel, kind: "leader", overview: true, thread: null, day: null };
   if (m && m[3]) { document.body.dataset.view = "thread"; showAgent(currentId, decodeURIComponent(m[3])); }
-  else if (m && !m[2] && taskIds.has(currentId) && !m[4]) { document.body.dataset.view = "thread"; showTask(currentId); }
-  else if (m) { document.body.dataset.view = "thread"; showThread(currentId, null, m[2] ? decodeURIComponent(m[2]) : null, { review: !!m[4] }); }
+  else if (m && !m[2] && (taskIds.has(currentId) || m[4] === "/results") && m[4] !== "/review") { document.body.dataset.view = "thread"; showTask(currentId, { results: m[4] === "/results" }); }
+  else if (m) { document.body.dataset.view = "thread"; showThread(currentId, null, m[2] ? decodeURIComponent(m[2]) : null, { review: m[4] === "/review" }); }
   else if (pm && pm[2]) { document.body.dataset.view = "project"; showProjectSettings(currentProject); }
   else if (pm) { document.body.dataset.view = "project"; showProject(currentProject); }
   else if (nm) { document.body.dataset.view = "new"; showNew(decodeURIComponent(nm[1])); }
@@ -4777,7 +4821,110 @@ function taskPill(r) {
   return h("span", { class: "pill " + (working ? "ok" : "") }, h("span", { class: "dot " + (working ? "running" : "idle") }), `${plural(list.length, "agent")} · ${working} working`);
 }
 
-function showTask(id) {
+// ---------- results: the compare view (#53 phase 2) ----------
+// GET /api/threads/{id}/results is the fan-out's results side by side: the reviewers' verdicts on
+// top, a column per agent (tests, diff, the reviewer's score and risks, time and cost, its summary),
+// a Combine column when a reviewer said what to take from the others, and a pick. Picking opens a
+// PR from the agent's branch (POST …/pick), stops the others and keeps their branches; rux never
+// merges. On a phone the columns stack.
+const testsCell = (r) => {
+  const t = r?.tests;
+  if (!t) return r?.status === "failed" ? h("span", { class: "r" }, "failed") : h("span", { class: "hint" }, "not reported");
+  if (!t.passed && !t.failed && !(t.failing || []).length) return h("span", {}, t.text || "reported");
+  const n = (t.passed || 0) + (t.failed || 0);
+  return t.failed || (t.failing || []).length ? h("span", { class: "r" }, `${t.passed || 0}/${n} pass · ${t.failed || (t.failing || []).length} fail`) : h("span", { class: "g" }, `${t.passed}/${n} pass`);
+};
+const diffCell = (c) => {
+  const d = c.diff, r = c.agent.result;
+  if (!d?.known) return h("span", { class: r?.diff_stat ? "" : "hint" }, r?.diff_stat || "not reported");
+  return h("span", { class: "diffstat" }, h("span", { class: "a" }, "+" + d.added), " ", h("span", { class: "d" }, "−" + d.deleted), d.files ? ` · ${plural(d.files, "file")}` : "");
+};
+const bestTag = (c, k, label) => (c.best || []).includes(k) ? h("span", { class: "best" }, label) : null;
+const fmtScore = (v) => (Math.round(v * 10) / 10).toFixed(1);
+const prLabel = (p) => p.pr ? "PR #" + p.pr : "";
+
+function resultsView(task, { onPick, onCombine } = {}) {
+  const el = h("div", { class: "res", "aria-label": "results" });
+  let busy = "";
+  function set(res, meta) {
+    const cols = res.columns || [], revs = res.reviewers || [], pick = res.pick, take = revs.flatMap(r => r.review?.take || []);
+    const rec = cols.find(c => c.recommended);
+    const out = [];
+    // Where the pick stands.
+    if (pick) {
+      out.push(h("div", { class: "pnote2 done", "data-pick": pick.agent },
+        h("div", { class: "al-h" }, h("span", { class: "al-k" }, "◆ picked"), h("span", { class: "al-t" }, pick.agent + (pick.branch ? " · " + pick.branch : "")),
+          pick.pr_url ? h("a", { class: "btn sm", href: pick.pr_url, target: "_blank", rel: "noopener" }, prLabel(pick) + " ↗") : null, h("span", { class: "pill" }, "not merged")),
+        h("div", { class: "al-q" }, [pick.by === "auto" ? "auto-picked" : pick.by === "orchestrator" ? "picked for you by the orchestrator" : "you picked it",
+          pick.reason ? ": " + pick.reason : "", pick.error ? " · " + pick.error : "", (pick.stopped || []).length ? " · stopped " + pick.stopped.join(", ") : "",
+          pick.previous ? ` · switched from ${pick.previous}` : "", ". Merging is yours; pick another to switch."].join(""))));
+    } else if (res.compare) {
+      const d = res.decision || {}, auto = res.auto_pick || {};
+      const why = !auto.auto ? "auto-pick is off for this project" + (d.clear ? ` · ${d.agent} looks like the winner (${d.reason})` : "") : d.clear ? `${d.agent} is the clear winner (${d.reason})` : d.why_not || "";
+      out.push(h("div", { class: "pnote2 need" }, h("div", { class: "al-h" }, h("span", { class: "al-k" }, "● needs your pick"), h("span", { class: "al-t" }, why),
+        meta?.project ? h("a", { class: "btn sm quiet", href: "#/p/" + encodeURIComponent(meta.project) + "/settings" }, "auto-pick settings") : null)));
+    }
+    // The reviewers' verdicts.
+    for (const rv of revs) {
+      const a = rv.agent, r = a.result || {}, scores = rv.review?.scores || {};
+      out.push(h("div", { class: "verdict " + engClass(a), "data-reviewer": a.name },
+        h("div", { class: "vh" }, h("span", { class: "avatar" }, (a.name[0] || "R").toUpperCase()), h("b", {}, a.name), engBadge(a), a.role ? h("span", { class: "arole" }, a.role) : null,
+          h("span", { class: "spacer" }), h("span", { class: "hint" }, [agentElapsed(a), agentCost(a)].filter(Boolean).join(" · "))),
+        h("div", { class: "text" }, md(r.summary || "")),
+        ...cols.filter(c => scores[c.agent.name] != null).map(c => h("div", { class: "scorebar " + engClass(c.agent) }, h("span", {}, c.agent.name),
+          h("i", {}, h("b", { style: `width:${Math.max(0, Math.min(10, scores[c.agent.name])) * 10}%` })), h("span", {}, fmtScore(scores[c.agent.name]))))));
+    }
+    // A column per agent, and Combine.
+    const grid = h("div", { class: "cmp", style: `grid-template-columns: repeat(${Math.max(cols.length, 1)}, minmax(0, 1fr))${take.length ? " minmax(0, .8fr)" : ""}` });
+    for (const c of cols) {
+      const a = c.agent, r = a.result, t = r?.tests;
+      const picked = pick?.agent === a.name, ring = picked || (!pick && c.recommended);
+      const rows = [];
+      const row = (k, v, ...extra) => rows.push(h("div", { class: "row2" }, h("span", {}, k), h("span", {}, v, ...extra)));
+      if (c.working) row("status", h("span", { class: "w" }, "● still working"));
+      else {
+        if (r.status && r.status !== "ok") row("status", h("span", { class: r.status === "failed" ? "r" : "w" }, r.status));
+        row("tests", testsCell(r), bestTag(c, "tests", "best"));
+        if ((t?.failing || []).length) rows.push(h("div", { class: "sub r" }, ...t.failing.slice(0, 8).map(n => h("span", {}, "✗ " + n)), t.failing.length > 8 ? h("span", {}, `+${t.failing.length - 8} more`) : null));
+        row("diff", diffCell(c), bestTag(c, "smallest", "smallest"));
+        if ((r.files || []).length) rows.push(h("details", { class: "sub" }, h("summary", {}, plural(r.files.length, "file")), ...r.files.slice(0, 40).map(f => h("span", {}, f))));
+        if (c.score != null) row("review", h("span", {}, fmtScore(c.score) + " / 10"), bestTag(c, "score", "top"));
+        if ((c.review_risks || []).length) rows.push(h("div", { class: "sub w" }, ...c.review_risks.map(x => h("span", {}, "⚠ " + x))));
+        if ((r.risks || []).length) rows.push(h("div", { class: "sub" }, ...r.risks.map(x => h("span", {}, "risk: " + x))));
+      }
+      row("time · cost", h("span", {}, [fmtDur(c.elapsed_ms || 0), agentCost(a) === "—" ? "quota" : agentCost(a)].join(" · ")));
+      if (a.tokens) row("tokens", h("span", {}, fmtTok(a.tokens)));
+      const canPR = !!res.repo && !!(r?.branch || a.branch);
+      const pickBtn = c.working ? null : picked ? h("button", { type: "button", class: "btn sm", disabled: true }, "✓ picked")
+        : h("button", { type: "button", class: ring ? "start" : "btn sm", "data-pick": a.name, disabled: busy !== "", onclick: async () => { busy = a.name; set(res, meta); await onPick?.(a, canPR); busy = ""; } },
+          busy === a.name ? "picking…" : canPR ? "Pick & open PR" : "Pick");
+      grid.append(h("div", { class: "ccol " + engClass(a) + (ring ? " pick" : ""), "data-agent": a.name },
+        h("div", { class: "ch" }, h("div", { class: "a1" }, h("span", { class: "dot " + packDot(a.status) }), h("b", {}, a.name),
+          picked ? h("span", { class: "pill ok" }, "picked") : c.recommended ? h("span", { class: "pill ok" }, "recommended") : null),
+          h("div", {}, engBadge(a))),
+        ...rows,
+        r ? h("div", { class: "cb" }, md(r.summary || "")) : null,
+        h("div", { class: "cf" }, pickBtn, picked && pick.pr_url ? h("a", { class: "btn sm quiet", href: pick.pr_url, target: "_blank", rel: "noopener" }, prLabel(pick) + " ↗") : null,
+          h("a", { class: "btn sm quiet", href: agentHref(task, a.name) }, "transcript"),
+          c.diff_url ? h("a", { class: "btn sm quiet", href: c.diff_url, target: "_blank", rel: "noopener", title: "the branch's diff on GitHub" }, "diff ↗") : null)));
+    }
+    if (take.length) {
+      const who = (pick && cols.find(c => c.agent.name === pick.agent)) || rec || cols[0];
+      grid.append(h("div", { class: "ccol combine" }, h("div", { class: "ch" }, h("div", { class: "a1" }, h("b", {}, "Combine")), h("div", { class: "hint" }, "ask an agent to merge the best of both")),
+        h("div", { class: "cb" }, h("p", {}, "Suggested by " + revs.filter(r => r.review?.take?.length).map(r => r.agent.name).join(", ") + ":"), ...take.map(x => h("div", {}, "• " + x))),
+        who ? h("div", { class: "cf" }, h("button", { type: "button", class: "btn sm", onclick: () => onCombine?.(who.agent, take) }, `Ask ${who.agent.name} to combine`)) : null));
+    }
+    if (cols.length) out.push(grid);
+    else out.push(h("div", { class: "tx-empty" }, "no agent has reported a result yet"));
+    if (cols.length && !pick) out.push(h("div", { class: "pnote2" }, h("div", { class: "al-h" }, h("span", { class: "al-k" }, "◆ picking"),
+      h("span", { class: "al-t" }, (res.base || "the default branch") + " ← the agent's branch"), h("span", { class: "pill" }, "never merged")),
+      h("div", { class: "al-q" }, (res.repo ? "Picking opens a PR from the agent's branch" : "Picking marks the agent's work as the one kept") + ", stops the other agents and keeps their branches. Merging stays with you.")));
+    el.replaceChildren(...out);
+  }
+  return { el, set };
+}
+
+function showTask(id, { results: wantResults = false } = {}) {
   prThread = id;
   document.body.dataset.task = "";
   taskIds.add(id);
@@ -4787,7 +4934,51 @@ function showTask(id) {
   const tl = h("div", { class: "tl", "aria-label": "timeline" });
   const filt = h("div", { class: "tfilter" });
   const empty = h("div", { class: "tx-empty", hidden: true }, "nothing in this task's timeline yet");
-  main.replaceChildren(h("div", { class: "col" }, filt, empty, tl));
+  // timeline | results: "" until the results say (they show themselves once two agents reported).
+  let view = wantResults ? "results" : "", resData = null;
+  const rview = resultsView(id, {
+    onPick: async (a, pr) => {
+      try { await api("POST", `/api/threads/${encodeURIComponent(id)}/pick`, { agent: a.name, pr }); } catch (err) { alert(err.message); }
+      await loadResults();
+    },
+    onCombine: async (a, take) => {
+      const text = "Combine the best of both into your branch: " + take.map(x => "\n- " + x).join("") + "\nThen run the tests and report_result again.";
+      try { await api("POST", `/api/threads/${encodeURIComponent(a.id)}/messages`, { text }); location.hash = agentHref(id, a.name); } catch (err) { alert(err.message); }
+    } });
+  const segB = (v, label) => h("button", { type: "button", "data-view": v, onclick: () => { view = v; applyView(); } }, label);
+  const seg = h("span", { class: "seg2", role: "group", "aria-label": "view" }, segB("timeline", "timeline"), segB("results", "results"));
+  const mseg = h("div", { class: "mseg" });
+  function applyView() {
+    const res = view === "results";
+    tl.hidden = filt.hidden = res;
+    empty.hidden = res || items.length > 0;
+    rview.el.hidden = !res;
+    colEl.style.maxWidth = res ? "1180px" : "";
+    for (const b of seg.children) b.setAttribute("aria-pressed", b.dataset.view === (view || "timeline") ? "true" : "false");
+    const want = "#/t/" + encodeURIComponent(id) + (res ? "/results" : "");
+    if (location.hash !== want && decodeURIComponent(location.hash) !== decodeURIComponent(want)) history.replaceState(null, "", want);
+    if (res && resData) rview.set(resData, meta);
+  }
+  let resT = null, resLoading = false;
+  const loadResultsSoon = () => { clearTimeout(resT); resT = setTimeout(() => loadResults(), 300); };
+  async function loadResults() {
+    if (closed || resLoading) return;
+    resLoading = true;
+    try {
+      const r = await api("GET", `/api/threads/${encodeURIComponent(id)}/results`);
+      if (closed) return;
+      const key = JSON.stringify(r);
+      if (key !== JSON.stringify(resData)) {
+        resData = r;
+        if (!view && r.compare) view = "results"; // the fan-out is in: the compare view shows itself
+        applyView();
+        drawHead();
+      }
+    } catch (err) { console.warn(err); }
+    resLoading = false;
+  }
+  const colEl = h("div", { class: "col" }, filt, empty, tl, rview.el);
+  main.replaceChildren(colEl);
   const titleEl = h("span", { class: "title" }, ""), pillBox = h("span", { style: "display:contents" }), projEl = h("span", { class: "tproj" });
   const back = h("a", { class: "back", href: "#/", "aria-label": "Back", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, "‹");
   const orchLink = h("a", { class: "btn tlink", href: agentHref(id, "orchestrator"), title: "the orchestrator's own transcript" }, "transcript");
@@ -4795,7 +4986,8 @@ function showTask(id) {
   const phone = narrow();
   const rv = rosterView(id, { phone });
   const sumRow = h("div", { class: "task-sum" });
-  $("#tstrip-in").replaceChildren(...(phone ? [rv.el] : [sumRow, rv.el]));
+  if (phone) mseg.append(seg);
+  $("#tstrip-in").replaceChildren(...(phone ? [rv.el, mseg] : [sumRow, rv.el]));
   $("#tstrip").hidden = false;
   setFoot(["work", "task"], [["enter", "send"], ["@name", "one agent"], ["esc", "back"]]);
 
@@ -4839,13 +5031,15 @@ function showTask(id) {
     if (!meta) return;
     titleEl.textContent = meta.title;
     projEl.textContent = projName(meta.project);
-    pillBox.replaceChildren(...[taskPill(roster), meta.branch ? h("span", { class: "pill shrink", title: "branch" }, ico(ICON_BRANCH, 13), h("span", { class: "pt" }, meta.branch)) : null].filter(Boolean));
+    const pk = resData ? resData.pick : meta.pick, needs = resData ? resData.compare && !resData.pick : meta.pick_asked && !meta.pick;
+    pillBox.replaceChildren(...[taskPill(roster), needs ? h("a", { class: "pill warn", href: "#/t/" + encodeURIComponent(id) + "/results", onclick: (e) => { e.preventDefault(); view = "results"; applyView(); } }, h("span", { class: "dot waiting" }), "needs your pick") : null,
+      pk ? h("span", { class: "pill ok", title: pk.reason || "" }, "✓ picked " + pk.agent + (pk.pr ? " · PR #" + pk.pr : "")) : null, meta.branch ? h("span", { class: "pill shrink", title: "branch" }, ico(ICON_BRANCH, 13), h("span", { class: "pt" }, meta.branch)) : null].filter(Boolean));
     setFoot(["work", projName(meta.project), meta.title], [["enter", "send"], ["@name", "one agent"], ["esc", "back"]]);
     const list = agentsOf(roster), cost = list.reduce((n, a) => n + (a.cost || 0), 0), tok = list.reduce((n, a) => n + (a.tokens || 0), 0);
     const cap = list.reduce((n, a) => n + (a.budget?.usd || 0), 0);
     sumRow.replaceChildren(h("span", {}, plural(list.length - 1, "agent"), " · ", h("b", {}, list.slice(1).filter(a => a.status === "running").length + " working")),
       h("span", { class: "spacer" }), h("span", {}, h("b", {}, "$" + cost.toFixed(2)), tok ? " · " + fmtTok(tok) : ""),
-      h("span", {}, h("b", {}, agentElapsed(roster?.orchestrator || meta)), " elapsed"), ...(cap ? [h("span", {}, "budgets ", h("b", {}, "$" + cap))] : []));
+      h("span", {}, h("b", {}, agentElapsed(roster?.orchestrator || meta)), " elapsed"), ...(cap ? [h("span", {}, "budgets ", h("b", {}, "$" + cap))] : []), phone ? "" : seg);
   }
   function setRoster(r) {
     const names = agentsOf(roster).map(a => a.name).join();
@@ -4861,6 +5055,7 @@ function showTask(id) {
     drawHead();
     comp.setStop(agentsOf(r).some(a => a.status === "running"));
     if (items.length) drawTL(); // the running marks follow the agents' status
+    loadResultsSoon(); // a result came in, or an agent's status changed
   }
 
   // The timeline: lane blocks of consecutive items from one agent; your messages stand alone.
@@ -4893,6 +5088,7 @@ function showTask(id) {
       if (it.kind !== "spawn") spawns = null;
       if (it.kind === "user") { close(); out.push(h("div", { class: "ubub" }, h("span", { class: "who" }, "you · " + tm(it.ts)), h("div", { class: "user" }, h("div", { class: "ub" }, it.text)))); return; }
       if (it.kind === "message") { close(); out.push(h("div", { class: "evt" }, h("span", {}, it.from || "you", " → ", h("a", { href: agentHref(id, it.to) }, it.to), ": ", h("span", { class: "dm" }, it.text)))); return; }
+      if (it.kind === "pick" || it.kind === "pick_needed") { close(); out.push(h("div", { class: "evt lpick" + (it.kind === "pick_needed" ? " need" : "") }, h("span", {}, h("span", { class: "rh" }, it.kind === "pick" ? "◆ " : "● "), h("a", { href: "#/t/" + encodeURIComponent(id) + "/results", onclick: (e) => { e.preventDefault(); view = "results"; applyView(); } }, it.text)))); return; }
       if (it.kind === "end" && it.ok !== false) return; // a turn ending is no news; a stop or an error is
       const L = laneFor(it);
       L.t1 = it.ts;
@@ -4926,7 +5122,7 @@ function showTask(id) {
     close();
     const stick = main.scrollHeight - main.scrollTop - main.clientHeight < 80;
     tl.replaceChildren(...out);
-    empty.hidden = items.length > 0;
+    empty.hidden = items.length > 0 || view === "results";
     if (stick) main.scrollTop = main.scrollHeight;
   }
   let loadT = null;
@@ -4951,16 +5147,16 @@ function showTask(id) {
     try {
       meta = await api("GET", `/api/threads/${id}`);
       if (closed) return;
-      if (!(meta.agents || []).length && !taskCache.get(id)?.agents?.length) { taskIds.delete(id); route(); return; } // not a task after all
+      if (!(meta.agents || []).length && !taskCache.get(id)?.agents?.length) { taskIds.delete(id); history.replaceState(null, "", "#/t/" + encodeURIComponent(id)); route(); return; } // not a task after all
       drawHead();
     } catch (err) { console.warn(err); }
   }
   if (roster) setRoster(roster);
   drawFilter();
-  refresh(); load();
-  const stopFeed = taskFeed(id, setRoster, loadSoon);
+  refresh(); load(); loadResults(); applyView();
+  const stopFeed = taskFeed(id, setRoster, () => { loadSoon(); loadResultsSoon(); });
   if (wide.matches && !PANEL) comp.focus();
-  cleanup = () => { closed = true; stopFeed(); rv.stop(); clearTimeout(loadT); $("#tstrip").hidden = true; $("#tstrip-in").replaceChildren(); };
+  cleanup = () => { closed = true; stopFeed(); rv.stop(); clearTimeout(loadT); clearTimeout(resT); $("#tstrip").hidden = true; $("#tstrip-in").replaceChildren(); };
 }
 
 // showAgent opens one agent of a task: its own transcript (showThread), with the task's agents as
