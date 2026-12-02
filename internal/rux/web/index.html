@@ -230,6 +230,56 @@ select.sel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px
 .tool-item .tbuilt { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
 .tool-item label.ck { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); white-space: nowrap; flex: none; }
 .tool-item label.ck input { flex: none; width: auto; margin: 0; accent-color: var(--accent); }
+/* skills settings (skillsEditor) */
+.sk-jump { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--muted); margin: 2px 0 6px; }
+.sk-jump button { padding: 2px 10px; border-radius: 12px; border: 1px solid var(--line3); color: var(--muted); }
+.sk-jump button[aria-pressed="true"], .sk-jump button:hover { border-color: var(--accent); color: var(--accent); }
+.sk-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.sk-head .hint { text-transform: none; letter-spacing: 0; }
+.sk-intro { line-height: 1.7; max-width: 760px; margin: 4px 0 8px; }
+.sk-intro code { color: var(--accent); }
+.sk-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 6px 0 4px; }
+.sk-tools .spacer { flex: 1; }
+.sk-search { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); }
+.sk-search input { width: 170px; font-size: 12.5px; }
+.sk-follow { font-size: 12px; color: var(--muted); margin: 2px 0 0; }
+.sk-follow button { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.sk-group { margin-top: 18px; }
+.sk-group > .gh { display: flex; align-items: baseline; gap: 10px; padding: 0 4px 6px; flex-wrap: wrap; }
+.sk-group > .gh .hint { flex: 1; min-width: 0; }
+.sk-group > .gh .btn { font-size: 12px; padding: 2px 10px; border: 1px solid var(--line3); border-radius: 6px; color: var(--text); }
+.sk-list { border-radius: 10px; background: var(--panel); border: 1px solid var(--line); overflow: hidden; }
+.sk { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; padding: 10px 12px; border-bottom: 1px solid var(--line2); align-items: center; }
+.sk:last-child { border-bottom: 0; }
+.sk .n { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0; }
+.sk .n b { color: var(--bright); font-weight: 600; }
+.sk.off .n b { color: var(--muted); font-weight: 400; }
+.sk .d { grid-column: 1; color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.sk .m { grid-column: 1; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 11.5px; color: var(--faint); }
+.sk .tg { grid-column: 2; grid-row: 1 / span 4; }
+.sk .warnline { grid-column: 1; color: var(--warn); font-size: 12px; overflow-wrap: anywhere; }
+.sk .warnline code { color: inherit; }
+.sk-cap { border: 1px solid var(--line3); border-radius: 6px; padding: 1px 6px; font-size: 11.5px; color: var(--text); background: var(--panel); white-space: nowrap; }
+.sk-cap.off { color: var(--faint); border-style: dashed; text-decoration: line-through; }
+.sk-src { font-size: 11px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--line3); color: var(--text); }
+.sk-src.repo { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.sk-tag { font-size: 11px; padding: 0 8px; border-radius: 10px; }
+.sk-tag.bad { background: color-mix(in srgb, var(--err) 16%, transparent); color: var(--err); }
+.sk-tag.warn { background: var(--warn-bg); color: var(--warn); }
+.sk-tag.new { background: var(--accent-bg); color: var(--accent); border: 1px solid var(--accent-dim); }
+.sk-switch { width: 38px; height: 22px; border-radius: 11px; background: var(--line3); position: relative; display: inline-block; transition: background .15s; flex: none; }
+.sk-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--bright); transition: left .15s; }
+.sk-switch[aria-checked="true"] { background: var(--accent); }
+.sk-switch[aria-checked="true"]::after { left: 19px; background: var(--ink); }
+.sk-switch:disabled { opacity: .45; cursor: default; }
+.sk-sync { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; margin-top: 10px; }
+.sk-sync .g { display: flex; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: var(--panel); font-size: 12.5px; min-width: 0; }
+.sk-sync .g div { display: grid; min-width: 0; }
+.sk-sync .g b { color: var(--bright); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-sync .g small { color: var(--muted); font-size: 11.5px; }
+.sk-sync .dot.waiting { background: var(--warn); }
+.sk-when { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+.sk-when b { color: var(--bright); font-weight: 400; }
 .zone-set { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .zone-set label.ck { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: var(--panel); white-space: nowrap; }
 .zone-set label.ck input { flex: none; width: auto; margin: 0; accent-color: var(--accent); }
@@ -1625,6 +1675,7 @@ function showSettings(keep) {
         } }, v === "all" ? "all time" : v)))),
       h("div", { class: "hint", style: "margin-top:6px" }, "daily: today's lead, today's projects and threads, and earlier days one row each. all time: every project and thread. The filter at the top right of the list (y) picks it too; ",
         h("code", {}, "rux authority view all"), " from a terminal.")),
+    skillsDefaultSection(),
     friendsSection(),
     h("section", { class: "psec" }, h("h2", {}, "Display"),
       h("div", { class: "field" }, h("label", {}, "width"),
@@ -3373,6 +3424,136 @@ function showArchive() {
   loadList().then(() => { if (location.hash === "#/archive") draw(); });
 }
 
+// skillsDefaultSection is the authority settings' Skills: the default list projects follow.
+function skillsDefaultSection() {
+  const sk = skillsEditor("");
+  const msg = h("span", { class: "saved" });
+  const btn = h("button", { class: "start", type: "button", onclick: async () => {
+    const p = sk.payload();
+    if (p === undefined) { msg.className = "saved"; msg.textContent = "nothing changed"; return; }
+    try { await api("PUT", "/api/skills/default", p); await sk.saved(); msg.className = "saved"; msg.textContent = "saved"; } catch (e) { msg.className = "err"; msg.textContent = e.message; }
+  } }, "save");
+  return h("section", { class: "psec", id: "set-skills" }, h("h2", { class: "sk-head" }, "Skills", sk.count),
+    h("div", { class: "hint" }, "The default list: projects that haven't chosen their own skills get it, and a project that starts choosing starts from what it gets now. ",
+      h("code", {}, "rux authority skills"), " from a terminal."),
+    sk.el, h("div", { class: "actions", style: "margin-top:14px" }, btn, msg,
+      h("span", { class: "hint" }, "applies to new guests now, and to running guests between turns")));
+}
+
+// skillsEditor is the skills section of a project's settings (pid) or, with pid "", the authority's
+// default list. It loads GET /api/skills; payload() is what the save sends (undefined: unchanged).
+function skillsEditor(pid) {
+  const forProject = !!pid;
+  const box = h("div", { class: "sk-box" }, h("div", { class: "pnote" }, "loading skills…"));
+  const count = h("span", { class: "hint" });
+  let v = null, mode = "all", enabled = new Set(), following = "authority", dirty = false, filter = "";
+  const ENGINES = ["claude-code", "codex", "harness"];
+  const hostRows = () => v.skills.filter(r => r.source === "host");
+  const repoRows = () => v.skills.filter(r => r.source === "repo");
+  const isOn = (r) => r.source === "repo" || (!r.too_large && !r.error && !(r.clash || []).length && (mode === "all" || enabled.has(r.name)));
+  const recount = () => { const on = v.skills.filter(isOn).length; count.textContent = forProject ? `${on} of ${v.skills.length} go into this project's guests` : `${on} of ${v.skills.length} on by default`; };
+  const setMode = (m) => {
+    if (m === "choose" && mode !== "choose") enabled = new Set(hostRows().filter(isOn).map(r => r.name)); // start from what goes in now
+    mode = m; following = "project"; dirty = true; draw();
+  };
+  const toggle = (r) => {
+    if (mode !== "choose") setMode("choose");
+    enabled.has(r.name) ? enabled.delete(r.name) : enabled.add(r.name);
+    following = "project"; dirty = true; draw();
+  };
+  const ago2 = (t) => t && !String(t).startsWith("0001") ? agoT(t) : "";
+  function row(r) {
+    const on = isOn(r);
+    const roots = r.source === "repo" ? [h("span", { class: "sk-src repo" }, "repo")] : (r.roots || []).map(x => h("span", { class: "sk-src" }, "~/" + x));
+    const tags = [];
+    if (r.new) tags.push(h("span", { class: "sk-tag new" }, "new"));
+    const secrets = (r.skipped || []).filter(k => k.why === "secret"), links = (r.skipped || []).filter(k => k.why === "link");
+    if (secrets.length) tags.push(h("span", { class: "sk-tag bad" }, "secret found"));
+    if ((r.clash || []).length) tags.push(h("span", { class: "sk-tag warn" }, "same name"));
+    if (r.too_large) tags.push(h("span", { class: "sk-tag bad" }, "too large"));
+    const warns = [];
+    for (const k of secrets) warns.push(h("div", { class: "warnline" }, "! ", h("code", {}, `${r.name}/${k.path}`), ` looks like ${k.what}. It's never copied; the rest of the skill is.`));
+    for (const k of links) warns.push(h("div", { class: "warnline" }, "! ", h("code", {}, `${r.name}/${k.path}`), " links out of the skill's folder, so it's never copied."));
+    if ((r.clash || []).length && r.source === "repo") warns.push(h("div", { class: "warnline" }, `! Also on ${v.from}. The repo's copy wins inside this project, so yours isn't copied into its guests.`));
+    if ((r.clash || []).length && r.source === "host") warns.push(h("div", { class: "warnline" }, "! The repo has its own " + r.name + ", which wins inside this project, so this one isn't copied into its guests."));
+    if (r.too_large) warns.push(h("div", { class: "warnline" }, `! Over ${v.max_mb} MB or 2,000 files, so it's never copied.`));
+    if (r.error) warns.push(h("div", { class: "warnline" }, "! can't read it: " + r.error));
+    const eng = ENGINES.map(e => {
+      const ok = (r.engines || []).includes(e);
+      const why = e === "harness" ? "rux's harness doesn't load skills yet" : ok ? "" : `${e} doesn't read ${(r.roots || []).join(", ")}`;
+      return h("span", { class: "sk-cap" + (ok ? "" : " off"), title: why }, e);
+    });
+    const notes = [];
+    if (r.files) notes.push(`${r.files} file${r.files === 1 ? "" : "s"}`, fmtSize(r.size || 0));
+    if ((r.runs_code || []).length) notes.push("runs " + r.runs_code.join(", "));
+    const tg = r.source === "repo" ? h("span", { class: "tg hint" }, "always on")
+      : h("button", { type: "button", class: "tg sk-switch", role: "switch", "aria-checked": on ? "true" : "false", "aria-label": r.name,
+        disabled: !!(r.too_large || r.error || (r.clash || []).length), title: (r.clash || []).length ? "the repo's copy wins in this project" : "", onclick: () => toggle(r) });
+    return h("div", { class: "sk" + (on ? "" : " off"), "data-skill": r.name, "data-source": r.source },
+      h("div", { class: "n" }, h("b", {}, r.name), ...roots, ...tags),
+      r.description ? h("div", { class: "d" }, r.description) : null,
+      ...warns,
+      h("div", { class: "m" }, ...eng, notes.length ? h("span", {}, "· " + notes.join(" · ")) : null),
+      tg);
+  }
+  function group(title, hint, rows, extra) {
+    const shown = rows.filter(r => !filter || (r.name + " " + (r.description || "")).toLowerCase().includes(filter));
+    return h("div", { class: "sk-group" }, h("div", { class: "gh" }, h("h2", { class: "lbl" }, title), h("span", { class: "hint" }, hint), extra || null),
+      shown.length ? h("div", { class: "sk-list" }, ...shown.map(row)) : h("div", { class: "pnote" }, rows.length ? "none match the filter" : "none"));
+  }
+  const search = h("input", { placeholder: "filter skills", "aria-label": "filter skills", autocapitalize: "off", autocorrect: "off", spellcheck: "false" });
+  search.addEventListener("input", () => { filter = search.value.trim().toLowerCase(); draw(); });
+  function draw() {
+    recount();
+    const seg = (m, label) => h("button", { type: "button", "aria-pressed": mode === m ? "true" : "false", onclick: () => setMode(m) }, label);
+    const parts = [
+      h("p", { class: "hint sk-intro" }, "Skills are folders an agent loads on demand (a ", h("code", {}, "SKILL.md"), " plus scripts). The ones switched on are copied into every new guest" + (forProject ? " of this project; the ones in the repo come with the checkout." : " of a project that follows this default.") + " Skills can run code, so only switch on what you'd let " + (forProject ? "this project's" : "your") + " agents run."),
+      h("div", { class: "sk-tools" }, h("div", { class: "seg2", role: "group", "aria-label": "skills mode" }, seg("all", "all on (as today)"), seg("choose", forProject ? "choose for this project" : "choose")),
+        h("span", { class: "spacer" }), h("label", { class: "sk-search" }, "⌕ ", search)),
+    ];
+    if (forProject) parts.push(h("div", { class: "sk-follow" }, following === "authority"
+      ? `follows the authority's default (${v.default.mode === "choose" ? "chosen skills" : "all on"}); changing it here makes it this project's own`
+      : ["this project's own choice · ", h("button", { type: "button", onclick: () => { following = "authority"; mode = v.default.mode; enabled = new Set(v.default.enabled || []); dirty = true; draw(); } }, "use the authority's default")]));
+    const where = v.vault === "leader" ? "from the vault host" : "from this machine";
+    const rescan = h("button", { type: "button", class: "btn", onclick: async () => { rescan.disabled = true; try { await load("POST", `/api/skills/rescan?project=${encodeURIComponent(pid)}`); } catch (e) { alert(e.message); } } }, "rescan");
+    parts.push(group(where, `~/.claude/skills · ~/.codex/skills · ~/.agents/skills on ${v.from}`, hostRows(), rescan));
+    if (v.host_error) parts.push(h("div", { class: "pnote zone-warn" }, `couldn't list the skills on ${v.from}: ${v.host_error}`));
+    if (forProject) {
+      parts.push(group("in the repo", `${v.repo || "the checkout"} · .claude/skills, .agents/skills — come with the checkout`, repoRows()));
+      if (v.repo_error) parts.push(h("div", { class: "pnote" }, "couldn't read the repo's skills: " + v.repo_error));
+      const state = (g) => {
+        const n = `${g.skills} skill${g.skills === 1 ? "" : "s"}`;
+        switch (g.state) {
+          case "syncing": return ["waiting", "syncing now"];
+          case "waiting": return ["waiting", "change waiting · busy, syncs after the turn"];
+          case "asleep": return ["asleep", g.pending ? "asleep · syncs on wake" : `asleep · ${n}`];
+          case "starting": return ["starting", "starting · " + n];
+          case "failed": return ["bad", "sync failed: " + (g.error || "?")];
+          default: return ["ok", `${n} · synced ${ago2(g.at) || "at start"}`];
+        }
+      };
+      const cards = (v.guests || []).map(g => { const [cls, text] = state(g); return h("div", { class: "g", title: g.title || "" }, h("span", { class: "dot " + cls }), h("div", {}, h("b", {}, g.guest), h("small", {}, text + (g.remote ? " · remote" : "")))); });
+      parts.push(h("div", { class: "sk-group" }, h("div", { class: "gh" }, h("h2", { class: "lbl" }, "sync"), h("span", { class: "hint" }, "")),
+        h("div", { class: "sk-when" }, "when: ", h("b", {}, "on guest start, and to running guests between turns")),
+        cards.length ? h("div", { class: "sk-sync" }, ...cards) : h("div", { class: "pnote" }, "no running guests in this project"),
+        h("div", { class: "push-note ok", style: "margin-top:12px" }, "Skills change between turns, never during one: a guest that's busy syncs when its turn ends, and one that's asleep when it wakes. When an engine picks a new skill up (next turn or next session) is up to the engine. ",
+          h("b", {}, `rux project skills ${pid}`), " lists what the project's guests get.")));
+    }
+    box.replaceChildren(...parts);
+  }
+  async function load(method = "GET", path) {
+    v = await api(method, path || `/api/skills?project=${encodeURIComponent(pid)}`);
+    if (!dirty) { mode = v.policy.mode || "all"; enabled = new Set(v.policy.enabled || []); following = v.following; }
+    draw();
+  }
+  load().catch(err => box.replaceChildren(h("div", { class: "pnote" }, "skills: " + err.message)));
+  return {
+    el: box, count,
+    payload: () => !dirty || !v ? undefined : (forProject && following === "authority" ? null : { mode, enabled: [...enabled].sort() }),
+    saved: () => { dirty = false; return load(); },
+  };
+}
+
 function showProjectSettings(pid) {
   setFoot(["work", projName(pid), "settings"]);
   const titleEl = h("span", { class: "title" }, "settings");
@@ -3444,7 +3625,7 @@ function showProjectSettings(pid) {
     zoneNote();
   };
   // Model accounts: a picker per provider that has a named account in rix. Hidden until one exists.
-  const acctHead = h("h2", { style: "margin-top:28px", hidden: true }, "model accounts");
+  const acctHead = h("h2", { id: "set-accounts", style: "margin-top:28px", hidden: true }, "model accounts");
   const acctBox = h("div", { class: "acct-set", hidden: true });
   let acctSel = null; // { provider: <select> } once drawn
   const ACCT_NAMES = { anthropic: "Claude (anthropic)", openai: "OpenAI / Codex" };
@@ -3465,26 +3646,34 @@ function showProjectSettings(pid) {
     }), h("div", { class: "pnote", style: "grid-column: 1 / -1" }, "new threads pin these when they start; running threads keep theirs · add accounts with rix auth claude --account NAME or rix secret set KEY --account NAME"));
     acctHead.hidden = acctBox.hidden = false;
   }
+  const sk = skillsEditor(pid);
+  // Section chips jump down the page, as in the settings mockup.
+  const secH = (id, label, style) => h("h2", { id: "set-" + id, class: id === "skills" ? "sk-head" : "", style: style || "" }, label, id === "skills" ? sk.count : null);
+  const jump = h("div", { class: "sk-jump", role: "navigation", "aria-label": "settings sections" }, ...[["defaults", "defaults"], ["zone", "zone"], ["accounts", "model accounts"], ["skills", "skills"], ["notes", "notes"], ["actions", "actions"]].map(([id, label]) =>
+    h("button", { type: "button", "data-jump": id, onclick: () => { const el = document.getElementById("set-" + id); if (el && !el.hidden) el.scrollIntoView({ block: "start", behavior: "smooth" }); } }, label)));
   const form = h("form", { class: "new" },
     repoLine,
-    h("h2", {}, "defaults for new threads"),
+    jump,
+    secH("defaults", "defaults for new threads"),
     h("div", { class: "fields three" },
       h("div", {}, h("div", { class: "field" }, h("label", {}, "branch"), dBranch)),
       h("div", { style: "grid-column: span 2" }, h("div", { class: "field mpick" }, h("label", {}, "model"), ...dPick.els))),
     h("div", { class: "fields three", style: "margin-top:12px" },
       h("div", {}, h("div", { class: "field", title: "rox up --cpus for each new thread's guest" }, h("label", {}, "guest cpus"), dCPUs)),
       h("div", {}, h("div", { class: "field", title: "rox up --memory for each new thread's guest, such as 8G or 512M" }, h("label", {}, "guest memory"), dMem))),
-    h("h2", { style: "margin-top:28px" }, "zone"),
+    secH("zone", "zone", "margin-top:28px"),
     h("div", { class: "zone-set" }, ...zoneBoxes.map(b => b.lab)),
     zoneHint,
     hostWarn,
     acctHead,
     acctBox,
-    h("h2", { style: "margin-top:28px" }, "notes"),
+    secH("skills", "skills", "margin-top:28px"),
+    sk.el,
+    secH("notes", "notes", "margin-top:28px"),
     notes,
-    h("h2", { style: "margin-top:28px" }, "actions"),
+    secH("actions", "actions", "margin-top:28px"),
     toolsBox,
-    h("div", { class: "actions" }, save, saved,
+    h("div", { class: "actions" }, save, saved, h("span", { class: "hint" }, "skills apply to new guests now, and to running guests between turns"),
       pid !== "scratch" ? h("span", { class: "spacer" }) : null,
       pid !== "scratch" ? h("button", { class: "btn", type: "button", style: "border-color:var(--err);color:var(--err)", onclick: async () => {
         if (!confirm("Archive this project? It's hidden from the sidebar and its manager's guest is removed.")) return;
@@ -3496,7 +3685,9 @@ function showProjectSettings(pid) {
     try {
       await api("PATCH", `/api/projects/${encodeURIComponent(pid)}`, { branch: dBranch.value, model: dPick.get().model, effort: dPick.get().effort, cpus: dCPUs.value ? parseInt(dCPUs.value, 10) : 0, memory: dMem.value.trim(), notes: notes.value, zone: zoneBoxes.filter(b => b.cb.checked).map(b => b.k),
         ...(toolState ? { tools: [...toolState.on], tools_allowed: [...toolState.allowed], tool_settings: toolState.settings } : {}),
-        ...(acctSel ? { accounts: Object.fromEntries(Object.entries(acctSel).filter(([, s]) => s.value).map(([pv, s]) => [pv, s.value])) } : {}) });
+        ...(acctSel ? { accounts: Object.fromEntries(Object.entries(acctSel).filter(([, s]) => s.value).map(([pv, s]) => [pv, s.value])) } : {}),
+        ...(sk.payload() !== undefined ? { skills: sk.payload() } : {}) });
+      sk.saved();
       saved.textContent = "saved"; setTimeout(() => saved.textContent = "", 2000);
       loadList();
     } catch (err) { alert(err.message); }

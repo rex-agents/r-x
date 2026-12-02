@@ -235,6 +235,9 @@ func ScanSkill(dir string) (*SkillScan, error) {
 			return nil
 		}
 		if what := SecretName(d.Name()); what != "" {
+			if inside := secretInFile(target); inside != "" {
+				what += " holding " + inside
+			}
 			s.Skipped = append(s.Skipped, SkillSkip{Path: rel, Why: "secret", What: what})
 			return nil
 		}
