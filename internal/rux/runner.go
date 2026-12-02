@@ -45,7 +45,10 @@ type runner struct {
 	// (worktreeOf), made from worktreeBase on its branch; a read-only one gets a detached worktree
 	// it can't write to or push from (worktree_runner.go).
 	worktreeOf, worktreeBase string
-	readOnly                 bool
+	// workBranch is the branch rux made for a task's agent with a guest of its own: checked out
+	// (made from the clone's HEAD) when the workspace is first prepared.
+	workBranch string
+	readOnly   bool
 
 	ready        chan struct{} // closed once the workspace is cloned or created
 	retry        chan struct{} // a message arrived; set up the workspace again if it failed
@@ -100,6 +103,7 @@ func runRunner(args []string) {
 	fs.StringVar(&r.engine, "engine", "", `"harness" runs rux's own agent loop instead of claude -p (model: anthropic/… or openai/…)`)
 	fs.StringVar(&r.worktreeOf, "worktree-of", "", "a task's checkout: --dir is a git worktree of it, made the first time (a task's shared agent)")
 	fs.StringVar(&r.worktreeBase, "worktree-base", "", "the branch the worktree starts from (default: the checkout's HEAD)")
+	fs.StringVar(&r.workBranch, "work-branch", "", "a task's agent: the branch to work on, made from the checkout's HEAD the first time")
 	fs.BoolVar(&r.readOnly, "read-only", false, "a read-only agent: its files can't be written, it can't push, and Claude Code gets no editing tools")
 	fs.StringVar(&r.modelProxy, "model-proxy", "", "the authority's base URL, e.g. http://192.168.65.1:7701: claude and codex use its /proxy/... with the thread token instead of model keys")
 	fs.Parse(args)
@@ -670,6 +674,11 @@ func (r *runner) prepare() bool {
 			return true
 		}
 	}
+	if r.workBranch != "" && !r.readOnly && r.worktreeOf == "" {
+		if err := r.checkoutWorkBranch(); err != nil {
+			r.emit(ruxEv("rux_error", "text", "checking out the branch "+r.workBranch+": "+err.Error()))
+		}
+	}
 	if r.readOnly {
 		r.lockReadOnly()
 	}
@@ -679,6 +688,21 @@ func (r *runner) prepare() bool {
 	r.emit(ruxEv("rux_ready"))
 	close(r.ready)
 	return true
+}
+
+// checkoutWorkBranch puts r.dir on r.workBranch: made from HEAD unless it's there already.
+func (r *runner) checkoutWorkBranch() error {
+	if _, err := os.Stat(filepath.Join(r.dir, ".git")); err != nil {
+		return nil // not a git checkout: nothing to put on a branch
+	}
+	cur, _ := exec.Command("git", "-C", r.dir, "symbolic-ref", "--short", "-q", "HEAD").Output()
+	if strings.TrimSpace(string(cur)) == r.workBranch {
+		return nil
+	}
+	if exec.Command("git", "-C", r.dir, "show-ref", "--verify", "--quiet", "refs/heads/"+r.workBranch).Run() == nil {
+		return r.git(r.dir, "checkout", "--quiet", r.workBranch)
+	}
+	return r.git(r.dir, "checkout", "--quiet", "-b", r.workBranch)
 }
 
 // clone checks the repo out beside r.dir and moves it into place, so a failed or interrupted

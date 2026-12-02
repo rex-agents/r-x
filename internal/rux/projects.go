@@ -49,6 +49,9 @@ type project struct {
 	// default; AutoPickMaxLines is the largest diff it keeps (0: authapi.DefaultPickMaxLines).
 	AutoPick         bool `json:"auto_pick,omitempty"`
 	AutoPickMaxLines int  `json:"auto_pick_max_lines,omitempty"`
+	// AutoPickReviewer: the user lets a reviewer's "clearly better" decide an auto-pick; off, a
+	// reviewer's verdict is advisory (pick.go).
+	AutoPickReviewer bool `json:"auto_pick_reviewer,omitempty"`
 	// TaskBudget is the default limit of a task in the project (a top-level thread and its agents
 	// together), in estimated dollars and/or tokens (metering.go); a task's own limit wins.
 	TaskBudget *authapi.Budget `json:"task_budget,omitempty"`
@@ -305,6 +308,7 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 		Accounts                           *map[string]string           `json:"accounts"` // replaces the whole choice; {} or "default" values: the defaults
 		AutoPick                           *bool                        `json:"auto_pick"`
 		AutoPickMaxLines                   *int                         `json:"auto_pick_max_lines"`
+		AutoPickReviewer                   *bool                        `json:"auto_pick_reviewer"`
 		TaskBudget                         *authapi.Budget              `json:"task_budget"` // {} clears it
 		Skills                             json.RawMessage              `json:"skills"`      // {mode, enabled}, or null to follow the authority's default
 	}
@@ -396,6 +400,9 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.AutoPick != nil {
 		next.AutoPick = *req.AutoPick
+	}
+	if req.AutoPickReviewer != nil {
+		next.AutoPickReviewer = *req.AutoPickReviewer
 	}
 	if req.AutoPickMaxLines != nil {
 		if *req.AutoPickMaxLines < 0 || *req.AutoPickMaxLines > 100000 {

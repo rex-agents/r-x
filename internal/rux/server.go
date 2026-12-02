@@ -52,6 +52,10 @@ type server struct {
 	selfBin    string
 	gh         *github
 	models     *modelCache
+	// Picks (pick.go): one at a time per task (task id -> chan struct{}), and where a task's ref
+	// is pushed (a test's bare repo; nil: https://github.com/OWNER/NAME.git).
+	pickLocks  sync.Map
+	pickRemote func(repo string) string
 	tools      *toolHost
 
 	name         string // this authority's name, from authority.json; "" before the first-run setup
@@ -151,6 +155,16 @@ type threadMeta struct {
 	// auto-picked) about, so a fan-out asks once (results.go).
 	Pick      *authapi.TaskPick `json:"pick,omitempty"`
 	PickAsked string            `json:"pick_asked,omitempty"`
+	// Picking, on a task (pick.go): what its picks are pinned to (the repo, the base and its
+	// commit, from when its first agent started), the pick waiting for the user's confirmation,
+	// and the pick under way (persisted, so one cut short shows).
+	PickPin      *taskPin              `json:"pick_pin,omitempty"`
+	PickApproval *authapi.PickApproval `json:"pick_approval,omitempty"`
+	PickBusy     *pickBusy             `json:"pick_busy,omitempty"`
+	// On an agent: the branch rux made for it (its worktree's, or the one its own guest checks
+	// out), which a pick's PR comes from; and what rux worked out itself about its work.
+	AgentBranch string                `json:"agent_branch,omitempty"`
+	Evidence    *authapi.PickEvidence `json:"evidence,omitempty"`
 	// Phase 3 (#53; worktree.go): where a task's agent works. Placement is "shared" (in its task's
 	// guest, with a runner of its own, in a git worktree of the task's checkout) or "own" (a guest of
 	// its own, as any worker); "" for threads that aren't agents. Worktree is the shared agent's
@@ -767,6 +781,9 @@ type createReq struct {
 	// worktree (worktree.go); only start_thread sets it, for this authority.
 	ReadOnly bool        `json:"read_only,omitempty"`
 	Share    *agentShare `json:"-"`
+	// WorkBranch is the branch a task's agent with a guest of its own works on: rux makes it
+	// (pick.go's agentWorkBranch) and the runner checks it out. Only start_thread sets it.
+	WorkBranch string `json:"work_branch,omitempty"`
 	// TaskBudget is the new thread's limit as a task (its agents included); unset: the project's default.
 	TaskBudget *authapi.Budget `json:"task_budget,omitempty"`
 }
@@ -792,7 +809,7 @@ func (s *server) handleCreate(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 400, "bad JSON")
 		return
 	}
-	req.Kind, req.Parent, req.ParentAuthority, req.Depth = "", "", "", 0
+	req.Kind, req.Parent, req.ParentAuthority, req.Depth, req.WorkBranch = "", "", "", 0, ""
 	req.Accounts = nil // the project's: there's no per-thread choice of account
 	req.Skills = nil
 	view, err := s.createPlaced(r.Context(), req)
@@ -976,9 +993,13 @@ func (s *server) createThread(req createReq) (*thread, error) {
 	if req.Name != "" {
 		meta.Placement = "own"
 	}
+	if req.Parent != "" && req.Name != "" && !req.ReadOnly && validWorkBranch(req.WorkBranch) {
+		meta.AgentBranch = req.WorkBranch // its own guest's: the runner checks it out
+	}
 	if sh := req.Share; sh != nil {
 		meta.Placement, meta.Worktree, meta.WorktreeOf, meta.WorktreeBase = "shared", sh.Worktree, sh.Of, sh.Base
 		meta.Branch, meta.Memory, meta.CPUs = sh.Branch, "", 0 // the worktree's branch; the guest is the task's
+		meta.AgentBranch = sh.Branch
 	}
 	if local {
 		meta.Backend = "local"
@@ -1579,6 +1600,9 @@ func (s *server) runnerCommand(t *threadMeta, runtime string) string {
 			extra += " --branch " + shQuote(t.Branch)
 		}
 	}
+	if t.AgentBranch != "" && t.Worktree == "" {
+		extra += " --work-branch " + shQuote(t.AgentBranch) // a task's agent in a guest of its own
+	}
 	if t.Engine == "harness" {
 		extra += " --engine harness"
 	}
@@ -1940,6 +1964,8 @@ func (s *server) provisionLocal(t *thread) {
 		work, where = m.Worktree, worktreeArgs(&m) // a task's shared agent: a worktree of the task's checkout
 	} else if m.ReadOnly {
 		where = append(where, "--read-only")
+	} else if m.AgentBranch != "" {
+		where = append(where, "--work-branch", m.AgentBranch)
 	}
 	cmd := exec.Command(s.selfBin, append(append([]string{"runner", "--server", "ws://127.0.0.1:" + port + "/runner",
 		"--thread", m.ID, "--token", m.Token, "--state", filepath.Join(t.dir, "runner")}, where...),

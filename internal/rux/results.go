@@ -5,15 +5,17 @@ package rux
 //
 // After a fan-out each agent has reported its result (report_result). The compare view puts them
 // side by side (authapi.BuildResults: tests, diff size, the reviewer's verdict and risks, cost and
-// time), and a pick keeps one agent's work: it opens a PR from that agent's branch (or only marks
-// it chosen), interrupts the other agents and leaves their branches alone. Nothing here merges,
-// deletes a branch or closes a PR: those stay with the user. (A shared agent's pick merges its worktree
-// branch into the task's own branch first, worktree.go's mergePick; the PR is still the user's to merge.)
+// time), and a pick keeps one agent's work: it opens a PR from the branch rux made for that agent
+// (or, for an agent in the task's guest, from the task's own ref rux/task-<id>; or it only marks
+// it chosen), interrupts the other agents and leaves their branches alone. Nothing here merges a
+// PR or deletes a branch. What a pick rests on (the user's consent, the pinned base and refs, the
+// evidence rux works out itself, one pick at a time) is in pick.go.
 //
 // Auto-pick is a project setting, off by default. When a wait_agents call sees a fan-out finish
 // (two or more results, nobody still working), rux either picks the clear winner (the setting is
-// on and authapi.Decide finds one) or asks the user, with a notification and the compare link,
-// once per set of results. The orchestrator's pick_result honours the same setting.
+// on and authapi.Decide finds one on rux's own evidence), asks the user to confirm the winner the
+// agents' reports suggest, or asks the user to pick, with a notification and the compare link,
+// once per set of results. The orchestrator's pick_result asks the user the same way.
 
 import (
 	"bytes"
@@ -36,20 +38,37 @@ func (s *server) taskResults(task *thread) authapi.TaskResults {
 	r := s.rosterOf(task)
 	m := task.view()
 	repo, base, set := s.pickTarget(&m)
-	return authapi.BuildResults(authapi.ResultsInput{Task: m.ID, Agents: r.Agents, Pick: m.Pick, Settings: set, Repo: repo, Base: base})
+	res := authapi.BuildResults(authapi.ResultsInput{Task: m.ID, Agents: r.Agents, Pick: m.Pick, Settings: set, Repo: repo, Base: base})
+	if m.PickPin != nil {
+		res.BaseCommit = m.PickPin.BaseCommit
+	}
+	for _, c := range res.Columns {
+		if c.Agent.Placement == "shared" {
+			res.TaskRef = taskRef(m.ID)
+		}
+	}
+	if ap := m.PickApproval; ap != nil {
+		if at, err := time.Parse(time.RFC3339, ap.Created); err == nil && time.Since(at) <= approvalTTL {
+			res.Approval = ap
+		}
+	}
+	res.Picking = s.picking(m.ID)
+	return res
 }
 
 // pickTarget is where a pick's PR goes for task m: the GitHub repo (owner/name, or ""), the base
-// branch ("" for the repo's default) and the project's auto-pick settings.
+// branch ("" for the repo's default), as the task pinned them when it started (else as its
+// project says now), and the project's auto-pick settings.
 func (s *server) pickTarget(m *threadMeta) (repo, base string, set authapi.PickSettings) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	repo = repoSlug(m.Repo)
-	if p := s.projects[m.Project]; p != nil {
-		repo = cmpOr(repoSlug(p.Repo), repo)
-		base = p.Branch
-		set = authapi.PickSettings{Auto: p.AutoPick, MaxLines: p.AutoPickMaxLines}
+	repo, base = s.projectTarget(m)
+	if p := m.PickPin; p != nil {
+		repo, base = p.Repo, p.Base
 	}
+	s.mu.Lock()
+	if p := s.projects[m.Project]; p != nil {
+		set = authapi.PickSettings{Auto: p.AutoPick, MaxLines: p.AutoPickMaxLines, TrustReviewer: p.AutoPickReviewer}
+	}
+	s.mu.Unlock()
 	if set.MaxLines <= 0 {
 		set.MaxLines = authapi.DefaultPickMaxLines
 	}
@@ -66,8 +85,13 @@ func (s *server) handleResults(w http.ResponseWriter, r *http.Request) {
 	writeJSONResp(w, 200, s.taskResults(t))
 }
 
-// handlePick is POST /api/threads/{id}/pick {"agent": NAME, "reason": "…", "pr": true}: the user
-// picks an agent's work. pr false only marks it chosen; by default a PR is opened from its branch.
+// handlePick is POST /api/threads/{id}/pick, the user's pick, on the owner's listener (friends and
+// guests can't reach it):
+//   - {"agent": NAME, "reason": "…", "pr": true, "commit": SHA}: pick an agent's work. pr false
+//     only marks it chosen; by default a PR is opened. commit, when given, is the agent's commit
+//     the user saw: the pick is refused if it moved.
+//   - {"approval": ID} confirms the pick the orchestrator (or auto-pick) asked for, as it was
+//     shown; with "decline": true it's declined. Either way the approval is used up.
 func (s *server) handlePick(w http.ResponseWriter, r *http.Request) {
 	t := s.get(r.PathValue("id"))
 	if t == nil {
@@ -75,14 +99,26 @@ func (s *server) handlePick(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Agent, Reason string
-		PR            *bool `json:"pr"`
+		Agent, Reason, Commit, Approval string
+		Decline                         bool
+		PR                              *bool `json:"pr"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {
 		httpErr(w, 400, "bad JSON")
 		return
 	}
-	p, err := s.pickAgent(r.Context(), t, req.Agent, "user", strings.TrimSpace(req.Reason), req.PR == nil || *req.PR)
+	var p *authapi.TaskPick
+	var err error
+	if req.Approval != "" {
+		p, err = s.confirmPick(r.Context(), t, req.Approval, req.Decline)
+		if err == nil && p == nil {
+			writeJSONResp(w, 200, map[string]any{"declined": true})
+			return
+		}
+	} else {
+		p, err = s.pick(r.Context(), t, pickRequest{Agent: req.Agent, By: "user", Reason: strings.TrimSpace(req.Reason), PR: req.PR == nil || *req.PR,
+			Commit: strings.TrimSpace(req.Commit)})
+	}
 	if err != nil {
 		code := 400
 		if ce := (*conflictError)(nil); errors.As(err, &ce) {
@@ -94,69 +130,129 @@ func (s *server) handlePick(w http.ResponseWriter, r *http.Request) {
 	writeJSONResp(w, 200, p)
 }
 
-// pickAgent keeps agent name's work in task: it opens a PR from the agent's branch when wantPR
-// (and the repo is on GitHub, and the agent has a branch), interrupts the other agents' turns,
-// keeps their branches, and records the pick on the task with a note in its log (which notifies
-// the user, unless they picked). It never merges. Picking another agent later switches the pick;
-// the earlier PR stays open for the user to close.
+// pickAgent picks agent name's work in task: pick, with the commit as it is now.
 func (s *server) pickAgent(ctx context.Context, task *thread, name, by, reason string, wantPR bool) (*authapi.TaskPick, error) {
-	c := s.agentOfTask(task, name)
-	if c == nil {
-		return nil, fmt.Errorf("no agent %q in this task", name)
+	return s.pick(ctx, task, pickRequest{Agent: name, By: by, Reason: reason, PR: wantPR})
+}
+
+// pick makes a pick, one at a time per task.
+func (s *server) pick(ctx context.Context, task *thread, req pickRequest) (*authapi.TaskPick, error) {
+	release, err := s.lockPick(ctx, task.meta.ID)
+	if err != nil {
+		return nil, err
 	}
-	c.mu.Lock()
-	a := s.agentSummaryLocked(c)
-	c.mu.Unlock()
-	if authapi.IsReviewer(a) {
-		return nil, fmt.Errorf("%s is a reviewer: pick one of the agents whose work it reviewed", a.Name)
+	defer release()
+	return s.pickLocked(ctx, task, req)
+}
+
+// pickLocked keeps an agent's work in task; the task's pick lock is held. It works out the agent's
+// commit itself (refused if it isn't the one the picker saw), and:
+//   - for an agent in the task's guest, builds the task's ref from the pinned base and that commit
+//     in a worktree of its own, and pushes that ref alone (to the pinned repo);
+//   - for one with its own guest, takes the branch rux made for it as the PR's head.
+//
+// Then it opens a PR into the pinned base (when wanted, on GitHub, with a head), or updates the
+// task's PR when the head is the same and closes the earlier PR with a note when it isn't;
+// interrupts the other agents' turns, keeps their branches, and records the pick with a note in
+// the task's log (which notifies the user, unless they picked). The same commit picked again is
+// the same pick. It never merges a PR.
+func (s *server) pickLocked(ctx context.Context, task *thread, req pickRequest) (*authapi.TaskPick, error) {
+	c, a, err := s.pickableAgent(task, req.Agent)
+	if err != nil {
+		return nil, err
+	}
+	pin := s.ensurePin(ctx, task)
+	cand, err := s.candidateOf(ctx, task, c, pin)
+	if err != nil {
+		return nil, err
+	}
+	if req.Commit != "" && req.Commit != cand.Commit {
+		return nil, fmt.Errorf("%s's work changed since (its commit is %s now, not %s): look again, then pick", a.Name, cmpOr(shortSHA(cand.Commit), "unknown"), shortSHA(req.Commit))
+	}
+	head := cand.Head
+	if cand.Shared {
+		head = taskRef(task.meta.ID)
+	}
+	if ap := req.Approval; ap != nil && (ap.AgentID != a.ID || ap.Commit != cand.Commit || ap.Head != head || ap.Base != pin.Base || ap.Repo != pin.Repo) {
+		return nil, fmt.Errorf("picking %s isn't what you confirmed any more (its commit, branch or the PR's base changed): look again, then pick", a.Name)
 	}
 	m := task.view()
-	if prev := m.Pick; prev != nil && prev.Agent == a.Name && (prev.PR > 0 || !wantPR) {
-		return prev, nil // already picked
+	prev := m.Pick
+	if prev != nil && prev.AgentID == a.ID && cand.Commit != "" && prev.Commit == cand.Commit && (prev.PR > 0 || !req.PR) {
+		return prev, nil // already picked: the same commit is the same pick
 	}
-	branch := a.Branch
-	if a.Result != nil && a.Result.Branch != "" {
-		branch = a.Result.Branch
+	task.mu.Lock()
+	cutShort := task.meta.PickBusy
+	task.meta.PickBusy = &pickBusy{Agent: a.Name, By: req.By, Started: time.Now().UTC()}
+	task.saveMeta()
+	task.mu.Unlock()
+	defer func() {
+		task.mu.Lock()
+		task.meta.PickBusy = nil
+		task.saveMeta()
+		task.mu.Unlock()
+	}()
+	if cutShort != nil {
+		task.event(ruxEv("rux_setup", "text", "the last pick (of "+cutShort.Agent+") was cut short; this one starts over from the base"))
 	}
-	repo, base, _ := s.pickTarget(&m)
-	p := &authapi.TaskPick{Agent: a.Name, AgentID: a.ID, Branch: branch, Base: base, By: by, Reason: clipText(reason, 500),
-		At: time.Now().UTC().Format(time.RFC3339)}
-	if m.Pick != nil && m.Pick.Agent != a.Name {
-		p.Previous = m.Pick.Agent
+	p := &authapi.TaskPick{Agent: a.Name, AgentID: a.ID, Commit: cand.Commit, Base: pin.Base, By: req.By, Asked: req.Asked,
+		Reason: clipText(req.Reason, 500), At: time.Now().UTC().Format(time.RFC3339)}
+	if prev != nil && prev.Agent != a.Name {
+		p.Previous = prev.Agent
 	}
-	if cm := c.view(); cm.Placement == "shared" && cm.Worktree != "" && !cm.ReadOnly && cm.Branch != "" {
-		// A shared agent's branch is in the task's checkout: it's merged into the task's branch
-		// there, and the PR is the task's. A conflict stops the pick, for the user to decide.
-		mr, err := s.mergePick(ctx, task, c, base)
+	wantPR := req.PR
+	if cand.Shared {
+		if pin.BaseCommit == "" {
+			return nil, errors.New("rux couldn't pin the task's base commit (its checkout isn't readable now): wake the task and pick again")
+		}
+		if cand.Commit == "" {
+			return nil, fmt.Errorf("rux can't find %s's commit on %s in the task's checkout", a.Name, cand.Head)
+		}
+		mr, err := s.buildTaskRef(ctx, task, a.Name, cand.Head, head, pin.BaseCommit, cand.Commit)
 		if err != nil {
 			var ce *conflictError
-			if errors.As(err, &ce) && by != "auto" { // auto-pick asks the user itself (afterFanIn)
+			if errors.As(err, &ce) && req.By != "auto" { // auto-pick asks the user itself (afterFanIn)
 				task.event(ruxEv("rux_pick_needed", "text", "picking "+a.Name+" stopped: "+err.Error(), "why", "conflict"))
 				s.taskPoke(task.meta.ID)
 			}
 			return nil, err
 		}
-		p.From, p.Merged, branch, p.Branch = cm.Branch, mr.How, mr.Branch, mr.Branch
-		if wantPR && repo != "" && s.gh.enabled() {
-			if err := s.pushTaskBranch(ctx, task, mr.Branch); err != nil {
-				p.Error, wantPR = "couldn't push "+mr.Branch+": "+err.Error(), false
+		p.From, p.Merged, p.Branch, p.Head = cand.Head, mr.How, head, mr.Head
+		if wantPR && pin.Repo != "" && s.gh.enabled() {
+			if err := s.pushTaskRef(ctx, task, pin, head, mr.Head, pin.Pushed); err != nil {
+				p.Error, wantPR = "couldn't push "+head+": "+err.Error(), false
+			}
+		}
+	} else {
+		p.Branch, p.Head = head, cand.Commit
+		if head != "" {
+			if err := s.checkPickRef(task, pin, head, false); err != nil {
+				p.Error, wantPR = err.Error(), false
 			}
 		}
 	}
 	if wantPR {
 		switch {
-		case repo == "":
+		case pin.Repo == "":
 			p.Error = "the project isn't a GitHub repo, so it's marked chosen"
-		case branch == "":
-			p.Error = a.Name + " reported no branch, so it's marked chosen"
+		case head == "":
+			p.Error = a.Name + " has no branch rux made for it, so it's marked chosen"
 		case !s.gh.enabled():
 			p.Error = "GitHub is off on this authority, so it's marked chosen"
+		case prev != nil && prev.PR > 0 && prev.Branch == head:
+			// The same head (the task's ref, rebuilt): its PR now shows the new pick.
+			p.PR, p.PRURL, p.Base = prev.PR, prev.PRURL, prev.Base
+			s.notePR(ctx, pin.Repo, prev.PR, "rux: the pick changed to "+a.Name+"'s work (commit "+shortSHA(cand.Commit)+"); this branch was rebuilt from the base and that commit.",
+				map[string]any{"title": prTitle(&m, a), "body": prBody(&m, a, p)})
 		default:
-			n, u, b, err := s.openPR(ctx, repo, branch, base, prTitle(&m, a), prBody(&m, a, p))
+			n, u, b, err := s.openPR(ctx, pin.Repo, head, pin.Base, prTitle(&m, a), prBody(&m, a, p))
 			if err != nil {
 				p.Error = "couldn't open a PR: " + err.Error()
 			} else {
 				p.PR, p.PRURL, p.Base = n, u, b
+				if prev != nil && prev.PR > 0 && prev.PR != n {
+					s.closePR(ctx, pin.Repo, prev.PR, fmt.Sprintf("rux: the pick changed to %s's work, in #%d; closing this one (nothing was merged).", a.Name, n))
+				}
 			}
 		}
 	}
@@ -171,15 +267,36 @@ func (s *server) pickAgent(ctx context.Context, task *thread, name, by, reason s
 	}
 	task.mu.Lock()
 	task.meta.Pick = p
+	if ap := task.meta.PickApproval; ap != nil && ap.AgentID != a.ID {
+		task.meta.PickApproval = nil // a pick asked for another agent is moot now
+	}
 	task.saveMeta()
 	task.mu.Unlock()
-	task.event(ruxEv("rux_pick", "agent", p.Agent, "id", p.AgentID, "by", by, "reason", p.Reason, "branch", p.Branch,
+	task.event(ruxEv("rux_pick", "agent", p.Agent, "id", p.AgentID, "by", p.By, "reason", p.Reason, "branch", p.Branch, "commit", p.Commit,
 		"pr", p.PR, "pr_url", p.PRURL, "error", p.Error, "previous", p.Previous, "text", pickText(p)))
 	s.taskPoke(task.meta.ID)
 	if s.hub.active() {
 		s.hub.publish(authapi.PackEvent{Type: authapi.EventThreadStatus, Data: s.summaryOf(task)})
 	}
 	return p, nil
+}
+
+// notePR comments on PR n and updates its title and body (patch); errors are only logged in the
+// pick's PR, since the pick stands.
+func (s *server) notePR(ctx context.Context, repo string, n int, note string, patch map[string]any) {
+	token, err := s.gh.ghToken()
+	if err != nil {
+		return
+	}
+	if patch != nil {
+		ghSend(ctx, token, "PATCH", fmt.Sprintf("repos/%s/pulls/%d", repo, n), patch, &struct{}{})
+	}
+	ghSend(ctx, token, "POST", fmt.Sprintf("repos/%s/issues/%d/comments", repo, n), map[string]any{"body": note}, &struct{}{})
+}
+
+// closePR closes PR n with a note. It never merges it.
+func (s *server) closePR(ctx context.Context, repo string, n int, note string) {
+	s.notePR(ctx, repo, n, note, map[string]any{"state": "closed"})
 }
 
 // pickText is a pick as a notification and the timeline say it: "picked impl-claude: tests pass,
@@ -198,11 +315,11 @@ func pickText(p *authapi.TaskPick) string {
 	}
 	switch {
 	case p.Merged != "" && p.PR > 0:
-		s += fmt.Sprintf(" · merged into %s · PR #%d", p.Branch, p.PR)
+		s += fmt.Sprintf(" · on %s · PR #%d", p.Branch, p.PR)
 	case p.PR > 0:
 		s += fmt.Sprintf(" · PR #%d", p.PR)
 	case p.Merged != "" && p.Error == "":
-		s += " · merged into " + p.Branch
+		s += " · on " + p.Branch
 	case p.Error != "":
 		s += " · " + p.Error
 	}
@@ -237,7 +354,9 @@ func prBody(m *threadMeta, a authapi.AgentSummary, p *authapi.TaskPick) string {
 		}
 	}
 	if p.Merged != "" {
-		fmt.Fprintf(&b, "\n`%s` was merged into this branch (%s) in the task's checkout. ", p.From, p.Merged)
+		fmt.Fprintf(&b, "\nThis branch is the task's own: the task's base plus `%s` at %s (%s), built by rux in a worktree of its own. ", p.From, shortSHA(p.Commit), p.Merged)
+	} else if p.Commit != "" {
+		fmt.Fprintf(&b, "\nPicked at commit %s. ", shortSHA(p.Commit))
 	}
 	b.WriteString("\nThe other agents' branches are kept. rux never merges the PR: that's yours.\n")
 	return b.String()
@@ -297,8 +416,13 @@ func (s *server) openPR(ctx context.Context, repo, head, base, title, body strin
 
 // ghPost POSTs JSON to a GitHub REST path, decoding the answer (an error's too) into v.
 func ghPost(ctx context.Context, token, path string, in, v any) (int, error) {
+	return ghSend(ctx, token, "POST", path, in, v)
+}
+
+// ghSend sends JSON to a GitHub REST path with method, decoding the answer into v.
+func ghSend(ctx context.Context, token, method, path string, in, v any) (int, error) {
 	b, _ := json.Marshal(in)
-	req, err := http.NewRequestWithContext(ctx, "POST", ghRESTURL+strings.TrimPrefix(path, "/"), bytes.NewReader(b))
+	req, err := http.NewRequestWithContext(ctx, method, ghRESTURL+strings.TrimPrefix(path, "/"), bytes.NewReader(b))
 	if err != nil {
 		return 0, err
 	}
@@ -333,8 +457,10 @@ func resultsKey(r authapi.TaskResults) string {
 
 // afterFanIn runs when wait_agents saw the agents it waited for settle. When the task's fan-out
 // is in (two or more results, nobody working, nothing picked) and this set of results hasn't been
-// dealt with, it auto-picks a clear winner (the project's setting) or asks the user. It returns a
-// note for the orchestrator ("" when there's nothing to say).
+// dealt with, it works out each agent's commit and diff (and, with auto-pick on, runs the tests
+// itself when it simply can), then auto-picks a clear winner on that evidence, asks the user to
+// confirm the winner the agents' own reports suggest, or asks the user to pick. It returns a note
+// for the orchestrator ("" when there's nothing to say).
 func (s *server) afterFanIn(ctx context.Context, task *thread) string {
 	res := s.taskResults(task)
 	if !res.Compare || !res.Settled || res.Pick != nil {
@@ -349,6 +475,8 @@ func (s *server) afterFanIn(ctx context.Context, task *thread) string {
 	task.meta.PickAsked = key
 	task.saveMeta()
 	task.mu.Unlock()
+	verifyNote := s.gatherEvidence(ctx, task, res.Settings.Auto)
+	res = s.taskResults(task)
 	link := fmt.Sprintf("[the results](rux:thread/%s)", task.meta.ID)
 	if res.Settings.Auto && res.Decision.Clear {
 		p, err := s.pickAgent(ctx, task, res.Decision.Agent, "auto", res.Decision.Reason, true)
@@ -364,10 +492,19 @@ func (s *server) afterFanIn(ctx context.Context, task *thread) string {
 		res.Decision.Why = "auto-pick couldn't pick: " + err.Error()
 	}
 	why := res.Decision.Why
+	if verifyNote != "" && res.Settings.Auto {
+		why += " (" + verifyNote + ")"
+	}
+	if res.Settings.Auto && res.Decision.Suggest != "" {
+		if _, err := s.requestPick(ctx, task, res.Decision.Suggest, res.Decision.SuggestReason, "auto"); err == nil {
+			return fmt.Sprintf("\n\nThe fan-out is in. By the agents' own reports %s looks like the winner (%s), but auto-pick picks only on evidence rux works out itself (%s), so the user was asked to confirm picking %s, with %s to compare. Summarize the comparison for them and link it; only their confirmation picks.",
+				res.Decision.Suggest, res.Decision.SuggestReason, why, res.Decision.Suggest, link)
+		}
+	}
 	if !res.Settings.Auto {
 		why = "auto-pick is off for this project"
-		if res.Decision.Clear {
-			why += fmt.Sprintf("; %s looks like the winner (%s)", res.Decision.Agent, res.Decision.Reason)
+		if res.Decision.Suggest != "" {
+			why += fmt.Sprintf("; %s looks like the winner (%s)", res.Decision.Suggest, res.Decision.SuggestReason)
 		}
 	}
 	task.event(ruxEv("rux_pick_needed", "text", "needs your pick: "+why, "why", why))
@@ -375,53 +512,44 @@ func (s *server) afterFanIn(ctx context.Context, task *thread) string {
 	if s.hub.active() {
 		s.hub.publish(authapi.PackEvent{Type: authapi.EventThreadStatus, Data: s.summaryOf(task)})
 	}
-	return "\n\nThe fan-out is in; the user picks (" + why + "). They were notified, with " + link + " to compare. Summarize the comparison for them and link it; don't pick for them: call pick_result only with the agent they name."
+	return "\n\nThe fan-out is in; the user picks (" + why + "). They were notified, with " + link + " to compare. Summarize the comparison for them and link it; don't pick for them. If they tell you which agent's work to keep, call pick_result with it: that puts a confirm card in front of them, and only their tap picks."
 }
 
-// userNamedLocked: the user's latest message in t names agent (as a word). t.mu is held.
-func (t *thread) userNamedLocked(agent string) bool {
-	for i := len(t.events) - 1; i >= 0 && i >= len(t.events)-2000; i-- {
-		var se storedEvent
-		if json.Unmarshal(t.events[i], &se) != nil || !bytes.Contains(se.Ev, []byte(`"rux_user"`)) {
+// gatherEvidence works out the commit and diff of each implementer of task that reported, and
+// with tests (auto-pick on) runs their tests itself when it simply can. It returns why it didn't
+// run the tests, or "".
+func (s *server) gatherEvidence(ctx context.Context, task *thread, tests bool) string {
+	pin := s.ensurePin(ctx, task)
+	cands := map[*thread]candidate{}
+	for _, c := range s.childrenOf(task) {
+		m := c.view()
+		c.mu.Lock()
+		a := s.agentSummaryLocked(c)
+		c.mu.Unlock()
+		if m.Result == nil || m.Archived || authapi.IsReviewer(a) {
 			continue
 		}
-		var e struct{ Type, Text string }
-		if json.Unmarshal(se.Ev, &e) != nil || e.Type != "rux_user" || strings.HasPrefix(e.Text, wakePrefix) {
-			continue
+		cand, err := s.candidateOf(ctx, task, c, pin)
+		if err != nil {
+			c.mu.Lock()
+			c.meta.Evidence = &authapi.PickEvidence{Error: err.Error(), At: time.Now().UTC().Format(time.RFC3339)}
+			c.saveMeta()
+			c.mu.Unlock()
+			return err.Error()
 		}
-		return containsWord(strings.ToLower(e.Text), strings.ToLower(agent))
+		cands[c] = cand
 	}
-	return false
+	if !tests || len(cands) < 2 {
+		return ""
+	}
+	return s.verifyTests(ctx, task, cands)
 }
 
-// containsWord: w is in s, not as part of a longer name.
-func containsWord(s, w string) bool {
-	if w == "" {
-		return false
-	}
-	isName := func(r byte) bool {
-		return r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_' || r == '.'
-	}
-	for i := 0; ; {
-		j := strings.Index(s[i:], w)
-		if j < 0 {
-			return false
-		}
-		j += i
-		end := j + len(w)
-		before := j == 0 || !isName(s[j-1])
-		after := end == len(s) || !isName(s[end]) || (s[end] == '.' && (end+1 == len(s) || !isName(s[end+1])))
-		if before && after {
-			return true
-		}
-		i = j + 1
-	}
-}
-
-// pickResultTool is the orchestrator's pick_result. auto asks rux to pick by the project's
-// auto-pick rules, which refuses when the setting is off or the winner isn't clear (or isn't
-// agent). Without auto it relays the user's choice, and is refused unless the user's latest
-// message names the agent.
+// pickResultTool is the orchestrator's pick_result. Only the user picks: without auto it asks
+// them to confirm picking agent (a card in the app; their tap picks). With auto it picks by the
+// project's auto-pick rules when the setting is on and rux's own evidence makes agent the clear
+// winner, and otherwise asks the user the same way. Nothing the orchestrator or an agent writes
+// counts as the user's consent.
 func (s *server) pickResultTool(ctx context.Context, task *thread, agent, reason string, auto bool) (string, error) {
 	agent = strings.TrimPrefix(strings.TrimSpace(agent), "@")
 	if agent == "" {
@@ -430,34 +558,40 @@ func (s *server) pickResultTool(ctx context.Context, task *thread, agent, reason
 	if len(s.childrenOf(task)) == 0 {
 		return "", errors.New("this thread has no agents to pick from")
 	}
-	res := s.taskResults(task)
-	by := "orchestrator"
+	asked := "orchestrator"
 	if auto {
+		res := s.taskResults(task)
 		if !res.Settings.Auto {
-			return "", fmt.Errorf("auto-pick is off for this project: the user picks in the compare view ([the results](rux:thread/%s)). Ask them, and call pick_result without auto once they name an agent", task.meta.ID)
+			return "", fmt.Errorf("auto-pick is off for this project: the user picks in the compare view ([the results](rux:thread/%s)). Ask them; once they name an agent, call pick_result without auto to put a confirm card in front of them", task.meta.ID)
 		}
-		if !res.Decision.Clear {
-			return "", fmt.Errorf("no clear winner (%s): ask the user to pick in [the results](rux:thread/%s)", res.Decision.Why, task.meta.ID)
-		}
-		if res.Decision.Agent != agent {
+		if res.Decision.Clear && res.Decision.Agent != agent {
 			return "", fmt.Errorf("by the auto-pick rules the winner is %s (%s), not %s; ask the user if you disagree", res.Decision.Agent, res.Decision.Reason, agent)
 		}
-		by, reason = "auto", cmpOr(res.Decision.Reason, reason)
-	} else {
-		task.mu.Lock()
-		named := task.userNamedLocked(agent)
-		task.mu.Unlock()
-		if !named {
-			return "", fmt.Errorf("only the user picks, unless auto-pick is on: ask them which agent's work to keep (the compare view is at [the results](rux:thread/%s)), then call pick_result with the agent they name", task.meta.ID)
+		if res.Decision.Clear {
+			p, err := s.pickAgent(ctx, task, agent, "auto", res.Decision.Reason, true)
+			if err != nil {
+				return "", err
+			}
+			return pickToolText(p), nil
 		}
+		asked = "auto"
 	}
-	p, err := s.pickAgent(ctx, task, agent, by, reason, true)
+	ap, err := s.requestPick(ctx, task, agent, reason, asked)
 	if err != nil {
 		return "", err
 	}
+	out := "Asked the user to confirm picking " + approvalText(ap) + ". "
+	if asked == "auto" {
+		out = "Auto-pick picks only on evidence rux works out itself, and that doesn't make " + agent + " the clear winner, so the user was asked to confirm picking " + approvalText(ap) + ". "
+	}
+	return out + fmt.Sprintf("Nothing is picked until they tap confirm in the app ([the results](rux:thread/%s)); you'll get a message when they answer. Don't ask again meanwhile, and never merge.", task.meta.ID), nil
+}
+
+// pickToolText is a pick as pick_result tells the orchestrator.
+func pickToolText(p *authapi.TaskPick) string {
 	out := "Picked " + p.Agent + "."
 	if p.Merged != "" {
-		out += fmt.Sprintf(" Its branch %s was merged into the task's branch %s in your checkout (%s).", p.From, p.Branch, p.Merged)
+		out += fmt.Sprintf(" Its commit %s (on %s) went onto the task's branch %s, built from the base in a worktree of its own (%s); your checkout wasn't touched.", shortSHA(p.Commit), p.From, p.Branch, p.Merged)
 	}
 	switch {
 	case p.PRURL != "":
@@ -468,7 +602,7 @@ func (s *server) pickResultTool(ctx context.Context, task *thread, agent, reason
 	if len(p.Stopped) > 0 {
 		out += " Stopped " + strings.Join(p.Stopped, ", ") + "."
 	}
-	return out + " The other agents' branches are kept. Never merge: that's the user's.", nil
+	return out + " The other agents' branches are kept. Never merge: that's the user's."
 }
 
 // resultsText is the compare view as text, for task_results.
@@ -513,21 +647,37 @@ func resultsText(r authapi.TaskResults) string {
 		res := a.Result
 		fmt.Fprintf(&b, "  %s: %s\n", cmpOr(res.Status, "reported"), strings.ReplaceAll(res.Summary, "\n", " "))
 		if res.Tests != nil {
-			fmt.Fprintf(&b, "  tests: %s", testsText(res.Tests))
+			fmt.Fprintf(&b, "  tests (as it reported them): %s", testsText(res.Tests))
 			if len(res.Tests.Failing) > 0 {
 				fmt.Fprintf(&b, "; failing: %s", strings.Join(res.Tests.Failing, ", "))
 			}
 			b.WriteString("\n")
 		}
-		if res.DiffStat != "" {
-			fmt.Fprintf(&b, "  diff: %s", res.DiffStat)
-			if c.Diff.Known {
-				fmt.Fprintf(&b, " (%d lines)", c.Diff.Lines())
+		if c.Verified != nil {
+			v := "fail"
+			if *c.Verified {
+				v = "pass"
+			}
+			fmt.Fprintf(&b, "  tests (rux ran %s): %s\n", a.Evidence.Tests.Cmd, v)
+		}
+		switch {
+		case c.Diff.Known:
+			fmt.Fprintf(&b, "  diff (from git): +%d -%d in %d files (%d lines)", c.Diff.Added, c.Diff.Deleted, c.Diff.Files, c.Diff.Lines())
+			if res.DiffStat != "" {
+				fmt.Fprintf(&b, "; it reported %s", res.DiffStat)
 			}
 			b.WriteString("\n")
+		case res.DiffStat != "":
+			fmt.Fprintf(&b, "  diff (as it reported it): %s\n", res.DiffStat)
 		}
-		if res.Branch != "" {
-			fmt.Fprintf(&b, "  branch: %s\n", res.Branch)
+		if a.WorkBranch != "" {
+			fmt.Fprintf(&b, "  branch: %s", a.WorkBranch)
+			if a.Evidence != nil && a.Evidence.Commit != "" {
+				fmt.Fprintf(&b, " at %s", shortSHA(a.Evidence.Commit))
+			}
+			b.WriteString("\n")
+		} else if res.Branch != "" {
+			fmt.Fprintf(&b, "  branch (as it reported it): %s\n", res.Branch)
 		}
 		if c.Score != nil {
 			fmt.Fprintf(&b, "  score: %.1f\n", *c.Score)
@@ -548,12 +698,17 @@ func resultsText(r authapi.TaskResults) string {
 	switch {
 	case r.Pick != nil:
 		fmt.Fprintf(&b, "%s.\n", strings.ToUpper(pickText(r.Pick)[:1])+pickText(r.Pick)[1:])
+	case r.Approval != nil:
+		fmt.Fprintf(&b, "Waiting for the user to confirm picking %s.\n", approvalText(r.Approval))
 	case r.Settings.Auto && r.Decision.Clear:
-		fmt.Fprintf(&b, "Auto-pick is on: %s is the clear winner (%s); pick_result with auto: true keeps it.\n", r.Decision.Agent, r.Decision.Reason)
+		fmt.Fprintf(&b, "Auto-pick is on: %s is the clear winner on rux's own evidence (%s); pick_result with auto: true keeps it.\n", r.Decision.Agent, r.Decision.Reason)
 	case r.Settings.Auto:
-		fmt.Fprintf(&b, "Auto-pick is on, but there's no clear winner: %s. The user picks.\n", r.Decision.Why)
+		fmt.Fprintf(&b, "Auto-pick is on, but there's no clear winner on rux's own evidence: %s. The user picks.\n", r.Decision.Why)
 	default:
 		b.WriteString("Auto-pick is off for this project: the user picks in the compare view.\n")
+	}
+	if r.Pick == nil && r.Decision.Suggest != "" {
+		fmt.Fprintf(&b, "By the agents' own reports (advisory) %s looks like the winner: %s.\n", r.Decision.Suggest, r.Decision.SuggestReason)
 	}
 	fmt.Fprintf(&b, "Link the comparison for the user as [the results](rux:thread/%s).", r.Task)
 	return b.String()

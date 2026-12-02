@@ -262,7 +262,7 @@ var managerTools = []mcpTool{
 				"take":           map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "what's worth taking from the others into the recommended work"}}}}, "summary")},
 	{"task_results", "Compare your agents' results after a fan-out: each one's summary, tests, diff size, branch, cost and time, the reviewer's verdict and risks, whether one was picked, and what auto-pick makes of them. The user sees the same in the compare view.",
 		obj(map[string]any{})},
-	{"pick_result", "Keep one agent's work after a fan-out: rux opens a PR from its branch (it never merges), stops the other agents and keeps their branches. Only the user picks, unless the project's auto-pick setting is on: call it with auto: true to pick by its rules (a clear winner: its tests alone pass, or the reviewer rates it clearly better; no reviewer risks; a small diff), or without auto to relay the agent the user named. rux refuses anything else.",
+	{"pick_result", "Ask to keep one agent's work after a fan-out. Only the user picks: without auto this puts a confirm card in front of them (the agent, its commit, the PR it opens) and returns; the pick happens only when they tap confirm in the app, and you're told. With auto: true, rux picks by the project's auto-pick rules when the setting is on and its own evidence (the tests rux ran, the diff from git) makes a clear winner; otherwise it asks the user the same way. A pick opens a PR (from the agent's branch, or from the task's ref rux/task-<id> for an agent in your guest); it never merges, and the other agents' branches are kept.",
 		obj(map[string]any{"agent": str("the agent whose work to keep, by name"),
 			"reason": str("why, in a sentence (shown to the user and in the PR)"),
 			"auto":   map[string]any{"type": "boolean", "description": "pick by the project's auto-pick rules rather than relaying the user's choice"}}, "agent")},
@@ -612,6 +612,13 @@ func (s *server) callManagerToolCtx(ctx context.Context, mgr *thread, name strin
 				req.Guest, req.Placement = mgr.view().Guest, authapi.Placement{Authority: s.authName()}
 			}
 		}
+		if task {
+			// The task's picks are pinned to its repo and base as they are now (pick.go).
+			s.ensurePin(ctx, mgr)
+			if req.Share == nil && !req.ReadOnly {
+				req.WorkBranch = agentWorkBranch(mgr.meta.ID, req.Name) // its own guest checks it out
+			}
+		}
 		var view any
 		var err error
 		if req.Share != nil {
@@ -681,7 +688,13 @@ func (s *server) callManagerToolCtx(ctx context.Context, mgr *thread, name strin
 		}
 		res := authapi.AgentResult{Summary: a.Summary, Status: strings.TrimSpace(a.Status), Tests: parseTests(a.Tests), DiffStat: clipText(strings.TrimSpace(a.DiffStat), 200),
 			Risks: a.Risks, Branch: strings.TrimSpace(a.Branch), Files: clipList(a.Files, 200, 300), Review: cleanReview(a.Review)}
-		if res.Branch == "" {
+		// The branch is the one rux made for the agent; a report can't name another.
+		if wb := workBranchOf(mgr.view()); wb != "" {
+			if res.Branch != "" && res.Branch != wb {
+				return nil, fmt.Errorf("your work branch is %s (rux made it for you, and a pick's PR comes from it): commit your work there, then report again with branch %s or none", wb, wb)
+			}
+			res.Branch = wb
+		} else if res.Branch == "" {
 			res.Branch = mgr.view().Branch
 		}
 		if err := s.reportResult(mgr, res); err != nil {

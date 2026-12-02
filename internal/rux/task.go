@@ -224,6 +224,7 @@ func (s *server) agentSummaryLocked(t *thread) authapi.AgentSummary {
 		Tokens: t.tokens, Cost: t.cost, Turns: t.turns, Guest: m.Guest, Branch: m.Branch,
 		Authority: s.authName(), Budget: m.Budget, Result: m.Result, Created: m.Created.UTC().Format(time.RFC3339),
 		Placement: m.Placement, Worktree: m.Worktree, Base: m.WorktreeBase, ReadOnly: m.ReadOnly,
+		WorkBranch: workBranchOf(*m), Evidence: m.Evidence,
 	}
 	if s.agentOf(m.Model) == "codex" && m.Engine != "harness" {
 		a.Engine = "codex"

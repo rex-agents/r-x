@@ -14,14 +14,16 @@ package rux
 // asks for a size, runtime or authority of its own gets its own guest (placement "own") instead,
 // and start_thread says why; asked for "shared" explicitly, it's refused.
 //
-// Picking a shared agent's work merges its branch into the task's branch, in the task's checkout,
-// and the PR is the task's. Worktrees are removed when their agent is removed, and with the task.
+// Picking a shared agent's work builds the task's own ref, rux/task-<id>, from the pinned base
+// and the agent's commit, in a worktree of its own (pick.go); the task's checkout isn't touched,
+// and the PR comes from that ref. Worktrees are removed when their agent is removed, and with the
+// task.
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
+
 	"net/http"
 	"os/exec"
 	"path/filepath"
@@ -357,105 +359,6 @@ func (s *server) wakeShared(t *thread, m threadMeta) error {
 	script := s.runnerScript(&m, guestRuntime(&m), runnerLog(&m))
 	if out, err := exec.Command(s.roxBin, "exec", m.Guest, "--", "sh", "-c", script).CombinedOutput(); err != nil {
 		return errors.New("couldn't restart the runner: " + outputLine(string(out), err))
-	}
-	return nil
-}
-
-// ---- picking a shared agent's work: a merge into the task's branch ----
-
-// conflictError is a pick whose merge conflicts: nothing was changed.
-type conflictError struct {
-	agent, from, into string
-	files             []string
-}
-
-func (e *conflictError) Error() string {
-	return fmt.Sprintf("merging %s's branch %s into %s conflicts in %s; the merge was aborted, so nothing changed. Ask %s to merge %s into its branch and resolve it (or resolve it in the task's checkout), then pick again",
-		e.agent, e.from, e.into, strings.Join(e.files, ", "), e.agent, e.into)
-}
-
-// taskPRBranch is the branch a task's picked work goes on when the task works on the PR's base
-// itself: rux/<title>-<id>.
-func taskPRBranch(m *threadMeta) string {
-	b := slug(m.Title)
-	if len(b) > 40 {
-		b = strings.Trim(b[:40], "-")
-	}
-	id := m.ID
-	if len(id) > 6 {
-		id = id[len(id)-6:]
-	}
-	return "rux/" + cmpOr(b, "task") + "-" + id
-}
-
-// mergeResult is what a pick's merge did.
-type mergeResult struct {
-	Branch string // the task's branch the work went into
-	How    string // fast-forward, merge or up to date
-}
-
-// mergePick merges agent c's worktree branch into the task's branch, in the task's checkout. When
-// the task works on the PR's base itself (base; "" for the remote's default), the work goes on a
-// new branch, taskPRBranch, checked out there instead: rux never commits to the base. A conflict
-// aborts the merge and is a *conflictError.
-func (s *server) mergePick(ctx context.Context, task, c *thread, base string) (mergeResult, error) {
-	tm, cm := task.view(), c.view()
-	from, name := cm.Branch, cmpOr(cm.Name, cm.ID)
-	if tm.WorkDir == "" {
-		return mergeResult{}, errors.New("rux doesn't know the task's checkout")
-	}
-	nb := shQuote(taskPRBranch(&tm))
-	script := `cd ` + shQuote(tm.WorkDir) + ` || exit 10; ` + gitIdentity +
-		`if [ -d ` + shQuote(cm.Worktree) + ` ] && [ -n "$(git -C ` + shQuote(cm.Worktree) + ` status --porcelain)" ]; then echo rux-dirty=1; exit 4; fi; ` +
-		`cur=$(git symbolic-ref --short -q HEAD || true); base=` + shQuote(base) + `; ` +
-		`[ -n "$base" ] || base=$(git symbolic-ref --short -q refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##'); ` +
-		`if [ -z "$cur" ] || [ "$cur" = "$base" ]; then ` +
-		`if git show-ref --verify -q refs/heads/` + nb + `; then git checkout -q ` + nb + ` || exit 11; else git checkout -q -b ` + nb + ` || exit 11; fi; cur=` + nb + `; fi; ` +
-		`echo "rux-branch=$cur"; ` +
-		`if git merge-base --is-ancestor ` + shQuote(from) + ` HEAD; then echo rux-merged=up-to-date; exit 0; fi; ` +
-		`if git merge --ff-only -q ` + shQuote(from) + ` >/dev/null 2>&1; then echo rux-merged=fast-forward; exit 0; fi; ` +
-		`if git $id merge --no-edit -q ` + shQuote(from) + `; then echo rux-merged=merge; exit 0; fi; ` +
-		`files=$(git diff --name-only --diff-filter=U | tr '\n' ' '); ` +
-		`if [ -n "$files" ]; then git merge --abort; echo "rux-conflict=$files"; exit 3; fi; exit 12`
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	out, err := s.guestSh(ctx, &tm, false, script)
-	r := mergeResult{Branch: markerValue(out, "rux-branch"), How: strings.ReplaceAll(markerValue(out, "rux-merged"), "-", " ")}
-	if r.Branch != "" && r.Branch != tm.Branch {
-		task.mu.Lock()
-		task.meta.Branch = r.Branch
-		task.saveMeta()
-		task.mu.Unlock()
-	}
-	switch {
-	case strings.Contains(out, "rux-dirty=1"):
-		return r, fmt.Errorf("%s has uncommitted changes in its worktree %s: ask it to commit them, then pick again", name, cm.Worktree)
-	case markerValue(out, "rux-conflict") != "":
-		return r, &conflictError{agent: name, from: from, into: cmpOr(r.Branch, tm.Branch), files: strings.Fields(markerValue(out, "rux-conflict"))}
-	case err != nil || r.How == "":
-		return r, fmt.Errorf("merging %s into the task's branch failed: %s", from, outputLine(stripMarkers(out), err))
-	}
-	return r, nil
-}
-
-// pushTaskBranch pushes the task's branch from its checkout, with the GitHub access rux gives the
-// task's runner.
-func (s *server) pushTaskBranch(ctx context.Context, task *thread, branch string) error {
-	m := task.view()
-	cred := `"$HOME/.local/bin/rux-runner"`
-	env := s.runnerServerVar(guestRuntime(&m)) + `export RUX_CRED_URL="http://$srv/git-credential?thread=` + m.ID + `" RUX_CRED_TOKEN=` + shQuote(m.Token) + `; `
-	if m.Backend == "local" {
-		_, port, _ := net.SplitHostPort(s.advertise)
-		cred = shQuote(s.selfBin)
-		env = `export RUX_CRED_URL=` + shQuote("http://127.0.0.1:"+port+"/git-credential?thread="+m.ID) + ` RUX_CRED_TOKEN=` + shQuote(m.Token) + `; `
-	}
-	script := env + `cd ` + shQuote(m.WorkDir) + ` || exit 10; git remote get-url origin >/dev/null 2>&1 || { echo "the task's checkout has no remote origin"; exit 5; }; ` +
-		`GIT_TERMINAL_PROMPT=0 git -c credential.https://github.com.helper=` + shQuote("!"+cred+" git-credential") + ` push -q -u origin ` + shQuote(branch)
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
-	defer cancel()
-	out, err := s.guestSh(ctx, &m, false, script)
-	if err != nil {
-		return errors.New(outputLine(out, err))
 	}
 	return nil
 }

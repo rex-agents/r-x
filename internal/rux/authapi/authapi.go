@@ -298,6 +298,12 @@ type AgentSummary struct {
 	Worktree  string `json:"worktree,omitempty"`
 	Base      string `json:"base,omitempty"`
 	ReadOnly  bool   `json:"read_only,omitempty"`
+	// WorkBranch is the branch rux made for it (its worktree's, or the one its own guest checked
+	// out): a pick's PR comes from there, never from the branch its report names.
+	WorkBranch string `json:"work_branch,omitempty"`
+	// Evidence is what rux worked out itself about its work (pick.go): its commit, its diff's
+	// size from git and, when rux ran them, its tests.
+	Evidence *PickEvidence `json:"evidence,omitempty"`
 	// Usage is its model use as the proxy metered it; nil when nothing went through the proxy.
 	Usage *Usage `json:"usage,omitempty"`
 }

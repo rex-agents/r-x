@@ -34,22 +34,31 @@ type AgentReview struct {
 
 // TaskPick is the agent whose work a task kept. Picking opens a PR from its branch (or only marks
 // it chosen), stops the other agents and keeps their branches. A shared agent's work (one in its
-// task's guest, in a worktree) is merged into the task's branch first, and the PR is the task's.
-// The PR itself is never merged: that's the user's.
+// task's guest, in a worktree) goes on the task's own ref, rux/task-<id>, built from the base the
+// task pinned when it started plus the agent's commit, and the PR comes from there. The PR itself
+// is never merged: that's the user's.
 type TaskPick struct {
 	Agent   string `json:"agent"`
 	AgentID string `json:"agent_id"`
-	Branch  string `json:"branch,omitempty"` // the PR's head: the agent's branch, or the task's it was merged into
-	// From is the agent's worktree branch, and Merged how it went into Branch ("fast forward",
-	// "merge" or "up to date"), for a shared agent's pick.
+	// Branch is the PR's head: the agent's work branch (rux made it), or the task's ref for a
+	// shared agent's pick.
+	Branch string `json:"branch,omitempty"`
+	// Commit is the agent's commit that was picked; Head the commit Branch was pushed at.
+	Commit string `json:"commit,omitempty"`
+	Head   string `json:"head,omitempty"`
+	// From is the agent's worktree branch, and Merged how its commit went onto the task's ref
+	// ("fast forward", "merge" or "up to date"), for a shared agent's pick.
 	From   string `json:"from,omitempty"`
 	Merged string `json:"merged,omitempty"`
 	Base   string `json:"base,omitempty"`
 	PR     int    `json:"pr,omitempty"`
 	PRURL  string `json:"pr_url,omitempty"`
-	// By is who picked: "user", "auto" (rux's auto-pick, the project's setting) or
-	// "orchestrator" (relaying the user's choice).
-	By     string `json:"by"`
+	// By is who picked: "user" (in the app, the TUI or the API, or by confirming a pick the
+	// orchestrator asked for) or "auto" (rux's auto-pick, the project's setting, on evidence rux
+	// worked out itself).
+	By string `json:"by"`
+	// Asked is who asked for the pick the user confirmed: "orchestrator" or "auto".
+	Asked  string `json:"asked,omitempty"`
 	Reason string `json:"reason,omitempty"`
 	At     string `json:"at"` // RFC 3339
 	// Stopped are the agents whose turns the pick interrupted.
@@ -60,12 +69,56 @@ type TaskPick struct {
 	Error string `json:"error,omitempty"`
 }
 
+// PickApproval is a pick waiting for the user: the orchestrator's pick_result (or auto-pick
+// without evidence of its own) asks, and only the user's tap in the app (or a POST …/pick with its
+// id, from the signed-in owner) completes it. It's bound to the agent, its commit and what the
+// pick will do, and used once.
+type PickApproval struct {
+	ID      string `json:"id"`
+	Agent   string `json:"agent"`
+	AgentID string `json:"agent_id"`
+	Commit  string `json:"commit,omitempty"` // the agent's commit it picks
+	Head    string `json:"head,omitempty"`   // the PR's head branch
+	Base    string `json:"base,omitempty"`   // the PR's base
+	Repo    string `json:"repo,omitempty"`
+	PR      bool   `json:"pr"`              // it opens (or updates) a PR
+	Merge   bool   `json:"merge,omitempty"` // it builds the task's ref from the base and the commit
+	Reason  string `json:"reason,omitempty"`
+	Asked   string `json:"asked"` // orchestrator or auto
+	Created string `json:"created"`
+}
+
+// PickEvidence is what rux worked out itself about an agent's work, rather than what the agent
+// reported: its commit, the diff's size against the task's base (from git) and, when rux ran the
+// tests in a fresh checkout of the commit, how they went.
+type PickEvidence struct {
+	Commit string         `json:"commit,omitempty"`
+	Base   string         `json:"base,omitempty"` // the base commit the diff is against
+	Diff   DiffSize       `json:"diff"`
+	Tests  *VerifiedTests `json:"tests,omitempty"`
+	At     string         `json:"at,omitempty"`
+	Error  string         `json:"error,omitempty"` // why rux couldn't work it out
+}
+
+// VerifiedTests is a test run rux did itself.
+type VerifiedTests struct {
+	Cmd    string `json:"cmd"`
+	Commit string `json:"commit"`
+	Pass   bool   `json:"pass"`
+	Exit   int    `json:"exit"`
+	Output string `json:"output,omitempty"` // its last lines
+	At     string `json:"at"`
+}
+
 // PickSettings are a project's auto-pick settings.
 type PickSettings struct {
 	// Auto: pick clear winners without asking (off by default).
 	Auto bool `json:"auto"`
 	// MaxLines is the largest diff (lines added + deleted) auto-pick keeps.
 	MaxLines int `json:"max_lines"`
+	// TrustReviewer: the user lets a reviewer's "clearly better" decide an auto-pick. Off, a
+	// reviewer's verdict is advisory.
+	TrustReviewer bool `json:"trust_reviewer,omitempty"`
 }
 
 // DefaultPickMaxLines is the diff size limit of auto-pick when a project doesn't set one.
@@ -117,9 +170,14 @@ func ParseDiffStat(s string) DiffSize {
 // ResultColumn is one agent's column in the compare view.
 type ResultColumn struct {
 	Agent AgentSummary `json:"agent"`
-	Diff  DiffSize     `json:"diff"`
-	// TestsPass: true when its tests pass, false when they fail; nil when it didn't say.
+	// Diff is its diff's size as rux computed it from git (Known false until it has); ReportedDiff
+	// is what the agent said.
+	Diff         DiffSize `json:"diff"`
+	ReportedDiff DiffSize `json:"reported_diff"`
+	// TestsPass: true when its tests pass, false when they fail, as it reported them (advisory);
+	// nil when it didn't say. Verified is rux's own run, nil when rux didn't run them.
 	TestsPass *bool `json:"tests_pass,omitempty"`
+	Verified  *bool `json:"verified,omitempty"`
 	// Score, Recommended and ReviewRisks are the reviewers' verdict on it.
 	Score       *float64 `json:"score,omitempty"`
 	Recommended bool     `json:"recommended,omitempty"`
@@ -141,12 +199,17 @@ type ReviewerCard struct {
 	Review *AgentReview `json:"review,omitempty"`
 }
 
-// PickDecision is auto-pick's verdict: Clear with the agent and why, or why not.
+// PickDecision is auto-pick's verdict: Clear with the agent and why, or why not. Clear rests only
+// on evidence rux worked out itself (tests it ran, the diff from git) and, when the user
+// delegated it, a reviewer's verdict. Suggest is the winner by the agents' own reports, advisory:
+// at most it's offered to the user to confirm.
 type PickDecision struct {
-	Clear  bool   `json:"clear"`
-	Agent  string `json:"agent,omitempty"`
-	Reason string `json:"reason,omitempty"` // "tests pass, impl-codex's fail"
-	Why    string `json:"why_not,omitempty"`
+	Clear         bool   `json:"clear"`
+	Agent         string `json:"agent,omitempty"`
+	Reason        string `json:"reason,omitempty"` // "rux's test run passes, impl-codex's fails"
+	Why           string `json:"why_not,omitempty"`
+	Suggest       string `json:"suggest,omitempty"`
+	SuggestReason string `json:"suggest_reason,omitempty"`
 }
 
 // TaskResults is the compare view's data: GET /api/threads/{id}/results.
@@ -164,6 +227,13 @@ type TaskResults struct {
 	Decision PickDecision `json:"decision"`
 	Repo     string       `json:"repo,omitempty"` // owner/name, when on GitHub
 	Base     string       `json:"base,omitempty"` // the branch a PR would go to
+	// BaseCommit is the base's commit the task pinned when it started; TaskRef the task's own
+	// branch a shared agent's pick is built on (rux/task-<id>).
+	BaseCommit string `json:"base_commit,omitempty"`
+	TaskRef    string `json:"task_ref,omitempty"`
+	// Approval is a pick waiting for the user's confirmation; Picking a pick under way.
+	Approval *PickApproval `json:"approval,omitempty"`
+	Picking  bool          `json:"picking,omitempty"`
 }
 
 // IsReviewer: the agent judges others rather than writing: its result has a review, or its
@@ -243,15 +313,22 @@ func BuildResults(in ResultsInput) TaskResults {
 		c := ResultColumn{Agent: a, Working: a.Result == nil}
 		end := in.Now
 		if a.Result != nil {
-			c.Diff = ParseDiffStat(a.Result.DiffStat)
-			if c.Diff.Files == 0 && len(a.Result.Files) > 0 {
-				c.Diff.Files = len(a.Result.Files)
+			c.ReportedDiff = ParseDiffStat(a.Result.DiffStat)
+			if c.ReportedDiff.Files == 0 && len(a.Result.Files) > 0 {
+				c.ReportedDiff.Files = len(a.Result.Files)
+			}
+			if ev := a.Evidence; ev != nil && ev.Commit != "" && ev.Diff.Known {
+				c.Diff = ev.Diff
+			}
+			if ev := a.Evidence; ev != nil && ev.Tests != nil && ev.Commit != "" && ev.Tests.Commit == ev.Commit {
+				v := ev.Tests.Pass
+				c.Verified = &v
 			}
 			c.TestsPass = TestsPass(a.Result)
 			if t, err := time.Parse(time.RFC3339, a.Result.Reported); err == nil {
 				end = t
 			}
-			branch := cmpStr(a.Result.Branch, a.Branch)
+			branch := cmpStr(a.WorkBranch, a.Branch)
 			if in.Repo != "" && branch != "" && branch != in.Base {
 				if in.Base != "" {
 					c.DiffURL = "https://github.com/" + in.Repo + "/compare/" + in.Base + "..." + branch
@@ -297,7 +374,7 @@ func BuildResults(in ResultsInput) TaskResults {
 	}
 	out.Compare = reported >= 2
 	markBest(out.Columns)
-	out.Decision = Decide(out.Columns, out.Reviewers, in.Settings.MaxLines)
+	out.Decision = Decide(out.Columns, out.Reviewers, in.Settings)
 	return out
 }
 
@@ -344,7 +421,7 @@ func markBest(cols []ResultColumn) {
 			}
 		}
 	}
-	only(func(c ResultColumn) (float64, bool) { return float64(c.Diff.Lines()), c.Diff.Known }, "smallest", true)
+	only(func(c ResultColumn) (float64, bool) { d := c.shownDiff(); return float64(d.Lines()), d.Known }, "smallest", true)
 	only(func(c ResultColumn) (float64, bool) {
 		if c.Score == nil {
 			return 0, false
@@ -353,15 +430,42 @@ func markBest(cols []ResultColumn) {
 	}, "score", false)
 }
 
+// shownDiff is the diff size to show and compare: rux's own when it has one, else the reported.
+func (c ResultColumn) shownDiff() DiffSize {
+	if c.Diff.Known {
+		return c.Diff
+	}
+	return c.ReportedDiff
+}
+
 // Decide is the auto-pick rule. It picks an agent only when all of these hold:
-//   - exactly one agent's tests pass while every other's fail, or a reviewer rates it clearly
-//     better (and no reviewer recommends another, and the tests don't point elsewhere);
+//   - rux ran the tests itself and exactly that agent's run passes while every other's fails, or
+//     (when the user delegated it, set.TrustReviewer) a reviewer rates it clearly better, and no
+//     reviewer recommends another and the tests don't point elsewhere;
 //   - no reviewer flagged a risk for it;
-//   - its diff stat was reported and is at most maxLines lines (added + deleted);
+//   - rux computed its diff from git, and it's at most set.MaxLines lines (added + deleted);
 //   - it didn't report a failure.
 //
-// Otherwise it says why not, and the user picks.
-func Decide(cols []ResultColumn, reviewers []ReviewerCard, maxLines int) PickDecision {
+// Otherwise it says why not, and the user picks. The agents' own reports (their tests, a
+// reviewer's verdict the user didn't delegate) give at most a suggestion (Suggest), never a pick.
+func Decide(cols []ResultColumn, reviewers []ReviewerCard, set PickSettings) PickDecision {
+	if set.MaxLines <= 0 {
+		set.MaxLines = DefaultPickMaxLines
+	}
+	d := decide(cols, reviewers, set.MaxLines, func(c ResultColumn) *bool { return c.Verified }, set.TrustReviewer, true)
+	if d.Clear {
+		return d
+	}
+	adv := decide(cols, reviewers, set.MaxLines, func(c ResultColumn) *bool { return c.TestsPass }, true, false)
+	if adv.Clear {
+		d.Suggest, d.SuggestReason = adv.Agent, adv.Reason
+	}
+	return d
+}
+
+// decide is the rule, with each agent's tests from testsOf. strict is rux's own evidence: it says
+// so in its reasons and needs the diff rux computed; otherwise the reported diff does.
+func decide(cols []ResultColumn, reviewers []ReviewerCard, maxLines int, testsOf func(ResultColumn) *bool, trustReview, strict bool) PickDecision {
 	var rep []ResultColumn
 	for _, c := range cols {
 		if !c.Working {
@@ -371,14 +475,11 @@ func Decide(cols []ResultColumn, reviewers []ReviewerCard, maxLines int) PickDec
 	if len(rep) < 2 {
 		return PickDecision{Why: "fewer than two agents reported a result"}
 	}
-	if maxLines <= 0 {
-		maxLines = DefaultPickMaxLines
-	}
 	// By the tests: one passes, every other fails.
 	byTests, reason := "", ""
 	var pass, fail []string
 	for _, c := range rep {
-		switch p := c.TestsPass; {
+		switch p := testsOf(c); {
 		case p == nil:
 		case *p:
 			pass = append(pass, c.Agent.Name)
@@ -388,7 +489,11 @@ func Decide(cols []ResultColumn, reviewers []ReviewerCard, maxLines int) PickDec
 	}
 	if len(pass) == 1 && len(fail) == len(rep)-1 {
 		byTests = pass[0]
-		reason = "tests pass, " + possessive(fail) + " fail"
+		if strict {
+			reason = "rux's test run passes, " + possessive(fail) + " fails"
+		} else {
+			reason = "tests pass, " + possessive(fail) + " fail"
+		}
 	}
 	// By the reviewers: one recommends an agent as clearly better; none recommends another.
 	byReview, reviewer := "", ""
@@ -405,6 +510,9 @@ func Decide(cols []ResultColumn, reviewers []ReviewerCard, maxLines int) PickDec
 	if len(recs) > 1 {
 		return PickDecision{Why: "the reviewers recommend different agents"}
 	}
+	if !trustReview {
+		byReview = ""
+	}
 	winner := byTests
 	switch {
 	case byTests != "" && len(recs) == 1 && !recs[byTests]:
@@ -414,6 +522,8 @@ func Decide(cols []ResultColumn, reviewers []ReviewerCard, maxLines int) PickDec
 	case byTests == "":
 		why := "no agent is a clear winner: "
 		switch {
+		case strict && len(pass)+len(fail) == 0:
+			why += "rux didn't run the tests itself (the agents' own reports are advisory)"
 		case len(pass) > 1:
 			why += "more than one agent's tests pass"
 		case len(pass) == 0 && len(fail) > 0:
@@ -421,9 +531,12 @@ func Decide(cols []ResultColumn, reviewers []ReviewerCard, maxLines int) PickDec
 		default:
 			why += "the tests don't tell them apart"
 		}
-		if len(reviewers) == 0 {
+		switch {
+		case len(reviewers) == 0:
 			why += ", and no reviewer judged them"
-		} else {
+		case strict && !trustReview:
+			why += ", and the reviewer's verdict is advisory (the project doesn't let it decide)"
+		default:
 			why += ", and no reviewer rates one clearly better"
 		}
 		return PickDecision{Why: why}
@@ -445,11 +558,18 @@ func Decide(cols []ResultColumn, reviewers []ReviewerCard, maxLines int) PickDec
 	if len(c.ReviewRisks) > 0 {
 		return PickDecision{Why: fmt.Sprintf("the reviewer flagged %s for %s: %s", plural(len(c.ReviewRisks), "risk"), winner, c.ReviewRisks[0])}
 	}
-	if !c.Diff.Known {
+	diff := c.Diff
+	if !strict {
+		diff = c.shownDiff()
+	}
+	if !diff.Known {
+		if strict {
+			return PickDecision{Why: "rux couldn't compute " + winner + "'s diff from git"}
+		}
 		return PickDecision{Why: winner + " didn't report its diff's size"}
 	}
-	if c.Diff.Lines() > maxLines {
-		return PickDecision{Why: fmt.Sprintf("%s's diff is %d lines, over the %d-line limit", winner, c.Diff.Lines(), maxLines)}
+	if diff.Lines() > maxLines {
+		return PickDecision{Why: fmt.Sprintf("%s's diff is %d lines, over the %d-line limit", winner, diff.Lines(), maxLines)}
 	}
 	return PickDecision{Clear: true, Agent: winner, Reason: reason}
 }
