@@ -314,7 +314,7 @@ func agentExtra(task *authapi.ThreadSummary, id string) string {
 		return ""
 	}
 	a := task.Agents[i]
-	return fmt.Sprintf("%v|%s|%s|%s|%s", a.Budget, a.Account, a.Provider, a.Role, a.Branch)
+	return fmt.Sprintf("%v|%s|%s|%s|%s|%s|%s|%t", a.Budget, a.Account, a.Provider, a.Role, a.Branch, a.Placement, a.Worktree, a.ReadOnly)
 }
 
 // Column widths of the block.
@@ -371,6 +371,25 @@ func drawRoster(rows []rosterRow, w, sel int, keys bool) []string {
 	return append(out, " "+stFaint.Render(strings.Repeat("─", fixed+engW+stateW)))
 }
 
+// agentWhere says where an agent works (#53 phase 3): "shared guest · wt/impl-a" (a worktree in
+// its task's guest), with "read-only" for a reviewer's, or "own guest".
+func agentWhere(a authapi.AgentSummary) string {
+	switch a.Placement {
+	case "shared":
+		wt := a.Worktree
+		if i := strings.Index(wt, "/.rux/wt/"); i >= 0 {
+			wt = wt[i+len("/.rux/"):]
+		}
+		if a.ReadOnly {
+			return "shared guest · read-only · " + wt
+		}
+		return "shared guest · " + wt
+	case "own":
+		return "own guest"
+	}
+	return ""
+}
+
 // drawAgentBar is an agent's bar, w wide: its name, engine and state; the task it's in; what it
 // has spent, against its budget, and the account it runs on.
 func drawAgentBar(task *authapi.ThreadSummary, rows []rosterRow, id string, w int) []string {
@@ -384,7 +403,7 @@ func drawAgentBar(task *authapi.ThreadSummary, rows []rosterRow, id string, w in
 		fg(statusColor(agentDot(r.status, r.needs))).Render("●") + " " + stText.Render(r.state) + stDim.Render(" · "+r.time)
 	where := []string{cmpOr(task.Title, task.ID), fmt.Sprintf("agent %d of %d", i+2, len(rows))}
 	l2 := strings.Join(where, " › ")
-	if more := strings.Join(filled(a.Role, a.Branch), " · "); more != "" {
+	if more := strings.Join(filled(a.Role, agentWhere(a), a.Branch), " · "); more != "" {
 		l2 += " · " + more
 	}
 	spend := r.cost

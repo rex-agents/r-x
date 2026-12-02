@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/rex-agents/r-x/internal/rux/authapi"
 )
 
@@ -402,5 +403,32 @@ func TestTaskCompareTable(t *testing.T) {
 	press(m, "r")
 	if b := plain(strings.Join(m.agentBlock(m.convW()), "\n")); !strings.Contains(b, "AGENTS") {
 		t.Errorf("r back:\n%s", b)
+	}
+}
+
+// An agent's bar says where it works: a worktree in its task's guest (read-only for a reviewer),
+// or a guest of its own.
+func TestAgentBarSaysWhere(t *testing.T) {
+	now := time.Now()
+	task := taskThreads(now, "acme/shop")[0]
+	task.Agents[0].Placement, task.Agents[0].Worktree = "shared", "/home/u/work/shop/.rux/wt/impl-claude"
+	task.Agents[1].Placement = "own"
+	task.Agents[2].Placement, task.Agents[2].Worktree, task.Agents[2].ReadOnly = "shared", "/home/u/work/shop/.rux/wt/critic", true
+	rows := []rosterRow{agentRow(authapi.AgentSummary{Name: "orchestrator"}, now, true)}
+	for _, a := range task.Agents {
+		rows = append(rows, agentRow(a, now, false))
+	}
+	for id, want := range map[string]string{
+		"a-claude": "shared guest · wt/impl-claude · task/cart-rounding-claude",
+		"a-codex":  "implementer · own guest",
+		"a-critic": "reviewer · shared guest · read-only · wt/critic",
+	} {
+		bar := ansi.Strip(strings.Join(drawAgentBar(&task, rows, id, 200), "\n"))
+		if !strings.Contains(bar, want) {
+			t.Errorf("%s's bar lacks %q:\n%s", id, want, bar)
+		}
+	}
+	if agentExtra(&task, "a-claude") == agentExtra(&authapi.ThreadSummary{Agents: append([]authapi.AgentSummary{{ID: "a-claude"}}, task.Agents[1:]...)}, "a-claude") {
+		t.Error("agentExtra ignores where an agent works")
 	}
 }
