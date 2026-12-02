@@ -3,6 +3,7 @@ package rux
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -11,6 +12,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/rex-agents/r-x/internal/rux/authapi"
 )
 
 // A project groups threads, usually one per repo. It holds the defaults for
@@ -43,10 +46,13 @@ type project struct {
 	ToolSettings map[string]map[string]string `json:"tool_settings,omitempty"`
 	// Auto-pick (#53, results.go): after a fan-out, keep a clear winner's work without asking. Off by
 	// default; AutoPickMaxLines is the largest diff it keeps (0: authapi.DefaultPickMaxLines).
-	AutoPick         bool      `json:"auto_pick,omitempty"`
-	AutoPickMaxLines int       `json:"auto_pick_max_lines,omitempty"`
-	Created          time.Time `json:"created"`
-	Updated          time.Time `json:"updated"`
+	AutoPick         bool `json:"auto_pick,omitempty"`
+	AutoPickMaxLines int  `json:"auto_pick_max_lines,omitempty"`
+	// TaskBudget is the default limit of a task in the project (a top-level thread and its agents
+	// together), in estimated dollars and/or tokens (metering.go); a task's own limit wins.
+	TaskBudget *authapi.Budget `json:"task_budget,omitempty"`
+	Created    time.Time       `json:"created"`
+	Updated    time.Time       `json:"updated"`
 }
 
 type projectView struct {
@@ -295,6 +301,7 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 		Accounts                           *map[string]string           `json:"accounts"` // replaces the whole choice; {} or "default" values: the defaults
 		AutoPick                           *bool                        `json:"auto_pick"`
 		AutoPickMaxLines                   *int                         `json:"auto_pick_max_lines"`
+		TaskBudget                         *authapi.Budget              `json:"task_budget"` // {} clears it
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		httpErr(w, 400, "bad JSON")
@@ -383,6 +390,18 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		next.AutoPickMaxLines = *req.AutoPickMaxLines
+	}
+	if req.TaskBudget != nil {
+		b := authapi.Budget{USD: req.TaskBudget.USD, Tokens: req.TaskBudget.Tokens}
+		if b.USD < 0 || b.Tokens < 0 || b.USD > 1e6 || math.IsNaN(b.USD) {
+			s.mu.Unlock()
+			httpErr(w, 400, "task_budget: usd is 0 to 1,000,000 and tokens 0 or more (0 clears it)")
+			return
+		}
+		next.TaskBudget = &b
+		if !hasLimit(&b) {
+			next.TaskBudget = nil
+		}
 	}
 	if req.Zone != nil {
 		zone, err := projectZoneFor(&next, *req.Zone)

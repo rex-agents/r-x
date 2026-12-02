@@ -136,8 +136,9 @@ type modelProxy struct {
 	config    func() harnessConfig
 	now       func() time.Time
 
-	mu    sync.Mutex
-	cache map[string]cachedCred // vault+"/"+provider or "secret:"+name, +"/"+thread
+	mu     sync.Mutex
+	cache  map[string]cachedCred // vault+"/"+provider or "secret:"+name, +"/"+thread
+	quotas map[string]quotaSeen  // provider@account → the latest rate-limit / quota headers (metering.go)
 }
 
 func newModelProxy(s *server) *modelProxy {
@@ -331,6 +332,13 @@ func (s *server) handleProxy(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad path", http.StatusBadRequest)
 		return
 	}
+	if msg := s.budgetRefusal(t); msg != "" {
+		// A reached budget (the agent's or its task's, metering.go). 402 with x-should-retry: false,
+		// which the Anthropic and OpenAI clients don't retry, so the engine ends its turn with the message.
+		w.Header().Set("x-should-retry", "false")
+		proxyErrorCode(w, rt.kind, http.StatusPaymentRequired, "budget_exceeded", msg)
+		return
+	}
 	t.mu.Lock()
 	meta := t.meta
 	t.mu.Unlock()
@@ -380,6 +388,9 @@ func (s *server) handleProxy(w http.ResponseWriter, r *http.Request) {
 			for k, v := range rt.headers {
 				h.Set(k, v)
 			}
+			// Let Go's transport ask for gzip and undo it, so the meter reads plain bytes (the
+			// guest's side is local; brotli or zstd would pass through unread).
+			h.Del("Accept-Encoding")
 			if cred.Value != "" {
 				injectCredential(h, rt.auth, cred)
 			}
@@ -393,6 +404,7 @@ func (s *server) handleProxy(w http.ResponseWriter, r *http.Request) {
 			if resp.StatusCode == http.StatusUnauthorized && cred.Value != "" {
 				p.drop(vault, meta.ID, account, rt)
 			}
+			s.meterResponse(resp, t, provider, account, planOf(cred), "")
 			return nil
 		},
 		Transport:     proxyTransport,
@@ -408,6 +420,11 @@ func (s *server) handleProxy(w http.ResponseWriter, r *http.Request) {
 // proxyError answers with an error in the provider's own JSON shape, so the client shows the
 // message (Claude Code and Codex print error.message) rather than a bare status.
 func proxyError(w http.ResponseWriter, kind string, status int, msg string) {
+	proxyErrorCode(w, kind, status, "rux_no_credential", msg)
+}
+
+// proxyErrorCode is proxyError with the OpenAI shape's error code.
+func proxyErrorCode(w http.ResponseWriter, kind string, status int, code, msg string) {
 	typ := "permission_error"
 	if status >= 500 {
 		typ = "api_error"
@@ -416,7 +433,7 @@ func proxyError(w http.ResponseWriter, kind string, status int, msg string) {
 	if kind == "anthropic" {
 		body = map[string]any{"type": "error", "error": map[string]string{"type": typ, "message": msg}}
 	} else {
-		body = map[string]any{"error": map[string]any{"type": typ, "code": "rux_no_credential", "message": msg}}
+		body = map[string]any{"error": map[string]any{"type": typ, "code": code, "message": msg}}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
