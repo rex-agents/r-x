@@ -106,7 +106,9 @@ Each agent has:
   doesn't), and a **role** (`implementer`, `reviewer`, …), free text shown on its card;
 - the **engine, model and account** it runs: the task's unless `start_thread` sets them, so one task can
   run Claude Code, Codex and the harness side by side, each on its own [account](models.md);
-- a **budget** (dollars, tokens, minutes, turns). Phase 1 stores and shows it; nothing enforces it yet;
+- a **budget** (dollars and/or tokens, enforced; minutes and turns, shown): the model proxy meters every
+  agent's calls, tells you at 80% and refuses its calls at 100% until you raise it. The task can have a
+  limit of its own, for all its agents together (see [spend and budgets](spend.md));
 - its **result**, once it calls `report_result`: a summary, tests passed and failed, the diff stat, risks
   and the branch.
 
@@ -118,8 +120,8 @@ agent works as before.
 
 Where you see a task:
 
-- **The web app** (`#/t/TASK`): the roster of agent cards (name, role, engine · model, account, state,
-  current step, cost and tokens, elapsed), the combined timeline of every agent's messages, with a filter
+- **The web app** (`#/t/TASK`): the task's total spend against its limit, the roster of agent cards (name,
+  role, engine · model, account, state, current step, estimated cost and tokens, budget bar, elapsed), the combined timeline of every agent's messages, with a filter
   by agent and milestones or every step, and the composer with its **to** picker and **stop all**.
   `enter` on a card, or `open NAME ›`, drills into one agent (`#/t/TASK/a/NAME`): its transcript, a side
   panel with its engine, guest, spend and result, and a composer that messages it; `[` `]` move between

@@ -19,7 +19,7 @@ import (
 
 func threadCommand() *command {
 	return &command{name: "thread", aliases: []string{"threads"}, group: groupThreads,
-		synopsis: "rux thread ls|open|start|archive",
+		synopsis: "rux thread ls|open|start|archive|usage|budget",
 		summary:  "list, open, start and archive the authority's threads",
 		long: `THREAD is a thread's id, a unique prefix of it, or its title (ignoring case). PROJECT is a
 project's id or name, or owner/name for a repo's; the default is this checkout's.
@@ -44,6 +44,14 @@ Flags come before the prompt; use -- before a prompt that starts with a dash.`,
 			{name: "archive", args: true, summary: "archive threads, removing their guests",
 				usage: "rux thread archive THREAD...",
 				run:   runThreadArchive},
+			{name: "usage", aliases: []string{"spend"}, args: true, summary: "what a thread's model calls used and cost (est.), its budget and its task's",
+				usage: "rux thread usage THREAD [--json]",
+				long:  "Tokens are metered at the authority's model proxy for every engine; the cost is estimated at list\nprices (billed with an API key; covered by the plan on a Claude subscription or ChatGPT sign-in).",
+				run:   runThreadUsage},
+			{name: "budget", args: true, summary: "show or set an agent's budget, or (--task) its task's limit",
+				usage: "rux thread budget THREAD                      the budget and spend\nrux thread budget THREAD --usd N [--tokens N]  set it (0 removes one); raising it lets refused calls through\nrux thread budget THREAD --task --usd N        the task's limit: its orchestrator and agents together",
+				long:  "At 80% of a budget you're told; at 100% the model proxy refuses the agent's calls until you raise\nit. Dollars are estimated at list prices, whatever the account's plan; tokens count every kind.",
+				run:   runThreadBudget},
 		}}
 }
 

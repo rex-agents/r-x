@@ -538,7 +538,11 @@ func resultsText(r authapi.TaskResults) string {
 		for _, k := range res.Risks {
 			fmt.Fprintf(&b, "  own risk: %s\n", k)
 		}
-		fmt.Fprintf(&b, "  cost $%.2f · %s\n", a.Cost, (time.Duration(c.ElapsedMS) * time.Millisecond).Round(time.Second))
+		cost := fmt.Sprintf("cost %s est.", usdText(a.Cost))
+		if a.Usage != nil && covered(a.Usage.Plan) {
+			cost += " (covered by plan)"
+		}
+		fmt.Fprintf(&b, "  %s · %s tokens · %s\n", cost, tokText(a.Tokens), (time.Duration(c.ElapsedMS) * time.Millisecond).Round(time.Second))
 	}
 	b.WriteString("\n")
 	switch {

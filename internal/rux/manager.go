@@ -240,7 +240,7 @@ var managerTools = []mcpTool{
 			"account":   str("the named model account it uses, as PROVIDER@NAME (anthropic@work) or NAME for its engine's provider. Default: yours, else the project's"),
 			"placement": str("shared: in your guest, with a git worktree of your checkout (.rux/wt/NAME) on its own branch task/YOUR_BRANCH/NAME; own: a guest of its own. Default: shared when your guest has room (1 GiB for you, 2 GiB per writing agent, 1 GiB per read-only one) and its agent CLI, else own (the result says why). Commit before starting agents: their worktrees start from your branch's last commit"),
 			"access":    str("write (default): its own worktree and branch; read: a detached worktree it can't write to or push from, for reviewers (the default for roles such as reviewer, critic or judge)"),
-			"budget": map[string]any{"type": "object", "description": "what it may spend, shown to the user (not enforced yet)", "properties": map[string]any{
+			"budget": map[string]any{"type": "object", "description": "what it may spend: usd (estimated at list prices, whatever the account's plan) and/or tokens, which rux enforces (at 100% its model calls are refused until the user raises it; you're told); minutes and turns are shown, not enforced", "properties": map[string]any{
 				"usd": map[string]any{"type": "number"}, "tokens": map[string]any{"type": "integer"}, "minutes": map[string]any{"type": "integer"}, "turns": map[string]any{"type": "integer"}}}}, "prompt")},
 	{"wait_agents", "Wait until your agents (the threads you started) end their turn or need input, or until the timeout: the fan-in after starting several. Returns each one's state (done, needs_input, failed, asleep, removed, or working on a timeout), its last message and the result it reported.",
 		obj(map[string]any{"names": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "the agents to wait for, by name or thread id (default: all of yours)"},
@@ -453,6 +453,7 @@ func (s *server) callManagerToolCtx(ctx context.Context, mgr *thread, name strin
 			if last == "" {
 				last = t.lastAssistantTextLocked()
 			}
+			spent := usageText(s.usageViewLocked(t, time.Now()), m.Budget)
 			t.mu.Unlock()
 			if (m.Status == "destroyed" || m.Archived) && !a.IncludeRemoved {
 				continue
@@ -498,6 +499,9 @@ func (s *server) callManagerToolCtx(ctx context.Context, mgr *thread, name strin
 			}
 			if f := s.zoneFlagOf(&m); f != "" {
 				fmt.Fprintf(&b, "  outside the zone: %s (the user may want it removed and restarted inside the zone)\n", f)
+			}
+			if spent != "" {
+				fmt.Fprintf(&b, "  %s\n", spent)
 			}
 		}
 		for _, kid := range s.remoteChildren(context.Background())[mgr.meta.ID] {
@@ -658,7 +662,11 @@ func (s *server) callManagerToolCtx(ctx context.Context, mgr *thread, name strin
 		return textContent(out), nil
 
 	case "task_results":
-		return textContent(resultsText(s.taskResults(mgr))), nil
+		out := resultsText(s.taskResults(mgr))
+		if ts := s.rosterOf(mgr).Spend; ts != nil {
+			out += "\n" + taskSpendText(ts)
+		}
+		return textContent(out), nil
 
 	case "pick_result":
 		out, err := s.pickResultTool(ctx, mgr, a.Agent, a.Reason, a.Auto)
@@ -733,7 +741,14 @@ func (s *server) callManagerToolCtx(ctx context.Context, mgr *thread, name strin
 		if max <= 0 {
 			max = 12000
 		}
-		return textContent(t.condensed(max) + fmt.Sprintf("\n\nLink it for the user as [%s](rux:thread/%s \"the part worth reading\").", cmpOr(t.view().Title, a.ThreadID), t.view().ID)), nil
+		txt := t.condensed(max)
+		t.mu.Lock()
+		spent := usageText(s.usageViewLocked(t, time.Now()), t.meta.Budget)
+		t.mu.Unlock()
+		if head, rest, ok := strings.Cut(txt, "\n"); ok && spent != "" {
+			txt = head + "\n" + spent + "\n" + rest
+		}
+		return textContent(txt + fmt.Sprintf("\n\nLink it for the user as [%s](rux:thread/%s \"the part worth reading\").", cmpOr(t.view().Title, a.ThreadID), t.view().ID)), nil
 
 	case "view_file":
 		t, err := s.worker(mgr, a.ThreadID)

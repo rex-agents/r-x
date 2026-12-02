@@ -163,12 +163,12 @@ func TestTaskRosterBlock(t *testing.T) {
 	runCmd(m, m.openConv("t-task", ""))
 	block := plain(strings.Join(m.agentBlock(m.convW()), "\n"))
 	lines := strings.Split(block, "\n")
-	if len(lines) != 6 || !strings.HasPrefix(strings.TrimSpace(lines[0]), "AGENTS") || !strings.HasSuffix(lines[0], "cost   tok   time") {
+	if len(lines) != 6 || !strings.HasPrefix(strings.TrimSpace(lines[0]), "AGENTS") || !strings.HasSuffix(lines[0], "cost   tok   bud   time") {
 		t.Fatalf("block:\n%s", block)
 	}
 	for i, want := range [][]string{
 		{"❯ ● orchestrator", "claude-code/opus", "‖ waiting", "$0.41", "38k", "17m"},
-		{"● impl-claude", "claude-code/opus", "Bash go test ./cart/... -run Rounding", "$1.62", "204k", "14m"},
+		{"● impl-claude", "claude-code/opus", "Bash go test ./cart/... -run Rounding", "$1.62", "204k", "40%", "14m"},
 		{"● impl-codex", "codex/gpt-5.5", "edit money.go", "–", "131k", "14m"},
 		{"● critic", "deepseek/v4", "queued", "–", "0", "–"},
 	} {
@@ -430,5 +430,29 @@ func TestAgentBarSaysWhere(t *testing.T) {
 	}
 	if agentExtra(&task, "a-claude") == agentExtra(&authapi.ThreadSummary{Agents: append([]authapi.AgentSummary{{ID: "a-claude"}}, task.Agents[1:]...)}, "a-claude") {
 		t.Error("agentExtra ignores where an agent works")
+	}
+}
+
+// Spend: the AGENTS block's task line against its limit, and the agent bar's estimate, plan,
+// token breakdown, budget meter and quota.
+func TestRosterSpend(t *testing.T) {
+	now := time.Now()
+	task := &authapi.ThreadSummary{ID: "T", Title: "fix rounding", Status: "running", Created: now.Format(time.RFC3339),
+		Spend: &authapi.TaskSpend{USD: 8.6, Tokens: 2_400_000, Limit: &authapi.Budget{USD: 10}, Pct: 86},
+		Agents: []authapi.AgentSummary{{ID: "A", Name: "impl-claude", Status: "running", Model: "opus", Cost: 1.8, Tokens: 1_300_000,
+			Provider: "anthropic", Account: "work", Budget: &authapi.Budget{USD: 2.5},
+			Usage: &authapi.Usage{Plan: authapi.PlanSubscription, BudgetPct: 72, Tokens: authapi.Tokens{Input: 7000, Output: 21000, CacheRead: 1_200_000, CacheWrite: 107000},
+				Quota: []authapi.Quota{{Name: "5h", UsedPct: 42}}}}}}
+	m := &Model{opts: Options{Now: func() time.Time { return now }}}
+	rows := m.rosterRows(task)
+	block := plain(strings.Join(drawRoster(rows, 140, 0, false, task.Spend), "\n"))
+	if !strings.Contains(block, "task $8.60 est. · 2.4M tok · limit $10 █████████░ 86%") || !strings.Contains(block, "72%") {
+		t.Fatalf("block:\n%s", block)
+	}
+	bar := plain(strings.Join(drawAgentBar(task, rows, "A", 160), "\n"))
+	for _, want := range []string{"budget $2.5 ██████░░ 72%", "$1.80 est., covered by plan", "1.3M tok (in 7k · out 21k · cache 1.3M)", "anthropic@work quota 5h 42%"} {
+		if !strings.Contains(bar, want) {
+			t.Errorf("agent bar lacks %q:\n%s", want, bar)
+		}
 	}
 }

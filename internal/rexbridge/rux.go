@@ -18,6 +18,8 @@ var RuxSpecs = map[string]Spec{
 	"thread start":   {Args: "prompt+", Title: "Rux: Start a Thread"},
 	"thread archive": {Args: "threads+", Mode: "text", Title: "Rux: Archive Threads"},
 	"thread open":    {Skip: true}, // rux_open opens threads
+	"thread usage":   {Args: "thread", Mode: "text", Title: "Rux: A Thread's Usage and Spend"},
+	"thread budget":  {Args: "thread,options*", Mode: "text", Title: "Rux: Show or Set a Thread's Budget (--usd N, --tokens N, --task)"},
 
 	"authority start":        {Mode: "text", Title: "Rux: Start the Authority"},
 	"authority stop":         {Mode: "text", Title: "Rux: Stop the Authority"},
@@ -37,6 +39,7 @@ var RuxSpecs = map[string]Spec{
 	"project zone":     {Args: "project?,types*", Mode: "text", Title: "Rux: Show or Set a Project's Zone"},
 	"project accounts": {Args: "project?,choices*", Mode: "text", Title: "Rux: Show or Choose a Project's Model Accounts"},
 	"project autopick": {Args: "project?,choices*", Mode: "text", Title: "Rux: Show or Set a Project's Auto-pick"},
+	"project budget":   {Args: "project?,options*", Mode: "text", Title: "Rux: Show or Set a Project's Default Task Limit (--usd N, --tokens N)"},
 
 	"theme":         {Mode: "text", Title: "Rux: Show the Theme"},
 	"theme show":    {Skip: true}, // rux theme

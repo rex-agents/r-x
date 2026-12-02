@@ -234,12 +234,16 @@ func (s *server) agentSummaryLocked(t *thread) authapi.AgentSummary {
 	if status == "running" {
 		a.Step = t.step
 	}
+	// Spend: the proxy's metering when there is any (every engine), else what the engine reported.
+	usd, tok := t.spentLocked()
+	a.Cost, a.Tokens, a.Usage = round4(usd), tok, s.usageViewLocked(t, time.Now())
 	return a
 }
 
 // rosterKeyLocked is what a roster shows of t, to tell whether it changed. t.mu is held.
 func (s *server) rosterKeyLocked(t *thread) string {
-	return fmt.Sprintf("%s|%v|%s|%d|%.4f|%d|%v|%t", t.meta.Status, t.meta.Archived, t.step, t.tokens, t.cost, t.turns, t.meta.Result != nil, t.needsInputLocked())
+	return fmt.Sprintf("%s|%v|%s|%d|%.4f|%d|%v|%t|%d|%d|%v|%v|%d", t.meta.Status, t.meta.Archived, t.step, t.tokens, t.cost, t.turns, t.meta.Result != nil, t.needsInputLocked(),
+		t.usage.Requests, t.usage.Tokens.Total(), t.meta.Budget, t.meta.TaskBudget, t.usage.Notified)
 }
 
 // taskRoster is GET /api/threads/{id}/agents and the task stream's "roster" event: the task's
@@ -250,6 +254,8 @@ type taskRoster struct {
 	Agents       []authapi.AgentSummary `json:"agents"`
 	// Guest is the task's guest when agents share it (worktree.go): its size and what they reserve.
 	Guest *guestShare `json:"guest,omitempty"`
+	// Spend is the task's total (the orchestrator and every agent, on any authority) against its limit.
+	Spend *authapi.TaskSpend `json:"spend,omitempty"`
 }
 
 func (s *server) rosterOf(task *thread) taskRoster {
@@ -272,7 +278,24 @@ func (s *server) rosterOf(task *thread) taskRoster {
 			break
 		}
 	}
+	lim, from := s.taskLimit(task)
+	r.Spend = taskSpendOf(lim, from, append([]authapi.AgentSummary{o}, r.Agents...))
 	return r
+}
+
+// taskSpendOf is a task's spend from its roster: the orchestrator's and its agents' (remote ones
+// included) against its limit.
+func taskSpendOf(lim *authapi.Budget, from string, list []authapi.AgentSummary) *authapi.TaskSpend {
+	var usd, cov float64
+	var tok int64
+	for _, a := range list {
+		usd += a.Cost
+		tok += a.Tokens
+		if a.Usage != nil && covered(a.Usage.Plan) {
+			cov += a.Usage.USD
+		}
+	}
+	return taskSpendFor(lim, from, usd, tok, cov)
 }
 
 // remoteAgents are a task's agents on other authorities of the pack, from the pack's summaries.
@@ -302,7 +325,7 @@ func (s *server) remoteAgents(ctx context.Context, taskID string) []authapi.Agen
 func agentFromSummary(t authapi.ThreadSummary, authority string) authapi.AgentSummary {
 	return authapi.AgentSummary{ID: t.ID, Name: cmpOr(t.Name, t.ID), Role: t.Role, Title: t.Title, Status: t.Status, Engine: t.Engine,
 		Model: t.Model, Provider: t.Provider, Account: t.Account, Step: t.Step, Tokens: t.Tokens, Cost: t.Cost, Created: t.Created,
-		Guest: t.Guest, Authority: authority, Budget: t.Budget, Result: t.Result}
+		Guest: t.Guest, Authority: authority, Budget: t.Budget, Result: t.Result, Usage: t.Usage}
 }
 
 // rosterHub coalesces roster changes: an agent's change is published at most once a second, and
@@ -664,6 +687,8 @@ func (t *thread) digestEvent(se storedEvent) {
 		add(tlItem{Kind: "pick", To: e.Agent, AgentID: e.ID, Text: clipText(e.Text, 500)})
 	case "rux_pick_needed":
 		add(tlItem{Kind: "pick_needed", Text: clipText(e.Text, 500)})
+	case "rux_budget":
+		add(tlItem{Kind: "budget", Text: clipText(e.Text, 500)})
 	}
 }
 

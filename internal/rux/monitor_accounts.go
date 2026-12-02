@@ -13,22 +13,30 @@ import (
 // (each thread's provider, pinned account, and cost today and over the last 7 days, which the
 // authority running it counts in its own local days). Shown only once named accounts exist.
 //
-// Cost is what the engine reports: Claude Code's total_cost_usd, which is an API-price estimate
-// (on a Claude subscription it isn't what you pay). The rux harness engine reports 0 and Codex
-// reports nothing, so their threads count as "not tracked" rather than $0.
+// Cost is the model proxy's estimate (metering.go): every request any engine makes through the
+// proxy, priced from the price table. An API key's estimate is what's billed (at list prices); a
+// Claude subscription's or a ChatGPT sign-in's is covered by the plan. A thread the proxy never
+// saw (no model proxy) counts what its engine reported: Claude Code's own estimate, or nothing
+// for Codex and the harness, which show as "not tracked".
 
 // acctSpend is one provider and account's spend.
 type acctSpend struct {
 	Provider, Account  string // Account "" is the default
 	Label              string // "claude · work", "gemini · default"
 	Today, Week, Total float64
-	Threads            int // threads pinned to it
-	Untracked          int // of those, ones whose engine reports no cost
+	Tokens             int64
+	Threads            int             // threads pinned to it
+	Untracked          int             // of those, ones with no cost at all (no proxy, and an engine that reports none)
+	Plans              map[string]int  // threads by plan (authapi.Plan*), metered ones
+	Quota              []authapi.Quota // the latest windows a thread on it saw
 }
 
-// costTracked reports whether a thread's engine reports cost: Claude Code does; the rux harness
-// (0) and Codex (nothing) don't.
+// costTracked reports whether a thread's cost is known: the proxy metered it, or (no proxy) its
+// engine is Claude Code, which reports cost; the rux harness and Codex report none.
 func costTracked(t authapi.ThreadSummary) bool {
+	if t.Usage != nil {
+		return true
+	}
 	return t.Engine != "harness" && !strings.HasPrefix(t.Model, codexEngine)
 }
 
@@ -49,15 +57,22 @@ func agentLabel(t authapi.ThreadSummary) string {
 // spendByAccount sums threads' cost by provider and account, biggest week first, then by name.
 func spendByAccount(threads []authapi.ThreadSummary) []acctSpend {
 	by := map[string]*acctSpend{}
+	quotaAt := map[string]string{}
 	for _, t := range threads {
 		provider := cmpOr(t.Provider, "anthropic")
 		key := provider + "@" + t.Account
 		a := by[key]
 		if a == nil {
-			a = &acctSpend{Provider: provider, Account: t.Account}
+			a = &acctSpend{Provider: provider, Account: t.Account, Plans: map[string]int{}}
 			by[key] = a
 		}
 		a.Threads++
+		if t.Usage != nil {
+			a.Plans[cmpOr(t.Usage.Plan, "unknown")]++
+			if len(t.Usage.Quota) > 0 && t.Updated >= quotaAt[key] {
+				a.Quota, quotaAt[key] = t.Usage.Quota, t.Updated
+			}
+		}
 		if !costTracked(t) {
 			a.Untracked++
 			continue
@@ -65,6 +80,7 @@ func spendByAccount(threads []authapi.ThreadSummary) []acctSpend {
 		a.Today += t.CostToday
 		a.Week += t.CostWeek
 		a.Total += t.Cost
+		a.Tokens += t.Tokens
 	}
 	out := make([]acctSpend, 0, len(by))
 	for _, a := range by {
@@ -102,6 +118,46 @@ func spendText(v float64, a acctSpend) string {
 	return usd(v)
 }
 
+// billing says what an account's dollars are: "est. · billed" for API keys, "est. · covered by
+// plan" for a subscription or ChatGPT sign-in, "est." when it's mixed or unknown.
+func (a acctSpend) billing() string {
+	var api, plan int
+	for p, n := range a.Plans {
+		switch {
+		case p == authapi.PlanAPI:
+			api += n
+		case covered(p):
+			plan += n
+		}
+	}
+	switch {
+	case api > 0 && plan == 0:
+		return "est. · billed (API key)"
+	case plan > 0 && api == 0:
+		if a.Plans[authapi.PlanChatGPT] > 0 {
+			return "est. · covered by plan (ChatGPT)"
+		}
+		return "est. · covered by plan"
+	case api > 0:
+		return "est. · part billed, part covered by plan"
+	}
+	return "est."
+}
+
+// quotaText is an account's quota windows, short: "5h 42% · 7d 10%", or requests and tokens left.
+func quotaText(q []authapi.Quota) string {
+	var parts []string
+	for _, w := range q {
+		switch {
+		case w.UsedPct > 0 || (w.Limit == 0 && w.Status != ""):
+			parts = append(parts, fmt.Sprintf("%s %.0f%%", w.Name, w.UsedPct))
+		case w.Limit > 0:
+			parts = append(parts, fmt.Sprintf("%s %s/%s left", w.Name, tokText(w.Remaining), tokText(w.Limit)))
+		}
+	}
+	return strings.Join(parts, " · ")
+}
+
 // accountsCard is the monitor's "Spend by account" card, or nil when no named account exists
 // (none in this authority's rix, and no thread in the pack pinned to one).
 func (s *server) accountsCard(threads []authapi.ThreadSummary, named map[string][]string) any {
@@ -116,12 +172,15 @@ func (s *server) accountsCard(threads []authapi.ThreadSummary, named map[string]
 	}
 	spend := spendByAccount(threads)
 	var tiles, rows []any
-	partial := false
+	partial, quota := false, false
 	for _, a := range spend {
 		if a.Untracked > 0 && a.Untracked < a.Threads {
 			partial = true
 		}
 		sub := fmt.Sprintf("today %s · %d thread%s", spendText(a.Today, a), a.Threads, map[bool]string{true: "", false: "s"}[a.Threads == 1])
+		if a.Untracked < a.Threads {
+			sub += " · " + a.billing()
+		}
 		value := spendText(a.Week, a)
 		tone := ""
 		if a.Untracked == a.Threads {
@@ -136,8 +195,14 @@ func (s *server) accountsCard(threads []authapi.ThreadSummary, named map[string]
 			}
 			return spendText(v, a)
 		}
+		tok := "–"
+		if a.Tokens > 0 {
+			tok = tokText(a.Tokens)
+		}
+		q := quotaText(a.Quota)
+		quota = quota || q != ""
 		rows = append(rows, P{"account": a.Label, "today": dash(a.Today), "week": spendText(a.Week, a), "total": dash(a.Total),
-			"threads": fmt.Sprint(a.Threads)})
+			"tokens": tok, "billing": map[bool]string{true: "–", false: a.billing()}[a.Untracked == a.Threads], "quota": cmpOr(q, "–"), "threads": fmt.Sprint(a.Threads)})
 	}
 	// Each thread's cost beside its account: the week's biggest first.
 	list := append([]authapi.ThreadSummary(nil), threads...)
@@ -165,21 +230,27 @@ func (s *server) accountsCard(threads []authapi.ThreadSummary, named map[string]
 		trows = append(trows, P{"thread": clipText(cmpOr(t.Title, t.ID), 48), "account": agentLabel(t) + " · " + cmpOr(t.Account, "default"),
 			"week": week, "authority": t.Authority})
 	}
-	note := "Claude Code's reported cost, an API-price estimate: on a subscription it isn't what you pay. " +
-		"The rux harness and Codex report no cost, so their threads show as not tracked."
+	note := "Estimated at list prices from the tokens the model proxy metered, for every engine. With an API key that's the bill; " +
+		"on a Claude subscription or ChatGPT sign-in the plan covers it, and the estimate is what the same use would cost on the API. " +
+		"Threads the proxy never saw show their engine's own report: Claude Code's, or not tracked."
 	if partial {
 		note += " * some of the account's threads aren't tracked."
 	}
+	cols := []any{"account", P{"key": "today", "label": "today", "align": "right"}, P{"key": "week", "label": "7 days", "align": "right"},
+		P{"key": "total", "label": "all time", "align": "right"}, P{"key": "tokens", "label": "tokens", "align": "right"}, "billing"}
+	if quota {
+		cols = append(cols, "quota")
+	}
+	cols = append(cols, P{"key": "threads", "label": "threads", "align": "right"})
 	kids := []any{
 		el("Grid", P{"columns": min(len(tiles), 4), "minWidth": 150}, tiles...),
-		el("Table", P{"columns": []any{"account", P{"key": "today", "label": "today", "align": "right"}, P{"key": "week", "label": "7 days", "align": "right"},
-			P{"key": "total", "label": "all time", "align": "right"}, P{"key": "threads", "label": "threads", "align": "right"}}, "rows": rows}),
+		el("Table", P{"columns": cols, "rows": rows}),
 	}
 	if len(trows) > 0 {
 		kids = append(kids, el("Table", P{"columns": []any{"thread", "account", P{"key": "week", "label": "7 days", "align": "right"}, "authority"}, "rows": trows}))
 	}
 	kids = append(kids, el("Text", P{"text": note, "tone": "faint"}))
-	return el("Card", P{"title": "Spend by account", "subtitle": "every thread in the pack, by the model account it's pinned to · 7 days include today"},
+	return el("Card", P{"title": "Spend by account", "subtitle": "every thread in the pack, by the model account it's pinned to · estimated · 7 days include today"},
 		el("Stack", P{"gap": 3}, kids...))
 }
 

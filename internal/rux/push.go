@@ -281,6 +281,8 @@ type pushEvent struct {
 	Code    int    `json:"code"`
 	Error   string `json:"error"`
 	By      string `json:"by"`
+	Level   int    `json:"level"`  // rux_budget
+	Raised  bool   `json:"raised"` // rux_budget
 }
 
 // pushNoteFor is the note an event of thread m is worth, or nil. lastText is the agent's latest
@@ -336,6 +338,15 @@ func pushNoteFor(m *threadMeta, ev json.RawMessage, lastText, lastErr string) *a
 			return nil
 		}
 		n.Kind, n.Body, n.Direct, n.URL = authapi.PushFinished, e.Text, true, n.URL+"/results"
+	case "rux_budget":
+		// A budget crossed 80% (news) or 100% (the agent is stopped until the user raises it).
+		if e.Raised || e.Level < budgetWarn {
+			return nil
+		}
+		n.Kind, n.Body, n.Direct = authapi.PushFinished, e.Text, true
+		if e.Level >= 100 {
+			n.Kind = authapi.PushInput
+		}
 	case "rux_pick_needed":
 		// A fan-out is in and auto-pick didn't pick: the user compares and picks.
 		n.Kind, n.Body, n.Direct, n.URL = authapi.PushInput, e.Text, true, n.URL+"/results"
@@ -369,7 +380,7 @@ func pushCheap(ev []byte) bool {
 
 var pushTypes = [][]byte{[]byte(`"type":"rux_ui"`), []byte(`"type":"result"`), []byte(`"type":"rux_status"`), []byte(`"type":"rux_exit"`),
 	[]byte(`"type":"rux_error"`), []byte(`"type":"rux_setup_failed"`), []byte(`"type":"rux_guest_lost"`),
-	[]byte(`"type":"rux_review_note"`), []byte(`"type":"rux_pick"`), []byte(`"type":"rux_pick_needed"`)}
+	[]byte(`"type":"rux_review_note"`), []byte(`"type":"rux_pick"`), []byte(`"type":"rux_pick_needed"`), []byte(`"type":"rux_budget"`)}
 
 var questionTail = regexp.MustCompile(`\?[\s*_)"'”’]*$`)
 

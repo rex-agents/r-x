@@ -1,0 +1,1 @@
+{"id": "resp_3", "object": "response", "model": "o4-mini-2025-04-16", "output": [], "usage": {"input_tokens": 2000, "input_tokens_details": {"cached_tokens": 500}, "output_tokens": 100, "output_tokens_details": {"reasoning_tokens": 64}, "total_tokens": 2100}}

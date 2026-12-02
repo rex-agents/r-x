@@ -142,6 +142,9 @@ type threadMeta struct {
 	Role   string               `json:"role,omitempty"`
 	Budget *authapi.Budget      `json:"budget,omitempty"`
 	Result *authapi.AgentResult `json:"result,omitempty"`
+	// TaskBudget is this thread's limit as a task: its own spend and its agents' together
+	// (metering.go). nil: its project's default, if any.
+	TaskBudget *authapi.Budget `json:"task_budget,omitempty"`
 	// On a task: the agent it kept after a fan-out, and the results it last asked the user (or
 	// auto-picked) about, so a fan-out asks once (results.go).
 	Pick      *authapi.TaskPick `json:"pick,omitempty"`
@@ -201,10 +204,11 @@ type thread struct {
 	kick         chan struct{} // wakes the current connection to send the outbox
 
 	// For rosters (task.go): what it's doing and what its turns reported.
-	step   string // the last tool it started in the current turn; "" between turns
-	tokens int64  // tokens its results reported
-	turns  int    // results seen
-	asked  string // the ui id of a question it asked that isn't answered yet
+	step   string      // the last tool it started in the current turn; "" between turns
+	tokens int64       // tokens its results reported
+	usage  threadUsage // what the model proxy metered (metering.go), saved in usage.json
+	turns  int         // results seen
+	asked  string      // the ui id of a question it asked that isn't answered yet
 	// The timeline's digest of its events (task.go), built as events arrive and cached.
 	digest   []tlItem
 	digested int
@@ -539,6 +543,7 @@ func openThread(dir string, meta *threadMeta) (*thread, error) {
 		t.noteRoster(se.Ev)
 	}
 	t.logf = f
+	t.loadUsage()
 	if err := sc.Err(); err != nil {
 		return t, err
 	}
@@ -750,6 +755,8 @@ type createReq struct {
 	// worktree (worktree.go); only start_thread sets it, for this authority.
 	ReadOnly bool        `json:"read_only,omitempty"`
 	Share    *agentShare `json:"-"`
+	// TaskBudget is the new thread's limit as a task (its agents included); unset: the project's default.
+	TaskBudget *authapi.Budget `json:"task_budget,omitempty"`
 }
 
 type reqError struct {
@@ -946,7 +953,7 @@ func (s *server) createThread(req createReq) (*thread, error) {
 		Repo: req.Repo, Branch: req.Branch, Prompt: firstPrompt(req), Model: req.Model, Effort: req.Effort,
 		Status: "provisioning", Backend: s.backend, Created: now, Updated: now, Token: randHex(24),
 		Runtime: req.Runtime, GuestEngine: guestEngine, GuestKind: guestKindKnown, Zone: req.Zone, Guest: req.Guest, SharedGuest: req.Guest != "", Vault: vault, Engine: engine, LocalDir: proj.Dir,
-		CPUs: req.CPUs, Memory: req.Memory, Accounts: copyAccounts(accounts), Name: req.Name, Role: req.Role, Budget: req.Budget,
+		CPUs: req.CPUs, Memory: req.Memory, Accounts: copyAccounts(accounts), Name: req.Name, Role: req.Role, Budget: req.Budget, TaskBudget: req.TaskBudget,
 	}
 	if req.Kind == "lead" {
 		meta.Day = dayKey(now)
@@ -1977,6 +1984,8 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("POST /api/threads/{id}/messages", s.handleMessage)
 	app.HandleFunc("POST /api/threads/{id}/interrupt", s.handleInterrupt)
 	app.HandleFunc("GET /api/threads/{id}/agents", s.handleAgents)
+	app.HandleFunc("GET /api/threads/{id}/usage", s.handleUsage)
+	app.HandleFunc("POST /api/threads/{id}/budget", s.handleBudget)
 	app.HandleFunc("GET /api/threads/{id}/agents/stream", s.handleTaskStream)
 	app.HandleFunc("POST /api/threads/{id}/agents/interrupt", s.handleAgentsInterrupt)
 	app.HandleFunc("GET /api/threads/{id}/agents/{name}/diff", s.handleAgentDiff)

@@ -150,6 +150,10 @@ type threadCost struct{ Total, Today, Week float64 }
 
 // costsLocked sums the thread's cost by window, in local days. t.mu is held.
 func (t *thread) costsLocked(now time.Time) threadCost {
+	if t.metered() { // the proxy's estimate, for every engine (metering.go)
+		today, week := t.usage.windows(now)
+		return threadCost{Total: round4(t.usage.USD), Today: round4(today), Week: round4(week)}
+	}
 	c := threadCost{Total: t.cost}
 	now = now.In(time.Local)
 	for i := 0; i < 7; i++ {

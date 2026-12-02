@@ -340,6 +340,7 @@ func (s *server) threadSummaries() []authapi.ThreadSummary {
 	for n, i := range order {
 		out[n] = s.summarize(metas[i], costs[i], children[metas[i].ID])
 		out[n].Step, out[n].Tokens, out[n].Agents = ags[i].Step, ags[i].Tokens, sortAgents(agents[metas[i].ID])
+		s.addSpend(ts[i], &out[n], ags[i])
 	}
 	return out
 }
@@ -388,6 +389,7 @@ func (s *server) summaryOf(t *thread) authapi.ThreadSummary {
 	s.mu.Unlock()
 	sum := s.summarize(m, cost, subs)
 	sum.Step, sum.Tokens, sum.Agents = self.Step, self.Tokens, sortAgents(agents)
+	s.addSpend(t, &sum, self)
 	return sum
 }
 

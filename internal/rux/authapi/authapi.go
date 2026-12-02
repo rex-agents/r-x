@@ -137,13 +137,105 @@ type SubAgentSummary struct {
 	Authority string `json:"authority,omitempty"`
 }
 
-// Budget is what an agent (or a task) may spend. Phase 1 of multi-agent threads (#53) stores and
-// shows it; nothing enforces it yet.
+// Budget is what an agent (or a task) may spend. The model proxy enforces USD (against the
+// estimated cost it meters) and Tokens: at 80% the user is told, at 100% the agent's further model
+// calls are refused (spend.go). Minutes and Turns are shown, not enforced.
 type Budget struct {
 	USD     float64 `json:"usd,omitempty"`
 	Tokens  int64   `json:"tokens,omitempty"`
 	Minutes int     `json:"minutes,omitempty"`
 	Turns   int     `json:"turns,omitempty"`
+}
+
+// Tokens are model tokens by kind, as the model proxy metered them from the providers' responses.
+// Input excludes cached input (OpenAI's prompt_tokens include it; the proxy splits it out);
+// Output includes reasoning, and Reasoning says how much of it was, where the provider reports it.
+type Tokens struct {
+	Input      int64 `json:"input,omitempty"`
+	Output     int64 `json:"output,omitempty"`
+	CacheRead  int64 `json:"cache_read,omitempty"`
+	CacheWrite int64 `json:"cache_write,omitempty"`
+	Reasoning  int64 `json:"reasoning,omitempty"`
+}
+
+// Total is every token billed: input, output and cache reads and writes (reasoning is in output).
+func (t Tokens) Total() int64 { return t.Input + t.Output + t.CacheRead + t.CacheWrite }
+
+// Add adds o to t.
+func (t *Tokens) Add(o Tokens) {
+	t.Input += o.Input
+	t.Output += o.Output
+	t.CacheRead += o.CacheRead
+	t.CacheWrite += o.CacheWrite
+	t.Reasoning += o.Reasoning
+}
+
+// Plans: how an account pays for its model calls, from the credential the proxy used.
+const (
+	PlanAPI          = "api"          // an API key: the estimate is what the provider bills (at list prices)
+	PlanSubscription = "subscription" // a Claude subscription: covered by the plan; the estimate is what it would cost on the API
+	PlanChatGPT      = "chatgpt"      // a ChatGPT sign-in (Codex): likewise covered by the plan
+	PlanNone         = "none"         // no key (a local or keyless provider)
+)
+
+// Quota is one rate-limit or plan-quota window a provider reported in its response headers
+// (Anthropic's anthropic-ratelimit-*, OpenAI's x-ratelimit-*, the ChatGPT backend's x-codex-*).
+type Quota struct {
+	Name      string  `json:"name"`                // requests, tokens, input-tokens, output-tokens, 5h, 7d, …
+	Limit     int64   `json:"limit,omitempty"`     // when the provider gives counts
+	Remaining int64   `json:"remaining,omitempty"` // likewise
+	UsedPct   float64 `json:"used_pct,omitempty"`  // percent of the window used, when it gives a share instead
+	Reset     string  `json:"reset,omitempty"`     // RFC 3339
+	Status    string  `json:"status,omitempty"`    // e.g. allowed, allowed_warning, rejected
+}
+
+// ModelUsage is one model's share of a thread's metered use.
+type ModelUsage struct {
+	Provider string  `json:"provider"`
+	Model    string  `json:"model"`
+	Tokens   Tokens  `json:"tokens"`
+	USD      float64 `json:"usd"`
+	Requests int64   `json:"requests"`
+	Priced   bool    `json:"priced"` // the price table knows the model; otherwise USD is 0 and only tokens count
+}
+
+// Usage is a thread's model use as the authority's model proxy metered it: every request the
+// thread's engine made through the proxy, whatever the engine.
+type Usage struct {
+	Tokens   Tokens  `json:"tokens"`
+	Requests int64   `json:"requests"`
+	USD      float64 `json:"usd"`                 // estimated at list prices (spend.PriceTable); "est." in the UI
+	USDToday float64 `json:"usd_today,omitempty"` // the same, today (the authority's local day)
+	USDWeek  float64 `json:"usd_week,omitempty"`  // the last 7 days, today included
+	// Unpriced counts tokens of models the price table doesn't know: they're in Tokens, not in USD.
+	Unpriced int64 `json:"unpriced,omitempty"`
+	// Plan is how the account it ran on pays: PlanAPI (billed), PlanSubscription or PlanChatGPT
+	// (covered by the plan; USD is what it would cost on the API), PlanNone.
+	Plan string `json:"plan,omitempty"`
+	// EngineUSD is the cost the engine itself reported (Claude Code's total_cost_usd), for
+	// comparison; the proxy's estimate is the one rux uses.
+	EngineUSD float64      `json:"engine_usd,omitempty"`
+	Models    []ModelUsage `json:"models,omitempty"`
+	// Quota is the account's rate-limit or plan windows, from the latest response headers.
+	Quota []Quota `json:"quota,omitempty"`
+	// BudgetPct is the share of its budget (the tighter of USD and tokens) used, 0 without one;
+	// Blocked is set once a budget (its own or its task's) is reached and the proxy refuses its calls.
+	BudgetPct  float64 `json:"budget_pct,omitempty"`
+	Blocked    bool    `json:"blocked,omitempty"`
+	PriceTable string  `json:"price_table,omitempty"` // the price table's version
+}
+
+// TaskSpend is a task's total (its orchestrator and its agents) against the task's limit.
+type TaskSpend struct {
+	USD    float64 `json:"usd"`
+	Tokens int64   `json:"tokens"`
+	Limit  *Budget `json:"limit,omitempty"`
+	// LimitFrom says where the limit comes from: "task" (set on the task) or "project" (the project's default).
+	LimitFrom string  `json:"limit_from,omitempty"`
+	Pct       float64 `json:"pct,omitempty"` // share of the limit used
+	Blocked   bool    `json:"blocked,omitempty"`
+	// Covered is the part of USD that a subscription or ChatGPT sign-in covers (an estimate, not billed).
+	Covered float64 `json:"covered,omitempty"`
 }
 
 // AgentTests is how an agent's tests went, as it reported them with report_result.
@@ -188,8 +280,8 @@ type AgentSummary struct {
 	// Step is what it's doing: the last tool it started in the current turn ("Bash go test ./..."),
 	// at most 80 characters; empty between turns. It changes on tool starts, never on text deltas.
 	Step    string  `json:"step,omitempty"`
-	Tokens  int64   `json:"tokens,omitempty"` // tokens its turns reported (input, output and cache), when its engine reports them
-	Cost    float64 `json:"cost"`             // as its engine reports cost (Claude Code does; Codex and the harness report none)
+	Tokens  int64   `json:"tokens,omitempty"` // tokens it used: the model proxy's metering (Usage), else what its engine's turns reported
+	Cost    float64 `json:"cost"`             // estimated cost: the proxy's metering (Usage.USD), else what its engine reported (Claude Code)
 	Turns   int     `json:"turns,omitempty"`
 	Created string  `json:"created,omitempty"` // RFC 3339
 	Replied string  `json:"replied,omitempty"` // RFC 3339: when it last finished a turn
@@ -206,6 +298,8 @@ type AgentSummary struct {
 	Worktree  string `json:"worktree,omitempty"`
 	Base      string `json:"base,omitempty"`
 	ReadOnly  bool   `json:"read_only,omitempty"`
+	// Usage is its model use as the proxy metered it; nil when nothing went through the proxy.
+	Usage *Usage `json:"usage,omitempty"`
 }
 
 // ThreadSummary is a thread as shown in the pack view.
@@ -241,9 +335,9 @@ type ThreadSummary struct {
 	// Account the named account it's pinned to for it; empty is the default account.
 	Provider string `json:"provider,omitempty"`
 	Account  string `json:"account,omitempty"`
-	// CostToday and CostWeek are what its turns cost today and in the last 7 days (today included), in
-	// the local time of the authority that runs it, as its engine reports cost: Claude Code does; the
-	// rux harness and Codex report none, so theirs read 0 (see CostTracked).
+	// CostToday and CostWeek are what it cost today and in the last 7 days (today included), in the
+	// local time of the authority that runs it: the model proxy's estimate (Usage) for every engine,
+	// else (no proxy) what its engine reported, which only Claude Code does.
 	CostToday float64 `json:"cost_today,omitempty"`
 	CostWeek  float64 `json:"cost_week,omitempty"`
 	// Name and Role are set on a task's agent (a thread started with start_thread's name and role):
@@ -255,6 +349,12 @@ type ThreadSummary struct {
 	Step   string         `json:"step,omitempty"`   // as AgentSummary.Step
 	Tokens int64          `json:"tokens,omitempty"` // as AgentSummary.Tokens
 	Agents []AgentSummary `json:"agents,omitempty"` // a task's agents, oldest first: the threads it started
+	// Usage is its model use as the proxy metered it (as AgentSummary.Usage).
+	Usage *Usage `json:"usage,omitempty"`
+	// TaskBudget is the limit set on this task (its orchestrator and agents together); Spend its
+	// total against that limit or the project's default, on a task with agents or a limit.
+	TaskBudget *Budget    `json:"task_budget,omitempty"`
+	Spend      *TaskSpend `json:"spend,omitempty"`
 	// Pick is the agent whose work a task kept after a fan-out (results.go); nil until one is picked.
 	Pick *TaskPick `json:"pick,omitempty"`
 	// NeedsPick: a task's fan-out is in, and the user hasn't picked (auto-pick didn't).

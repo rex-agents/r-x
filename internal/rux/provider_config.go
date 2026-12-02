@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/rex-agents/r-x/internal/rux/spend"
 )
 
 // rux's harness talks to models through providers. Each is the Anthropic API or an
@@ -46,6 +48,9 @@ type harnessConfig struct {
 	AgentModel string                  `json:"agent_model,omitempty"`
 	Effort     string                  `json:"effort,omitempty"`
 	Providers  map[string]providerConf `json:"providers,omitempty"`
+	// Prices override or add to the model proxy's price table (spend.Table), by model name or
+	// prefix, in USD per million tokens: {"claude-fable": {"input": 20, "output": 100}}.
+	Prices map[string]spend.Price `json:"prices,omitempty"`
 }
 
 const defaultModel = "anthropic/claude-opus-5-5"

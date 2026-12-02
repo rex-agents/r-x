@@ -36,6 +36,7 @@ phone (PWA) ──HTTPS (tailscale serve)──▶ rux serve        (Mac: web ap
 | [Lead and sub-agents](lead-and-sub-agents.md) | `rux agent`: who it talks to, the window and its keys. |
 | [rux in Rex](rex.md) | `rux agent --native` and `--pane`, and `rux rex install`: any agent in a Rex pane or its own harness (Claude Code, Codex) on its session. |
 | [Models](models.md) | `provider/model` names, Claude Code, Codex, built-in providers, `harness.json`. |
+| [Spend and budgets](spend.md) | Per-thread metering at the model proxy, estimated cost and plans, prices and overrides, budgets and task limits. |
 | [Remote hosts](remote-hosts.md) | Starting guests on Rex remote hosts. |
 | [rux claude and rux codex](rux-claude.md) | Claude Code or Codex locally as the lead or a project's manager; the status line; local sessions. |
 | [rux agent](rux-agent.md) | Orchestrating from your own Claude Code or Codex session; `rux skill`. |
