@@ -80,6 +80,12 @@ The authority reaches `rox-simd`'s port (7790) in the guest the same way as a de
 [`rox tunnel`](../rox/funnels-and-tailscale.md#rox-tunnel). `rux review --sim` fails early when the helper or the
 simulator isn't there, or the simulator isn't booted.
 
+**Without a macOS guest:** an agent in any guest, even a Linux container, can run its app in *your Mac's* simulator
+with the built-in [`ios-sim` action](actions.md#ios-sim): `rux action ios-sim --source .` builds it on the Mac (sandboxed),
+runs it in a simulator device of the thread's own, and opens the same kind of review. The thread stays in its guest;
+only the review's upstream is the Mac's own `rox-simd`, limited to that device. The app runs outside any sandbox,
+so the action is off until you enable it. Stopping the review, or archiving the thread, deletes the device.
+
 ## For reviewers: the overlay
 
 The review link opens the agent's real app, with a small bar added at the bottom right:
@@ -227,6 +233,7 @@ options (email sign-in, OIDC) for later.
 |---|---|
 | this host (`backend local`, a zone with `host`) | `127.0.0.1:PORT` directly |
 | a rox guest, of any backend | a [`rox tunnel`](../rox/funnels-and-tailscale.md#rox-tunnel) to the port (SSH, so containers, Tart VMs and cloud guests alike) |
+| any guest, through the [`ios-sim` action](actions.md#ios-sim) | this Mac's own `rox-simd` (`127.0.0.1:7790`), only the thread's simulator device |
 
 The tunnel is opened when the review starts, so a problem shows up in `rux review`'s output rather than on the
 reviewer's screen. It's reopened if it drops. When the thread is asleep, the first reviewer to open the link
@@ -262,6 +269,7 @@ Link events never include tokens.
 |---|---|---|
 | `POST /review?thread=ID` `{port, path, title}` | agent (runner listener, thread token) | start or update a review |
 | `POST /review?thread=ID` `{kind: "sim", device, device_name, port, title}` | agent | start or update a simulator review (`port` is rox-simd's, default 7790) |
+| `POST /tools/runs/RUN/host-sim` `{action, device, device_name}` | an `ios-sim` run, on loopback with its run token | start or update the review of its thread's simulator device on this Mac, or stop it (deleting the device) |
 | `GET /review?thread=ID` | agent | the thread's reviews |
 | `POST /review/{rid}/again?thread=ID` | agent | next round |
 | `DELETE /review/{rid}?thread=ID` | agent | stop |

@@ -65,6 +65,10 @@ type toolSpec struct {
 	Dir     string   `json:"dir"`
 	Error   string   `json:"error,omitempty"`   // why the manifest can't be used
 	Missing []string `json:"missing,omitempty"` // secrets not in the secrets file
+	// Builtin marks an action declared in rux (actions_builtin.go), which runs in its run's work
+	// folder instead of Dir. Warning is shown with it in the project's settings.
+	Builtin bool   `json:"builtin,omitempty"`
+	Warning string `json:"warning,omitempty"`
 	timeout time.Duration
 }
 
@@ -115,6 +119,11 @@ func (h *toolHost) load() []*toolSpec {
 		}
 		dir := filepath.Join(h.dir, e.Name())
 		t := &toolSpec{Name: e.Name(), Dir: dir}
+		if isBuiltinAction(e.Name()) {
+			t.Error = e.Name() + " is a built-in action's name: rename this folder"
+			out = append(out, t)
+			continue
+		}
 		b, err := os.ReadFile(filepath.Join(dir, "tool.json"))
 		if err == nil {
 			err = json.Unmarshal(b, t)
@@ -171,13 +180,14 @@ func (h *toolHost) load() []*toolSpec {
 		}
 		out = append(out, t)
 	}
+	out = append(out, builtinActions()...)
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }
 
 func (h *toolHost) get(name string) *toolSpec {
 	for _, t := range h.load() {
-		if t.Name == name {
+		if t.Name == name && (t.Builtin || !isBuiltinAction(name)) {
 			return t
 		}
 	}
@@ -200,6 +210,9 @@ func (h *toolHost) sem(t *toolSpec) chan struct{} {
 
 type toolRun struct {
 	ID, Tool, Thread string
+	// token lets a built-in action's run call back to the authority on loopback (handleHostSim).
+	// It's only in the run's environment on the host, and stops working when the run ends.
+	token string
 
 	mu       sync.Mutex
 	lines    []string
@@ -376,7 +389,7 @@ func (s *server) handleGuestToolRun(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	run := &toolRun{ID: id, Tool: spec.Name, Thread: m.ID, notify: make(chan struct{}), state: "starting"}
+	run := &toolRun{ID: id, Tool: spec.Name, Thread: m.ID, notify: make(chan struct{}), state: "starting", token: randHex(24)}
 	s.tools.mu.Lock()
 	s.tools.runs[id] = run
 	s.tools.mu.Unlock()
@@ -645,6 +658,10 @@ func (s *server) execRun(run *toolRun, spec *toolSpec, proj *project, t *thread,
 		"RUX_STATE=" + state, "RUX_RESULT=" + result, "RUX_THREAD=" + t.meta.ID, "RUX_PROJECT=" + proj.ID, "RUX_REPO=" + proj.Repo,
 		"RUX_GIT_BRANCH=" + req.Git.Branch, "RUX_GIT_COMMIT=" + req.Git.Commit,
 	}
+	if spec.Builtin {
+		// Only built-in actions call back to the authority: on loopback, with the run's token.
+		env = append(env, "RUX_RUN_TOKEN="+run.token, "RUX_AUTHORITY="+s.hostCallbackURL(), "RUX_SIMD_ADDR="+s.simdAddr())
+	}
 	for k, v := range vals {
 		env = append(env, "RUX_ARG_"+envKey(k)+"="+v)
 	}
@@ -682,6 +699,9 @@ func (s *server) execRun(run *toolRun, spec *toolSpec, proj *project, t *thread,
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", spec.Run)
 	cmd.Dir, cmd.Env = spec.Dir, env
+	if spec.Builtin {
+		cmd.Dir = work
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 5 * time.Second
@@ -810,6 +830,9 @@ func (s *server) askApproval(t *thread, run *toolRun, spec *toolSpec, vals map[s
 	kids := []any{}
 	if spec.Description != "" {
 		kids = append(kids, map[string]any{"type": "Text", "props": map[string]any{"text": spec.Description, "tone": "muted"}})
+	}
+	if spec.Warning != "" {
+		kids = append(kids, map[string]any{"type": "Text", "props": map[string]any{"text": "⚠ " + spec.Warning, "tone": "warn"}})
 	}
 	if len(items) > 0 {
 		kids = append(kids, map[string]any{"type": "KeyValue", "props": map[string]any{"items": items}})

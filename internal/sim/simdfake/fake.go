@@ -116,6 +116,15 @@ func (f *Fake) SetUnsupported(op, msg string) {
 	f.unsupported[op] = msg
 }
 
+// AddDevice adds an iPhone 17 Pro-shaped device, as `simctl create` would (the ios-sim action
+// makes one per thread), in state ("Booted", "Shutdown").
+func (f *Fake) AddDevice(udid, name, state string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.devices = append(f.devices, &device{Device: sim.Device{UDID: udid, Name: name, Runtime: "iOS 26.1", State: state,
+		Size: sim.Size{W: 1206, H: 2622}, Scale: 3}, orientation: "portrait", screen: "home", apps: slices.Clone(f.devices[0].apps)})
+}
+
 // SetState sets a device's state ("Booted", "Shutdown", "Booting").
 func (f *Fake) SetState(udid, state string) {
 	f.mu.Lock()

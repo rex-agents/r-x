@@ -56,7 +56,7 @@ var RuxSpecs = map[string]Spec{
 	"lead": {Skip: true}, "view": {Skip: true}, "skill": {Skip: true},
 	// Used by agents in guests and by rux itself, not by people in Rex.
 	"runner": {Skip: true}, "serve": {Skip: true}, "headless": {Skip: true}, "codex-bridge": {Skip: true}, "hook": {Skip: true},
-	"git-credential": {Skip: true}, "statusline": {Skip: true}, "__attach": {Skip: true},
+	"git-credential": {Skip: true}, "statusline": {Skip: true}, "__attach": {Skip: true}, "__ios-sim": {Skip: true},
 	"share": {Skip: true}, "screenshot": {Skip: true}, "ui": {Skip: true}, "diff": {Skip: true}, "review": {Skip: true}, "sim": {Skip: true},
 	"action": {Skip: true}, "sandbox": {Skip: true}, "help": {Skip: true},
 	// rux agent's deprecated Rex-pane subcommands.
