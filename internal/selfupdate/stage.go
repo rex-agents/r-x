@@ -81,3 +81,11 @@ var verifySignature = func(path string) error {
 	}
 	return nil
 }
+
+// SetSignatureCheck replaces the code signature check and returns a function that restores it.
+// For tests in other packages, whose fake release binaries aren't signed.
+func SetSignatureCheck(f func(path string) error) (restore func()) {
+	old := verifySignature
+	verifySignature = f
+	return func() { verifySignature = old }
+}
