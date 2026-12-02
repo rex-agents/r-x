@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rex-agents/r-x/internal/rix"
 	"github.com/rex-agents/r-x/internal/rux/authapi"
 )
 
@@ -137,12 +138,12 @@ func TestProxyInjectsKeys(t *testing.T) {
 		cred           Credential
 		check          func(t *testing.T, h http.Header)
 	}{
-		{"anthropic api key", "anthropic", Credential{"api_key", "sk-ant-api03-REAL"}, func(t *testing.T, h http.Header) {
+		{"anthropic api key", "anthropic", Credential{Kind: "api_key", Value: "sk-ant-api03-REAL"}, func(t *testing.T, h http.Header) {
 			if h.Get("x-api-key") != "sk-ant-api03-REAL" || h.Get("Authorization") != "" {
 				t.Errorf("headers %v", h)
 			}
 		}},
-		{"anthropic subscription token", "anthropic", Credential{"oauth", "sk-ant-oat01-REAL"}, func(t *testing.T, h http.Header) {
+		{"anthropic subscription token", "anthropic", Credential{Kind: "oauth", Value: "sk-ant-oat01-REAL"}, func(t *testing.T, h http.Header) {
 			if h.Get("Authorization") != "Bearer sk-ant-oat01-REAL" || h.Get("x-api-key") != "" {
 				t.Errorf("headers %v", h)
 			}
@@ -150,7 +151,7 @@ func TestProxyInjectsKeys(t *testing.T) {
 				t.Errorf("anthropic-beta = %q, want the client's beta plus oauth", b)
 			}
 		}},
-		{"openai", "openai", Credential{"api_key", "sk-REAL"}, func(t *testing.T, h http.Header) {
+		{"openai", "openai", Credential{Kind: "api_key", Value: "sk-REAL"}, func(t *testing.T, h http.Header) {
 			if h.Get("Authorization") != "Bearer sk-REAL" || h.Get("x-api-key") != "" {
 				t.Errorf("headers %v", h)
 			}
@@ -199,7 +200,7 @@ func TestProxyInjectsKeys(t *testing.T) {
 }
 
 func TestProxyCachesAndFailsClean(t *testing.T) {
-	v := &fakeVault{cred: Credential{"api_key", "sk-REAL"}}
+	v := &fakeVault{cred: Credential{Kind: "api_key", Value: "sk-REAL"}}
 	s, srv, _, seen := proxyServer(t, v)
 	now := time.Now()
 	s.proxy.now = func() time.Time { return now }
@@ -222,11 +223,11 @@ func TestProxyCachesAndFailsClean(t *testing.T) {
 	if v.calls.Load() != 2 {
 		t.Errorf("vault asked %d times after the TTL, want 2", v.calls.Load())
 	}
-	// A vault error surfaces as a 502 and never as a credential.
+	// A vault error surfaces as a 403 naming it, and never as a forwarded request.
 	v.err = errors.New("rix is down")
 	s.proxy.forget("local")
-	if resp := get(); resp.StatusCode != 502 {
-		t.Errorf("status %d, want 502", resp.StatusCode)
+	if resp := get(); resp.StatusCode != 403 {
+		t.Errorf("status %d, want 403", resp.StatusCode)
 	}
 	// A destroyed thread's token stops working.
 	s.threads["t1"].setStatus("destroyed")
@@ -490,5 +491,163 @@ func TestPlacementRoundTripAndSubAgents(t *testing.T) {
 	th.mu.Unlock()
 	if sum := s.summaryOf(th); sum.Status != "archived" || !sum.Archived {
 		t.Errorf("archived summary = %+v", sum)
+	}
+}
+
+// chatgptProxy is proxyServer with the ChatGPT backend at the fake upstream's /backend-api/codex,
+// and thread t1 on Codex.
+func chatgptProxy(t *testing.T, v VaultSource) (*server, *httptest.Server, chan *http.Request) {
+	s, srv, up, seen := proxyServer(t, v)
+	s.proxy.chatgpt, _ = url.Parse(up.URL + "/backend-api/codex")
+	s.threads["t1"].mu.Lock()
+	s.threads["t1"].meta.Model = "codex/gpt-6"
+	s.threads["t1"].mu.Unlock()
+	return s, srv, seen
+}
+
+// A ChatGPT sign-in sends a Codex thread's Responses requests where codex sends them when signed
+// in with ChatGPT, with the access token and the account header, never the thread token.
+func TestProxyChatGPTLogin(t *testing.T) {
+	v := &fakeVault{cred: Credential{Kind: "chatgpt", Value: "at-REAL", Account: "acct-1"}}
+	_, srv, seen := chatgptProxy(t, v)
+	req, _ := http.NewRequest("POST", srv.URL+"/proxy/openai/v1/responses", strings.NewReader(`{"model":"gpt-6","stream":true}`))
+	req.Header.Set("Authorization", "Bearer tok")
+	req.Header.Set("originator", "codex_exec")
+	resp, body := do(t, req)
+	if resp.StatusCode != 200 || !strings.Contains(body, "data: ok") {
+		t.Fatalf("status %d body %q", resp.StatusCode, body)
+	}
+	up := <-seen
+	if up.URL.Path != "/backend-api/codex/responses" {
+		t.Errorf("upstream path %s", up.URL.Path)
+	}
+	if up.Header.Get("Authorization") != "Bearer at-REAL" || up.Header.Get("chatgpt-account-id") != "acct-1" || up.Header.Get("originator") != "codex_exec" {
+		t.Errorf("upstream headers %v", up.Header)
+	}
+	if strings.Contains(body, "at-REAL") {
+		t.Error("access token leaked to the client")
+	}
+	// Only /v1/... maps onto the backend.
+	req, _ = http.NewRequest("GET", srv.URL+"/proxy/openai/models", nil)
+	req.Header.Set("Authorization", "Bearer tok")
+	if resp, _ := do(t, req); resp.StatusCode != 404 {
+		t.Errorf("non-/v1 path: status %d", resp.StatusCode)
+	}
+}
+
+// The ChatGPT sign-in is for Codex only: a thread on another engine is refused it, with what to
+// store instead.
+func TestProxyChatGPTLoginIsCodexOnly(t *testing.T) {
+	v := &fakeVault{cred: Credential{Kind: "chatgpt", Value: "at-REAL", Account: "acct-1"}}
+	s, srv, seen := chatgptProxy(t, v)
+	for _, c := range []struct{ model, engine string }{{"opus", ""}, {"openai/gpt-6", "harness"}, {"codex/gpt-6", "harness"}} {
+		s.threads["t1"].mu.Lock()
+		s.threads["t1"].meta.Model, s.threads["t1"].meta.Engine = c.model, c.engine
+		s.threads["t1"].mu.Unlock()
+		req, _ := http.NewRequest("POST", srv.URL+"/proxy/openai/v1/chat/completions", strings.NewReader("{}"))
+		req.Header.Set("Authorization", "Bearer tok")
+		resp, body := do(t, req)
+		if resp.StatusCode != 403 || !strings.Contains(body, "only Codex threads") || !strings.Contains(body, "rix secret set OPENAI_API_KEY") {
+			t.Errorf("%s/%s: status %d body %s", c.model, c.engine, resp.StatusCode, body)
+		}
+	}
+	if len(seen) != 0 {
+		t.Error("a non-Codex request reached the upstream with the ChatGPT sign-in")
+	}
+}
+
+// A ChatGPT token isn't held past its expiry (less a margin), and one the backend refuses is
+// dropped, so the vault gets the chance to reread and refresh it.
+func TestProxyChatGPTTokenLifetime(t *testing.T) {
+	now := time.Now()
+	v := &fakeVault{cred: Credential{Kind: "chatgpt", Value: "at-1", Account: "a", Expires: now.Add(chatgptExpiryMargin + 2*time.Minute)}}
+	s, srv, seen := chatgptProxy(t, v)
+	s.proxy.now = func() time.Time { return now }
+	get := func() {
+		req, _ := http.NewRequest("POST", srv.URL+"/proxy/openai/v1/responses", strings.NewReader("{}"))
+		req.Header.Set("Authorization", "Bearer tok")
+		do(t, req)
+		<-seen
+	}
+	get()
+	get()
+	if v.calls.Load() != 1 {
+		t.Fatalf("vault asked %d times, want 1", v.calls.Load())
+	}
+	now = now.Add(3 * time.Minute) // within the margin of its expiry, well within the TTL
+	get()
+	if v.calls.Load() != 2 {
+		t.Errorf("vault asked %d times after the token neared expiry, want 2", v.calls.Load())
+	}
+}
+
+func TestProxyDropsRefusedCredential(t *testing.T) {
+	v := &fakeVault{cred: Credential{Kind: "chatgpt", Value: "at-1", Account: "a"}}
+	s, _, _, _ := proxyServer(t, v)
+	var n atomic.Int32
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if n.Add(1) == 1 {
+			w.WriteHeader(401)
+			return
+		}
+		w.Write([]byte("ok"))
+	}))
+	t.Cleanup(up.Close)
+	s.proxy.chatgpt, _ = url.Parse(up.URL)
+	s.threads["t1"].meta.Model = "codex"
+	mux := http.NewServeMux()
+	mux.HandleFunc("/proxy/{provider}/{path...}", s.handleProxy)
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	for i, want := range []int{401, 200} {
+		req, _ := http.NewRequest("POST", srv.URL+"/proxy/openai/v1/responses", nil)
+		req.Header.Set("Authorization", "Bearer tok")
+		if resp, _ := do(t, req); resp.StatusCode != want {
+			t.Errorf("request %d: status %d, want %d", i, resp.StatusCode, want)
+		}
+	}
+	if v.calls.Load() != 2 {
+		t.Errorf("vault asked %d times, want 2: the refused token must not be reused", v.calls.Load())
+	}
+}
+
+// The local vault's openai order: API keys (rix secret, rix auth codex --api-key, env) first,
+// then the ChatGPT sign-in rix auth codex recorded; with neither, an error naming all three.
+func TestLocalVaultOpenAIPrecedence(t *testing.T) {
+	ctx := context.Background()
+	login := func(_ context.Context, account string) (rix.CodexToken, bool, error) {
+		return rix.CodexToken{Access: "at-LOGIN", AccountID: "acct"}, true, nil
+	}
+	v := &localVault{
+		secrets: func(names ...string) (map[string]string, error) { return map[string]string{}, nil },
+		agent:   func(a, s string) string { return "" },
+		env:     func(string) string { return "" },
+	}
+	_, err := v.Credential(ctx, "t", "openai", "")
+	for _, want := range []string{"rix secret set OPENAI_API_KEY", "rix auth codex --api-key", "codex login, then: rix auth codex"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("no credential: %v lacks %q", err, want)
+		}
+	}
+	v.codexLogin = login
+	if c, err := v.Credential(ctx, "t", "openai", ""); err != nil || c.Kind != "chatgpt" || c.Value != "at-LOGIN" || c.Account != "acct" {
+		t.Errorf("ChatGPT login: %+v %v", c, err)
+	}
+	v.env = func(n string) string { return map[string]string{"OPENAI_API_KEY": "sk-ENV"}[n] }
+	if c, _ := v.Credential(ctx, "t", "openai", ""); c.Kind != "api_key" || c.Value != "sk-ENV" {
+		t.Errorf("an API key should win over the ChatGPT login: %+v", c)
+	}
+	v.env = func(string) string { return "" }
+	v.codexLogin = func(context.Context, string) (rix.CodexToken, bool, error) {
+		return rix.CodexToken{}, true, errors.New("the ChatGPT sign-in in /x has expired")
+	}
+	if _, err := v.Credential(ctx, "t", "openai", ""); err == nil || !strings.Contains(err.Error(), "expired") {
+		t.Errorf("a broken login's error should surface: %v", err)
+	}
+	v.codexLogin = func(context.Context, string) (rix.CodexToken, bool, error) {
+		return rix.CodexToken{APIKey: "sk-IN-AUTH-JSON"}, true, nil
+	}
+	if c, _ := v.Credential(ctx, "t", "openai", ""); c.Kind != "api_key" || c.Value != "sk-IN-AUTH-JSON" {
+		t.Errorf("an API-key login file: %+v", c)
 	}
 }

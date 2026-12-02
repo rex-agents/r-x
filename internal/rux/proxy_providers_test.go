@@ -172,7 +172,7 @@ func TestProxyCustomOpenAIProviders(t *testing.T) {
 	// A configured key that isn't in the vault fails clean.
 	delete(v.secrets, "ROUTER_KEY")
 	_, srv2 := customProxy(t, cfg, v, "")
-	if resp, body := proxyReq(t, "POST", srv2.URL+"/proxy/router/v1/chat/completions", bearer); resp.StatusCode != 502 || strings.Contains(body, "sk-or") {
+	if resp, body := proxyReq(t, "POST", srv2.URL+"/proxy/router/v1/chat/completions", bearer); resp.StatusCode != 403 || strings.Contains(body, "sk-or") {
 		t.Errorf("missing key: %d %q", resp.StatusCode, body)
 	}
 }
@@ -255,7 +255,7 @@ func TestProxyBuiltinOverrides(t *testing.T) {
 
 	// anthropic moved to a local Anthropic-compatible server: Claude Code's calls go there, with
 	// no key (harness.json named none), and the real Anthropic credential is never fetched.
-	v := &fakeVault{cred: Credential{"oauth", "sk-ant-oat01-REAL"}}
+	v := &fakeVault{cred: Credential{Kind: "oauth", Value: "sk-ant-oat01-REAL"}}
 	_, srv := customProxy(t, harnessConfig{Providers: map[string]providerConf{
 		"anthropic": {BaseURL: up.URL + "/omlx"},
 		"openai":    {BaseURL: up.URL + "/v1"},
@@ -285,7 +285,7 @@ func TestProxyBuiltinOverrides(t *testing.T) {
 	}
 
 	// An entry that doesn't move the host keeps today's path and credentials, plus its headers.
-	v = &fakeVault{cred: Credential{"oauth", "sk-ant-oat01-REAL"}}
+	v = &fakeVault{cred: Credential{Kind: "oauth", Value: "sk-ant-oat01-REAL"}}
 	_, srv = customProxy(t, harnessConfig{Providers: map[string]providerConf{
 		"anthropic": {Headers: map[string]string{"X-Extra": "1"}},
 	}}, v, up.URL+"/base")
@@ -506,5 +506,49 @@ func TestPickerCustomProviders(t *testing.T) {
 	msg := s.settingsMsg(&threadMeta{Engine: "harness", Model: "omlx/x"})
 	if msg.Info["model_kind"] != "openai" {
 		t.Errorf("settings model_kind = %q", msg.Info["model_kind"])
+	}
+}
+
+// The picker says what Codex threads sign in with, in the proxy's order, or that there's nothing.
+func TestPickerCodexSignIn(t *testing.T) {
+	dir := t.TempDir()
+	secrets := map[string]bool{}
+	apiKeyFile, authFile := "", ""
+	oldS, oldK, oldA := secretNamesFn, codexAPIKeyFileFn, codexAuthFileFn
+	secretNamesFn = func() (map[string]bool, error) { return secrets, nil }
+	codexAPIKeyFileFn = func() string { return apiKeyFile }
+	codexAuthFileFn = func() string { return authFile }
+	t.Setenv("OPENAI_API_KEY", "")
+	t.Cleanup(func() {
+		secretNamesFn, codexAPIKeyFileFn, codexAuthFileFn = oldS, oldK, oldA
+		codexSignInCache.at = time.Time{}
+	})
+	s := &server{models: &modelCache{models: fallbackModels, at: time.Now()}}
+	codex := func() modelProvider {
+		codexSignInCache.at = time.Time{}
+		for _, p := range s.modelProviders(nil) {
+			if p.ID == "codex" {
+				return p
+			}
+		}
+		t.Fatal("no codex provider")
+		return modelProvider{}
+	}
+	if p := codex(); p.Auth != "" || !strings.Contains(p.Missing, "rix auth codex") || !strings.Contains(p.Missing, "rix secret set OPENAI_API_KEY") {
+		t.Errorf("nothing stored: %+v", p)
+	}
+	authFile = filepath.Join(dir, "auth.json")
+	os.WriteFile(authFile, []byte(`{"tokens":{"access_token":"at","refresh_token":"rt"}}`), 0o600)
+	if p := codex(); p.Auth != "ChatGPT sign-in" || p.Missing != "" {
+		t.Errorf("ChatGPT sign-in: %+v", p)
+	}
+	secrets["OPENAI_API_KEY"] = true
+	if p := codex(); p.Auth != "API key" {
+		t.Errorf("an API key wins: %+v", p)
+	}
+	delete(secrets, "OPENAI_API_KEY")
+	os.WriteFile(authFile, []byte(`{"OPENAI_API_KEY":null,"tokens":null}`), 0o600)
+	if p := codex(); p.Auth != "" || p.Missing == "" {
+		t.Errorf("a signed-out login file: %+v", p)
 	}
 }

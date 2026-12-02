@@ -65,13 +65,13 @@ func TestValidSettingsAgentNames(t *testing.T) {
 }
 
 func TestRunnerCodexBridgeCommand(t *testing.T) {
-	r := &runner{stateDir: "/state", effort: "high", notes: "be brief"}
+	r := &runner{stateDir: "/state", effort: "high", notes: "be brief", modelProxy: "http://192.168.64.1:7701"}
 	bin, args := r.codexBridge("gpt-5")
 	if bin == "" || args[0] != "codex-bridge" {
 		t.Fatalf("command %q %v", bin, args)
 	}
 	j := strings.Join(args, " ")
-	for _, want := range []string{"--state /state/codex-thread", "--model gpt-5", "--effort high", "be brief"} {
+	for _, want := range []string{"--state /state/codex-thread", "--model gpt-5", "--effort high", "be brief", "--model-proxy http://192.168.64.1:7701"} {
 		if !strings.Contains(j, want) {
 			t.Errorf("args lack %q: %v", want, args)
 		}
@@ -106,5 +106,38 @@ echo '{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}'
 	}
 	if c.Thread() != "th1" || saved != 1 {
 		t.Errorf("thread %q, saved %d", c.Thread(), saved)
+	}
+}
+
+// The bridge sends Codex's model requests to the authority's proxy, new thread or resumed:
+// Codex ignores OPENAI_BASE_URL, so without these it would call api.openai.com unsigned.
+func TestCodexProxyConfig(t *testing.T) {
+	if got := codexProxyConfig(""); got != nil {
+		t.Errorf("no proxy: %v", got)
+	}
+	cfg := codexProxyConfig("http://192.168.64.1:7701/")
+	want := []string{
+		`model_providers.rux={name="OpenAI", base_url="http://192.168.64.1:7701/proxy/openai/v1", env_key="OPENAI_API_KEY", wire_api="responses"}`,
+		`model_provider="rux"`,
+	}
+	if strings.Join(cfg, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("config\n%s\nwant\n%s", strings.Join(cfg, "\n"), strings.Join(want, "\n"))
+	}
+	for _, resume := range []string{"", "019a-thread"} {
+		var got []string
+		c := &harness.Codex{Bypass: true, Config: cfg, Command: func(a []string) *exec.Cmd { got = a; return exec.Command("false") }}
+		if resume != "" {
+			c.Resume(resume)
+		}
+		c.RunTurn(context.Background(), "hi", &bridgeSink{emit: func(map[string]any) {}})
+		j := strings.Join(got, "\x00")
+		for _, w := range want {
+			if !strings.Contains(j, "-c\x00"+w) {
+				t.Errorf("resume %q: args lack -c %s: %q", resume, w, got)
+			}
+		}
+		if resume != "" && (len(got) < 3 || got[1] != "resume" || got[2] != resume) {
+			t.Errorf("resume args %q", got)
+		}
 	}
 }

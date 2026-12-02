@@ -46,7 +46,7 @@ func (RixVault) Get(ctx context.Context, name string) (Secret, error) {
 	}
 	missing := fmt.Errorf("%w: %s", ErrSecretMissing, name)
 	if base, account, named := strings.Cut(name, "@"); named {
-		return rixAccountGet(cfg, base, account, missing)
+		return rixAccountGet(ctx, cfg, base, account, missing)
 	}
 	file := func(agent, key string) (string, error) {
 		agents, err := cfg.Agents()
@@ -79,8 +79,7 @@ func (RixVault) Get(ctx context.Context, name string) (Secret, error) {
 		}
 		a := agents["codex"]
 		if a != nil && a.Credential["auth_file"] != "" {
-			data, err := os.ReadFile(a.Credential["auth_file"])
-			return Secret{Name: name, Fields: map[string]string{"auth_json": string(data)}}, err
+			return codexLoginSecret(ctx, name, a.Credential["auth_file"])
 		}
 		v, err := file("codex", "api_key_file")
 		return Secret{Name: name, Value: v, Fields: map[string]string{"env": "OPENAI_API_KEY"}}, err
@@ -109,7 +108,7 @@ func (RixVault) Get(ctx context.Context, name string) (Secret, error) {
 
 // rixAccountGet is RixVault.Get for NAME@ACCOUNT: a named rix account's credential, the same
 // names as the default's. It never answers with the default's.
-func rixAccountGet(cfg *rix.Config, name, account string, missing error) (Secret, error) {
+func rixAccountGet(ctx context.Context, cfg *rix.Config, name, account string, missing error) (Secret, error) {
 	if err := rix.ValidAccount(account); err != nil {
 		return Secret{}, fmt.Errorf("%w: %v", ErrSecretMissing, err)
 	}
@@ -137,8 +136,7 @@ func rixAccountGet(cfg *rix.Config, name, account string, missing error) (Secret
 			return Secret{}, err
 		}
 		if cred["auth_file"] != "" {
-			data, err := os.ReadFile(cred["auth_file"])
-			return Secret{Name: full, Fields: map[string]string{"auth_json": string(data)}}, err
+			return codexLoginSecret(ctx, full, cred["auth_file"])
 		}
 		v, err := file("codex", "api_key_file")
 		return Secret{Name: full, Value: v, Fields: map[string]string{"env": "OPENAI_API_KEY"}}, err
@@ -156,6 +154,26 @@ func rixAccountGet(cfg *rix.Config, name, account string, missing error) (Secret
 		}
 	}
 	return Secret{}, missing
+}
+
+// codexLoginSecret is the "codex" secret for a Codex login file: the vault host refreshes the
+// ChatGPT sign-in if it's due (it's the one process that does, so members never spend its
+// refresh token) and answers with the access token only: Value, with Fields kind "chatgpt",
+// account_id and expires (RFC 3339). A login file that holds an API key answers with the key
+// (env OPENAI_API_KEY).
+func codexLoginSecret(ctx context.Context, name, path string) (Secret, error) {
+	tok, err := rix.CodexLoginToken(ctx, sys.Expand(path))
+	if err != nil {
+		return Secret{}, err
+	}
+	if tok.APIKey != "" {
+		return Secret{Name: name, Value: tok.APIKey, Fields: map[string]string{"env": "OPENAI_API_KEY"}}, nil
+	}
+	f := map[string]string{"kind": "chatgpt", "account_id": tok.AccountID}
+	if !tok.Expires.IsZero() {
+		f["expires"] = tok.Expires.UTC().Format(time.RFC3339)
+	}
+	return Secret{Name: name, Value: tok.Access, Fields: f}, nil
 }
 
 // ---- the vault host ----

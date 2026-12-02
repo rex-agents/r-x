@@ -40,11 +40,13 @@ func runCodexBridge(args []string) {
 	system := fs.String("system", "", "instructions sent ahead of the first message")
 	state := fs.String("state", "", "file that keeps the Codex thread ID across restarts")
 	bin := fs.String("codex", "codex", "codex binary")
+	proxy := fs.String("model-proxy", "", "the authority's base URL: Codex's model provider is its /proxy/openai, with the thread token ($OPENAI_API_KEY) as the key")
 	fs.Parse(args)
 
 	c := &harness.Codex{
 		Model: *model, Effort: *effort, System: *system, Bypass: true, // the guest is the sandbox
 		Command: func(a []string) *exec.Cmd { return exec.Command(*bin, a...) },
+		Config:  codexProxyConfig(*proxy),
 	}
 	if *state != "" {
 		if b, err := os.ReadFile(*state); err == nil {
@@ -77,6 +79,42 @@ func runCodexBridge(args []string) {
 		log.Print(err)
 		os.Exit(1)
 	}
+}
+
+// codexProviderID is the model provider the bridge defines for Codex: the authority's proxy.
+const codexProviderID = "rux"
+
+// codexProxyConfig is the codex -c overrides that send its model requests to the authority's
+// model proxy. Codex ignores OPENAI_BASE_URL, and OPENAI_API_KEY too unless it was signed in
+// with it (codex login --with-api-key), so the env modelEnv sets isn't enough: without these,
+// Codex calls api.openai.com itself, with whatever sign-in the guest has, which is none.
+// The provider reads its key from OPENAI_API_KEY, which modelEnv sets to the thread token, and
+// speaks the Responses API to /proxy/openai/v1/responses. The proxy decides what it's sent
+// on with: an OpenAI API key, or the vault's ChatGPT sign-in. With no proxy there's nothing to
+// override, and Codex signs in as it usually does.
+//
+// The provider is named "OpenAI" on purpose: Codex shapes its requests by provider name (its
+// is_openai check), and only that name keeps the reasoning it replays between turns
+// (encrypted_content) and its OpenAI metadata. Unlike the built-in provider, a configured one
+// speaks plain HTTP (no Responses WebSocket), which the proxy forwards as any other request.
+// Checked against codex-cli 0.172 (model-provider-info/src/lib.rs).
+func codexProxyConfig(proxy string) []string {
+	proxy = strings.TrimSuffix(strings.TrimSpace(proxy), "/")
+	if proxy == "" {
+		return nil
+	}
+	return []string{
+		"model_providers." + codexProviderID + `={name="OpenAI"` +
+			", base_url=" + tomlString(proxy+"/proxy/openai/v1") +
+			`, env_key="OPENAI_API_KEY", wire_api="responses"}`,
+		`model_provider="` + codexProviderID + `"`,
+	}
+}
+
+// tomlString quotes s as a TOML basic string.
+func tomlString(s string) string {
+	b, _ := json.Marshal(s) // JSON's escapes are valid TOML basic-string escapes
+	return string(b)
 }
 
 // bridgeLoop runs each user line from in as a Codex turn and writes its events to out.

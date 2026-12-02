@@ -23,8 +23,13 @@ started from then on. Switching waits for the agent's turn to end; `esc` interru
 
 `codex` (or `codex/MODEL`) runs each agent on OpenAI's Codex CLI, headless (`codex exec --json`),
 so your ChatGPT sign-in works. A Codex lead works in Codex's read-only sandbox here, so it can look but
-not change anything; rux's tools reach it over MCP. Codex sub-agents run in their guests without
-Codex's sandbox and sign in with what `rix auth codex` stored.
+not change anything; rux's tools reach it over MCP. Codex sub-agents and threads run in their guests
+without Codex's sandbox. Their guests hold no sign-in: Codex sends its model requests to the authority's
+[model proxy](credentials.md#codex) with the thread token, and the proxy signs them with what `rix auth codex`
+stored. An OpenAI API key wins (`rix secret set OPENAI_API_KEY` or `rix auth codex --api-key`), else your ChatGPT
+sign-in (`codex login`, then `rix auth codex`), which the authority refreshes. The model picker says which one
+Codex threads will use (`codex · api key`, `codex · chatgpt sign-in`, `codex · vault host` in a pack), or
+`codex · not signed in` with what to store. With neither, a Codex turn fails with the proxy's message naming both.
 
 ### Claude Code
 
