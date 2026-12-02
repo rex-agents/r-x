@@ -198,7 +198,7 @@ func TestWebTaskPage(t *testing.T) {
 
 	// Drill-down: a card opens the agent; its chips and side panel; esc goes back to the task.
 	b.eval(`document.querySelector('#tstrip .acard[data-agent="impl-codex"]').click()`, nil)
-	waitJS("the agent's page", `location.hash === "#/t/T/a/impl-codex" && document.querySelectorAll("#tstrip .achip").length === 5 && !!document.querySelector(".agside .akv")`)
+	waitJS("the agent's page", `location.hash === "#/t/T/a/impl-codex" && document.querySelectorAll("#tstrip .achip").length === 5 && !!document.querySelector(".agside .akv") && document.querySelector(".agside").offsetWidth > 200`)
 	waitJS("its transcript", `document.querySelector(".tx").innerText.includes("Money.SumExact")`)
 	side := strings.Join(strs(`[document.querySelector(".agside").innerText]`), "")
 	for _, want := range []string{"implementer", "codex", "gpt-5.5", "client-x", "SumExact keeps big.Rat", "41 passed"} {
