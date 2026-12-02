@@ -161,7 +161,10 @@ manager and the lead start workers, which always get their own guest.
 judge) is read-only and everyone else writes.
 
 - A **writing** agent works on its own branch, `task/<task-branch>/<name>`, made from the task's branch
-  where the task stands when the agent starts. It commits there; `report_result`'s `branch` defaults to it.
+  where the task stands when the agent starts. It commits there; `report_result`'s `branch` is it (a report
+  naming another branch is refused). A writing agent with a **guest of its own** gets a branch too:
+  rux names it `rux/<task-id>/<name>`, its runner checks it out after cloning, and the agent pushes it.
+  That's the branch a pick's PR comes from.
 - A **read-only** agent gets a detached worktree at the task's commit, so it can read and run the code
   and see its colleagues' branches (`git diff task/…/impl-a`), and nothing it does lands on a branch. rux
   takes write permission off the worktree's files and folders, refuses its pushes with a pre-push hook,
@@ -185,15 +188,16 @@ of its agents works, and a message to a sleeping shared agent wakes the guest.
 task is archived or its guest removed, its shared agents end too and their worktrees go with the guest:
 push or pick what you want to keep first.
 
-**Picking a shared agent** merges its branch into the task's branch, in the task's guest (a fast-forward
-when it can, a merge commit otherwise), pushes the task's branch and opens the task's PR from it. If the
-task works on the project's base branch itself, rux makes the branch `rux/<title>-<id>` for it first, so it
-never commits to the base. A **conflict stops the pick**: rux aborts the merge, leaves both branches as
-they were and tells you which files conflict (the task stays **needs your pick**); auto-pick never
-picks through a conflict. Uncommitted changes in the agent's worktree stop it too: ask the agent to
-commit them, then pick again. The compare view's **diff** for a
-shared agent is in the app (its branch against the task's base, plus its uncommitted files), since its
-branch may not be on GitHub yet.
+**Picking a shared agent** builds the task's own branch, **`rux/task-<task-id>`**, from the base the
+task pinned when it started plus the agent's commit (a fast-forward when it can, a merge commit
+otherwise), in a worktree of its own (`<checkout>/.rux/pick`, made fresh and removed after). The task's
+checkout, its branch and the agents' branches aren't touched. rux pushes that branch alone and opens the
+PR from it ([picks and refs](#picks-and-refs)). A **conflict stops the pick**: rux aborts the merge,
+checks the abort left nothing behind (and says so if it didn't), and tells you which files conflict;
+nothing is pushed, and the task stays **needs your pick**. Auto-pick never picks through a conflict.
+Uncommitted changes in the agent's worktree stop it too: ask the agent to commit them, then pick again.
+The compare view's **diff** for a shared agent is in the app (its branch against the task's base, plus
+its uncommitted files), since its branch may not be on GitHub yet.
 
 ### Results, compare and pick
 
@@ -218,31 +222,92 @@ compact table (tests, diff, the reviewer's score and ⚠ risks, cost, time; ★ 
 the reviewer's verdict and the pick under it; `↑↓` choose an agent, `p` picks it, `enter` opens it, and `r`
 or `esc` go back to the agents.
 
-**Picking** keeps one agent's work. rux opens a PR from its branch into the project's branch (the repo's
-default when none is set; an open PR there already is reused), interrupts the other agents' turns, and
-records the pick on the task. For an agent in the task's shared guest, rux first merges its worktree
-branch into the task's branch and the PR comes from the task's branch
-([picking a shared agent](#shared-guest-and-worktrees)). It **never merges a PR, closes or deletes
-anything**: the other agents' branches and guests stay, and merging the PR is yours. Pick another agent to switch; the first PR stays open for
-you to close.
+**Picking** keeps one agent's work. rux opens a PR into the base the task pinned (the project's
+branch, or the repo's default when none is set; an open PR there already is reused), interrupts the
+other agents' turns, and records the pick on the task, with the commit it picked. It **never merges a
+PR or deletes a branch**: the other agents' branches and guests stay, and merging the PR is yours.
+
+#### Who can pick
+
+Only you pick. A pick needs one of two things, each through the app's authenticated API on the
+authority's own listener (`POST /api/threads/{id}/pick`, which friends a thread is shared with and the
+guests can't reach):
+
+- **your own pick**: **Pick & open PR** in the compare view, `p` in the TUI's compare table, or the API
+  with `{"agent": NAME}`. The app sends the commit it showed you, and the pick is refused if the agent's
+  work changed since;
+- **your confirmation of a pick the orchestrator asked for**: the orchestrator's `pick_result` doesn't
+  pick. It puts a **confirm card** in the compare view ("pick impl-claude? commit abc1234 · opens a PR into
+  main from rux/T/impl-claude"), sends you a notification, and returns. Tapping **Confirm pick** makes the
+  pick, as you (`by: user`, `asked: orchestrator`); **Decline** drops it. Either way the orchestrator is
+  told.
+
+A confirm card is **bound** to the agent, its commit, the PR's head and base and whether it opens a PR,
+and it's **used once**: confirming, declining or a refused confirmation uses it up, a new ask replaces
+it, and it expires after a day. If the agent's commit (or where the PR would go) changed between the ask
+and your tap, the pick is refused and nothing happens: look again and pick. Nothing written in the
+thread counts as consent: not a message that names an agent ("don't pick impl-codex" included), not
+the orchestrator's word, and not events a runner sends, whatever they look like.
+
+#### Picks and refs
+
+- **Pinned at the start.** When a task starts its first agent, rux pins the GitHub repo, the base branch
+  and the base's commit (read in the task's checkout). Every pick of the task goes to that repo and
+  base, even if the project's settings change later.
+- **The agent's branch is rux's.** A pick's PR comes from the branch rux made for the agent
+  (`task/<task-branch>/<name>` for a shared agent, `rux/<task-id>/<name>` for one with its own guest).
+  The `branch` in its report is display only, and must be that branch.
+- **One branch pushed, to one place.** For a shared agent, rux pushes only `rux/task-<task-id>`, to
+  `https://github.com/<owner>/<name>.git` of the pinned repo (never the checkout's remote), with an
+  explicit refspec (`<commit>:refs/heads/rux/task-<task-id>`) and a lease on the commit it pushed before,
+  so a branch someone else moved is left alone. It refuses in code to push anything else, and refuses
+  the base, `main`, `master`, the repo's default branch, the task's own branch and any agent's branch as
+  a push or as a PR's head.
+- **One pick at a time.** A task's picks are serialized (and a pick under way is saved with the task,
+  so one cut short shows and the next starts over from the base). The same commit picked twice is the
+  same pick.
+- **Picking again** builds `rux/task-<task-id>` afresh from the pinned base plus the new agent's commit
+  (the earlier pick's work isn't on it any more). The PR from it is updated, with a note. When the head
+  changes (an agent with its own guest), rux opens the new PR and closes the earlier one with a note.
+  Neither is ever merged.
+
+#### Auto-pick
 
 **Auto-pick** is a per-project setting, **off by default** (project settings → results,
-`rux project autopick on|off [--max-lines N]`, or `auto_pick` / `auto_pick_max_lines` on
-`PATCH /api/projects/{id}`). When the orchestrator's `wait_agents` sees the fan-out finish (two or more
-results, nobody still working, nothing picked), rux looks at the results once:
+`rux project autopick on|off [--max-lines N]`, or `auto_pick` / `auto_pick_max_lines` /
+`auto_pick_reviewer` on `PATCH /api/projects/{id}`). It picks only on **evidence rux works out
+itself**. What the agents report about themselves is advisory:
 
-- auto-pick on and a **clear winner**: rux picks it (`by: auto`). A winner is clear when exactly one agent's
-  tests pass while every other's fail, or a reviewer rates it clearly better (and no reviewer recommends
-  another, and the tests don't point elsewhere); **and** no reviewer flagged a risk for it; **and** its diff
-  was reported and is at most the limit (400 lines added + deleted by default); and it didn't report a
-  failure;
-- otherwise rux asks you: the task shows **needs your pick**.
+- **the diff's size** comes from git: the agent's commit against the pinned base (`git diff --shortstat`
+  in the task's checkout for a shared agent, GitHub's compare for one with its own guest), never the
+  report's `diff_stat`;
+- **the tests** count only when rux runs them: every candidate is in the task's guest and reported the
+  same plain test command (`report_result`'s `tests.cmd`: words only, no shell syntax), and rux runs it
+  in a fresh worktree of each agent's commit (`<checkout>/.rux/verify/<name>`, removed after), with a
+  10-minute timeout. The exit status is the result;
+- **a reviewer's verdict** is advisory unless you let it decide (**let a reviewer's "clearly better"
+  decide**, `auto_pick_reviewer`).
 
-Either way you get a notification that opens the compare view ("auto-picked impl-claude: tests pass,
-impl-codex's fail · PR 12", or "needs your pick: …"), and the orchestrator's `wait_agents` reply says what
-happened. The orchestrator can pick only with `pick_result`: with `auto: true` by the same rules (refused
-when the setting is off or nobody is a clear winner), or without it to relay the agent you named in your
-latest message.
+When the orchestrator's `wait_agents` sees the fan-out finish (two or more results, nobody still
+working, nothing picked), rux works that out and looks at the results once:
+
+- auto-pick on and a **clear winner on that evidence**: rux picks it (`by: auto`). A winner is clear when
+  rux's test run passes for exactly that agent and fails for every other (or, if you allowed it, a
+  reviewer rates it clearly better), no reviewer recommends another or flagged a risk for it, its diff
+  from git is at most the limit (400 lines added + deleted by default), and it didn't report a failure;
+- auto-pick on, and the agents' own reports make a winner (their tests, or the reviewer) while rux's
+  evidence doesn't: rux asks you to **confirm** that pick (a confirm card, `asked: auto`);
+- otherwise rux asks you: the task shows **needs your pick**, with the winner the reports suggest, if any.
+
+Either way you get a notification that opens the compare view ("auto-picked impl-claude: rux's test run
+passes; impl-codex's fail · PR 12", "confirm the pick: …" or "needs your pick: …"), and the orchestrator's
+`wait_agents` reply says what happened. The orchestrator's `pick_result` with `auto: true` picks only by
+the same rules (refused when the setting is off; a confirm card when rux's evidence makes no clear
+winner). Without `auto` it always asks you with a confirm card.
+
+The compare view marks what's whose: the diff is rux's (from git) once it's worked out, the reported one
+until then (marked "reported"); the tests are the agent's report, marked "reported", plus "rux ran them:
+pass/fail" when rux did.
 
 ### /bake-off
 

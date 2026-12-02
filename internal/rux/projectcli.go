@@ -346,7 +346,7 @@ func projectAutoPickCmd(args []string, usage func()) {
 	}
 	state := "off: the user picks after every fan-out"
 	if p.AutoPick {
-		state = fmt.Sprintf("on: rux keeps a clear winner (its tests alone pass, or the reviewer rates it clearly better; no reviewer risks; at most %d diff lines)", cmp.Or(p.AutoPickMaxLines, authapi.DefaultPickMaxLines))
+		state = fmt.Sprintf("on: rux keeps a clear winner on its own evidence (only its tests pass when rux runs them; no reviewer risks; at most %d diff lines from git); otherwise it asks you to confirm", cmp.Or(p.AutoPickMaxLines, authapi.DefaultPickMaxLines))
 	}
 	fmt.Printf("%s: auto-pick %s\n", p.ID, state)
 }
