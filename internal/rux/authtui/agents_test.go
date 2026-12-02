@@ -377,6 +377,7 @@ func TestTaskCompareTable(t *testing.T) {
 	runCmd(m, m.openConv("t-task", ""))
 	press(m, "r")
 	block := plain(strings.Join(m.agentBlock(m.convW()), "\n"))
+	t.Logf("the compare table:\n%s", block)
 	for _, want := range []string{"RESULTS", "tests", "review", "❯ ● impl-claude ★", "41/41 ✓", "+97 −7 2f", "8.6", "$1.62", "12m",
 		"impl-codex", "38/40 ✗", "+143 −22 4f", "7.4 ⚠1", "critic: Recommend impl-claude. Smaller.",
 		"● needs your pick: auto-pick is off · impl-claude looks like the winner (tests pass, impl-codex's fail)"} {

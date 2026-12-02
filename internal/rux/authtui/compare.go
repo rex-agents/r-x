@@ -52,7 +52,12 @@ func drawCompare(r authapi.TaskResults, task *authapi.ThreadSummary, w, sel int,
 		nameW = max(nameW, min(lipgloss.Width(c.Agent.Name)+2, 18))
 	}
 	inner := w - 2
-	right := func(s string, n int) string { return blank(n-lipgloss.Width(s)) + fit(s, n) }
+	right := func(s string, n int) string {
+		if lipgloss.Width(s) > n {
+			s = fit(s, n)
+		}
+		return blank(n-lipgloss.Width(s)) + s
+	}
 	out := []string{" " + stFaint.Render(fit("RESULTS", 4+nameW)+right("tests", cTests)+right("diff", cDiff)+right("review", cRev)+right("cost", cCost)+right("time", cTime))}
 	if len(r.Columns) == 0 {
 		out = append(out, " "+stDim.Render("  no agent has reported a result yet"))
