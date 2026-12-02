@@ -1192,9 +1192,9 @@ html[data-light] { --e-claude: #b3561a; --e-codex: #1f5fbf; --e-harness: #6d4bd8
 .pnote2 { display: grid; gap: 6px; max-width: 640px; padding: 11px 16px 10px; border: 1px solid var(--line3); border-left: 3px solid var(--accent2); border-radius: 10px; background: var(--panel); font-size: 13px; line-height: 1.45; }
 .pnote2 .al-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .pnote2 .al-k { color: var(--accent2); font-size: 12px; }
-.pnote2 .al-t { flex: 1; font-weight: 600; color: var(--bright); min-width: 0; overflow-wrap: anywhere; }
+.pnote2 .al-t { flex: 1 1 220px; font-weight: 600; color: var(--bright); min-width: 0; overflow-wrap: anywhere; }
 .pnote2 .al-q { color: var(--muted); border-left: 2px solid var(--line3); padding-left: 10px; font-style: italic; }
-.pnote2.need { border-left-color: var(--warn); } .pnote2.need .al-k { color: var(--warn); }
+.pnote2.need { border-left-color: var(--warn); max-width: none; } .pnote2.need .al-k { color: var(--warn); }
 .pnote2.done { border-left-color: var(--ok); } .pnote2.done .al-k { color: var(--ok); }
 .mseg { display: flex; justify-content: flex-end; padding: 0 0 8px; }
 .lpick { font-size: 12.5px; color: var(--text); } .lpick .rh { color: var(--ok); }
@@ -4869,7 +4869,7 @@ function resultsView(task, { onPick, onCombine } = {}) {
       const a = rv.agent, r = a.result || {}, scores = rv.review?.scores || {};
       out.push(h("div", { class: "verdict " + engClass(a), "data-reviewer": a.name },
         h("div", { class: "vh" }, h("span", { class: "avatar" }, (a.name[0] || "R").toUpperCase()), h("b", {}, a.name), engBadge(a), a.role ? h("span", { class: "arole" }, a.role) : null,
-          h("span", { class: "spacer" }), h("span", { class: "hint" }, [agentElapsed(a), agentCost(a)].filter(Boolean).join(" · "))),
+          h("span", { class: "spacer" }), h("span", { class: "hint" }, [agentElapsed(a), agentCost(a)].filter(x => x && x !== "—").join(" · "))),
         h("div", { class: "text" }, md(r.summary || "")),
         ...cols.filter(c => scores[c.agent.name] != null).map(c => h("div", { class: "scorebar " + engClass(c.agent) }, h("span", {}, c.agent.name),
           h("i", {}, h("b", { style: `width:${Math.max(0, Math.min(10, scores[c.agent.name])) * 10}%` })), h("span", {}, fmtScore(scores[c.agent.name]))))));
