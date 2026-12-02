@@ -1157,6 +1157,7 @@ html[data-light] { --e-claude: #b3561a; --e-codex: #1f5fbf; --e-harness: #6d4bd8
   .chips { flex-wrap: nowrap; overflow-x: auto; padding: 8px 0; }
   .tfilter { display: none; }
   .ptask { padding-left: 30px; }
+  .thdr .tlink { display: none; }
 }
 </style>
 </head>
@@ -4782,12 +4783,12 @@ function showTask(id) {
   main.replaceChildren(h("div", { class: "col" }, filt, empty, tl));
   const titleEl = h("span", { class: "title" }, ""), pillBox = h("span", { style: "display:contents" }), projEl = h("span", { class: "tproj" });
   const back = h("a", { class: "back", href: "#/", "aria-label": "Back", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, "‹");
-  const orchLink = h("a", { class: "btn", href: agentHref(id, "orchestrator"), title: "the orchestrator's own transcript" }, "transcript");
+  const orchLink = h("a", { class: "btn tlink", href: agentHref(id, "orchestrator"), title: "the orchestrator's own transcript" }, "transcript");
   $("#hdr").replaceChildren(h("div", { class: "thdr" }, back, titleEl, pillBox, projEl, orchLink));
   const phone = narrow();
   const rv = rosterView(id, { phone });
   const sumRow = h("div", { class: "task-sum" });
-  $("#tstrip-in").replaceChildren(phone ? null : sumRow, rv.el);
+  $("#tstrip-in").replaceChildren(...(phone ? [rv.el] : [sumRow, rv.el]));
   $("#tstrip").hidden = false;
   setFoot(["work", "task"], [["enter", "send"], ["@name", "one agent"], ["esc", "back"]]);
 
@@ -4831,13 +4832,13 @@ function showTask(id) {
     if (!meta) return;
     titleEl.textContent = meta.title;
     projEl.textContent = projName(meta.project);
-    pillBox.replaceChildren(taskPill(roster), meta.branch ? h("span", { class: "pill shrink", title: "branch" }, ico(ICON_BRANCH, 13), h("span", { class: "pt" }, meta.branch)) : null);
+    pillBox.replaceChildren(...[taskPill(roster), meta.branch ? h("span", { class: "pill shrink", title: "branch" }, ico(ICON_BRANCH, 13), h("span", { class: "pt" }, meta.branch)) : null].filter(Boolean));
     setFoot(["work", projName(meta.project), meta.title], [["enter", "send"], ["@name", "one agent"], ["esc", "back"]]);
     const list = agentsOf(roster), cost = list.reduce((n, a) => n + (a.cost || 0), 0), tok = list.reduce((n, a) => n + (a.tokens || 0), 0);
     const cap = list.reduce((n, a) => n + (a.budget?.usd || 0), 0);
     sumRow.replaceChildren(h("span", {}, plural(list.length - 1, "agent"), " · ", h("b", {}, list.filter(a => a.status === "running").length + " working")),
       h("span", { class: "spacer" }), h("span", {}, h("b", {}, "$" + cost.toFixed(2)), tok ? " · " + fmtTok(tok) : ""),
-      h("span", {}, h("b", {}, agentElapsed(roster?.orchestrator || meta)), " elapsed"), cap ? h("span", {}, "budgets ", h("b", {}, "$" + cap)) : null);
+      h("span", {}, h("b", {}, agentElapsed(roster?.orchestrator || meta)), " elapsed"), ...(cap ? [h("span", {}, "budgets ", h("b", {}, "$" + cap))] : []));
   }
   function setRoster(r) {
     const names = agentsOf(roster).map(a => a.name).join();

@@ -101,6 +101,8 @@ func TestWebTaskPage(t *testing.T) {
 	srv := httptest.NewServer(app)
 	t.Cleanup(srv.Close)
 	b := startChrome(t)
+	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": false})
+	b.call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `window.__errs = []; addEventListener("error", e => __errs.push(e.message)); addEventListener("unhandledrejection", e => __errs.push(String(e.reason)));`})
 	b.navigate(srv.URL + "/#/t/T")
 	waitJS := func(what, expr string) {
 		t.Helper()
@@ -112,7 +114,7 @@ func TestWebTaskPage(t *testing.T) {
 			}
 		}
 		var page string
-		b.eval(`location.hash + " " + document.body.innerText.slice(0, 1500)`, &page)
+		b.eval(`location.hash + " errors: " + JSON.stringify(window.__errs) + " strip: " + document.querySelector("#tstrip").outerHTML.slice(0, 600) + " main: " + document.querySelector("#main").innerText.slice(0, 600)`, &page)
 		t.Fatalf("timed out waiting for %s; page: %s", what, page)
 	}
 	strs := func(expr string) []string {
@@ -213,10 +215,13 @@ func TestWebTaskPage(t *testing.T) {
 
 	// The phone: one line per agent.
 	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": true})
-	b.navigate(srv.URL + "/#/t/T")
+	b.navigate(srv.URL + "/?phone#/t/T")
 	waitJS("the phone roster", `document.querySelectorAll("#tstrip .mroster .mrow").length === 4 && !document.querySelector("#tstrip .acard")`)
 	if w := b.evalInt(`document.documentElement.scrollWidth`); w > 390 {
+		var wide []string
+		b.eval(`[...document.querySelectorAll("body *")].filter(e => e.getBoundingClientRect().right > 391).slice(0, 8).map(e => e.tagName + "." + e.className + " " + Math.round(e.getBoundingClientRect().right))`, &wide)
 		t.Errorf("the phone page is %dpx wide", w)
+		t.Logf("too wide: %v", wide)
 	}
 }
 
