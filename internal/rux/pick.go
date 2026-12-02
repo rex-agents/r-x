@@ -296,7 +296,13 @@ func (s *server) githubCandidate(ctx context.Context, pin taskPin, head string) 
 	}
 	base := cmpOr(pin.BaseCommit, pin.Base)
 	if base == "" {
-		return br.Commit.SHA, d, "the task's base isn't pinned"
+		var r struct {
+			DefaultBranch string `json:"default_branch"`
+		}
+		if _, err := ghAPI(token, "repos/"+pin.Repo, &r); err != nil || !validWorkBranch(r.DefaultBranch) {
+			return br.Commit.SHA, d, "the repo's default branch isn't known"
+		}
+		base = r.DefaultBranch
 	}
 	var cmp struct {
 		Files []struct {

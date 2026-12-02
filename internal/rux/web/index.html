@@ -1278,6 +1278,10 @@ button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font
 .pnote2.need { border-left-color: var(--warn); max-width: none; } .pnote2.need .al-k { color: var(--warn); }
 .pnote2.kept { border-left-color: var(--ok); } .pnote2.kept .al-k { color: var(--ok); }
 .mseg { display: flex; justify-content: flex-end; padding: 0 0 8px; }
+.pnote2.confirm { border-left-color: var(--accent); max-width: none; } .pnote2.confirm .al-k { color: var(--accent); }
+.pnote2.confirm .cfacts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 12px; font-size: 12.5px; }
+.pnote2.confirm .cfacts span:nth-child(odd) { color: var(--muted); } .pnote2.confirm .cfacts code { overflow-wrap: anywhere; }
+.pnote2.confirm .cbtns { display: flex; gap: 8px; flex-wrap: wrap; }
 .lpick { font-size: 12.5px; color: var(--text); } .lpick .rh { color: var(--ok); }
 .lpick.need .rh { color: var(--warn); }
 @media (max-width: 899px) {
@@ -3855,6 +3859,7 @@ function showProjectSettings(pid) {
   // Auto-pick (#53): keep a fan-out's clear winner without asking. Off by default.
   const apOn = h("input", { type: "checkbox", id: "set-autopick" });
   const apMax = h("input", { type: "number", min: "0", max: "100000", placeholder: "400", style: "width:7em", "aria-label": "auto-pick diff limit" });
+  const apRev = h("input", { type: "checkbox", id: "set-autopick-reviewer" });
   // The default task limit (metering.go): what a task and its agents may spend together.
   const tbUSD = h("input", { type: "number", min: "0", step: "any", placeholder: "none", style: "width:7em", "aria-label": "task limit in dollars" });
   const tbTok = h("input", { type: "text", placeholder: "none", style: "width:7em", "aria-label": "task limit in tokens, such as 5M" });
@@ -3865,7 +3870,8 @@ function showProjectSettings(pid) {
   const apBox = h("div", { class: "field", id: "set-autopick-box" },
     h("label", { style: "display:flex;gap:8px;align-items:center;cursor:pointer" }, apOn, "auto-pick clear winners"),
     h("div", { style: "display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--muted);flex-wrap:wrap" }, "only diffs up to", apMax, "lines"),
-    h("div", { class: "pnote" }, "after a fan-out (such as /bake-off), keep an agent's work without asking only when its tests alone pass (or the reviewer rates it clearly better), the reviewer flagged no risk for it, and its diff is under the limit; otherwise you pick in the task's compare view. Either way you're notified, and picking opens a PR: rux never merges."));
+    h("label", { style: "display:flex;gap:8px;align-items:center;cursor:pointer;font-size:12.5px" }, apRev, "let a reviewer's \"clearly better\" decide"),
+    h("div", { class: "pnote" }, "after a fan-out (such as /bake-off), keep an agent's work without asking only on evidence rux works out itself: rux ran the tests in a fresh checkout of each agent's commit and only that agent's pass (or, if you allow it, the reviewer rates it clearly better), the reviewer flagged no risk for it, and its diff from git is under the limit. What the agents report about their own tests is advisory: then rux asks you to confirm instead. Either way you're notified, and picking opens a PR: rux never merges."));
   const sk = skillsEditor(pid);
   // Section chips jump down the page, as in the settings mockup.
   const secH = (id, label, style) => h("h2", { id: "set-" + id, class: id === "skills" ? "sk-head" : "", style: style || "" }, label, id === "skills" ? sk.count : null);
@@ -3908,7 +3914,7 @@ function showProjectSettings(pid) {
     save.disabled = true;
     try {
       await api("PATCH", `/api/projects/${encodeURIComponent(pid)}`, { branch: dBranch.value, model: dPick.get().model, effort: dPick.get().effort, cpus: dCPUs.value ? parseInt(dCPUs.value, 10) : 0, memory: dMem.value.trim(), notes: notes.value, zone: zoneBoxes.filter(b => b.cb.checked).map(b => b.k),
-        auto_pick: apOn.checked, auto_pick_max_lines: apMax.value ? Math.max(0, parseInt(apMax.value, 10) || 0) : 0,
+        auto_pick: apOn.checked, auto_pick_reviewer: apRev.checked, auto_pick_max_lines: apMax.value ? Math.max(0, parseInt(apMax.value, 10) || 0) : 0,
         task_budget: { usd: Math.max(0, Number(tbUSD.value) || 0), tokens: tokVal(tbTok.value) },
         ...(toolState ? { tools: [...toolState.on], tools_allowed: [...toolState.allowed], tool_settings: toolState.settings } : {}),
         ...(acctSel ? { accounts: Object.fromEntries(Object.entries(acctSel).filter(([, s]) => s.value).map(([pv, s]) => [pv, s.value])) } : {}),
@@ -3930,7 +3936,7 @@ function showProjectSettings(pid) {
       dCPUs.value = p.cpus ? String(p.cpus) : ""; dMem.value = p.memory || "";
       notes.value = p.notes || ""; autogrow(notes);
       setZone(p.zone);
-      apOn.checked = !!p.auto_pick; apMax.value = p.auto_pick_max_lines ? String(p.auto_pick_max_lines) : "";
+      apOn.checked = !!p.auto_pick; apRev.checked = !!p.auto_pick_reviewer; apMax.value = p.auto_pick_max_lines ? String(p.auto_pick_max_lines) : "";
       tbUSD.value = p.task_budget?.usd ? String(p.task_budget.usd) : ""; tbTok.value = p.task_budget?.tokens ? fmtTok(p.task_budget.tokens).replace(" tok", "") : "";
       api("GET", "/api/accounts").then(list => drawAccounts(list, p)).catch(() => {});
       api("GET", "/api/tools").then(list => drawTools(list, p)).catch(err => toolsBox.replaceChildren(h("div", { class: "pnote" }, err.message)));
@@ -5146,16 +5152,38 @@ const testsCell = (r) => {
   const n = (t.passed || 0) + (t.failed || 0);
   return t.failed || (t.failing || []).length ? h("span", { class: "r" }, `${t.passed || 0}/${n} pass · ${t.failed || (t.failing || []).length} fail`) : h("span", { class: "g" }, `${t.passed}/${n} pass`);
 };
+// The diff is rux's own, from git; until rux has worked it out, what the agent reported (marked so).
 const diffCell = (c) => {
   const d = c.diff, r = c.agent.result;
-  if (!d?.known) return h("span", { class: r?.diff_stat ? "" : "hint" }, r?.diff_stat || "not reported");
-  return h("span", { class: "diffstat" }, h("span", { class: "a" }, "+" + d.added), " ", h("span", { class: "d" }, "−" + d.deleted), d.files ? ` · ${plural(d.files, "file")}` : "");
+  if (!d?.known) return h("span", { class: r?.diff_stat ? "" : "hint", title: "as the agent reported it; rux hasn't read its diff from git yet" }, r?.diff_stat ? r.diff_stat + " (reported)" : "not reported");
+  return h("span", { class: "diffstat", title: "from git, against the task's base" }, h("span", { class: "a" }, "+" + d.added), " ", h("span", { class: "d" }, "−" + d.deleted), d.files ? ` · ${plural(d.files, "file")}` : "");
 };
+// rux's own test run of the agent's commit, when it ran one.
+const verifiedCell = (c) => c.verified == null ? null
+  : h("span", { class: c.verified ? "g" : "r", title: "rux ran " + (c.agent.evidence?.tests?.cmd || "the tests") + " in a fresh checkout of " + short(c.agent.evidence?.commit) }, c.verified ? "pass" : "fail");
+const short = (sha) => (sha || "").slice(0, 7);
 const bestTag = (c, k, label) => (c.best || []).includes(k) ? h("span", { class: "best" }, label) : null;
 const fmtScore = (v) => (Math.round(v * 10) / 10).toFixed(1);
 const prLabel = (p) => p.pr ? "PR #" + p.pr : "";
 
-function resultsView(task, { onPick, onCombine } = {}) {
+// The confirm card: a pick the orchestrator (or auto-pick) asked for, bound to the agent's commit and
+// what it will do. Only a tap here (POST …/pick with its id) picks; declining uses it up too.
+function confirmCard(ap, { onConfirm, onDecline, busy }) {
+  const asked = ap.asked === "auto" ? "auto-pick suggests it (on the agents' own reports)" : "the orchestrator asks";
+  return h("div", { class: "pnote2 confirm", "data-approval": ap.id },
+    h("div", { class: "al-h" }, h("span", { class: "al-k" }, "◆ confirm the pick"), h("span", { class: "al-t" }, "pick " + ap.agent + "?"), h("span", { class: "pill" }, asked)),
+    h("div", { class: "cfacts" },
+      h("span", {}, "commit"), h("code", {}, short(ap.commit)),
+      h("span", {}, "does"), h("span", {}, ap.pr ? `opens a PR into ${ap.base || "the default branch"} from ${ap.head}` : ap.merge ? `builds ${ap.head} from ${ap.base || "the default branch"}, no PR` : "marks it chosen, no PR"),
+      ap.merge ? h("span", {}, "how") : null, ap.merge ? h("span", {}, `the base plus ${ap.agent}'s commit, in a worktree of its own; the task's checkout isn't touched`) : null,
+      ap.reason ? h("span", {}, "why") : null, ap.reason ? h("span", {}, ap.reason) : null),
+    h("div", { class: "cbtns" },
+      h("button", { type: "button", class: "start", "data-confirm": ap.id, disabled: !!busy, onclick: () => onConfirm?.(ap) }, busy === "confirm" ? "picking…" : "Confirm pick"),
+      h("button", { type: "button", class: "btn sm quiet", "data-decline": ap.id, disabled: !!busy, onclick: () => onDecline?.(ap) }, "Decline")),
+    h("div", { class: "al-q" }, "Nothing is picked until you confirm. If " + ap.agent + "'s work changes before then, the pick is refused and you're asked again. rux never merges the PR."));
+}
+
+function resultsView(task, { onPick, onCombine, onApproval } = {}) {
   const el = h("div", { class: "res", "aria-label": "results" });
   let busy = "";
   function set(res, meta) {
@@ -5167,12 +5195,18 @@ function resultsView(task, { onPick, onCombine } = {}) {
       out.push(h("div", { class: "pnote2 kept", "data-pick": pick.agent },
         h("div", { class: "al-h" }, h("span", { class: "al-k" }, "◆ picked"), h("span", { class: "al-t" }, pick.agent + (pick.branch ? " · " + pick.branch : "")),
           pick.pr_url ? h("a", { class: "btn sm", href: pick.pr_url, target: "_blank", rel: "noopener" }, prLabel(pick) + " ↗") : null, h("span", { class: "pill" }, "not merged")),
-        h("div", { class: "al-q" }, [pick.by === "auto" ? "auto-picked" : pick.by === "orchestrator" ? "picked for you by the orchestrator" : "you picked it",
-          pick.reason ? ": " + pick.reason : "", pick.merged ? ` · ${pick.from} merged into ${pick.branch} (${pick.merged})` : "", pick.error ? " · " + pick.error : "", (pick.stopped || []).length ? " · stopped " + pick.stopped.join(", ") : "",
+        h("div", { class: "al-q" }, [pick.by === "auto" ? "auto-picked on rux's own evidence" : pick.asked ? "you confirmed it (" + (pick.asked === "auto" ? "auto-pick" : "the orchestrator") + " asked)" : "you picked it",
+          pick.reason ? ": " + pick.reason : "", pick.commit ? " · commit " + short(pick.commit) : "", pick.merged ? ` · ${pick.from} on ${pick.branch}, built from the base (${pick.merged})` : "", pick.error ? " · " + pick.error : "", (pick.stopped || []).length ? " · stopped " + pick.stopped.join(", ") : "",
           pick.previous ? ` · switched from ${pick.previous}` : "", ". Merging is yours; pick another to switch."].join(""))));
-    } else if (res.compare) {
+    }
+    if (res.approval) {
+      out.push(confirmCard(res.approval, { busy: busy.startsWith("ap:") ? busy.slice(3) : "",
+        onConfirm: async (ap) => { busy = "ap:confirm"; set(res, meta); await onApproval?.(ap, false); busy = ""; },
+        onDecline: async (ap) => { busy = "ap:decline"; set(res, meta); await onApproval?.(ap, true); busy = ""; } }));
+    } else if (!pick && res.compare) {
       const d = res.decision || {}, auto = res.auto_pick || {};
-      const why = !auto.auto ? "auto-pick is off for this project" + (d.clear ? ` · ${d.agent} looks like the winner (${d.reason})` : "") : d.clear ? `${d.agent} is the clear winner (${d.reason})` : d.why_not || "";
+      const sug = d.suggest ? ` · by their own reports ${d.suggest} looks like the winner (${d.suggest_reason})` : "";
+      const why = !auto.auto ? "auto-pick is off for this project" + sug : d.clear ? `${d.agent} is the clear winner (${d.reason})` : (d.why_not || "") + sug;
       out.push(h("div", { class: "pnote2 need" }, h("div", { class: "al-h" }, h("span", { class: "al-k" }, "● needs your pick"), h("span", { class: "al-t" }, why),
         meta?.project ? h("a", { class: "btn sm quiet", href: "#/p/" + encodeURIComponent(meta.project) + "/settings" }, "auto-pick settings") : null)));
     }
@@ -5196,7 +5230,8 @@ function resultsView(task, { onPick, onCombine } = {}) {
       if (c.working) row("status", h("span", { class: "w" }, "● still working"));
       else {
         if (r.status && r.status !== "ok") row("status", h("span", { class: r.status === "failed" ? "r" : "w" }, r.status));
-        row("tests", testsCell(r), bestTag(c, "tests", "best"));
+        row("tests", testsCell(r), c.verified == null ? h("span", { class: "hint", title: "as the agent reported them: advisory" }, " (reported)") : null, bestTag(c, "tests", "best"));
+        if (c.verified != null) row("rux ran them", verifiedCell(c));
         if ((t?.failing || []).length) rows.push(h("div", { class: "sub r" }, ...t.failing.slice(0, 8).map(n => h("span", {}, "✗ " + n)), t.failing.length > 8 ? h("span", {}, `+${t.failing.length - 8} more`) : null));
         row("diff", diffCell(c), bestTag(c, "smallest", "smallest"));
         if ((r.files || []).length) rows.push(h("details", { class: "sub" }, h("summary", {}, plural(r.files.length, "file")), ...r.files.slice(0, 40).map(f => h("span", {}, f))));
@@ -5206,9 +5241,9 @@ function resultsView(task, { onPick, onCombine } = {}) {
       }
       row("time · cost", h("span", {}, [fmtDur(c.elapsed_ms || 0), agentCost(a) === "—" ? "quota" : agentCost(a)].join(" · ")));
       if (a.tokens) row("tokens", h("span", {}, fmtTok(a.tokens)));
-      const canPR = !!res.repo && !!(r?.branch || a.branch);
+      const canPR = !!res.repo && !!(a.work_branch || res.task_ref && a.placement === "shared");
       const pickBtn = c.working ? null : picked ? h("button", { type: "button", class: "btn sm", disabled: true }, "✓ picked")
-        : h("button", { type: "button", class: ring ? "start" : "btn sm", "data-pick": a.name, disabled: busy !== "", onclick: async () => { busy = a.name; set(res, meta); await onPick?.(a, canPR); busy = ""; } },
+        : h("button", { type: "button", class: ring ? "start" : "btn sm", "data-pick": a.name, disabled: busy !== "", onclick: async () => { busy = a.name; set(res, meta); await onPick?.(a, canPR, a.evidence?.commit || ""); busy = ""; } },
           busy === a.name ? "picking…" : canPR ? "Pick & open PR" : "Pick");
       grid.append(h("div", { class: "ccol " + engClass(a) + (ring ? " pick" : ""), "data-agent": a.name },
         h("div", { class: "ch" }, h("div", { class: "a1" }, h("span", { class: "dot " + packDot(a.status) }), h("b", {}, a.name),
@@ -5230,9 +5265,9 @@ function resultsView(task, { onPick, onCombine } = {}) {
     if (cols.length) out.push(grid);
     else out.push(h("div", { class: "tx-empty" }, "no agent has reported a result yet"));
     if (cols.length && !pick) out.push(h("div", { class: "pnote2" }, h("div", { class: "al-h" }, h("span", { class: "al-k" }, "◆ picking"),
-      h("span", { class: "al-t" }, cols.some(c => c.agent.placement === "shared") ? (meta?.branch || "the task's branch") + " ← the agent's worktree branch" : (res.base || "the default branch") + " ← the agent's branch"),
-      h("span", { class: "pill" }, cols.some(c => c.agent.placement === "shared") ? "PR never merged" : "never merged")),
-      h("div", { class: "al-q" }, (cols.some(c => c.agent.placement === "shared") ? "Picking merges the agent's worktree branch into the task's branch, in the task's guest, and " + (res.repo ? "opens the task's PR" : "keeps it there") : res.repo ? "Picking opens a PR from the agent's branch" : "Picking marks the agent's work as the one kept") + ", stops the other agents and keeps their branches. A conflict stops the pick and asks you. Merging the PR stays with you.")));
+      h("span", { class: "al-t" }, cols.some(c => c.agent.placement === "shared") ? (res.base || "the default branch") + " ← " + (res.task_ref || "the task's ref") : (res.base || "the default branch") + " ← the agent's branch"),
+      h("span", { class: "pill" }, "never merged")),
+      h("div", { class: "al-q" }, (cols.some(c => c.agent.placement === "shared") ? `Picking builds ${res.task_ref || "the task's own ref"} from the base${res.base_commit ? " (" + short(res.base_commit) + ", pinned when the task started)" : ""} plus the agent's commit, in a worktree of its own, and ` + (res.repo ? "opens the PR from it" : "keeps it there") : res.repo ? "Picking opens a PR from the branch rux made for the agent" : "Picking marks the agent's work as the one kept") + ", stops the other agents and keeps their branches. A conflict stops the pick and asks you. Merging the PR stays with you.")));
     el.replaceChildren(...out);
   }
   return { el, set };
@@ -5251,8 +5286,12 @@ function showTask(id, { results: wantResults = false } = {}) {
   // timeline | results: "" until the results say (they show themselves once two agents reported).
   let view = wantResults ? "results" : "", resData = null;
   const rview = resultsView(id, {
-    onPick: async (a, pr) => {
-      try { await api("POST", `/api/threads/${encodeURIComponent(id)}/pick`, { agent: a.name, pr }); } catch (err) { alert(err.message); }
+    onPick: async (a, pr, commit) => {
+      try { await api("POST", `/api/threads/${encodeURIComponent(id)}/pick`, { agent: a.name, pr, commit }); } catch (err) { alert(err.message); }
+      await loadResults();
+    },
+    onApproval: async (ap, decline) => {
+      try { await api("POST", `/api/threads/${encodeURIComponent(id)}/pick`, { approval: ap.id, decline }); } catch (err) { alert(err.message); }
       await loadResults();
     },
     onCombine: async (a, take) => {
@@ -5345,7 +5384,7 @@ function showTask(id, { results: wantResults = false } = {}) {
     if (!meta) return;
     titleEl.textContent = meta.title;
     projEl.textContent = projName(meta.project);
-    const pk = resData ? resData.pick : meta.pick, needs = resData ? resData.compare && !resData.pick : meta.pick_asked && !meta.pick;
+    const pk = resData ? resData.pick : meta.pick, needs = resData ? (resData.compare && !resData.pick || !!resData.approval) : meta.pick_asked && !meta.pick;
     pillBox.replaceChildren(...[taskPill(roster), needs ? h("a", { class: "pill warn", href: "#/t/" + encodeURIComponent(id) + "/results", onclick: (e) => { e.preventDefault(); view = "results"; applyView(); } }, h("span", { class: "dot waiting" }), "needs your pick") : null,
       pk ? h("span", { class: "pill ok", title: pk.reason || "" }, "✓ picked " + pk.agent + (pk.pr ? " · PR #" + pk.pr : "")) : null, meta.branch ? h("span", { class: "pill shrink", title: "branch" }, ico(ICON_BRANCH, 13), h("span", { class: "pt" }, meta.branch)) : null].filter(Boolean));
     setFoot(["work", projName(meta.project), meta.title], [["enter", "send"], ["@name", "one agent"], ["esc", "back"]]);

@@ -27,7 +27,7 @@ func TestParseDiffStat(t *testing.T) {
 func impl(name string, passed, failed int, diff string) AgentSummary {
 	return AgentSummary{ID: "id-" + name, Name: name, Role: "implementer", Status: "idle", Created: "2026-12-02T10:00:00Z",
 		Result: &AgentResult{Summary: name + " did it", Status: "ok", Tests: &AgentTests{Passed: passed, Failed: failed}, DiffStat: diff,
-			Branch: "task/x." + name, Reported: "2026-12-02T10:16:00Z"}}
+			Branch: "task/x." + name, Reported: "2026-12-02T10:16:00Z"}, WorkBranch: "rux/T/" + name}
 }
 
 func critic(rv *AgentReview) AgentSummary {
@@ -38,6 +38,20 @@ func critic(rv *AgentReview) AgentSummary {
 func build(agents ...AgentSummary) TaskResults {
 	return BuildResults(ResultsInput{Task: "T", Agents: agents, Repo: "acme/shop", Base: "main", Settings: PickSettings{Auto: true},
 		Now: time.Date(2026, 12, 2, 11, 0, 0, 0, time.UTC)})
+}
+
+// verified is a as rux would see it after working out its evidence: its diff from git as it
+// reported it, and a test run of its commit as its tests went.
+func verified(a AgentSummary) AgentSummary {
+	if a.Result == nil || IsReviewer(a) {
+		return a
+	}
+	ev := &PickEvidence{Commit: "c-" + a.Name, Diff: ParseDiffStat(a.Result.DiffStat)}
+	if p := TestsPass(a.Result); p != nil {
+		ev.Tests = &VerifiedTests{Cmd: "go test ./...", Commit: ev.Commit, Pass: *p}
+	}
+	a.Evidence = ev
+	return a
 }
 
 func TestBuildResults(t *testing.T) {
@@ -52,10 +66,10 @@ func TestBuildResults(t *testing.T) {
 	}
 	c, x, w := r.Columns[0], r.Columns[1], r.Columns[2]
 	if c.Agent.Name != "impl-claude" || !c.Recommended || c.Score == nil || *c.Score != 8.6 || len(c.ReviewRisks) != 0 ||
-		c.Diff != (DiffSize{97, 7, 2, true}) || c.TestsPass == nil || !*c.TestsPass || c.ElapsedMS != 16*60*1000 {
+		c.ReportedDiff != (DiffSize{97, 7, 2, true}) || c.Diff.Known || c.TestsPass == nil || !*c.TestsPass || c.ElapsedMS != 16*60*1000 {
 		t.Errorf("impl-claude column: %+v", c)
 	}
-	if c.DiffURL != "https://github.com/acme/shop/compare/main...task/x.impl-claude" {
+	if c.DiffURL != "https://github.com/acme/shop/compare/main...rux/T/impl-claude" {
 		t.Errorf("diff url %q", c.DiffURL)
 	}
 	if strings.Join(c.Best, ",") != "tests,smallest,score" || len(x.Best) != 0 {
@@ -77,7 +91,7 @@ func TestBuildResults(t *testing.T) {
 		t.Errorf("no repo: %+v", r.Columns[0])
 	}
 	r = BuildResults(ResultsInput{Repo: "o/r", Agents: []AgentSummary{impl("a", 1, 0, "+1")}})
-	if r.Columns[0].DiffURL != "https://github.com/o/r/compare/task/x.a" {
+	if r.Columns[0].DiffURL != "https://github.com/o/r/compare/rux/T/a" {
 		t.Errorf("no base: %q", r.Columns[0].DiffURL)
 	}
 }
@@ -122,26 +136,67 @@ func TestDecide(t *testing.T) {
 		{"one result", []AgentSummary{impl("a", 5, 0, "+1")}, 0, "", "fewer than two agents reported a result"},
 	}
 	for _, c := range cases {
+		// On the agents' reports alone, the rule only suggests: never a clear pick.
 		r := BuildResults(ResultsInput{Agents: c.agents, Settings: PickSettings{Auto: true, MaxLines: c.max}})
 		d := r.Decision
+		if d.Clear {
+			t.Errorf("%s: picked on the agents' own reports: %+v", c.name, d)
+		}
+		if c.agent != "" && (d.Suggest != c.agent || !strings.Contains(d.SuggestReason, c.reason)) {
+			t.Errorf("%s, reported: %+v, want the suggestion %s (%s)", c.name, d, c.agent, c.reason)
+		}
+		if c.agent == "" && (d.Suggest != "" || !strings.Contains(d.Why, c.reason)) {
+			t.Errorf("%s, reported: %+v, want no suggestion: %s", c.name, d, c.reason)
+		}
+		// On rux's own evidence (its test runs, the diff from git), with the reviewer's verdict
+		// delegated, the same rule picks.
+		var ev []AgentSummary
+		for _, a := range c.agents {
+			ev = append(ev, verified(a))
+		}
+		d = BuildResults(ResultsInput{Agents: ev, Settings: PickSettings{Auto: true, MaxLines: c.max, TrustReviewer: true}}).Decision
+		want := strings.Replace(strings.Replace(c.reason, "tests pass,", "rux's test run passes;", 1), "tests pass", "rux's test run passes", 1)
 		if c.agent != "" {
-			if !d.Clear || d.Agent != c.agent || !strings.Contains(d.Reason, c.reason) {
+			if !d.Clear || d.Agent != c.agent || !strings.Contains(d.Reason, want) {
 				t.Errorf("%s: %+v, want %s (%s)", c.name, d, c.agent, c.reason)
 			}
 			continue
 		}
-		if d.Clear || !strings.Contains(d.Why, c.reason) {
+		if d.Clear {
 			t.Errorf("%s: %+v, want no pick: %s", c.name, d, c.reason)
 		}
+	}
+	// A reviewer's verdict decides only when the user delegated it.
+	ag := []AgentSummary{verified(impl("a", 5, 0, "+10 -2")), verified(impl("b", 5, 0, "+1")), critic(&AgentReview{Recommend: "a", ClearlyBetter: true})}
+	if d := BuildResults(ResultsInput{Agents: ag, Settings: PickSettings{Auto: true}}).Decision; d.Clear || d.Suggest != "a" || !strings.Contains(d.Why, "advisory") {
+		t.Errorf("an undelegated reviewer decided: %+v", d)
+	}
+	// The diff rux computed counts, not the one reported: a big change reported as small isn't picked.
+	big := verified(impl("a", 5, 0, "+3 -1"))
+	big.Evidence.Diff = DiffSize{Added: 900, Deleted: 10, Files: 9, Known: true}
+	if d := BuildResults(ResultsInput{Agents: []AgentSummary{big, verified(impl("b", 0, 2, "+1"))}, Settings: PickSettings{Auto: true}}).Decision; d.Clear || !strings.Contains(d.Why, "910 lines") {
+		t.Errorf("a reported diff counted: %+v", d)
+	}
+	// Without a computed diff, no pick, whatever the report says.
+	nodiff := verified(impl("a", 5, 0, "+3 -1"))
+	nodiff.Evidence.Diff = DiffSize{}
+	if d := BuildResults(ResultsInput{Agents: []AgentSummary{nodiff, verified(impl("b", 0, 2, "+1"))}, Settings: PickSettings{Auto: true}}).Decision; d.Clear || !strings.Contains(d.Why, "couldn't compute") {
+		t.Errorf("no computed diff: %+v", d)
+	}
+	// A test run of another commit doesn't count.
+	stale := verified(impl("a", 5, 0, "+3 -1"))
+	stale.Evidence.Tests.Commit = "older"
+	if d := BuildResults(ResultsInput{Agents: []AgentSummary{stale, verified(impl("b", 0, 2, "+1"))}, Settings: PickSettings{Auto: true}}).Decision; d.Clear {
+		t.Errorf("a stale test run counted: %+v", d)
 	}
 	// A failed status counts as failing tests, and blocks a reviewer's pick.
 	a, b := impl("a", 0, 0, "+1"), impl("b", 3, 0, "+1")
 	a.Result.Status, a.Result.Tests = "failed", nil
-	if d := build(a, b).Decision; !d.Clear || d.Agent != "b" {
+	if d := build(a, b).Decision; d.Suggest != "b" {
 		t.Errorf("failed status: %+v", d)
 	}
 	a.Result.Tests = &AgentTests{Passed: 4}
-	if d := build(a, impl("b", 3, 0, "+1"), critic(&AgentReview{Recommend: "a", ClearlyBetter: true})).Decision; d.Clear {
+	if d := build(a, impl("b", 3, 0, "+1"), critic(&AgentReview{Recommend: "a", ClearlyBetter: true})).Decision; d.Clear || d.Suggest != "" {
 		t.Errorf("a failed agent picked: %+v", d)
 	}
 	// Failing names count as failures.

@@ -206,7 +206,7 @@ type ReviewerCard struct {
 type PickDecision struct {
 	Clear         bool   `json:"clear"`
 	Agent         string `json:"agent,omitempty"`
-	Reason        string `json:"reason,omitempty"` // "rux's test run passes, impl-codex's fails"
+	Reason        string `json:"reason,omitempty"` // "rux's test run passes; impl-codex's fail"
 	Why           string `json:"why_not,omitempty"`
 	Suggest       string `json:"suggest,omitempty"`
 	SuggestReason string `json:"suggest_reason,omitempty"`
@@ -459,6 +459,8 @@ func Decide(cols []ResultColumn, reviewers []ReviewerCard, set PickSettings) Pic
 	adv := decide(cols, reviewers, set.MaxLines, func(c ResultColumn) *bool { return c.TestsPass }, true, false)
 	if adv.Clear {
 		d.Suggest, d.SuggestReason = adv.Agent, adv.Reason
+	} else {
+		d.Why = adv.Why // what keeps even the reports from naming one is the clearer reason
 	}
 	return d
 }
@@ -490,7 +492,7 @@ func decide(cols []ResultColumn, reviewers []ReviewerCard, maxLines int, testsOf
 	if len(pass) == 1 && len(fail) == len(rep)-1 {
 		byTests = pass[0]
 		if strict {
-			reason = "rux's test run passes, " + possessive(fail) + " fails"
+			reason = "rux's test run passes; " + possessive(fail) + " fail"
 		} else {
 			reason = "tests pass, " + possessive(fail) + " fail"
 		}
