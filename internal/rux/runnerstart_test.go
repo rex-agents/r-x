@@ -14,7 +14,7 @@ import (
 // probe with PROBE.
 func fakeRoxRunner(t *testing.T, s *server, exec, probe string) (log string) {
 	t.Helper()
-	dir := t.TempDir()
+	dir := dataTempDir(t) // the fake rox may still be logging as the test ends
 	log = filepath.Join(dir, "calls")
 	if err := os.WriteFile(filepath.Join(dir, "probe"), []byte(probe), 0o600); err != nil {
 		t.Fatal(err)

@@ -12,7 +12,7 @@ import (
 // the way rox does for a guest that doesn't exist.
 func fakeRoxGone(t *testing.T, s *server) (log string) {
 	t.Helper()
-	dir := t.TempDir()
+	dir := dataTempDir(t) // the fake rox may still be logging as the test ends
 	log = filepath.Join(dir, "calls")
 	bin := filepath.Join(dir, "rox")
 	script := "#!/bin/sh\necho \"$@\" >> " + log + "\n" +

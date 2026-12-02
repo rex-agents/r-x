@@ -12,7 +12,7 @@ import (
 // fakeRoxOK writes a rox that logs its arguments and succeeds.
 func fakeRoxOK(t *testing.T, s *server) (log string) {
 	t.Helper()
-	dir := t.TempDir()
+	dir := dataTempDir(t) // the fake rox may still be logging as the test ends
 	log = filepath.Join(dir, "calls")
 	bin := filepath.Join(dir, "rox")
 	if err := os.WriteFile(bin, []byte("#!/bin/sh\necho \"$@\" >> "+log+"\n"), 0o755); err != nil {

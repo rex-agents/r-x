@@ -52,7 +52,7 @@ func originRepo(t *testing.T, files map[string]string) string {
 // rox up end the way rox does when .rox.sh fails.
 func fakeRoxUp(t *testing.T, s *server, fail bool) (log string) {
 	t.Helper()
-	dir := t.TempDir()
+	dir := dataTempDir(t) // the fake rox may still be logging as the test ends
 	log = filepath.Join(dir, "calls")
 	script := "#!/bin/sh\necho \"$@\" >> " + log + "\n" +
 		"case \"$1\" in\n" +
