@@ -207,7 +207,13 @@ func (u *Updater) Install(tag string) error {
 		return err
 	}
 	defer lock.Unlock()
-	archive, err := os.CreateTemp(filepath.Dir(self), "."+u.Program+"-update-")
+	return u.replace(self, tag)
+}
+
+// replace swaps the binary at self for tag's copy.
+func (u *Updater) replace(self, tag string) error {
+	dir := filepath.Dir(self)
+	archive, err := os.CreateTemp(dir, "."+u.Program+"-update-")
 	if err != nil {
 		return err
 	}
@@ -216,16 +222,18 @@ func (u *Updater) Install(tag string) error {
 	if err := fetchArchive(tag, archiveName(tag), archive); err != nil {
 		return fmt.Errorf("%v, so %s stays at %s", err, u.Program, u.Version)
 	}
-	if _, err := archive.Seek(0, 0); err != nil {
+	staged, err := stageBinary(archive, dir, u.Program)
+	if err != nil {
 		return err
 	}
-	staged := self + ".new"
-	if err := extract(archive, u.Program, staged); err != nil {
+	// Rename is atomic, so a running copy keeps its old inode and the next run gets the new
+	// file, never the old one rewritten.
+	if err := os.Rename(staged, self); err != nil {
 		os.Remove(staged)
 		return err
 	}
-	// Rename is atomic, so a running copy keeps its old inode and the next run gets the new one.
-	return os.Rename(staged, self)
+	syncDir(dir)
+	return nil
 }
 
 func extract(r io.Reader, program, dest string) error {
@@ -245,7 +253,12 @@ func extract(r io.Reader, program, dest string) error {
 		if filepath.Base(hdr.Name) != program || hdr.Typeflag != tar.TypeReg {
 			continue
 		}
-		f, err := os.OpenFile(dest, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
+		// Always a new file, never an existing one rewritten in place: on macOS that would
+		// break a signed binary still cached by the kernel (see stageBinary).
+		if err := os.Remove(dest); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		f, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o755)
 		if err != nil {
 			return err
 		}
