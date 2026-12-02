@@ -17,11 +17,11 @@ import (
 func taskFixture(t *testing.T) (*server, *thread) {
 	t.Helper()
 	s, _, _ := testServer(t)
-	task := addThread(t, s, threadMeta{ID: "T", Token: "T-tok", Status: "idle", Title: "fix rounding", Project: "p", PromptSent: true})
+	task := taskThread(t, s, threadMeta{ID: "T", Token: "T-tok", Status: "idle", Title: "fix rounding", Project: "p", PromptSent: true})
 	return s, task
 }
 
-func addThread(t *testing.T, s *server, m threadMeta) *thread {
+func taskThread(t *testing.T, s *server, m threadMeta) *thread {
 	t.Helper()
 	if m.Backend == "" {
 		m.Backend = "rox"
@@ -42,7 +42,7 @@ func addThread(t *testing.T, s *server, m threadMeta) *thread {
 
 func addAgent(t *testing.T, s *server, task *thread, id, name, role string) *thread {
 	t.Helper()
-	return addThread(t, s, threadMeta{ID: id, Token: id + "-tok", Status: "idle", Title: name, Project: task.meta.Project, Parent: task.meta.ID,
+	return taskThread(t, s, threadMeta{ID: id, Token: id + "-tok", Status: "idle", Title: name, Project: task.meta.Project, Parent: task.meta.ID,
 		Name: name, Role: role, PromptSent: true, Created: time.Now().Add(time.Duration(len(s.threads)) * time.Millisecond)})
 }
 
@@ -53,7 +53,11 @@ func emit(th *thread, ev string) {
 	th.mu.Unlock()
 }
 
-func toolText(t *testing.T, out []any, err error) string {
+func toolText(t *testing.T) func([]any, error) string {
+	return func(out []any, err error) string { return toolTextOf(t, out, err) }
+}
+
+func toolTextOf(t *testing.T, out []any, err error) string {
 	t.Helper()
 	if err != nil {
 		t.Fatal(err)
@@ -85,11 +89,11 @@ func TestStartThreadAgentFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := toolText(t, s.callManagerTool(task, "start_thread", json.RawMessage(`{"prompt":"implement it","title":"codex try","name":"impl-codex","role":"implementer","engine":"codex","model":"gpt-5.5","account":"client-x","budget":{"usd":4,"minutes":30}}`)))
+	out := toolText(t)(s.callManagerTool(task, "start_thread", json.RawMessage(`{"prompt":"implement it","title":"codex try","name":"impl-codex","role":"implementer","engine":"codex","model":"gpt-5.5","account":"client-x","budget":{"usd":4,"minutes":30}}`)))
 	if !strings.Contains(out, "Started agent impl-codex") || !strings.Contains(out, "rux:thread/"+task.meta.ID+"/impl-codex") {
 		t.Fatalf("start_thread: %s", out)
 	}
-	toolText(t, s.callManagerTool(task, "start_thread", json.RawMessage(`{"prompt":"review it","role":"reviewer"}`)))
+	toolText(t)(s.callManagerTool(task, "start_thread", json.RawMessage(`{"prompt":"review it","role":"reviewer"}`)))
 	kids := s.childrenOf(task)
 	if len(kids) != 2 {
 		t.Fatalf("%d agents", len(kids))
@@ -154,12 +158,12 @@ func TestStartThreadAgentFields(t *testing.T) {
 	if tl, _ := s.timeline(task, "", "", 0, 100); !hasItem(tl, "spawn", "impl-codex") || !hasItem(tl, "spawn", "reviewer") {
 		t.Errorf("timeline: %+v", tl)
 	}
-	list := toolText(t, s.callManagerTool(task, "list_threads", nil))
+	list := toolText(t)(s.callManagerTool(task, "list_threads", nil))
 	if !strings.Contains(list, "agent impl-codex (implementer) · engine codex") || !strings.Contains(list, "account client-x") {
 		t.Errorf("list_threads:\n%s", list)
 	}
 	// Tools take an agent's name for its thread id.
-	if rt := toolText(t, s.callManagerTool(task, "read_thread", json.RawMessage(`{"thread_id":"impl-codex"}`))); !strings.Contains(rt, "agent impl-codex (implementer)") || !strings.Contains(rt, "budget $4 · 30m") {
+	if rt := toolText(t)(s.callManagerTool(task, "read_thread", json.RawMessage(`{"thread_id":"impl-codex"}`))); !strings.Contains(rt, "agent impl-codex (implementer)") || !strings.Contains(rt, "budget $4 · 30m") {
 		t.Errorf("read_thread by name:\n%s", rt)
 	}
 }
@@ -184,7 +188,7 @@ func TestManagerWorkersHaveNoNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	toolText(t, s.callManagerTool(mgr, "start_thread", json.RawMessage(`{"prompt":"one"}`)))
+	toolText(t)(s.callManagerTool(mgr, "start_thread", json.RawMessage(`{"prompt":"one"}`)))
 	if k := s.childrenOf(mgr); len(k) != 1 || k[0].view().Name != "" {
 		t.Fatalf("manager's worker: %+v", k)
 	}
@@ -202,7 +206,7 @@ func TestWaitAgents(t *testing.T) {
 	b.setStatus("running")
 	wait := func(args string) (string, time.Duration) {
 		t0 := time.Now()
-		out := toolText(t, s.callManagerTool(task, "wait_agents", json.RawMessage(args)))
+		out := toolText(t)(s.callManagerTool(task, "wait_agents", json.RawMessage(args)))
 		return out, time.Since(t0)
 	}
 
@@ -253,7 +257,7 @@ func TestWaitAgents(t *testing.T) {
 		}
 	}
 	other, _ := taskFixture(t)
-	lone := addThread(t, other, threadMeta{ID: "L", Token: "L", Status: "idle"})
+	lone := taskThread(t, other, threadMeta{ID: "L", Token: "L", Status: "idle"})
 	if _, err := other.callManagerTool(lone, "wait_agents", nil); err == nil || !strings.Contains(err.Error(), "no agents") {
 		t.Errorf("no agents: %v", err)
 	}
@@ -278,7 +282,7 @@ func TestReportResult(t *testing.T) {
 			t.Errorf("%s: %v", args, err)
 		}
 	}
-	out := toolText(t, s.callManagerTool(a, "report_result", json.RawMessage(`{"summary":"Summed exactly, rounded once.","status":"ok","tests":{"passed":41,"failed":0,"cmd":"go test ./cart/..."},"diff_stat":"+82 -7 in 2 files","risks":["invoices round per line"],"branch":"task/cart.impl-claude"}`)))
+	out := toolText(t)(s.callManagerTool(a, "report_result", json.RawMessage(`{"summary":"Summed exactly, rounded once.","status":"ok","tests":{"passed":41,"failed":0,"cmd":"go test ./cart/..."},"diff_stat":"+82 -7 in 2 files","risks":["invoices round per line"],"branch":"task/cart.impl-claude"}`)))
 	if !strings.Contains(out, "Reported") {
 		t.Fatal(out)
 	}
@@ -301,7 +305,7 @@ func TestReportResult(t *testing.T) {
 	if !hasItem(tl, "result", "impl-claude") {
 		t.Errorf("timeline: %+v", tl)
 	}
-	if rt := toolText(t, s.callManagerTool(task, "read_thread", json.RawMessage(`{"thread_id":"A"}`))); !strings.Contains(rt, "tests: 41 passed, 0 failed (go test ./cart/...)") || !strings.Contains(rt, "risk: invoices round per line") {
+	if rt := toolText(t)(s.callManagerTool(task, "read_thread", json.RawMessage(`{"thread_id":"A"}`))); !strings.Contains(rt, "tests: 41 passed, 0 failed (go test ./cart/...)") || !strings.Contains(rt, "risk: invoices round per line") {
 		t.Errorf("read_thread:\n%s", rt)
 	}
 	a.mu.Lock()
@@ -351,7 +355,7 @@ func TestDirectMessageToAgent(t *testing.T) {
 		t.Errorf("wake: %s", wake)
 	}
 	// send_message from the orchestrator works as before, by name too, and isn't noted twice.
-	if out := toolText(t, s.callManagerTool(task, "send_message", json.RawMessage(`{"thread_id":"impl-codex","text":"go on"}`))); out != "Sent." {
+	if out := toolText(t)(s.callManagerTool(task, "send_message", json.RawMessage(`{"thread_id":"impl-codex","text":"go on"}`))); out != "Sent." {
 		t.Errorf("send_message: %s", out)
 	}
 	n := 0
@@ -484,18 +488,6 @@ func TestTimeline(t *testing.T) {
 	getJSON(t, srv.URL+"/api/threads/T/agents", &ro)
 	if ro.Orchestrator.ID != "T" || len(ro.Agents) != 1 || ro.Agents[0].Name != "impl-claude" {
 		t.Errorf("GET agents: %+v", ro)
-	}
-}
-
-func getJSON(t *testing.T, url string, v any) {
-	t.Helper()
-	resp, err := http.Get(url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if err := json.NewDecoder(resp.Body).Decode(v); err != nil {
-		t.Fatal(err)
 	}
 }
 
