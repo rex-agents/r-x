@@ -1090,6 +1090,14 @@ html[data-light] { --e-claude: #b3561a; --e-codex: #1f5fbf; --e-harness: #6d4bd8
 .acard .a3 .sg { color: var(--faint); }
 .acard .a4 { display: flex; gap: 10px; white-space: nowrap; overflow: hidden; font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
 .acard .a4 b { color: var(--muted); font-weight: 400; }
+.acard .a4 .est { color: var(--faint); font-size: 10.5px; } .acard .a4 .over, .mrow .bp.over, .task-sum .tlim.over b { color: var(--err); } .mrow .bp.warn { color: var(--warn); }
+/* budget meters (metering.go): green, amber from 80%, red at 100% where the proxy refuses calls */
+.bbar { height: 4px; border-radius: 2px; background: var(--line3); overflow: hidden; min-width: 40px; }
+.bbar b { display: block; height: 100%; border-radius: 2px; background: var(--ok); }
+.bbar.warn b { background: var(--warn); } .bbar.over b { background: var(--err); }
+.akv .bbar { grid-column: 1 / -1; margin: 1px 0 3px; }
+.task-sum .tlim { display: inline-flex; align-items: center; gap: 6px; } .task-sum .tlim .bbar { width: 72px; }
+button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; } button.lnk:hover { text-decoration: underline; }
 .st-wait { color: var(--warn); } .st-bad { color: var(--err); } .st-done { color: var(--muted); } .st-ok { color: var(--ok); }
 .tfilter { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--muted); padding: 18px 0 4px; }
 .tfilter .spacer { flex: 1; }
@@ -4739,8 +4747,34 @@ const fmtTok = (n) => !n ? "" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M tok" : n >=
 const fmtDur = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? s + "s" : s < 3600 ? Math.round(s / 60) + "m" : s < 86400 ? (s / 3600).toFixed(s < 36000 ? 1 : 0).replace(/\.0$/, "") + "h" : Math.round(s / 86400) + "d"; };
 const agentActive = (a) => ["running", "provisioning", "starting", "waking"].includes(a.status);
 const agentElapsed = (a) => a.created ? fmtDur((agentActive(a) || !a.replied ? Date.now() : new Date(a.replied)) - new Date(a.created)) : "";
-// What an agent's cost reads: Claude Code reports one; Codex and the harness don't (yet).
-const agentCost = (a) => a.engine === "codex" || a.engine === "harness" ? (a.cost ? "$" + a.cost.toFixed(2) : "—") : "$" + (a.cost || 0).toFixed(2);
+// What an agent's cost reads: the model proxy's estimate when it metered the agent (every engine);
+// else what the engine reported, which only Claude Code does.
+const fmtUSD = (v) => v > 0 && v < 0.01 ? "<$0.01" : "$" + (v || 0).toFixed(2);
+const agentCost = (a) => a.usage ? fmtUSD(a.cost) : a.engine === "codex" || a.engine === "harness" ? (a.cost ? "$" + a.cost.toFixed(2) : "—") : "$" + (a.cost || 0).toFixed(2);
+// Plans (metering.go): an API key's estimate is billed; a subscription's or ChatGPT sign-in's is covered.
+const planCovered = (u) => !!u && (u.plan === "subscription" || u.plan === "chatgpt");
+const planLabel = (u) => ({ api: "API key · billed", subscription: "Claude subscription · covered by plan", chatgpt: "ChatGPT sign-in · covered by plan", none: "no key" })[u?.plan] || "";
+const hasBudget = (b) => !!b && (b.usd > 0 || b.tokens > 0);
+const budgetText = (b) => [b.usd ? "$" + b.usd : "", b.tokens ? fmtTok(b.tokens) : ""].filter(Boolean).join(" / ");
+// agentBudgetPct is the share of an agent's budget used: the proxy's figure, else from cost and tokens.
+const agentBudgetPct = (a) => !hasBudget(a.budget) ? 0 : a.usage?.budget_pct ?? Math.max(a.budget.usd ? (a.cost || 0) * 100 / a.budget.usd : 0, a.budget.tokens ? (a.tokens || 0) * 100 / a.budget.tokens : 0);
+// budgetBar is a spend meter: green, amber from 80%, red at 100% (the proxy refuses calls there).
+function budgetBar(pct, label) {
+  const cls = pct >= 100 ? " over" : pct >= 80 ? " warn" : "";
+  return h("div", { class: "bbar" + cls, role: "meter", "aria-label": label, title: label, "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(pct)) },
+    h("b", { style: `width:${Math.min(100, Math.max(pct, pct > 0 ? 2 : 0)).toFixed(1)}%` }));
+}
+// editBudget asks for a new budget (an agent's) or limit (a task's): "$5", "5", or "2M tok"; 0 removes it.
+async function editBudget(id, isTask, cur) {
+  const what = isTask ? "the task's limit (all its agents together)" : "this agent's budget";
+  const v = prompt(`New ${what}: dollars (estimated at list prices), such as 5, or tokens, such as 2M tok. 0 removes it.`, cur?.usd ? String(cur.usd) : cur?.tokens ? fmtTok(cur.tokens) : "");
+  if (v === null) return;
+  const m = v.trim().toLowerCase().match(/^\$?\s*([0-9]*\.?[0-9]+)\s*([km]?)\s*(tok|tokens)?$/);
+  if (!m) { alert("give dollars, such as 5, or tokens, such as 2M tok"); return; }
+  const n = Number(m[1]) * ({ k: 1e3, m: 1e6 }[m[2]] || 1), body = { task: isTask };
+  if (m[3] || m[2]) body.tokens = Math.round(n); else body.usd = n;
+  try { await api("POST", `/api/threads/${encodeURIComponent(id)}/budget`, body); } catch (err) { alert(err.message); }
+}
 // agentState is the card's third line: what it's doing, or what it waits for.
 function agentState(a) {
   if (a.needs_input) return ["st-wait", "‖ ", "needs your input"];
@@ -4755,7 +4789,7 @@ function agentState(a) {
 const agentsOf = (r) => r ? [r.orchestrator, ...(r.agents || [])] : [];
 const agentHref = (task, name) => "#/t/" + encodeURIComponent(task) + "/a/" + encodeURIComponent(name);
 // rosterKey is what a card shows, without the elapsed time (which ticks in place).
-const rosterKey = (a) => JSON.stringify([a.name, a.role, a.status, a.needs_input, a.engine, a.model, a.account, a.step, a.tokens, a.cost, a.result?.summary, a.budget, a.created, a.replied]);
+const rosterKey = (a) => JSON.stringify([a.name, a.role, a.status, a.needs_input, a.engine, a.model, a.account, a.step, a.tokens, a.cost, a.result?.summary, a.budget, a.created, a.replied, a.usage?.plan, a.usage?.blocked, Math.round(agentBudgetPct(a))]);
 window.__rosterRenders = 0; // the headless test checks that only status changes draw cards
 
 // taskFeed follows a task's roster and timeline. onRoster gets each new roster; onTimeline a nudge.
@@ -4782,17 +4816,20 @@ function rosterView(task, { current = "", phone = narrow() } = {}) {
     const [cls, sg, txt] = agentState(a), href = agentHref(task, a.name);
     if (phone) return h("a", { class: "mrow " + engClass(a), href, role: "listitem", "data-agent": a.name },
       h("span", { class: "dot " + packDot(a.status) }), h("span", { class: "nm" }, h("b", {}, a.name), " ", h("span", { class: cls }, txt)),
-      h("span", { class: "r" }, a.name === "orchestrator" ? agentModel(a) : [agentCost(a), h("span", { class: "el" }, agentElapsed(a))].flatMap((x, i) => i ? [" · ", x] : [x])));
+      h("span", { class: "r" }, a.name === "orchestrator" ? agentModel(a) : [agentCost(a), ...(hasBudget(a.budget) ? [h("span", { class: "bp" + (agentBudgetPct(a) >= 100 ? " over" : agentBudgetPct(a) >= 80 ? " warn" : "") }, Math.round(agentBudgetPct(a)) + "%")] : []),
+        h("span", { class: "el" }, agentElapsed(a))].flatMap((x, i) => i ? [" · ", x] : [x])));
+    const pct = agentBudgetPct(a), est = a.usage ? (planCovered(a.usage) ? "est. · plan" : "est.") : "";
     return h("a", { class: "acard " + engClass(a), href, role: "listitem", "data-agent": a.name, "aria-current": a.name === current ? "true" : "false" },
       h("div", { class: "a1" }, h("span", { class: "dot " + packDot(a.status) }), h("b", {}, a.name), a.role ? h("span", { class: "arole" }, a.role) : null),
       h("div", { class: "a2" }, engBadge(a), a.account ? h("span", {}, a.provider ? a.provider + "@" + a.account : a.account) : null),
       h("div", { class: "a3 " + cls, title: a.result?.summary || a.step || "" }, h("span", { class: "sg" }, sg), txt),
-      h("div", { class: "a4" }, h("span", {}, h("b", {}, agentCost(a))), a.tokens ? h("span", {}, fmtTok(a.tokens)) : null, h("span", { class: "el" }, agentElapsed(a)),
-        a.budget?.usd ? h("span", {}, "cap $" + a.budget.usd) : null, a.result?.diff_stat ? h("span", {}, a.result.diff_stat) : null));
+      hasBudget(a.budget) ? budgetBar(pct, `${Math.round(pct)}% of its ${budgetText(a.budget)} budget` + (a.usage?.blocked ? ": reached, model calls refused" : "")) : null,
+      h("div", { class: "a4" }, h("span", { title: planLabel(a.usage) || "as its engine reported" }, h("b", {}, agentCost(a)), est ? h("span", { class: "est" }, " " + est) : null), a.tokens ? h("span", {}, fmtTok(a.tokens)) : null, h("span", { class: "el" }, agentElapsed(a)),
+        hasBudget(a.budget) ? h("span", { class: pct >= 100 ? "over" : "" }, "of " + budgetText(a.budget)) : null, a.result?.diff_stat ? h("span", {}, a.result.diff_stat) : null));
   };
   function drawSum(list) {
     if (!phone) return;
-    const working = list.slice(1).filter(a => a.status === "running").length, cost = list.reduce((n, a) => n + (a.cost || 0), 0);
+    const working = list.slice(1).filter(a => a.status === "running").length, cost = last?.spend ? last.spend.usd : list.reduce((n, a) => n + (a.cost || 0), 0);
     const nsum = h("button", { type: "button", class: "msum", "aria-expanded": folded ? "false" : "true", onclick: () => { folded = !folded; store.set("rux.mroster", folded ? "1" : "0"); set(last, true); } },
       h("span", {}, `${plural(list.length - 1, "agent")} · ${working} working`), h("span", { class: "spacer" }), h("b", {}, "$" + cost.toFixed(2)), h("span", { class: "el0" }, agentElapsed(list[0])), h("span", {}, folded ? "▾" : "▴"));
     if (sum) sum.replaceWith(nsum); else el.prepend(nsum);
@@ -5046,11 +5083,17 @@ function showTask(id, { results: wantResults = false } = {}) {
     pillBox.replaceChildren(...[taskPill(roster), needs ? h("a", { class: "pill warn", href: "#/t/" + encodeURIComponent(id) + "/results", onclick: (e) => { e.preventDefault(); view = "results"; applyView(); } }, h("span", { class: "dot waiting" }), "needs your pick") : null,
       pk ? h("span", { class: "pill ok", title: pk.reason || "" }, "✓ picked " + pk.agent + (pk.pr ? " · PR #" + pk.pr : "")) : null, meta.branch ? h("span", { class: "pill shrink", title: "branch" }, ico(ICON_BRANCH, 13), h("span", { class: "pt" }, meta.branch)) : null].filter(Boolean));
     setFoot(["work", projName(meta.project), meta.title], [["enter", "send"], ["@name", "one agent"], ["esc", "back"]]);
-    const list = agentsOf(roster), cost = list.reduce((n, a) => n + (a.cost || 0), 0), tok = list.reduce((n, a) => n + (a.tokens || 0), 0);
-    const cap = list.reduce((n, a) => n + (a.budget?.usd || 0), 0);
+    const list = agentsOf(roster), sp = roster?.spend;
+    const cost = sp ? sp.usd : list.reduce((n, a) => n + (a.cost || 0), 0), tok = sp ? sp.tokens : list.reduce((n, a) => n + (a.tokens || 0), 0);
+    const metered = list.some(a => a.usage), lim = sp?.limit;
+    const limEl = lim ? h("span", { class: "tlim" + (sp.blocked ? " over" : "") }, "limit ", h("b", {}, budgetText(lim)), sp.limit_from === "project" ? " (project)" : " / task",
+        budgetBar(sp.pct || 0, `${Math.round(sp.pct || 0)}% of the task's ${budgetText(lim)} limit` + (sp.blocked ? ": reached, model calls refused" : "")),
+        h("button", { type: "button", class: "lnk", title: "change the task's limit", onclick: () => editBudget(id, true, meta.task_budget || lim) }, sp.blocked ? "raise" : "edit"))
+      : phone ? null : h("button", { type: "button", class: "lnk tlim", title: "limit what the task (all its agents) may spend", onclick: () => editBudget(id, true, null) }, "set limit");
     sumRow.replaceChildren(h("span", {}, plural(list.length - 1, "agent"), " · ", h("b", {}, list.slice(1).filter(a => a.status === "running").length + " working")),
-      h("span", { class: "spacer" }), h("span", {}, h("b", {}, "$" + cost.toFixed(2)), tok ? " · " + fmtTok(tok) : ""),
-      h("span", {}, h("b", {}, agentElapsed(roster?.orchestrator || meta)), " elapsed"), ...(cap ? [h("span", {}, "budgets ", h("b", {}, "$" + cap))] : []), phone ? "" : seg);
+      h("span", { class: "spacer" }), h("span", { title: metered ? "estimated at list prices from the tokens the model proxy metered" + (sp?.covered ? `; ${fmtUSD(sp.covered)} of it is covered by a plan` : "") : "as the engines reported" },
+        h("b", {}, fmtUSD(cost)), metered ? " est." : "", tok ? " · " + fmtTok(tok) : ""),
+      h("span", {}, h("b", {}, agentElapsed(roster?.orchestrator || meta)), " elapsed"), limEl, phone ? "" : seg);
   }
   function setRoster(r) {
     const names = agentsOf(roster).map(a => a.name).join();
@@ -5191,14 +5234,44 @@ function agentSide(a, task, meta) {
     h("div", { class: "akv" }, h("h3", {}, "agent"), ...kv("role", a.role || (a.name === "orchestrator" ? "orchestrator" : "")), ...kv("engine", engName(a)), ...kv("model", agentModel(a) + (meta?.effort ? " · effort " + meta.effort : "")),
       ...kv("account", a.account ? (a.provider ? a.provider + "@" : "") + a.account : "default"), ...kv("started", a.created ? new Date(a.created).toLocaleString([], { hour: "numeric", minute: "2-digit", month: "short", day: "numeric" }) : "")),
     h("div", { class: "akv" }, h("h3", {}, "where"), ...kv("guest", a.guest || "none yet"), ...kv("branch", a.branch || meta?.branch || ""), ...kv("authority", a.authority)),
-    h("div", { class: "akv" }, h("h3", {}, "spend"), ...kv("tokens", a.tokens ? fmtTok(a.tokens) : "—"), ...kv("cost", agentCost(a) + (a.budget?.usd ? " of $" + a.budget.usd + " budget" : "")),
-      ...kv("turns", a.turns ? String(a.turns) : "0"), ...(a.budget && (a.budget.minutes || a.budget.tokens || a.budget.turns) ? kv("budget", [a.budget.minutes ? a.budget.minutes + "m" : "", a.budget.tokens ? fmtTok(a.budget.tokens) : "", a.budget.turns ? a.budget.turns + " turns" : ""].filter(Boolean).join(" · ")) : []),
-      a.budget ? h("div", { class: "full hint" }, "budgets are shown, not enforced yet") : null),
+    agentSpend(a, task),
+    agentQuota(a),
     r ? h("div", { class: "akv" }, h("h3", {}, "result" + (r.status ? " · " + r.status : "")), h("div", { class: "full" }, r.summary),
       ...kv("tests", r.tests ? (r.tests.text || `${r.tests.passed || 0} passed, ${r.tests.failed || 0} failed`) + (r.tests.cmd ? " (" + r.tests.cmd + ")" : "") : ""), ...kv("diff", r.diff_stat), ...kv("branch", r.branch),
       ...(r.risks || []).flatMap(x => kv("risk", x))) : null,
     h("div", { class: "agacts" }, h("button", { type: "button", onclick: interrupt }, "‖ interrupt"), h("a", { class: "btn", href: "#/t/" + encodeURIComponent(task) }, "timeline")),
   ];
+}
+
+// agentSpend is the side panel's spend: the estimate and what it's based on, the token breakdown,
+// the budget with its bar, and the engine's own figure beside the proxy's.
+function agentSpend(a, task) {
+  const kv = (k, v) => v ? [h("span", {}, k), h("b", {}, v)] : [];
+  const u = a.usage, t = u?.tokens || {}, n = (x) => x ? fmtTok(x).replace(" tok", "") : "0", pct = agentBudgetPct(a), b = a.budget;
+  const notEnforced = b && (b.minutes || b.turns) ? [b.minutes ? b.minutes + "m" : "", b.turns ? b.turns + " turns" : ""].filter(Boolean).join(" · ") : "";
+  return h("div", { class: "akv" }, h("h3", {}, "spend"),
+    ...kv("cost", u ? fmtUSD(a.cost) + " est." : agentCost(a) + (agentCost(a) === "—" ? " (not tracked)" : " (engine's report)")),
+    ...kv("plan", planLabel(u)),
+    ...(u && planCovered(u) ? [h("div", { class: "full hint" }, "covered by the plan: the estimate is what the same use would cost on the API")] : []),
+    ...kv("tokens", a.tokens ? fmtTok(a.tokens) : "—"),
+    ...(u ? [...kv("input", n(t.input)), ...kv("output", n(t.output) + (t.reasoning ? ` (${n(t.reasoning)} reasoning)` : "")), ...kv("cache read", n(t.cache_read)), ...kv("cache write", n(t.cache_write)),
+      ...kv("requests", String(u.requests))] : []),
+    ...(u?.unpriced ? kv("unpriced", fmtTok(u.unpriced) + " (no price for the model)") : []),
+    ...((u?.models || []).length > 1 ? u.models.flatMap(m => kv(m.model.replace(/^claude-/, ""), (m.priced ? fmtUSD(m.usd) : "unpriced") + " · " + n(m.tokens.input + m.tokens.output + (m.tokens.cache_read || 0) + (m.tokens.cache_write || 0)))) : []),
+    ...(u?.engine_usd ? kv("engine says", "$" + u.engine_usd.toFixed(2) + " (Claude Code's own estimate)") : []),
+    ...kv("turns", a.turns ? String(a.turns) : "0"),
+    ...(hasBudget(b) ? [...kv("budget", budgetText(b) + " · " + Math.round(pct) + "% used" + (u?.blocked || pct >= 100 ? " · reached" : "")), budgetBar(pct, `${Math.round(pct)}% of its budget`)] : []),
+    ...(notEnforced ? kv("time limits", notEnforced + " (shown, not enforced)") : []),
+    a.name !== "orchestrator" ? h("div", { class: "full" }, h("button", { type: "button", class: "lnk", onclick: () => editBudget(a.id, false, b) }, hasBudget(b) ? (pct >= 100 ? "raise budget" : "change budget") : "set a budget")) : null,
+    u ? h("div", { class: "full hint" }, `metered at the model proxy · prices ${u.price_table || ""}`) : null);
+}
+// agentQuota is the account's rate-limit or plan windows, from the provider's latest headers.
+function agentQuota(a) {
+  const q = a.usage?.quota || [];
+  if (!q.length) return null;
+  const when = (r) => r ? " · resets " + new Date(r).toLocaleString([], { hour: "numeric", minute: "2-digit", month: "short", day: "numeric" }) : "";
+  return h("div", { class: "akv" }, h("h3", {}, "quota · " + (a.provider || "") + (a.account ? "@" + a.account : "")),
+    ...q.flatMap(w => [h("span", {}, w.name), h("b", {}, (w.limit ? `${fmtTok(w.remaining).replace(" tok", "") || 0} of ${fmtTok(w.limit).replace(" tok", "")} left` : `${Math.round(w.used_pct || 0)}% used`) + (w.status && w.status !== "allowed" ? " · " + w.status : "") + when(w.reset))]));
 }
 
 // ---------- monitor ----------
