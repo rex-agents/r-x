@@ -352,7 +352,8 @@ any live thread's token and serves the same tools to all of them (`start_thread`
 its project; any other thread manages the sub-agents it started. Sub-agents are threads too (own guest,
 repo checked out, `parent` set); they show up in the parent's `subagents` in `/api/pack`, the parent is
 woken when one finishes a turn, and they can nest three deep. A sub-agent inherits its parent's engine,
-model and vault.
+model and vault unless `start_thread` sets them; a thread that starts agents is a task (see
+[below](#tasks-and-the-mcp-tools)).
 
 A thread's **engine** is chosen with `"engine"` on `POST /api/threads`:
 
@@ -372,6 +373,37 @@ speaks (`anthropic` or `openai`), so no `harness.json` goes into the guest.
 Thread and sub-agent guests are launched with `rox up --credentials=false --no-git-agent`, so rix pushes no
 Claude Code or Codex sign-in and no Git SSH agent into them (setup sync still applies); their models go through
 the proxy and git uses the GitHub token on demand ([credentials](credentials.md)).
+
+## Tasks and the MCP tools
+
+A **task** is a thread with **agents**: threads it started (`parent` = the task), each on its own guest
+([tasks and their agents](lead-and-sub-agents.md#tasks-and-their-agents)). A project's manager and the lead
+start plain workers; any other thread's `start_thread` starts an agent of its task.
+
+| Tool | Does |
+| --- | --- |
+| `start_thread` | as before, plus `name` (unique in the task, `[a-z0-9-]`; picked from the role or title if not given), `role` (free text), `engine` (`claude-code`, `codex` or `harness`; the parent's by default), `account` (`PROVIDER@NAME` or `NAME`; pinned when the agent starts), `budget` (`{"usd", "tokens", "minutes", "turns"}`, stored and shown, not enforced yet) and `placement` (`own`, the only one for now; `shared` is refused). The reply links the agent as `rux:thread/TASK/NAME`, and a note goes into the task's transcript. |
+| `wait_agents` | waits until the listed agents (`names`, by name or id; default all of the caller's) end their turn or need input (`until`: `all`, the default, or `any`), or `timeout_s` passes (default 600, at most 1800). Returns each agent's state (`done`, `needs_input`, `failed`, `asleep`, `removed`, or `working` on a timeout), its last message and its result. |
+| `report_result` | an agent records its result: `summary` (required), `status` (`ok`, `failed`, `partial`), `tests` (`{"passed", "failed", "cmd"}` or a sentence), `diff_stat`, `risks` and `branch`. Calling it again replaces the result. The orchestrator's next wake-up includes it. |
+| `list_threads`, `read_thread` | show each agent's name, role, engine, budget and result; `thread_id` also takes an agent's name |
+
+Depth limits and permissions are as for any sub-agent. A Codex orchestrator can't start agents yet: rux's
+MCP server isn't wired into `codex-bridge`.
+
+The API (the agents' fields are `authapi.AgentSummary`; a thread's `name`, `role`, `budget` and `result`
+are in its `ThreadSummary` too, and a task's `agents`, with `step` and `tokens`, in `/api/pack`):
+
+| Endpoint | Does |
+| --- | --- |
+| `GET /api/threads/{id}/agents` | the roster: `{"task", "orchestrator", "agents"}`, the orchestrator and each agent as an `AgentSummary` (name, role, status, `needs_input`, engine, model, provider, account, step, tokens, cost, turns, guest, branch, budget, result) |
+| `GET /api/threads/{id}/agents/stream` | SSE: `roster` (the roster, on connect and when it changes) and `timeline` (`{"ts"}`: fetch the timeline again) |
+| `GET /api/threads/{id}/timeline?mode=milestones\|steps&agent=NAME&before=MS&limit=N` | the combined timeline of the task and its agents, `{"items", "more"}`; `milestones` folds each agent's run of steps into one item |
+| `POST /api/threads/{id}/agents/interrupt` | `{"names": [...]}` interrupts those agents' turns (`orchestrator` is the task's own); no names interrupts the task and every agent |
+| `POST /api/threads/{agent}/messages` | as for any thread; on an agent it also puts a copy in the task's transcript as a note, and in the orchestrator's next wake-up |
+
+The pack stream adds `agent.status` (`{"task", "authority", "agent"}`), sent only when an agent's state,
+step, spend, turns or result changes, at most once a second per agent; the task's `thread.status` follows
+when an agent's status does.
 
 ## Not yet
 

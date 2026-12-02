@@ -27,6 +27,7 @@ func TestResolveAgentRef(t *testing.T) {
 		{threadMeta: threadMeta{ID: "t-fix01", Title: "fix the login bug", Project: "acme-api"},
 			SubAgents: []authapi.SubAgentSummary{{ID: "s-tests1", Name: "tests"}, {ID: "s-lint01", Name: "lint"}}},
 		{threadMeta: threadMeta{ID: "web", Title: "a thread whose id is a project's"}},
+		{threadMeta: threadMeta{ID: "t-task1", Title: "fix rounding", Project: "acme-api"}, Agents: []authapi.AgentSummary{{ID: "t-agentc", Name: "impl-claude"}}},
 	}
 	cases := []struct {
 		ref, wd string
@@ -40,6 +41,7 @@ func TestResolveAgentRef(t *testing.T) {
 		{"acme-api", elsewhere, authtui.Target{Project: "acme-api", ProjectName: "api"}, ""},
 		{"web app", elsewhere, authtui.Target{Project: "web", ProjectName: "Web App"}, ""},   // project by name, any case
 		{"web", elsewhere, authtui.Target{Thread: "web"}, ""},                                // an exact thread id beats a project id
+		{"t-task1/impl-claude", elsewhere, authtui.Target{Thread: "t-agentc"}, ""},           // a task's agent by name: its own thread
 		{"t-fix01", elsewhere, authtui.Target{Thread: "t-fix01"}, ""},                        // thread id
 		{"t-fix", elsewhere, authtui.Target{Thread: "t-fix01"}, ""},                          // id prefix
 		{"Fix the login bug", elsewhere, authtui.Target{Thread: "t-fix01"}, ""},              // title
