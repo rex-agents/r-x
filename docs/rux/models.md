@@ -22,9 +22,17 @@ started from then on. Switching waits for the agent's turn to end; `esc` interru
 ### Codex
 
 `codex` (or `codex/MODEL`) runs each agent on OpenAI's Codex CLI, headless (`codex exec --json`),
-so your ChatGPT sign-in works. A Codex lead works in Codex's read-only sandbox here, so it can look but
-not change anything; rux's tools reach it over MCP. Codex sub-agents and threads run in their guests
-without Codex's sandbox. Their guests hold no sign-in: Codex sends its model requests to the authority's
+so your ChatGPT sign-in works. A Codex lead or manager on your machine ([`rux codex`](rux-claude.md#codex))
+runs the interactive CLI with your own sandbox and approval settings; rux's tools reach it over MCP and are
+approved, so it doesn't ask before calling them.
+
+Codex threads, sub-agents, managers and leads run in their guests without Codex's sandbox, and get the same rux
+tools as Claude Code threads: whatever the authority's guest `/mcp` serves the thread (`start_thread`,
+`list_threads`, `send_message`, `read_thread`, `view_file`, `update_notes`, ...), so a Codex thread can start and
+manage agents. `rux codex-bridge` passes Codex `-c mcp_servers.rux.url=…/mcp`,
+`bearer_token_env_var="RUX_THREAD_TOKEN"` and `default_tools_approval_mode="approve"`: the token is only in the
+bridge's environment, never in Codex's arguments or on disk, and no tool call waits on an approval. Codex finds
+MCP tools through its `tool_search` tool, so the model searches before its first rux call. Their guests hold no sign-in: Codex sends its model requests to the authority's
 [model proxy](credentials.md#codex) with the thread token, and the proxy signs them with what `rix auth codex`
 stored. An OpenAI API key wins (`rix secret set OPENAI_API_KEY` or `rix auth codex --api-key`), else your ChatGPT
 sign-in (`codex login`, then `rix auth codex`), which the authority refreshes. The model picker says which one

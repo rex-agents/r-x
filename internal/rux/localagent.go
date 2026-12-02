@@ -247,12 +247,14 @@ func tomlValue(v any) string {
 
 // codexArgv is the Codex command line for a session. The bearer token comes from the
 // environment (RUX_MCP_TOKEN), and the instructions go in as developer instructions, on top of
-// Codex's own.
+// Codex's own. The rux tools are approved, as claudeArgv allows them: otherwise Codex asks
+// before every call, and in a sandbox that never asks (approval_policy="never") the call fails.
 func codexArgv(s localSessionView, base string, o localOpts) []string {
 	argv := []string{"codex",
 		"-c", "mcp_servers.rux.url=" + tomlValue(strings.TrimRight(base, "/")+s.MCPPath),
 		"-c", "mcp_servers.rux.bearer_token_env_var=" + tomlValue("RUX_MCP_TOKEN"),
 		"-c", "mcp_servers.rux.enabled_tools=" + tomlValue(s.Tools),
+		"-c", "mcp_servers.rux.default_tools_approval_mode=" + tomlValue("approve"),
 		"-c", "developer_instructions=" + tomlValue(s.SystemPrompt),
 	}
 	if o.model != "" {

@@ -308,8 +308,9 @@ A thread runs on Claude Code unless you pick Codex. The names are the ones the h
   A thread's existing guest (`guest` when creating) needs `codex` installed.
 
 Codex runs in its guest without Codex's sandbox, since the guest is the sandbox. A thread keeps its agent: changing a
-thread from Claude to Codex (or back) is refused, so start a new thread. A project's manager always runs on Claude
-Code, because it drives rux's tools through Claude Code; its workers can be Codex.
+thread from Claude to Codex (or back) is refused, so start a new thread. Codex threads get rux's tools like any
+thread ([threads are project agents](#threads-are-project-agents)), so a project's manager or the lead can run on
+Codex too, and gets the same prompt as on Claude Code.
 
 ## In a pack
 
@@ -359,6 +360,7 @@ A thread's **engine** is chosen with `"engine"` on `POST /api/threads`:
 | Engine | Runs in the guest | Model |
 | --- | --- | --- |
 | `claude-code` (default) | `rux runner` → `claude -p`, with the authority's MCP server in its config | Claude Code's: aliases such as `opus`, subscription or API key through the proxy |
+| `claude-code` with model `codex[/MODEL]` | `rux runner` → `rux codex-bridge` → `codex exec`, with the authority's MCP server in its `-c` config (bearer from `$RUX_THREAD_TOKEN`, tools approved) | Codex's, through the proxy ([Codex threads](#codex-threads)) |
 | `harness` | `rux runner` → `rux headless`, rux's own agent loop (`internal/harness`) without a UI | `PROVIDER/MODEL` on any provider the [model proxy](credentials.md#the-model-proxy) serves: `anthropic/…`, `openai/…`, `ollama/…`, or one in the authority's `~/.rux/harness.json` ([models](models.md#local-and-self-hosted-servers)) |
 
 `rux headless` speaks claude's stream-json on stdin and stdout, so the runner, the thread store and the

@@ -784,11 +784,6 @@ func (s *server) createThread(req createReq) (*thread, error) {
 	} else if req.Model, req.Effort, err = validSettings(req.Model, req.Effort); err != nil {
 		return nil, &reqError{400, err.Error()}
 	}
-	if (req.Kind == "manager" || req.Kind == "lead") && s.agentOf(req.Model) == "codex" {
-		// A project's manager drives rux's MCP tools through Claude Code; Codex is for workers.
-		// A manager asked for Codex, or defaulted to it, runs on Claude Code's default.
-		req.Model = claudeCode
-	}
 	if req.Repo != "" {
 		if req.Repo, err = normalizeRepo(req.Repo); err != nil {
 			return nil, &reqError{400, err.Error()}

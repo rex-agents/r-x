@@ -41,12 +41,13 @@ func runCodexBridge(args []string) {
 	state := fs.String("state", "", "file that keeps the Codex thread ID across restarts")
 	bin := fs.String("codex", "codex", "codex binary")
 	proxy := fs.String("model-proxy", "", "the authority's base URL: Codex's model provider is its /proxy/openai, with the thread token ($OPENAI_API_KEY) as the key")
+	mcp := fs.String("mcp", "", "the authority's MCP URL (its guest /mcp), reached with the thread token ($RUX_THREAD_TOKEN)")
 	fs.Parse(args)
 
 	c := &harness.Codex{
 		Model: *model, Effort: *effort, System: *system, Bypass: true, // the guest is the sandbox
 		Command: func(a []string) *exec.Cmd { return exec.Command(*bin, a...) },
-		Config:  codexProxyConfig(*proxy),
+		Config:  append(codexProxyConfig(*proxy), codexMCPConfig(*mcp)...),
 	}
 	if *state != "" {
 		if b, err := os.ReadFile(*state); err == nil {
@@ -108,6 +109,27 @@ func codexProxyConfig(proxy string) []string {
 			", base_url=" + tomlString(proxy+"/proxy/openai/v1") +
 			`, env_key="OPENAI_API_KEY", wire_api="responses"}`,
 		`model_provider="` + codexProviderID + `"`,
+	}
+}
+
+// codexMCPConfig is the codex -c overrides that give Codex the authority's MCP tools
+// (start_thread, read_thread, ...): whatever its /mcp serves this thread, as Claude Code gets
+// them from --mcp-config. Codex speaks streamable HTTP to the URL and sends the thread token
+// as the bearer, read from RUX_THREAD_TOKEN, which the runner sets in the bridge's environment
+// and Codex inherits: the token isn't in Codex's arguments or written anywhere.
+//
+// The thread runs with approvals bypassed (the guest is the sandbox), and the server's tools are
+// approved too, so a call never waits on a prompt nobody can answer (codex exec declines
+// those). Checked against codex-cli 0.173.
+func codexMCPConfig(url string) []string {
+	url = strings.TrimSpace(url)
+	if url == "" {
+		return nil
+	}
+	return []string{
+		"mcp_servers.rux.url=" + tomlString(url),
+		`mcp_servers.rux.bearer_token_env_var="RUX_THREAD_TOKEN"`,
+		`mcp_servers.rux.default_tools_approval_mode="approve"`,
 	}
 }
 

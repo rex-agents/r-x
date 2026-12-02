@@ -76,11 +76,15 @@ authority doesn't answer, it shows a dim `authority offline`.
 | `mcp_servers.rux.url` | the authority's local MCP URL |
 | `mcp_servers.rux.bearer_token_env_var` | `RUX_MCP_TOKEN`, set in Codex's environment only |
 | `mcp_servers.rux.enabled_tools` | the rux tools |
+| `mcp_servers.rux.default_tools_approval_mode` | `approve` |
 | `developer_instructions` | the instructions above, on top of Codex's own |
 
 and `--model M` when given. It needs a Codex CLI that speaks streamable HTTP MCP servers and has
-`developer_instructions`. Codex asks before MCP tool calls as its approval settings say; rux doesn't change
-them. Codex has no status line hook.
+`developer_instructions` (checked with codex-cli 0.173). The rux tools are approved, as `rux claude` allows
+them with `--allowedTools`: Codex doesn't ask before calling them, and with `approval_policy = "never"` a call
+that needed approval would fail. Everything else follows your Codex sandbox and approval settings. Codex
+finds MCP tools through its `tool_search` tool rather than listing them all up front, so the model searches
+before its first rux call. Codex has no status line hook.
 
 If `claude` or `codex` isn't installed, the command says how to install it.
 
