@@ -238,7 +238,8 @@ var managerTools = []mcpTool{
 			"role":      str("what it does in your task, shown as a badge: implementer, reviewer, tester, researcher, …"),
 			"engine":    str("what it runs on: claude-code, codex, or harness (rux's own agent loop, with model as PROVIDER/MODEL such as deepseek/v4). Default: yours"),
 			"account":   str("the named model account it uses, as PROVIDER@NAME (anthropic@work) or NAME for its engine's provider. Default: yours, else the project's"),
-			"placement": str("own: its own guest (the only placement for now; agents sharing your guest come later)"),
+			"placement": str("shared: in your guest, with a git worktree of your checkout (.rux/wt/NAME) on its own branch task/YOUR_BRANCH/NAME; own: a guest of its own. Default: shared when your guest has room (1 GiB for you, 2 GiB per writing agent, 1 GiB per read-only one) and its agent CLI, else own (the result says why). Commit before starting agents: their worktrees start from your branch's last commit"),
+			"access":    str("write (default): its own worktree and branch; read: a detached worktree it can't write to or push from, for reviewers (the default for roles such as reviewer, critic or judge)"),
 			"budget": map[string]any{"type": "object", "description": "what it may spend, shown to the user (not enforced yet)", "properties": map[string]any{
 				"usd": map[string]any{"type": "number"}, "tokens": map[string]any{"type": "integer"}, "minutes": map[string]any{"type": "integer"}, "turns": map[string]any{"type": "integer"}}}}, "prompt")},
 	{"wait_agents", "Wait until your agents (the threads you started) end their turn or need input, or until the timeout: the fan-in after starting several. Returns each one's state (done, needs_input, failed, asleep, removed, or working on a timeout), its last message and the result it reported.",
@@ -399,6 +400,7 @@ func (s *server) callManagerToolCtx(ctx context.Context, mgr *thread, name strin
 		Engine         string
 		Account        string
 		Placement      string
+		Access         string
 		Budget         *authapi.Budget
 		Names          []string
 		Until          string
@@ -511,15 +513,24 @@ func (s *server) callManagerToolCtx(ctx context.Context, mgr *thread, name strin
 			Parent: mgr.meta.ID, ParentAuthority: s.authName(), Depth: s.depth(mgr) + 1, Vault: mgr.meta.Vault, CPUs: a.CPUs, Memory: a.Memory,
 			Placement: authapi.Placement{Authority: strings.TrimSpace(a.Authority)}, Runtime: a.Runtime,
 			Role: clipText(strings.TrimSpace(a.Role), 32), Budget: a.Budget}
-		switch strings.TrimSpace(a.Placement) {
-		case "", "own":
-		case "shared":
-			return nil, fmt.Errorf("placement shared (an agent in your guest) isn't available yet: every agent gets its own guest (placement own)")
+		placement := strings.TrimSpace(a.Placement)
+		if placement != "" && placement != "shared" && placement != "own" {
+			return nil, fmt.Errorf(`placement is "shared" (in your guest, in a worktree of your checkout) or "own" (a guest of its own)`)
+		}
+		switch strings.TrimSpace(a.Access) {
+		case "":
+			req.ReadOnly = readOnlyRole(req.Role)
+		case "read":
+			req.ReadOnly = true
+		case "write":
 		default:
-			return nil, fmt.Errorf(`placement is "own"`)
+			return nil, fmt.Errorf(`access is "write" (its own worktree and branch) or "read" (it can't write or push)`)
 		}
 		// A task's agents have names; a manager's or the lead's workers only when asked for one.
 		task := mgr.meta.Kind != "manager" && !lead
+		if !task && placement == "shared" {
+			return nil, fmt.Errorf("placement shared is for a task's agents: a manager's or the lead's workers get guests of their own")
+		}
 		if task || strings.TrimSpace(a.Name) != "" {
 			n, err := s.agentNameFor(mgr, a.Name, a.Role, cmpOr(a.Title, a.Prompt))
 			if err != nil {
@@ -585,7 +596,28 @@ func (s *server) callManagerToolCtx(ctx context.Context, mgr *thread, name strin
 				return nil, err
 			}
 		}
-		view, err := s.createPlaced(ctx, req)
+		// Where it runs: in your guest (a worktree there) when it can, else a guest of its own.
+		note := ""
+		if task && placement != "own" {
+			share, why, err := s.planPlacement(ctx, mgr, placement, &req)
+			if err != nil {
+				return nil, err
+			}
+			req.Share, note = share, why
+			if share != nil {
+				req.Guest, req.Placement = mgr.view().Guest, authapi.Placement{Authority: s.authName()}
+			}
+		}
+		var view any
+		var err error
+		if req.Share != nil {
+			var t *thread
+			if t, err = s.createThread(req); err == nil {
+				view = s.viewOf(t)
+			}
+		} else {
+			view, err = s.createPlaced(ctx, req)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -595,8 +627,19 @@ func (s *server) callManagerToolCtx(ctx context.Context, mgr *thread, name strin
 		if req.Name != "" && task {
 			mgr.event(ruxEv("rux_agent", "op", "spawn", "name", req.Name, "id", v.ID, "role", req.Role, "title", v.Title))
 		}
+		if req.Name != "" && req.Share != nil {
+			where := fmt.Sprintf("in your guest, in the worktree %s on branch %s (from %s's last commit)", req.Share.Worktree, req.Share.Branch, req.Share.Base)
+			if req.ReadOnly {
+				where = fmt.Sprintf("in your guest, read-only, in a detached worktree %s of %s (it can't write or push)", req.Share.Worktree, req.Share.Base)
+			}
+			return textContent(fmt.Sprintf("Started agent %s (thread %s, %q) %s. It starts in a few seconds; you'll get a message when it finishes a turn, or wait for it with wait_agents. You can read its work there (git diff %s...%s). Refer to it by its name in send_message, read_thread and wait_agents. Link it for the user as [%s](rux:thread/%s/%s).",
+				req.Name, v.ID, v.Title, where, req.Share.Base, cmpOr(req.Share.Branch, "HEAD"), req.Name, mgr.meta.ID, req.Name)), nil
+		}
 		if req.Name != "" {
-			return textContent(fmt.Sprintf("Started agent %s (thread %s, %q) on %s. Its guest takes a minute or two to come up; you'll get a message when it finishes a turn, or wait for it with wait_agents. Refer to it by its name in send_message, read_thread and wait_agents. Link it for the user as [%s](rux:thread/%s/%s).", req.Name, v.ID, v.Title, cmpOr(v.Authority, s.authName()), req.Name, mgr.meta.ID, req.Name)), nil
+			if note != "" {
+				note = " " + note
+			}
+			return textContent(fmt.Sprintf("Started agent %s (thread %s, %q) on %s.%s Its guest takes a minute or two to come up; you'll get a message when it finishes a turn, or wait for it with wait_agents. Refer to it by its name in send_message, read_thread and wait_agents. Link it for the user as [%s](rux:thread/%s/%s).", req.Name, v.ID, v.Title, cmpOr(v.Authority, s.authName()), note, req.Name, mgr.meta.ID, req.Name)), nil
 		}
 		return textContent(fmt.Sprintf("Started worker %s (%q) on %s. Its guest takes a minute or two to come up; you'll get a message when it finishes its first turn. Link it for the user as [%s](rux:thread/%s).", v.ID, v.Title, cmpOr(v.Authority, s.authName()), cmpOr(v.Title, v.ID), v.ID)), nil
 

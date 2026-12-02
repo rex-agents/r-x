@@ -146,6 +146,18 @@ type threadMeta struct {
 	// auto-picked) about, so a fan-out asks once (results.go).
 	Pick      *authapi.TaskPick `json:"pick,omitempty"`
 	PickAsked string            `json:"pick_asked,omitempty"`
+	// Phase 3 (#53; worktree.go): where a task's agent works. Placement is "shared" (in its task's
+	// guest, with a runner of its own, in a git worktree of the task's checkout) or "own" (a guest of
+	// its own, as any worker); "" for threads that aren't agents. Worktree is the shared agent's
+	// worktree in the guest, WorktreeOf the task's checkout it belongs to and WorktreeBase the task's
+	// branch it started from. ReadOnly agents (reviewers, by default) get a detached worktree they
+	// can't write to or push from. WorkDir is where a thread's runner works, as it reported.
+	Placement    string `json:"placement,omitempty"`
+	Worktree     string `json:"worktree,omitempty"`
+	WorktreeOf   string `json:"worktree_of,omitempty"`
+	WorktreeBase string `json:"worktree_base,omitempty"`
+	ReadOnly     bool   `json:"read_only,omitempty"`
+	WorkDir      string `json:"work_dir,omitempty"`
 	// View is where you are in it, for every device: viewstate.go.
 	View *viewState `json:"view,omitempty"`
 }
@@ -734,6 +746,10 @@ type createReq struct {
 	Name   string          `json:"name,omitempty"`
 	Role   string          `json:"role,omitempty"`
 	Budget *authapi.Budget `json:"budget,omitempty"`
+	// ReadOnly: the agent mustn't write (a reviewer). Share: it runs in its task's guest, in a
+	// worktree (worktree.go); only start_thread sets it, for this authority.
+	ReadOnly bool        `json:"read_only,omitempty"`
+	Share    *agentShare `json:"-"`
 }
 
 type reqError struct {
@@ -939,6 +955,14 @@ func (s *server) createThread(req createReq) (*thread, error) {
 	}
 	if req.Kind == "lead" {
 		meta.Day = dayKey(now)
+	}
+	meta.ReadOnly = req.ReadOnly
+	if req.Name != "" {
+		meta.Placement = "own"
+	}
+	if sh := req.Share; sh != nil {
+		meta.Placement, meta.Worktree, meta.WorktreeOf, meta.WorktreeBase = "shared", sh.Worktree, sh.Of, sh.Base
+		meta.Branch, meta.Memory, meta.CPUs = sh.Branch, "", 0 // the worktree's branch; the guest is the task's
 	}
 	if local {
 		meta.Backend = "local"
@@ -1230,14 +1254,19 @@ func (s *server) destroyThread(t *thread) {
 		s.reviews.stopHostSims(t) // the thread's simulator devices on this Mac go with it
 		if backend == "local" {
 			s.stopLocal(t)
+			s.removeWorktree(t) // a task's shared agent
+			s.endSharedAgents(t, "the task's runner was stopped")
 			destroyed()
 			return
 		}
 		if t.view().SharedGuest {
 			s.stopSharedRunner(t)
+			s.removeWorktree(t)
 			destroyed()
 			return
 		}
+		// A task's guest goes, and its shared agents' runners and worktrees with it.
+		s.endSharedAgents(t, "the task's guest was removed")
 		if noGuest {
 			destroyed() // else a manager that failed to start could never be replaced
 			return
@@ -1436,9 +1465,10 @@ func (t *thread) statusFromEventLocked(ev json.RawMessage) {
 		t.clearSetupFailedLocked()
 		t.setStatusLocked("starting")
 	case "rux_checkout":
-		var c struct{ Branch string }
-		if json.Unmarshal(ev, &c) == nil && c.Branch != "" && t.meta.Branch != c.Branch {
-			t.meta.Branch = c.Branch
+		var c struct{ Branch, Dir string }
+		if json.Unmarshal(ev, &c) == nil && (c.Branch != "" && t.meta.Branch != c.Branch || c.Dir != "" && t.meta.WorkDir != c.Dir) {
+			t.meta.Branch = cmpOr(c.Branch, t.meta.Branch)
+			t.meta.WorkDir = cmpOr(c.Dir, t.meta.WorkDir) // a task's checkout, which its shared agents' worktrees belong to
 			t.saveMeta()
 		}
 	case "rux_ready":
@@ -1509,6 +1539,11 @@ func projectName(repo string) string {
 func (s *server) runnerCommand(t *threadMeta, runtime string) string {
 	extra := ""
 	switch {
+	case t.Worktree != "":
+		// A task's agent in the task's guest: its runner makes its worktree of the task's checkout.
+		for _, a := range worktreeArgs(t) {
+			extra += " " + shQuote(a)
+		}
 	case t.LocalDir != "":
 		// rox up --local already put a copy of the checkout here; the runner finds its .git
 		// and doesn't clone.
@@ -1539,7 +1574,10 @@ func (s *server) runnerCommand(t *threadMeta, runtime string) string {
 	if s.proxy != nil {
 		extra += ` --model-proxy "http://$srv"`
 	}
-	if t.SharedGuest && t.Checkout == "" {
+	if t.ReadOnly && t.Worktree == "" {
+		extra += " --read-only"
+	}
+	if t.SharedGuest && t.Checkout == "" && t.Worktree == "" {
 		// Other work lives in this guest, so the thread gets a folder of its own.
 		extra += ` --dir "$HOME/work/rux-` + t.ID + `"`
 	}
@@ -1874,9 +1912,15 @@ func (s *server) provisionLocal(t *thread) {
 	t.mu.Unlock()
 	work := filepath.Join(t.dir, "work")
 	_, port, _ := net.SplitHostPort(s.advertise)
-	cmd := exec.Command(s.selfBin, "runner", "--server", "ws://127.0.0.1:"+port+"/runner",
-		"--thread", m.ID, "--token", m.Token, "--dir", work, "--state", filepath.Join(t.dir, "runner"),
-		"--repo", m.Repo, "--branch", m.Branch, "--model", s.threadModel(&m), "--effort", m.Effort, "--role", m.Kind, "--engine", m.Engine)
+	where := []string{"--dir", work, "--repo", m.Repo, "--branch", m.Branch}
+	if m.Worktree != "" {
+		work, where = m.Worktree, worktreeArgs(&m) // a task's shared agent: a worktree of the task's checkout
+	} else if m.ReadOnly {
+		where = append(where, "--read-only")
+	}
+	cmd := exec.Command(s.selfBin, append(append([]string{"runner", "--server", "ws://127.0.0.1:" + port + "/runner",
+		"--thread", m.ID, "--token", m.Token, "--state", filepath.Join(t.dir, "runner")}, where...),
+		"--model", s.threadModel(&m), "--effort", m.Effort, "--role", m.Kind, "--engine", m.Engine)...)
 	if s.proxy != nil {
 		cmd.Args = append(cmd.Args, "--model-proxy", "http://127.0.0.1:"+port)
 	}

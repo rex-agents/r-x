@@ -120,12 +120,15 @@ func (s *server) provisionShared(t *thread, m threadMeta) {
 		agentName = "Codex"
 	}
 	agentBin := "command -v " + agent
+	if m.Engine == "harness" {
+		agentBin = "true" // rux's own loop, in the runner's binary
+	}
 	if out, err := exec.Command(s.roxBin, "exec", m.Guest, "--", "sh", "-lc", agentBin).CombinedOutput(); err != nil {
 		fail(fmt.Sprintf("%s has no %s (%s). Pick a guest started with agents %s, or start a new one.",
 			m.Guest, agentName, outputLine(string(out), err), agent))
 		return
 	}
-	if m.Repo != "" && m.LocalDir == "" {
+	if m.Repo != "" && m.LocalDir == "" && m.Worktree == "" { // a worktree's checkout already ran its .rox.sh
 		// A branch with .rox.json or .rox.sh is added the way rox add adds it, in a folder of
 		// the thread's own; its .rox.sh runs there. The guest already has its agent.
 		if files := s.threadRoxFiles(t, m); files.found() {
