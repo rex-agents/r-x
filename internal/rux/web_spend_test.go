@@ -129,6 +129,7 @@ func TestWebTaskBudgets(t *testing.T) {
 	// Over budget: the card turns red; raised (as the app's prompt does), it's back under.
 	s.recordUsage(th["A"], "anthropic", "work", authapi.PlanSubscription, "claude-opus-5-5", authapi.Tokens{Output: 40000})
 	waitJS("the red bar", `document.querySelector('#tstrip .achip, #tstrip .acard') && !!document.querySelector(".agside .bbar.over")`)
+	waitJS("the notice in its transcript", `document.querySelector(".tx").innerText.includes("budget · impl-claude reached its budget")`)
 	if msg := s.budgetRefusal(th["A"]); !strings.Contains(msg, "budget reached") {
 		t.Errorf("refusal: %q", msg)
 	}
@@ -139,6 +140,10 @@ func TestWebTaskBudgets(t *testing.T) {
 	}
 
 	// The phone: one line per agent, with the budget's share.
+	// The task's timeline has the agent's budget news.
+	b.navigate(srv.URL + "/#/t/T")
+	waitJS("the budget in the timeline", `document.querySelector(".tl") && document.querySelector(".tl").innerText.includes("reached its budget")`)
+
 	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": true})
 	b.navigate(srv.URL + "/?phone#/t/T")
 	waitJS("the phone roster", `document.querySelectorAll("#tstrip .mroster .mrow").length === 4`)

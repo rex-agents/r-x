@@ -3650,6 +3650,13 @@ function showProjectSettings(pid) {
   // Auto-pick (#53): keep a fan-out's clear winner without asking. Off by default.
   const apOn = h("input", { type: "checkbox", id: "set-autopick" });
   const apMax = h("input", { type: "number", min: "0", max: "100000", placeholder: "400", style: "width:7em", "aria-label": "auto-pick diff limit" });
+  // The default task limit (metering.go): what a task and its agents may spend together.
+  const tbUSD = h("input", { type: "number", min: "0", step: "any", placeholder: "none", style: "width:7em", "aria-label": "task limit in dollars" });
+  const tbTok = h("input", { type: "text", placeholder: "none", style: "width:7em", "aria-label": "task limit in tokens, such as 5M" });
+  const tbBox = h("div", { class: "field", id: "set-budget-box" },
+    h("div", { style: "display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--muted);flex-wrap:wrap" }, "each task may spend $", tbUSD, "and/or", tbTok, "tokens"),
+    h("div", { class: "pnote" }, "a task is a thread and the agents it starts. Dollars are estimated at list prices from the tokens the model proxy meters (covered by the plan on a Claude subscription or ChatGPT sign-in). At 80% you're told; at 100% the task's model calls are refused until you raise it on the task's page. A task's own limit wins; agents can have their own budgets too."));
+  const tokVal = (s) => { const m = String(s || "").trim().toLowerCase().match(/^([0-9]*\.?[0-9]+)\s*([km]?)/); return m ? Math.round(Number(m[1]) * ({ k: 1e3, m: 1e6 }[m[2]] || 1)) : 0; };
   const apBox = h("div", { class: "field", id: "set-autopick-box" },
     h("label", { style: "display:flex;gap:8px;align-items:center;cursor:pointer" }, apOn, "auto-pick clear winners"),
     h("div", { style: "display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--muted)" }, "only diffs up to", apMax, "lines"),
@@ -3671,6 +3678,8 @@ function showProjectSettings(pid) {
     acctBox,
     h("h2", { style: "margin-top:28px" }, "results"),
     apBox,
+    h("h2", { style: "margin-top:28px" }, "spend"),
+    tbBox,
     h("h2", { style: "margin-top:28px" }, "notes"),
     notes,
     h("h2", { style: "margin-top:28px" }, "actions"),
@@ -3687,6 +3696,7 @@ function showProjectSettings(pid) {
     try {
       await api("PATCH", `/api/projects/${encodeURIComponent(pid)}`, { branch: dBranch.value, model: dPick.get().model, effort: dPick.get().effort, cpus: dCPUs.value ? parseInt(dCPUs.value, 10) : 0, memory: dMem.value.trim(), notes: notes.value, zone: zoneBoxes.filter(b => b.cb.checked).map(b => b.k),
         auto_pick: apOn.checked, auto_pick_max_lines: apMax.value ? Math.max(0, parseInt(apMax.value, 10) || 0) : 0,
+        task_budget: { usd: Math.max(0, Number(tbUSD.value) || 0), tokens: tokVal(tbTok.value) },
         ...(toolState ? { tools: [...toolState.on], tools_allowed: [...toolState.allowed], tool_settings: toolState.settings } : {}),
         ...(acctSel ? { accounts: Object.fromEntries(Object.entries(acctSel).filter(([, s]) => s.value).map(([pv, s]) => [pv, s.value])) } : {}) });
       saved.textContent = "saved"; setTimeout(() => saved.textContent = "", 2000);
@@ -3706,6 +3716,7 @@ function showProjectSettings(pid) {
       notes.value = p.notes || ""; autogrow(notes);
       setZone(p.zone);
       apOn.checked = !!p.auto_pick; apMax.value = p.auto_pick_max_lines ? String(p.auto_pick_max_lines) : "";
+      tbUSD.value = p.task_budget?.usd ? String(p.task_budget.usd) : ""; tbTok.value = p.task_budget?.tokens ? fmtTok(p.task_budget.tokens).replace(" tok", "") : "";
       api("GET", "/api/accounts").then(list => drawAccounts(list, p)).catch(() => {});
       api("GET", "/api/tools").then(list => drawTools(list, p)).catch(err => toolsBox.replaceChildren(h("div", { class: "pnote" }, err.message)));
     } catch (err) { col.replaceChildren(h("div", { class: "empty" }, err.message)); }
@@ -4574,6 +4585,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       }
       case "rux_feedback_sent": { const c = fbCards.get(ev.fid); if (c) { c.sent = true; drawFb(ev.fid); } break; }
       case "rux_interrupt": add(h("div", { class: "done" }, "stopped")); break;
+      case "rux_budget": add(h("div", { class: "done" + (ev.level >= 100 && !ev.raised ? " err-line" : "") }, "budget · " + ev.text)); break;
       case "rux_guest_lost": add(h("div", { class: "done" }, "guest gone · the next message starts a new one")); break;
       case "rux_asleep": add(h("div", { class: "done" }, "asleep · the guest is stopped until the next message")); break;
       case "rux_wake": add(h("div", { class: "done" }, "waking up · starting the guest")); break;
@@ -5143,6 +5155,7 @@ function showTask(id, { results: wantResults = false } = {}) {
       if (it.kind === "user") { close(); out.push(h("div", { class: "ubub" }, h("span", { class: "who" }, "you · " + tm(it.ts)), h("div", { class: "user" }, h("div", { class: "ub" }, it.text)))); return; }
       if (it.kind === "message") { close(); out.push(h("div", { class: "evt" }, h("span", {}, it.from || "you", " → ", h("a", { href: agentHref(id, it.to) }, it.to), ": ", h("span", { class: "dm" }, it.text)))); return; }
       if (it.kind === "pick" || it.kind === "pick_needed") { close(); out.push(h("div", { class: "evt lpick" + (it.kind === "pick_needed" ? " need" : "") }, h("span", {}, h("span", { class: "rh" }, it.kind === "pick" ? "◆ " : "● "), h("a", { href: "#/t/" + encodeURIComponent(id) + "/results", onclick: (e) => { e.preventDefault(); view = "results"; applyView(); } }, it.text)))); return; }
+      if (it.kind === "budget") { close(); out.push(h("div", { class: "evt" }, h("span", {}, h("span", { class: "rh" }, "$ "), it.agent && it.agent !== "orchestrator" ? h("a", { href: agentHref(id, it.agent) }, it.agent) : null, it.agent && it.agent !== "orchestrator" ? ": " : "", it.text))); return; }
       if (it.kind === "end" && it.ok !== false) return; // a turn ending is no news; a stop or an error is
       const L = laneFor(it);
       L.t1 = it.ts;
