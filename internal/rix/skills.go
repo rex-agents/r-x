@@ -379,9 +379,14 @@ func FindSkills(roots []SkillRoot) []SkillDir {
 // ListSkills is the inventory of skills under from ("" for this machine's folders): one entry
 // per name, with every folder it's in.
 func ListSkills(from string) []SkillInfo {
+	return ListSkillsIn(SkillRoots(from))
+}
+
+// ListSkillsIn is ListSkills for any set of folders, such as a checkout's .claude/skills.
+func ListSkillsIn(roots []SkillRoot) []SkillInfo {
 	byName := map[string]*SkillInfo{}
 	var names []string
-	for _, d := range FindSkills(SkillRoots(from)) {
+	for _, d := range FindSkills(roots) {
 		info := byName[d.Name]
 		if info == nil {
 			info = &SkillInfo{Name: d.Name}

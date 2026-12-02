@@ -42,6 +42,9 @@ type Config struct {
 	// LeaderVault reports whether this authority's own vault is the vault host's (its guests'
 	// Git keys come over the relay). Unset: it is whenever it's a member.
 	LeaderVault func() bool
+	// SkillsHome is a folder laid out like a home that this authority, as the vault host, lists and
+	// sends skills from. Unset: its own (rix's skills folders).
+	SkillsHome func() string
 
 	HTTPClient     *http.Client  // for dialing other authorities (e.g. with TLS roots)
 	ReportInterval time.Duration // default 2s

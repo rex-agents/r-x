@@ -59,6 +59,8 @@ type server struct {
 	mon          monitorHist                                                                     // the monitor's samples, spend and usage (monitor.go)
 	themeMu      sync.Mutex                                                                      // serializes theme changes (theme.go)
 	prefsMu      sync.Mutex                                                                      // serializes display-preference changes (prefs.go)
+	skills       skillsCache                                                                     // skill listings (skills.go)
+	skillsHome   string                                                                          // tests: a home-shaped folder to list skills from instead of this machine's
 	recap        recaps                                                                          // the day recaps being written (days.go)
 	askModel     func(ctx context.Context, system, user string) (reply, model string, err error) // tests: stands in for Claude
 	selfURL      string                                                                          // the authority's own HTTP URL, once listening
@@ -135,6 +137,10 @@ type threadMeta struct {
 	Day             string            `json:"day,omitempty"`      // a lead: the local day (YYYY-MM-DD) its session is for; days.go
 	// View is where you are in it, for every device: viewstate.go.
 	View *viewState `json:"view,omitempty"`
+	// SkillPolicy is the skills policy a placed thread brought from the authority whose project it
+	// is; nil: its project's here. SkillSync is what its guest has (skills.go).
+	SkillPolicy *skillPolicy `json:"skill_policy,omitempty"`
+	SkillSync   *skillSync   `json:"skill_sync,omitempty"`
 }
 
 type storedEvent struct {
@@ -174,6 +180,7 @@ type thread struct {
 	outbox       []outItem // user messages the runner hasn't acked; see outbox.go
 	outLog       *os.File
 	kick         chan struct{} // wakes the current connection to send the outbox
+	skillSyncing bool          // rix is changing the guest's skills: the outbox waits (skills.go)
 }
 
 // serveFlags are rux serve's flags that aren't fields of the server.
@@ -295,6 +302,7 @@ func runServe(args []string) {
 	go s.nodeLoop()
 	go s.monitorLoop()
 	go s.sleepLoop()
+	go s.skillSyncLoop()
 	go s.recapLoop(context.Background())
 	go s.pastLeadLoop()
 	go fetchContainerStats() // warm the cache so the first monitor view is instant
@@ -694,6 +702,10 @@ type createReq struct {
 	// ones the placing authority resolved. The create API clears it: there's no per-thread choice.
 	Accounts map[string]string `json:"accounts"`
 
+	// Skills is the skills policy of the authority whose project it is, for a placed thread; set
+	// only by rux, like Accounts.
+	Skills *skillPolicy `json:"skills,omitempty"`
+
 	// The new guest's size, rox up --cpus and --memory (such as 8G); unset: the defaults (see resources.go).
 	CPUs   int    `json:"cpus,omitempty"`
 	Memory string `json:"memory,omitempty"`
@@ -726,6 +738,7 @@ func (s *server) handleCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Kind, req.Parent, req.ParentAuthority, req.Depth = "", "", "", 0
 	req.Accounts = nil // the project's: there's no per-thread choice of account
+	req.Skills = nil
 	view, err := s.createPlaced(r.Context(), req)
 	if err != nil {
 		httpErr(w, errorCode(err), err.Error())
@@ -903,6 +916,7 @@ func (s *server) createThread(req createReq) (*thread, error) {
 		Status: "provisioning", Backend: s.backend, Created: now, Updated: now, Token: randHex(24),
 		Runtime: req.Runtime, GuestEngine: guestEngine, GuestKind: guestKindKnown, Zone: req.Zone, Guest: req.Guest, SharedGuest: req.Guest != "", Vault: vault, Engine: engine, LocalDir: proj.Dir,
 		CPUs: req.CPUs, Memory: req.Memory, Accounts: copyAccounts(accounts),
+		SkillPolicy: req.Skills,
 	}
 	if req.Kind == "lead" {
 		meta.Day = dayKey(now)
@@ -1297,6 +1311,10 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 		}
 		flush := func() bool {
 			t.mu.Lock()
+			if t.skillSyncing { // the next turn waits for the guest's skills; the sync kicks when done
+				t.mu.Unlock()
+				return true
+			}
 			var todo []outItem
 			for _, it := range t.outbox {
 				if !sent[it.ID] {
@@ -1572,6 +1590,8 @@ func (s *server) provisionRox(t *thread) {
 		// Without the proxy, rix signs the guest's agent in itself: with the thread's accounts.
 		args = append(args, roxAccountArgs(m.Accounts)...)
 	}
+	// The project's skills (skills.go): only those go in, from the vault's machine.
+	args = append(args, s.roxSkillArgs(t, &m, files)...)
 	if !remoteRuntime(runtime) {
 		// Local guests reach the runner listener on the host's own network; remote ones
 		// (Fly, Railway) need the tailnet.
@@ -1635,6 +1655,7 @@ func (s *server) provisionRox(t *thread) {
 		}
 		return
 	}
+	t.skillsSyncedLocked()
 	t.mu.Unlock()
 	if guest == "" {
 		s.failStart(t, m, "rox up finished but didn't say which guest it started, so there's nowhere to start the runner; check rox ls")
@@ -1933,6 +1954,9 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("GET /api/threads/{id}/review-notes/{nid}/shot", s.handleReviewShot)
 	app.HandleFunc("GET /api/models", s.handleModels)
 	app.HandleFunc("GET /api/accounts", s.handleAccounts)
+	app.HandleFunc("GET /api/skills", s.handleSkills)
+	app.HandleFunc("POST /api/skills/rescan", s.handleSkillsRescan)
+	app.HandleFunc("PUT /api/skills/default", s.handleSkillsDefault)
 	app.HandleFunc("GET /api/tools", s.handleToolsList)
 	app.HandleFunc("POST /api/threads/{id}/settings", s.handleSettings)
 	app.HandleFunc("GET /api/threads/{id}/assets/{file}", s.handleAssetGet)

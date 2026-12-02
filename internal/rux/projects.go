@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"sort"
@@ -41,8 +42,11 @@ type project struct {
 	Tools        []string                     `json:"tools,omitempty"`
 	ToolsAllowed []string                     `json:"tools_allowed,omitempty"`
 	ToolSettings map[string]map[string]string `json:"tool_settings,omitempty"`
-	Created      time.Time                    `json:"created"`
-	Updated      time.Time                    `json:"updated"`
+	// Skills is which of the machine's skills its guests get; nil follows the authority's default
+	// (skills.go).
+	Skills  *skillPolicy `json:"skills,omitempty"`
+	Created time.Time    `json:"created"`
+	Updated time.Time    `json:"updated"`
 }
 
 type projectView struct {
@@ -289,10 +293,20 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 		ToolSettings                       map[string]map[string]string `json:"tool_settings"`
 		Zone                               *[]string                    `json:"zone"`     // [] clears it
 		Accounts                           *map[string]string           `json:"accounts"` // replaces the whole choice; {} or "default" values: the defaults
+		Skills                             json.RawMessage              `json:"skills"`   // {mode, enabled}, or null to follow the authority's default
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		httpErr(w, 400, "bad JSON")
 		return
+	}
+	var skills *skillPolicy
+	if len(req.Skills) > 0 {
+		// Checked before the lock too: it lists the skills there are now, so later ones show as new.
+		var err error
+		if skills, err = s.parseProjectSkills(r.Context(), req.Skills); err != nil {
+			httpErr(w, 400, err.Error())
+			return
+		}
 	}
 	var accounts map[string]string
 	if req.Accounts != nil {
@@ -367,6 +381,9 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 	if req.Accounts != nil {
 		next.Accounts = accounts
 	}
+	if len(req.Skills) > 0 {
+		next.Skills = skills
+	}
 	if req.Zone != nil {
 		zone, err := projectZoneFor(&next, *req.Zone)
 		if err != nil {
@@ -383,6 +400,7 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	notesChanged := next.Notes != p.Notes
 	zoneChanged := !slices.Equal(next.Zone, p.Zone)
+	skillsChanged := !reflect.DeepEqual(next.Skills, p.Skills)
 	next.Updated = time.Now()
 	*p = next
 	s.saveProjectLocked(p)
@@ -402,6 +420,9 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 			}
 			t.mu.Unlock()
 		}
+	}
+	if skillsChanged {
+		s.skillsChanged(next.ID) // its guests get the new list between turns
 	}
 	if zoneChanged {
 		for _, t := range ts {

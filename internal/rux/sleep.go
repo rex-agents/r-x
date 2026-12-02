@@ -166,6 +166,8 @@ func (s *server) wakeThread(t *thread, m threadMeta) {
 		fail("couldn't start the guest", out, err)
 		return
 	}
+	// A skills change made while it slept goes in now, before the runner takes the next message.
+	s.syncThreadSkills(t, true)
 	// The runner died with the guest. It takes a lock on its state, so a second copy, such
 	// as one the guest's Rex restores, exits at once.
 	script := s.runnerScript(&m, guestRuntime(&m), "$HOME/.rux/runner.log")
