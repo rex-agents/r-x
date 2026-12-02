@@ -236,6 +236,16 @@ func TestPlacementFallbacks(t *testing.T) {
 	if out := toolText(t)(s.callManagerTool(fresh, "start_thread", json.RawMessage(`{"prompt":"x"}`))); !strings.Contains(out, "rux doesn't know your checkout's folder and branch yet") {
 		t.Errorf("a task without a known checkout: %s", out)
 	}
+	// Asking for shared when it can't is refused, with the reason; by default it falls back.
+	if _, err := s.callManagerTool(task, "start_thread", json.RawMessage(`{"prompt":"x","engine":"codex","placement":"shared"}`)); err == nil ||
+		!strings.Contains(err.Error(), "placement shared: your guest has no Codex") || !strings.Contains(err.Error(), `placement "own"`) {
+		t.Errorf("an explicit shared that can't be: %v", err)
+	}
+	asleep := taskThread(t, s, threadMeta{ID: "V", Token: "V-tok", Status: "asleep", Title: "v", Project: pid, Repo: repo, PromptSent: true,
+		Guest: "rv-shop-0123456789ad", WorkDir: "/w/shop", Branch: "main"})
+	if share, note, err := s.planPlacement(context.Background(), asleep, "", &createReq{Name: "a"}); err != nil || share != nil || !strings.Contains(note, "your guest is asleep") {
+		t.Errorf("an asleep task: %+v %q %v", share, note, err)
+	}
 	mgr := taskThread(t, s, threadMeta{ID: "M", Token: "M-tok", Status: "running", Kind: "manager", Project: pid, PromptSent: true, Guest: "rv-mgr-0123456789ab", WorkDir: "/w/m", Branch: "main"})
 	if _, err := s.callManagerTool(mgr, "start_thread", json.RawMessage(`{"prompt":"x","placement":"shared"}`)); err == nil || !strings.Contains(err.Error(), "is for a task's agents") {
 		t.Errorf("a manager's shared worker: %v", err)
