@@ -29,6 +29,7 @@ func appendAt(th *thread, ts time.Time, ev string) {
 // orchestrator, Claude Code and Codex implementers, and a reviewer on the harness.
 func taskDemo(t *testing.T) (*server, map[string]*thread) {
 	s, _, _ := testServer(t)
+	s.name = "jarvis" // past the first-run setup
 	s.projects = map[string]*project{"acme/shop": {ID: "acme/shop", Name: "acme/shop", Repo: "https://github.com/acme/shop.git"}}
 	now := time.Now()
 	at := func(min float64) time.Time { return now.Add(-time.Duration(min * float64(time.Minute))) }

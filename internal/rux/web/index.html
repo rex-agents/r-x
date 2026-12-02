@@ -907,6 +907,7 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
 .sendup.stop { background: none; color: var(--err); border: 1px solid var(--err); }
 body[data-bar] #ftr { padding: 16px 0 18px; }
 body[data-bar] .col { max-width: 1180px; padding: 0 40px; }
+body[data-task] .col { max-width: 1240px; }
 .go, .pickup, .bring, .apanel-h button { display: inline-flex; align-items: center; gap: 7px; }
 .pickup, .bring { gap: 9px; }
 .dcaret { display: inline-flex; align-items: center; }
@@ -1860,6 +1861,7 @@ function route() {
   linkNav = false;
   $("#ftr").hidden = true;
   delete document.body.dataset.nobar;
+  delete document.body.dataset.task;
   if (location.hash === "#/pack") history.replaceState(null, "", "#/"); // PACK is WORK's home now
   const mode = location.hash === "#/monitor" ? "monitor" : "work";
   document.body.dataset.mode = mode;
@@ -4773,6 +4775,7 @@ function taskPill(r) {
 
 function showTask(id) {
   prThread = id;
+  document.body.dataset.task = "";
   taskIds.add(id);
   let meta = null, roster = taskCache.get(id) || null, closed = false, items = [], more = false, loading = false, current = "";
   let mode = store.get("rux.tl.mode") === "steps" ? "steps" : "milestones", filter = "";
@@ -4895,7 +4898,7 @@ function showTask(id) {
         case "steps": case "step": {
           L.steps += it.n || 1;
           L.body.append(h("div", { class: "lstep" }, h("span", { class: "sg" }, "●"), h("span", { class: "nm" }, it.tool), h("span", { class: "ar" }, it.arg || ""),
-            it.n > 1 ? h("span", { class: "n" }, `+${it.n - 1} before`) : null, mark(it, a, lastStepOf.get(it.agent) === i)));
+            mark(it, a, lastStepOf.get(it.agent) === i)));
           break;
         }
         case "spawn": {
@@ -4959,6 +4962,7 @@ function showTask(id) {
 // showAgent opens one agent of a task: its own transcript (showThread), with the task's agents as
 // chips above it, a side panel about the agent, and the composer messaging it.
 async function showAgent(task, name) {
+  document.body.dataset.task = "";
   let r = taskCache.get(task);
   const find = () => agentsOf(r).find(a => a.name === name);
   if (!find()) { try { r = await api("GET", `/api/threads/${encodeURIComponent(task)}/agents`); taskCache.set(task, r); } catch {} }

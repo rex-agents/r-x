@@ -689,17 +689,30 @@ func (s *server) timeline(task *thread, mode, agent string, before int64, limit 
 	}
 	sort.SliceStable(all, func(i, j int) bool { return all[i].TS < all[j].TS })
 	if mode != "steps" {
+		// An agent's run of steps goes on, across other agents' news, until it says something else;
+		// the folded item moves down to its latest step, so agents working side by side don't
+		// shred the timeline into one-step blocks.
 		var out []tlEntry
+		open := map[string]bool{} // agents with a run of steps open, which is then out's item of theirs
 		for _, e := range all {
-			if e.Kind == "step" {
-				if n := len(out); n > 0 && out[n-1].Kind == "steps" && out[n-1].Agent == e.Agent {
-					last := &out[n-1]
-					last.N++
-					last.Tool, last.Arg, last.OK, last.Ev, last.TS = e.Tool, e.Arg, e.OK, e.Ev, e.TS
-					continue
-				}
-				e.Kind, e.N, e.First = "steps", 1, e.TS
+			if e.Kind != "step" {
+				delete(open, e.Agent)
+				out = append(out, e)
+				continue
 			}
+			if open[e.Agent] {
+				for i := len(out) - 1; i >= 0; i-- {
+					if r := out[i]; r.Agent == e.Agent && r.Kind == "steps" {
+						r.N++
+						r.Tool, r.Arg, r.OK, r.Ev, r.TS = e.Tool, e.Arg, e.OK, e.Ev, e.TS
+						out = append(append(out[:i], out[i+1:]...), r)
+						break
+					}
+				}
+				continue
+			}
+			e.Kind, e.N, e.First = "steps", 1, e.TS
+			open[e.Agent] = true
 			out = append(out, e)
 		}
 		all = out
