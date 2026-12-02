@@ -59,7 +59,11 @@ func newFakeGitHubREST(t *testing.T) *fakeGitHubREST {
 			}
 			fmt.Fprintf(w, `{"commit":{"sha":%q}}`, c)
 		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/repos/o/r/compare/"):
-			fmt.Fprintf(w, `{"files":[{"additions":%d,"deletions":2},{"additions":%d,"deletions":3}]}`, f.added, f.added)
+			n := f.added
+			if strings.HasSuffix(r.URL.Path, sha('b')) {
+				n *= 2 // impl-codex's is bigger
+			}
+			fmt.Fprintf(w, `{"files":[{"additions":%d,"deletions":2},{"additions":%d,"deletions":3}]}`, n, n)
 		case r.Method == "POST" && r.URL.Path == "/repos/o/r/pulls":
 			f.bodies = append(f.bodies, body)
 			if f.exists {
