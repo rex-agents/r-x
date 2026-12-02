@@ -3,16 +3,12 @@ package rux
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/rex-agents/r-x/internal/rux/authapi"
 )
 
 // gitIn runs git in dir for a test, failing it on an error.

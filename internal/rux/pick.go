@@ -288,9 +288,9 @@ func (s *server) githubCandidate(ctx context.Context, pin taskPin, head string) 
 			SHA string `json:"sha"`
 		} `json:"commit"`
 	}
-	if code, err := ghAPI(token, "repos/"+pin.Repo+"/branches/"+escapeRef(head), &br); err != nil || !shaRe.MatchString(br.Commit.SHA) {
+	if _, err := ghAPI(token, "repos/"+pin.Repo+"/branches/"+escapeRef(head), &br); err != nil || !shaRe.MatchString(br.Commit.SHA) {
 		if err == nil {
-			err = fmt.Errorf("GitHub %d", code)
+			err = errors.New("GitHub gave no commit")
 		}
 		return "", d, "its branch " + head + " isn't on GitHub yet (" + err.Error() + ")"
 	}
@@ -310,8 +310,8 @@ func (s *server) githubCandidate(ctx context.Context, pin taskPin, head string) 
 			Deletions int `json:"deletions"`
 		} `json:"files"`
 	}
-	if code, err := ghAPI(token, "repos/"+pin.Repo+"/compare/"+escapeRef(base)+"..."+br.Commit.SHA, &cmp); err != nil {
-		return br.Commit.SHA, d, fmt.Sprintf("GitHub's compare (%d): %v", code, err)
+	if _, err := ghAPI(token, "repos/"+pin.Repo+"/compare/"+escapeRef(base)+"..."+br.Commit.SHA, &cmp); err != nil {
+		return br.Commit.SHA, d, "GitHub's compare: " + err.Error()
 	}
 	for _, f := range cmp.Files {
 		d.Added += f.Additions

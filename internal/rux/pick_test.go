@@ -52,8 +52,8 @@ func advanceOrigin(t *testing.T, repo, origin string) string {
 	return gitIn(t, origin, "rev-parse", "main")
 }
 
-// refsOf lists a repo's branches: name -> commit.
-func refsOf(t *testing.T, dir string) map[string]string {
+// branchesOf lists a repo's branches: name -> commit.
+func branchesOf(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
 	for _, l := range strings.Split(gitIn(t, dir, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads"), "\n") {
@@ -89,7 +89,7 @@ func TestPickBuildsTaskRef(t *testing.T) {
 		}
 	}
 	branchesBefore := map[string]string{}
-	for k, v := range refsOf(t, repo) {
+	for k, v := range branchesOf(t, repo) {
 		branchesBefore[k] = v
 	}
 
@@ -109,7 +109,7 @@ func TestPickBuildsTaskRef(t *testing.T) {
 		t.Errorf("impl-b's evidence: %+v", ev)
 	}
 	// On origin: main as it was, and the task's ref, which is the base plus impl-b's commit.
-	if r := refsOf(t, origin); len(r) != 2 || r["main"] != base || r["rux/task-T"] != p.Head {
+	if r := branchesOf(t, origin); len(r) != 2 || r["main"] != base || r["rux/task-T"] != p.Head {
 		t.Errorf("origin's branches: %v (head %s)", r, p.Head)
 	}
 	if gitIn(t, origin, "rev-list", "--parents", "-n1", "rux/task-T") != p.Head+" "+base+" "+bCommit {
@@ -140,7 +140,7 @@ func TestPickBuildsTaskRef(t *testing.T) {
 	if !errors.As(err, &ce) || ce.abortFailed || !strings.Contains(err.Error(), "conflicts in a.txt") || !strings.Contains(err.Error(), "nothing changed") {
 		t.Fatalf("conflicting pick: %v", err)
 	}
-	if r := refsOf(t, origin); r["rux/task-T"] != p.Head || r["main"] != base {
+	if r := branchesOf(t, origin); r["rux/task-T"] != p.Head || r["main"] != base {
 		t.Errorf("origin after the conflict: %v", r)
 	}
 	if gitIn(t, repo, "rev-parse", "rux/task-T") != p.Head || gitIn(t, repo, "status", "--porcelain") != "" {
@@ -165,7 +165,7 @@ func TestPickBuildsTaskRef(t *testing.T) {
 		t.Errorf("a failed abort: %v", err)
 	}
 	t.Setenv("PATH", strings.TrimPrefix(os.Getenv("PATH"), bin+string(os.PathListSeparator)))
-	if r := refsOf(t, origin); r["rux/task-T"] != p.Head || r["main"] != base {
+	if r := branchesOf(t, origin); r["rux/task-T"] != p.Head || r["main"] != base {
 		t.Errorf("origin after a failed abort: %v", r)
 	}
 	if p := task.view().Pick; p == nil || p.Agent != "impl-b" {
@@ -178,7 +178,7 @@ func TestPickBuildsTaskRef(t *testing.T) {
 	if err != nil || p2.PR != 12 || p2.Previous != "impl-b" || p2.Branch != "rux/task-T" {
 		t.Fatalf("re-pick: %+v %v", p2, err)
 	}
-	if r := refsOf(t, origin); r["rux/task-T"] != p2.Head || r["main"] != base || len(r) != 2 {
+	if r := branchesOf(t, origin); r["rux/task-T"] != p2.Head || r["main"] != base || len(r) != 2 {
 		t.Errorf("origin after the re-pick: %v", r)
 	}
 	if out, err := exec.Command("git", "-C", origin, "cat-file", "-e", "rux/task-T:b.txt").CombinedOutput(); err == nil {
@@ -226,7 +226,7 @@ func TestPickPushGuard(t *testing.T) {
 	pin := s.ensurePin(context.Background(), task)
 	pin.Default = "trunk"
 	head := gitIn(t, repo, "rev-parse", "task/main/impl-a")
-	before := refsOf(t, origin)
+	before := branchesOf(t, origin)
 	for _, ref := range []string{"main", "master", "trunk", "HEAD", "task/main/impl-a", "rux/task-OTHER", "feat/x", "", "-f", "refs/heads/main", "a..b"} {
 		if err := s.pushTaskRef(context.Background(), task, pin, ref, head, ""); err == nil {
 			t.Errorf("pushed %q", ref)
@@ -251,7 +251,7 @@ func TestPickPushGuard(t *testing.T) {
 	if err := s.pushTaskRef(context.Background(), task, pin, taskRef("T"), head, ""); err == nil {
 		t.Error("pushed the task's current branch")
 	}
-	if after := refsOf(t, origin); len(after) != len(before) || after["main"] != before["main"] {
+	if after := branchesOf(t, origin); len(after) != len(before) || after["main"] != before["main"] {
 		t.Errorf("origin changed: %v -> %v", before, after)
 	}
 	// A repo that isn't owner/name isn't pushed to.
@@ -265,7 +265,7 @@ func TestPickPushGuard(t *testing.T) {
 	if err := s.pushTaskRef(context.Background(), task, pin, taskRef("T"), head, ""); err != nil {
 		t.Errorf("the task's ref: %v", err)
 	}
-	if after := refsOf(t, origin); after["rux/task-T"] != head || after["main"] != before["main"] {
+	if after := branchesOf(t, origin); after["rux/task-T"] != head || after["main"] != before["main"] {
 		t.Errorf("origin: %v", after)
 	}
 	_ = a
