@@ -87,6 +87,7 @@ func TestCodexArgv(t *testing.T) {
 		`mcp_servers.rux.url="http://127.0.0.1:7700/api/local/mcp"`,
 		`mcp_servers.rux.bearer_token_env_var="RUX_MCP_TOKEN"`,
 		`mcp_servers.rux.enabled_tools=["list_threads","update_notes"]`,
+		`mcp_servers.rux.default_tools_approval_mode="approve"`,
 		`developer_instructions="manage app"`,
 	} {
 		if !strings.Contains(joined, want) {
