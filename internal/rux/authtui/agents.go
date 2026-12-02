@@ -2,6 +2,7 @@ package authtui
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -184,13 +185,15 @@ func (m *Model) applyAgentStatus(s authapi.AgentStatus) {
 type rosterRow struct {
 	id, name, status, kind, eng, state, cost, tok, time string
 	needs                                               bool
+	bud                                                 string  // the share of its budget used, "72%"; "" without one
+	pct                                                 float64 // the same, as a number
 }
 
 // rosterRows are the task's orchestrator and agents, as the block shows them.
 func (m *Model) rosterRows(t *authapi.ThreadSummary) []rosterRow {
 	now := m.opts.Now()
 	o := authapi.AgentSummary{ID: t.ID, Name: "orchestrator", Status: t.Status, Engine: t.Engine, Model: t.Model,
-		Step: t.Step, Tokens: t.Tokens, Cost: t.Cost, Created: t.Created, Replied: t.Updated, Result: t.Result}
+		Step: t.Step, Tokens: t.Tokens, Cost: t.Cost, Created: t.Created, Replied: t.Updated, Result: t.Result, Usage: t.Usage}
 	rows := []rosterRow{agentRow(o, now, true)}
 	for _, a := range t.Agents {
 		rows = append(rows, agentRow(a, now, false))
@@ -201,11 +204,77 @@ func (m *Model) rosterRows(t *authapi.ThreadSummary) []rosterRow {
 func agentRow(a authapi.AgentSummary, now time.Time, orch bool) rosterRow {
 	k := engineKind(a.Engine, a.Model)
 	cost := fmt.Sprintf("$%.2f", a.Cost)
-	if a.Cost == 0 && k != "claude-code" { // codex and the harness report no cost
+	if a.Cost == 0 && k != "claude-code" && a.Usage == nil { // not metered: codex and the harness report no cost
 		cost = "–"
 	}
-	return rosterRow{id: a.ID, name: a.Name, status: a.Status, kind: k, eng: engineLabel(a.Engine, a.Model),
+	r := rosterRow{id: a.ID, name: a.Name, status: a.Status, kind: k, eng: engineLabel(a.Engine, a.Model),
 		state: agentState(a, orch), cost: cost, tok: tokens(a.Tokens), time: elapsed(a, now), needs: a.NeedsInput}
+	if b := a.Budget; b != nil && (b.USD > 0 || b.Tokens > 0) {
+		r.pct = budgetShare(a)
+		r.bud = fmt.Sprintf("%.0f%%", r.pct)
+	}
+	return r
+}
+
+// budgetShare is the share of an agent's budget used: the proxy's figure, else from its cost and tokens.
+func budgetShare(a authapi.AgentSummary) float64 {
+	if a.Usage != nil {
+		return a.Usage.BudgetPct
+	}
+	pct := 0.0
+	if a.Budget.USD > 0 {
+		pct = a.Cost * 100 / a.Budget.USD
+	}
+	if a.Budget.Tokens > 0 {
+		pct = max(pct, float64(a.Tokens)*100/float64(a.Budget.Tokens))
+	}
+	return pct
+}
+
+// pctStyle colors a budget share: amber from 80%, red at 100% (where the proxy refuses calls).
+func pctStyle(pct float64) lipgloss.Style {
+	switch {
+	case pct >= 100:
+		return fg(hRed)
+	case pct >= 80:
+		return fg(hYellow)
+	}
+	return stDim
+}
+
+// meter is a share as a w-cell bar: "███░░░".
+func meter(pct float64, w int) string {
+	n := int(min(max(pct, 0), 100)*float64(w)/100 + 0.5)
+	if pct > 0 && n == 0 {
+		n = 1
+	}
+	return pctStyle(pct).Render(strings.Repeat("█", n)) + stFaint.Render(strings.Repeat("░", w-n))
+}
+
+// budgetLimit is a budget's enforced limits: "$5", "2.0M tok", or both.
+func budgetLimit(b *authapi.Budget) string {
+	var parts []string
+	if b.USD > 0 {
+		parts = append(parts, "$"+strconv.FormatFloat(b.USD, 'f', -1, 64))
+	}
+	if b.Tokens > 0 {
+		parts = append(parts, tokens(b.Tokens)+" tok")
+	}
+	return strings.Join(parts, " / ")
+}
+
+// planNote is how an agent's estimate is paid: "billed" (an API key) or "plan" (a subscription or ChatGPT sign-in).
+func planNote(u *authapi.Usage) string {
+	if u == nil {
+		return ""
+	}
+	switch u.Plan {
+	case authapi.PlanAPI:
+		return "est., billed"
+	case authapi.PlanSubscription, authapi.PlanChatGPT:
+		return "est., covered by plan"
+	}
+	return "est."
 }
 
 // agentState is the block's step-or-state column: the tool it's running, or how it is.
@@ -289,6 +358,8 @@ func (m *Model) agentBlock(w int) []string {
 		mode, extra = "agent", m.convID+"|"+task.Title+"|"+agentExtra(task, m.convID)
 	} else if m.roster.results {
 		mode, extra = "results", compareKey(task, m.roster.rsel)
+	} else if sp := task.Spend; sp != nil {
+		extra = fmt.Sprintf("%.2f|%d|%v|%.0f", sp.USD, sp.Tokens, sp.Limit, sp.Pct)
 	}
 	keys := m.roster.keys && (m.tab == tabThread || m.dockFocus) // docked, the list may have them
 	key := rosterKey(mode, rows, w, m.roster.sel, keys, extra)
@@ -300,7 +371,7 @@ func (m *Model) agentBlock(w int) []string {
 	if mode == "results" {
 		c.lines = drawCompare(m.taskResults(task), task, w, m.roster.rsel, keys)
 	} else if mode == "task" {
-		c.lines = drawRoster(rows, w, m.roster.sel, keys)
+		c.lines = drawRoster(rows, w, m.roster.sel, keys, task.Spend)
 	} else {
 		c.lines = drawAgentBar(task, rows, m.convID, w)
 	}
@@ -314,7 +385,11 @@ func agentExtra(task *authapi.ThreadSummary, id string) string {
 		return ""
 	}
 	a := task.Agents[i]
-	return fmt.Sprintf("%v|%s|%s|%s|%s", a.Budget, a.Account, a.Provider, a.Role, a.Branch)
+	u := ""
+	if a.Usage != nil {
+		u = fmt.Sprintf("%v|%s|%v", a.Usage.Tokens, a.Usage.Plan, a.Usage.Quota)
+	}
+	return fmt.Sprintf("%v|%s|%s|%s|%s|%s", a.Budget, a.Account, a.Provider, a.Role, a.Branch, u)
 }
 
 // Column widths of the block.
@@ -322,27 +397,35 @@ const (
 	rcCost = 7
 	rcTok  = 6
 	rcTime = 7
+	rcBud  = 6
 )
 
 // drawRoster draws the AGENTS block w wide: a title with the right-hand columns' names, a row
 // per agent, and a rule under them.
-func drawRoster(rows []rosterRow, w, sel int, keys bool) []string {
-	nameW, engW := 8, 10
+func drawRoster(rows []rosterRow, w, sel int, keys bool, spend *authapi.TaskSpend) []string {
+	nameW, engW, budW := 8, 10, 0
 	for _, r := range rows {
 		nameW = max(nameW, min(lipgloss.Width(r.name), 16))
 		engW = max(engW, min(lipgloss.Width(r.eng), 22))
+		if r.bud != "" {
+			budW = rcBud
+		}
 	}
 	nameW++
 	engW++
 	inner := w - 2 // a space each side, as chatview's header
-	fixed := 4 + nameW + rcCost + rcTok + rcTime
+	fixed := 4 + nameW + rcCost + rcTok + rcTime + budW
 	if inner-fixed-engW < 12 { // narrow: no engine column
 		engW = 0
 	}
 	stateW := min(max(inner-fixed-engW, 4), 40) // the figures stay near the names on a wide pane
 	right := func(s string, n int) string { return blank(n-lipgloss.Width(s)) + s }
+	budHead := ""
+	if budW > 0 {
+		budHead = right("bud", budW)
+	}
 	head := stFaint.Render(fit("AGENTS", 4+nameW+engW+stateW)) +
-		stFaint.Render(right("cost", rcCost)+right("tok", rcTok)+right("time", rcTime))
+		stFaint.Render(right("cost", rcCost)+right("tok", rcTok)+budHead+right("time", rcTime))
 	out := []string{" " + head}
 	for i, r := range rows {
 		mark := "  "
@@ -365,8 +448,23 @@ func drawRoster(rows []rosterRow, w, sel int, keys bool) []string {
 		if r.needs {
 			sst = fg(hYellow)
 		}
-		line += sst.Render(fit(r.state, stateW)) + stText.Render(right(r.cost, rcCost)+right(r.tok, rcTok)) + stDim.Render(right(r.time, rcTime))
+		line += sst.Render(fit(r.state, stateW)) + stText.Render(right(r.cost, rcCost)+right(r.tok, rcTok))
+		if budW > 0 {
+			line += pctStyle(r.pct).Render(right(r.bud, budW))
+		}
+		line += stDim.Render(right(r.time, rcTime))
 		out = append(out, " "+line)
+	}
+	if spend != nil && (spend.USD > 0 || spend.Limit != nil) {
+		// The task's total against its limit: "task $2.43 est. · 1.8M tok · limit $10 ██░░░░░░ 24%".
+		tl := stFaint.Render("  task ") + stText.Render(fmt.Sprintf("$%.2f", spend.USD)) + stDim.Render(" est. · "+tokens(spend.Tokens)+" tok")
+		if spend.Limit != nil {
+			tl += stDim.Render(" · limit "+budgetLimit(spend.Limit)+" ") + meter(spend.Pct, 10) + " " + pctStyle(spend.Pct).Render(fmt.Sprintf("%.0f%%", spend.Pct))
+			if spend.Blocked {
+				tl += fg(hRed).Render(" reached")
+			}
+		}
+		out = append(out, " "+ansi.Truncate(tl, inner, "…"))
 	}
 	return append(out, " "+stFaint.Render(strings.Repeat("─", fixed+engW+stateW)))
 }
@@ -388,22 +486,36 @@ func drawAgentBar(task *authapi.ThreadSummary, rows []rosterRow, id string, w in
 		l2 += " · " + more
 	}
 	spend := r.cost
-	if b := a.Budget; b != nil && b.USD > 0 {
-		spend += fmt.Sprintf(" / $%.2f cap", b.USD)
+	if n := planNote(a.Usage); n != "" {
+		spend += " " + n
 	}
 	tok := r.tok + " tok"
-	if b := a.Budget; b != nil && b.Tokens > 0 {
-		tok = r.tok + " / " + tokens(b.Tokens) + " tok"
+	if u := a.Usage; u != nil {
+		tok += fmt.Sprintf(" (in %s · out %s · cache %s)", tokens(u.Tokens.Input), tokens(u.Tokens.Output), tokens(u.Tokens.CacheRead+u.Tokens.CacheWrite))
 	}
 	acct := ""
 	if a.Provider != "" || a.Account != "" {
 		acct = strings.Trim(a.Provider+"@"+a.Account, "@")
 	}
-	l3 := strings.Join(filled(spend, tok, acct), " · ")
+	if u := a.Usage; u != nil {
+		var q []string
+		for _, w := range u.Quota {
+			if w.UsedPct > 0 {
+				q = append(q, fmt.Sprintf("%s %.0f%%", w.Name, w.UsedPct))
+			}
+		}
+		if len(q) > 0 {
+			acct += " quota " + strings.Join(q, " ")
+		}
+	}
+	l3 := stDim.Render(strings.Join(filled(spend, tok, acct), " · "))
+	if b := a.Budget; b != nil && (b.USD > 0 || b.Tokens > 0) {
+		l3 = stDim.Render("budget "+budgetLimit(b)+" ") + meter(r.pct, 8) + " " + pctStyle(r.pct).Render(r.bud) + stDim.Render(" · ") + l3
+	}
 	return []string{
 		" " + ansi.Truncate(l1, inner, "…"),
 		" " + stDim.Render(ansi.Truncate(l2, inner, "…")),
-		" " + stDim.Render(ansi.Truncate(l3, inner, "…")),
+		" " + ansi.Truncate(l3, inner, "…"),
 		" " + stFaint.Render(strings.Repeat("─", max(inner, 0))),
 	}
 }
