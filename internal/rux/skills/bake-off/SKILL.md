@@ -37,14 +37,17 @@ user's.
    (0–10 per agent), `risks` per agent (only real ones), and `take` (what's worth taking from the
    other).
 
-5. **Compare.** `wait_agents` names=[critic]. rux then checks the results: when the project has
-   auto-pick on and there's a clear winner, it picks it and tells you; otherwise it asks the user
-   and tells you so. Call `task_results` and give the user a short comparison (tests, diff size,
-   the critic's verdict and risks) with a link to the compare view.
+5. **Compare.** `wait_agents` names=[critic]. rux then checks the results: it works out each
+   agent's commit and diff itself, and when the project has auto-pick on and its own evidence makes
+   a clear winner, it picks it and tells you; otherwise it asks the user (or asks them to confirm the
+   winner the reports suggest) and tells you so. Call `task_results` and give the user a short
+   comparison (tests, diff size, the critic's verdict and risks) with a link to the compare view.
 
-6. **Pick.** Only when the user names an agent (or with `auto: true` when auto-pick is on), call
-   `pick_result` agent=NAME with a one-line reason. rux opens a PR from that branch (for an agent in
-   your guest, it merges the agent's branch into yours and opens the PR from yours; a conflict stops
-   the pick and goes to the user), stops the
-   other agents and keeps their branches. Link the PR. Don't merge, close or delete anything.
+6. **Pick.** Only the user picks. When they name an agent, call `pick_result` agent=NAME with a
+   one-line reason: that puts a confirm card in front of them, and nothing is picked until they tap
+   it (you get a message when they do). With auto-pick on, `auto: true` picks only a winner rux's own
+   evidence makes clear. A pick opens a PR from the agent's branch (for an agent in your guest, from
+   the task's branch `rux/task-<id>`, built from the base plus its commit; a conflict stops the pick
+   and goes to the user), stops the other agents and keeps their branches. Link the PR. Don't merge,
+   close or delete anything.
    If the user asks to combine, message the picked agent with the critic's `take` list.
