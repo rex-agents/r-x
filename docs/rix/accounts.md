@@ -27,7 +27,7 @@ login file: run `CODEX_HOME=~/.codex-client-x codex login`, then point `--auth-f
 `--auth-file`, `rix auth codex --account` asks for an API key rather than reusing this machine's own login,
 which is the default account's). Any secret a provider in rux's `harness.json` names as its `key` can have
 accounts the same way; `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and `OPENAI_API_KEY` set with
-`--account` count as that account's anthropic or openai credential.
+`--account` count as that account's anthropic or openai credential. A rux thread pinned to an openai account uses its API key if it has one, else its ChatGPT login, through the model proxy, which refreshes it ([Codex](../rux/credentials.md#codex)). In a pack the vault host does that refreshing, and its policy allows the login as `codex@ACCOUNT` (or `openai@ACCOUNT`).
 
 Account names are 1–32 lowercase letters, digits and dashes, starting with a letter or digit
 (`[a-z0-9][a-z0-9-]{0,31}`). `default` is reserved for the unnamed account; leave `--account` out to use it.

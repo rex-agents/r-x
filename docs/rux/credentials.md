@@ -41,6 +41,64 @@ credentials and forwards to `api.anthropic.com` or `api.openai.com`, streaming r
 subscription token (`sk-ant-oat…`) is sent as `Authorization: Bearer` with `anthropic-beta: oauth-2025-04-20`;
 an API key as `x-api-key`. Cookies are dropped, and the real key is never sent to the guest.
 
+**No credential, no request.** When the vault source has no credential for a provider that needs one, the
+proxy doesn't forward the request. It answers with an error in the provider's JSON shape, which Claude Code
+and Codex show in the thread, naming what to store. Examples: `rux has no openai credential for this thread:
+rix has no OpenAI API key or Codex ChatGPT sign-in. Store a key with: rix secret set OPENAI_API_KEY (or rix
+auth codex --api-key), or sign in with: codex login, then: rix auth codex`. A missing or denied credential is a 403,
+so clients give up after a few retries. An unreachable vault host is a 503, which they retry.
+
+### Codex
+
+Codex ignores `OPENAI_BASE_URL`, and it ignores `OPENAI_API_KEY` too unless it was signed in with one, so
+the variables above aren't enough: on its own, Codex calls `api.openai.com` with whatever sign-in the
+guest has, which is none. That gives `401 Unauthorized: Missing bearer or basic authentication`. The thread's
+`rux codex-bridge` therefore gets the authority's URL (`--model-proxy`) and runs every `codex exec` and
+`codex exec resume` with a model provider of its own:
+
+```
+-c 'model_providers.rux={name="OpenAI", base_url="http://AUTHORITY:7701/proxy/openai/v1", env_key="OPENAI_API_KEY", wire_api="responses"}'
+-c 'model_provider="rux"'
+```
+
+Codex then sends `POST /proxy/openai/v1/responses` with the thread token as `Authorization: Bearer`. The
+provider is named `OpenAI` because Codex shapes requests by provider name, and only that name keeps the
+reasoning it replays between turns. A configured provider uses plain HTTP rather than the Responses
+WebSocket. The proxy forwards with whichever OpenAI credential the thread's vault has, in this order:
+
+1. **An OpenAI API key**: `rix secret set OPENAI_API_KEY`, then `rix auth codex --api-key`, then the
+   authority's environment. The request goes to `api.openai.com/v1/responses` with `Authorization: Bearer KEY`.
+2. **A Codex ChatGPT sign-in**: the `~/.codex/auth.json` that `rix auth codex` recorded after `codex login`.
+   The request goes where Codex itself sends it when signed in with ChatGPT,
+   `https://chatgpt.com/backend-api/codex/responses`, with the access token as `Authorization: Bearer` and the
+   `chatgpt-account-id` header. Only Codex threads get it. A Claude Code or harness thread asking `/proxy/openai`
+   with only a ChatGPT sign-in available gets a 403 saying to store an API key.
+
+An API key always wins. To use the ChatGPT sign-in, store no OpenAI API key.
+
+**Refreshing the sign-in.** The authority refreshes it, the guest never does. When the access token is within an
+hour of its expiry (or, with no expiry in it, 8 days after `last_refresh`, Codex's own rule), the authority
+trades the refresh token at `https://auth.openai.com/oauth/token`, as Codex does, and writes the new tokens back to
+the file. It writes under Codex's own lock (`auth.json.lock`), only if the file still holds the refresh token it
+started from, and through a temporary file. A cached token is dropped 5 minutes before it expires, and at once
+if the backend answers 401. All of this is from codex-cli 0.172's source (`codex-rs/login/src/auth/manager.rs`,
+`codex-rs/model-provider-info/src/lib.rs`).
+
+**Trade-off: one file, two users.** `rix auth codex` records your real `~/.codex/auth.json`, so the authority
+and a `codex` you run on the same machine share it. Refresh tokens are single-use. The shared lock and the
+check before writing keep the two from overwriting each other, and when the authority loses a refresh race it
+rereads the file and uses what the winner saved. Codex can still lose the same race against the authority, as it
+can against another `codex`, and then signs you out ("refresh token was already used"). If that bothers you, give
+the authority its own login with `CODEX_HOME=~/.rux/codex codex login` and
+`rix auth codex --auth-file ~/.rux/codex/auth.json`. Never copy one `auth.json` to several machines.
+
+**OpenAI's terms.** OpenAI recommends API keys for automation. Signing in with ChatGPT for "trusted private
+automation" is documented, with one `auth.json` per runner or serialized workflow, which matches the authority
+being the only process that refreshes it. You may not share your account with other people. See
+[Codex authentication](https://learn.chatgpt.com/docs/auth), [CI/CD auth](https://learn.chatgpt.com/docs/auth/ci-cd-auth)
+and the [Terms of Use](https://openai.com/policies/terms-of-use/). Use the ChatGPT sign-in for your own threads only,
+not in a pack shared with other people. For those, use an API key.
+
 ### Other providers
 
 The proxy serves every provider the authority knows at `/proxy/NAME`: the built-ins (`openrouter`, `groq`,
@@ -87,12 +145,12 @@ choice when it starts (`accounts` on the thread), and the proxy resolves every r
 credential**: the `local` source reads that account's `ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN` secrets,
 then its `rix auth claude --account` file (`OPENAI_API_KEY`, then `rix auth codex --account --api-key`, for
 openai; `rix secret get --account NAME KEY` for any other provider). A named account never falls back to the
-default's credential or to the authority's environment: when it's missing the proxy answers 502 naming provider
+default's credential or to the authority's environment: when it's missing the proxy answers 403 naming provider
 and account (`rux has no anthropic@work credential for this thread: … Add it with: rix auth claude --account work`).
 A provider the thread pins no account for uses the default, as before. Cached keys are per account.
 
-A named Codex account that is a ChatGPT login (`--auth-file`) can't be used through the proxy, which needs an
-API key, the same as the default today; give the account `--api-key` for proxied threads. Claude Code threads
+A named Codex account that is a ChatGPT login (`rix auth codex --account NAME --auth-file PATH`) serves its Codex
+threads as the default's does (see [Codex](#codex)); an `--api-key` on the account wins. Claude Code threads
 use the `anthropic` account, Codex threads `openai`, harness threads their model's provider.
 
 ### Vault sources
@@ -104,8 +162,8 @@ is `rix secret get KEY`, then the environment. Keys are held in
 memory for 10 minutes and never written to disk. The `leader` vault source asks the pack's vault host
 over the quorum link, under its [policy and audit](quorum.md#policy); it is the default for threads
 in a pack. When the vault source can't give a key (vault host unreachable, denied, missing), the proxy
-answers 502 with the reason; a denial names the `rux quorum policy allow MEMBER NAME` command to run on
-the vault host. The `leader` source never falls back to this host's rix.
+answers 403 with the reason (503 when the vault host is unreachable); a denial names the `rux quorum policy allow MEMBER NAME` command to run on
+the vault host. The `leader` source never falls back to this host's rix. For OpenAI it asks for `OPENAI_API_KEY[@ACCOUNT]`, then `codex[@ACCOUNT]`, the vault host's Codex ChatGPT sign-in, which `openai@ACCOUNT` in the policy allows. The vault host refreshes that sign-in itself and answers with the access token, its account ID and expiry only. The refresh token never leaves the vault host, so members can't spend it.
 
 The thread's vault source gives its GitHub token (for its guest's `rux git-credential` and the
 authority's read of its branch) and its actions' secrets the same way: `local` reads `rix credential github`

@@ -75,7 +75,7 @@ A member keeps what it fetched in memory only, for 10 minutes, and drops it all 
 
 **No fallback.** When a thread's vault is `leader`, a credential the vault host can't give is an error, never the member's own instead:
 
-- **Denied:** the error names the secret and the command to run on the vault host, such as `the vault host a doesn't let laptop read github. On the vault host, run: rux quorum policy allow laptop github`. A guest's git sees it from the credential helper; an action run fails with it; the model proxy answers 502 with it.
+- **Denied:** the error names the secret and the command to run on the vault host, such as `the vault host a doesn't let laptop read github. On the vault host, run: rux quorum policy allow laptop github`. A guest's git sees it from the credential helper; an action run fails with it; the model proxy answers 403 with it (503 when the vault host is unreachable).
 - **Unreachable:** `github comes from the vault host, which isn't reachable, and this authority's vault is the leader's, so its own rix isn't used instead`. Credentials fetched in the last 10 minutes keep working.
 - **Missing:** the error says what to run on the vault host (`rix auth github`, `rix secret set NAME`, `rix secret set NAME --account ACCOUNT`).
 

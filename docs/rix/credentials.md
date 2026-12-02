@@ -36,6 +36,14 @@ there is no login file, rix prompts for an OpenAI API key, saves it as `openai-a
 with `codex login --with-api-key`. If guests sign each other out because they share one ChatGPT login, use
 `--api-key`.
 
+**For rux threads** the login file is never copied into the guest. The authority's [model proxy](../rux/credentials.md#codex)
+signs a Codex thread's requests: with an OpenAI API key if rix has one (`rix secret set OPENAI_API_KEY`,
+`--api-key`, or the authority's environment), otherwise with the ChatGPT sign-in in this login file. It sends
+the access token to the ChatGPT backend Codex uses, and refreshes the token itself, writing the new tokens back
+to the file under Codex's own lock. Only Codex threads use the ChatGPT sign-in. A local `codex` using the same
+file can still lose a refresh race to the authority and sign you out. To avoid that, give the authority a login
+of its own (`CODEX_HOME=~/.rux/codex codex login`, then `rix auth codex --auth-file ~/.rux/codex/auth.json`).
+
 ## One credential per agent
 
 Only one credential per agent is kept: running `rix auth AGENT` again replaces the old one, and the old secret
