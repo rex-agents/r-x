@@ -56,7 +56,8 @@ func (s *server) sleepy(t *thread) bool {
 	if time.Since(m.Updated) < s.sleepAfter {
 		return false
 	}
-	return !s.tools.activeFor(m.ID)
+	// A task's guest stays up while one of its shared agents works in it (worktree.go).
+	return !s.tools.activeFor(m.ID) && !s.sharedBusy(t)
 }
 
 // activeFor reports whether an action run for thread hasn't ended.
@@ -106,6 +107,7 @@ func (s *server) sleepThreadFor(t *thread, why string) {
 	}
 	t.appendLocked("rux", 0, ruxEv("rux_asleep", "guest", guest))
 	t.setStatusLocked("asleep")
+	go s.sleepShared(t) // its shared agents' runners stopped with the guest
 }
 
 // wakeIfAsleep starts t's guest and runner when it's asleep, and reports whether t is
@@ -141,6 +143,19 @@ func (s *server) wakeIfAsleep(t *thread) bool {
 }
 
 func (s *server) wakeThread(t *thread, m threadMeta) {
+	if m.Placement == "shared" && m.SharedGuest {
+		// A task's agent in the task's guest: the task wakes the guest, then its runner starts again.
+		t.event(ruxEv("rux_wake", "text", "waking its task's guest "+m.Guest))
+		if err := s.wakeShared(t, m); err != nil {
+			t.mu.Lock()
+			t.appendLocked("rux", 0, ruxEv("rux_error", "text", err.Error()+". Send another message to try again."))
+			if t.meta.Status == "waking" {
+				t.setStatusLocked("asleep")
+			}
+			t.mu.Unlock()
+		}
+		return
+	}
 	t.event(ruxEv("rux_wake", "text", "starting guest "+m.Guest))
 	fail := func(what string, out []byte, err error) {
 		t.mu.Lock()
@@ -168,7 +183,7 @@ func (s *server) wakeThread(t *thread, m threadMeta) {
 	}
 	// The runner died with the guest. It takes a lock on its state, so a second copy, such
 	// as one the guest's Rex restores, exits at once.
-	script := s.runnerScript(&m, guestRuntime(&m), "$HOME/.rux/runner.log")
+	script := s.runnerScript(&m, guestRuntime(&m), runnerLog(&m))
 	if out, err := exec.Command(s.roxBin, "exec", m.Guest, "--", "sh", "-c", script).CombinedOutput(); err != nil {
 		fail("couldn't restart the runner", out, err)
 		return
@@ -202,6 +217,8 @@ func (s *server) handleSleep(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case s.backend != "rox" || m.Guest == "":
 		httpErr(w, 409, "this thread has no guest to stop")
+	case m.Placement == "shared" && m.SharedGuest:
+		httpErr(w, 409, "this agent runs in its task's guest, which sleeps with the task")
 	case m.SharedGuest:
 		httpErr(w, 409, "this thread runs in a guest rux didn't start, so rux leaves it running")
 	case m.Status != "idle":

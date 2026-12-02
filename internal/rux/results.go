@@ -7,7 +7,8 @@ package rux
 // side by side (authapi.BuildResults: tests, diff size, the reviewer's verdict and risks, cost and
 // time), and a pick keeps one agent's work: it opens a PR from that agent's branch (or only marks
 // it chosen), interrupts the other agents and leaves their branches alone. Nothing here merges,
-// deletes a branch or closes a PR: those stay with the user.
+// deletes a branch or closes a PR: those stay with the user. (A shared agent's pick merges its worktree
+// branch into the task's own branch first, worktree.go's mergePick; the PR is still the user's to merge.)
 //
 // Auto-pick is a project setting, off by default. When a wait_agents call sees a fan-out finish
 // (two or more results, nobody still working), rux either picks the clear winner (the setting is
@@ -83,7 +84,11 @@ func (s *server) handlePick(w http.ResponseWriter, r *http.Request) {
 	}
 	p, err := s.pickAgent(r.Context(), t, req.Agent, "user", strings.TrimSpace(req.Reason), req.PR == nil || *req.PR)
 	if err != nil {
-		httpErr(w, 400, err.Error())
+		code := 400
+		if ce := (*conflictError)(nil); errors.As(err, &ce) {
+			code = 409 // the merge conflicts: nothing was picked
+		}
+		httpErr(w, code, err.Error())
 		return
 	}
 	writeJSONResp(w, 200, p)
@@ -118,6 +123,25 @@ func (s *server) pickAgent(ctx context.Context, task *thread, name, by, reason s
 		At: time.Now().UTC().Format(time.RFC3339)}
 	if m.Pick != nil && m.Pick.Agent != a.Name {
 		p.Previous = m.Pick.Agent
+	}
+	if cm := c.view(); cm.Placement == "shared" && cm.Worktree != "" && !cm.ReadOnly && cm.Branch != "" {
+		// A shared agent's branch is in the task's checkout: it's merged into the task's branch
+		// there, and the PR is the task's. A conflict stops the pick, for the user to decide.
+		mr, err := s.mergePick(ctx, task, c, base)
+		if err != nil {
+			var ce *conflictError
+			if errors.As(err, &ce) && by != "auto" { // auto-pick asks the user itself (afterFanIn)
+				task.event(ruxEv("rux_pick_needed", "text", "picking "+a.Name+" stopped: "+err.Error(), "why", "conflict"))
+				s.taskPoke(task.meta.ID)
+			}
+			return nil, err
+		}
+		p.From, p.Merged, branch, p.Branch = cm.Branch, mr.How, mr.Branch, mr.Branch
+		if wantPR && repo != "" && s.gh.enabled() {
+			if err := s.pushTaskBranch(ctx, task, mr.Branch); err != nil {
+				p.Error, wantPR = "couldn't push "+mr.Branch+": "+err.Error(), false
+			}
+		}
 	}
 	if wantPR {
 		switch {
@@ -173,8 +197,12 @@ func pickText(p *authapi.TaskPick) string {
 		s += ": " + p.Reason
 	}
 	switch {
+	case p.Merged != "" && p.PR > 0:
+		s += fmt.Sprintf(" · merged into %s · PR #%d", p.Branch, p.PR)
 	case p.PR > 0:
 		s += fmt.Sprintf(" · PR #%d", p.PR)
+	case p.Merged != "" && p.Error == "":
+		s += " · merged into " + p.Branch
 	case p.Error != "":
 		s += " · " + p.Error
 	}
@@ -208,7 +236,10 @@ func prBody(m *threadMeta, a authapi.AgentSummary, p *authapi.TaskPick) string {
 			fmt.Fprintf(&b, "- risk: %s\n", k)
 		}
 	}
-	b.WriteString("\nThe other agents' branches are kept. rux never merges: that's yours.\n")
+	if p.Merged != "" {
+		fmt.Fprintf(&b, "\n`%s` was merged into this branch (%s) in the task's checkout. ", p.From, p.Merged)
+	}
+	b.WriteString("\nThe other agents' branches are kept. rux never merges the PR: that's yours.\n")
 	return b.String()
 }
 
@@ -425,6 +456,9 @@ func (s *server) pickResultTool(ctx context.Context, task *thread, agent, reason
 		return "", err
 	}
 	out := "Picked " + p.Agent + "."
+	if p.Merged != "" {
+		out += fmt.Sprintf(" Its branch %s was merged into the task's branch %s in your checkout (%s).", p.From, p.Branch, p.Merged)
+	}
 	switch {
 	case p.PRURL != "":
 		out += fmt.Sprintf(" PR #%d is open from %s into %s: %s.", p.PR, p.Branch, p.Base, p.PRURL)

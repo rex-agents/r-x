@@ -41,6 +41,11 @@ type runner struct {
 	modelKind                string // for the harness engine: the API its provider speaks (anthropic or openai), as the authority says
 	engine                   string // "" or claude-code runs claude -p; "harness" runs rux headless (the harness) in its place
 	httpBase                 string // the server's runner listener, e.g. http://192.168.65.1:7701
+	// A task's shared agent (#53 phase 3) works in a git worktree of its task's checkout
+	// (worktreeOf), made from worktreeBase on its branch; a read-only one gets a detached worktree
+	// it can't write to or push from (worktree_runner.go).
+	worktreeOf, worktreeBase string
+	readOnly                 bool
 
 	ready        chan struct{} // closed once the workspace is cloned or created
 	retry        chan struct{} // a message arrived; set up the workspace again if it failed
@@ -93,6 +98,9 @@ func runRunner(args []string) {
 	fs.StringVar(&r.branch, "branch", "", "branch to clone (default: the remote's default)")
 	fs.StringVar(&r.role, "role", "", `"manager" to run a project's manager (rux MCP tools for its workers), "lead" for the authority's lead`)
 	fs.StringVar(&r.engine, "engine", "", `"harness" runs rux's own agent loop instead of claude -p (model: anthropic/… or openai/…)`)
+	fs.StringVar(&r.worktreeOf, "worktree-of", "", "a task's checkout: --dir is a git worktree of it, made the first time (a task's shared agent)")
+	fs.StringVar(&r.worktreeBase, "worktree-base", "", "the branch the worktree starts from (default: the checkout's HEAD)")
+	fs.BoolVar(&r.readOnly, "read-only", false, "a read-only agent: its files can't be written, it can't push, and Claude Code gets no editing tools")
 	fs.StringVar(&r.modelProxy, "model-proxy", "", "the authority's base URL, e.g. http://192.168.65.1:7701: claude and codex use its /proxy/... with the thread token instead of model keys")
 	fs.Parse(args)
 	if r.serverURL == "" || r.thread == "" || r.token == "" {
@@ -111,6 +119,9 @@ func runRunner(args []string) {
 	}
 	if r.stateDir == "" {
 		r.stateDir = filepath.Join(home, ".rux", r.thread)
+	}
+	if r.readOnly {
+		r.allowedTools = readOnlyTools(r.allowedTools)
 	}
 	// One runner per thread: when a guest starts again, rux relaunches the runner, and the
 	// guest's Rex may restore the old one too. Go opens files close-on-exec, so an upgrade's
@@ -588,6 +599,9 @@ func (r *runner) setupGitEnv() {
 		return
 	}
 	cfg := [][2]string{{"credential.https://github.com.helper", "!" + shQuote(exe) + " git-credential"}}
+	if r.readOnly {
+		cfg = append(cfg, [2]string{"core.hooksPath", r.noPushHooks()}) // its pushes fail
+	}
 	if c, err := fetchCredential(u.String(), r.token); err == nil {
 		cfg = append(cfg, [2]string{"user.name", c.Name}, [2]string{"user.email", c.Email})
 	} else {
@@ -627,7 +641,14 @@ func (r *runner) prepare() bool {
 	r.emit(ruxEv("rux_preparing"))
 	if _, err := os.Stat(filepath.Join(r.dir, ".git")); err != nil {
 		var err error
-		if r.repo != "" {
+		if r.worktreeOf != "" {
+			if err = r.addWorktree(); err != nil {
+				msg := "making the worktree " + r.dir + " of " + r.worktreeOf + ": " + err.Error()
+				r.emit(ruxEv("rux_error", "text", msg))
+				r.emit(ruxEv("rux_setup_failed", "text", msg))
+				return false
+			}
+		} else if r.repo != "" {
 			err = r.clone()
 		} else {
 			err = os.MkdirAll(r.dir, 0o755)
@@ -648,6 +669,9 @@ func (r *runner) prepare() bool {
 			close(r.ready)
 			return true
 		}
+	}
+	if r.readOnly {
+		r.lockReadOnly()
 	}
 	out, _ := exec.Command("git", "-C", r.dir, "symbolic-ref", "--short", "HEAD").Output()
 	r.emit(ruxEv("rux_checkout", "branch", strings.TrimSpace(string(out)), "dir", r.dir))

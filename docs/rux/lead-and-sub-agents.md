@@ -93,7 +93,9 @@ conversation without it.
 ## Tasks and their agents
 
 A **task** is a thread that runs other agents: each **agent** is a thread of its own, with the task as its
-parent, on its own guest. The task's own agent is the **orchestrator**; it runs on the thread's default engine,
+parent. By default an agent works in the task's own guest, in a git worktree of its own
+([shared guest and worktrees](#shared-guest-and-worktrees)); with `placement: "own"` it gets a guest of its
+own. The task's own agent is the **orchestrator**; it runs on the thread's default engine,
 plans, starts the agents with `start_thread`, waits for them with `wait_agents`, and reads what they report
 with `report_result` (see [serve](serve.md#tasks-and-the-mcp-tools)). A thread becomes a task the moment it starts its first
 agent; a project's manager or the lead starting work still starts plain workers, as before.
@@ -130,6 +132,67 @@ Where you see a task:
 The roster only changes when an agent's status does (its state, step, spend, turns or result), at most
 once a second per agent; spinner frames and streamed text never redraw it.
 
+### Shared guest and worktrees
+
+**Placement.** `start_thread`'s `placement` is `shared` or `own`. With neither, an agent is **shared** when
+the task's guest has room, and gets its own guest otherwise:
+
+- **shared**: the agent runs in the orchestrator's guest, in a git worktree of the task's checkout,
+  `<checkout>/.rux/wt/<name>` (git's `info/exclude` keeps `.rux/` out of the task's `git status`). Nothing
+  new boots, so it starts in seconds.
+- **own**: a guest of its own, as before, with its own clone of the project. Use it for an agent that needs
+  another runtime, authority or size, or that would get in the others' way (a long build, a server on a
+  fixed port).
+
+**Size.** rux counts what the guest's agents need: **1 GiB for the orchestrator, 2 GiB per writing agent,
+1 GiB per read-only one**, against the guest's memory (the project's `memory`, or 4 GiB when rux doesn't
+know it). An agent that wouldn't fit isn't refused: it falls back to its own guest, and the reply to
+`start_thread` (and the note in the task's transcript) says why, e.g. "your guest has 4 GiB of memory and
+its agents would need 5 GiB with this one (…); give the project more memory, or ask for fewer agents at
+once". It also falls back when the task has no guest yet or its guest is asleep, lost or failed; when rux
+doesn't know the task's checkout or branch; when the agent asks for another authority, runtime or size;
+or when its engine's CLI isn't in the guest (a Codex agent in a guest made for Claude Code). Asking for
+`placement: "shared"` explicitly refuses instead of falling back, with the same reason. A project's
+manager and the lead start workers, which always get their own guest.
+
+**Access.** `access` is `write` or `read`; by default a reviewer (a role that says reviewer, critic or
+judge) is read-only and everyone else writes.
+
+- A **writing** agent works on its own branch, `task/<task-branch>/<name>`, made from the task's branch
+  where the task stands when the agent starts. It commits there; `report_result`'s `branch` defaults to it.
+- A **read-only** agent gets a detached worktree at the task's commit, so it can read and run the code
+  and see its colleagues' branches (`git diff task/…/impl-a`), and nothing it does lands on a branch. rux
+  takes write permission off the worktree's files and folders, refuses its pushes with a pre-push hook,
+  and drops Claude Code's editing tools (Edit, Write, MultiEdit, NotebookEdit). That's a guard, not a
+  sandbox: the agent runs as the guest's user, so a shell command could chmod files back or write
+  elsewhere in the guest, and Codex and the harness only get the file permissions and the push hook.
+  Give an agent that must not touch anything its own guest.
+
+**What's shared.** Agents in one guest share its **CPU, memory and disk** (rox sizes a guest once; rux
+only counts), its home folder (`~/.cache`, package-manager and build caches, `~/.claude`, `~/.codex`), its
+network and ports, and the task's git objects. Each has its own worktree, branch, transcript, engine,
+model, account and budget. The roster's summary and each agent's side panel show the shared guest and
+what its agents reserve ("shared guest · 3 agents · 6 of 8 GiB"); the monitor lists the guest once,
+"shared by N agents".
+
+**Sleep.** A shared agent sleeps and wakes with the task's guest: the guest doesn't go to sleep while any
+of its agents works, and a message to a sleeping shared agent wakes the guest.
+
+**Cleanup.** When a shared agent is removed, rux commits a writer's uncommitted work to its branch
+("rux: NAME's uncommitted work when it was removed"), removes its worktree and keeps the branch. When the
+task is archived or its guest removed, its shared agents end too and their worktrees go with the guest:
+push or pick what you want to keep first.
+
+**Picking a shared agent** merges its branch into the task's branch, in the task's guest (a fast-forward
+when it can, a merge commit otherwise), pushes the task's branch and opens the task's PR from it. If the
+task works on the project's base branch itself, rux makes the branch `rux/<title>-<id>` for it first, so it
+never commits to the base. A **conflict stops the pick**: rux aborts the merge, leaves both branches as
+they were and tells you which files conflict (the task stays **needs your pick**); auto-pick never
+picks through a conflict. Uncommitted changes in the agent's worktree stop it too: ask the agent to
+commit them, then pick again. The compare view's **diff** for a
+shared agent is in the app (its branch against the task's base, plus its uncommitted files), since its
+branch may not be on GitHub yet.
+
 ### Results, compare and pick
 
 When two or more agents have reported a result, the task's page shows the **compare view**
@@ -155,8 +218,10 @@ or `esc` go back to the agents.
 
 **Picking** keeps one agent's work. rux opens a PR from its branch into the project's branch (the repo's
 default when none is set; an open PR there already is reused), interrupts the other agents' turns, and
-records the pick on the task. It **never merges, closes or deletes anything**: the other agents' branches
-and guests stay, and merging the PR is yours. Pick another agent to switch; the first PR stays open for
+records the pick on the task. For an agent in the task's shared guest, rux first merges its worktree
+branch into the task's branch and the PR comes from the task's branch
+([picking a shared agent](#shared-guest-and-worktrees)). It **never merges a PR, closes or deletes
+anything**: the other agents' branches and guests stay, and merging the PR is yours. Pick another agent to switch; the first PR stays open for
 you to close.
 
 **Auto-pick** is a per-project setting, **off by default** (project settings → results,
