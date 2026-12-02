@@ -41,6 +41,8 @@ func runProject(args []string) {
 		projectAccountsCmd(args[1:], func() { helpExit("project", "accounts") })
 	case "autopick", "auto-pick":
 		projectAutoPickCmd(args[1:], func() { helpExit("project", "autopick") })
+	case "budget":
+		projectBudgetCmd(args[1:], func() { helpExit("project", "budget") })
 	default:
 		usage()
 	}

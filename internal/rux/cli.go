@@ -456,6 +456,11 @@ rux project autopick [PROJECT] on|off           turn it on or off
 rux project autopick [PROJECT] --max-lines N    the largest diff (lines added + deleted) it keeps (0: 400)
 rux project autopick [PROJECT] --json           as JSON`,
 						long: "After a task's agents report (a fan-out, such as /bake-off), rux keeps one agent's work only\nwhen it's a clear winner: its tests alone pass while the others' fail, or the reviewer rates it\nclearly better; the reviewer flagged no risk for it; and its diff is under the size limit.\nOtherwise it asks you, in the task's compare view. Either way you're notified, and you can\nswitch the pick. Keeping opens a PR from the agent's branch; rux never merges."},
+					{name: "budget", args: true, summary: "show or set the default spend limit of a project's tasks",
+						usage: `rux project budget [PROJECT]                     the default task limit
+rux project budget [PROJECT] --usd N [--tokens N] set it (0 removes one), such as --usd 10 or --tokens 5M
+rux project budget [PROJECT] --json               as JSON`,
+						long: "A task (a thread and the agents it starts) may spend this much, in dollars estimated at list\nprices and/or tokens, unless it has its own limit (rux thread budget THREAD --task). At 80% you're\ntold; at 100% the model proxy refuses the task's model calls until you raise it."},
 				}},
 
 			// Authority & pack
