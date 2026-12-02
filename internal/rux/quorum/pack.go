@@ -60,6 +60,7 @@ func (h *packHub) infoLocked(name string, url string) AuthorityInfo {
 	info := AuthorityInfo{Name: name, URL: url, Status: h.status(e), Local: self}
 	if e != nil {
 		info.Host, info.Threads, info.Subagents, info.Started, info.Guests = e.rep.Host, e.rep.Threads, e.rep.Subagents, e.rep.Started, e.rep.Guests
+		info.Nodes = e.rep.Nodes
 	}
 	return info
 }
@@ -320,6 +321,7 @@ func cloneSnapshot(s PackSnapshot) PackSnapshot {
 		a.Threads = append([]json.RawMessage(nil), a.Threads...)
 		a.Subagents = append([]json.RawMessage(nil), a.Subagents...)
 		a.Guests = append([]json.RawMessage(nil), a.Guests...)
+		a.Nodes = append([]json.RawMessage(nil), a.Nodes...)
 	}
 	return s
 }

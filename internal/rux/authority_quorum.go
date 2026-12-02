@@ -76,11 +76,16 @@ func (s *server) startQuorum(ctx context.Context, o quorumOptions) error {
 // quorumReport is the host report this authority pushes to the leader.
 func (s *server) quorumReport(ctx context.Context) quorum.Report {
 	h := s.localHost()
-	rep := quorum.Report{Host: quorum.HostInfo{OS: h.OS, CPUs: h.CPUs, Mem: h.Mem, Load: h.Load, GuestsMax: h.GuestsMax, GuestsUsed: h.GuestsUsed, Caps: h.Caps, Update: updateJSON(h.Update)},
+	rep := quorum.Report{Host: quorum.HostInfo{OS: h.OS, CPUs: h.CPUs, Mem: h.Mem, MemUsed: h.MemUsed, Disk: h.Disk, DiskFree: h.DiskFree, Load: h.Load, GuestsMax: h.GuestsMax, GuestsUsed: h.GuestsUsed, Caps: h.Caps, Update: updateJSON(h.Update)},
 		Threads: []json.RawMessage{}, Subagents: []json.RawMessage{}, Started: s.started.UTC().Format(time.RFC3339)}
 	for _, g := range s.localGuests() {
 		if b, err := json.Marshal(g); err == nil {
 			rep.Guests = append(rep.Guests, b)
+		}
+	}
+	for _, n := range s.localNodes() {
+		if b, err := json.Marshal(n); err == nil {
+			rep.Nodes = append(rep.Nodes, b)
 		}
 	}
 	for _, c := range s.clients.list() {

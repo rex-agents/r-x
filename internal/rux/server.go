@@ -10,6 +10,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/rex-agents/r-x/internal/rox"
 	"github.com/rex-agents/r-x/internal/rux/authapi"
 	"github.com/rex-agents/r-x/internal/rux/quorum"
 	"io"
@@ -68,10 +69,14 @@ type server struct {
 	packAdapter  PackSource // the quorum's view, once this authority is in a pack
 	packLocal    PackSource
 	clients      clientRegistry
-	guestLister  func() []roxGuest      // tests: the host's rox guests
-	guestStats   func() []containerStat // tests: their CPU and memory
-	vaults       map[string]VaultSource // by name: "local", and "leader" once a quorum adds it
-	vaultDefault string                 // the vault source threads use unless they say otherwise
+	guestLister  func() []roxGuest                            // tests: the host's rox guests
+	guestStats   func() []containerStat                       // tests: their CPU and memory
+	nodes        nodePoller                                   // the Proxmox nodes rox drives (nodes.go)
+	nodeTargets  func() ([]rox.ProxmoxTarget, error)          // tests: the nodes in rox's config
+	nodeProbe    func(rox.ProxmoxTarget) rox.ProxmoxNodeState // tests: reads one
+	nodeEvery    time.Duration                                // tests: how often nodes are read
+	vaults       map[string]VaultSource                       // by name: "local", and "leader" once a quorum adds it
+	vaultDefault string                                       // the vault source threads use unless they say otherwise
 	proxy        *modelProxy
 	node         *quorum.Node // this authority's place in a pack; nil without quorum wiring
 	inner        http.Handler // the web app's routes, without user checks and federation
@@ -287,6 +292,7 @@ func runServe(args []string) {
 	go s.statsLoop()
 	go s.capsLoop()
 	go s.updateLoop()
+	go s.nodeLoop()
 	go s.monitorLoop()
 	go s.sleepLoop()
 	go s.recapLoop(context.Background())

@@ -79,6 +79,11 @@ a.ui-li:hover .t div:first-child { color: var(--accent); }
 .ui-gnode .n { display: flex; gap: 7px; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ui-gnode .s { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ui-gnode.running { border-color: var(--green-dim); }
+.ui-gnode .l { overflow: hidden; text-overflow: ellipsis; }
+.ui-gnode .b { margin-left: auto; flex: none; font: 9.5px var(--mono); letter-spacing: .04em; color: var(--accent); border: 1px solid var(--accent); border-radius: 3px; padding: 0 4px; line-height: 14px; }
+.ui-gnode.link { cursor: pointer; } .ui-gnode.link:hover, .ui-gnode.link:focus-visible { border-color: var(--accent); outline: none; }
+.ui-card.ui-flash { animation: ui-flash 1.4s ease-out; }
+@keyframes ui-flash { 0%, 40% { box-shadow: 0 0 0 2px var(--accent); } 100% { box-shadow: 0 0 0 2px transparent; } }
 .ui-glabel { fill: var(--faint); font: 10px var(--mono); }
 .ui-graph path.ln { fill: none; stroke: var(--line3, var(--line)); stroke-width: 1.4; }
 .ui-graph path.ln.dash { stroke-dasharray: 3 4; }
@@ -317,7 +322,7 @@ select.ui-input { appearance: none; -webkit-appearance: none; color: var(--text)
     }
 
     const C = {
-      Card: (p, kids) => h("div", { class: "ui-card " + (p.tone || "") },
+      Card: (p, kids) => h("div", { class: "ui-card " + (p.tone || ""), "data-anchor": p.anchor ? str(p.anchor) : null },
         p.title || p.subtitle ? h("div", { class: "ui-card-h" }, p.title ? h("div", { class: "ui-card-t" }, str(p.title)) : null, p.subtitle ? h("div", { class: "ui-card-s" }, str(p.subtitle)) : null) : null, kids()),
       Stack: (p, kids) => h("div", { class: "ui-stack" + (p.direction === "horizontal" ? " row" : "") + (p.wrap ? " wrap" : ""),
         style: `gap:${Math.min(6, num(p.gap, 2)) * 4 + 2}px;${p.align ? "align-items:" + ({ start: "flex-start", end: "flex-end", center: "center", stretch: "stretch" }[p.align] || "normal") : ""}` }, kids()),
@@ -524,7 +529,10 @@ select.ui-input { appearance: none; -webkit-appearance: none; color: var(--text)
       for (let c = 0; c < ncols; c++) {
         const colEl = h("div", { class: "col" });
         for (const n of nodes.filter(n => col.get(str(n.id)) === c)) {
-          const b = h("div", { class: "ui-gnode " + (n.status || "") }, h("div", { class: "n" }, n.status ? h("span", { class: "dot " + ({ done: "idle", waiting: "starting" }[n.status] || n.status) }) : null, h("span", {}, str(n.label ?? n.id))), n.sub ? h("div", { class: "s" }, str(n.sub)) : null);
+          // A node with an anchor opens (scrolls to and marks) the Card with that anchor, such as a host's card.
+          const go = n.anchor ? () => { const t = [...document.querySelectorAll("[data-anchor]")].find(x => x.dataset.anchor === str(n.anchor)); if (!t) return; t.scrollIntoView({ behavior: "smooth", block: "start" }); t.classList.remove("ui-flash"); void t.offsetWidth; t.classList.add("ui-flash"); } : null;
+          const b = h("div", { class: "ui-gnode " + (n.status || "") + (go ? " link" : ""), role: go ? "button" : null, tabindex: go ? "0" : null, title: go ? "show its card" : null, onclick: go, onkeydown: go ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } } : null },
+            h("div", { class: "n" }, n.status ? h("span", { class: "dot " + ({ done: "idle", waiting: "starting" }[n.status] || n.status) }) : null, h("span", { class: "l" }, str(n.label ?? n.id)), n.badge ? h("span", { class: "b" }, str(n.badge)) : null), n.sub ? h("div", { class: "s" }, str(n.sub)) : null);
           boxes.set(str(n.id), b); colEl.append(b);
         }
         wrap.append(colEl);

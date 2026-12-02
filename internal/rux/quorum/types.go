@@ -37,6 +37,9 @@ type HostInfo struct {
 	OS         string   `json:"os"`
 	CPUs       int      `json:"cpus"`
 	Mem        uint64   `json:"mem"`
+	MemUsed    uint64   `json:"mem_used,omitempty"`
+	Disk       uint64   `json:"disk,omitempty"`
+	DiskFree   uint64   `json:"disk_free,omitempty"`
 	Load       float64  `json:"load"`
 	GuestsMax  int      `json:"guests_max"`
 	GuestsUsed int      `json:"guests_used"`
@@ -56,6 +59,7 @@ type Report struct {
 	Started   string            `json:"started,omitempty"` // RFC 3339 time the authority started
 	Guests    []json.RawMessage `json:"guests,omitempty"`  // authapi.GuestInfo, opaque here
 	Clients   []json.RawMessage `json:"clients,omitempty"` // authapi.ClientInfo of the UIs connected to this authority
+	Nodes     []json.RawMessage `json:"nodes,omitempty"`   // authapi.NodeInfo of the Proxmox nodes it reaches, opaque here
 }
 
 // AuthorityInfo is one authority in the pack view (GET /api/pack "authorities").
@@ -69,6 +73,7 @@ type AuthorityInfo struct {
 	Threads   []json.RawMessage `json:"threads,omitempty"`
 	Subagents []json.RawMessage `json:"subagents,omitempty"`
 	Guests    []json.RawMessage `json:"guests,omitempty"`
+	Nodes     []json.RawMessage `json:"nodes,omitempty"`
 }
 
 // PackSnapshot is the pack view (GET /api/pack).
