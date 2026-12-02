@@ -29,10 +29,20 @@ type skillsRequest struct {
 
 // skillsHome is the home-shaped folder the vault host reads skills from: "" for its own.
 func (n *Node) skillsHome() string {
-	if n.cfg.SkillsHome != nil {
-		return n.cfg.SkillsHome()
+	n.mu.RLock()
+	f := n.cfg.SkillsHome
+	n.mu.RUnlock()
+	if f != nil {
+		return f()
 	}
 	return ""
+}
+
+// SetSkillsHome changes the folder this authority, as the vault host, lists and sends skills from.
+func (n *Node) SetSkillsHome(f func() string) {
+	n.mu.Lock()
+	n.cfg.SkillsHome = f
+	n.mu.Unlock()
 }
 
 // vaultHostURL is the vault host's quorum URL, or "" when this authority is the vault host.

@@ -594,12 +594,8 @@ func (s *server) skillsFor(ctx context.Context, m *threadMeta, repo []rix.SkillI
 func (s *server) roxSkillArgs(t *thread, m *threadMeta, files roxFiles) []string {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	repo := files.Skills
-	if !files.SkillsRead && (m.Repo != "" || m.LocalDir != "") {
-		p := project{Repo: m.Repo, Branch: m.Branch, Dir: m.LocalDir}
-		repo, _ = s.repoSkills(ctx, p)
-	}
-	names, from, err := s.skillsFor(ctx, m, repo)
+	// The repo's skills came with the read for .rox.json (none when that failed).
+	names, from, err := s.skillsFor(ctx, m, files.Skills)
 	t.mu.Lock()
 	t.meta.SkillSync = &skillSync{Skills: names, From: from}
 	if err != nil {
