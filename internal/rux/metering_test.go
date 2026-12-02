@@ -329,6 +329,15 @@ func TestTaskLimitAndProjectDefault(t *testing.T) {
 	if r := s.rosterOf(task); r.Spend.LimitFrom != "task" || r.Spend.Blocked {
 		t.Fatalf("task spend after raising: %+v", r.Spend)
 	}
+	// Removing the task's own limit falls back to the project's (reached again), and says so.
+	postJSON(t, srv.URL+"/api/threads/T/budget", `{"task":true,"tokens":0}`, &out)
+	if !hasEvent(task, `"raised":true`, "budget now 1k tokens", "reached") {
+		t.Error("no removal notice")
+	}
+	if code, _, _ := proxyCall(t, srv, "A-tok", "/proxy/anthropic/v1/messages", `{}`); code != 402 {
+		t.Fatalf("back on the project's limit: %d", code)
+	}
+	postJSON(t, srv.URL+"/api/threads/T/budget", `{"task":true,"tokens":5000}`, &out)
 	// The summary carries it for the pack.
 	sum := s.summaryOf(task)
 	if sum.Spend == nil || sum.TaskBudget == nil || sum.TaskBudget.Tokens != 5000 || sum.Usage == nil {

@@ -510,8 +510,13 @@ func (s *server) announce(t *thread, scope string, b *authapi.Budget, usd float6
 	name := cmpOr(m.Name, cmpOr(m.Title, m.ID))
 	var text string
 	switch {
+	case raised && !hasLimit(b):
+		text = fmt.Sprintf("%s's budget removed: %s spent", map[string]string{"agent": name, "task": "the task"}[scope], usdText(usd))
 	case raised:
-		text = fmt.Sprintf("budget raised to %s: %s spent (%.0f%%)", budgetLimitText(b), spentText(b, usd, tok), pct)
+		text = fmt.Sprintf("budget now %s: %s spent (%.0f%%)", budgetLimitText(b), spentText(b, usd, tok), pct)
+		if lvl == 100 {
+			text += ", reached: model calls are refused"
+		}
 	case lvl == 100 && scope == "agent":
 		text = fmt.Sprintf("%s reached its budget: %s of %s. Its model calls are refused until you raise it.", name, spentText(b, usd, tok), budgetLimitText(b))
 	case lvl == 100:
