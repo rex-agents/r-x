@@ -2,9 +2,8 @@ package rux
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
-	"net"
-	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -73,41 +72,34 @@ func sharedDemo(t *testing.T, root string) (*server, map[string]*thread) {
 // guest holds, the agent's side panel has its guest, worktree and branch, its diff opens from its
 // worktree branch, and the compare view says a pick merges; on a phone, the guest's line.
 func TestWebSharedTask(t *testing.T) {
-	root := ""
-	if os.Getenv("RUX_SHARED_DEMO") != "" {
-		root, _ = os.UserHomeDir()
-		root = filepath.Join(root, ".cache", "rux-shared-demo")
-		os.RemoveAll(root)
-	} else {
-		var err error
-		if root, err = filepath.EvalSymlinks(dataTempDir(t)); err != nil {
-			t.Fatal(err)
+	// RUX_TEST_SHOTS=DIR saves screenshots there. The checkout is then ~/work/shop (when there's
+	// none), so the paths read as they would in a guest.
+	shots := os.Getenv("RUX_TEST_SHOTS")
+	root, err := filepath.EvalSymlinks(dataTempDir(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if home, _ := os.UserHomeDir(); shots != "" && strings.HasPrefix(home, "/home/") {
+		if _, err := os.Stat(filepath.Join(home, "work", "shop")); os.IsNotExist(err) {
+			root = home
+			t.Cleanup(func() { os.RemoveAll(filepath.Join(home, "work", "shop")) })
 		}
 	}
 	s, th := sharedDemo(t, root)
-	if addr := os.Getenv("RUX_SHARED_DEMO"); addr != "" { // a long-running demo, for screenshots
-		home, _ := os.UserHomeDir()
-		t.Setenv("HOME", home)
-		for _, id := range []string{"A", "C"} {
-			th[id].mu.Lock()
-			th[id].meta.Status = "idle"
-			th[id].mu.Unlock()
-		}
-		s.callManagerTool(th["A"], "report_result", json.RawMessage(`{"summary":"Sums in the cart currency, discounts, converts and rounds once. New table test.","status":"ok","tests":{"passed":41,"failed":0,"cmd":"go test ./..."},"diff_stat":"+9 -3 in 2 files"}`))
-		app, _ := s.routes()
-		ln, err := net.Listen("tcp", addr)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Logf("demo on http://%s/#/t/T", addr)
-		go http.Serve(ln, app)
-		time.Sleep(20 * time.Minute)
-		return
-	}
 	app, _ := s.routes()
 	srv := httptest.NewServer(app)
 	t.Cleanup(srv.Close)
 	b := startChrome(t)
+	shot := func(name string) {
+		if shots == "" {
+			return
+		}
+		time.Sleep(400 * time.Millisecond) // fonts and the last paint
+		var r struct{ Data string }
+		json.Unmarshal(b.call("Page.captureScreenshot", map[string]any{"format": "png"}), &r)
+		data, _ := base64.StdEncoding.DecodeString(r.Data)
+		os.WriteFile(filepath.Join(shots, name+".png"), data, 0o644)
+	}
 	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": false})
 	b.call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `window.__errs = []; addEventListener("error", e => __errs.push(e.message)); addEventListener("unhandledrejection", e => __errs.push(String(e.reason)));`})
 	b.navigate(srv.URL + "/#/t/T")
@@ -146,6 +138,8 @@ func TestWebSharedTask(t *testing.T) {
 	if n := text(`#tstrip .acard[data-agent="orchestrator"] .wt`); n != "" {
 		t.Errorf("the orchestrator has a worktree tag: %q", n)
 	}
+	waitJS("the timeline", `document.querySelectorAll(".tl .lane").length >= 3`)
+	shot("shared-task")
 
 	// An agent's side panel: where it works; its diff, from its branch.
 	b.eval(`document.querySelector('#tstrip .acard[data-agent="impl-claude"]').click()`, nil)
@@ -156,6 +150,7 @@ func TestWebSharedTask(t *testing.T) {
 			t.Errorf("where lacks %q:\n%s", want, where)
 		}
 	}
+	shot("shared-agent")
 	b.eval(`[...document.querySelectorAll(".agside .agacts button")].find(e => e.textContent === "diff").click()`, nil)
 	waitJS("the diff", `!!document.querySelector(".dlg-diff .dpatch") && document.querySelector(".dlg-diff .dpatch").innerText.includes("Discount, convert and round once")`)
 	if h := text(`.dlg-diff .dh`); !strings.Contains(h, "task/cart-rounding/impl-claude vs cart-rounding") {
@@ -167,6 +162,7 @@ func TestWebSharedTask(t *testing.T) {
 	if n := b.evalInt(`document.querySelectorAll(".dlg-diff .dpatch .a").length`); n < 3 {
 		t.Errorf("%d added lines marked", n)
 	}
+	shot("shared-diff")
 	b.eval(`document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`, nil)
 	waitJS("the diff to close, staying on the agent", `!document.querySelector(".dlg-diff") && location.hash === "#/t/T/a/impl-claude"`)
 	b.navigate(srv.URL + "/#/t/T/a/critic")
@@ -203,9 +199,11 @@ func TestWebSharedTask(t *testing.T) {
 	s.afterFanIn(context.Background(), th["T"])
 	b.navigate(srv.URL + "/#/t/T/results")
 	waitJS("the compare view", `document.querySelectorAll(".cmp .ccol").length === 2 && !!document.querySelector('.ccol[data-agent="impl-codex"] button[data-diff]')`)
-	if n := text(`.res`); !strings.Contains(n, "Picking merges the agent's worktree branch into the task's branch") {
+	if n := text(`.res`); !strings.Contains(n, "Picking merges the agent's worktree branch into the task's branch") || !strings.Contains(n, "cart-rounding ← the agent's worktree branch") {
 		t.Errorf("the pick note: %s", n)
 	}
+	b.eval(`document.querySelector(".ccol .cf").scrollIntoView({ block: "center" })`, nil)
+	shot("shared-compare")
 	b.eval(`document.querySelector('.ccol[data-agent="impl-codex"] button[data-diff]').click()`, nil)
 	waitJS("impl-codex's diff", `!!document.querySelector(".dlg-diff .dpatch") && document.querySelector(".dlg-diff .dpatch").innerText.includes("SumExact")`)
 	b.eval(`document.querySelector(".dlg-diff .dh button").click()`, nil)
@@ -220,10 +218,12 @@ func TestWebSharedTask(t *testing.T) {
 	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": true})
 	b.navigate(srv.URL + "/?phone#/t/T")
 	waitJS("the phone roster", `document.querySelectorAll("#tstrip .mroster .mrow").length === 4 && !!document.querySelector("#tstrip .mgs")`)
-	if g := text(`#tstrip .mgs`); !strings.Contains(g, "shared guest rv-acme-shop-7f2a91c3d4e5 · 3 agents · 6 GiB of 8 GiB reserved") {
+	if g := text(`#tstrip .mgs`); g != "shared guest · 3 agents · 6 GiB of 8 GiB reserved" {
 		t.Errorf("the phone's guest line: %q", g)
 	}
 	if w := b.evalInt(`document.documentElement.scrollWidth`); w > 390 {
 		t.Errorf("the phone page is %dpx wide", w)
 	}
+	b.eval(`document.querySelector("#main").scrollTop = 0`, nil)
+	shot("shared-phone")
 }

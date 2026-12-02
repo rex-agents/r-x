@@ -1090,7 +1090,7 @@ html[data-light] { --e-claude: #b3561a; --e-codex: #1f5fbf; --e-harness: #6d4bd8
 .acard .a3 .sg { color: var(--faint); }
 .acard .a4 { display: flex; gap: 10px; white-space: nowrap; overflow: hidden; font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
 .acard .a4 b { color: var(--muted); font-weight: 400; }
-.acard .a4 .wt { color: var(--faint); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.acard .a2 .wt { color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 100%; font-size: 11.5px; }
 .task-sum .gshare { display: inline-flex; gap: 6px; align-items: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-sum .gshare .meter { width: 54px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; flex: none; }
 .task-sum .gshare .meter b { display: block; height: 100%; background: var(--accent); }
@@ -4834,10 +4834,10 @@ function rosterView(task, { current = "", phone = narrow() } = {}) {
       h("span", { class: "r" }, a.name === "orchestrator" ? agentModel(a) : [agentCost(a), h("span", { class: "el" }, agentElapsed(a))].flatMap((x, i) => i ? [" · ", x] : [x])));
     return h("a", { class: "acard " + engClass(a), href, role: "listitem", "data-agent": a.name, "aria-current": a.name === current ? "true" : "false" },
       h("div", { class: "a1" }, h("span", { class: "dot " + packDot(a.status) }), h("b", {}, a.name), a.role ? h("span", { class: "arole" }, a.role) : null),
-      h("div", { class: "a2" }, engBadge(a), a.account ? h("span", {}, a.provider ? a.provider + "@" + a.account : a.account) : null),
+      h("div", { class: "a2" }, engBadge(a), a.account ? h("span", {}, a.provider ? a.provider + "@" + a.account : a.account) : null, whereTag(a)),
       h("div", { class: "a3 " + cls, title: a.result?.summary || a.step || "" }, h("span", { class: "sg" }, sg), txt),
       h("div", { class: "a4" }, h("span", {}, h("b", {}, agentCost(a))), a.tokens ? h("span", {}, fmtTok(a.tokens)) : null, h("span", { class: "el" }, agentElapsed(a)),
-        a.budget?.usd ? h("span", {}, "cap $" + a.budget.usd) : null, a.result?.diff_stat ? h("span", {}, a.result.diff_stat) : null, whereTag(a)));
+        a.budget?.usd ? h("span", {}, "cap $" + a.budget.usd) : null, a.result?.diff_stat ? h("span", {}, a.result.diff_stat) : null));
   };
   function drawSum(list) {
     if (!phone) return;
@@ -4847,7 +4847,7 @@ function rosterView(task, { current = "", phone = narrow() } = {}) {
     if (sum) sum.replaceWith(nsum); else el.prepend(nsum);
     sum = nsum;
     // The task's agents share its guest: say so, with what they reserve of it.
-    const ng = last?.guest ? h("div", { class: "mgs", "data-guest": last.guest.name || "" }, guestShareText(last.guest)) : null;
+    const g = last?.guest, ng = g ? h("div", { class: "mgs", "data-guest": g.name || "", title: guestShareText(g) }, `shared guest · ${plural(g.writers + g.readers, "agent")} · ${gibOf(g.need)} of ${gibOf(g.memory)} reserved`) : null;
     if (gline) gline.remove();
     if (ng) sum.after(ng);
     gline = ng;
@@ -4983,7 +4983,8 @@ function resultsView(task, { onPick, onCombine } = {}) {
     if (cols.length) out.push(grid);
     else out.push(h("div", { class: "tx-empty" }, "no agent has reported a result yet"));
     if (cols.length && !pick) out.push(h("div", { class: "pnote2" }, h("div", { class: "al-h" }, h("span", { class: "al-k" }, "◆ picking"),
-      h("span", { class: "al-t" }, (res.base || "the default branch") + " ← the agent's branch"), h("span", { class: "pill" }, "never merged")),
+      h("span", { class: "al-t" }, cols.some(c => c.agent.placement === "shared") ? (meta?.branch || "the task's branch") + " ← the agent's worktree branch" : (res.base || "the default branch") + " ← the agent's branch"),
+      h("span", { class: "pill" }, cols.some(c => c.agent.placement === "shared") ? "PR never merged" : "never merged")),
       h("div", { class: "al-q" }, (cols.some(c => c.agent.placement === "shared") ? "Picking merges the agent's worktree branch into the task's branch, in the task's guest, and " + (res.repo ? "opens the task's PR" : "keeps it there") : res.repo ? "Picking opens a PR from the agent's branch" : "Picking marks the agent's work as the one kept") + ", stops the other agents and keeps their branches. A conflict stops the pick and asks you. Merging the PR stays with you.")));
     el.replaceChildren(...out);
   }
