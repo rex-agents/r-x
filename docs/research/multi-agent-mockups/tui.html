@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>6 · TUI — rux mockup</title>
+<link rel="stylesheet" href="mock.css">
+<script src="mock.js"></script>
+</head>
+<body>
+<!-- 6. The authority TUI (internal/rux/authtui): the daily list with the task's agents nested under it,
+     and the docked pane showing the task. Generated text, drawn in the TUI's palette. -->
+<main><div style="padding:20px;display:grid;gap:14px;justify-items:start">
+<div class="lbl">rux · 160 columns: daily list, task docked on the right</div>
+<div class="term"> <span class="a">rux</span>  <span class="b">WORK</span>  <span class="d">MONITOR  SETTINGS</span>                                                                     <span class="g">●</span> <span class="d">live · jarvis · term 7 · vault ok</span>
+<span class="f">──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────</span>
+<span class="d"> TODAY wed, dec 2</span>                           <span class="d">daily ▾</span>     <span class="f">│</span> <span class="b">Fix multi-currency rounding in cart totals</span>   <span class="d">acme/shop</span>
+                                                        <span class="f">│</span> <span class="d">task/cart-rounding · /bake-off · 17m · $2.84 · 391k tok</span>
+<span class="a">▌</span><span class="g">●</span> <span class="b">jarvis</span>  <span class="d">today&#x27;s lead</span>                                 <span class="f">│</span> <span class="d">plan</span> <span class="g">✓</span> → <span class="a">implement ×2</span> → <span class="d">review → compare → pick</span>
+<span class="a">▌</span>  <span class="d">running · 4/9 threads working</span>                        <span class="f">│</span>
+                                                        <span class="f">│</span> <span class="d">AGENTS</span>                                    <span class="d">cost   tok  time</span>
+<span class="d"> TODAY&#x27;S PROJECTS</span>                                       <span class="f">│</span> <span class="a">❯</span> <span class="g">●</span> orchestrator  <span class="a">claude-code/opus</span>  ‖ waiting    $0.41   38k   17m
+                                                        <span class="f">│</span>   <span class="g">●</span> impl-claude   <span class="c1">claude-code/opus</span>  Bash go test $1.62  204k   14m
+ <span class="g">●</span> <span class="b">acme/shop</span>                                            <span class="f">│</span>   <span class="g">●</span> impl-codex    <span class="c2">codex/gpt-5.5</span>     edit money.go quota  131k   14m
+   <span class="d">manager idle · 3 threads</span>                             <span class="f">│</span>   <span class="y">●</span> critic        <span class="c3">deepseek/v4</span>       queued       $0.00    0k     —
+   <span class="inv">│ ● Fix multi-currency rounding     </span>                 <span class="f">│</span> <span class="f">───────────────────────────────────────────────────────────────────</span>
+   <span class="inv">│   task · 3 agents · 2 working · $2.84 </span>             <span class="f">│</span> <span class="a">›</span> /bake-off Cart totals are off by a cent when a percentage
+   │   ├ <span class="c1">■</span> impl-claude   <span class="g">●</span> <span class="d">Bash · 14m</span>                   <span class="f">│</span>   discount applies to a EUR cart shown in USD. Fix it…
+   │   ├ <span class="c2">■</span> impl-codex    <span class="g">●</span> <span class="d">edit · 14m</span>                   <span class="f">│</span>
+   │   └ <span class="c3">■</span> critic        <span class="y">●</span> <span class="d">queued</span>                       <span class="f">│</span> <span class="a">O</span> <span class="a">orchestrator</span>                                        <span class="f">10:02</span>
+   │ <span class="g">●</span> Checkout: Apple Pay button                       <span class="f">│</span>   Plan: cart.Total rounds per line before summing. Starting two
+   │   <span class="d">running · acme-shop-a10 · 41m</span>                    <span class="f">│</span>   implementers on worktrees and a reviewer for after.
+   │ <span class="f">●</span> Bump stripe-go to v82                            <span class="f">│</span>   <span class="f">── started 3 agents: impl-claude, impl-codex, critic (queued) ──</span>
+   │   <span class="d">done · 2h</span>                                        <span class="f">│</span>
+                                                        <span class="f">│</span> <span class="c1">C</span> <span class="c1">impl-claude</span>  <span class="f">12 steps</span>                         <span class="f">10:03–10:14</span>
+ <span class="g">●</span> <span class="b">acme/storefront-ios</span>                                  <span class="f">│</span>   <span class="f">●</span> Edit cart/total.go +18 −7                                <span class="g">✓</span>
+   <span class="d">manager running · 1 thread</span>                           <span class="f">│</span>   <span class="f">●</span> Bash go test ./cart/... -run Rounding                    <span class="y">⠼</span>
+                                                        <span class="f">│</span>
+ <span class="d">EARLIER ─────────────────────────────────────</span>          <span class="f">│</span> <span class="c2">X</span> <span class="c2">impl-codex</span>  <span class="f">9 steps</span>                           <span class="f">10:03–10:15</span>
+                                                        <span class="f">│</span>   Rounding should happen once, in the display currency, after
+ <span class="d">yesterday tue, dec 1</span>                        <span class="d">▾</span>          <span class="f">│</span>   the discount. Adding Money.SumExact (big.Rat)…
+ <span class="d">5 threads · shop, storefront-ios</span>                       <span class="f">│</span>   <span class="f">●</span> edit cart/money.go                                       <span class="y">⠼</span>
+                                                        <span class="f">│</span> <span class="f">───────────────────────────────────────────────────────────────────</span>
+                                                        <span class="f">│</span> <span class="d">to</span> <span class="a">orchestrator</span> <span class="d">▾  (@name: one agent)</span>
+                                                        <span class="f">│</span> <span class="a">›</span> _
+<span class="f">──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────</span>
+ <span class="d">pack › acme/shop › Fix multi-currency rounding › agents</span>     <span class="b">↑↓</span> <span class="d">agent</span>  <span class="b">enter</span> <span class="d">open agent</span>  <span class="b">@</span> <span class="d">message one</span>  <span class="b">x</span> <span class="d">interrupt one</span>  <span class="b">r</span> <span class="d">results</span>  <span class="b">esc</span> <span class="d">list</span></div>
+<div class="lbl" style="margin-top:8px">under 100 columns, or <b>enter</b> on an agent row: one agent full screen</div>
+<div class="term"> <span class="a">‹</span> <span class="b">impl-claude</span>  <span class="c1">claude-code/opus-5.5</span>  <span class="g">●</span> working 14m
+ <span class="d">Fix multi-currency rounding › agent 2 of 4 · read-write · wt .claude</span>
+ <span class="d">$1.62 / $4.00 cap · 204k tok · anthropic@work</span>
+ <span class="f">────────────────────────────────────────────────────────────────────</span>
+ <span class="d">orchestrator → impl-claude</span>
+ <span class="a">›</span> Fix rounding in cart.Total for converted carts with percentage
+   discounts. Work in your worktree. Add a regression test.
+
+ <span class="f">●</span> Read cart/total.go                                            <span class="g">✓</span>
+ <span class="v">▾ Task · Explore</span> where else is Money.Round called?   <span class="f">9 steps</span> <span class="g">✓</span>
+   <span class="v">│</span> <span class="f">●</span> Grep Round\( in **/*.go — 6 files                          <span class="g">✓</span>
+   <span class="v">│</span> <span class="f">●</span> Read pricing/discount.go, checkout/summary.go               <span class="g">✓</span>
+   <span class="v">│</span> → 3 callers round per line; only cart.Total converts first.
+
+ Found it: cart.Total converts each line, rounds it, then applies
+ the discount to the rounded sum. Fix: sum, discount, convert once,
+ round once.
+ <span class="f">●</span> Edit cart/total.go +18 −7                                      <span class="g">✓</span>
+ <span class="f">●</span> Bash go test ./cart/... -run Rounding                          <span class="y">⠼</span>
+ <span class="f">────────────────────────────────────────────────────────────────────</span>
+ <span class="d">to</span> <span class="c1">impl-claude</span> <span class="d">(queued until its step ends)</span>
+ <span class="a">›</span> Also cover the JPY case_
+ <span class="f">────────────────────────────────────────────────────────────────────</span>
+ <span class="b">[ ]</span> <span class="d">prev/next agent</span>  <span class="b">x</span> <span class="d">interrupt</span>  <span class="b">d</span> <span class="d">diff</span>  <span class="b">esc</span> <span class="d">back to the task</span>
+</div>
+<p class="hint" style="max-width:900px;line-height:1.7">The AGENTS block is drawn from <code>thread.status</code>/<code>agent.status</code> only and cached like other transcript entries; the spinner (⠼) lives in the step line, not the block, so a frame redraws one line (the lag fixed in #29). There is no <b>tab</b> to cycle agents: <b>↑↓</b> in the block, <b>[ ]</b> in an agent, <b>@name</b> in the composer.</p>
+</div></main>
+</body>
+</html>

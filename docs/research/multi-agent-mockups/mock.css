@@ -237,7 +237,7 @@ pre { font: 12.5px/1.55 var(--mono); background: var(--panel); border: 1px solid
 .src.mac { color: var(--text); }
 .src.repo { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
 .src.plugin { color: var(--accent2); border-color: color-mix(in srgb, var(--accent2) 55%, transparent); }
-.sync { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.sync { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; }
 .sync .g { display: flex; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: var(--panel); font-size: 12.5px; }
 .sync .g div { display: grid; min-width: 0; }
 .sync .g b { color: var(--bright); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

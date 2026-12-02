@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5 · project settings → skills — rux mockup</title>
+<link rel="stylesheet" href="mock.css">
+<script src="mock.js"></script>
+</head>
+<body>
+<!-- 5. Project settings (showProjectSettings in index.html) gains a "skills" section next to "actions".
+     It edits project.Skills; rix sync takes the list per guest (today it copies every skill, globally). -->
+<div class="pane-bar"><div class="bar-in">
+  <a class="back" href="index.html">‹</a>
+  <div class="thdr"><span class="title">acme/shop · settings</span><span class="tproj">github.com/acme/shop</span></div>
+</div></div>
+
+<main><div class="col" style="max-width:900px">
+  <div class="filter" style="padding-top:18px">
+    <button>defaults</button><button>zone</button><button>model accounts</button><button aria-pressed="true">skills</button><button>notes</button><button>actions</button>
+  </div>
+
+  <div class="psec">
+    <h2 class="lbl">skills <span class="hint" style="text-transform:none;letter-spacing:0">9 of 14 go into this project's guests</span></h2>
+    <p class="hint" style="line-height:1.7;max-width:760px">Skills are folders an agent loads on demand (a <code style="color:var(--accent)">SKILL.md</code> plus scripts). The ones switched on are copied into every new guest of this project; the ones in the repo come with the checkout. Skills can run code, so only switch on what you'd let this project's agents run.</p>
+
+    <div class="sk-tools">
+      <span class="seg2"><button>all on (as today)</button><button aria-pressed="true">choose for this project</button></span>
+      <span class="spacer"></span>
+      <label class="search">⌕ <input placeholder="filter skills"></label>
+    </div>
+
+    <div class="sk-group"><div class="gh"><h2 class="lbl">from rux</h2><span class="hint">built in, versioned with rux</span></div>
+      <div class="panel">
+        <div class="sk"><div class="n"><b>bake-off</b><span class="src rux">rux</span><span class="tbuilt">orchestrates agents</span></div>
+          <div class="d">Implement with two engines on separate worktrees, have a third review, compare, pick.</div>
+          <div class="m"><span class="cap">claude-code</span><span class="cap">codex</span><span class="cap off">harness</span><span>· needs spawn_agent</span></div>
+          <button class="switch tg" role="switch" aria-checked="true"></button></div>
+        <div class="sk"><div class="n"><b>rux-ui</b><span class="src rux">rux</span></div>
+          <div class="d">Screenshots, shared files, rich UI and review links in the thread.</div>
+          <div class="m"><span class="cap">claude-code</span><span class="cap">codex</span><span class="cap">harness</span></div>
+          <button class="switch tg" role="switch" aria-checked="true"></button></div>
+      </div>
+    </div>
+
+    <div class="sk-group"><div class="gh"><h2 class="lbl">from your mac</h2><span class="hint">~/.claude/skills · ~/.codex/skills · ~/.agents/skills on the vault host</span><button class="btn sm quiet">rescan</button></div>
+      <div class="panel">
+        <div class="sk"><div class="n"><b>go-testing</b><span class="src mac">~/.agents/skills</span></div>
+          <div class="d">Table-driven tests, -race, golden files, the repo's test helpers.</div>
+          <div class="m"><span class="cap">claude-code</span><span class="cap">codex</span><span class="cap">harness</span><span>· 3 files · 9 KB</span></div>
+          <button class="switch tg" role="switch" aria-checked="true"></button></div>
+        <div class="sk"><div class="n"><b>release-notes</b><span class="src mac">~/.claude/skills</span></div>
+          <div class="d">Drafts release notes from merged PRs since the last tag.</div>
+          <div class="m"><span class="cap">claude-code</span><span class="cap off">codex</span><span class="cap">harness</span><span>· uses gh</span></div>
+          <button class="switch tg" role="switch" aria-checked="true"></button></div>
+        <div class="sk"><div class="n"><b>pdf-forms</b><span class="src mac">~/.claude/skills</span></div>
+          <div class="d">Fill and flatten PDF forms with pypdf.</div>
+          <div class="m"><span class="cap">claude-code</span><span class="cap off">codex</span><span class="cap">harness</span><span>· scripts/ runs Python · 2.1 MB</span></div>
+          <button class="switch tg" role="switch" aria-checked="false"></button></div>
+        <div class="sk"><div class="n"><b>infra-deploy</b><span class="src mac">~/.codex/skills</span><span class="pill bad" style="font-size:11px;padding:0 8px">secret found</span></div>
+          <div class="d">Deploys the staging stack with terraform.</div>
+          <div class="warnline">! <code>infra-deploy/.env</code> looks like credentials (AWS_SECRET_ACCESS_KEY). It's never copied; the rest of the skill is.</div>
+          <div class="m"><span class="cap">claude-code</span><span class="cap">codex</span><span class="cap">harness</span></div>
+          <button class="switch tg" role="switch" aria-checked="false"></button></div>
+      </div>
+    </div>
+
+    <div class="sk-group"><div class="gh"><h2 class="lbl">from plugins</h2><span class="hint">Claude Code plugins enabled on your mac</span></div>
+      <div class="panel">
+        <div class="sk"><div class="n"><b>ui-polish</b><span class="src plugin">plugin · acme-tools</span></div>
+          <div class="d">Spacing, contrast and empty-state checks for web UI changes.</div>
+          <div class="m"><span class="cap">claude-code</span><span class="cap off">codex</span><span class="cap">harness</span><span>· hooks in the plugin are not copied</span></div>
+          <button class="switch tg" role="switch" aria-checked="true"></button></div>
+      </div>
+    </div>
+
+    <div class="sk-group"><div class="gh"><h2 class="lbl">in the repo</h2><span class="hint">acme/shop · .claude/skills, .agents/skills — come with the checkout</span></div>
+      <div class="panel">
+        <div class="sk"><div class="n"><b>shop-money</b><span class="src repo">repo</span></div>
+          <div class="d">Money is int64 minor units; round once; banker's rounding; currency table.</div>
+          <div class="m"><span class="cap">claude-code</span><span class="cap">codex</span><span class="cap">harness</span></div>
+          <span class="tg hint">always on</span></div>
+        <div class="sk"><div class="n"><b>go-testing</b><span class="src repo">repo</span><span class="pill warn" style="font-size:11px;padding:0 8px">same name</span></div>
+          <div class="d">The repo's own go-testing skill.</div>
+          <div class="warnline">! Also on your mac. The repo's copy wins inside this project; yours is still copied to ~/.agents/skills.</div>
+          <span class="tg hint">always on</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="psec">
+    <h2 class="lbl">sync</h2>
+    <div class="fields" style="max-width:640px">
+      <div class="field"><label>when</label><span style="color:var(--bright)">on guest start, and live to running guests ▾</span></div>
+    </div>
+    <div class="sync" style="margin-top:12px">
+      <div class="g"><span class="dot ok"></span><div><b>acme-shop-7f2</b><small>9 skills · synced 2m ago</small></div></div>
+      <div class="g"><span class="dot waiting"></span><div><b>acme-shop-a10</b><small>1 change waiting · busy, syncs after turn</small></div></div>
+      <div class="g"><span class="dot"></span><div><b>acme-shop-c33</b><small>asleep · syncs on wake</small></div></div>
+    </div>
+    <div class="push-note ok" style="margin-top:14px">Skills change between turns, never during one: a running agent sees the new list on its next turn. <b>rix sync show acme/shop</b> lists exactly what a guest gets.</div>
+  </div>
+
+  <div class="actions" style="display:flex;gap:14px;align-items:center;margin:22px 0 60px"><button class="start">Save</button><span class="hint">applies to new guests now and running guests at their next turn</span></div>
+</div></main>
+</body>
+</html>
