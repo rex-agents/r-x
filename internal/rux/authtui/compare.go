@@ -97,10 +97,13 @@ func drawCompare(r authapi.TaskResults, task *authapi.ThreadSummary, w, sel int,
 			tests, tst = "failed", fg(hRed)
 		}
 		diff := "–"
-		if c.Diff.Known {
-			diff = fmt.Sprintf("+%d −%d", c.Diff.Added, c.Diff.Deleted)
-			if c.Diff.Files > 0 {
-				diff += fmt.Sprintf(" %df", c.Diff.Files)
+		if d := cmpDiff(c); d.Known {
+			diff = fmt.Sprintf("+%d −%d", d.Added, d.Deleted)
+			if !c.Diff.Known {
+				diff += "?" // as the agent reported it; rux hasn't read it from git yet
+			}
+			if d.Files > 0 {
+				diff += fmt.Sprintf(" %df", d.Files)
 			}
 		}
 		rev, rst := "–", stDim
@@ -134,13 +137,20 @@ func drawCompare(r authapi.TaskResults, task *authapi.ThreadSummary, w, sel int,
 			s += " · " + p.Reason
 		}
 		out = append(out, " "+fg(hGreen).Render(fit("  "+s+" · not merged", inner)))
+	case r.Approval != nil:
+		// A pick the orchestrator (or auto-pick) asked for: confirm it in the app, or pick here (p).
+		s := "● confirm the pick in the app: " + r.Approval.Agent + " (commit " + shortCommit(r.Approval.Commit) + ")"
+		out = append(out, " "+fg(hYellow).Render(fit("  "+s, inner)))
 	case r.Compare:
 		s := "● needs your pick"
 		if task.NeedsPick || !r.Settings.Auto {
 			s += ": auto-pick is off"
 		}
-		if r.Decision.Clear {
-			s += " · " + r.Decision.Agent + " looks like the winner (" + r.Decision.Reason + ")"
+		switch {
+		case r.Decision.Clear:
+			s += " · " + r.Decision.Agent + " is the clear winner (" + r.Decision.Reason + ")"
+		case r.Decision.Suggest != "":
+			s += " · " + r.Decision.Suggest + " looks like the winner (" + r.Decision.SuggestReason + ")"
 		}
 		out = append(out, " "+fg(hYellow).Render(fit("  "+s, inner)))
 	}
@@ -200,4 +210,19 @@ func pickedText(msg pickedMsg) string {
 		s += ": " + msg.pick.Error
 	}
 	return s
+}
+
+// cmpDiff is a column's diff size: rux's own (from git) when it has one, else the reported.
+func cmpDiff(c authapi.ResultColumn) authapi.DiffSize {
+	if c.Diff.Known {
+		return c.Diff
+	}
+	return c.ReportedDiff
+}
+
+func shortCommit(c string) string {
+	if len(c) > 7 {
+		return c[:7]
+	}
+	return c
 }

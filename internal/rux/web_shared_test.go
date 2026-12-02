@@ -198,8 +198,8 @@ func TestWebSharedTask(t *testing.T) {
 	}
 	s.afterFanIn(context.Background(), th["T"])
 	b.navigate(srv.URL + "/#/t/T/results")
-	waitJS("the compare view", `document.querySelectorAll(".cmp .ccol").length === 2 && !!document.querySelector('.ccol[data-agent="impl-codex"] button[data-diff]') && document.querySelector(".res").textContent.includes("Picking merges")`)
-	if n := text(`.res`); !strings.Contains(n, "Picking merges the agent's worktree branch into the task's branch") || !strings.Contains(n, "cart-rounding ← the agent's worktree branch") {
+	waitJS("the compare view", `document.querySelectorAll(".cmp .ccol").length === 2 && !!document.querySelector('.ccol[data-agent="impl-codex"] button[data-diff]') && document.querySelector(".res").textContent.includes("Picking builds")`)
+	if n := text(`.res`); !strings.Contains(n, "Picking builds rux/task-T from the base") || !strings.Contains(n, "in a worktree of its own") || !strings.Contains(n, "← rux/task-T") {
 		t.Errorf("the pick note: %s", n)
 	}
 	b.eval(`document.querySelector(".ccol .cf").scrollIntoView({ block: "center" })`, nil)
