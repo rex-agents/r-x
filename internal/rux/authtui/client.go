@@ -423,3 +423,11 @@ func (c *Client) native(path string, in any) (authapi.NativeHandoff, error) {
 	}
 	return out, err
 }
+
+// Pick is POST /api/threads/{task}/pick: keep agent's work after a fan-out (a PR from its branch;
+// the other agents are stopped, their branches kept; nothing is merged).
+func (c *Client) Pick(task, agent string) (authapi.TaskPick, error) {
+	var p authapi.TaskPick
+	err := c.do("POST", "/api/threads/"+url.PathEscape(task)+"/pick", map[string]any{"agent": agent}, &p)
+	return p, err
+}
