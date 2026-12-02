@@ -198,7 +198,7 @@ func TestWebSharedTask(t *testing.T) {
 	}
 	s.afterFanIn(context.Background(), th["T"])
 	b.navigate(srv.URL + "/#/t/T/results")
-	waitJS("the compare view", `document.querySelectorAll(".cmp .ccol").length === 2 && !!document.querySelector('.ccol[data-agent="impl-codex"] button[data-diff]')`)
+	waitJS("the compare view", `document.querySelectorAll(".cmp .ccol").length === 2 && !!document.querySelector('.ccol[data-agent="impl-codex"] button[data-diff]') && document.querySelector(".res").textContent.includes("Picking merges")`)
 	if n := text(`.res`); !strings.Contains(n, "Picking merges the agent's worktree branch into the task's branch") || !strings.Contains(n, "cart-rounding ← the agent's worktree branch") {
 		t.Errorf("the pick note: %s", n)
 	}
