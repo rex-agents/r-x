@@ -76,7 +76,7 @@ func fakeRoxShared(t *testing.T, s *server) string {
 	return log
 }
 
-// unquoted undoes a quote inside a quoted script: '\'' is '.
+// unquoted undoes a quote inside a quoted script: '\” is '.
 func unquoted(s string) string { return strings.ReplaceAll(s, `'\''`, `'`) }
 
 // fakeRunnerBin stands in for the rux binary the local backend starts runners with: it logs their

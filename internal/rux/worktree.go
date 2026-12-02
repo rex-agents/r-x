@@ -107,7 +107,7 @@ func (s *server) sharersOf(task *thread) []*thread {
 // guestShare is what a task's guest holds: GET …/agents's "guest", for the roster and the monitor.
 type guestShare struct {
 	Name    string `json:"name,omitempty"`
-	Memory  uint64 `json:"memory"`  // bytes; rux's default when the guest didn't say
+	Memory  uint64 `json:"memory"` // bytes; rux's default when the guest didn't say
 	CPUs    int    `json:"cpus,omitempty"`
 	Need    uint64 `json:"need"`    // what its agents reserve of it
 	Writers int    `json:"writers"` // shared agents with worktrees of their own

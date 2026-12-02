@@ -44,9 +44,9 @@ type TaskPick struct {
 	// "merge" or "up to date"), for a shared agent's pick.
 	From   string `json:"from,omitempty"`
 	Merged string `json:"merged,omitempty"`
-	Base    string `json:"base,omitempty"`
-	PR      int    `json:"pr,omitempty"`
-	PRURL   string `json:"pr_url,omitempty"`
+	Base   string `json:"base,omitempty"`
+	PR     int    `json:"pr,omitempty"`
+	PRURL  string `json:"pr_url,omitempty"`
 	// By is who picked: "user", "auto" (rux's auto-pick, the project's setting) or
 	// "orchestrator" (relaying the user's choice).
 	By     string `json:"by"`
