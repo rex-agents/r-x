@@ -121,7 +121,9 @@ func TestNodesAcrossThePack(t *testing.T) {
 	addThread(t, a, threadMeta{ID: "ta", Title: "fix the login bug", Project: "web", Status: "idle", Backend: "rox", Runtime: "proxmox", Guest: "g-a", Updated: time.Now(), Created: time.Now()})
 	addThread(t, b, threadMeta{ID: "tb", Title: "docs pass", Project: "web", Status: "idle", Backend: "rox", Runtime: "proxmox-vm", Guest: "g-b", Updated: time.Now(), Created: time.Now()})
 	// rox ls on a lists its Proxmox guest too; it belongs under the node.
-	a.s.guestLister = func() []roxGuest { return []roxGuest{{Name: "g-a", Backend: "proxmox", Phase: "running"}, {Name: "box", Backend: "container", Phase: "running"}} }
+	a.s.guestLister = func() []roxGuest {
+		return []roxGuest{{Name: "g-a", Backend: "proxmox", Phase: "running"}, {Name: "box", Backend: "container", Phase: "running"}}
+	}
 	a.s.guestStats = func() []containerStat { return nil }
 	a.s.pollNodes(time.Now())
 	b.s.pollNodes(time.Now())

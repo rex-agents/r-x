@@ -48,7 +48,7 @@ type node struct {
 	guest   *authapi.GuestInfo
 	pnode   *authapi.NodeInfo  // a Proxmox node
 	nguest  *authapi.NodeGuest // a guest on a Proxmox node
-	project string // for a project card: the project id ("" for scratch)
+	project string             // for a project card: the project id ("" for scratch)
 	scratch bool
 	noMgr   bool // a project with threads but no manager
 	// project card figures
@@ -588,7 +588,9 @@ func sortedGuests(gs []authapi.NodeGuest) []authapi.NodeGuest {
 		}
 		return 2
 	}
-	sort.SliceStable(out, func(i, j int) bool { return rank(out[i]) < rank(out[j]) || rank(out[i]) == rank(out[j]) && out[i].VMID < out[j].VMID })
+	sort.SliceStable(out, func(i, j int) bool {
+		return rank(out[i]) < rank(out[j]) || rank(out[i]) == rank(out[j]) && out[i].VMID < out[j].VMID
+	})
 	return out
 }
 
