@@ -142,6 +142,10 @@ type threadMeta struct {
 	Role   string               `json:"role,omitempty"`
 	Budget *authapi.Budget      `json:"budget,omitempty"`
 	Result *authapi.AgentResult `json:"result,omitempty"`
+	// On a task: the agent it kept after a fan-out, and the results it last asked the user (or
+	// auto-picked) about, so a fan-out asks once (results.go).
+	Pick      *authapi.TaskPick `json:"pick,omitempty"`
+	PickAsked string            `json:"pick_asked,omitempty"`
 	// View is where you are in it, for every device: viewstate.go.
 	View *viewState `json:"view,omitempty"`
 }
@@ -1933,6 +1937,8 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("GET /api/threads/{id}/agents/stream", s.handleTaskStream)
 	app.HandleFunc("POST /api/threads/{id}/agents/interrupt", s.handleAgentsInterrupt)
 	app.HandleFunc("GET /api/threads/{id}/timeline", s.handleTimeline)
+	app.HandleFunc("GET /api/threads/{id}/results", s.handleResults)
+	app.HandleFunc("POST /api/threads/{id}/pick", s.handlePick)
 	app.HandleFunc("POST /api/threads/{id}/native", s.handleNative)
 	app.HandleFunc("POST /api/threads/{id}/native/release", s.handleNativeRelease)
 	app.HandleFunc("POST /api/threads/{id}/sleep", s.handleSleep)

@@ -564,7 +564,7 @@ func (t *thread) digestLocked() []tlItem {
 
 func (t *thread) digestEvent(se storedEvent) {
 	var e struct {
-		Type, Subtype, Text, Op, To, ID, Name, Role, From, Summary string
+		Type, Subtype, Text, Op, To, ID, Name, Role, From, Summary, Agent string
 		Code                                                       int
 		IsError                                                    bool `json:"is_error"`
 		Message                                                    struct {
@@ -647,6 +647,10 @@ func (t *thread) digestEvent(se storedEvent) {
 		}
 	case "rux_result":
 		add(tlItem{Kind: "result", Text: clipText(e.Summary, 1500)})
+	case "rux_pick":
+		add(tlItem{Kind: "pick", To: e.Agent, AgentID: e.ID, Text: clipText(e.Text, 500)})
+	case "rux_pick_needed":
+		add(tlItem{Kind: "pick_needed", Text: clipText(e.Text, 500)})
 	}
 }
 
@@ -930,9 +934,13 @@ func (s *server) waitAgents(ctx context.Context, task *thread, names []string, a
 	case anyOne && len(states) > 1:
 		head = fmt.Sprintf("An agent is done or waiting (%s).", time.Since(start).Round(time.Second))
 	}
+	after := ""
+	if !timedOut {
+		after = s.afterFanIn(ctx, task) // the fan-out may be in: auto-pick, or ask the user (results.go)
+	}
 	b, _ := json.MarshalIndent(states, "", " ")
 	return head + " States: done (ended its turn), needs_input (asked something), failed, asleep, removed, working.\n" + string(b) +
-		"\nread_thread has an agent's full transcript; link one for the user as [name](rux:thread/" + task.meta.ID + "/NAME).", nil
+		"\nread_thread has an agent's full transcript; link one for the user as [name](rux:thread/" + task.meta.ID + "/NAME)." + after, nil
 }
 
 // reportResult records an agent's result on itself, and a note of it in its task's log.
@@ -945,6 +953,9 @@ func (s *server) reportResult(t *thread, res authapi.AgentResult) error {
 		return errors.New(`status is "ok", "failed" or "partial"`)
 	}
 	res.Summary = clipText(res.Summary, 4000)
+	if res.Tests != nil {
+		res.Tests.Failing = clipList(res.Tests.Failing, 50, 200)
+	}
 	if len(res.Risks) > 20 {
 		res.Risks = res.Risks[:20]
 	}

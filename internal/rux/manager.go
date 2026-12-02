@@ -245,13 +245,26 @@ var managerTools = []mcpTool{
 		obj(map[string]any{"names": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "the agents to wait for, by name or thread id (default: all of yours)"},
 			"until":     str("all (default): wait for every one; any: return when the first is done or waiting"),
 			"timeout_s": map[string]any{"type": "integer", "minimum": 1, "maximum": 1800, "description": "give up after this many seconds (default 600) and say who's still working"}})},
-	{"report_result", "Report your result to the agent that started you, when your work is done: a summary, how the tests went, the diff's size, risks and the branch you pushed. The user and the orchestrator see it; call it once at the end (calling again replaces it).",
+	{"report_result", "Report your result to the agent that started you, when your work is done: a summary, how the tests went, the diff's size and files, risks and the branch you pushed. A reviewer also gives its verdict on the agents it reviewed (review). The user and the orchestrator see it, side by side with the others' in the compare view; call it once at the end (calling again replaces it).",
 		obj(map[string]any{"summary": str("what you did and how it turned out, in a few sentences"),
 			"status":    str("ok, failed or partial"),
-			"tests":     map[string]any{"description": `how the tests went: {"passed": N, "failed": N, "cmd": "go test ./..."}, or a sentence`},
+			"tests":     map[string]any{"description": `how the tests went: {"passed": N, "failed": N, "failing": ["TestName", …], "cmd": "go test ./..."}, or a sentence`},
 			"diff_stat": str(`the size of your change, such as "+82 -7 in 2 files" (git diff --shortstat)`),
+			"files":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "the files your change touches (git diff --name-only)"},
 			"risks":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "what could go wrong, or what a reviewer should check"},
-			"branch":    str("the branch your work is on")}, "summary")},
+			"branch":    str("the branch your work is on (pushed)"),
+			"review": map[string]any{"type": "object", "description": "reviewers only: your verdict on the agents you reviewed, by their names", "properties": map[string]any{
+				"recommend":      str("the agent whose work you recommend keeping"),
+				"clearly_better": map[string]any{"type": "boolean", "description": "the recommended work is clearly better than the others' (auto-pick may keep it on this alone)"},
+				"scores":         map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "number"}, "description": `a 0-10 score per agent: {"impl-claude": 8.6, "impl-codex": 7.4}`},
+				"risks":          map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}, "description": `risks you found, per agent: {"impl-codex": ["changes invoice.Lines without a test"]}; leave an agent out when you found none`},
+				"take":           map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "what's worth taking from the others into the recommended work"}}}}, "summary")},
+	{"task_results", "Compare your agents' results after a fan-out: each one's summary, tests, diff size, branch, cost and time, the reviewer's verdict and risks, whether one was picked, and what auto-pick makes of them. The user sees the same in the compare view.",
+		obj(map[string]any{})},
+	{"pick_result", "Keep one agent's work after a fan-out: rux opens a PR from its branch (it never merges), stops the other agents and keeps their branches. Only the user picks, unless the project's auto-pick setting is on: call it with auto: true to pick by its rules (a clear winner: its tests alone pass, or the reviewer rates it clearly better; no reviewer risks; a small diff), or without auto to relay the agent the user named. rux refuses anything else.",
+		obj(map[string]any{"agent": str("the agent whose work to keep, by name"),
+			"reason": str("why, in a sentence (shown to the user and in the PR)"),
+			"auto":   map[string]any{"type": "boolean", "description": "pick by the project's auto-pick rules rather than relaying the user's choice"}}, "agent")},
 	{"send_message", "Send a message to a worker thread, like a reply from the user. It's queued if the worker is mid-turn.",
 		obj(map[string]any{"thread_id": str("worker thread id"), "text": str("the message")}, "thread_id", "text")},
 	{"read_thread", "Read a worker thread's transcript, condensed: messages, tool calls, errors and shared files. Link it (rux:thread/ID) when you report on it.",
@@ -395,6 +408,10 @@ func (s *server) callManagerToolCtx(ctx context.Context, mgr *thread, name strin
 		Tests          json.RawMessage
 		DiffStat       string `json:"diff_stat"`
 		Risks          []string
+		Files          []string
+		Review         *authapi.AgentReview
+		Agent, Reason  string
+		Auto           bool
 	}
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &a); err != nil {
@@ -597,12 +614,22 @@ func (s *server) callManagerToolCtx(ctx context.Context, mgr *thread, name strin
 		}
 		return textContent(out), nil
 
+	case "task_results":
+		return textContent(resultsText(s.taskResults(mgr))), nil
+
+	case "pick_result":
+		out, err := s.pickResultTool(ctx, mgr, a.Agent, a.Reason, a.Auto)
+		if err != nil {
+			return nil, err
+		}
+		return textContent(out), nil
+
 	case "report_result":
 		if mgr.meta.Parent == "" && mgr.authority == "" {
 			return nil, fmt.Errorf("report_result is for an agent that another thread started; you weren't started by one, so tell the user instead")
 		}
 		res := authapi.AgentResult{Summary: a.Summary, Status: strings.TrimSpace(a.Status), Tests: parseTests(a.Tests), DiffStat: clipText(strings.TrimSpace(a.DiffStat), 200),
-			Risks: a.Risks, Branch: strings.TrimSpace(a.Branch)}
+			Risks: a.Risks, Branch: strings.TrimSpace(a.Branch), Files: clipList(a.Files, 200, 300), Review: cleanReview(a.Review)}
 		if res.Branch == "" {
 			res.Branch = mgr.view().Branch
 		}
@@ -955,6 +982,10 @@ func (t *thread) condensed(max int) string {
 			case "result":
 				fmt.Fprintf(&b, "(agent %s reported its result: %s)\n", g.Name, clipText(g.Text, 500))
 			}
+		case "rux_pick", "rux_pick_needed":
+			var g struct{ Text string }
+			json.Unmarshal(se.Ev, &g)
+			fmt.Fprintf(&b, "(%s)\n", g.Text)
 		case "rux_asset":
 			fmt.Fprintf(&b, "[shared file %s: %s]\n", e.File, e.Caption)
 		case "result":

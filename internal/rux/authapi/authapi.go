@@ -150,6 +150,8 @@ type AgentTests struct {
 	Failed int    `json:"failed,omitempty"`
 	Cmd    string `json:"cmd,omitempty"`
 	Text   string `json:"text,omitempty"` // a free-form report, when the agent gave one instead of counts
+	// Failing names the tests that failed, when the agent listed them.
+	Failing []string `json:"failing,omitempty"`
 }
 
 // AgentResult is what an agent reported with report_result: the structured end of its work.
@@ -160,7 +162,11 @@ type AgentResult struct {
 	DiffStat string      `json:"diff_stat,omitempty"`
 	Risks    []string    `json:"risks,omitempty"`
 	Branch   string      `json:"branch,omitempty"`
-	Reported string      `json:"reported"` // RFC 3339
+	// Files are the files the change touches (git diff --name-only), when the agent listed them.
+	Files []string `json:"files,omitempty"`
+	// Review is a reviewer's verdict on the other agents' results (results.go).
+	Review   *AgentReview `json:"review,omitempty"`
+	Reported string       `json:"reported"` // RFC 3339
 }
 
 // AgentSummary is one agent of a task: a thread the task started, with its name and role. A task
@@ -240,6 +246,10 @@ type ThreadSummary struct {
 	Step   string         `json:"step,omitempty"`   // as AgentSummary.Step
 	Tokens int64          `json:"tokens,omitempty"` // as AgentSummary.Tokens
 	Agents []AgentSummary `json:"agents,omitempty"` // a task's agents, oldest first: the threads it started
+	// Pick is the agent whose work a task kept after a fan-out (results.go); nil until one is picked.
+	Pick *TaskPick `json:"pick,omitempty"`
+	// NeedsPick: a task's fan-out is in, and the user hasn't picked (auto-pick didn't).
+	NeedsPick bool `json:"needs_pick,omitempty"`
 }
 
 // Event types carried by PackEvent.
