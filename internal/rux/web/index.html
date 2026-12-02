@@ -966,7 +966,7 @@ body[data-bar] .tx { padding-top: 24px; gap: 18px; }
   body:not([data-panel]) .dp-f { padding: 0; border: 0; }
   body[data-cbar]:not([data-panel]) #main { padding-bottom: var(--cbar-h); }
   /* A task's "to" row rides just above the floating composer. */
-  body:not([data-panel]) #ftr .to-row { position: fixed; z-index: 30; left: 12px; right: 12px; bottom: calc(var(--cbar-h) - 12px); padding: 4px 8px 8px; background: var(--bg); }
+  body:not([data-panel]) #ftr .to-row { position: fixed; z-index: 29; left: 0; right: 0; bottom: 0; padding: 4px 20px calc(var(--cbar-h) - 8px); background: var(--bg); }
   body:not([data-panel]) #ftr .to-row .hint { display: none; }
   body[data-task][data-cbar]:not([data-panel]) #main { padding-bottom: calc(var(--cbar-h) + 30px); }
   .msheet-wrap { display: block; position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .45); }
