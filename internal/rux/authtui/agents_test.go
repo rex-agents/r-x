@@ -10,6 +10,8 @@ import (
 
 	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 
 	"github.com/rex-agents/r-x/internal/rux/authapi"
 )
@@ -331,6 +333,7 @@ func TestTaskDump(t *testing.T) {
 	if dir == "" {
 		t.Skip("TASK_DUMP names the directory")
 	}
+	lipgloss.SetColorProfile(termenv.TrueColor) // the .ansi files keep the colors
 	write := func(name string, m *Model) {
 		v := m.View()
 		var b strings.Builder
