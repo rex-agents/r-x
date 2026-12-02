@@ -51,8 +51,8 @@ started with `rox up RUNTIME --local`, run inside the directory. That means:
   threads that already exist either.
 - The checkout's own `.rox.json` and `.rox.sh` apply, and the project's branch setting is ignored (`--local`
   copies whatever is checked out).
-- Only local runtimes work (`container`, `linux`, `macos`). `fly` and `railway` guests, an existing guest
-  (`guest`) and unsandboxed `placement.local` threads are refused with an error.
+- Only local runtimes work (`container`, `linux`, `macos`). `fly`, `railway`, `proxmox` and `proxmox-vm` guests, an
+  existing guest (`guest`) and unsandboxed `placement.local` threads are refused with an error.
 - Threads for the project always run on the authority that owns the directory. In a pack, a request for the
   project is placed there whatever the leader would choose, and one pinned to another authority is refused.
 
@@ -111,6 +111,7 @@ for containers, the engine:
 | `container:apple`, `container:docker`, `container:podman` | a container on that engine (rox's engine `container` is Apple's) |
 | `linux`, `macos` | a Tart VM (Apple Silicon Macs). `macos` covers `macos:xcode` too, as `container` covers every engine |
 | `macos:xcode` | a Tart macOS VM from the authority's Xcode template, for the iOS Simulator ([iOS guests](../rox/templates.md#ios-guests)) |
+| `proxmox`, `proxmox-vm` | an LXC container or a Linux VM on a Proxmox VE node, over Tailscale |
 | `fly`, `railway` | a cloud guest, over Tailscale |
 | `host` | no guest: the runner runs unsandboxed on the authority's machine (`placement.local`) |
 
@@ -148,6 +149,9 @@ Every authority checks which of these it can run, at startup and every 10 minute
 - `container:docker`, `container:podman`: the engine installed and running (`docker info`, `podman info`).
 - `fly`, `railway`: the CLI installed, signed in (`fly auth whoami`, `railway whoami`, or `FLY_API_TOKEN`,
   `RAILWAY_TOKEN`), and Tailscale running, which cloud guests use to reach rux.
+- `proxmox`, `proxmox-vm`: rox's config has a `proxmox` section whose node answers with the API token
+  (`GET /version` and `/nodes`, 15 s timeout) and a `template` (or `vm_template`), `ssh-keyscan` is installed,
+  and Tailscale is running, which Proxmox guests use to reach rux.
 - `host`: always.
 
 `rux authority caps` shows the result and why the rest are missing; `--refresh` checks again now.
@@ -170,7 +174,7 @@ sub-agents from `start_thread`, which takes an optional `runtime`):
   one the authority can't run fails naming what it can. `runtime` also takes `container:ENGINE`, which runs
   `rox up container --engine ENGINE`. A thread that doesn't name one gets a type both the zone allows and
   the authority can run: a container if there is one (on the host's default engine when it can), else the
-  first in the order `container:*`, `linux`, `macos`, `macos:xcode`, `fly`, `railway`.
+  first in the order `container:*`, `linux`, `macos`, `macos:xcode`, `proxmox`, `proxmox-vm`, `fly`, `railway`.
 - **Xcode guests.** `runtime: "macos:xcode"` (or a zone that allows only that) runs
   `rox up macos --image TEMPLATE`, where `TEMPLATE` is rox's Xcode template (the default template if it
   has Xcode, else the first that does), recorded on the thread as `guest_image`. Unless the thread or its

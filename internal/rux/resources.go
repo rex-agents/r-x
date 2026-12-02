@@ -104,8 +104,8 @@ func applyDefaults(req *createReq, local bool) {
 }
 
 // sizedKinds reports whether any of the guest kinds a request could be placed on is sized on its
-// authority's host (a container or a VM), so the pack should place it by host size. Fly and
-// Railway guests run elsewhere, and the host takes no size. No kinds: the runtime decides.
+// authority's host (a container or a VM), so the pack should place it by host size. Fly,
+// Railway and Proxmox guests run elsewhere, and the host takes no size. No kinds: the runtime decides.
 func sizedKinds(kinds []string, runtime string, local bool) bool {
 	if local {
 		return false
@@ -114,7 +114,7 @@ func sizedKinds(kinds []string, runtime string, local bool) bool {
 		return !remoteRuntime(runtime)
 	}
 	for _, k := range kinds {
-		if k != "fly" && k != "railway" && k != "host" {
+		if !remoteRuntime(k) && k != "host" {
 			return true
 		}
 	}
@@ -136,7 +136,7 @@ func takesSize(kinds []string) bool {
 }
 
 // checkFits fails a request this host can't give: more CPUs or memory than it has. Fly guests
-// run elsewhere, so they aren't checked.
+// and Proxmox guests run elsewhere, so they aren't checked.
 func (s *server) checkFits(runtime string, cpus int, memory string) error {
 	if remoteRuntime(runtime) || (cpus == 0 && memory == "") {
 		return nil

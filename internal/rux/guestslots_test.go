@@ -80,3 +80,26 @@ func TestGuestSlotsByMemory(t *testing.T) {
 		}
 	}
 }
+
+// Guests on another machine (Fly, Railway, a Proxmox node) don't use this host's slots, and a
+// request that can only go there isn't placed by this host's size.
+func TestRemoteGuestsUseNoSlots(t *testing.T) {
+	s, _, _ := testServer(t) // t1: a local container, one slot
+	for i, rt := range []string{"fly", "railway", "proxmox", "proxmox-vm"} {
+		id := "r" + string(rune('0'+i))
+		x, err := openThread(filepath.Join(s.dataDir, "threads", id), &threadMeta{ID: id, Token: id, Status: "idle", Backend: "rox", Guest: "rv-" + id, Runtime: rt, Memory: "16G"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.threads[id] = x
+	}
+	if n := s.guestsUsed(); n != 1 {
+		t.Errorf("slots used = %d, want 1 (remote guests use none)", n)
+	}
+	if sizedKinds([]string{"proxmox", "proxmox-vm"}, "", false) || sizedKinds([]string{"fly"}, "", false) {
+		t.Error("remote-only kinds shouldn't be placed by host size")
+	}
+	if !sizedKinds([]string{"proxmox", "container:docker"}, "", false) {
+		t.Error("a container among the kinds is sized here")
+	}
+}

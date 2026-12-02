@@ -54,7 +54,7 @@ Every placement carries the leader's term. An authority refuses a placement from
 
 Pinning (`--on NAME`) always goes to that authority. Otherwise the leader picks the authority with the most free guest slots, then the lowest load, then the one that asked.
 
-An authority has one guest slot per CPU and per 4 GiB of memory, whichever is fewer (at least one). A slot stands for 4 GiB: each of its threads that holds a guest uses one, or one per 4 GiB of the guest's memory if it asked for more (a 12G Xcode guest uses three). Threads that hold a guest are live ones, and failed ones whose guest `rox ls` still lists. Lost threads, and threads whose guest was removed, don't use one. Removing a thread whose guest is already gone completes the removal. A new thread goes only to an authority with as many free slots as its guest's memory needs, or to one with nothing running if its memory fits there.
+An authority has one guest slot per CPU and per 4 GiB of memory, whichever is fewer (at least one). A slot stands for 4 GiB: each of its threads that holds a guest uses one, or one per 4 GiB of the guest's memory if it asked for more (a 12G Xcode guest uses three). Threads that hold a guest are live ones, and failed ones whose guest `rox ls` still lists. Guests on another machine (Fly, Railway, a Proxmox node) use none of this host's slots. Lost threads, and threads whose guest was removed, don't use one. Removing a thread whose guest is already gone completes the removal. A new thread goes only to an authority with as many free slots as its guest's memory needs, or to one with nothing running if its memory fits there.
 
 ## The vault host
 

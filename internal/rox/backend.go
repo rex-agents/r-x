@@ -21,7 +21,7 @@ import (
 	"github.com/rex-agents/r-x/internal/ui"
 )
 
-// Backend runs guests of one kind. Each of the five backends implements it.
+// Backend runs guests of one kind. Each backend implements it.
 type Backend interface {
 	// Kind names what a guest is on this backend: container, VM, machine or sandbox.
 	Kind() string
@@ -44,6 +44,8 @@ type Backend interface {
 
 func backendFor(g *Guest) Backend {
 	switch {
+	case isProxmox(g.Backend):
+		return proxmoxBackends[g.Backend]
 	case g.Backend == "fly":
 		return flyBackend{}
 	case g.Backend == "railway":

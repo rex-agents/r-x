@@ -48,7 +48,7 @@ prints the log, `wait` and `stop` work as usual, and `send` and `focus` need a p
 | `--repo` | this checkout's origin | `owner/name`, an https URL, or `none` for an empty guest |
 | `--branch` | the repo's default | the branch to start from |
 | `--push` | `rux/ID` | the branch the agent pushes to |
-| `--guest-type` | `container` | `container`, `linux`, `macos`, `fly` or `railway` |
+| `--guest-type` | `container` | `container`, `linux`, `macos`, `proxmox`, `proxmox-vm`, `fly` or `railway` |
 | `--guest NAME` | | work in an existing guest, in its own checkout; `stop` leaves the guest running |
 | `--host` | this machine | a Rex host to run the guest on (see [remote hosts](remote-hosts.md)) |
 | `--memory` | 4G for containers | guest memory, such as `8G` |

@@ -228,6 +228,15 @@ func TestZoneFlag(t *testing.T) {
 func TestDetectCaps(t *testing.T) {
 	oldProbe, oldLook, oldOS, oldArch := capProbe, capLookPath, capGOOS, capGOARCH
 	t.Cleanup(func() { capProbe, capLookPath, capGOOS, capGOARCH = oldProbe, oldLook, oldOS, oldArch })
+	oldProxmox := capProxmox
+	t.Cleanup(func() { capProxmox = oldProxmox })
+	proxmoxDown := ""
+	capProxmox = func(backend string) error {
+		if proxmoxDown != "" {
+			return errors.New(proxmoxDown)
+		}
+		return nil
+	}
 	t.Setenv("FLY_API_TOKEN", "")
 	t.Setenv("RAILWAY_TOKEN", "")
 	t.Setenv("RAILWAY_API_TOKEN", "")
@@ -248,7 +257,7 @@ func TestDetectCaps(t *testing.T) {
 
 	// An Apple Silicon Mac with everything.
 	capGOOS, capGOARCH = "darwin", "arm64"
-	for _, n := range []string{"tart", "container", "docker", "podman", "fly", "railway"} {
+	for _, n := range []string{"tart", "container", "docker", "podman", "fly", "railway", "ssh-keyscan"} {
 		installed[n] = true
 	}
 	// macos:xcode depends on rox's templates, which withXcode checks after detectCaps.
@@ -262,12 +271,17 @@ func TestDetectCaps(t *testing.T) {
 	if !slices.Equal(kinds, []string{"container:apple", "container:docker", "linux", "macos", "host"}) {
 		t.Errorf("partial Mac: %v", kinds)
 	}
-	if !strings.Contains(missing["container:podman"], "isn't running") || !strings.Contains(missing["fly"], "Tailscale") {
+	if !strings.Contains(missing["container:podman"], "isn't running") || !strings.Contains(missing["fly"], "Tailscale") || !strings.Contains(missing["proxmox"], "Tailscale") {
 		t.Errorf("reasons: %v", missing)
 	}
 	failing = map[string]bool{"railway": true}
 	if _, missing := detectCaps(true); !strings.Contains(missing["railway"], "railway login") {
 		t.Errorf("railway signed out: %v", missing)
+	}
+	// A Proxmox node that refuses the token.
+	proxmoxDown = "the API token was refused"
+	if kinds, missing := detectCaps(true); slices.Contains(kinds, "proxmox-vm") || !strings.Contains(missing["proxmox-vm"], "token was refused") {
+		t.Errorf("proxmox down: %v %v", kinds, missing)
 	}
 	// A Linux box with Docker only.
 	capGOOS, capGOARCH = "linux", "amd64"

@@ -207,7 +207,7 @@ func agentSpawn(args []string) {
 	model := fs.String("model", "", "model for the agent CLI")
 	memory := fs.String("memory", "", "guest memory, such as 8G (default: 4G for a container, rox's for other runtimes)")
 	cpus := fs.Int("cpus", 0, "guest CPUs (default: rox's)")
-	guestType := fs.String("guest-type", "container", "rox runtime for a new guest: container, linux, macos, fly or railway")
+	guestType := fs.String("guest-type", "container", "rox runtime for a new guest: container, linux, macos, proxmox, proxmox-vm, fly or railway")
 	existing := fs.String("guest", "", "run in this existing rox guest instead of a new one (stop leaves it running)")
 	perm := fs.String("permission-mode", "", "claude --permission-mode (default: skip permission prompts, since the guest is a sandbox)")
 	promptFile := fs.String("prompt-file", "", "read the prompt from this file (- for stdin)")

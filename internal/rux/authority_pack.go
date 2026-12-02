@@ -268,9 +268,9 @@ func (s *server) guestsUsed() int {
 	n := 0
 	for _, t := range ts {
 		t.mu.Lock()
-		guest, backend, status, memory := t.meta.Guest, t.meta.Backend, t.meta.Status, t.meta.Memory
+		guest, backend, status, memory, runtime := t.meta.Guest, t.meta.Backend, t.meta.Status, t.meta.Memory, t.meta.Runtime
 		t.mu.Unlock()
-		if guest == "" || backend == "local" {
+		if guest == "" || backend == "local" || remoteRuntime(runtime) { // Fly, Railway and Proxmox guests use another machine's room
 			continue
 		}
 		switch status {
