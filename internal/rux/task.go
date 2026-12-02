@@ -674,6 +674,8 @@ func (t *thread) digestEvent(se storedEvent) {
 		add(tlItem{Kind: "pick", To: e.Agent, AgentID: e.ID, Text: clipText(e.Text, 500)})
 	case "rux_pick_needed":
 		add(tlItem{Kind: "pick_needed", Text: clipText(e.Text, 500)})
+	case "rux_budget":
+		add(tlItem{Kind: "budget", Text: clipText(e.Text, 500)})
 	}
 }
 

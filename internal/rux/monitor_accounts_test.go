@@ -39,6 +39,39 @@ func TestSpendByAccount(t *testing.T) {
 	}
 }
 
+// With the proxy metering them, Codex and harness threads have a cost too, and each account says
+// whether its estimate is billed (API key) or covered by a plan, with its quota.
+func TestSpendCardMetered(t *testing.T) {
+	s := &server{}
+	threads := []authapi.ThreadSummary{
+		{ID: "a", Title: "claude sub", Provider: "anthropic", Account: "work", Cost: 4, CostWeek: 4, CostToday: 1, Tokens: 900000,
+			Usage: &authapi.Usage{Plan: authapi.PlanSubscription, USD: 4, Quota: []authapi.Quota{{Name: "5h", UsedPct: 42}}}, Updated: "2026-12-02T10:00:00Z"},
+		{ID: "d", Title: "codex job", Provider: "openai", Account: "client-x", Model: "codex/gpt-5.1-codex", Cost: 2.5, CostWeek: 2.5, Tokens: 300000,
+			Usage: &authapi.Usage{Plan: authapi.PlanChatGPT, USD: 2.5}},
+		{ID: "e", Title: "gemini job", Provider: "gemini", Account: "work", Engine: "harness", Model: "gemini/gemini-2.5-pro", Cost: 0.75, CostWeek: 0.75, Tokens: 100000,
+			Usage: &authapi.Usage{Plan: authapi.PlanAPI, USD: 0.75}},
+	}
+	got := spendByAccount(threads)
+	for _, a := range got {
+		if a.Untracked != 0 {
+			t.Errorf("%s: %d untracked", a.Label, a.Untracked)
+		}
+	}
+	if got[0].Label != "claude · work" || got[0].billing() != "est. · covered by plan" || quotaText(got[0].Quota) != "5h 42%" ||
+		got[1].billing() != "est. · covered by plan (ChatGPT)" || got[2].billing() != "est. · billed (API key)" {
+		t.Fatalf("accounts: %+v", got)
+	}
+	b, _ := json.Marshal(s.accountsCard(threads, nil))
+	for _, want := range []string{"$2.50", "$0.75", "300k", "covered by plan (ChatGPT)", "billed (API key)", "5h 42%", `"quota"`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("card lacks %q: %s", want, b)
+		}
+	}
+	if strings.Contains(string(b), `":"not tracked"`) {
+		t.Errorf("a metered thread shows as not tracked: %s", b)
+	}
+}
+
 func TestAccountsCardOptIn(t *testing.T) {
 	s := &server{}
 	plain := []authapi.ThreadSummary{{ID: "a", Provider: "anthropic", Cost: 3, CostWeek: 3}}
@@ -53,7 +86,7 @@ func TestAccountsCardOptIn(t *testing.T) {
 		authapi.ThreadSummary{ID: "c", Title: "codex job", Provider: "openai", Account: "client-x", Model: "codex", Authority: "nuc"})
 	card := s.accountsCard(pinned, nil)
 	b, _ := json.Marshal(card)
-	for _, want := range []string{"Spend by account", "claude · work", "claude · default", "$1.50", "not tracked", "fix login", "codex · client-x", "API-price estimate"} {
+	for _, want := range []string{"Spend by account", "claude · work", "claude · default", "$1.50", "not tracked", "fix login", "codex · client-x", "Estimated at list prices"} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("card lacks %q: %s", want, b)
 		}

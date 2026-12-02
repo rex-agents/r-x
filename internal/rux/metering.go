@@ -434,7 +434,11 @@ func (s *server) budgetRefusal(t *thread) string {
 func spentText(b *authapi.Budget, usd float64, tok int64) string {
 	var parts []string
 	if b.USD > 0 {
-		parts = append(parts, fmt.Sprintf("$%.2f", usd))
+		f := "$%.2f"
+		if b.USD < 1 { // a small budget needs the cents' fractions
+			f = "$%.4f"
+		}
+		parts = append(parts, fmt.Sprintf(f, usd))
 	}
 	if b.Tokens > 0 {
 		parts = append(parts, tokText(tok)+" tokens")
