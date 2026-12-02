@@ -208,7 +208,13 @@ func newIOSSimRig(t *testing.T) *iosSimRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rig := &iosSimRig{t: t, fake: t.TempDir(), src: t.TempDir(), simdWait: time.Second}
+	// The run resolves the checkout's symlinks (the sandbox needs the real path), and on macOS the
+	// temp dir is under /var, a symlink to /private/var: resolve it here too, so paths compare equal.
+	src, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rig := &iosSimRig{t: t, fake: t.TempDir(), src: src, simdWait: time.Second}
 	bin := t.TempDir()
 	for _, tool := range fakeHostTools {
 		if err := os.Symlink(exe, filepath.Join(bin, tool)); err != nil {
