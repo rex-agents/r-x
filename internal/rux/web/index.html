@@ -204,7 +204,12 @@ main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; min-height:
 .new { padding: 28px 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
 .new h2 { margin-bottom: 14px; }
 .fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 4px; }
-@media (min-width: 700px) { .fields.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; } }
+@media (min-width: 700px) { .fields.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; } .fields .span2 { grid-column: span 2; } }
+/* the model picker in a form (project settings): on a phone its provider, model and effort wrap
+   onto lines of their own and a long model name is cut short, rather than widening the page */
+.field.mpick { flex-wrap: wrap; row-gap: 0; min-width: 0; }
+.field.mpick .ddl { min-width: 0; max-width: 100%; }
+.field.mpick .ddl select.sel { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .field { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); padding: 10px 2px; }
 .field label { color: var(--muted); flex: none; font-size: 13px; }
 .field label::after { content: ":"; }
@@ -3470,7 +3475,7 @@ function showProjectSettings(pid) {
     h("h2", {}, "defaults for new threads"),
     h("div", { class: "fields three" },
       h("div", {}, h("div", { class: "field" }, h("label", {}, "branch"), dBranch)),
-      h("div", { style: "grid-column: span 2" }, h("div", { class: "field mpick" }, h("label", {}, "model"), ...dPick.els))),
+      h("div", { class: "span2" }, h("div", { class: "field mpick" }, h("label", {}, "model"), ...dPick.els))),
     h("div", { class: "fields three", style: "margin-top:12px" },
       h("div", {}, h("div", { class: "field", title: "rox up --cpus for each new thread's guest" }, h("label", {}, "guest cpus"), dCPUs)),
       h("div", {}, h("div", { class: "field", title: "rox up --memory for each new thread's guest, such as 8G or 512M" }, h("label", {}, "guest memory"), dMem))),

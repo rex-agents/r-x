@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -436,10 +438,13 @@ func TestPickerCustomProviders(t *testing.T) {
 	}})
 	secrets := map[string]bool{}
 	probed := map[string]bool{}
+	var probedMu sync.Mutex // usableProviders probes Ollama and LM Studio at once
 	oldS, oldP := secretNamesFn, probeFn
 	secretNamesFn = func() (map[string]bool, error) { return secrets, nil }
 	probeFn = func(ctx context.Context, hostport string) bool {
+		probedMu.Lock()
 		probed[hostport] = true
+		probedMu.Unlock()
 		return hostport == "localhost:1234"
 	}
 	t.Cleanup(func() { secretNamesFn, probeFn = oldS, oldP })
@@ -456,11 +461,16 @@ func TestPickerCustomProviders(t *testing.T) {
 	if got := ids(); got != "claude-code: codex: anthropic:harness openai:harness lmstudio:harness omlx:harness" {
 		t.Errorf("providers: %s", got)
 	}
-	if !probed["localhost:11434"] {
+	probedMu.Lock()
+	ollama := probed["localhost:11434"]
+	probedMu.Unlock()
+	if !ollama {
 		t.Error("ollama wasn't probed")
 	}
 	secrets["OPENROUTER_API_KEY"] = true
+	usable.mu.Lock()
 	usable.key = "-"
+	usable.mu.Unlock()
 	if got := ids(); !strings.Contains(got, "openrouter:harness") {
 		t.Errorf("a provider with its key in rix should be listed: %s", got)
 	}
@@ -553,5 +563,67 @@ func TestPickerCodexSignIn(t *testing.T) {
 	os.WriteFile(authFile, []byte(`{"OPENAI_API_KEY":null,"tokens":null}`), 0o600)
 	if p := codex(); p.Auth != "" || p.Missing == "" {
 		t.Errorf("a signed-out login file: %+v", p)
+	}
+}
+
+// The picker's provider lists are asked for by many requests at once (each web client's
+// GET /api/models, and ?provider= for each lazy provider) while their caches expire: run
+// them all together, with the caches dropped as they go, so -race finds any shared state
+// left unlocked. TestPickerCustomProviders once died with "concurrent map writes" (its fake
+// probe's map, written from usableProviders' parallel probes).
+func TestPickerProvidersConcurrent(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"object":"list","data":[{"id":"model-a","type":"model"},{"id":"model-b","type":"model"}],"has_more":false}`)
+	}))
+	t.Cleanup(up.Close)
+	writeHarnessConfig(t, harnessConfig{Providers: map[string]providerConf{
+		"omlx":   {Kind: "openai", BaseURL: up.URL + "/v1"},
+		"openai": {BaseURL: up.URL + "/v1"},
+	}})
+	var probes atomic.Int64
+	oldS, oldP := secretNamesFn, probeFn
+	secretNamesFn = func() (map[string]bool, error) { return map[string]bool{"OPENROUTER_API_KEY": true}, nil }
+	probeFn = func(ctx context.Context, hostport string) bool { probes.Add(1); return hostport == "localhost:1234" }
+	t.Cleanup(func() { secretNamesFn, probeFn = oldS, oldP })
+	providerModels.mu.Lock()
+	providerModels.m = nil
+	providerModels.mu.Unlock()
+
+	s := &server{models: &modelCache{models: fallbackModels, at: time.Now()}}
+	var wg sync.WaitGroup
+	for i := range 16 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := range 25 {
+				switch (i + j) % 4 {
+				case 0:
+					ps := s.modelProviders(fallbackModels)
+					if len(ps) < 4 || ps[0].ID != "claude-code" {
+						t.Errorf("modelProviders: %+v", ps)
+						return
+					}
+				case 1:
+					id := []string{"omlx", "openai", "claude-code", "codex"}[j%4]
+					if ms, _ := s.listProvider(context.Background(), id); len(ms) == 0 {
+						t.Errorf("listProvider(%s) listed nothing", id)
+						return
+					}
+				case 2: // a cache expires
+					usable.mu.Lock()
+					usable.key = "-"
+					usable.mu.Unlock()
+				case 3:
+					providerModels.mu.Lock()
+					providerModels.m = nil
+					providerModels.mu.Unlock()
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if probes.Load() == 0 {
+		t.Error("no local server was probed")
 	}
 }
