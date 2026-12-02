@@ -211,6 +211,7 @@ main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; min-height:
 .field.mpick .ddl { min-width: 0; max-width: 100%; }
 .field.mpick .ddl select.sel { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .field { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); padding: 10px 2px; }
+#set-autopick-box, #set-budget-box { flex-wrap: wrap; } #set-autopick-box > *, #set-budget-box > * { min-width: 0; } #set-autopick-box .pnote, #set-budget-box .pnote { flex-basis: 100%; }
 .field label { color: var(--muted); flex: none; font-size: 13px; }
 .field label::after { content: ":"; }
 .field:focus-within { border-color: var(--accent); }
@@ -3863,7 +3864,7 @@ function showProjectSettings(pid) {
   const tokVal = (s) => { const m = String(s || "").trim().toLowerCase().match(/^([0-9]*\.?[0-9]+)\s*([km]?)/); return m ? Math.round(Number(m[1]) * ({ k: 1e3, m: 1e6 }[m[2]] || 1)) : 0; };
   const apBox = h("div", { class: "field", id: "set-autopick-box" },
     h("label", { style: "display:flex;gap:8px;align-items:center;cursor:pointer" }, apOn, "auto-pick clear winners"),
-    h("div", { style: "display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--muted)" }, "only diffs up to", apMax, "lines"),
+    h("div", { style: "display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--muted);flex-wrap:wrap" }, "only diffs up to", apMax, "lines"),
     h("div", { class: "pnote" }, "after a fan-out (such as /bake-off), keep an agent's work without asking only when its tests alone pass (or the reviewer rates it clearly better), the reviewer flagged no risk for it, and its diff is under the limit; otherwise you pick in the task's compare view. Either way you're notified, and picking opens a PR: rux never merges."));
   const sk = skillsEditor(pid);
   // Section chips jump down the page, as in the settings mockup.
