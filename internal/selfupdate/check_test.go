@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 type fakeGitHub struct {
 	tag, etag   string
 	prerelease  bool
+	noSignature bool
 	noAssets    bool // published, files not uploaded yet
 	rateLimited atomic.Bool
 	calls       atomic.Int32
@@ -43,6 +45,9 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		pre = "true"
 	}
 	assets := `[{"name":"checksums.txt"},{"name":"` + archiveName(f.tag) + `"}]`
+	if !f.noSignature {
+		assets = strings.TrimSuffix(assets, "]") + `,{"name":"checksums.txt.sig"}]`
+	}
 	if f.noAssets {
 		assets = `[]`
 	}
@@ -202,7 +207,7 @@ func TestCheckerWaitsForSignature(t *testing.T) {
 	old := releaseKey
 	releaseKey = "set"
 	t.Cleanup(func() { releaseKey = old })
-	gh := &fakeGitHub{tag: "v0.10.0", etag: `"abc"`}
+	gh := &fakeGitHub{tag: "v0.10.0", etag: `"abc"`, noSignature: true}
 	srv := httptest.NewServer(gh)
 	defer srv.Close()
 	c, _ := newChecker(t, srv.URL)

@@ -48,7 +48,7 @@ func fakeReleaseAPI(t *testing.T, tag string) *atomic.Int32 {
 			return
 		}
 		w.Header().Set("ETag", `"`+tag+`"`)
-		fmt.Fprintf(w, `{"tag_name":%q,"html_url":"https://github.com/rex-agents/r-x/releases/tag/%s","prerelease":false,"draft":false,"assets":[{"name":"checksums.txt"},{"name":"r-x_%s_%s_%s.tar.gz"}]}`, tag, tag, strings.TrimPrefix(tag, "v"), runtime.GOOS, runtime.GOARCH)
+		fmt.Fprintf(w, `{"tag_name":%q,"html_url":"https://github.com/rex-agents/r-x/releases/tag/%s","prerelease":false,"draft":false,"assets":[{"name":"checksums.txt"},{"name":"checksums.txt.sig"},{"name":"r-x_%s_%s_%s.tar.gz"}]}`, tag, tag, strings.TrimPrefix(tag, "v"), runtime.GOOS, runtime.GOARCH)
 	}))
 	t.Cleanup(srv.Close)
 	old := selfupdate.API
@@ -298,6 +298,9 @@ func TestRunUpdateHomebrew(t *testing.T) {
 
 // fakeReleaseServer serves a release archive and its checksums.txt, as GitHub's download URLs.
 func fakeReleaseServer(t *testing.T, tag string, corrupt bool) {
+	t.Helper()
+	t.Setenv(selfupdate.AllowUnsignedEnv, "1")
+	t.Cleanup(selfupdate.SetSignatureCheck(func(string) error { return nil }))
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)

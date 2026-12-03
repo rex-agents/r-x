@@ -19,6 +19,8 @@ import (
 // fakeRelease serves a goreleaser-shaped release: /download/TAG/checksums.txt and the archive.
 func fakeRelease(t *testing.T, tag string, files map[string]string, corrupt bool) {
 	t.Helper()
+	t.Setenv(AllowUnsignedEnv, "1")
+	t.Cleanup(SetSignatureCheck(func(string) error { return nil }))
 	var buf bytes.Buffer
 	writeTarGz(t, &buf, files)
 	archive := buf.Bytes()
