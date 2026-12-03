@@ -10,7 +10,7 @@ package selfupdate
 // To set it: go run ./tools/signsum keygen, commit the public key here, and store the
 // secret key as the RELEASE_SIGNING_KEY repository secret, which goreleaser's signs step
 // uses (.goreleaser.yaml).
-const ReleaseKey = ""
+const ReleaseKey = "RWRvYiPVsUhuyB1GJo06Hnc0wsxW2VTA2ytBONvPlqLmZ4yAq3HOJV+1"
 
 // TeamID is the Apple team ID that signs the macOS release binaries. When it's set (goreleaser
 // sets it from MACOS_TEAM_ID with -ldflags -X), self-update on macOS only installs binaries
