@@ -27,6 +27,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -1996,7 +1997,7 @@ func runnerPreflight(m *threadMeta) string {
 }
 
 func (s *server) watchConnect(t *thread) {
-	time.Sleep(connectWait)
+	time.Sleep(time.Duration(connectWait.Load()))
 	m := t.view()
 	if m.Connected || m.Status != "starting" {
 		return
@@ -2012,8 +2013,11 @@ func (s *server) watchConnect(t *thread) {
 	}
 }
 
-// connectWait is how long a started runner has to connect before rux says so.
-var connectWait = 2 * time.Minute
+// connectWait is how long a started runner has to connect before rux says so, in
+// nanoseconds; atomic because a test changes it while other tests' threads still start.
+var connectWait atomic.Int64
+
+func init() { connectWait.Store(int64(2 * time.Minute)) }
 
 // runnerDiagnosis says what the guest shows of a runner that hasn't connected: whether its
 // log exists, whether the runner was ever downloaded, and the log's last line. It's empty

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rex-agents/r-x/internal/rux/authapi"
@@ -38,11 +39,22 @@ import (
 //	GET  /api/days/{date}        authapi.Day
 //	POST /api/days/{date}/recap  authapi.Day: write the recap again
 
-// dayNow is the clock, and testZone the zone, that tests set.
-var (
-	dayNow   = time.Now
-	testZone *time.Location
-)
+// dayPin is the clock and zone a test pins. It's atomic because background work (a thread
+// going to sleep, say) can still read them as the test ends.
+type dayPin struct {
+	now time.Time
+	loc *time.Location
+}
+
+var testDay atomic.Pointer[dayPin]
+
+// dayNow is the clock: time.Now, unless a test pinned it.
+func dayNow() time.Time {
+	if p := testDay.Load(); p != nil {
+		return p.now
+	}
+	return time.Now()
+}
 
 var envZone = sync.OnceValue(func() *time.Location {
 	if tz := strings.TrimSpace(os.Getenv("RUX_TZ")); tz != "" {
@@ -56,8 +68,8 @@ var envZone = sync.OnceValue(func() *time.Location {
 
 // dayZone is the authority's zone, which days are counted in.
 func dayZone() *time.Location {
-	if testZone != nil {
-		return testZone
+	if p := testDay.Load(); p != nil && p.loc != nil {
+		return p.loc
 	}
 	return envZone()
 }

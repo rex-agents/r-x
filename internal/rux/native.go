@@ -218,20 +218,21 @@ func (r *runner) handoff(id string, force bool) {
 		return
 	}
 	r.nativeReply(id, "handed_off", "attach", h.attach, "harness", h.harness, "session", launch.Session, "dir", r.dir)
-	go r.watchNative(h)
+	go r.watchNative(h, nativePoll, nativeGrace)
 }
 
 // watchNative hands the session back once attach has come and gone, or never came.
-func (r *runner) watchNative(h *nativeHold) {
-	deadline := time.Now().Add(nativeGrace)
+// poll and grace are nativePoll and nativeGrace, read by the caller (tests change them).
+func (r *runner) watchNative(h *nativeHold, poll, grace time.Duration) {
+	deadline := time.Now().Add(grace)
 	for !fileExists(r.nativeFile("attached")) {
 		select {
 		case <-h.done:
 			return
-		case <-time.After(nativePoll):
+		case <-time.After(poll):
 		}
 		if time.Now().After(deadline) {
-			r.handBack(h, "", "nobody opened it within "+nativeGrace.String())
+			r.handBack(h, "", "nobody opened it within "+grace.String())
 			return
 		}
 	}
@@ -239,7 +240,7 @@ func (r *runner) watchNative(h *nativeHold) {
 		select {
 		case <-h.done:
 			return
-		case <-time.After(nativePoll):
+		case <-time.After(poll):
 		}
 	}
 	r.handBack(h, "", "the native harness exited")
@@ -513,7 +514,7 @@ func (r *runner) restoreNative() {
 		h.mark = nativeMark{path: l.MarkPath, size: l.MarkSize}
 	}
 	r.native = h
-	go r.watchNative(h)
+	go r.watchNative(h, nativePoll, nativeGrace)
 }
 
 // terminalVars describe the terminal the harness runs in, which the runner (a daemon) doesn't

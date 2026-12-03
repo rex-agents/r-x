@@ -108,9 +108,8 @@ func TestRunnerStartsOverRoxExecWithoutRex(t *testing.T) {
 }
 
 func TestNotConnectedSaysTheRunnerWasNeverDownloaded(t *testing.T) {
-	old := connectWait
-	connectWait = 50 * time.Millisecond
-	t.Cleanup(func() { connectWait = old })
+	old := connectWait.Swap(int64(50 * time.Millisecond))
+	t.Cleanup(func() { connectWait.Store(old) })
 	s := dirServer(t)
 	fakeRoxRunner(t, s, "ok", "bin=no\nlog=yes\ncurl: (7) Failed to connect to 192.168.64.1 port 7777\n")
 	th, err := s.createThread(createReq{Repo: "acme/app", Prompt: "x", Runtime: "macos"})
