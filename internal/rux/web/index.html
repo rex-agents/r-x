@@ -6890,11 +6890,11 @@ function showTask(id) {
       return el;
     }
     // Its filter: everyone, or one agent; it narrows this round's timeline and results only.
-    const b = (on, label, f, cls, lead) => h("button", { type: "button", class: cls || "", "aria-pressed": on ? "true" : "false", onclick: f }, lead, label);
+    const b = (on, label, f, cls, lead, agent) => h("button", { type: "button", class: cls || "", "aria-pressed": on ? "true" : "false", "data-agent": agent, onclick: f }, lead, label);
     const pick = (f) => { st.filter = f; drawRoundRes(r.n); drawTL(); };
     const filt = h("div", { class: "rfilter", role: "toolbar", "aria-label": `Show in round ${r.n}` },
       b(!st.filter, "All", () => pick(""), "rall"),
-      ...info.list.map(a => b(st.filter === a.name, a.name, () => pick(st.filter === a.name ? "" : a.name), engClass(a), agentAvatar(a))),
+      ...info.list.map(a => b(st.filter === a.name, a.name, () => pick(st.filter === a.name ? "" : a.name), engClass(a), agentAvatar(a), a.name)),
       h("span", { class: "spacer" }),
       phone ? null : b(!st.steps, "milestones", () => { st.steps = false; drawTL(); }, "timeline-density"),
       phone ? null : b(st.steps, "every step", async () => { st.steps = true; await loadRound(r.n); drawTL(); }, "timeline-density"));
