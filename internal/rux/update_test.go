@@ -54,6 +54,8 @@ func fakeReleaseAPI(t *testing.T, tag string) *atomic.Int32 {
 	old := selfupdate.API
 	selfupdate.API = srv.URL
 	t.Cleanup(func() { selfupdate.API = old })
+	// The fake release has no checksums.txt.sig.
+	t.Cleanup(selfupdate.SetReleaseKey(""))
 	return &calls
 }
 
