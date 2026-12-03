@@ -831,6 +831,9 @@ func (s *server) createThread(req createReq) (*thread, error) {
 	if req.Prompt == "" {
 		return nil, &reqError{400, "prompt is required"}
 	}
+	if err := s.diskAllowsWork(); err != nil { // the host's disk is nearly full (hostdisk.go)
+		return nil, err
+	}
 	// A project supplies the repo and the defaults; otherwise the repo picks
 	// (or creates) the project.
 	var proj project
@@ -964,9 +967,6 @@ func (s *server) createThread(req createReq) (*thread, error) {
 		req.CPUs, req.Memory = xcodeResources(req.CPUs, req.Memory, hostResources(s))
 	}
 	if err := s.checkFits(req.Runtime, req.CPUs, req.Memory); err != nil {
-		return nil, err
-	}
-	if err := s.diskAllowsWork(); err != nil { // the host's disk is nearly full (hostdisk.go)
 		return nil, err
 	}
 	now := time.Now()

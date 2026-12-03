@@ -49,12 +49,14 @@ func (s *server) diskWatch(last string) string {
 		log.Printf("host disk: %s free; new guests are allowed again", fmtBytes(int64(free)))
 		return lvl
 	}
+	title := s.authName() + ": disk low"
 	body := fmtBytes(int64(free)) + " free of " + fmtBytes(int64(total)) + ". Guests' disks turn read-only when it fills up; free some space (rox ls, rox down)."
 	if lvl == authapi.DiskCritical {
+		title = s.authName() + ": disk full"
 		body = fmtBytes(int64(free)) + " free: new guests and threads are refused until there's more space. Free some space (rox ls, rox down)."
 	}
 	log.Printf("host disk: %s", body)
-	n := authapi.PushNote{Kind: authapi.PushError, Title: s.authName() + ": disk nearly full", Body: pushBody(body),
+	n := authapi.PushNote{Kind: authapi.PushError, Title: title, Body: pushBody(body),
 		Tag: "rux-disk", URL: "#/monitor", Authority: s.authName(), TS: time.Now().UnixMilli()}
 	go s.pushDeliver(n)
 	return lvl
