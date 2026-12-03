@@ -217,7 +217,7 @@ func (r eventReader) each(from, to int64, fn func(id int64, line []byte) bool) e
 	lr := newLineReader(f)
 	for {
 		line, err := lr.next()
-		if len(line) > 0 {
+		if len(line) > 0 || err == nil { // numbered as loading numbers them
 			id := diskEventID(prev, line)
 			prev = id
 			if id > to {

@@ -562,7 +562,7 @@ func openThread(dir string, meta *threadMeta) (*thread, error) {
 	var readErr error
 	for {
 		line, n, err := lr.nextN()
-		if len(line) > 0 {
+		if len(line) > 0 || err == nil { // every line has an id, an empty one too (not what follows the last newline)
 			if h, ev, ok := parseHead(line); ok {
 				t.rseq = max(t.rseq, h.RSeq)
 				if h.Src == "rux" && bytes.Contains(ev, []byte(`"rux_reprovision"`)) {
