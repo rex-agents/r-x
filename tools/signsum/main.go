@@ -6,7 +6,8 @@
 //	    secret key, to store as the RELEASE_SIGNING_KEY repository secret. Nothing is saved.
 //	go run ./tools/signsum sign FILE
 //	    writes FILE.sig, signed with the secret key in $RELEASE_SIGNING_KEY. goreleaser runs
-//	    this (the signs section of .goreleaser.yaml).
+//	    this (the signs section of .goreleaser.yaml). Without the variable it writes nothing
+//	    while selfupdate.ReleaseKey is empty, and fails once that's set.
 //	go run ./tools/signsum verify FILE PUBLIC_KEY
 //	    checks FILE.sig. minisign -Vm FILE -P PUBLIC_KEY checks it too.
 package main
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"github.com/rex-agents/r-x/internal/minisign"
+	"github.com/rex-agents/r-x/internal/selfupdate"
 )
 
 func main() {
@@ -46,11 +48,20 @@ func run(args []string) error {
 		}
 		raw := os.Getenv("RELEASE_SIGNING_KEY")
 		if raw == "" {
-			return fmt.Errorf("RELEASE_SIGNING_KEY isn't set")
+			if selfupdate.ReleaseKey != "" {
+				return fmt.Errorf("RELEASE_SIGNING_KEY isn't set, and the binaries refuse a release whose checksums.txt isn't signed")
+			}
+			fmt.Fprintf(os.Stderr, "signsum: RELEASE_SIGNING_KEY isn't set and there's no release public key yet, so %s isn't signed\n", args[1])
+			return nil
 		}
 		key, err := minisign.ParseSecretKey(raw)
 		if err != nil {
 			return err
+		}
+		if selfupdate.ReleaseKey != "" {
+			if pub, err := minisign.ParsePublicKey(selfupdate.ReleaseKey); err != nil || pub.String() != key.Public().String() {
+				return fmt.Errorf("RELEASE_SIGNING_KEY isn't the secret half of selfupdate.ReleaseKey")
+			}
 		}
 		msg, err := os.ReadFile(args[1])
 		if err != nil {
