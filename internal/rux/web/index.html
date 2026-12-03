@@ -530,6 +530,7 @@ a.fchip:hover { border-color: var(--accent-dim); }
 .tv.dragging { cursor: grabbing; }
 .tv.dragging .pcard { pointer-events: none; }
 .tw { position: absolute; left: 0; top: 0; will-change: transform; transform-origin: 0 0; }
+@property --work-sidebar-width { syntax: "<length>"; inherits: true; initial-value: 0px; }
 .apanel { display: none; }
 .pack.split .pack-main { flex: 0 0 min(440px, 38%); border-right: 1px solid var(--line); }
 .pack.split .apanel { display: flex; flex: 1; min-width: 0; flex-direction: column; }
@@ -541,9 +542,7 @@ a.fchip:hover { border-color: var(--accent-dim); }
   .pack.split .pack-main { overflow: hidden; }
   .pack.split.sidebar-collapsed .pack-main { visibility: hidden; border-right: 0; }
   @media (prefers-reduced-motion: no-preference) {
-    body:has(.pack.split) #top, .pack.split .apanel { transition: margin-left 160ms ease; }
-    .pack.split .pack-main { transition: width 160ms ease; }
-    body:has(.pane-resizer:active) :is(#top, .pack.split .apanel, .pack.split .pack-main) { transition: none; }
+    body:has(.pack.split.sidebar-animating) { transition: --work-sidebar-width 160ms ease; }
   }
   body:has(.pack.split) .pane-resizer:active { cursor: col-resize; }
   body:has(.pack.split.sidebar-collapsed) #work-sidebar-expand { display: inline-flex; }
@@ -3115,7 +3114,11 @@ function showPack() {
   sidebarExpand.replaceChildren(ico("M4 4h16v16H4zM10 4v16m3-5 3-3-3-3", 17));
   sidebarExpand.onclick = () => toggleSidebar(false);
   root.classList.toggle("sidebar-collapsed", store.get("rux.sidebarCollapsed") === "1");
+  let sidebarAnimation = 0;
   function toggleSidebar(collapsed) {
+    root.classList.add("sidebar-animating");
+    clearTimeout(sidebarAnimation);
+    sidebarAnimation = setTimeout(() => root.classList.remove("sidebar-animating"), 180);
     root.classList.toggle("sidebar-collapsed", collapsed);
     store.set("rux.sidebarCollapsed", collapsed ? "1" : "0");
     if (layout() === "tree") draw();

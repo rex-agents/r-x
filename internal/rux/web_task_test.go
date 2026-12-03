@@ -601,6 +601,7 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.shot("desktop-work-task.png")
 	p.b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": false})
 	p.wait("the wide Work task layout", `innerWidth === 1440 && document.querySelector("#top").offsetHeight < 65 &&
+		Math.abs(document.querySelector(".apanel").getBoundingClientRect().left - document.querySelector(".pack-main").getBoundingClientRect().right) < 1 &&
 		!!document.querySelector(".apanel-f").contentDocument?.querySelector(".tl .lane")`)
 	p.wait("visible inspector beside the task timeline", `(() => {
 		const doc = document.querySelector(".apanel-f").contentDocument;
@@ -616,6 +617,8 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 		document.querySelector("#work-context-meta").textContent.includes("task/cart-rounding") &&
 		document.querySelector("#work-context-meta").textContent.includes("opus")`)
 	p.wait("the details toggle is the final Work toolbar action", `document.querySelector("#work-thread-tools").lastElementChild.matches(".work-details-toggle[aria-expanded=true]")`)
+	p.b.eval(`requestAnimationFrame(() => requestAnimationFrame(() => { window.openDetailsPainted = true; }))`, nil)
+	p.wait("painted open inspector", `window.openDetailsPainted`)
 	p.shot("desktop-details-open.png")
 	p.b.eval(`document.querySelector("#top .work-details-toggle").click()`, nil)
 	p.wait("the thread inspector collapses and the chat fills its column", `(() => {
