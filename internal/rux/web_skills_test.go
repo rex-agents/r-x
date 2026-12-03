@@ -143,11 +143,32 @@ func TestSkillsDefaultInBrowser(t *testing.T) {
 	s, srv := skillsPage(t)
 	b.navigate(srv.URL + "/#/settings")
 	b.waitTrue("the default list", `document.querySelectorAll("#set-skills .sk[data-skill]:not([data-source=rux])").length === 4`)
-	b.eval(`[...document.querySelectorAll("#set-skills .seg2 button")].find(e => e.textContent === "choose").click(), 0`, new(int))
-	b.eval(`document.querySelector('#set-skills .sk[data-skill="pdf-forms"] .sk-switch').click(), 0`, new(int))
-	b.eval(`[...document.querySelectorAll("#set-skills button.start")][0].click(), 0`, new(int))
-	waitFor(t, "the default to save", func() bool {
+	// The settings page is drawn again when the persona, theme or prefs arrive, which starts the
+	// editor over; if that happens mid-way, do it again on the new one.
+	saved := func() bool {
 		p := loadDefaultSkills(s.dataDir)
 		return p.Mode == "choose" && slices.Equal(p.Enabled, []string{"go-testing", "infra-deploy", "release-notes"})
-	})
+	}
+	for try := 0; !saved(); try++ {
+		if try == 5 {
+			t.Fatal("the default didn't save")
+		}
+		var ok bool
+		b.eval(`(() => {
+			const sec = document.querySelector("#set-skills");
+			if (!sec || !sec.querySelector('.sk[data-skill="pdf-forms"] .sk-switch')) return false;
+			[...sec.querySelectorAll(".seg2 button")].find(e => e.textContent === "choose").click();
+			const sw = sec.querySelector('.sk[data-skill="pdf-forms"] .sk-switch');
+			if (sw.getAttribute("aria-checked") === "true") sw.click();
+			if (!sec.isConnected || sec.querySelector('.sk[data-skill="pdf-forms"] .sk-switch').getAttribute("aria-checked") !== "false") return false;
+			sec.querySelectorAll("button.start")[0].click();
+			return true;
+		})()`, &ok)
+		for deadline := time.Now().Add(3 * time.Second); ok && !saved() && time.Now().Before(deadline); {
+			time.Sleep(50 * time.Millisecond)
+		}
+		if !ok {
+			time.Sleep(200 * time.Millisecond)
+		}
+	}
 }
