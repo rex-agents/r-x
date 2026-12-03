@@ -648,7 +648,7 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 		const frame = document.querySelector(".apanel-f"), doc = frame?.contentDocument;
 		return document.querySelector(".pack.all-time.split .pack-body")?.offsetWidth > 0 &&
 			!!doc?.querySelector(".embedded-thread-header") &&
-			!!doc.querySelector(".thread-content .scard2:not([hidden])") && !doc.body.hasAttribute("data-task") &&
+			!!doc.querySelector(".pane > .basic-inspector:not([hidden])") && !doc.body.hasAttribute("data-task") &&
 			doc.querySelector(".pane-bar").offsetHeight === 0 && !!document.querySelector("#work-thread-tools [aria-label=More]");
 	})()`)
 	p.wait("a fixed harness label and an editable model in an existing thread", `(() => {
@@ -656,6 +656,14 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 		return doc.querySelector("#ftr .provider-fixed")?.textContent === "Claude Code" &&
 			!doc.querySelector("#ftr select[aria-label='provider type']") &&
 			!!doc.querySelector("#ftr select[aria-label='model']");
+	})()`)
+	p.wait("a full-height inspector and chat scrolling behind the composer", `(() => {
+		const doc = document.querySelector(".apanel-f").contentDocument;
+		const main = doc.querySelector("#main").getBoundingClientRect();
+		const card = doc.querySelector(".basic-inspector").getBoundingClientRect();
+		const composer = doc.querySelector("#ftr .composer-card").getBoundingClientRect();
+		return Math.abs(card.top - main.top) < 1 && Math.abs(card.bottom - main.bottom) < 1 && main.bottom > composer.bottom &&
+			!document.querySelector(".pack-main a[href*='/a/']");
 	})()`)
 	p.shot("desktop-work-thread.png")
 	p.b.navigate(p.url + "/#/home/p/acme%2Fshop?view=daily")
