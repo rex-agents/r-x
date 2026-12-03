@@ -1368,6 +1368,8 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 .settings-section { min-width: 0; }
 .monitor-nav { margin-left: auto; }
 .mon-dash { max-width: 1440px; }
+.mon-dash .ui-stat, .settings-section .field { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; }
+.mon-dash .ui-stat .v { font-weight: 600; }
 @media (max-width: 899px) {
   .native-settings { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .settings-nav { position: static; display: flex; flex-wrap: wrap; }
@@ -1385,6 +1387,7 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   body[data-view="monitor"] .mon-dash { padding-bottom: 24px; }
 }
 
+.result-content { display: grid; gap: 14px; min-width: 0; }
 .result-open { font-size: 12px; margin-top: 4px; }
 .result-detail { max-height: min(85dvh, 760px); overflow: auto; }
 .result-detail header, .result-meta { display: flex; align-items: center; gap: 10px; }
@@ -4400,7 +4403,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const info = details ? h("button", { type: "button", class: "thread-info", "aria-label": "Thread info", onclick: () => {
     details.append(card);
     details.showModal();
-  } }, "ⓘ") : null;
+  } }, ico(["M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0", "M12 11v6", "M12 7h.01"], 18)) : null;
   if (details) details.append(h("button", { type: "button", class: "btn", onclick: () => details.close() }, "Done"));
   const txEmpty = h("div", { class: "tx-empty", hidden: true }, "nothing in this thread's transcript yet");
   // Opened from an agent link: the way back to the conversation it was in.
@@ -5470,12 +5473,12 @@ function decisionCard(d, { onAnswer, busy }) {
 
 function resultsView(task, { onAnswer } = {}) {
   const el = h("div", { class: "res", "aria-label": "results" });
-  const content = h("div");
+  const content = h("div", { class: "result-content" });
   const detail = h("dialog", { class: "native-dialog result-detail", "aria-label": "Agent result" });
   let busy = "", selected = "";
   el.append(content, detail);
   detail.addEventListener("close", () => { selected = ""; });
-  detail.addEventListener("click", e => { if (e.target.closest("a[href^='#']")) detail.close(); });
+  detail.addEventListener("click", e => { if (e.target.closest("a[href^='#'], button[data-diff]")) detail.close(); });
   function set(res, meta) {
     const cols = res.columns || [], keys = res.keys || [], pr = res.pr, last = res.last_decision;
     const out = [];

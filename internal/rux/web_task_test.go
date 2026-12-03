@@ -493,6 +493,11 @@ func TestWebResultsGeneric(t *testing.T) {
 		t.Errorf("the table fits a phone at %dpx: its own scroller isn't exercised", w)
 	}
 	ph.shot("results-mobile.png")
+	ph.b.eval(`document.querySelector(".result-open").click()`, nil)
+	ph.wait("the result detail", `document.querySelector("dialog.result-detail[open]")?.innerText.includes("Postgres fits")`)
+	ph.notWiderThan(390)
+	ph.b.eval(`document.querySelector("dialog.result-detail header button").click()`, nil)
+	ph.wait("back to results", `!document.querySelector("dialog.result-detail[open]")`)
 	ph.noErrors()
 }
 
