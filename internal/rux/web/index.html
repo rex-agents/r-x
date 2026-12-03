@@ -1454,8 +1454,23 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 .result-meta { padding: 10px 0; color: var(--muted); }
 .result-detail section { padding: 10px 12px; margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
 .result-detail h3 { color: var(--muted); font-size: 12px; margin-bottom: 4px; text-transform: capitalize; }
+.sheet-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.sheet-heading h2 { font-size: 17px; }
 @media (max-width: 899px) {
-  .native-dialog.result-detail { max-width: none; max-height: none; width: 100%; height: 100%; border-radius: 0; border: 0; padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); }
+  .native-dialog.result-detail { max-width: none; max-height: none; width: 100%; height: 100%; border-radius: 0; border: 0; padding: env(safe-area-inset-top) 16px calc(16px + env(safe-area-inset-bottom)); background: var(--bg); }
+  .result-detail header { position: sticky; top: 0; display: grid; grid-template-columns: minmax(76px, 1fr) minmax(0, 2fr) minmax(76px, 1fr); min-height: 52px; margin: 0 -16px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .result-detail header h2 { text-align: center; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .result-detail header a { justify-self: end; }
+  .result-detail header :is(a, button) { display: flex; align-items: center; min-height: 44px; }
+  .result-identity { display: flex; align-items: center; gap: 12px; margin: 16px 0; }
+  .result-identity .agent-avatar { width: 44px; height: 44px; border-radius: 12px; font-size: 15px; }
+  .result-identity b { font-size: 18px; overflow-wrap: anywhere; }
+  .result-identity .result-meta { padding: 2px 0 0; flex-wrap: wrap; }
+  .result-summary { font-size: 16px; line-height: 1.5; }
+  .result-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 16px 0; }
+  .result-metrics div { display: grid; gap: 3px; padding: 10px 12px; border-radius: 12px; background: var(--panel); overflow-wrap: anywhere; }
+  .result-metrics small { color: var(--muted); }
+  .result-detail section { background: var(--panel); border-radius: 12px; }
 }
 
 .composer-card { position: relative; }
@@ -4716,7 +4731,8 @@ function showThread(id, proj = null, sub = null, opts = {}) {
     details.append(card);
     details.showModal();
   } }, ico(["M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0", "M12 11v6", "M12 7h.01"], 18)) : null;
-  if (details) details.append(h("button", { type: "button", class: "btn", onclick: () => details.close() }, "Done"));
+  if (details) details.append(h("header", { class: "sheet-heading" }, h("h2", {}, "Thread details"),
+    h("button", { type: "button", class: "btn", onclick: () => details.close() }, "Done")));
   const txEmpty = h("div", { class: "tx-empty", hidden: true }, "nothing in this thread's transcript yet");
   // Opened from an agent link: the way back to the conversation it was in.
   const from = linkTrail[linkTrail.length - 1];
@@ -5832,11 +5848,15 @@ function resultsView(task, { onAnswer } = {}) {
     };
     function drawDetail(c) {
       const a = c.agent;
+      const metaLine = h("div", { class: "result-meta" }, engBadge(a), a.role ? h("span", {}, a.role) : null);
+      const metrics = [["Time", fmtDur(c.elapsed_ms || 0)], ["Cost", agentCost(a) === "—" ? "quota" : agentCost(a)], ["Tokens", a.tokens ? fmtTok(a.tokens) : "—"]];
       detail.replaceChildren(
         h("header", {}, docked ? null : h("button", { type: "button", class: "lnk", onclick: () => detail.close() }, "‹ Results"),
           h("h2", {}, a.name), h("a", { href: agentHref(task, a.name) }, "Transcript")),
-        h("div", { class: "result-meta" }, engBadge(a), a.role ? h("span", {}, a.role) : null),
-        ...fields.map(([label, cell]) => h("section", {}, h("h3", {}, label), cell(c))));
+        docked ? metaLine : h("div", { class: "result-identity" }, agentAvatar(a), h("div", {}, h("b", {}, a.name), metaLine)),
+        docked ? null : h("div", { class: "result-summary" }, fields[0][1](c)),
+        docked ? null : h("div", { class: "result-metrics" }, ...metrics.map(([label, value]) => h("div", {}, h("small", {}, label), h("b", {}, value)))),
+        ...fields.map(([label, cell], i) => docked || (i > 0 && i < fields.length - 2) ? h("section", {}, h("h3", {}, label), cell(c)) : null));
     }
     row("summary", "rsum", c => c.working ? h("span", { class: "w" }, "● still working") : h("div", { class: "cb" }, c.agent.result.status ? h("span", { class: "rst" }, c.agent.result.status) : null, md(c.agent.result.summary || "")));
     for (const k of keys) row(k, "rf", c => {
