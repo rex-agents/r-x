@@ -556,7 +556,7 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 		if (!sidebar || !frame?.contentDocument) return false;
 		const box = sidebar.getBoundingClientRect();
 		return box.top === 0 && box.bottom === innerHeight && top.getBoundingClientRect().left === box.right &&
-			!sidebar.querySelector(".work-agent-sidebar").childElementCount && sidebar.querySelector(".pack-body").offsetWidth > 0 &&
+			sidebar.querySelector(".pack-body").offsetWidth > 0 &&
 			document.querySelector("#work-context-title").textContent.includes("currency") &&
 			top.querySelector("#work-thread-tools [aria-label=\"Toggle thread inspector\"]") && !top.querySelector("#work-thread-tools .seg2") &&
 			frame.contentDocument.querySelector(".pane-bar").offsetHeight === 0;
@@ -582,12 +582,12 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.shot("desktop-work-agent.png")
 	p.b.eval(`document.querySelector(".apanel-f").contentDocument.querySelector(".agent-chat-header .back").click()`, nil)
 	p.wait("the Daily list restored on the task timeline", `document.querySelector(".pack.daily .pack-body")?.offsetWidth > 0 &&
-		document.querySelector(".work-agent-sidebar").childElementCount === 0`)
+		document.querySelector(".apanel-f").contentDocument.querySelector(".task-inspector") !== null`)
 	p.b.navigate(p.url + "/#/home/t/t1?view=all")
 	p.wait("a regular thread shares the desktop Work shell", `(() => {
 		const frame = document.querySelector(".apanel-f"), doc = frame?.contentDocument;
 		return document.querySelector(".pack.all-time.split .pack-body")?.offsetWidth > 0 &&
-			document.querySelector(".work-agent-sidebar").childElementCount === 0 && !!doc?.querySelector(".embedded-thread-header") &&
+			!!doc?.querySelector(".embedded-thread-header") &&
 			!!doc.querySelector(".thread-content .scard2:not([hidden])") && !doc.body.hasAttribute("data-task") &&
 			doc.querySelector(".pane-bar").offsetHeight === 0 && !!document.querySelector("#work-thread-tools [aria-label=More]");
 	})()`)

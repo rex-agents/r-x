@@ -534,8 +534,6 @@ a.fchip:hover { border-color: var(--accent-dim); }
 .pack.split .apanel { display: flex; flex: 1; min-width: 0; flex-direction: column; }
 .work-context, .work-sidebar-brand { display: none; }
 .work-thread-tools { display: none; }
-.work-agent-sidebar { display: none; }
-.work-sidebar-return { display: none; }
 .work-open-full { display: none !important; }
 @media (min-width: 900px) {
   body:has(.pack.split) { --work-sidebar-width: 264px; }
@@ -548,13 +546,6 @@ a.fchip:hover { border-color: var(--accent-dim); }
   body:has(.pack.split) .pack-main { position: fixed; inset: 0 auto 0 0; width: var(--work-sidebar-width); }
   body:has(.pack.split) .apanel { margin-left: var(--work-sidebar-width); }
   .pack.split .work-sidebar-brand { display: flex; align-items: center; min-height: 44px; padding: 0 14px; }
-  .pack.split .work-agent-sidebar:not(:empty) { display: grid; align-content: start; flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 12px; }
-  .pack.split .pack-main:has(.work-agent-sidebar:not(:empty)) .work-sidebar-return { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: var(--muted); }
-  .work-sidebar-return:hover { color: var(--bright); }
-  .pack.split .pack-main:has(.work-agent-sidebar:not(:empty)) > :is(.pack-body, .sidebar-search, .daily-sidebar-footer) { display: none; }
-  .work-agent-sidebar .roster, .work-agent-sidebar .chips { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
-  .work-agent-sidebar .acard, .work-agent-sidebar .achip { width: 100%; max-width: none; border-color: transparent; background: transparent; }
-  .work-agent-sidebar :is(.acard, .achip):hover, .work-agent-sidebar .achip[aria-current="true"] { background: var(--accent-bg); }
   .pack.split .apanel-h { display: none; }
   body:has(.pack.split) .work-thread-tools:not(:empty) { display: flex; align-items: center; flex: none; gap: 6px; }
   body:has(.pack.split) #top:has(.work-thread-tools:not(:empty)) #toptools { gap: 6px; }
@@ -1280,9 +1271,7 @@ button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font
 .thdr .crumb { color: var(--muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
 .thdr .crumb:hover { color: var(--bright); }
 .thdr .crumb + .sep { color: var(--faint); flex: none; }
-.agwrap { display: grid; grid-template-columns: minmax(0, 1fr) 280px; column-gap: 24px; max-width: 1240px; }
-.agwrap .agside { padding: 20px 0; display: grid; gap: 12px; align-content: start; position: sticky; top: 0; align-self: start; }
-.agwrap:has(> .agside[hidden]), .agwrap:not(:has(> .agside)) { grid-template-columns: minmax(0, 1fr); }
+.agwrap { max-width: 1240px; }
 .agent-switch { flex: none; }
 .agent-switch button, .agent-details-toggle { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 30px; }
 .agent-details-toggle[aria-expanded="true"] { background: var(--raise); }
@@ -1374,7 +1363,6 @@ button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font
 .lpick.need .rh { color: var(--warn); }
 @media (max-width: 899px) {
   .rtab th, .rtab td { min-width: 130px; padding: 6px 10px; } .rtab th.rk { min-width: 96px; width: 100px; }
-  .agwrap { grid-template-columns: minmax(0, 1fr); } .agwrap > .agside { display: none; }
   .chips { flex-wrap: nowrap; overflow-x: auto; padding: 8px 0; }
   .tfilter { display: none; }
   body[data-task] .tfilter { display: flex; position: sticky; top: 0; z-index: 1; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 8px; padding: 8px 0; background: var(--bg); }
@@ -1382,15 +1370,6 @@ button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font
   body[data-task] .tfilter button { display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 0; border-radius: 17px; background: var(--panel); font-size: 14px; }
   body[data-task] .tfilter button[aria-pressed="true"] { background: var(--accent-bg); color: var(--bright); }
   .tfilter .agent-avatar { width: 24px; height: 24px; }
-  .task-agents .mroster { gap: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--panel); }
-  .task-agents h2 { margin: 14px 4px 6px; font-size: 13px; color: var(--muted); }
-  .task-agents .mrow { grid-template-columns: 32px minmax(0, 1fr) auto; gap: 12px; min-height: 56px; padding: 8px 14px; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
-  .task-agents .mrow .nm { display: grid; gap: 2px; font-size: 13px; }
-  .task-agents .mrow .nm b { font-size: 15px; font-weight: 500; }
-  .task-agents .mrow .nm span { overflow: hidden; text-overflow: ellipsis; }
-  .task-agents .mrow .r { font-size: 12px; }
-  .task-agents .msum { padding: 8px 14px; }
-  .task-agents .mgs { padding-inline: 14px; }
   .agent-avatar { display: inline-grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--accent-bg); color: var(--accent); font-size: 11px; font-weight: 700; }
   .ptask { padding-left: 30px; }
   .thdr .tlink { display: none; }
@@ -1427,8 +1406,6 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 .thread-transcript .prcard, .agmain .prcard { border-radius: 12px; padding: 12px 14px; }
 @media (min-width: 900px) {
   .thread-transcript .ubub .user, .agmain .ubub .user { border-radius: 14px 14px 4px 14px; }
-  .agwrap .agside .akv { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 4px 4px 12px; }
-  .agwrap .agside .akv h3 { text-transform: none; letter-spacing: 0; font-weight: 600; }
 }
 @media (max-width: 899px) {
   .thread-transcript .prcard .pr-t, .agmain .prcard .pr-t { -webkit-line-clamp: 2; font-size: 15px; }
@@ -1467,25 +1444,11 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   body[data-task] #ftr { grid-area: 3 / 2 / 4 / 3; }
   #tstrip .roster { grid-template-columns: minmax(0, 1fr); }
 }
-body[data-work-panel][data-task] #app > .pane { display: grid; grid-template-columns: clamp(170px, 24%, 220px) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+body[data-work-panel][data-task] #app > .pane { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
 body[data-work-panel][data-task] .pane-bar { grid-area: 1 / 1 / 2 / -1; }
-body[data-work-panel][data-task] #tstrip { grid-area: 2 / 1 / 4 / 2; overflow: auto; border-right: 1px solid var(--line); background: var(--panel); }
-body[data-work-panel][data-task] #tstrip-in { padding: 0 10px; }
-body[data-work-panel][data-task] #tstrip .roster { grid-template-columns: minmax(0, 1fr); }
-body[data-work-panel][data-task] #tstrip .chips { display: grid; gap: 3px; }
-body[data-work-panel][data-task] #tstrip .achip { max-width: none; width: 100%; }
-body[data-work-panel][data-task] #tstrip .acard { background: transparent; border-color: transparent; padding: 7px 6px; }
-body[data-work-panel][data-task] #tstrip .acard:hover { background: var(--accent-bg); }
-body[data-work-panel][data-task] #tstrip .acard .a1 { flex-wrap: wrap; }
-body[data-work-panel][data-task] #tstrip .acard .a1 a { min-width: 0; }
-body[data-work-panel][data-task] #main { grid-area: 2 / 2 / 3 / 3; }
-body[data-work-panel][data-task] #ftr { grid-area: 3 / 2 / 4 / 3; }
-body:is([data-work-roster], [data-work-task-overview])[data-task] #app > .pane { grid-template-columns: minmax(0, 1fr); }
-body:is([data-work-roster], [data-work-task-overview])[data-task] #tstrip { display: none; }
-body:is([data-work-roster], [data-work-task-overview])[data-task] :is(#main, #ftr) { grid-column: 1; }
-body[data-work-panel] #hdr:has(.embedded-task-header) { min-height: 44px; padding: 0 16px; }
-.embedded-task-header .title, .embedded-task-header .tproj { display: none; }
-.embedded-task-header .seg2 { margin-left: auto; }
+body[data-work-panel][data-task] #tstrip { display: none; }
+body[data-work-panel][data-task] #main { grid-area: 2 / 1 / 3 / 2; }
+body[data-work-panel][data-task] #ftr { grid-area: 3 / 1 / 4 / 2; }
 body[data-work-panel] #hdr:has(.embedded-thread-header) { min-height: 40px; padding: 0 16px; }
 body[data-work-unified] #app .pane-bar { display: none !important; }
 body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: none !important; }
@@ -1494,7 +1457,7 @@ body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: no
 .task-inspector { display: none; }
 .agent-sheet .task-inspector { display: block; padding-block: 12px; }
 @media (min-width: 700px) {
-  body[data-work-task-overview] #app > .pane:has(> .task-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr) clamp(174px, 27%, 318px); }
+  body[data-work-panel][data-task] #app > .pane:has(> .task-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr) clamp(174px, 27%, 318px); }
   .pane > .task-inspector:not([hidden]) { display: block; grid-area: 2 / 2 / 4 / 3; overflow: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 16px; }
 }
 .task-inspector section + section { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
@@ -1510,7 +1473,7 @@ body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: no
 .agent-inspector[hidden] { display: none; }
 @media (min-width: 900px) {
   body[data-task]:not([data-panel]) #app > .pane:has(> .agent-inspector:not([hidden])) { grid-template-columns: 280px minmax(0, 1fr) 280px; }
-  body[data-work-task-overview][data-task] #app > .pane:has(> .agent-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr) clamp(185px, 25%, 280px); }
+  body[data-work-panel][data-task] #app > .pane:has(> .agent-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr) clamp(185px, 25%, 280px); }
   .pane > .agent-inspector { grid-area: 2 / -2 / 4 / -1; overflow: auto; display: grid; align-content: start; gap: 12px; padding: 16px 14px; background: var(--panel); border-left: 1px solid var(--line); }
 }
 @media (max-width: 899px) {
@@ -1526,7 +1489,6 @@ body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: no
 .agent-chat-actions .agent-stop { color: var(--err); white-space: nowrap; border-color: transparent; }
 .agent-inspector .akv { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 3px 6px 14px; }
 .agent-inspector .akv h3 { text-transform: none; letter-spacing: normal; }
-.work-agent-sidebar .acard[aria-current="true"] { background: var(--accent-bg); }
 @media (max-width: 899px) {
   #hdr .agent-chat-header .agent-identity { grid-area: 1 / 2 / span 2; }
   #hdr .agent-chat-header .agent-identity :is(.title, .thread-phone-status) { display: block; }
@@ -1801,7 +1763,6 @@ body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: no
   #tstrip .achip { border: 1px solid transparent; border-radius: 7px; max-width: none; min-height: 32px; }
   #tstrip .achip:hover, #tstrip .achip[aria-current="true"] { border-color: var(--line); background: var(--accent-bg); }
   #tstrip .achip small { margin-left: auto; }
-  .agwrap .agside { border-left: 1px solid var(--line); padding: 16px; background: var(--panel); }
 }
 @media (max-width: 599px) {
   body:not([data-panel]) #app .composer-card { left: 0; right: 0; bottom: 0; border-radius: 20px 20px 0 0; border-width: 1px 0 0; padding: 12px 16px calc(10px + env(safe-area-inset-bottom)); }
@@ -1936,13 +1897,6 @@ function mountWorkToolbar(...controls) {
   if (!slot) return;
   slot.replaceChildren(...controls.filter(Boolean));
   document.body.toggleAttribute("data-work-unified", slot.childElementCount > 0);
-}
-function mountWorkRoster(...controls) {
-  if (!WORK_PANEL || !window.frameElement?.matches(".apanel-f:not([hidden])")) return;
-  const slot = parent.document.querySelector(".work-agent-sidebar");
-  if (!slot) return;
-  slot.replaceChildren(...controls);
-  document.body.toggleAttribute("data-work-roster", slot.childElementCount > 0);
 }
 // safeURL is u if it's a link the app may put in an href or src: http(s), a path on this origin
 // ("/…", not "//…" or "/\…"), an in-app route ("#/…"), or a blob:; data:image/… too when img
@@ -2676,13 +2630,11 @@ function route() {
   }
   cleanup(); cleanup = () => {};
   mountWorkToolbar();
-  mountWorkRoster();
   if (!linkNav) linkTrail = []; // gone somewhere by other means: no way back along links
   linkNav = false;
   $("#ftr").hidden = true;
   delete document.body.dataset.nobar;
   delete document.body.dataset.task;
-  delete document.body.dataset.workTaskOverview;
   if (location.hash === "#/pack") history.replaceState(null, "", "#/"); // PACK is WORK's home now
   const mode = location.hash === "#/monitor" ? "monitor" : "work";
   document.body.dataset.mode = mode;
@@ -2957,16 +2909,9 @@ function showPack() {
   const sidebarDot = h("span", { class: "dot", "aria-hidden": "true" });
   const sidebarFooter = h("div", { class: "daily-sidebar-footer" }, sidebarDot, sidebarStatus,
     h("a", { href: "#/settings", title: "Settings", "aria-label": "Settings" }, ico("M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2m10-10 2-2", 16)));
-  const sidebarBrand = h("div", { class: "work-sidebar-brand" }, h("a", { href: "#/", class: "logo", title: "Back to Work list", "aria-label": "Back to Work list", onclick: e => {
-    if (agentSidebar.childElementCount) { e.preventDefault(); select("leader"); }
-  } }, "Work"), h("button", { type: "button", class: "work-sidebar-return", onclick: () => select("leader") }, ico("M15 6l-6 6 6 6", 14), "All threads"));
-  const agentSidebar = h("div", { class: "work-agent-sidebar", "aria-label": "Task agents", onclick: e => {
-    const link = e.target.closest("a[href^='#/t/']");
-    if (!link || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    frame.contentWindow.location.hash = link.getAttribute("href");
-  } });
-  const root = h("div", { class: "pack" }, h("div", { class: "pack-main" }, sidebarBrand, sidebarSearch, bannerBox, todayHead, body, agentSidebar, sidebarFooter), panelBox);
+  const sidebarBrand = h("div", { class: "work-sidebar-brand" },
+    h("a", { href: "#/", class: "logo", title: "Back to Work list", "aria-label": "Back to Work list" }, "Work"));
+  const root = h("div", { class: "pack" }, h("div", { class: "pack-main" }, sidebarBrand, sidebarSearch, bannerBox, todayHead, body, sidebarFooter), panelBox);
   const threadPath = () => "t/" + encodeURIComponent(packSel.thread) +
     (packSel.agent ? "/a/" + encodeURIComponent(packSel.agent) : packSel.sub ? "/s/" + encodeURIComponent(packSel.sub) : "");
   const split = () => layout() === "list" && wide.matches;
@@ -2992,7 +2937,6 @@ function showPack() {
     paneBox.hidden = !native; panelHead.hidden = native || daily() || !!packSel.create;
     if (native) {
       $("#work-thread-tools").replaceChildren();
-      agentSidebar.replaceChildren();
       frame.hidden = true; panelEmpty.hidden = true;
       const key = k === "day" ? "day:" + packSel.day : "today";
       if (key !== paneKey) {
@@ -3007,11 +2951,10 @@ function showPack() {
     const target = packSel.create || (k === "leader" ? (lead ? "#/t/" + encodeURIComponent(lead.id) : "#/lead") : k === "thread" ? "#/" + threadPath() : canOpenProject(g) ? "#/p/" + encodeURIComponent(g.id) : null);
     panelTitle.textContent = k === "leader" ? "lead" : k === "thread" ? (g?.threads.find(t => t.id === packSel.thread)?.title || "thread") : projName(g?.id) + (g?.manager ? " · manager" : "");
     frame.hidden = !target; panelEmpty.hidden = !!target;
-    if (!target) { $("#work-thread-tools").replaceChildren(); agentSidebar.replaceChildren(); }
+    if (!target) $("#work-thread-tools").replaceChildren();
     const base = "/?panel&bar&work-panel" + (FIXTURE ? "&fixture" : "");
     if (!target || (target === panelAt && base === frameBase)) return;
     $("#work-thread-tools").replaceChildren();
-    agentSidebar.replaceChildren();
     panelAt = target;
     if (!frame.getAttribute("src") || base !== frameBase) { frameBase = base; frame.src = base + target; }
     else try { frame.contentWindow.location.replace(base + target); } catch { frame.src = base + target; } // replace: the panel's moves aren't steps of the tab's history
@@ -5311,12 +5254,12 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   // The task's agents as chips, and this one's side panel: drawn on roster changes only.
   let agRoster = ag?.roster || null, stopAgFeed = () => {};
   const agentNow = () => agentsOf(agRoster).find(a => a.name === ag?.name);
-  const chips = ag ? h("nav", { class: "chips", "aria-label": "the task's agents" }) : null;
-  const agentRail = ag ? rosterView(ag.task, { current: ag.name, phone: false }) : null;
-  const useAgentRail = ag && !WORK_PANEL && wide.matches;
+  const chips = ag && !WORK_PANEL && !wide.matches ? h("nav", { class: "chips", "aria-label": "the task's agents" }) : null;
+  const agentRail = ag && !WORK_PANEL && wide.matches ? rosterView(ag.task, { current: ag.name, phone: false }) : null;
   let chipsKey = "";
   function drawChips() {
-    if (useAgentRail) { agentRail.set(agRoster); return; }
+    if (agentRail) { agentRail.set(agRoster); return; }
+    if (!chips) return;
     const list = agentsOf(agRoster), k = JSON.stringify(list.map(a => [a.name, a.status, a.step, a.needs_input, a.engine]));
     if (k === chipsKey) return;
     const firstPaint = !chipsKey;
@@ -5336,10 +5279,10 @@ function showThread(id, proj = null, sub = null, opts = {}) {
     if (side && a) side.replaceChildren(...agentSide(a, ag.task, meta, agRoster).filter(Boolean));
   }
   if (ag) {
-    const timeline = h("a", { class: "achip", href: "#/t/" + encodeURIComponent(ag.task) }, "Task timeline");
-    const roster = useAgentRail ? [timeline, agentRail.el] : [chips];
-    $("#tstrip-in").replaceChildren(...roster); $("#tstrip").hidden = false;
-    if (WORK_PANEL) document.body.dataset.workTaskOverview = "";
+    if (agentRail) $("#tstrip-in").replaceChildren(
+      h("a", { class: "achip", href: "#/t/" + encodeURIComponent(ag.task) }, "Task timeline"), agentRail.el);
+    else if (chips) $("#tstrip-in").replaceChildren(chips);
+    $("#tstrip").hidden = WORK_PANEL;
     if (agRoster) { drawChips(); drawSide(); }
     stopAgFeed = taskFeed(ag.task, (r) => { agRoster = r; drawChips(); drawSide(); }, null);
   }
@@ -6052,7 +5995,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const leave = () => { if (!restored) return; clearTimeout(posT); clearTimeout(seenT); const p = posNow(); putView({ ...(p || {}), seen: savedSeen }, true); };
   const onVis = () => { if (document.visibilityState === "visible") { refresh(); if (es && es.readyState === 2) connect(); } else leave(); };
   document.addEventListener("visibilitychange", onVis);
-  cleanup = () => { leave(); stopAgFeed(); if (ag) { side.remove(); agentRail.stop(); $("#tstrip").hidden = true; $("#tstrip-in").replaceChildren(); } main.removeEventListener("scroll", savePos); closed = true; es?.close(); olderIO.disconnect(); panel?.stop(); newReply?.remove(); io.disconnect(); document.removeEventListener("visibilitychange", onVisSeen); document.removeEventListener("click", closeMenu); document.removeEventListener("visibilitychange", onVis); removeEventListener("dragover", onDragOver); removeEventListener("dragleave", onDragLeave); removeEventListener("drop", onDrop); document.body.classList.remove("dropping"); };
+  cleanup = () => { leave(); stopAgFeed(); if (ag) { side.remove(); agentRail?.stop(); $("#tstrip").hidden = true; $("#tstrip-in").replaceChildren(); } main.removeEventListener("scroll", savePos); closed = true; es?.close(); olderIO.disconnect(); panel?.stop(); newReply?.remove(); io.disconnect(); document.removeEventListener("visibilitychange", onVisSeen); document.removeEventListener("click", closeMenu); document.removeEventListener("visibilitychange", onVis); removeEventListener("dragover", onDragOver); removeEventListener("dragleave", onDragLeave); removeEventListener("drop", onDrop); document.body.classList.remove("dropping"); };
 }
 
 
@@ -6388,7 +6331,6 @@ function resultsView(task, { onAnswer } = {}) {
 
 function showTask(id) {
   prThread = id;
-  if (WORK_PANEL) document.body.dataset.workTaskOverview = "";
   document.body.dataset.task = "";
   taskIds.add(id);
   let meta = null, roster = taskCache.get(id) || null, closed = false, items = [], more = false, loading = false, current = "";
@@ -6450,7 +6392,7 @@ function showTask(id) {
     } }, ico("M4 4h16v16H4zM14 4v16", 18)) : null;
   if (taskSheet) { colEl.append(taskSheet); $(".thdr", $("#hdr")).append(inspectorToggle); }
   else if (inspector) main.before(inspector);
-  const rv = rosterView(id, { phone });
+  const rv = WORK_PANEL ? null : rosterView(id, { phone });
   const sumRow = h("div", { class: "task-sum" });
   if (WORK_PANEL) mountWorkToolbar(inspectorToggle);
   $("#tstrip-in").replaceChildren(...(phone || WORK_PANEL ? [] : [sumRow, rv.el]));
@@ -6530,7 +6472,7 @@ function showTask(id) {
   function setRoster(r) {
     const names = agentsOf(roster).map(a => a.name).join();
     roster = r;
-    rv.set(r);
+    rv?.set(r);
     if (agentsOf(r).map(a => a.name).join() !== names) {
       drawFilter();
       const keep = toSel.value || "orchestrator";
@@ -6648,7 +6590,7 @@ function showTask(id) {
   refresh(); load(); loadResults(); drawResults();
   const stopFeed = taskFeed(id, setRoster, () => { loadSoon(); loadResultsSoon(); });
   if (wide.matches && !PANEL) comp.focus();
-  cleanup = () => { closed = true; inspector?.remove(); stopFeed(); rv.stop(); clearTimeout(loadT); clearTimeout(resT); $("#tstrip").hidden = true; $("#tstrip-in").replaceChildren(); };
+  cleanup = () => { closed = true; inspector?.remove(); stopFeed(); rv?.stop(); clearTimeout(loadT); clearTimeout(resT); $("#tstrip").hidden = true; $("#tstrip-in").replaceChildren(); };
 }
 
 // showAgent opens one agent of a task: its own transcript (showThread), with the task's agents as
