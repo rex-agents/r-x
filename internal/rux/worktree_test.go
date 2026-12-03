@@ -64,7 +64,7 @@ func fakeRoxShared(t *testing.T, s *server) string {
 	dir := t.TempDir()
 	log := filepath.Join(dir, "calls")
 	script := "#!/bin/sh\necho \"$@\" >> " + log + "\ncase \"$1\" in\ninspect) echo '{\"phase\":\"ready\",\"backend\":\"container\",\"engine\":\"docker\"}';;\n" +
-		"exec) case \"$*\" in *\"command -v 'codex'\"*|*\"command -v codex\"*) [ -f " + filepath.Join(dir, "stdin") + " ] || exit 1;; *--stdin*) cat > " + filepath.Join(dir, "stdin") + ";; esac;;\nesac\nexit 0\n"
+		"exec) case \"$*\" in *\"command -v 'codex'\"*|*\"command -v codex\"*) [ -f " + filepath.Join(dir, "stdin") + " ] || exit 1;; *--stdin*) cat >> " + filepath.Join(dir, "stdin") + ";; esac;;\nesac\nexit 0\n"
 	if err := os.WriteFile(filepath.Join(dir, "rox"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
