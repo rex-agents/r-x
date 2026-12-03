@@ -226,9 +226,12 @@ type thread struct {
 	onEvent  func(line []byte) // set by server.attach; called with t.mu held
 	onStatus func()            // likewise, on a status change
 
-	upgradeTried bool      // runner upgrade attempted this server run
-	lastText     string    // the latest assistant text, for wake-ups and summaries
-	outbox       []outItem // user messages the runner hasn't acked; see outbox.go
+	upgradeTried bool                 // runner upgrade attempted this server run
+	lastText     string               // the latest assistant text, for wake-ups and summaries
+	outbox       []outItem            // user messages the runner hasn't acked; see outbox.go
+	queued       map[string]queuedMsg // user messages queued for the runner and not yet reported back, by id (runnerevents.go)
+	queuedSeq    uint64               // order of the entries in queued
+	queuedLines  int                  // lines in queued.jsonl
 	outLog       *os.File
 	kick         chan struct{} // wakes the current connection to send the outbox
 
@@ -562,12 +565,17 @@ func openThread(dir string, meta *threadMeta) (*thread, error) {
 	if err != nil {
 		return nil, err
 	}
+	t.loadQueued()
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<20), wsReadLimit)
 	for sc.Scan() {
 		line := append([]byte(nil), sc.Bytes()...)
+		if bytes.Contains(line, []byte(`"src":"runner"`)) && bytes.Contains(line, []byte(`"rux_`)) {
+			line = t.vetStoredLocked(line) // as it would be stored now (runnerevents.go)
+		}
 		var se storedEvent
 		if json.Unmarshal(line, &se) == nil {
+			t.noteQueuedEvent(se.Src, se.TS, se.Ev)
 			t.rseq = max(t.rseq, se.RSeq)
 			if se.Src == "rux" && bytes.Contains(se.Ev, []byte(`"rux_reprovision"`)) {
 				t.rseq = 0 // a new guest's runner counts from 1
@@ -586,7 +594,12 @@ func openThread(dir string, meta *threadMeta) (*thread, error) {
 	if err := sc.Err(); err != nil {
 		return t, err
 	}
-	return t, t.loadOutbox()
+	err = t.loadOutbox()
+	for _, it := range t.outbox {
+		t.noteQueuedLocked(it.Msg, true)
+	}
+	t.finishLoadQueuedLocked()
+	return t, err
 }
 
 func (t *thread) saveMeta() error {
@@ -1362,9 +1375,9 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.mu.Lock()
-	tok := t.meta.Token
+	tok, gone := t.meta.Token, t.meta.Status == "destroyed"
 	t.mu.Unlock()
-	if subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("token")), []byte(tok)) != 1 {
+	if gone || subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("token")), []byte(tok)) != 1 {
 		http.Error(w, "forbidden", 403)
 		return
 	}
@@ -1449,6 +1462,7 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 				if !acks { // an older runner can't ack, so being written is all we know
 					t.mu.Lock()
 					t.ackLocked(it.ID)
+					t.queuedAckedLocked(it.ID)
 					t.mu.Unlock()
 				}
 			}
@@ -1491,6 +1505,7 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 		if m.T == "ack" {
 			t.mu.Lock()
 			t.ackLocked(m.ID)
+			t.queuedAckedLocked(m.ID)
 			t.mu.Unlock()
 			continue
 		}
@@ -1501,9 +1516,15 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 		var parent, parentAuth, wake string
 		if m.Seq > t.rseq {
 			t.rseq = m.Seq
-			t.appendLocked("runner", m.Seq, m.Ev)
-			t.statusFromEventLocked(m.Ev)
-			parent, parentAuth, wake = t.meta.Parent, t.meta.ParentAuthority, t.wakeTextLocked(m.Ev)
+			src, ev := t.vetRunnerEventLocked(m.Ev) // only what a runner may say (runnerevents.go)
+			t.appendLocked(src, m.Seq, ev)
+			if src == "rux" { // a rux_user matched to what rux queued
+				var u struct{ Mid string }
+				json.Unmarshal(ev, &u)
+				t.queuedMatchedLocked(u.Mid)
+			}
+			t.statusFromEventLocked(ev)
+			parent, parentAuth, wake = t.meta.Parent, t.meta.ParentAuthority, t.wakeTextLocked(ev)
 		}
 		t.mu.Unlock()
 		if parent != "" && wake != "" {
@@ -2026,8 +2047,8 @@ func (s *server) stopLocal(t *thread) {
 func (s *server) routes() (app, guest *http.ServeMux) {
 	app = http.NewServeMux()
 	static, _ := fs.Sub(webFS, "web")
-	app.Handle("GET /", http.FileServerFS(static))
-	s.friendApp = s.guestApp(http.FileServerFS(static))
+	app.Handle("GET /", withCSP(http.FileServerFS(static)))
+	s.friendApp = s.guestApp(withCSP(http.FileServerFS(static)))
 	app.HandleFunc("GET /api/me", s.handleMe)
 	app.HandleFunc("GET /api/members", s.handleMembers)
 	app.HandleFunc("POST /api/members", s.handleMemberAdd)

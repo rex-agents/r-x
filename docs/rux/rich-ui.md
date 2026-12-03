@@ -27,7 +27,8 @@ The spec and its component catalog are defined once, in `internal/rux/uispec`: t
 component and its props), validation, the expressions (`$state`, `$bindState`, `$template`,
 `$cond`), `--catalog` and `--schema` all come from there. Each platform translates it its own way:
 
-- **Web** (`web/ui.js`): everything, interactive.
+- **Web** (`web/ui.js`): everything, interactive. An Image from another site (an `https:` src) isn't
+  loaded by itself: it shows as a link that opens it, so the site doesn't see who read the block.
 - **Terminal** (`transcript/ui.go`, used by the `rux` TUI's threads): best effort with text.
   Cards are boxes, Grids and horizontal Stacks sit side by side when there's room, Tabs show every
   tab in turn, line charts become sparklines and bar charts horizontal bars, a Timeline is a text

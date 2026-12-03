@@ -83,6 +83,12 @@ func DecodeAt(evs []json.RawMessage, ts []int64) Data {
 				}
 			}
 			r.Add(harness.Entry{Kind: "user", From: from, Text: text, Files: attachedFiles(ev)})
+		case "rux_imported": // a turn the guest reported that rux didn't queue (typed in a native session)
+			from := "guest"
+			if str("via") == "native" {
+				from = "native session"
+			}
+			r.Add(harness.Entry{Kind: "note", Text: "⇄ " + from + ": " + str("text")})
 		case "rux_error":
 			r.Add(harness.Entry{Kind: "error", Text: str("text")})
 		case "rux_asset":
