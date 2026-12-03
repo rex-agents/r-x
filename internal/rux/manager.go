@@ -1038,6 +1038,8 @@ func (t *thread) condensed(max int) string {
 			} else {
 				fmt.Fprintf(&b, "USER: %s\n\n", e.Text)
 			}
+		case "rux_imported": // reported by the guest, not queued by rux (a turn typed in a native session)
+			fmt.Fprintf(&b, "IMPORTED FROM THE GUEST (not from the user): %s\n\n", clipText(e.Text, 2000))
 		case "rux_checkout":
 			fmt.Fprintf(&b, "(workspace %s on branch %s)\n", e.Dir, e.Branch)
 		case "rux_error":
