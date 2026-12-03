@@ -308,6 +308,7 @@ type AgentSummary struct {
 type ThreadSummary struct {
 	ID      string `json:"id"`
 	Project string `json:"project,omitempty"`
+	Branch  string `json:"branch,omitempty"`
 	Title   string `json:"title"`
 	// Status is the thread's status, or "archived" for an archived thread.
 	Status    string            `json:"status"`
