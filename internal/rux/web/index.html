@@ -3447,15 +3447,12 @@ function modelSheet(mp) {
   const wrap = h("div", { class: "msheet-wrap", onclick: (e) => { if (e.target === wrap) close(); } }, sheet);
   const onKey = (e) => { if (e.key === "Escape") close(); };
   function close() { wrap.remove(); removeEventListener("keydown", onKey); unwatch(); }
-  // harness and effort are a row of chips, the models a list; "default · use the default model
-  // (currently opus 5.5) …" reads "default · opus 5.5"
   const section = (title, sel, chips, note = "") => {
-    const opts = [...sel.options];
+    const opts = [...sel.options].filter(op => !op.hidden);
     if (!opts.length) return [];
-    const name = (op) => op.textContent.replace(/^default · .*\bcurrently ([^)·,]+).*$/i, "default · $1");
-    return [h("h3", {}, title, note ? h("small", {}, note) : null), h("div", { class: chips ? "chips" : "list", role: "radiogroup", "aria-label": title }, ...opts.map(op => h("button", { type: "button", class: "opt", role: "radio", "aria-checked": String(op.value === sel.value), disabled: sel.disabled && op.value !== sel.value,
+    return [h("h3", {}, title, note ? h("small", {}, note) : null), h("div", { class: chips ? "chips" : "list", role: "radiogroup", "aria-label": title }, ...opts.map(op => h("button", { type: "button", class: "opt", role: "radio", "aria-checked": String(op.value === sel.value), disabled: op.disabled || (sel.disabled && op.value !== sel.value),
       onclick: () => { if (sel.value !== op.value) { sel.value = op.value; sel.dispatchEvent(new Event("change")); } draw(); if (sel === mp.selects.effort) close(); } },
-      chips ? null : h("span", { class: "ck" }, op.value === sel.value ? ico("M5 12l5 5L20 7", 16, { "stroke-width": 2.4 }) : null), name(op))))];
+      chips ? null : h("span", { class: "ck" }, op.value === sel.value ? ico("M5 12l5 5L20 7", 16, { "stroke-width": 2.4 }) : null), op.textContent)))];
   };
   function draw() {
     const s = mp.selects;
@@ -3634,17 +3631,11 @@ const guestSize = (m) => [m.cpus ? plural(m.cpus, "CPU") : "", m.memory || ""].f
 // the model takes one). allow limits the providers; lock fixes the provider (a thread keeps its agent).
 // Models of the API providers are fetched when you first pick them. get() gives { provider, engine, model, effort }:
 // model "" is Claude Code's default, "codex" is Codex's; API models are provider/MODEL.
-// pillModel names a picker model briefly, for the phone's pill: "Opus 5.5", not "default · use the
-// default model (currently …)". The default is the model it resolves to.
 const EFFORT_NAMES = { low: "Low", medium: "Medium", high: "High", xhigh: "XHigh", max: "Max" };
 const prettyModel = (id) => { const w = String(id).replace(/^.*\//, "").replace(/^claude-/, "").replace(/-\d{8}$/, "").replace(/\[.*\]$/, "").split("-");
   return w[0] ? w[0][0].toUpperCase() + w[0].slice(1) + (w.length > 1 ? " " + w.slice(1).join(".") : "") : String(id); };
-function pillModel(m, p, value) {
-  if (!m) return value ? prettyModel(value) : p?.loading ? "…" : "Default";
-  if (m.value === "default" || m.value === p?.id) {
-    const c = /currently ([^)·,]+)/i.exec(m.description || "");
-    return c ? c[1].trim().replace(/^claude /i, "") : m.resolved ? prettyModel(m.resolved) : p?.id === "codex" ? "Codex" : "Default";
-  }
+function pillModel(m, loading) {
+  if (!m) return loading ? "…" : "Choose model";
   return (m.name || prettyModel(m.value)).replace(/\s*\(.*\)\s*$/, "").replace(/\s+·.*$/, "").replace(/^claude /i, "");
 }
 function modelPicker({ provider, model, effort, allow = null, lock = false, onChange = () => {} }) {
@@ -3657,7 +3648,6 @@ function modelPicker({ provider, model, effort, allow = null, lock = false, onCh
     const ps = lock ? all.filter(p => p.id === cur.provider) : all.filter(p => !allow || allow.includes(p.id) || p.id === cur.provider);
     return ps.length ? ps : [{ id: cur.provider, name: cur.provider }];
   };
-  const mval = (m) => m.value === "default" ? "" : m.value;
   function fill() {
     const ps = provs(), p = ps.find(x => x.id === cur.provider) || ps[0];
     cur.provider = p.id;
@@ -3671,24 +3661,37 @@ function modelPicker({ provider, model, effort, allow = null, lock = false, onCh
       api("GET", "/api/models?provider=" + encodeURIComponent(p.id)).then(r => { p.models = r.models || []; p.error = r.error; }).catch(e => { p.models = []; p.error = e.message; })
         .finally(() => { p.loading = false; if (provSel.isConnected) fill(); });
     }
-    const ms = p.models || [];
-    if (p.id === "codex" && cur.model === "") cur.model = "codex";
-    if (p.engine === "harness" && !cur.model && ms.length) cur.model = mval(ms[0]); // an API provider has no default model: take its first
-    const opts = ms.map(m => h("option", { value: mval(m), title: m.description || "" },
-      m.value === "default" ? "default" + (m.description ? " · " + m.description.split(" · ")[0].toLowerCase() : "") : m.value === p.id ? "default" : (m.name || m.value).toLowerCase()));
-    if (cur.model && !ms.some(m => mval(m) === cur.model)) opts.push(h("option", { value: cur.model }, cur.model));
-    if (!opts.length) opts.push(h("option", { value: cur.model }, p.loading ? "loading…" : "default"));
+    const catalog = p.models || [];
+    const inherited = catalog.find(m => m.value === "default" || (p.id === "codex" && m.value === "codex"));
+    const ms = catalog.filter(m => m !== inherited);
+    let preferred = p.id === "codex" || p.engine === "harness" ? ms[0] : null;
+    if (inherited?.resolved) {
+      preferred = ms.find(m => m.resolved === inherited.resolved || m.value === inherited.resolved);
+      if (!preferred) {
+        preferred = { ...inherited, value: inherited.resolved, name: prettyModel(inherited.resolved) };
+        ms.unshift(preferred);
+      }
+    }
+    if (p.id === "codex" && !cur.model) cur.model = "codex";
+    if (p.engine === "harness" && !cur.model && preferred) cur.model = preferred.value;
+    // Keep the inherited wire value until the user explicitly chooses another model.
+    const automatic = !cur.model || cur.model === "default" || (p.id === "codex" && cur.model === "codex");
+    const chosen = automatic ? preferred?.value || "" : cur.model;
+    if (chosen && !ms.some(m => m.value === chosen)) ms.push({ value: chosen, name: chosen });
+    const m = ms.find(x => x.value === chosen);
+    const opts = ms.map(m => h("option", { value: m.value, title: m.description || "" }, m.name || m.value));
+    if (!chosen) opts.unshift(h("option", { value: "", hidden: !!ms.length, disabled: true },
+      p.loading || providerList == null ? "Loading models…" : ms.length ? "Choose model" : "Models unavailable"));
     modelSel.replaceChildren(...opts);
-    modelSel.value = cur.model;
-    cur.model = modelSel.value;
+    modelSel.value = chosen;
+    modelSel.disabled = !ms.length;
     modelDdl.title = p.error ? "couldn't list models: " + p.error : "";
-    const m = ms.find(x => mval(x) === cur.model);
-    const efforts = m ? m.efforts || [] : p.models || p.loading ? [] : ["low", "medium", "high", "xhigh", "max"];
+    const efforts = m ? m.efforts || [] : inherited ? inherited.efforts || [] : p.models || p.loading ? [] : ["low", "medium", "high", "xhigh", "max"];
     effDdl.hidden = !efforts.length;
     effortSel.replaceChildren(h("option", { value: "" }, "default"), ...efforts.map(e => h("option", { value: e }, e)));
     cur.effort = efforts.includes(cur.effort) ? cur.effort : "";
     effortSel.value = cur.effort;
-    shown = { model: pillModel(ms.find(x => mval(x) === cur.model), p, cur.model), effort: cur.effort ? EFFORT_NAMES[cur.effort] || cur.effort : "" };
+    shown = { model: pillModel(m, p.loading || providerList == null), effort: cur.effort ? EFFORT_NAMES[cur.effort] || cur.effort : "" };
     watchers.forEach(f => f());
   }
   let shown = { model: "", effort: "" };
