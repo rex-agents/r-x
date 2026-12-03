@@ -529,6 +529,21 @@ a.fchip:hover { border-color: var(--accent-dim); }
 .apanel { display: none; }
 .pack.split .pack-main { flex: 0 0 min(440px, 38%); border-right: 1px solid var(--line); }
 .pack.split .apanel { display: flex; flex: 1; min-width: 0; flex-direction: column; }
+.work-context, .work-sidebar-brand { display: none; }
+.work-open-full { display: none !important; }
+@media (min-width: 900px) {
+  body:has(.pack.split) { --work-sidebar-width: 264px; }
+  body:has(.pack.split) #top { min-height: 55px; margin-left: var(--work-sidebar-width); background: var(--bg); gap: 8px 12px; }
+  body:has(.pack.split) #top > .strip { display: none; }
+  body:has(.pack.split) .work-context { display: grid; flex: 0 1 auto; min-width: 0; gap: 2px; }
+  .work-context :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .work-context small { color: var(--muted); font-size: 11.5px; }
+  body:has(.pack.split) .pack-main { position: fixed; inset: 0 auto 0 0; width: var(--work-sidebar-width); }
+  body:has(.pack.split) .apanel { margin-left: var(--work-sidebar-width); }
+  .pack.split .work-sidebar-brand { display: flex; align-items: center; min-height: 44px; padding: 0 14px; }
+  .pack.split .apanel-h { display: none; }
+  body:has(.pack.split) #toptools .work-open-full { display: inline-flex !important; }
+}
 .apanel-h { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .apanel-h b { color: var(--bright); font-weight: 600; font-size: 13px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .apanel-h button { color: var(--accent); font-size: 12px; }
@@ -1442,6 +1457,19 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   body[data-task] #ftr { grid-area: 3 / 2 / 4 / 3; }
   #tstrip .roster { grid-template-columns: minmax(0, 1fr); }
 }
+body[data-work-panel][data-task] #app > .pane { display: grid; grid-template-columns: clamp(170px, 24%, 220px) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+body[data-work-panel][data-task] .pane-bar { grid-area: 1 / 1 / 2 / -1; }
+body[data-work-panel][data-task] #tstrip { grid-area: 2 / 1 / 4 / 2; overflow: auto; border-right: 1px solid var(--line); background: var(--panel); }
+body[data-work-panel][data-task] #tstrip-in { padding: 0 10px; }
+body[data-work-panel][data-task] #tstrip .roster { grid-template-columns: minmax(0, 1fr); }
+body[data-work-panel][data-task] #tstrip .chips { display: grid; gap: 3px; }
+body[data-work-panel][data-task] #tstrip .achip { max-width: none; width: 100%; }
+body[data-work-panel][data-task] #main { grid-area: 2 / 2 / 3 / 3; }
+body[data-work-panel][data-task] #ftr { grid-area: 3 / 2 / 4 / 3; }
+@media (min-width: 700px) {
+  body[data-work-panel] #main > .thread-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(185px, 26%); gap: 18px; }
+  body[data-work-panel] .thread-content > .scard2 { align-self: start; position: sticky; top: 12px; grid-template-columns: minmax(0, 1fr); row-gap: 4px; padding: 12px; }
+}
 @media (max-width: 899px) {
   .thread-info { display: inline-flex; align-items: center; color: var(--accent); padding: 8px; font-size: 18px; }
   body:not([data-panel]) #main > .col > .scard2 { display: none; }
@@ -1769,6 +1797,7 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 <body data-view="pack" data-mode="work">
 <header id="top">
   <div class="strip" id="strip"></div>
+  <div class="work-context"><b id="work-context-title"></b><small id="work-context-meta"></small></div>
   <div id="tree-heading"><b>All projects</b><small id="tree-summary"></small></div>
   <span class="spacer"></span>
   <a class="diskchip" id="topdisk" href="#/monitor" hidden></a>
@@ -1819,12 +1848,14 @@ const FIXTURE = new URLSearchParams(location.search).has("fixture"); // render f
 // ?panel: the app inside the list view's agent panel: just the conversation, no bars; esc hands
 // the keyboard back to the list.
 const PANEL = new URLSearchParams(location.search).has("panel");
+const WORK_PANEL = PANEL && new URLSearchParams(location.search).has("work-panel");
 // Who's using the app (GET /api/me): the owner, or a friend watching the threads shared with
 // them. A friend can't talk to the agents (they run on the owner's Claude sign-in); they leave
 // feedback, and the owner chooses what goes to the agent.
 let ME = { role: "owner" };
 const isGuest = () => ME.role === "guest";
 if (PANEL) document.body.dataset.panel = "";
+if (WORK_PANEL) document.body.dataset.workPanel = "";
 // ?panel&bar: the daily list's panel, where a thread draws its own header (back, title, status, branch, full screen).
 const BAR = PANEL && new URLSearchParams(location.search).has("bar");
 if (BAR) document.body.dataset.bar = "";
@@ -2837,7 +2868,8 @@ function showPack() {
   const sidebarDot = h("span", { class: "dot", "aria-hidden": "true" });
   const sidebarFooter = h("div", { class: "daily-sidebar-footer" }, sidebarDot, sidebarStatus,
     h("a", { href: "#/settings", title: "Settings", "aria-label": "Settings" }, ico("M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2m10-10 2-2", 16)));
-  const root = h("div", { class: "pack" }, h("div", { class: "pack-main" }, sidebarSearch, bannerBox, todayHead, body, sidebarFooter), panelBox);
+  const sidebarBrand = h("div", { class: "work-sidebar-brand" }, h("a", { href: "#/", class: "logo", "aria-label": "Work" }, h("i"), "rux"));
+  const root = h("div", { class: "pack" }, h("div", { class: "pack-main" }, sidebarBrand, sidebarSearch, bannerBox, todayHead, body, sidebarFooter), panelBox);
   const split = () => layout() === "list" && wide.matches;
   const daily = () => layout() === "list" && dailyOn();
   let panelAt = null, frameBase = "", pane = null, paneKey = "";
@@ -2845,6 +2877,7 @@ function showPack() {
   // pane: packSel.overview); then it's the lead's conversation.
   const leaderPane = () => daily() && (packSel.overview || !todaysLead());
   const paneOpts = () => ({
+    full: true,
     onSent: (id) => { pendingLead = pendingLead || id; packSel = { ...packSel, kind: "leader", overview: false, day: null }; draw(); },
     onOpenDay: (date) => { daysOpen.add(date); saveOpen(); select("day", null, null, date); },
     onOpenThread: (id, date) => select("thread", allThreads(packState).find(t => t.id === id)?.project ?? null, id, date),
@@ -2853,6 +2886,9 @@ function showPack() {
   });
   function updatePanel() {
     const g = model.sel, k = packSel.kind;
+    const selectedThread = k === "thread" ? g?.threads.find(t => t.id === packSel.thread) : null;
+    $("#work-context-title").textContent = k === "leader" ? (daily() ? "Today" : leadName()) : k === "day" ? (daysState?.days.find(d => d.date === packSel.day)?.label || packSel.day) : selectedThread?.title || projName(g?.id);
+    $("#work-context-meta").textContent = (selectedThread ? [projName(selectedThread.project), selectedThread.branch, selectedThread.status] : []).filter(Boolean).join(" · ");
     const native = daily() && (k === "day" || (k === "leader" && leaderPane()));
     paneBox.hidden = !native; panelHead.hidden = native || daily();
     if (native) {
@@ -2870,7 +2906,7 @@ function showPack() {
     const target = k === "leader" ? (lead ? "#/t/" + encodeURIComponent(lead.id) : "#/lead") : k === "thread" ? "#/t/" + encodeURIComponent(packSel.thread) + (packSel.sub ? "/s/" + encodeURIComponent(packSel.sub) : "") : canOpenProject(g) ? "#/p/" + encodeURIComponent(g.id) : null;
     panelTitle.textContent = k === "leader" ? "lead" : k === "thread" ? (g?.threads.find(t => t.id === packSel.thread)?.title || "thread") : projName(g?.id) + (g?.manager ? " · manager" : "");
     frame.hidden = !target; panelEmpty.hidden = !!target;
-    const base = "/?panel" + (daily() ? "&bar" : "") + (FIXTURE ? "&fixture" : "");
+    const base = "/?panel&bar&work-panel" + (FIXTURE ? "&fixture" : "");
     if (!target || (target === panelAt && base === frameBase)) return;
     panelAt = target;
     if (!frame.getAttribute("src") || base !== frameBase) { frameBase = base; frame.src = base + target; }
@@ -3155,6 +3191,7 @@ function showPack() {
       h("div", { class: "seg2", role: "group", "aria-label": "Layout" }, seg("list", "List"), seg("tree", "Tree")),
       h("a", { class: "work-icon-tool", "aria-label": "New thread", title: "New thread", href: "#/new/p/" + encodeURIComponent(packSel.project || "scratch") }, toolIcon(mode === "list" ? "folder" : "compose"), mode === "tree" ? toolLabel("+ thread") : null),
       h("a", { class: "work-icon-tool", "aria-label": "New project", title: "New project", href: "#/new-project" }, toolIcon("folderAdd"), toolLabel("+ project")),
+      h("button", { type: "button", class: "work-icon-tool work-open-full", "aria-label": "Open full screen", title: "Open full screen (F)", onclick: () => openCur() }, ico(ICON_FULL, 15)),
       h("label", {}, h("input", { type: "checkbox", checked: packArchived, onchange: (e) => { packArchived = e.target.checked; draw(); } }), " archived")].filter(Boolean));
 
     // What each node says.
@@ -5142,7 +5179,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   function setMeta(m) {
     const first = !meta;
     // A thread with agents is a task: its page is the roster and the combined timeline.
-    if (!proj && !sub && !ag && !opts.noTask && !m.kind && (m.agents || []).length && !isGuest() && !PANEL) { taskIds.add(id); cleanup(); cleanup = () => {}; showTask(id); return; }
+    if (!proj && !sub && !ag && !opts.noTask && !m.kind && (m.agents || []).length && !isGuest() && (!PANEL || WORK_PANEL)) { taskIds.add(id); cleanup(); cleanup = () => {}; showTask(id); return; }
     meta = m;
     if (!["asleep", "sleeping"].includes(m.status)) woke = false;
     else if (first && !PANEL) wakeSoon();
@@ -6194,7 +6231,7 @@ function showTask(id, { results: wantResults = false } = {}) {
   const filt = h("div", { class: "tfilter" });
   const empty = h("div", { class: "tx-empty", hidden: true }, "nothing in this task's timeline yet");
   // timeline | results: "" until the results say (they show themselves once two agents reported).
-  const phone = narrow();
+  const phone = narrow() && !WORK_PANEL;
   let view = wantResults ? "results" : "", resData = null;
   const rview = resultsView(id, {
     onAnswer: async (d, option, decline) => {

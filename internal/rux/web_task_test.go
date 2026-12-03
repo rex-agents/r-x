@@ -533,6 +533,17 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 		document.querySelector(".pack.split .sidebar-search").offsetWidth > 0 && document.querySelector("#work-controls").offsetWidth === 0`)
 	p.notWiderThan(1024)
 	p.shot("today-1024.png")
+	p.b.navigate(p.url + "/#/home/t/T?view=daily")
+	p.wait("a full-height Work sidebar and nested task roster", `(() => {
+		const sidebar = document.querySelector(".pack.split .pack-main"), top = document.querySelector("#top"),
+			frame = document.querySelector(".apanel-f"), nested = frame?.contentDocument?.querySelector("#tstrip .acard");
+		if (!sidebar || !nested) return false;
+		const box = sidebar.getBoundingClientRect();
+		return box.top === 0 && box.bottom === innerHeight && top.getBoundingClientRect().left === box.right &&
+			nested.offsetWidth > 0 && document.querySelector("#work-context-title").textContent.includes("currency");
+	})()`)
+	p.notWiderThan(1024)
+	p.shot("desktop-work-task.png")
 	p.noErrors()
 }
 
