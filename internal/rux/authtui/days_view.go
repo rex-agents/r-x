@@ -123,6 +123,10 @@ func (m *Model) dayLines(r dayRow, sel bool, w int) []string {
 		if r.key == "h:today" {
 			return []string{dayLine(false, w, none, sg("TODAY", stAccent.Bold(true)), sg(" "+r.day.Short, stDim))}
 		}
+		if r.key == "h:earlier-today" {
+			n := len(m.dayArchivedThreads(r.day, ""))
+			return []string{dayLine(false, w, sg("▾ ", stFaint), sg("Earlier today", stBold), sg(" "+plural(n, "archived thread"), stDim))}
+		}
 		if r.key == "h:earlier" {
 			label := r.text + " "
 			return []string{dayLine(false, w, none, sg(label, stFaint), sg(strings.Repeat("─", max(w-2-len(label), 0)), stFaint))}
@@ -154,8 +158,11 @@ func (m *Model) dayLines(r dayRow, sel bool, w int) []string {
 			dayLine(sel, w, none, sg("  "+mgr+" · "+m.threadCount(r.day, r.proj.ID, false), stDim)),
 		}
 	case rowPastProject:
-		return []string{dayLine(false, w, none, sg("  ▭ ", stFaint), sg(m.dayProjName(r.proj), stDim),
-			sg(" "+m.threadCount(r.day, r.proj.ID, false), stFaint))}
+		count := m.threadCount(r.day, r.proj.ID, false)
+		if r.arch {
+			count = fmt.Sprintf("%d archived", len(m.dayArchivedThreads(r.day, r.proj.ID)))
+		}
+		return []string{dayLine(false, w, none, sg("  ▭ ", stFaint), sg(m.dayProjName(r.proj), stDim), sg(" "+count, stFaint))}
 	case rowAgent:
 		return []string{m.agentLine(sel, w, "  │   ", r.ag, r.last)}
 	case rowThread:
@@ -190,26 +197,29 @@ func (m *Model) dayLines(r dayRow, sel bool, w int) []string {
 		}
 	case rowPastThread:
 		st := pastStatus(r.th.Status)
-		ts := stText
+		ts, dotSt := stText, fg(statusColor(st))
+		if archivedDay(r.th) { // listed, dimmed
+			st, ts, dotSt = "archived", stDim.Italic(true), stFaint
+		}
 		if sel {
 			ts = nameSt
 		}
 		return []string{
-			dayLine(sel, w, none, sg("  │ ", stFaint), sg("●", fg(statusColor(st))), sg(" ", plainSt), sg(cmpOr(r.th.Title, r.th.ID), ts)),
+			dayLine(sel, w, none, sg("  │ ", stFaint), sg("●", dotSt), sg(" ", plainSt), sg(cmpOr(r.th.Title, r.th.ID), ts)),
 			dayLine(sel, w, none, sg("  │   ", stFaint), sg(st, stDim)),
 		}
 	}
 	return nil
 }
 
-// threadCount is a day's (or a project's on it) "3 threads · 2 archived": the threads that show,
-// and the archived ones, counted whether a shows them or not.
+// threadCount is a day's (or a project's on it) "3 threads · 2 archived": its live threads and
+// its archived ones. Today counts only its live threads: the archived are under Earlier today.
 func (m *Model) threadCount(d *authapi.Day, pid string, all bool) string {
 	n, a := len(m.dayThreads(d, pid, all)), m.dayArchived(d, pid, all)
 	switch {
-	case a == 0:
+	case a == 0 || d == m.today():
 		return plural(n, "thread")
-	case n == 0: // only archived threads, hidden
+	case n == 0: // only archived threads
 		return fmt.Sprintf("%d archived", a)
 	}
 	return plural(n, "thread") + fmt.Sprintf(" · %d archived", a)
@@ -580,10 +590,11 @@ func (m *Model) pastPane(h, w int) []string {
 			st := pastStatus(th.Status)
 			rows = append(rows, spread(dot(st)+" "+stText.Render(cmpOr(th.Title, th.ID)), stDim.Render(st), cw-4))
 		}
+		for _, th := range m.dayArchivedThreads(d, p.ID) {
+			rows = append(rows, spread(stFaint.Render("●")+" "+stDim.Italic(true).Render(cmpOr(th.Title, th.ID)), stDim.Render("archived"), cw-4))
+		}
 		switch {
 		case len(rows) > 0:
-		case m.dayArchived(d, p.ID, false) > 0:
-			rows = append(rows, stDim.Render("only archived threads · a shows them"))
 		default: // listed for its manager's work that day
 			rows = append(rows, stDim.Render("no threads · its manager worked"))
 		}
@@ -722,5 +733,5 @@ func (m *Model) dailyChips() []string {
 			}
 		}
 	}
-	return append(chips, chip("a", map[bool]string{true: "hide archived", false: "archived"}[m.archived]), chip("y", m.filterLabel()), chip("v", "tree"), chip("n", "new thread"), chip("p", "new project"), chip("m", "monitor"), chip(",", "settings"), chip("q", "quit"))
+	return append(chips, chip("y", m.filterLabel()), chip("v", "tree"), chip("n", "new thread"), chip("p", "new project"), chip("m", "monitor"), chip(",", "settings"), chip("q", "quit"))
 }

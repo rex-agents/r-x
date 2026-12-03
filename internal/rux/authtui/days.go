@@ -62,6 +62,7 @@ type dayRow struct {
 	gap  bool // a blank line above it
 	ag   authapi.AgentSummary
 	last bool // the task's last agent
+	arch bool // a row of Earlier today: today's archived threads
 }
 
 func (r dayRow) selectable() bool {
@@ -272,17 +273,29 @@ func (m *Model) earlier() []*authapi.Day {
 	return out
 }
 
-func (m *Model) dayVisible(t authapi.DayThread) bool {
-	return m.archived || (!t.Archived && t.Status != "archived")
-}
+// archivedDay says a day's thread is archived.
+func archivedDay(t authapi.DayThread) bool { return t.Archived || t.Status == "archived" }
 
-// dayThreads are d's threads in project pid ("all" for every one) that show. A task's agents
-// aren't: they're rows of their task's.
+// dayThreads are d's live (not archived) threads in project pid ("all" for every one). A task's
+// agents aren't: they're rows of their task's.
 func (m *Model) dayThreads(d *authapi.Day, pid string, all bool) []authapi.DayThread {
 	var out []authapi.DayThread
 	agents := m.agentSet()
 	for _, t := range d.Threads {
-		if (all || t.Project == pid) && m.dayVisible(t) && !agents[t.ID] {
+		if (all || t.Project == pid) && !archivedDay(t) && !agents[t.ID] {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// dayArchivedThreads are d's archived threads in project pid ("" for every one): an earlier day
+// lists them under its own threads, and today's are under Earlier today.
+func (m *Model) dayArchivedThreads(d *authapi.Day, pid string) []authapi.DayThread {
+	var out []authapi.DayThread
+	agents := m.agentSet()
+	for _, t := range d.Threads {
+		if (pid == "" || t.Project == pid) && archivedDay(t) && !agents[t.ID] {
 			out = append(out, t)
 		}
 	}
@@ -290,12 +303,12 @@ func (m *Model) dayThreads(d *authapi.Day, pid string, all bool) []authapi.DayTh
 }
 
 // dayArchived is how many of d's threads in project pid ("all" for every one) are archived: the
-// count a day's and a project's rows show, whether or not a lists them.
+// count a day's and a project's rows show.
 func (m *Model) dayArchived(d *authapi.Day, pid string, all bool) int {
 	n := 0
 	agents := m.agentSet()
 	for _, t := range d.Threads {
-		if (all || t.Project == pid) && (t.Archived || t.Status == "archived") && !agents[t.ID] {
+		if (all || t.Project == pid) && archivedDay(t) && !agents[t.ID] {
 			n++
 		}
 	}
@@ -308,7 +321,11 @@ func (m *Model) dayArchived(d *authapi.Day, pid string, all bool) int {
 // nest under it), else an earlier day's.
 func (m *Model) projectRows(d *authapi.Day, p authapi.DayProject, today bool) []dayRow {
 	var rows []dayRow
-	for _, th := range m.dayThreads(d, p.ID, false) {
+	threads := m.dayThreads(d, p.ID, false)
+	if !today { // an earlier day lists its archived threads too, after its live ones
+		threads = append(threads, m.dayArchivedThreads(d, p.ID)...)
+	}
+	for _, th := range threads {
 		if !today {
 			rows = append(rows, dayRow{kind: rowPastThread, key: "pt:" + d.Date + ":" + th.ID, day: d, th: th, proj: p})
 			continue
@@ -323,10 +340,13 @@ func (m *Model) projectRows(d *authapi.Day, p authapi.DayProject, today bool) []
 	return rows
 }
 
-// dayShows says project p has something to show on day d: a thread that shows, an archived one
-// to count, or its manager's work that day.
+// dayShows says project p has something to show on day d: a live thread, an archived one (on an
+// earlier day; today's are under Earlier today), or its manager's work that day.
 func (m *Model) dayShows(d *authapi.Day, p authapi.DayProject) bool {
-	return p.ManagerActive || len(m.dayThreads(d, p.ID, false)) > 0 || m.dayArchived(d, p.ID, false) > 0
+	if p.ManagerActive || len(m.dayThreads(d, p.ID, false)) > 0 {
+		return true
+	}
+	return d != m.today() && m.dayArchived(d, p.ID, false) > 0
 }
 
 func (m *Model) dayRows() []dayRow {
@@ -348,8 +368,22 @@ func (m *Model) dayRows() []dayRow {
 	if !some {
 		rows = append(rows, dayRow{kind: rowNote, key: "n:today", text: "nothing yet today · n starts a thread", gap: true})
 	}
-	if es := m.earlier(); len(es) > 0 {
+	es, archToday := m.earlier(), m.dayArchivedThreads(t, "")
+	if len(es) > 0 || len(archToday) > 0 {
 		rows = append(rows, dayRow{kind: rowHead, key: "h:earlier", text: "EARLIER", gap: true})
+		if len(archToday) > 0 { // Earlier today: today's archived threads, by project, always open
+			rows = append(rows, dayRow{kind: rowHead, key: "h:earlier-today", day: t, gap: true})
+			for _, p := range t.Projects {
+				ts := m.dayArchivedThreads(t, p.ID)
+				if len(ts) == 0 {
+					continue
+				}
+				rows = append(rows, dayRow{kind: rowPastProject, key: "pa:" + p.ID, day: t, proj: p, arch: true})
+				for _, th := range ts {
+					rows = append(rows, dayRow{kind: rowPastThread, key: "pa:" + t.Date + ":" + th.ID, day: t, th: th, proj: p, arch: true})
+				}
+			}
+		}
 		for _, d := range es {
 			rows = append(rows, dayRow{kind: rowDay, key: "day:" + d.Date, day: d, gap: true})
 			if !m.day.open[d.Date] {
@@ -383,6 +417,12 @@ func (m *Model) daySel() *dayRow {
 func (m *Model) fixDaySel() {
 	if m.day.days == nil || m.daySel() != nil {
 		return
+	}
+	if id, ok := strings.CutPrefix(m.day.key, "t:"); ok && m.today() != nil { // archived today: it's under Earlier today
+		m.day.key = "pa:" + m.today().Date + ":" + id
+		if m.daySel() != nil {
+			return
+		}
 	}
 	if rest, ok := strings.CutPrefix(m.day.key, "pt:"); ok {
 		if date, _, ok := strings.Cut(rest, ":"); ok {
@@ -607,6 +647,7 @@ func (m *Model) dailyKey(s string) (bool, tea.Cmd) {
 		switch {
 		case r != nil && r.kind == rowDay:
 			delete(m.day.open, r.day.Date)
+		case r != nil && r.kind == rowPastThread && r.arch: // Earlier today doesn't fold
 		case r != nil && r.kind == rowPastThread:
 			delete(m.day.open, r.day.Date)
 			m.selectDayRow("day:" + r.day.Date)
