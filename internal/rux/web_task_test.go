@@ -422,6 +422,20 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.noErrors()
 }
 
+func TestWebPhoneMonitor(t *testing.T) {
+	s, _ := taskDemo(t)
+	app, _ := s.routes()
+	p := openWebPage(t, s.userOnly(app), "/#/monitor", 390, 844, true)
+	p.wait("the Monitor overview", `!!document.querySelector(".mon-dash[data-monitor-view=overview] .ui-stat") &&
+		document.querySelector(".monitor-updated").textContent.startsWith("Updated")`)
+	p.notWiderThan(390)
+	p.shot("phone-monitor.png")
+	p.b.eval(`document.querySelector(".monitor-nav button:nth-child(2)").click(), true`, new(bool))
+	p.wait("the Hosts view", `!!document.querySelector(".mon-dash[data-monitor-view=hosts]")`)
+	p.notWiderThan(390)
+	p.noErrors()
+}
+
 // The results in headless Chrome, with fields nothing in rux knows: the roster cards show each
 // scout's summary and first fields; the results show themselves, as a table with the agents across
 // and the union of their fields down (in the order first reported), links and the shared file,
