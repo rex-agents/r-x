@@ -2814,10 +2814,10 @@ addEventListener("keydown", (e) => {
     if (WORK_PANEL && !typingIn(t) && /^#\/t\/[^/]+\/a\//.test(location.hash)) {
       e.preventDefault(); location.hash = location.hash.split("/a/")[0]; return;
     }
-    if (PANEL) { if (typingIn(t)) t.blur(); e.preventDefault(); parent.postMessage({ rux: inWorkCreation() ? "panel-create-back" : "panel-esc" }, location.origin); return; }
     if (typingIn(t)) { t.blur(); e.preventDefault(); return; } // a way out of an autofocused composer; a second esc leaves
     const am = location.hash.match(/^#\/t\/([^/]+)\/a\//); // an agent of a task: back to the task
     if (am) { e.preventDefault(); location.hash = "#/t/" + am[1]; return; }
+    if (PANEL) { if (typingIn(t)) t.blur(); e.preventDefault(); parent.postMessage({ rux: inWorkCreation() ? "panel-create-back" : "panel-esc" }, location.origin); return; }
     if (document.body.dataset.view !== "pack") { e.preventDefault(); location.hash = "#/"; }
     return;
   }
@@ -5314,13 +5314,14 @@ function showThread(id, proj = null, sub = null, opts = {}) {
     if (useAgentRail) { agentRail.set(agRoster); return; }
     const list = agentsOf(agRoster), k = JSON.stringify(list.map(a => [a.name, a.status, a.step, a.needs_input, a.engine]));
     if (k === chipsKey) return;
+    const firstPaint = !chipsKey;
     chipsKey = k;
     window.__rosterRenders++;
     chips.replaceChildren(h("a", { class: "achip", href: "#/t/" + encodeURIComponent(ag.task) }, "all · timeline"),
       ...list.map(a => h("a", { class: "achip " + engClass(a), href: agentHref(ag.task, a.name), "aria-current": a.name === ag.name ? "true" : "false" }, h("i"), a.name,
         h("small", {}, a.needs_input ? "needs input" : a.status === "running" ? (a.step || "working").split(" ")[0] : a.status === "idle" ? (a.result ? "reported" : "idle") : a.status))));
     const current = chips.querySelector('[aria-current="true"]');
-    if (current && chips.scrollWidth > chips.clientWidth) {
+    if (firstPaint && current && chips.scrollWidth > chips.clientWidth) {
       const row = chips.getBoundingClientRect(), item = current.getBoundingClientRect();
       if (item.right > row.right || item.left < row.left) chips.scrollLeft += item.left - row.left - (row.width - item.width) / 2;
     }
