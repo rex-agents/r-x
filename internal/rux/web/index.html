@@ -1595,6 +1595,8 @@ body[data-work-panel] .pane > .basic-inspector:not([hidden]) { display: grid; po
 .daily-row-icon, .daily-row-count { display: none; }
 .work-tool-icon { display: none; }
 .daily-sidebar-footer { display: none; }
+.work-archived { display: flex; flex: none; align-items: center; gap: 8px; min-height: 34px; padding: 0 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; cursor: pointer; }
+.work-archived input { width: auto; margin: 0; accent-color: var(--accent); }
 .work-projects, .daily-earlier { display: contents; }
 .all-time-project-label { display: none; }
 @media (min-width: 900px) {
@@ -3106,7 +3108,9 @@ function showPack() {
   const sidebarCollapse = h("button", { type: "button", class: "icon-btn", title: "Collapse sidebar", "aria-label": "Collapse sidebar",
     onclick: () => toggleSidebar(true) }, ico("M4 4h16v16H4zM10 4v16m6-5-3-3 3-3", 17));
   const sidebarBrand = h("div", { class: "work-sidebar-brand" }, sidebarViews, sidebarCollapse);
-  const sidebar = h("div", { class: "pack-main" }, sidebarBrand, sidebarSearch, bannerBox, todayHead, body, sidebarFooter);
+  const archived = h("input", { type: "checkbox", checked: packArchived, onchange: e => { packArchived = e.target.checked; draw(); } });
+  const sidebar = h("div", { class: "pack-main" }, sidebarBrand, sidebarSearch, bannerBox, todayHead, body,
+    h("label", { class: "work-archived" }, archived, "Archived"), sidebarFooter);
   sidebar.append(paneResizer(sidebar, { label: "Resize sidebar", edge: "right", property: "--saved-work-sidebar-width",
     key: "rux.workSidebarWidth", min: 210, ratio: 0.4, onDone: () => { if (layout() === "tree") draw(); } }));
   const root = h("div", { class: "pack" }, sidebar, panelBox);
@@ -3472,8 +3476,7 @@ function showPack() {
       !wide.matches && mode === "tree" ? h("button", { type: "button", class: "tree-search work-icon-tool", "aria-label": "Search", title: "Search", onclick: openPalette }, ico(SEARCH_ICON, 16)) : null,
       wide.matches ? null : h("div", { class: "seg2", role: "group", "aria-label": "Work view" }, ...viewOptions()),
       h("a", { class: "work-icon-tool", "aria-label": "New thread", title: "New thread", href: "#/new/p/" + encodeURIComponent(createProject) }, toolIcon(mode === "list" ? "folder" : "compose"), mode === "tree" ? toolLabel("+ thread") : null),
-      wide.matches ? null : h("a", { class: "work-icon-tool", "aria-label": "New project", title: "New project", href: "#/new-project" }, toolIcon("folderAdd"), toolLabel("+ project")),
-      h("label", {}, h("input", { type: "checkbox", checked: packArchived, onchange: (e) => { packArchived = e.target.checked; draw(); } }), " archived")].filter(Boolean));
+      wide.matches ? null : h("a", { class: "work-icon-tool", "aria-label": "New project", title: "New project", href: "#/new-project" }, toolIcon("folderAdd"), toolLabel("+ project"))].filter(Boolean));
 
     // What each node says.
     const lead = leadOf(p);
