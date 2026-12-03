@@ -64,7 +64,7 @@ func fakeRoxShared(t *testing.T, s *server) string {
 	dir := t.TempDir()
 	log := filepath.Join(dir, "calls")
 	script := "#!/bin/sh\necho \"$@\" >> " + log + "\ncase \"$1\" in\ninspect) echo '{\"phase\":\"ready\",\"backend\":\"container\",\"engine\":\"docker\"}';;\n" +
-		"exec) case \"$*\" in *\"command -v 'codex'\"*) exit 1;; esac;;\nesac\nexit 0\n"
+		"exec) case \"$*\" in *\"command -v 'codex'\"*) exit 1;; *--stdin*) cat > " + filepath.Join(dir, "stdin") + ";; esac;;\nesac\nexit 0\n"
 	if err := os.WriteFile(filepath.Join(dir, "rox"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -86,10 +86,12 @@ func fakeRunnerBin(t *testing.T, s *server) string {
 	return log
 }
 
-// A task's agents share its guest by default: a worktree each, on task/<branch>/<name>; read-only
-// agents get a detached one. When the guest is too small, or lacks the agent's CLI, an agent gets
-// its own guest and start_thread says why; asking for shared then is refused.
-func TestPlacementSharedVsOwn(t *testing.T) {
+// A task's agents share its guest by default. workspace says how: worktree (the default: its own
+// worktree and branch, task/<branch>/<name>), shared (the task's checkout itself), none (an empty
+// folder beside it) or own-guest. access read is the only thing that makes an agent read-only:
+// its role is a label, so a "reviewer" writes unless asked otherwise. Memory is advisory: past the
+// guest's, start_thread warns and still shares.
+func TestWorkspaceModes(t *testing.T) {
 	s := dirServer(t)
 	log := fakeRoxShared(t, s)
 	t.Cleanup(func() { settle(t, s) })
@@ -106,87 +108,120 @@ func TestPlacementSharedVsOwn(t *testing.T) {
 		}
 		return toolTextOf(t, out, nil), nil
 	}
+	runnerOf := func(id string) string {
+		t.Helper()
+		waitFor(t, id+"'s runner", func() bool { return strings.Contains(readLog(log), "--thread "+id) })
+		for _, l := range strings.Split(unquoted(readLog(log)), "\n") {
+			if strings.Contains(l, "--thread "+id) || strings.Contains(l, "'--thread' '"+id+"'") {
+				return l
+			}
+		}
+		return unquoted(readLog(log))
+	}
+
+	// worktree (the default), write.
 	out, err := start(`{"prompt":"implement it","name":"impl-a","role":"implementer"}`)
-	if err != nil || !strings.Contains(out, "in your guest, in the worktree /home/u/work/shop/.rux/wt/impl-a on branch task/main/impl-a") {
-		t.Fatalf("shared writer: %v %s", err, out)
+	if err != nil || !strings.Contains(out, "in your guest, in the worktree /home/u/work/shop/.rux/wt/impl-a on branch task/main/impl-a") || strings.Contains(out, "Note:") {
+		t.Fatalf("worktree: %v %s", err, out)
 	}
 	a := s.agentOfTask(task, "impl-a").view()
-	if a.Placement != "shared" || !a.SharedGuest || a.Guest != guest || a.Worktree != "/home/u/work/shop/.rux/wt/impl-a" || a.WorktreeOf != "/home/u/work/shop" ||
+	if a.Placement != "shared" || a.Workspace != "worktree" || !a.SharedGuest || a.Guest != guest || a.Worktree != "/home/u/work/shop/.rux/wt/impl-a" || a.WorktreeOf != "/home/u/work/shop" ||
 		a.WorktreeBase != "main" || a.Branch != "task/main/impl-a" || a.ReadOnly || a.Memory != "" {
 		t.Errorf("impl-a: %+v", a)
 	}
 	// Its runner starts in the task's guest, in its worktree; no rox up, no rox add, no clone.
-	waitFor(t, "impl-a's runner", func() bool { return strings.Contains(readLog(log), "--thread "+a.ID) })
-	calls := unquoted(readLog(log))
-	if !strings.Contains(calls, "'--dir' '/home/u/work/shop/.rux/wt/impl-a' '--worktree-of' '/home/u/work/shop' '--worktree-base' 'main' '--branch' 'task/main/impl-a'") ||
-		strings.Contains("\n"+calls, "\nup ") || strings.Contains(calls, "add "+guest) || strings.Contains(calls, "rux-"+a.ID) {
+	if l := runnerOf(a.ID); !strings.Contains(l, "'--dir' '/home/u/work/shop/.rux/wt/impl-a' '--worktree-of' '/home/u/work/shop' '--worktree-base' 'main' '--branch' 'task/main/impl-a'") {
+		t.Errorf("impl-a's runner: %s", l)
+	}
+	if calls := readLog(log); strings.Contains("\n"+calls, "\nup ") || strings.Contains(calls, "add "+guest) || strings.Contains(calls, "rux-"+a.ID) {
 		t.Errorf("rox calls:\n%s", calls)
 	}
 
-	// A second writer doesn't fit in 4 GiB (1 + 2 + 2): its own guest, and why.
-	out, err = start(`{"prompt":"implement it too","name":"impl-b","role":"implementer"}`)
-	if err != nil || !strings.Contains(out, "It has its own guest, since your guest has 4 GiB of memory and its agents would need 5 GiB") {
-		t.Fatalf("second writer: %v %s", err, out)
+	// A role named "reviewer" is a label: without access read it writes, on a branch of its own.
+	if _, err := start(`{"prompt":"review and fix","name":"critic","role":"reviewer"}`); err != nil {
+		t.Fatal(err)
 	}
-	if b := s.agentOfTask(task, "impl-b").view(); b.Placement != "own" || b.Worktree != "" || b.SharedGuest {
-		t.Errorf("impl-b: %+v", b)
+	if c := s.agentOfTask(task, "critic").view(); c.ReadOnly || c.Branch != "task/main/critic" || c.Workspace != "worktree" {
+		t.Errorf("a writer named reviewer: %+v", c)
 	}
-	// …and asking for shared is refused.
-	if _, err := start(`{"prompt":"x","name":"impl-c","placement":"shared"}`); err == nil || !strings.Contains(err.Error(), "placement shared: your guest has 4 GiB") {
-		t.Errorf("shared when full: %v", err)
+	// access read: a detached worktree, read-only.
+	out, err = start(`{"prompt":"look","name":"reader","role":"implementer","access":"read"}`)
+	if err != nil || !strings.Contains(out, "in a detached worktree /home/u/work/shop/.rux/wt/reader of main, with read access") {
+		t.Fatalf("read: %v %s", err, out)
 	}
-	// A reviewer reads (1 GiB): it fits, read-only, with no branch.
-	out, err = start(`{"prompt":"review both","name":"critic","role":"reviewer"}`)
-	if err != nil || !strings.Contains(out, "read-only, in a detached worktree /home/u/work/shop/.rux/wt/critic of main") {
-		t.Fatalf("reviewer: %v %s", err, out)
+	r := s.agentOfTask(task, "reader").view()
+	if !r.ReadOnly || r.Branch != "" || r.Workspace != "worktree" {
+		t.Errorf("reader: %+v", r)
 	}
-	c := s.agentOfTask(task, "critic").view()
-	if c.Placement != "shared" || !c.ReadOnly || c.Branch != "" {
-		t.Errorf("critic: %+v", c)
-	}
-	waitFor(t, "critic's runner", func() bool { return strings.Contains(readLog(log), "--thread "+c.ID) })
-	if calls := unquoted(readLog(log)); !strings.Contains(calls, "'--dir' '/home/u/work/shop/.rux/wt/critic' '--worktree-of' '/home/u/work/shop' '--worktree-base' 'main' '--read-only'") {
-		t.Errorf("critic's runner:\n%s", calls)
-	}
-	// The guest is full now: anything more is own, and says so.
-	if out, _ := start(`{"prompt":"x","name":"tester","role":"tester","access":"read"}`); !strings.Contains(out, "It has its own guest, since your guest has 4 GiB") {
-		t.Errorf("a reader in a full guest: %s", out)
-	}
-	if v := s.agentOfTask(task, "tester").view(); !v.ReadOnly || v.Placement != "own" {
-		t.Errorf("tester: %+v", v)
+	if l := runnerOf(r.ID); !strings.Contains(l, "'--dir' '/home/u/work/shop/.rux/wt/reader' '--worktree-of' '/home/u/work/shop' '--worktree-base' 'main' '--read-only'") {
+		t.Errorf("reader's runner: %s", l)
 	}
 
-	// The roster: what each agent is, and the guest they share.
+	// shared: the task's checkout itself, which the runner leaves alone.
+	out, err = start(`{"prompt":"run the app","name":"runner-1","workspace":"shared"}`)
+	if err != nil || !strings.Contains(out, "working in your checkout /home/u/work/shop itself (on main)") {
+		t.Fatalf("shared: %v %s", err, out)
+	}
+	sh := s.agentOfTask(task, "runner-1").view()
+	if sh.Workspace != "shared" || sh.Worktree != "/home/u/work/shop" || sh.Branch != "main" || sh.WorktreeOf != "" && sh.WorktreeOf != "/home/u/work/shop" {
+		t.Errorf("shared: %+v", sh)
+	}
+	if l := runnerOf(sh.ID); !strings.Contains(l, "'--dir' '/home/u/work/shop' '--shared-dir'") || strings.Contains(l, "--worktree-of") || strings.Contains(l, "'--branch'") {
+		t.Errorf("shared runner: %s", l)
+	}
+
+	// none: an empty folder beside the checkout. The guest's 4 GiB is passed now (0.5 + 1 + 1 + 0.5
+	// + 1 + 0.5 = 4.5 GiB): a warning, and it still shares.
+	out, err = start(`{"prompt":"research it","name":"scout","workspace":"none"}`)
+	if err != nil || !strings.Contains(out, "in an empty folder /home/u/work/rux-T-scout (no checkout)") ||
+		!strings.Contains(out, "Note: the task's guest has 4 GiB of memory and its agents may need about 4.5 GiB") {
+		t.Fatalf("none: %v %s", err, out)
+	}
+	n := s.agentOfTask(task, "scout").view()
+	if n.Workspace != "none" || n.Placement != "shared" || n.Branch != "" || n.ReadOnly || n.Worktree != "/home/u/work/rux-T-scout" {
+		t.Errorf("none: %+v", n)
+	}
+	if l := runnerOf(n.ID); !strings.Contains(l, "'--dir' '/home/u/work/rux-T-scout'") || strings.Contains(l, "--worktree-of") || strings.Contains(l, "--shared-dir") {
+		t.Errorf("none runner: %s", l)
+	}
+
+	// The roster: what each agent is, and the guest they share, with the warning.
 	ro := s.rosterOf(task)
-	if ro.Guest == nil || ro.Guest.Name != guest || ro.Guest.Writers != 1 || ro.Guest.Readers != 1 || ro.Guest.Need != 4<<30 || ro.Guest.Memory != 4<<30 {
+	if g := ro.Guest; g == nil || g.Name != guest || g.Writers != 3 || g.Readers != 2 || g.Need != 9<<29 || g.Memory != 4<<30 || !strings.Contains(g.Warning, "may need about 4.5 GiB") {
 		t.Errorf("roster guest: %+v", ro.Guest)
 	}
+	want := map[string]string{"impl-a": "worktree write", "critic": "worktree write", "reader": "worktree read", "runner-1": "shared write", "scout": "none write"}
 	for _, ag := range ro.Agents {
-		switch ag.Name {
-		case "impl-a":
-			if ag.Placement != "shared" || ag.Worktree != a.Worktree || ag.Base != "main" || ag.Branch != "task/main/impl-a" {
-				t.Errorf("impl-a's roster entry: %+v", ag)
-			}
-		case "critic":
-			if !ag.ReadOnly || ag.Placement != "shared" {
-				t.Errorf("critic's roster entry: %+v", ag)
-			}
-		case "impl-b":
-			if ag.Placement != "own" {
-				t.Errorf("impl-b's roster entry: %+v", ag)
-			}
+		if got := ag.Workspace + " " + ag.Access; got != want[ag.Name] {
+			t.Errorf("%s in the roster: %s, want %s", ag.Name, got, want[ag.Name])
+		}
+		if ag.Name == "impl-a" && (ag.Worktree != a.Worktree || ag.Base != "main" || ag.WorkBranch != "task/main/impl-a") {
+			t.Errorf("impl-a's roster entry: %+v", ag)
 		}
 	}
 	// The monitor's guests: the task owns it, its agents share it.
 	s.guestLister = func() []roxGuest { return []roxGuest{{Name: guest, Phase: "running", Backend: "container"}} }
 	s.guestStats = func() []containerStat { return nil }
-	if gs := s.localGuests(); len(gs) != 1 || gs[0].Thread != "T" || len(gs[0].Agents) != 2 {
+	if gs := s.localGuests(); len(gs) != 1 || gs[0].Thread != "T" || len(gs[0].Agents) != 5 {
 		t.Errorf("guest info: %+v", gs)
 	}
 
-	// Bad values, and own on request.
+	// own-guest on request; the placement of earlier builds still works (own = own-guest).
+	for _, args := range []string{`{"prompt":"x","name":"solo","workspace":"own-guest"}`, `{"prompt":"x","name":"solo2","placement":"own"}`} {
+		out, err = start(args)
+		if err != nil || strings.Contains(out, "worktree") {
+			t.Errorf("%s: %v %s", args, err, out)
+		}
+	}
+	for _, name := range []string{"solo", "solo2"} {
+		if v := s.agentOfTask(task, name).view(); v.Placement != "own" || v.Workspace != "own-guest" || v.Worktree != "" || v.AgentBranch != "rux/T/"+name {
+			t.Errorf("%s: %+v", name, v)
+		}
+	}
+	// Bad values.
 	for args, want := range map[string]string{
-		`{"prompt":"x","placement":"nearby"}`: `placement is "shared"`,
+		`{"prompt":"x","workspace":"nearby"}`: `workspace is "worktree"`,
+		`{"prompt":"x","placement":"nearby"}`: `workspace is "worktree"`,
 		`{"prompt":"x","access":"admin"}`:     `access is "write"`,
 		`{"prompt":"x","name":"a..b"}`:        "no \"..\"",
 	} {
@@ -194,15 +229,60 @@ func TestPlacementSharedVsOwn(t *testing.T) {
 			t.Errorf("%s: %v, want %q", args, err, want)
 		}
 	}
-	out, err = start(`{"prompt":"x","name":"solo","placement":"own"}`)
-	if err != nil || strings.Contains(out, "worktree") || s.agentOfTask(task, "solo").view().Placement != "own" {
-		t.Errorf("own: %v %s", err, out)
-	}
 }
 
-// What else keeps an agent out of the task's guest: a CLI the guest lacks, a size or runtime of
-// its own, a task whose checkout rux doesn't know yet, a manager's workers.
-func TestPlacementFallbacks(t *testing.T) {
+// An agent whose CLI the task's guest lacks still shares it: rux installs the CLI there first, with
+// rox's bootstrap over rox exec, then starts its runner.
+func TestAgentCLIInstalledOnDemand(t *testing.T) {
+	s := dirServer(t)
+	log := fakeRoxShared(t, s)
+	s.memory = "16G"
+	t.Cleanup(func() { settle(t, s) })
+	repo := "https://github.com/o/r.git"
+	pid := projectIDFor(repo)
+	s.projects[pid] = &project{ID: pid, Name: "shop", Repo: repo}
+	const guest = "rv-shop-0123456789ab"
+	task := taskThread(t, s, threadMeta{ID: "T", Token: "T-tok", Status: "running", Title: "t", Project: pid, Repo: repo, PromptSent: true,
+		Guest: guest, WorkDir: "/w/shop", Branch: "main"})
+	out := toolText(t)(s.callManagerTool(task, "start_thread", json.RawMessage(`{"prompt":"x","name":"impl-codex","engine":"codex"}`)))
+	if !strings.Contains(out, "in your guest, in the worktree /w/shop/.rux/wt/impl-codex") || !strings.Contains(out, "Your guest has no Codex yet: rux installs it there") {
+		t.Fatalf("start_thread: %s", out)
+	}
+	c := s.agentOfTask(task, "impl-codex")
+	waitFor(t, "its runner", func() bool { return strings.Contains(readLog(log), "--thread "+c.meta.ID) })
+	calls := readLog(log)
+	install := strings.Index(calls, "exec "+guest+" --stdin -- bash -s -- agents codex=latest")
+	runner := strings.Index(calls, "--thread "+c.meta.ID)
+	if install < 0 || install > runner {
+		t.Errorf("no install before the runner:\n%s", calls)
+	}
+	if st, err := os.ReadFile(filepath.Join(filepath.Dir(log), "stdin")); err != nil || !strings.Contains(string(st), "agents") {
+		t.Errorf("the bootstrap wasn't sent: %v %.80q", err, st)
+	}
+	if v := c.view(); v.Placement != "shared" || v.Workspace != "worktree" {
+		t.Errorf("impl-codex: %+v", v)
+	}
+	waitFor(t, "the install noted", func() bool {
+		return hasEventText(c, "installed Codex in "+guest)
+	})
+}
+
+// hasEventText reports whether t's log has an event whose text contains s.
+func hasEventText(t *thread, s string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, l := range t.events {
+		if strings.Contains(string(l), s) {
+			return true
+		}
+	}
+	return false
+}
+
+// What keeps an agent out of the task's guest: a size or runtime of its own, a task whose checkout
+// rux doesn't know yet (except workspace none), an asleep guest, a manager's workers. Memory and a
+// missing CLI don't.
+func TestWorkspaceFallbacks(t *testing.T) {
 	s := dirServer(t)
 	fakeRoxShared(t, s)
 	s.memory = "16G"
@@ -214,17 +294,11 @@ func TestPlacementFallbacks(t *testing.T) {
 	task := taskThread(t, s, threadMeta{ID: "T", Token: "T-tok", Status: "running", Title: "t", Project: pid, Repo: repo, PromptSent: true,
 		Guest: "rv-shop-0123456789ab", WorkDir: "/w/shop", Branch: "main"})
 	for args, want := range map[string]string{
-		`{"prompt":"x","engine":"codex"}`:                             "your guest has no Codex",
-		`{"prompt":"x","memory":"8G"}`:                                "it asked for a size of its own",
-		`{"prompt":"x","runtime":"linux"}`:                            "it asked for a linux guest",
-		`{"prompt":"x","engine":"harness","model":"deepseek/v4-pro"}`: "",
+		`{"prompt":"x","memory":"8G"}`:                                "It has a guest of its own, since it asked for a size of its own",
+		`{"prompt":"x","runtime":"linux"}`:                            "since it asked for a linux guest",
+		`{"prompt":"x","engine":"harness","model":"deepseek/v4-pro"}`: "in your guest",
 	} {
-		out := toolText(t)(s.callManagerTool(task, "start_thread", json.RawMessage(args)))
-		if want == "" {
-			if !strings.Contains(out, "in your guest") {
-				t.Errorf("%s: %s", args, out)
-			}
-		} else if !strings.Contains(out, want) {
+		if out := toolText(t)(s.callManagerTool(task, "start_thread", json.RawMessage(args))); !strings.Contains(out, want) {
 			t.Errorf("%s: %s, want %q", args, out, want)
 		}
 	}
@@ -232,18 +306,33 @@ func TestPlacementFallbacks(t *testing.T) {
 	if out := toolText(t)(s.callManagerTool(fresh, "start_thread", json.RawMessage(`{"prompt":"x"}`))); !strings.Contains(out, "rux doesn't know your checkout's folder and branch yet") {
 		t.Errorf("a task without a known checkout: %s", out)
 	}
-	// Asking for shared when it can't is refused, with the reason; by default it falls back.
-	if _, err := s.callManagerTool(task, "start_thread", json.RawMessage(`{"prompt":"x","engine":"codex","placement":"shared"}`)); err == nil ||
-		!strings.Contains(err.Error(), "placement shared: your guest has no Codex") || !strings.Contains(err.Error(), `placement "own"`) {
+	if out := toolText(t)(s.callManagerTool(fresh, "start_thread", json.RawMessage(`{"prompt":"x","workspace":"none"}`))); !strings.Contains(out, "in an empty folder /tmp/rux-U-") {
+		t.Errorf("workspace none without a checkout: %s", out)
+	}
+	// An explicit mode that can't be is refused, with the reason; the default falls back.
+	if _, err := s.callManagerTool(task, "start_thread", json.RawMessage(`{"prompt":"x","memory":"8G","workspace":"shared"}`)); err == nil ||
+		!strings.Contains(err.Error(), "workspace shared: it asked for a size of its own") || !strings.Contains(err.Error(), "workspace own-guest") {
 		t.Errorf("an explicit shared that can't be: %v", err)
 	}
 	asleep := taskThread(t, s, threadMeta{ID: "V", Token: "V-tok", Status: "asleep", Title: "v", Project: pid, Repo: repo, PromptSent: true,
 		Guest: "rv-shop-0123456789ad", WorkDir: "/w/shop", Branch: "main"})
-	if share, note, err := s.planPlacement(context.Background(), asleep, "", &createReq{Name: "a"}); err != nil || share != nil || !strings.Contains(note, "your guest is asleep") {
+	if share, note, err := s.planWorkspace(context.Background(), asleep, "", &createReq{Name: "a"}); err != nil || share != nil || !strings.Contains(note, "your guest is asleep") {
 		t.Errorf("an asleep task: %+v %q %v", share, note, err)
 	}
+	// The project's default: own-guest unless asked.
+	s.projects[pid].AgentWorkspaceDefault = "own-guest"
+	if share, _, err := s.planWorkspace(context.Background(), task, "", &createReq{Name: "b", Project: pid}); err != nil || share != nil {
+		t.Errorf("own-guest by the project's default: %+v %v", share, err)
+	}
+	if share, _, err := s.planWorkspace(context.Background(), task, "worktree", &createReq{Name: "c", Project: pid}); err != nil || share == nil || share.Mode != "worktree" {
+		t.Errorf("worktree asked, over the project's default: %+v %v", share, err)
+	}
+	s.projects[pid].AgentWorkspaceDefault = "shared"
+	if share, _, _ := s.planWorkspace(context.Background(), task, "", &createReq{Name: "d", Project: pid}); share == nil || share.Mode != "shared" {
+		t.Errorf("shared by the project's default: %+v", share)
+	}
 	mgr := taskThread(t, s, threadMeta{ID: "M", Token: "M-tok", Status: "running", Kind: "manager", Project: pid, PromptSent: true, Guest: "rv-mgr-0123456789ab", WorkDir: "/w/m", Branch: "main"})
-	if _, err := s.callManagerTool(mgr, "start_thread", json.RawMessage(`{"prompt":"x","placement":"shared"}`)); err == nil || !strings.Contains(err.Error(), "is for a task's agents") {
+	if _, err := s.callManagerTool(mgr, "start_thread", json.RawMessage(`{"prompt":"x","workspace":"worktree"}`)); err == nil || !strings.Contains(err.Error(), "is for a task's agents") {
 		t.Errorf("a manager's shared worker: %v", err)
 	}
 }
