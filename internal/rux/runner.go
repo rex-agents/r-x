@@ -96,7 +96,8 @@ func runRunner(args []string) {
 	r := &runner{}
 	fs.StringVar(&r.serverURL, "server", "", "server WebSocket URL, e.g. ws://192.168.64.1:7701/runner")
 	fs.StringVar(&r.thread, "thread", "", "thread ID")
-	fs.StringVar(&r.token, "token", "", "thread token")
+	fs.StringVar(&r.token, "token", "", "thread token (prefer --token-file or $RUX_THREAD_TOKEN: a command line is visible to every process in the guest)")
+	tokenFile := fs.String("token-file", "", "a file holding the thread token (mode 0600), which rux writes before it starts the runner")
 	fs.StringVar(&r.dir, "dir", "", "working directory for claude (default $ROX_PROJECT_DIR, else cwd)")
 	fs.StringVar(&r.claudeBin, "claude", "claude", "claude binary")
 	fs.StringVar(&r.model, "model", "", "claude --model")
@@ -114,6 +115,16 @@ func runRunner(args []string) {
 	fs.BoolVar(&r.sharedDir, "shared-dir", false, "the --dir is its task's checkout, shared: it's left as it is (no locking, no branch of its own)")
 	fs.StringVar(&r.modelProxy, "model-proxy", "", "the authority's base URL, e.g. http://192.168.65.1:7701: claude and codex use its /proxy/... with the thread token instead of model keys")
 	fs.Parse(args)
+	if r.token == "" && *tokenFile != "" {
+		b, err := os.ReadFile(*tokenFile)
+		if err != nil {
+			log.Fatalf("runner: reading --token-file: %v", err)
+		}
+		r.token = strings.TrimSpace(string(b))
+	}
+	if r.token == "" {
+		r.token = os.Getenv("RUX_THREAD_TOKEN")
+	}
 	if r.serverURL == "" || r.thread == "" || r.token == "" {
 		log.Fatal("runner: --server, --thread and --token are required")
 	}

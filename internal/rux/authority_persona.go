@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/rex-agents/r-x/internal/rux/authapi"
+	"github.com/rex-agents/r-x/internal/rux/spend"
 )
 
 // The persona is who an authority is: the name its user gave it and the mascot a model drew for
@@ -262,6 +263,7 @@ func (s *server) askAnthropic(ctx context.Context, system, user string) (reply, 
 	}
 	defer resp.Body.Close()
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	s.meterAuthorityCall(ctx, resp, data, "anthropic", cred, model)
 	if resp.StatusCode/100 != 2 {
 		var e struct {
 			Error struct{ Type, Message string }
@@ -306,4 +308,44 @@ func truncate(s string, n int) string {
 		return s[:n] + "…"
 	}
 	return s
+}
+
+// meteredThreadKey carries, in a request's context, the thread a model call the authority makes
+// on its behalf (a mascot an agent asked for) is metered to.
+type meteredThreadKey struct{}
+
+// meterAuthorityCall counts a model call the authority made itself in the spend of the thread
+// that asked for it (so in its budget, its task's and the authority's totals), when one did.
+func (s *server) meterAuthorityCall(ctx context.Context, resp *http.Response, body []byte, provider string, cred Credential, model string) {
+	t, _ := ctx.Value(meteredThreadKey{}).(*thread)
+	if t == nil || s.proxy == nil {
+		return
+	}
+	m := spend.NewMeter(resp.Header.Get("Content-Type"))
+	m.Write(body)
+	if tok, got, ok := m.Result(); ok && tok.Total() > 0 {
+		s.recordUsage(t, provider, "", planOf(cred), cmpOr(got, model), tok) // the default account, as askAnthropic uses
+	}
+}
+
+// guestMascotEvery is how often agents can have a mascot drawn: each one is a model call on the
+// authority's account. The app's own requests aren't limited.
+var guestMascotEvery = 10 * time.Minute
+
+// guestMascotAllowed reports whether th may have a mascot drawn now, answering the request when
+// not: its budget (or its task's) must have room, and agents get one drawing per guestMascotEvery.
+func (s *server) guestMascotAllowed(w http.ResponseWriter, th *thread) bool {
+	if why := s.budgetRefusal(th); why != "" {
+		httpErr(w, 429, why)
+		return false
+	}
+	s.mascotMu.Lock()
+	defer s.mascotMu.Unlock()
+	if next := s.mascotAt.Add(guestMascotEvery); !s.mascotAt.IsZero() && time.Now().Before(next) {
+		httpErr(w, 429, fmt.Sprintf("agents can have a mascot drawn once every %s; try again in %s, or draw one in the app",
+			guestMascotEvery, time.Until(next).Round(time.Second)))
+		return false
+	}
+	s.mascotAt = time.Now()
+	return true
 }

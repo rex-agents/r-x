@@ -468,7 +468,7 @@ func (s *server) wakeShared(t *thread, m threadMeta) error {
 		time.Sleep(3 * time.Second)
 	}
 	script := s.runnerScript(&m, guestRuntime(&m), runnerLog(&m))
-	if out, err := exec.Command(s.roxBin, "exec", m.Guest, "--", "sh", "-c", script).CombinedOutput(); err != nil {
+	if out, err := s.runnerExec(m.Guest, &m, script).CombinedOutput(); err != nil {
 		return errors.New("couldn't restart the runner: " + outputLine(string(out), err))
 	}
 	return nil

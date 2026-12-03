@@ -332,6 +332,13 @@ func (s *server) handleProxy(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad path", http.StatusBadRequest)
 		return
 	}
+	// Only model use goes through with the authority's credential (proxy_paths.go).
+	if allowed, known := proxyPathAllowed(provider, rt.legacy, r.PathValue("path")); !allowed {
+		proxyError(w, rt.kind, http.StatusForbidden, "rux's model proxy forwards model requests only, not "+cleanProxyPath(r.PathValue("path")))
+		return
+	} else if !known {
+		noteUnknownProxyPath(provider, r.PathValue("path"))
+	}
 	if msg := s.budgetRefusal(t); msg != "" {
 		// A reached budget (the agent's or its task's, metering.go). 402 with x-should-retry: false,
 		// which the Anthropic and OpenAI clients don't retry, so the engine ends its turn with the message.

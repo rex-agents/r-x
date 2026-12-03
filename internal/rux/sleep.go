@@ -186,7 +186,7 @@ func (s *server) wakeThread(t *thread, m threadMeta) {
 	// The runner died with the guest. It takes a lock on its state, so a second copy, such
 	// as one the guest's Rex restores, exits at once.
 	script := s.runnerScript(&m, guestRuntime(&m), runnerLog(&m))
-	if out, err := exec.Command(s.roxBin, "exec", m.Guest, "--", "sh", "-c", script).CombinedOutput(); err != nil {
+	if out, err := s.runnerExec(m.Guest, &m, script).CombinedOutput(); err != nil {
 		fail("couldn't restart the runner", out, err)
 		return
 	}

@@ -77,13 +77,7 @@ cmd:
 	if err != nil {
 		fail("rux sandbox: sandbox-exec not found (macOS only)")
 	}
-	env := []string{"TMPDIR=" + tmp, "HOME=" + dir}
-	for _, kv := range os.Environ() {
-		k, _, _ := strings.Cut(kv, "=")
-		if k != "TMPDIR" && k != "HOME" {
-			env = append(env, kv)
-		}
-	}
+	env := sandboxEnv(os.Environ(), dir, tmp)
 	if err := os.Chdir(dir); err != nil {
 		fail("rux sandbox: %v", err)
 	}
@@ -91,4 +85,27 @@ cmd:
 	if err := syscall.Exec(sb, argv, env); err != nil {
 		fail("rux sandbox: %v", err)
 	}
+}
+
+// sandboxEnv is the sandboxed command's environment: HOME and TMPDIR in dir, and without the
+// action's secrets that $RUX_SECRET_NAMES lists (those its tool.json doesn't keep for the
+// sandbox with "sandbox_secrets").
+func sandboxEnv(environ []string, dir, tmp string) []string {
+	drop := map[string]bool{"TMPDIR": true, "HOME": true}
+	for _, kv := range environ {
+		if names, ok := strings.CutPrefix(kv, sandboxSecretsEnv+"="); ok {
+			for _, n := range strings.Split(names, ",") {
+				if n = strings.TrimSpace(n); n != "" {
+					drop[n] = true
+				}
+			}
+		}
+	}
+	env := []string{"TMPDIR=" + tmp, "HOME=" + dir}
+	for _, kv := range environ {
+		if k, _, _ := strings.Cut(kv, "="); !drop[k] {
+			env = append(env, kv)
+		}
+	}
+	return env
 }

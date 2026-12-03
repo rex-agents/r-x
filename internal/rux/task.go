@@ -1061,6 +1061,21 @@ func (s *server) pinAgentAccount(req *createReq, acct string) error {
 			provider = "anthropic"
 		}
 	}
+	// An agent may use only the accounts its project grants (and the default): the project's
+	// account for the provider, or the one its parent already runs on.
+	allowed := []string{rix.DefaultAccount}
+	s.mu.Lock()
+	if p := s.projects[req.Project]; p != nil && p.Accounts[provider] != "" {
+		allowed = append(allowed, p.Accounts[provider])
+	}
+	s.mu.Unlock()
+	if a := req.Accounts[provider]; a != "" && !contains(allowed, a) {
+		allowed = append(allowed, a)
+	}
+	if name != "" && !contains(allowed, name) {
+		return fmt.Errorf("account %s: this project's agents can use %s accounts %s only (set the project's accounts to allow another)",
+			acct, provider, strings.Join(allowed, ", "))
+	}
 	got, err := s.validProjectAccounts(map[string]string{provider: name})
 	if err != nil {
 		return err

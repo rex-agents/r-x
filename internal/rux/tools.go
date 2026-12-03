@@ -57,10 +57,13 @@ type toolSpec struct {
 	Settings    []toolSetting `json:"settings,omitempty"` // set per project in the app
 	Approval    string        `json:"approval,omitempty"` // ask (default), every-run, none
 	Secrets     []string      `json:"secrets,omitempty"`
-	Concurrency int           `json:"concurrency,omitempty"`
-	Timeout     string        `json:"timeout,omitempty"`
-	MaxUploadMB int64         `json:"max_upload_mb,omitempty"`
-	Run         string        `json:"run"`
+	// SandboxSecrets are the secrets (by NAME) that commands run through rux sandbox still get;
+	// rux sandbox drops the rest from their environment.
+	SandboxSecrets []string `json:"sandbox_secrets,omitempty"`
+	Concurrency    int      `json:"concurrency,omitempty"`
+	Timeout        string   `json:"timeout,omitempty"`
+	MaxUploadMB    int64    `json:"max_upload_mb,omitempty"`
+	Run            string   `json:"run"`
 
 	Dir     string   `json:"dir"`
 	Error   string   `json:"error,omitempty"`   // why the manifest can't be used
@@ -173,6 +176,11 @@ func (h *toolHost) load() []*toolSpec {
 			envs[base] = true
 			if !remote && !named && !sec[k] {
 				t.Missing = append(t.Missing, k)
+			}
+		}
+		for _, k := range t.SandboxSecrets {
+			if err == nil && !envs[k] {
+				err = fmt.Errorf("sandbox_secrets: %s isn't one of its secrets (list it by NAME, without @ACCOUNT)", k)
 			}
 		}
 		if err != nil {
@@ -682,20 +690,21 @@ func (s *server) execRun(run *toolRun, spec *toolSpec, proj *project, t *thread,
 		finish("failed", -1, "couldn't get its secrets from "+from+": "+secErr.Error())
 		return
 	}
-	var secretVals []string
+	var secretVals, sandboxDrop []string
 	for _, k := range spec.Secrets {
 		base, _, _ := strings.Cut(k, "@")
 		env = append(env, base+"="+sec[k])
-		if len(sec[k]) >= 6 {
-			secretVals = append(secretVals, sec[k])
+		secretVals = append(secretVals, sec[k])
+		if !contains(spec.SandboxSecrets, base) {
+			sandboxDrop = append(sandboxDrop, base)
 		}
 	}
-	scrub := func(l string) string {
-		for _, v := range secretVals {
-			l = strings.ReplaceAll(l, v, "…")
-		}
-		return l
+	if len(sandboxDrop) > 0 {
+		// rux sandbox, which runs the guest's code (builds), drops these from its environment.
+		env = append(env, sandboxSecretsEnv+"="+strings.Join(sandboxDrop, ","))
 	}
+	scr := newSecretScrubber(secretVals)
+	scrub := scr.line
 
 	ctx, cancel := context.WithTimeout(context.Background(), spec.timeout)
 	defer cancel()
@@ -752,10 +761,7 @@ func (s *server) execRun(run *toolRun, spec *toolSpec, proj *project, t *thread,
 	readDone := make(chan struct{})
 	go func() {
 		defer close(readDone)
-		sc := bufio.NewScanner(pr)
-		sc.Buffer(make([]byte, 64<<10), 1<<20)
-		for sc.Scan() {
-			l := scrub(sc.Text())
+		emit := func(l string) {
 			if logf != nil {
 				logf.WriteString(l + "\n")
 			}
@@ -764,7 +770,45 @@ func (s *server) execRun(run *toolRun, spec *toolSpec, proj *project, t *thread,
 			pending = append(pending, l)
 			pmu.Unlock()
 		}
-		io.Copy(io.Discard, pr)
+		// Each line is held until the next arrives (or a moment passes), so a secret split
+		// across two lines is scrubbed too.
+		lines := make(chan string)
+		go func() {
+			defer close(lines)
+			sc := bufio.NewScanner(pr)
+			sc.Buffer(make([]byte, 64<<10), 1<<20)
+			for sc.Scan() {
+				lines <- sc.Text()
+			}
+			io.Copy(io.Discard, pr)
+		}()
+		held, holding := "", false
+		hold := time.NewTimer(time.Hour)
+		hold.Stop()
+		for {
+			select {
+			case l, ok := <-lines:
+				if !ok {
+					if holding {
+						emit(held)
+					}
+					return
+				}
+				l = scrub(l)
+				if holding {
+					var prev string
+					prev, l = scr.pair(held, l)
+					emit(prev)
+				}
+				held, holding = l, true
+				hold.Reset(time.Second)
+			case <-hold.C:
+				if holding {
+					emit(held)
+					holding = false
+				}
+			}
+		}
 	}()
 	err := cmd.Wait()
 	pw.Close()
@@ -777,7 +821,7 @@ func (s *server) execRun(run *toolRun, spec *toolSpec, proj *project, t *thread,
 
 	summary := ""
 	if b, rerr := os.ReadFile(result); rerr == nil {
-		summary = scrub(strings.TrimSpace(string(b)))
+		summary = scr.text(strings.TrimSpace(string(b)))
 	}
 	// Share what the tool made.
 	ents, _ := os.ReadDir(out)

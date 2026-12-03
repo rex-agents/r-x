@@ -88,9 +88,14 @@ func (r *runner) claudeSessionArgs(model string) []string {
 	tools := r.allowedTools
 	if r.httpBase != "" && r.engine != "harness" {
 		// Every thread gets the authority's tools for starting and managing sub-agents.
+		// The config holds the thread token, so it goes in a file only this user can read
+		// rather than in claude's arguments, which every process in the guest can see.
 		cfg, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{"rux": map[string]any{
 			"type": "http", "url": r.httpBase + "/mcp", "headers": map[string]string{"Authorization": "Bearer " + r.token}}}})
-		args = append(args, "--mcp-config", string(cfg))
+		path := filepath.Join(r.stateDir, "mcp.json")
+		if err := writeFileAtomic(path, cfg); err == nil {
+			args = append(args, "--mcp-config", path)
+		}
 		tools = strings.TrimSpace(tools + " mcp__rux")
 	}
 	if tools != "" {

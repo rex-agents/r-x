@@ -66,6 +66,8 @@ type server struct {
 	nameMu       sync.RWMutex
 	mon          monitorHist                                                                     // the monitor's samples, spend and usage (monitor.go)
 	themeMu      sync.Mutex                                                                      // serializes theme changes (theme.go)
+	mascotMu     sync.Mutex                                                                      // guards mascotAt
+	mascotAt     time.Time                                                                       // when an agent last had a mascot drawn (authority_persona.go)
 	prefsMu      sync.Mutex                                                                      // serializes display-preference changes (prefs.go)
 	skills       skillsCache                                                                     // skill listings (skills.go)
 	skillsHome   string                                                                          // tests: a home-shaped folder to list skills from instead of this machine's
@@ -186,7 +188,14 @@ type threadMeta struct {
 	WorktreeOf   string `json:"worktree_of,omitempty"`
 	WorktreeBase string `json:"worktree_base,omitempty"`
 	ReadOnly     bool   `json:"read_only,omitempty"`
-	WorkDir      string `json:"work_dir,omitempty"`
+	// A read-only agent gets GitHub credentials only for its clone (handleGitCredential): from
+	// GitOpened, when its runner first connected or first asked (whichever came first, as the
+	// authority saw it), for readOnlyGitWindow, at most readOnlyGitAnswers times, and never after
+	// CheckedOut (its runner reported its checkout).
+	CheckedOut bool      `json:"checked_out,omitempty"`
+	GitOpened  time.Time `json:"git_opened,omitzero"`
+	GitAnswers int       `json:"git_answers,omitempty"`
+	WorkDir    string    `json:"work_dir,omitempty"`
 	// View is where you are in it, for every device: viewstate.go.
 	View *viewState `json:"view,omitempty"`
 	// SkillPolicy is the skills policy a placed thread brought from the authority whose project it
@@ -1468,6 +1477,9 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 	kick := t.kick
 	t.meta.Connected = true
 	t.store.runner = runnerHealth{} // this runner reports its own (delivery.go)
+	if t.meta.ReadOnly && t.meta.GitOpened.IsZero() {
+		t.meta.GitOpened = time.Now() // the read-only credential window (handleGitCredential)
+	}
 	have := t.rseq
 	t.appendLocked("rux", 0, ruxEv("rux_runner_connected", "hostname", hello.Info["hostname"], "dir", hello.Info["dir"], "session_id", hello.Info["session_id"]))
 	switch t.meta.Status {
@@ -1644,6 +1656,10 @@ func (t *thread) statusFromEventLocked(ev json.RawMessage) {
 			t.meta.WorkDir = cmpOr(c.Dir, t.meta.WorkDir) // a task's checkout, which its shared agents' worktrees belong to
 			t.saveMeta()
 		}
+		if t.meta.ReadOnly && !t.meta.CheckedOut {
+			t.meta.CheckedOut = true
+			t.saveMeta()
+		}
 	case "rux_ready":
 		t.clearSetupFailedLocked()
 		if t.meta.Status == "starting" {
@@ -1762,8 +1778,8 @@ func (s *server) runnerCommand(t *threadMeta, runtime string) string {
 	// (A macos:xcode guest's simctl check is runnerPreflight's, before the runner starts.)
 	return fmt.Sprintf(`set -e; %[1]smkdir -p "$HOME/.local/bin"; bin="$HOME/.local/bin/rux-runner"; `+
 		`curl -fsSL "http://$srv/dl/rux-runner?os=$(uname -s)&arch=$(uname -m)" -o "$bin.$$"; chmod +x "$bin.$$"; mv -f "$bin.$$" "$bin"; `+
-		`exec "$bin" runner --server "ws://$srv/runner" --thread %[2]s --token %[3]s%[4]s`,
-		s.runnerServerVar(runtime), t.ID, t.Token, extra)
+		`exec "$bin" runner --server "ws://$srv/runner" --thread %[2]s --token-file "%[3]s"%[4]s`,
+		s.runnerServerVar(runtime), t.ID, runnerTokenFile(t), extra)
 }
 
 func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
@@ -1899,7 +1915,7 @@ func (s *server) provisionRox(t *thread) {
 		return
 	}
 	t.event(ruxEv("rux_setup", "text", "starting the runner in "+guest))
-	if out, err := exec.Command(s.roxBin, "exec", guest, "--", "sh", "-c", s.runnerScript(&m, runtime, runnerLog(&m))).CombinedOutput(); err != nil {
+	if out, err := s.runnerExec(guest, &m, s.runnerScript(&m, runtime, runnerLog(&m))).CombinedOutput(); err != nil {
 		why := outputLine(string(out), err)
 		if strings.Contains(string(out), xcodeCheckFailed) {
 			// runnerPreflight's check, which runs in the foreground before the runner starts.
@@ -1946,8 +1962,27 @@ func runnerLog(m *threadMeta) string {
 // and returns as soon as the runner is started. runnerPreflight's checks run first, in the
 // foreground, so their failure is rox exec's status and output.
 func (s *server) runnerScript(m *threadMeta, runtime, log string) string {
-	return runnerPreflight(m) + loadAgentEnv + `mkdir -p "$HOME/.rux"; nohup bash -lc ` + shQuote(s.runnerCommand(m, runtime)) +
+	return runnerPreflight(m) + loadAgentEnv + writeRunnerToken(m) + `nohup bash -lc ` + shQuote(s.runnerCommand(m, runtime)) +
 		` >>"` + log + `" 2>&1 </dev/null &`
+}
+
+// runnerTokenFile is where the runner reads its thread token in the guest. The token never
+// goes in a command line, which every process in the guest can read.
+func runnerTokenFile(m *threadMeta) string { return "$HOME/.rux/token-" + m.ID }
+
+// writeRunnerToken is the shell that saves the thread token, read from the script's stdin
+// (runnerExec passes it), to runnerTokenFile with mode 0600.
+func writeRunnerToken(m *threadMeta) string {
+	f := runnerTokenFile(m)
+	return `mkdir -p "$HOME/.rux"; (umask 077; IFS= read -r t || [ -n "$t" ]; printf '%s' "$t" >"` + f + `.$$"; mv -f "` + f + `.$$" "` + f + `"); `
+}
+
+// runnerExec runs a runnerScript (or a script that includes writeRunnerToken) in guest
+// through rox exec, with the thread token on its stdin.
+func (s *server) runnerExec(guest string, m *threadMeta, script string) *exec.Cmd {
+	cmd := exec.Command(s.roxBin, "exec", guest, "--stdin", "--", "sh", "-c", script)
+	cmd.Stdin = strings.NewReader(m.Token + "\n")
+	return cmd
 }
 
 // runnerPreflight checks the guest can do the thread's work before its runner starts: a guest
@@ -2100,8 +2135,9 @@ func (s *server) provisionLocal(t *thread) {
 		where = append(where, "--work-branch", m.AgentBranch)
 	}
 	cmd := exec.Command(s.selfBin, append(append([]string{"runner", "--server", "ws://127.0.0.1:" + port + "/runner",
-		"--thread", m.ID, "--token", m.Token, "--state", filepath.Join(t.dir, "runner")}, where...),
+		"--thread", m.ID, "--state", filepath.Join(t.dir, "runner")}, where...),
 		"--model", s.threadModel(&m), "--effort", m.Effort, "--role", m.Kind, "--engine", m.Engine)...)
+	cmd.Env = append(os.Environ(), "RUX_THREAD_TOKEN="+m.Token) // not in its arguments, which every local process can read
 	if s.proxy != nil {
 		cmd.Args = append(cmd.Args, "--model-proxy", "http://127.0.0.1:"+port)
 	}
