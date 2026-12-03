@@ -202,7 +202,11 @@ type thread struct {
 	mu        sync.Mutex
 	dir       string
 	meta      threadMeta
-	events    [][]byte // events[i] has id i+1
+	events    [][]byte // the window of latest events: events[i] has id evBase+i+1 (eventlog.go)
+	evBase    int64    // events before the window, only in events.jsonl
+	evBytes   int64    // the window's size
+	evMarks   []evMark // where every evMarkEvery-th event starts in events.jsonl
+	logSize   int64    // events.jsonl's size, as this server wrote it; -1 once unknown
 	rseq      int64    // highest runner seq stored
 	logf      *os.File
 	subs      map[chan sseItem]struct{}
@@ -231,7 +235,7 @@ type thread struct {
 	asked  string      // the ui id of a question it asked that isn't answered yet
 	// The timeline's digest of its events (task.go), built as events arrive and cached.
 	digest   []tlItem
-	digested int
+	digested int64 // the latest event id in it
 	// What the user told this agent directly since its parent last heard from it, for the parent's
 	// next wake-up (task.go).
 	directNotes  []string
@@ -545,29 +549,42 @@ func openThread(dir string, meta *threadMeta) (*thread, error) {
 	if err != nil {
 		return nil, err
 	}
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 1<<20), wsReadLimit)
-	for sc.Scan() {
-		line := append([]byte(nil), sc.Bytes()...)
-		var se storedEvent
-		if json.Unmarshal(line, &se) == nil {
-			t.rseq = max(t.rseq, se.RSeq)
-			if se.Src == "rux" && bytes.Contains(se.Ev, []byte(`"rux_reprovision"`)) {
-				t.rseq = 0 // a new guest's runner counts from 1
-			}
-			if se.TS > 0 {
-				t.meta.Updated = time.UnixMilli(se.TS)
-				t.noteActive(se.TS)
-			}
-		}
-		t.events = append(t.events, line)
-		t.addCost(line)
-		t.noteRoster(se.Ev)
-	}
+	// One pass over the log: the totals and state come from every event, but only the latest
+	// stay in memory (eventlog.go). Each line's payload is only decoded when a check needs it.
 	t.logf = f
+	lr := newLineReader(f)
+	var off int64
+	var readErr error
+	for {
+		line, n, err := lr.nextN()
+		if len(line) > 0 {
+			if h, ev, ok := parseHead(line); ok {
+				t.rseq = max(t.rseq, h.RSeq)
+				if h.Src == "rux" && bytes.Contains(ev, []byte(`"rux_reprovision"`)) {
+					t.rseq = 0 // a new guest's runner counts from 1
+				}
+				if h.TS > 0 {
+					t.meta.Updated = time.UnixMilli(h.TS)
+					t.noteActive(h.TS)
+				}
+				t.noteRoster(ev)
+			}
+			line = append([]byte(nil), line...)
+			t.keepEventLocked(line, off)
+			t.addCost(line)
+		}
+		off += n
+		if err != nil {
+			if !errors.Is(err, io.EOF) {
+				readErr = err
+			}
+			break
+		}
+	}
+	t.logSize = off
 	t.loadUsage()
-	if err := sc.Err(); err != nil {
-		return t, err
+	if readErr != nil {
+		return t, readErr
 	}
 	return t, t.loadOutbox()
 }
@@ -584,10 +601,19 @@ func (t *thread) saveMeta() error {
 // appendLocked stores an event and fans it out to SSE subscribers. Hold t.mu.
 func (t *thread) appendLocked(src string, rseq int64, ev json.RawMessage) {
 	now := time.Now()
-	se := storedEvent{ID: int64(len(t.events)) + 1, TS: now.UnixMilli(), Src: src, RSeq: rseq, Ev: ev}
+	ev = capEvent(ev, maxEventBytes) // eventcap.go
+	se := storedEvent{ID: t.lastIDLocked() + 1, TS: now.UnixMilli(), Src: src, RSeq: rseq, Ev: ev}
 	line, _ := json.Marshal(se)
-	t.events = append(t.events, line)
-	t.logf.Write(append(line, '\n'))
+	off := int64(-1)
+	if t.logf != nil {
+		off = t.logSize
+		if n, err := t.logf.Write(append(line, '\n')); err != nil || n != len(line)+1 {
+			t.logSize = -1 // offsets after this aren't known: no more index marks
+		} else if t.logSize >= 0 {
+			t.logSize += int64(n)
+		}
+	}
+	t.keepEventLocked(line, off)
 	t.noteActive(se.TS)
 	t.meta.Updated = now
 	t.addCost(line)
@@ -1037,7 +1063,7 @@ func (s *server) handleEventsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	t.mu.Lock()
-	n := int64(len(t.events))
+	n := t.lastIDLocked()
 	before := n + 1
 	if v, err := strconv.ParseInt(q.Get("before"), 10, 64); err == nil && v > 0 && v <= n+1 {
 		before = v
@@ -1055,19 +1081,35 @@ func (s *server) handleEventsPage(w http.ResponseWriter, r *http.Request) {
 	if v := from; err == nil && v > 0 && v < start {
 		start = max(v, before-3000) // to the first unseen event, within reason
 	}
-	// Back up to the start of a turn (a user message), but not forever.
-	for limit := start - 2000; start > 1 && start > limit; start-- {
+	// Back up to the start of a turn (a user message), but not forever. Events no longer in
+	// memory are read from the log, without holding the thread.
+	limit := start - 2000
+	read := t.rangeLocked(max(limit, 1), before-1)
+	t.mu.Unlock()
+	lines := read()
+	found := false
+	for i := len(lines) - 1; i >= 0 && start > 1; i-- {
+		if lines[i].id > start {
+			continue
+		}
 		var se struct {
 			Ev struct{ Type string } `json:"ev"`
 		}
-		if json.Unmarshal(t.events[start-1], &se) == nil && se.Ev.Type == "rux_user" {
+		if json.Unmarshal(lines[i].line, &se) == nil && se.Ev.Type == "rux_user" {
+			start, found = lines[i].id, true
 			break
 		}
 	}
+	if !found {
+		start = max(min(start, max(limit, 1)), 1)
+	}
 	slim, base := q.Get("slim") != "", slimBase(r)
 	page := make([]json.RawMessage, 0, before-start)
-	for id := start; id < before; id++ {
-		line := t.events[id-1]
+	for _, l := range lines {
+		if l.id < start || l.id >= before {
+			continue
+		}
+		line := json.RawMessage(l.line)
 		if slim {
 			var keep bool
 			if line, keep = slimEvent(line, base); !keep {
@@ -1076,7 +1118,6 @@ func (s *server) handleEventsPage(w http.ResponseWriter, r *http.Request) {
 		}
 		page = append(page, line)
 	}
-	t.mu.Unlock()
 	writeJSONResp(w, 200, map[string]any{"start": start, "events": page, "view": view})
 }
 
@@ -1097,8 +1138,8 @@ func (s *server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	ch := make(chan sseItem, 1024)
 	t.mu.Lock()
-	after = min(max(after, 0), int64(len(t.events)))
-	backlog := t.events[after:]
+	after = min(max(after, 0), t.lastIDLocked())
+	backlog := t.rangeEachLocked(after+1, t.lastIDLocked()) // read below, without the lock
 	t.subs[ch] = struct{}{}
 	t.mu.Unlock()
 	defer func() {
@@ -1122,12 +1163,19 @@ func (s *server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	var buf bytes.Buffer
 	last := after
-	for i, line := range backlog {
-		last = after + int64(i) + 1
-		if line, ok := slimmed(line); ok {
+	backlog(func(l idLine) bool {
+		last = l.id
+		if line, ok := slimmed(l.line); ok {
 			fmt.Fprintf(&buf, "id: %d\ndata: %s\n\n", last, line)
 		}
-	}
+		if buf.Len() > 1<<20 { // a long backlog goes out as it's read
+			if _, err := w.Write(buf.Bytes()); err != nil {
+				return false
+			}
+			buf.Reset()
+		}
+		return true
+	})
 	buf.WriteString("event: caughtup\ndata: {}\n\n")
 	w.Write(buf.Bytes())
 	fl.Flush()
@@ -1347,7 +1395,7 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer c.CloseNow()
-	c.SetReadLimit(wsReadLimit)
+	c.SetReadLimit(runnerFrameLimit) // events are capped (eventcap.go)
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 

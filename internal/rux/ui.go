@@ -1,6 +1,7 @@
 package rux
 
 import (
+	"bytes"
 	"crypto/subtle"
 	"encoding/json"
 	"fmt"
@@ -81,15 +82,25 @@ func (s *server) handleUIAnswer(w http.ResponseWriter, r *http.Request) {
 	defer t.mu.Unlock()
 	title := ""
 	found := false
-	for _, l := range t.events {
+	note := func(l []byte) bool {
+		if !bytes.Contains(l, []byte(`"rux_ui"`)) {
+			return true
+		}
 		var se storedEvent
 		if json.Unmarshal(l, &se) != nil {
-			continue
+			return true
 		}
 		var e struct{ Type, UI, Title string }
 		if json.Unmarshal(se.Ev, &e) == nil && e.Type == "rux_ui" && e.UI == ui {
 			found, title = true, e.Title
 		}
+		return true
+	}
+	for _, l := range t.events {
+		note(l)
+	}
+	if !found && t.evBase > 0 { // an older UI: the log has it
+		t.diskReaderLocked().scan(note)
 	}
 	if !found {
 		httpErr(w, 404, "no such UI in this thread")

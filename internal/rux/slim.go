@@ -132,8 +132,8 @@ func (s *server) handleEventImage(w http.ResponseWriter, r *http.Request) {
 	n, err2 := strconv.Atoi(r.PathValue("n"))
 	t.mu.Lock()
 	var line json.RawMessage
-	if err1 == nil && ev >= 1 && ev <= int64(len(t.events)) {
-		line = t.events[ev-1]
+	if err1 == nil {
+		line = t.eventLocked(ev)
 	}
 	t.mu.Unlock()
 	imgs := eventImages(line)

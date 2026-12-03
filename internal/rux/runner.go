@@ -212,6 +212,7 @@ func (r *runner) saveSession() {
 
 // emit records an event and forwards it to the server if connected.
 func (r *runner) emit(ev []byte) {
+	ev = capEvent(ev, maxEventBytes) // the authority stores events up to this size (eventcap.go)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.seq++

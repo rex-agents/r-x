@@ -433,16 +433,11 @@ func (s *server) handleFriendPR(w http.ResponseWriter, r *http.Request) {
 
 // threadMentionsPR says t's conversation links repo#n, or t works on repo.
 func threadMentionsPR(t *thread, repo string, n int) bool {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if strings.EqualFold(repoSlug(t.meta.Repo), repo) {
-		return true
-	}
 	key := authapi.PRKey(repo, n)
 	needle := []byte("/pull/" + strconv.Itoa(n))
-	for _, ev := range t.events {
+	links := func(ev []byte) bool {
 		if !bytes.Contains(ev, needle) {
-			continue
+			return false
 		}
 		// Events are JSON: the URL sits in a string, which FindPRs reads as it is.
 		for _, p := range authapi.FindPRs(string(ev)) {
@@ -450,8 +445,27 @@ func threadMentionsPR(t *thread, repo string, n int) bool {
 				return true
 			}
 		}
+		return false
 	}
-	return false
+	t.mu.Lock()
+	if strings.EqualFold(repoSlug(t.meta.Repo), repo) {
+		t.mu.Unlock()
+		return true
+	}
+	for _, ev := range t.events {
+		if links(ev) {
+			t.mu.Unlock()
+			return true
+		}
+	}
+	older := t.diskReaderLocked() // events no longer in memory, read without the lock
+	t.mu.Unlock()
+	found := false
+	older.scan(func(ev []byte) bool {
+		found = links(ev)
+		return !found
+	})
+	return found
 }
 
 // repoSlug is owner/name of a GitHub repo given as owner/name or a URL; "" otherwise.
