@@ -12,13 +12,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/rex-agents/r-x/internal/rux/authapi"
@@ -189,7 +192,7 @@ func (s *server) shareResultFiles(ctx context.Context, t *thread, paths []string
 		full, err := workspacePath(dir, p)
 		if err == nil {
 			var data []byte
-			if data, err = s.readGuestFile(ctx, &m, full); err == nil {
+			if data, err = s.readGuestFile(ctx, t, &m, dir, full); err == nil {
 				f.File, f.URL, err = s.shareAssetBytes(t, data, path.Base(full), "with "+name+"'s result")
 			}
 		}
@@ -220,25 +223,31 @@ func workspacePath(dir, p string) (string, error) {
 	return full, nil
 }
 
-// readGuestFile reads a file in m's guest (on this host for the local backend), up to the
-// shared-file limit.
-func (s *server) readGuestFile(ctx context.Context, m *threadMeta, p string) ([]byte, error) {
+// guestFileScript prints the regular file $2 if, with every symlink resolved, it is inside the
+// folder $1; at most N bytes. realpath -e is GNU's; macOS's realpath fails on a missing path.
+const guestFileScript = `rp() { realpath -e "$1" 2>/dev/null || realpath "$1" 2>/dev/null; }
+d=$(rp "$1") && [ -d "$d" ] || { echo "rux can't find your workspace's folder" >&2; exit 3; }
+f=$(rp "$2") && [ -e "$f" ] || { echo "no such file" >&2; exit 3; }
+case "$f" in "$d"/*) ;; *) echo "it's outside your workspace $1" >&2; exit 3 ;; esac
+[ -f "$f" ] || { echo "it isn't a regular file" >&2; exit 3; }
+exec head -c "$3" "$f"
+`
+
+// readGuestFile reads the file p, in the workspace dir of m's guest (on this host for the local
+// backend), up to the shared-file limit. Symlinks are followed only while they stay inside the
+// workspace, and only regular files are read.
+func (s *server) readGuestFile(ctx context.Context, t *thread, m *threadMeta, dir, p string) ([]byte, error) {
 	var data []byte
 	var err error
 	if m.Backend == "local" {
-		f, ferr := os.Open(p)
-		if ferr != nil {
-			return nil, errors.New("no such file")
-		}
-		defer f.Close()
-		data, err = io.ReadAll(io.LimitReader(f, maxAssetBytes+1))
+		data, err = readLocalWorkspaceFile(localWorkRoot(t, m), dir, p)
 	} else {
 		if m.Guest == "" {
 			return nil, errors.New("no guest")
 		}
 		cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
-		cmd := exec.CommandContext(cctx, s.roxBin, "exec", m.Guest, "--", "sh", "-c", `[ -f "$1" ] || { echo "no such file" >&2; exit 3; }; head -c `+strconv.Itoa(maxAssetBytes+1)+` -- "$1"`, "sh", p)
+		cmd := exec.CommandContext(cctx, s.roxBin, "exec", m.Guest, "--", "sh", "-c", guestFileScript, "sh", dir, p, strconv.Itoa(maxAssetBytes+1))
 		var stderr strings.Builder
 		cmd.Stderr = &stderr
 		data, err = cmd.Output()
@@ -273,4 +282,78 @@ func (s *server) shareAssetBytes(t *thread, data []byte, name, caption string) (
 	}
 	file, _ := url.PathUnescape(path.Base(u))
 	return file, u, nil
+}
+
+// localWorkRoot is the folder provisionLocal started t's local runner in: rux chose it, unlike
+// the folder the runner reports working in.
+func localWorkRoot(t *thread, m *threadMeta) string {
+	if m.Worktree != "" && m.Placement == "shared" {
+		return m.Worktree
+	}
+	return filepath.Join(t.dir, "work")
+}
+
+// relInside is p relative to base when it is inside base (or base itself), comparing as given
+// and with base's symlinks resolved, since a runner may report either.
+func relInside(base, p string) (string, bool) {
+	try := func(b string) (string, bool) {
+		rel, err := filepath.Rel(b, p)
+		if err != nil || filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return "", false
+		}
+		return rel, true
+	}
+	if rel, ok := try(base); ok {
+		return rel, true
+	}
+	if real, err := filepath.EvalSymlinks(base); err == nil && real != base {
+		return try(real)
+	}
+	return "", false
+}
+
+// readLocalWorkspaceFile reads the regular file p in the workspace dir, both inside root, through
+// an os.Root for dir: a symlink can't lead out of it, and FIFOs and devices aren't read.
+func readLocalWorkspaceFile(root, dir, p string) ([]byte, error) {
+	relDir, ok := relInside(root, dir)
+	if !ok {
+		return nil, fmt.Errorf("your workspace %s isn't in the folder rux made for you", dir)
+	}
+	relFile, ok := relInside(dir, p)
+	if !ok || relFile == "." {
+		return nil, fmt.Errorf("it's outside your workspace %s", dir)
+	}
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, errors.New("rux can't find your workspace's folder")
+	}
+	defer r.Close()
+	if relDir != "." {
+		sub, err := r.OpenRoot(relDir)
+		if err != nil {
+			return nil, errors.New("rux can't find your workspace's folder")
+		}
+		defer sub.Close()
+		r = sub
+	}
+	st, err := r.Stat(relFile)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, errors.New("no such file")
+		}
+		return nil, fmt.Errorf("it's outside your workspace %s", dir)
+	}
+	if !st.Mode().IsRegular() {
+		return nil, errors.New("it isn't a regular file")
+	}
+	// Non-blocking, in case it was swapped for a FIFO since the Stat.
+	f, err := r.OpenFile(relFile, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, errors.New("no such file")
+	}
+	defer f.Close()
+	if st, err := f.Stat(); err != nil || !st.Mode().IsRegular() {
+		return nil, errors.New("it isn't a regular file")
+	}
+	return io.ReadAll(io.LimitReader(f, maxAssetBytes+1))
 }
