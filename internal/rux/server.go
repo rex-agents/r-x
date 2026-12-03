@@ -107,6 +107,9 @@ type threadMeta struct {
 	Kind            string            `json:"kind,omitempty"`             // "" for a worker, "manager" for a project's manager, "lead" for the authority's lead
 	Parent          string            `json:"parent,omitempty"`           // the manager thread that started this one
 	ParentAuthority string            `json:"parent_authority,omitempty"` // where the parent runs; empty: here
+	// RemoteAgents are the sub-agents this thread started on other authorities: thread id -> the
+	// authority that runs it. Only those may wake it, and its tools reach only those there.
+	RemoteAgents map[string]string `json:"remote_agents,omitempty"`
 	Depth           int               `json:"depth,omitempty"`            // how many threads started this one, directly or not
 	Archived        bool              `json:"archived,omitempty"`
 	Replied         time.Time         `json:"replied,omitempty"` // when claude last finished a turn
@@ -660,6 +663,7 @@ func (t *thread) view() threadMeta {
 	m := t.meta
 	m.Token = ""
 	m.Kind = publicKind(&m)
+	m.RemoteAgents = nil // internal; and written while views are read
 	return m
 }
 
