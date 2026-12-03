@@ -403,6 +403,25 @@ func (p *webPage) shot(name string) {
 	os.WriteFile(filepath.Join(dir, name), data, 0o644)
 }
 
+func TestWebPhoneWorkNavigation(t *testing.T) {
+	s, _ := taskDemo(t)
+	app, _ := s.routes()
+	p := openWebPage(t, s.userOnly(app), "/#/home/today?view=daily", 390, 844, true)
+	p.wait("collapsed Work options", `!!document.querySelector(".pack.daily") &&
+		document.querySelector("#work-controls").offsetWidth > 0 &&
+		getComputedStyle(document.querySelector("#toptools")).display === "none"`)
+	p.notWiderThan(390)
+	p.shot("phone-work.png")
+	p.b.eval(`document.querySelector("#work-controls").click(), true`, new(bool))
+	p.wait("expanded Work options", `document.querySelector("#work-controls").getAttribute("aria-expanded") === "true" &&
+		document.querySelector("#toptools").offsetHeight > 0`)
+	p.notWiderThan(390)
+	p.shot("phone-work-options.png")
+	p.b.eval(`document.querySelector("#work-compose").click(), true`, new(bool))
+	p.wait("new thread composer", `!!document.querySelector(".composer-card")`)
+	p.noErrors()
+}
+
 // The results in headless Chrome, with fields nothing in rux knows: the roster cards show each
 // scout's summary and first fields; the results show themselves, as a table with the agents across
 // and the union of their fields down (in the order first reported), links and the shared file,
