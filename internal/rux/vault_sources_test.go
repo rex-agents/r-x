@@ -174,13 +174,21 @@ func TestGitHubTokenFromTheVaultHost(t *testing.T) {
 		t.Errorf("the vault host was asked %d more times; the member should cache", n-before)
 	}
 
-	// A thread on the local vault gets the member's own token, as before.
-	code, th = a.createThread(t, `{"prompt":"local","placement":{"authority":"b"},"vault":"local"}`)
+	// A thread on the local vault, started on b itself, gets the member's own token, as before.
+	code, th = b.createThread(t, `{"prompt":"local","placement":{"authority":"b"},"vault":"local"}`)
 	if code != 201 {
 		t.Fatalf("create local-vault thread: %d %v", code, th)
 	}
 	if status, got := cred(th["id"].(string)); status != 200 || got["password"] != "ghp-member-local" {
 		t.Errorf("git credential on a local-vault thread: %d %v", status, got)
+	}
+	// Placed from another authority, a thread can't choose b's own vault: it gets b's default.
+	code, th = a.createThread(t, `{"prompt":"placed local","placement":{"authority":"b"},"vault":"local"}`)
+	if code != 201 {
+		t.Fatalf("create placed thread: %d %v", code, th)
+	}
+	if status, got := cred(th["id"].(string)); status != 200 || got["password"] != "ghp-vault-host" {
+		t.Errorf("git credential on a placed thread that asked for b's vault: %d %v", status, got)
 	}
 
 	// Denied: a clear error with the command that allows it, and no fallback to b's own token.

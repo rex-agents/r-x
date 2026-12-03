@@ -58,14 +58,15 @@ func (s *streamLayer) Dial(address raft.ServerAddress, timeout time.Duration) (n
 }
 
 // serve hands an authenticated raft connection to the transport and blocks until it closes.
-func (s *streamLayer) serve(w http.ResponseWriter, r *http.Request) {
+// check vets each request's header against the member that authenticated (see rpcConn).
+func (s *streamLayer) serve(w http.ResponseWriter, r *http.Request, check func(typ byte, h raft.RPCHeader) error) {
 	c, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		return
 	}
 	c.SetReadLimit(64 << 20)
 	ctx, cancel := context.WithCancel(context.Background())
-	conn := &closeNotify{Conn: websocket.NetConn(ctx, c, websocket.MessageBinary), done: make(chan struct{}), cancel: cancel}
+	conn := &closeNotify{Conn: newRPCConn(websocket.NetConn(ctx, c, websocket.MessageBinary), check), done: make(chan struct{}), cancel: cancel}
 	select {
 	case s.accept <- conn:
 		<-conn.done

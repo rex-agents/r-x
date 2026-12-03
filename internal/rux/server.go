@@ -188,6 +188,9 @@ type threadMeta struct {
 	// is; nil: its project's here. SkillSync is what its guest has (skills.go).
 	SkillPolicy *skillPolicy `json:"skill_policy,omitempty"`
 	SkillSync   *skillSync   `json:"skill_sync,omitempty"`
+	// RemoteAgents are the sub-agents this thread started on other authorities: thread id -> the
+	// authority that runs it. Only those may wake it, and its tools reach only those there.
+	RemoteAgents map[string]string `json:"remote_agents,omitempty"`
 }
 
 type storedEvent struct {
@@ -671,6 +674,7 @@ func (t *thread) view() threadMeta {
 	m := t.meta
 	m.Token = ""
 	m.Kind = publicKind(&m)
+	m.RemoteAgents = nil // internal; and written while views are read
 	return m
 }
 

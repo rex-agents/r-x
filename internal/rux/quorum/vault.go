@@ -216,12 +216,17 @@ func (v *vaultHost) audit(e AuditEntry) {
 // answer is the vault host's side: policy, rix, audit. It never returns a secret the
 // policy doesn't allow; the vault host's own authority reads its own vault freely, but audited.
 func (v *vaultHost) answer(ctx context.Context, member, thread, name string) (Secret, error) {
-	cfg := v.n.fsm.get()
 	entry := AuditEntry{Member: member, Thread: thread, Secret: name}
-	if member != v.n.Name() && !cfg.Policy.Allows(member, name) {
-		entry.Result = "denied"
-		v.audit(entry)
-		return Secret{}, fmt.Errorf("%w: %s may not read %s", ErrVaultDenied, member, name)
+	if member != v.n.Name() {
+		ok, err := v.n.vpol.allows(ctx, member, name)
+		if err != nil || !ok {
+			entry.Result = "denied"
+			v.audit(entry)
+			if err != nil {
+				return Secret{}, err
+			}
+			return Secret{}, fmt.Errorf("%w: %s may not read %s", ErrVaultDenied, member, name)
+		}
 	}
 	s, err := v.n.cfg.Vault.Get(ctx, name)
 	switch {

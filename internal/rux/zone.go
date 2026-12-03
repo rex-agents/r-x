@@ -102,9 +102,15 @@ func zoneKinds(zone []string) map[string]bool {
 
 // intersectZones is the zone both a and b allow, where an empty one adds no limit (it's how a
 // placed request without a zone arrives). ok is false when both are set and share nothing.
+// a is this authority's own zone for the project, b the one a request brings: b only narrows
+// a, so with a unzoned (every guest kind, not host) b can't add host.
 func intersectZones(a, b []string) (zone []string, ok bool) {
 	if len(a) == 0 {
-		return b, true
+		if len(b) == 0 {
+			return nil, true
+		}
+		zone = slices.DeleteFunc(slices.Clone(b), func(k string) bool { return k == "host" })
+		return zone, len(zone) > 0
 	}
 	if len(b) == 0 {
 		return a, true

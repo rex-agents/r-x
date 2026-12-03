@@ -642,6 +642,9 @@ func (s *server) callManagerToolCtx(ctx context.Context, mgr *thread, name strin
 		var v struct{ ID, Title, Authority, Name, Model, Engine string }
 		b, _ := json.Marshal(view)
 		json.Unmarshal(b, &v)
+		if v.ID != "" && v.Authority != "" && v.Authority != s.authName() {
+			s.noteRemoteAgent(mgr, v.ID, v.Authority)
+		}
 		if req.Name != "" && task {
 			mgr.event(ruxEv("rux_agent", "op", "spawn", "name", req.Name, "id", v.ID, "role", req.Role, "title", v.Title))
 		}

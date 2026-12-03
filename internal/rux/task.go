@@ -320,7 +320,7 @@ func (s *server) remoteAgents(ctx context.Context, taskID string) []authapi.Agen
 			continue
 		}
 		for _, t := range a.Threads {
-			if t.Parent == taskID && cmpOr(t.ParentAuthority, a.Name) == s.authName() {
+			if t.Parent == taskID && cmpOr(t.ParentAuthority, a.Name) == s.authName() && s.remoteAgentOn(s.get(taskID), t.ID, a.Name) {
 				out = append(out, agentFromSummary(t, a.Name))
 			}
 		}

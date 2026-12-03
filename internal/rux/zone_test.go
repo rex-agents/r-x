@@ -101,6 +101,16 @@ func TestIntersectZones(t *testing.T) {
 	if _, ok := intersectZones([]string{"fly"}, []string{"railway"}); ok {
 		t.Error("disjoint zones should fail")
 	}
+	// A request's zone only narrows this authority's: an unzoned project doesn't become host.
+	if z, ok := intersectZones(nil, []string{"host"}); ok {
+		t.Errorf("unzoned with a host-only request: %v", z)
+	}
+	if z, ok := intersectZones(nil, []string{"container", "host"}); !ok || !slices.Equal(z, []string{"container"}) {
+		t.Errorf("unzoned with host and container: %v %v", z, ok)
+	}
+	if z, ok := intersectZones(nil, []string{"fly"}); !ok || !slices.Equal(z, []string{"fly"}) {
+		t.Errorf("unzoned with fly: %v %v", z, ok)
+	}
 }
 
 func TestHostIsOptIn(t *testing.T) {

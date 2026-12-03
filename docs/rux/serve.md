@@ -156,8 +156,7 @@ manager, with the same MCP tools a lead or manager thread has. Threads authentic
 
 All three are **local-only**, with the same check as `/api/fs/dirs`: over `~/.rux/authority.sock` or straight
 from loopback, and 403 for anything through `tailscale serve` or another proxy that sets forwarding headers,
-from the tailnet, or from another authority (the pack proxy only forwards `/api/threads/…` and
-`/api/guests/…`). Requiring a local caller for the MCP calls too, not just for minting, means a token that
+from the tailnet, or from another authority (the pack proxy only forwards reads of `/api/threads/…`). Requiring a local caller for the MCP calls too, not just for minting, means a token that
 leaks can't be used from elsewhere. Tokens are 256-bit random, kept only in memory (an authority restart ends
 every session), lapse after 12 hours unused, and aren't thread tokens, so the guest listener's `/mcp`
 refuses them. `rux claude` mints over the unix socket (mode 0600) and hands Claude Code the token in a
@@ -327,11 +326,14 @@ the tailnet address). Without `~/.rux/quorum.json` it's a pack of one. `rux quor
 - `POST /api/threads` without `placement.local` asks the leader where to run (pinned by
   `placement.authority`, else the authority with the most free guest slots among those that can run a
   guest type the project's [zone](projects-and-managers.md#zoning-a-project) allows, from the `caps` each reports). If another authority is
-  chosen, the create is forwarded to it with the leader's term, which it checks (fencing), and its
-  thread is returned.
-- Every `/api/threads/{id}/...` request for a thread on another authority (events, events/page,
-  messages, interrupt, sub-agent paths, archive, destroy, ...) is proxied over the quorum link
-  (`/quorum/proxy/`, member credentials) to the owning authority, so any authority's API serves the whole pack.
+  chosen, the create is forwarded to it with the leader's placement, which it checks with the leader
+  (and its term: fencing) before it starts a sandboxed thread of its own, and its thread is returned.
+- A `GET` of a thread on another authority (the thread, events, events/page, assets, images, sub-agent
+  events, and a task's agents, diffs, results, usage and timeline) is proxied over the quorum link
+  (`/quorum/proxy/`, member credentials) to the owning authority, so any authority's API reads the whole pack.
+  Requests that act on a thread or guest (messages, interrupt, answers, pick, budget, share, archive, destroy,
+  guest actions) go to the authority that runs it: through another one they get 403 naming it. See
+  [quorum](quorum.md#threads-on-other-authorities).
 - Model keys come from the `leader` vault source (the vault host, over the quorum link, with the policy
   and audit of `rux quorum policy`) unless the thread, `--vault` or `authority.json` says `local`. The
   audit names every thread that uses a key: a cached use is reported to the vault host once per thread per 10 minutes.
@@ -340,7 +342,8 @@ Sub-agents a thread starts through `/mcp` are placed like any thread: anywhere i
 `start_thread` is given an `authority`. The child records its parent and the parent's authority
 (`parent`, `parent_authority` in `ThreadSummary`, and `depth`). A parent's `subagents` include children on
 other authorities; `read_thread`, `send_message`, `interrupt_thread` and `remove_thread` reach them over
-the quorum link (`/quorum/mcp`), their wake-ups go back to the parent's authority (`/quorum/wake`), and
+the quorum link (`/quorum/mcp`), their wake-ups go back to the parent's authority (`/quorum/wake`, accepted only
+from an authority the parent started a sub-agent on), and
 `/api/threads/{parent}/subagents/{id}/events[/page]` is proxied to the child's authority.
 `thread_stats` only covers local sub-agents.
 

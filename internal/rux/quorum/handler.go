@@ -2,8 +2,6 @@ package quorum
 
 import (
 	"net/http"
-
-	"github.com/hashicorp/raft"
 )
 
 // Handler serves /quorum/* for other authorities. Mount it on the quorum listener (default
@@ -31,7 +29,7 @@ func (n *Node) Handler() http.Handler {
 		})
 	}
 	mux.HandleFunc("POST /quorum/join", n.handleJoin)
-	mux.HandleFunc("GET /quorum/raft", member(func(w http.ResponseWriter, r *http.Request, _ string) {
+	mux.HandleFunc("GET /quorum/raft", member(func(w http.ResponseWriter, r *http.Request, from string) {
 		n.mu.RLock()
 		rs := n.rs
 		n.mu.RUnlock()
@@ -39,7 +37,7 @@ func (n *Node) Handler() http.Handler {
 			http.Error(w, "raft isn't running", http.StatusServiceUnavailable)
 			return
 		}
-		rs.stream.serve(w, r)
+		rs.stream.serve(w, r, n.raftRPCCheck(from))
 	}))
 	mux.HandleFunc("POST /quorum/report", leader(func(w http.ResponseWriter, r *http.Request, from string) {
 		var rep Report
@@ -68,12 +66,19 @@ func (n *Node) Handler() http.Handler {
 		}
 		writeJSON(w, http.StatusOK, p)
 	}))
-	mux.HandleFunc("POST /quorum/execute", member(func(w http.ResponseWriter, r *http.Request, _ string) {
+	mux.HandleFunc("POST /quorum/execute", member(func(w http.ResponseWriter, r *http.Request, from string) {
 		var p Placement
 		if err := readJSON(r, &p); err != nil {
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
+		// Only a placement the current leader made, for this authority, at the request of the
+		// member that brings it, runs here.
+		if err := n.verifyPlacement(r.Context(), from, p); err != nil {
+			writeJSON(w, http.StatusForbidden, &apiError{Code: errorCode(err), Msg: err.Error()})
+			return
+		}
+		p.Remote = true
 		res, err := n.AcceptPlacement(r.Context(), p)
 		if err != nil {
 			if errorCode(err) == "" {
@@ -104,47 +109,42 @@ func (n *Node) Handler() http.Handler {
 		}
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	}))
-	mux.HandleFunc("POST /quorum/transfer", leader(func(w http.ResponseWriter, r *http.Request, _ string) {
-		var req struct{ To string }
-		if err := readJSON(r, &req); err != nil {
+	mux.HandleFunc("POST /quorum/placement", leader(func(w http.ResponseWriter, r *http.Request, from string) {
+		var req struct{ ID string }
+		if err := readJSON(r, &req); err != nil || req.ID == "" {
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
-		m, ok := n.fsm.get().Members[req.To]
+		p, ok := n.issued.take(req.ID, from)
 		if !ok {
-			writeErr(w, ErrUnknownAuthority, "")
+			writeJSON(w, http.StatusNotFound, &apiError{Code: "unknown_placement", Msg: "the pack leader made no such placement for " + from})
 			return
 		}
-		if err := n.raftNode().LeadershipTransferToServer(raft.ServerID(req.To), raft.ServerAddress(m.URL)).Error(); err != nil {
-			writeJSON(w, http.StatusInternalServerError, &apiError{Msg: err.Error()})
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+		writeJSON(w, http.StatusOK, p)
 	}))
-	mux.HandleFunc("POST /quorum/stepdown", leader(func(w http.ResponseWriter, r *http.Request, _ string) {
-		var req struct{ To string }
-		if err := readJSON(r, &req); err != nil || req.To == "" {
-			http.Error(w, "bad request", http.StatusBadRequest)
+	// Leadership moves only by an operator's rux quorum promote: on the leader, which asks the
+	// member to take over here, or on the member itself when there is no leader to ask. A member
+	// can't ask the leader to step down or hand over.
+	mux.HandleFunc("POST /quorum/promote", member(func(w http.ResponseWriter, r *http.Request, from string) {
+		if leader, _ := n.Leader(); leader == "" || leader != from || from == n.Name() {
+			writeJSON(w, http.StatusForbidden, &apiError{Code: "not_leader", Msg: "only the pack leader asks a member to take over"})
 			return
 		}
-		if err := n.forceLeader(req.To); err != nil {
-			writeJSON(w, http.StatusInternalServerError, &apiError{Msg: err.Error()})
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-	}))
-	mux.HandleFunc("POST /quorum/promote", member(func(w http.ResponseWriter, r *http.Request, _ string) {
-		if err := n.promoteSelf(r.Context()); err != nil {
-			writeJSON(w, http.StatusInternalServerError, &apiError{Msg: err.Error()})
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+		// The leader steps down once this answers; until then its heartbeats would hold off the
+		// election this member wins, so it takes over in the background.
+		go func() {
+			if err := n.forceLeader(n.Name()); err != nil {
+				n.logf("quorum: taking over as leader: %v", err)
+			}
+		}()
+		writeJSON(w, http.StatusAccepted, map[string]bool{"ok": true})
 	}))
 	mux.HandleFunc("GET /quorum/pack", member(func(w http.ResponseWriter, r *http.Request, _ string) {
 		writeJSON(w, http.StatusOK, n.pack.Snapshot())
 	}))
 	mux.HandleFunc("POST /quorum/vault", n.handleVault)
 	mux.HandleFunc("POST /quorum/vault/audit", n.handleVaultAudit)
+	mux.HandleFunc("POST /quorum/vault/handover", member(n.handleVaultHandover))
 	mux.HandleFunc("GET /quorum/skills", n.handleSkills)
 	mux.HandleFunc("POST /quorum/skills/archive", n.handleSkillsArchive)
 	mux.HandleFunc("GET /quorum/ssh-agent/{guest}", n.handleSSHAgent)

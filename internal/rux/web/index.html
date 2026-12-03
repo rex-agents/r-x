@@ -4288,7 +4288,11 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       titleEl.textContent = m.title; setFoot(["work", projName(m.project), m.title], keys(!!sub || m.kind === "lead.past"));
     }
     drawHead(m);
-    if (!sub) comp.setDisabled(m.kind === "lead.past" ? "an earlier day's lead session is read-only · talk to today's lead" : "", "past day's lead · read-only");
+    // A thread on another authority of the pack reads here; acting on it is done on that authority.
+    const here = (packState?.authorities || []).find(a => a.local)?.name, elsewhere = m.authority && here && m.authority !== here ? m.authority : "";
+    if (!sub) comp.setDisabled(m.kind === "lead.past" ? "an earlier day's lead session is read-only · talk to today's lead"
+      : elsewhere ? `this thread runs on ${elsewhere} · read it here, and open rux on ${elsewhere} to message or act on it` : "",
+      m.kind === "lead.past" ? "past day's lead · read-only" : `runs on ${elsewhere} · read-only here`);
     if (m.kind === "lead" && !isGuest()) comp.setPlaceholder("reply…", `Chat with ${leadName()}…`);
     working.hidden = m.status !== "running";
     if (caughtUp && !document.hidden && !unseen.size) markSeen(m.id, m.replied);

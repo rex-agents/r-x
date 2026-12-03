@@ -62,7 +62,7 @@ func (n *Node) handleSSHAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	entry := AuditEntry{Member: member, Thread: guest, Secret: "ssh-agent:" + guest}
-	if member != n.Name() && !cfg.Policy.Allows(member, "ssh-agent") && !cfg.Policy.Allows(member, "ssh-agent:"+guest) {
+	if ok, _ := n.vpol.allows(r.Context(), member, "ssh-agent", "ssh-agent:"+guest); member != n.Name() && !ok {
 		entry.Result = "denied"
 		n.vhost.audit(entry)
 		http.Error(w, ErrVaultDenied.Error(), http.StatusForbidden)
