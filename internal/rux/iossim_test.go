@@ -62,12 +62,13 @@ func fakeHostTool() bool {
 		} else {
 			fmt.Println("/Applications/Xcode.app/Contents/Developer")
 		}
-	case "rux": // rux sandbox DIR -- CMD...: run CMD, unsandboxed here
-		if len(args) < 4 || args[0] != "sandbox" || args[2] != "--" {
+	case "rux": // rux sandbox DIR [--net] -- CMD...: run CMD, unsandboxed here
+		sep := slices.Index(args, "--")
+		if len(args) < 4 || args[0] != "sandbox" || sep < 2 || sep > 3 || sep == 3 && args[2] != "--net" || sep+1 >= len(args) {
 			code = 64
 			break
 		}
-		c := exec.Command(args[3], args[4:]...)
+		c := exec.Command(args[sep+1], args[sep+2:]...)
 		c.Stdout, c.Stderr = os.Stdout, os.Stderr
 		if err := c.Run(); err != nil {
 			code = 1
@@ -313,18 +314,24 @@ func TestIOSSimBuildsSandboxedAndRuns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	// The scheme came from xcodebuild -list, read in the sandbox; the build ran in it too.
-	var sandboxed, build []string
+	// The scheme came from xcodebuild -list, read in the sandbox; the packages were fetched in it
+	// with --net, and the build ran in it without.
+	var sandboxed, build, resolve []string
 	for _, c := range rig.calls("rux") {
 		if c.Args[0] != "sandbox" || c.Args[1] != rig.src || c.CFFixed != filepath.Join(rig.src, ".rux-build", "home") {
 			t.Fatalf("sandbox call: %+v", c)
 		}
-		sandboxed = append(sandboxed, strings.Join(c.Args[3:5], " "))
-		if c.Args[4] == "build" {
-			build = c.Args[3:]
+		cmd := c.Args[slices.Index(c.Args, "--")+1:]
+		net := slices.Contains(c.Args[:slices.Index(c.Args, "--")], "--net")
+		sandboxed = append(sandboxed, fmt.Sprintf("%s %s net=%v", cmd[0], cmd[1], net))
+		switch cmd[1] {
+		case "build":
+			build = cmd
+		case "-resolvePackageDependencies":
+			resolve = cmd
 		}
 	}
-	if !slices.Equal(sandboxed, []string{"xcodebuild -list", "xcodebuild build"}) {
+	if !slices.Equal(sandboxed, []string{"xcodebuild -list net=false", "xcodebuild -resolvePackageDependencies net=true", "xcodebuild build net=false"}) {
 		t.Fatalf("sandboxed: %v", sandboxed)
 	}
 	for _, want := range [][]string{{"-project", "Shop.xcodeproj"}, {"-scheme", "Shop"}, {"-sdk", "iphonesimulator"}, {"CODE_SIGNING_ALLOWED=NO"},
@@ -333,18 +340,20 @@ func TestIOSSimBuildsSandboxedAndRuns(t *testing.T) {
 			t.Fatalf("build args lack %v: %v", want, build)
 		}
 	}
-	// Packages are fetched outside the sandbox (network); nothing but this process has the token.
-	var resolved bool
+	for _, want := range [][]string{{"-clonedSourcePackagesDirPath", filepath.Join(rig.src, ".rux-build", "packages")},
+		{"-packageCachePath", filepath.Join(rig.src, ".rux-build", "package-cache")}, {"-IDEPackageSupportDisableManifestSandbox=YES"}} {
+		if !containsSeq(resolve, want) {
+			t.Fatalf("resolve args lack %v: %v", want, resolve)
+		}
+	}
+	// Nothing but this process has the run's token, and nothing ran xcodebuild outside the sandbox.
 	for _, c := range rig.calls("") {
 		if c.Token {
 			t.Fatalf("%s got the run's token: %+v", c.Tool, c)
 		}
-		if c.Tool == "xcodebuild" && slices.Contains(c.Args, "-resolvePackageDependencies") && c.CFFixed == "" {
-			resolved = true
+		if c.Tool == "xcodebuild" && c.CFFixed == "" {
+			t.Fatalf("xcodebuild ran outside the sandbox: %v", c.Args)
 		}
-	}
-	if !resolved {
-		t.Fatal("packages weren't fetched")
 	}
 	// The thread's own device: the newest iPhone on the newest iOS.
 	if c := rig.simctl("create"); len(c) != 1 || !slices.Equal(c[0], []string{"rux-t1", "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro", "com.apple.CoreSimulator.SimRuntime.iOS-26-1"}) {

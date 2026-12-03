@@ -3,9 +3,9 @@
 # environment variables (see tool.json).
 #
 # The checkout came from a guest, so everything that runs its code (package manifests, build
-# plugins, macros, build scripts) runs under `rux sandbox`: no network, nothing in your home
-# folder. Outside the sandbox this only fetches packages, signs the built bundles and uploads.
-#   1. fetch Swift packages into the checkout (network; SwiftPM evaluates manifests in its own sandbox)
+# plugins, macros, build scripts) runs under `rux sandbox`: nothing in your home folder, and no
+# network except while fetching packages. Outside the sandbox this only signs and uploads.
+#   1. sandboxed with network (--net): fetch Swift packages into the checkout
 #   2. sandboxed: read the targets' entitlements, then archive unsigned
 #   3. ad-hoc sign each bundle with its entitlements, so the export keeps them
 #   4. export with automatic signing and upload (destination upload); Xcode numbers the build
@@ -42,10 +42,13 @@ offline=("${pkgs[@]}" -disableAutomaticPackageResolution
   -IDEPackageSupportDisableManifestSandbox=YES -IDEPackageSupportDisablePluginExecutionSandbox=YES)
 inner=(-derivedDataPath "$src/.rux-build/derived" "${offline[@]}" -skipPackagePluginValidation -skipMacroValidation)
 sandboxed() { CFFIXED_USER_HOME="$src/.rux-build/home" "$RUX_BIN" sandbox "$src" -- "$@"; }
+# Fetching packages runs manifests and plugins too: sandboxed, with outgoing network only.
+sandboxed_net() { CFFIXED_USER_HOME="$src/.rux-build/home" "$RUX_BIN" sandbox "$src" --net -- "$@"; }
 mkdir -p "$src/.rux-build/home"
 
-echo "== fetching packages"
-(cd "$src" && xcodebuild -resolvePackageDependencies "${proj[@]}" -scheme "$scheme" "${pkgs[@]}" 2>&1 | grep -v '^\s*$' | tail -20) \
+echo "== fetching packages (sandboxed, with network)"
+(sandboxed_net xcodebuild -resolvePackageDependencies "${proj[@]}" -scheme "$scheme" "${pkgs[@]}" \
+  -IDEPackageSupportDisableManifestSandbox=YES -IDEPackageSupportDisablePluginExecutionSandbox=YES 2>&1 | grep -v '^\s*$' | tail -20) \
   || { say "fetching the Swift packages failed; see the output above"; exit 1; }
 
 echo "== reading build settings (sandboxed)"

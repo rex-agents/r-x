@@ -171,10 +171,13 @@ func (r *iosSim) command(ctx context.Context, name string, args ...string) *exec
 
 // sandboxed runs a command on the checkout under rux sandbox, with Xcode's caches in the
 // checkout, as the testflight action does.
-func (r *iosSim) sandboxed(args ...string) (string, error) {
+func (r *iosSim) sandboxed(args ...string) (string, error) { return r.sandboxedWith(nil, args...) }
+
+// sandboxedWith runs args in rux sandbox with extra rux sandbox flags (such as --net).
+func (r *iosSim) sandboxedWith(flags []string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(r.ctx, 25*time.Minute)
 	defer cancel()
-	c := r.command(ctx, cmpOr(r.env("RUX_BIN"), "rux"), append([]string{"sandbox", r.src, "--"}, args...)...)
+	c := r.command(ctx, cmpOr(r.env("RUX_BIN"), "rux"), append(append(append([]string{"sandbox", r.src}, flags...), "--"), args...)...)
 	c.Dir = r.src
 	c.Env = append(c.Env, "CFFIXED_USER_HOME="+filepath.Join(r.src, ".rux-build", "home"))
 	var b bytes.Buffer
@@ -309,18 +312,19 @@ func (r *iosSim) scheme(proj string) (string, error) {
 // buildLineRE picks the build output worth showing.
 var buildLineRE = regexp.MustCompile(`error|\*\* BUILD|^(Compiling|Linking|Ld|SwiftCompile|CompileSwift) `)
 
-// build fetches the Swift packages (SwiftPM evaluates their manifests in its own sandbox), then
-// builds the scheme for the simulator in rux sandbox, unsigned, and returns the .app.
+// build fetches the Swift packages in rux sandbox with --net (manifests and plugins run then;
+// they get the network but no credentials and nothing else in the home folder), then builds the
+// scheme for the simulator in rux sandbox, unsigned, and returns the .app.
 func (r *iosSim) build(proj, scheme string) (string, error) {
 	rb := filepath.Join(r.src, ".rux-build")
 	os.MkdirAll(filepath.Join(rb, "home"), 0o755)
 	pkgs := []string{"-clonedSourcePackagesDirPath", filepath.Join(rb, "packages"), "-packageCachePath", filepath.Join(rb, "package-cache")}
-	r.logf("== fetching packages")
-	args := append(append([]string{"-resolvePackageDependencies"}, projFlag(proj)...), "-scheme", scheme)
-	c := r.command(r.ctx, "xcodebuild", append(args, pkgs...)...)
-	c.Dir = r.src
-	if out, err := c.CombinedOutput(); err != nil {
-		r.logf("%s", tailLines(strings.TrimSpace(string(out)), 20))
+	r.logf("== fetching packages (sandboxed, with network)")
+	// SwiftPM's own manifest sandbox can't nest in rux's, which is the stricter one.
+	resolve := append(append([]string{"xcodebuild", "-resolvePackageDependencies"}, projFlag(proj)...), "-scheme", scheme)
+	resolve = append(append(resolve, pkgs...), "-IDEPackageSupportDisableManifestSandbox=YES", "-IDEPackageSupportDisablePluginExecutionSandbox=YES")
+	if out, err := r.sandboxedWith([]string{"--net"}, resolve...); err != nil {
+		r.logf("%s", tailLines(strings.TrimSpace(out), 20))
 		return "", errors.New("fetching the Swift packages failed; see the output above")
 	}
 
