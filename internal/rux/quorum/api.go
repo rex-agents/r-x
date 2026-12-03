@@ -30,6 +30,7 @@ var codeErrors = map[string]error{
 	"missing":           ErrSecretMissing,
 	"bad_code":          ErrBadCode,
 	"no_leader":         ErrNoLeader,
+	"not_placed":        ErrNotPlaced,
 }
 
 func (e *apiError) Error() string { return e.Msg }
@@ -50,7 +51,7 @@ func statusFor(code string) int {
 		return http.StatusMisdirectedRequest
 	case "stale_term", "incapable":
 		return http.StatusConflict
-	case "denied":
+	case "denied", "not_placed":
 		return http.StatusForbidden
 	case "too_small":
 		return http.StatusUnprocessableEntity

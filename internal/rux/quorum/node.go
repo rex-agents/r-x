@@ -77,6 +77,8 @@ type Node struct {
 	vault   *LeaderVault
 	vhost   *vaultHost
 	relays  sshRelays
+	vpol    *vaultPolicy  // the vault host's own policy (vaultpolicy.go)
+	issued  placementLog  // placements this leader made, until their executors confirm them
 	hostMu  sync.Mutex // serializes recovery and leave
 }
 
@@ -125,12 +127,18 @@ func New(cfg Config) (*Node, error) {
 	n.pack = newPackHub(n)
 	n.vault = newLeaderVault(n)
 	n.vhost = newVaultHost(n)
+	n.vpol = &vaultPolicy{n: n}
 	// A change to the replicated config (a policy change, a new vault host) drops the secrets this
 	// member holds, so a deny takes effect now, not when they expire. Only policy and vault-host
 	// changes do, and as they are applied, not in onChange: done later, it could drop a secret
 	// fetched under the new config.
 	n.fsm.onVaultChange = n.vault.Invalidate
-	n.fsm.onChange = func() { n.persistSeed(); n.pack.membershipChanged(); n.NotifyChange() }
+	n.fsm.onChange = func() {
+		n.persistSeed()
+		n.pack.membershipChanged()
+		n.NotifyChange()
+		n.vpol.sync(context.Background())
+	}
 	return n, nil
 }
 
@@ -191,6 +199,7 @@ func (n *Node) Start(ctx context.Context) error {
 	}
 	if n.InPack() {
 		n.restoreSSHRelays()
+		go n.vpol.sync(n.ctx)
 	}
 	n.wg.Add(2)
 	go func() { defer n.wg.Done(); n.leaderLoop() }()
@@ -359,6 +368,13 @@ func (n *Node) authenticate(r *http.Request) (string, bool) {
 	if !ok || name == "" {
 		return "", false
 	}
+	if st := n.getState(); st != nil && name == st.Name {
+		// Only this authority holds its own credential, whatever the replicated config says.
+		if !tokenMatches(hashToken(st.Token), token) {
+			return "", false
+		}
+		return name, true
+	}
 	m, ok := n.memberByName(name)
 	if !ok || !tokenMatches(m.TokenHash, token) {
 		return "", false
@@ -440,13 +456,29 @@ func (n *Node) authorizeAndApply(from string, c command) error {
 }
 
 // SetPolicy changes the vault policy with fn, applied to a copy of the current one. Run it
-// on the vault host.
+// on the vault host: it changes the vault host's own policy, then the pack's copy.
 func (n *Node) SetPolicy(ctx context.Context, fn func(*Policy) error) error {
-	p := n.fsm.get().Policy
-	if err := fn(&p); err != nil {
+	if !n.InPack() {
+		return ErrNotInPack
+	}
+	if host := n.fsm.get().VaultHost; host != n.Name() {
+		return fmt.Errorf("vault policy is edited on the vault host, %s", host)
+	}
+	p, err := n.vpol.update(ctx, fn)
+	if err != nil {
 		return err
 	}
 	return n.apply(ctx, command{Op: cmdPolicy, Policy: &p})
+}
+
+// Policy is the vault policy: the vault host's own on the vault host, else the pack's copy.
+func (n *Node) Policy() Policy {
+	if n.fsm.get().VaultHost == n.Name() {
+		if p, ok := n.vpol.Effective(context.Background()); ok {
+			return p
+		}
+	}
+	return n.fsm.get().Policy
 }
 
 // Allow lets member read the named secrets from the vault host.
@@ -478,9 +510,37 @@ func (n *Node) Deny(ctx context.Context, member string, secrets ...string) error
 	})
 }
 
-// SetVaultHost moves the vault host. It never moves on its own.
+// SetVaultHost moves the vault host. It never moves on its own. On the vault host it hands its
+// policy over to the new one; on the previous vault host, after the leader moved the role
+// without it, it hands the policy over now.
 func (n *Node) SetVaultHost(ctx context.Context, name string) error {
-	return n.apply(ctx, command{Op: cmdVaultHost, Name: name})
+	if !n.InPack() {
+		return ErrNotInPack
+	}
+	cfg, me := n.fsm.get(), n.Name()
+	if _, ok := cfg.Members[name]; !ok {
+		return fmt.Errorf("%w: %s", ErrUnknownAuthority, name)
+	}
+	if cfg.VaultHost == name && name != me && cfg.PrevVaultHost == me {
+		n.vpol.handOver(name)
+		return nil
+	}
+	if cfg.VaultHost != me || name == me {
+		return n.apply(ctx, command{Op: cmdVaultHost, Name: name})
+	}
+	p, err := n.vpol.update(ctx, func(*Policy) error { return nil })
+	if err != nil {
+		return err
+	}
+	if err := n.apply(ctx, command{Op: cmdPolicy, Policy: &p}); err != nil { // the pack's copy, current
+		return err
+	}
+	n.vpol.handOver(name)
+	if err := n.apply(ctx, command{Op: cmdVaultHost, Name: name}); err != nil {
+		n.vpol.handOver("")
+		return err
+	}
+	return nil
 }
 
 // ---- membership ----
@@ -495,6 +555,7 @@ func (n *Node) Create() error {
 	if n.cfg.AdvertiseURL == "" {
 		return errors.New("no quorum URL for this authority")
 	}
+	n.vpol.reset() // a vault policy from an earlier pack doesn't carry into this one
 	st := &State{Name: n.cfg.Name, URL: n.cfg.AdvertiseURL, Token: randomToken(24), Bootstrap: true}
 	if err := saveState(n.cfg.Dir, st); err != nil {
 		return err
@@ -574,6 +635,7 @@ func (n *Node) Join(ctx context.Context, host, code string) error {
 		}
 		return err
 	}
+	n.vpol.reset()
 	st := &State{Name: n.cfg.Name, URL: n.cfg.AdvertiseURL, Token: resp.Token, LeaderURL: resp.LeaderURL}
 	for _, m := range resp.Config.Members {
 		st.Seed = append(st.Seed, m)
@@ -630,14 +692,18 @@ func (n *Node) Leave(ctx context.Context) error {
 	n.mu.Lock()
 	n.state = nil
 	n.mu.Unlock()
+	n.vpol.reset()
 	n.fsm.reset()
 	n.pack.membershipChanged()
 	return nil
 }
 
-// Promote makes the named member the pack leader. With three or more members and a live
-// leader it hands leadership over; with two, or when no leader is reachable, the named
-// member forces itself leader. Run it on the member to promote when the leader is down.
+// Promote makes the named member the pack leader. It is an operator's command, and only
+// runs where it can't be a member's own request to lead:
+//   - on the leader: with three or more members it hands leadership over; with two it asks
+//     the member to take over, then steps down to follow it;
+//   - on the member to promote, when the pack has no leader (a two-member pack whose leader
+//     is down): it forces itself leader.
 func (n *Node) Promote(ctx context.Context, name string) error {
 	if !n.InPack() {
 		return ErrNotInPack
@@ -647,25 +713,44 @@ func (n *Node) Promote(ctx context.Context, name string) error {
 	if !ok {
 		return fmt.Errorf("%s isn't in the pack", name)
 	}
-	if name != n.Name() {
-		return n.call(ctx, m.URL, http.MethodPost, "/quorum/promote", nil, nil)
+	me := n.Name()
+	if n.IsLeader() {
+		if name == me {
+			return nil
+		}
+		if len(cfg.Members) >= 3 {
+			return n.raftNode().LeadershipTransferToServer(raft.ServerID(name), raft.ServerAddress(m.URL)).Error()
+		}
+		if err := n.call(ctx, m.URL, http.MethodPost, "/quorum/promote", nil, nil); err != nil {
+			return err
+		}
+		return n.forceLeader(name)
 	}
-	return n.promoteSelf(ctx)
+	if leader, _ := n.Leader(); leader != "" {
+		return fmt.Errorf("%s leads the pack. Run rux quorum promote %s on %s", leader, name, leader)
+	}
+	if name != me {
+		return fmt.Errorf("the pack has no leader. Run rux quorum promote %s on %s", name, name)
+	}
+	return n.forceLeader(me)
 }
 
-func (n *Node) promoteSelf(ctx context.Context) error {
-	if n.IsLeader() {
+// raftRPCCheck vets the raft requests on a connection member from opened: each must name
+// that member, at its address, as the server sending it; and only the leader asks a member to
+// start an election now (TimeoutNow, how it hands leadership over).
+func (n *Node) raftRPCCheck(from string) func(typ byte, h raft.RPCHeader) error {
+	return func(typ byte, h raft.RPCHeader) error {
+		m, ok := n.memberByName(from)
+		if !ok || string(h.ID) != from || string(h.Addr) != m.URL {
+			return errRPCIdentity
+		}
+		if typ == rpcTimeoutNow {
+			if leader, _ := n.Leader(); leader != from {
+				return errors.New("only the leader hands leadership over")
+			}
+		}
 		return nil
 	}
-	cfg := n.fsm.get()
-	if _, url := n.Leader(); url != "" && len(cfg.Members) >= 3 {
-		return n.call(ctx, url, http.MethodPost, "/quorum/transfer", map[string]string{"to": n.Name()}, nil)
-	}
-	if _, url := n.Leader(); url != "" {
-		// a live leader keeps sending heartbeats, so it has to step down first
-		_ = n.call(ctx, url, http.MethodPost, "/quorum/stepdown", map[string]string{"to": n.Name()}, nil)
-	}
-	return n.forceLeader(n.Name())
 }
 
 // forceLeader rewrites this member's raft configuration so voter is the only voter (this

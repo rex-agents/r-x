@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -159,7 +160,9 @@ func (n *Node) placeAsLeader(req PlaceRequest) (Placement, error) {
 	}
 	term := n.Term()
 	n.observeTerm(term)
-	return Placement{ID: randomToken(8), Authority: c.Name, URL: c.URL, Term: term, Requester: req.Requester}, nil
+	p := Placement{ID: randomToken(8), Authority: c.Name, URL: c.URL, Term: term, Requester: req.Requester}
+	n.issued.add(p)
+	return p, nil
 }
 
 // Place asks the pack leader where new work runs: (authority, term). Without a leader the
@@ -222,7 +225,9 @@ func (n *Node) placeOnce(ctx context.Context, req PlaceRequest) (Placement, erro
 		}
 		return Placement{}, err
 	}
-	n.observeTerm(p.Term)
+	if p.Term <= n.Term() { // the fence only moves to terms raft has seen
+		n.observeTerm(p.Term)
+	}
 	return p, nil
 }
 
@@ -264,10 +269,21 @@ func (n *Node) AcceptPlacement(ctx context.Context, p Placement) (json.RawMessag
 }
 
 // CheckTerm is the fence: a placement from a term older than the newest seen, from a
-// placement or from raft itself, is rejected with ErrStaleTerm.
+// placement or from raft itself, is rejected with ErrStaleTerm. So is one from a term raft
+// hasn't reached here (after a moment for it to catch up): taking it would move the fence past
+// every real placement.
 func (n *Node) CheckTerm(term uint64) error {
 	if !n.InPack() {
 		return nil
+	}
+	if r := n.raftNode(); r != nil && term > n.Term() {
+		deadline := time.Now().Add(termWait)
+		for term > n.Term() && time.Now().Before(deadline) {
+			time.Sleep(20 * time.Millisecond)
+		}
+		if term > n.Term() {
+			return fmt.Errorf("%w: term %d is ahead of the pack's (%d)", ErrStaleTerm, term, n.Term())
+		}
 	}
 	n.observeTerm(n.Term())
 	if term < n.maxTerm.Load() {
@@ -276,6 +292,9 @@ func (n *Node) CheckTerm(term uint64) error {
 	n.observeTerm(term)
 	return nil
 }
+
+// termWait is how long CheckTerm waits for raft to reach a placement's term.
+var termWait = 2 * time.Second
 
 func timeNow() time.Time { return time.Now().UTC() }
 
@@ -294,4 +313,82 @@ func (c candidate) canRun(kinds []string, zoned bool) bool {
 		}
 	}
 	return false
+}
+
+// placementLog is the placements this leader made and their executors haven't confirmed yet.
+// An executor confirms each one once, within placementTTL, before it runs it (verifyPlacement).
+type placementLog struct {
+	mu sync.Mutex
+	m  map[string]issuedPlacement
+}
+
+type issuedPlacement struct {
+	p  Placement
+	at time.Time
+}
+
+const placementTTL = 2 * time.Minute
+
+func (l *placementLog) add(p Placement) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.m == nil {
+		l.m = map[string]issuedPlacement{}
+	}
+	now := time.Now()
+	for id, e := range l.m {
+		if now.Sub(e.at) > placementTTL {
+			delete(l.m, id)
+		}
+	}
+	l.m[p.ID] = issuedPlacement{p: p, at: now}
+}
+
+// take returns and forgets the placement id if this leader made it for authority.
+func (l *placementLog) take(id, authority string) (Placement, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	e, ok := l.m[id]
+	if !ok || e.p.Authority != authority {
+		return Placement{}, false
+	}
+	delete(l.m, id)
+	if time.Since(e.at) > placementTTL {
+		return Placement{}, false
+	}
+	return e.p, true
+}
+
+// verifyPlacement checks a placement another member brought for this authority to run: the
+// current leader made it, for this authority, at that member's request, in that term. The
+// leader answers for each placement once.
+func (n *Node) verifyPlacement(ctx context.Context, from string, p Placement) error {
+	me := n.Name()
+	switch {
+	case p.ID == "":
+		return fmt.Errorf("%w: it has no id", ErrNotPlaced)
+	case p.Authority != me:
+		return fmt.Errorf("%w: it is for %s, not %s", ErrNotPlaced, p.Authority, me)
+	case p.Requester != from:
+		return fmt.Errorf("%w: %s asked for it, not %s", ErrNotPlaced, p.Requester, from)
+	}
+	var got Placement
+	if n.IsLeader() {
+		var ok bool
+		if got, ok = n.issued.take(p.ID, me); !ok {
+			return ErrNotPlaced
+		}
+	} else {
+		_, url := n.Leader()
+		if url == "" {
+			return ErrNoLeader
+		}
+		if err := n.call(ctx, url, http.MethodPost, "/quorum/placement", map[string]string{"id": p.ID}, &got); err != nil {
+			return fmt.Errorf("%w: %v", ErrNotPlaced, err)
+		}
+	}
+	if got.ID != p.ID || got.Authority != p.Authority || got.Term != p.Term || got.Requester != p.Requester {
+		return ErrNotPlaced
+	}
+	return nil
 }

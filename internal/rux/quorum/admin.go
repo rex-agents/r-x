@@ -115,7 +115,7 @@ func (n *Node) AdminHandler() http.Handler {
 		return info, err
 	})
 	mux.HandleFunc("GET /admin/status", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, http.StatusOK, n.Status()) })
-	mux.HandleFunc("GET /admin/policy", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, http.StatusOK, n.Config().Policy) })
+	mux.HandleFunc("GET /admin/policy", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, http.StatusOK, n.Policy()) })
 	return mux
 }
 
