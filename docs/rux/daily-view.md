@@ -7,6 +7,8 @@ sidebar:
 
 The list in the web app and the authority TUI has two views. **Daily**, the default, shows today: today's lead, the projects with threads today, and earlier days one row each. **All time** is the full list: the lead, every project and every thread.
 
+On desktop in List view, the Work topbar opens **New thread** and **New project** beside the active sidebar. Use the form’s back button to return to your previous selection.
+
 Pick one with the filter button at the top right of the list (`y` in the list, in the web app and the TUI), in the web app's settings, or from a terminal:
 
 ```

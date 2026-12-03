@@ -92,6 +92,7 @@ body[data-view="pack"] .pane-bar { display: none; }
 .bar-in { display: flex; align-items: center; gap: 12px; min-height: 48px; }
 .btn { border: 1px solid var(--accent); color: var(--accent); padding: 3px 12px; border-radius: 8px; font-size: 13px; display: inline-flex; align-items: center; gap: 8px; min-height: 30px; }
 .btn:hover { background: var(--accent-bg); color: var(--accent); }
+button.back { border: 0; background: transparent; padding: 0; cursor: pointer; }
 .back { color: var(--accent); font-size: 18px; width: 24px; }
 @media (min-width: 900px) { .back::after { content: "esc"; margin-left: 6px; font-size: 11px; color: var(--faint); vertical-align: 2px; } .back { width: auto; } }
 .title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--bright); }
@@ -2622,6 +2623,9 @@ function homeRoute(hash) {
   if (!m) return null;
   const seg = (m[1] || "").split("/").slice(1).map(s => { try { return decodeURIComponent(s); } catch { return s; } });
   const q = new URLSearchParams(m[2] || ""), r = { view: q.get("view") === "all" ? "all" : q.get("view") === "daily" ? "daily" : null, layout: q.get("layout") === "tree" ? "tree" : "list", kind: "leader", overview: false };
+  const create = q.get("create");
+  if (create === "project") r.create = "#/new-project";
+  else if (create === "thread") r.create = "#/new/p/" + encodeURIComponent(q.get("project") || "scratch");
   const thread = (i) => { if (seg[i] === "t" && seg[i + 1]) { r.kind = "thread"; r.thread = seg[i + 1]; if (seg[i + 2] === "s" && seg[i + 3]) r.sub = seg[i + 3]; } };
   if (seg[0] === "today") r.overview = true;
   else if (seg[0] === "p" && seg.length > 1) { r.kind = "project"; r.project = seg[1]; }
@@ -2633,7 +2637,7 @@ let homeLive = null; // the open home redraws for a route of its own, rather tha
 function applyHome(r) {
   if (!r.kind) return; // #/: as it was
   viewOverride = r.view; packView = r.layout;
-  packSel = { ...packSel, kind: r.kind, thread: r.thread || null, sub: r.sub || null, day: r.day || null, overview: r.overview,
+  packSel = { ...packSel, kind: r.kind, thread: r.thread || null, sub: r.sub || null, day: r.day || null, overview: r.overview, create: r.create || null,
     project: r.kind === "project" ? r.project : r.kind === "thread" ? undefined : packSel.project };
   if (r.kind === "thread" && r.day && !daysOpen.has(r.day)) { daysOpen.add(r.day); saveOpen(); }
 }
@@ -2785,7 +2789,7 @@ addEventListener("keydown", (e) => {
     const menu = document.querySelector(".menu-pop");
     if (menu) { menu.closest(".filt")?.dispatchEvent(new Event("closefilt")); menu.remove(); return; }
     if (linkTrail.length && !typingIn(t)) { e.preventDefault(); linkBack(); return; } // back along an agent link
-    if (PANEL) { if (typingIn(t)) t.blur(); e.preventDefault(); parent.postMessage({ rux: "panel-esc" }, location.origin); return; }
+    if (PANEL) { if (typingIn(t)) t.blur(); e.preventDefault(); parent.postMessage({ rux: inWorkCreation() ? "panel-create-back" : "panel-esc" }, location.origin); return; }
     if (typingIn(t)) { t.blur(); e.preventDefault(); return; } // a way out of an autofocused composer; a second esc leaves
     const am = location.hash.match(/^#\/t\/([^/]+)\/a\//); // an agent of a task: back to the task
     if (am) { e.preventDefault(); location.hash = "#/t/" + am[1]; return; }
@@ -2952,8 +2956,8 @@ function showPack() {
     const selectedThread = k === "thread" ? g?.threads.find(t => t.id === packSel.thread) : null;
     $("#work-context-title").textContent = k === "leader" ? (daily() ? "Today" : leadName()) : k === "day" ? (daysState?.days.find(d => d.date === packSel.day)?.label || packSel.day) : selectedThread ? selectedThread.title || selectedThread.id : projName(g?.id);
     $("#work-context-meta").textContent = (selectedThread ? [projName(selectedThread.project), selectedThread.branch, selectedThread.status] : []).filter(Boolean).join(" · ");
-    const native = daily() && (k === "day" || (k === "leader" && leaderPane()));
-    paneBox.hidden = !native; panelHead.hidden = native || daily();
+    const native = !packSel.create && daily() && (k === "day" || (k === "leader" && leaderPane()));
+    paneBox.hidden = !native; panelHead.hidden = native || daily() || !!packSel.create;
     if (native) {
       $("#work-thread-tools").replaceChildren();
       agentSidebar.replaceChildren();
@@ -2968,7 +2972,7 @@ function showPack() {
     }
     if (pane) { pane.stop(); pane = null; paneKey = ""; paneBox.replaceChildren(); }
     const lead = todaysLead();
-    const target = k === "leader" ? (lead ? "#/t/" + encodeURIComponent(lead.id) : "#/lead") : k === "thread" ? "#/t/" + encodeURIComponent(packSel.thread) + (packSel.sub ? "/s/" + encodeURIComponent(packSel.sub) : "") : canOpenProject(g) ? "#/p/" + encodeURIComponent(g.id) : null;
+    const target = packSel.create || (k === "leader" ? (lead ? "#/t/" + encodeURIComponent(lead.id) : "#/lead") : k === "thread" ? "#/t/" + encodeURIComponent(packSel.thread) + (packSel.sub ? "/s/" + encodeURIComponent(packSel.sub) : "") : canOpenProject(g) ? "#/p/" + encodeURIComponent(g.id) : null);
     panelTitle.textContent = k === "leader" ? "lead" : k === "thread" ? (g?.threads.find(t => t.id === packSel.thread)?.title || "thread") : projName(g?.id) + (g?.manager ? " · manager" : "");
     frame.hidden = !target; panelEmpty.hidden = !!target;
     if (!target) { $("#work-thread-tools").replaceChildren(); agentSidebar.replaceChildren(); }
@@ -2986,6 +2990,22 @@ function showPack() {
     if (e.data?.rux === "panel-esc") { window.focus(); body.querySelector('.lrow[aria-pressed="true"]')?.focus({ preventScroll: true }); }
     else if (e.data?.rux === "panel-full") openCur();
     else if (e.data?.rux === "panel-back") { packSel = { ...packSel, kind: "leader", overview: true, thread: null, day: null }; homeNav = "push"; draw(); }
+    else if (e.source === frame.contentWindow && packSel.create && !frame.hidden) {
+      if (e.data?.rux === "panel-create-back") {
+        history.replaceState(null, "", creationHref());
+        route();
+      }
+      else if (e.data?.rux === "panel-created" && typeof e.data.id === "string") {
+        const from = location.hash;
+        const kind = packSel.create === "#/new-project" ? "project" : "thread";
+        Promise.all([loadList(), api("GET", "/api/pack").then(p => packApply("pack", p)).catch(() => {})]).then(() => {
+          if (!root.isConnected || location.hash !== from) return;
+          const id = encodeURIComponent(e.data.id);
+          history.replaceState(null, "", "#/home/" + (kind === "project" ? "p/" : "t/") + id + "?view=" + (dailyOn() ? "daily" : "all"));
+          route();
+        });
+      }
+    }
     else if (e.data?.rux === "panel-at" && e.source === frame.contentWindow) { // the panel opened a sub-agent of the selected thread, or went back from one
       const m = String(e.data.hash || "").match(/^#\/t\/([^/]+)(?:\/s\/(.+))?$/);
       if (!m || packSel.kind !== "thread" || decodeURIComponent(m[1]) !== packSel.thread) return;
@@ -3016,8 +3036,16 @@ function showPack() {
   const visible = (t) => packArchived || (t.status !== "archived" && !t.archived);
   const selKey = () => packSel.kind === "leader" ? "leader" : packSel.kind === "project" ? "p:" + packSel.project : packSel.kind === "day" ? "d:" + packSel.day
     : "t:" + packSel.thread + (daily() && packSel.day ? "@" + packSel.day : "");
+  function creationHref(kind, project) {
+    const url = new URL(location.hash.slice(1), location.origin);
+    url.searchParams.delete("create");
+    url.searchParams.delete("project");
+    if (kind) url.searchParams.set("create", kind);
+    if (project) url.searchParams.set("project", project);
+    return "#" + url.pathname + url.search;
+  }
   let keyNav = false; // a move by key replaces the route rather than adding to history
-  const select = (kind, projectId, threadId, day = null) => { packSel = { ...packSel, kind, project: projectId ?? packSel.project, thread: threadId ?? null, sub: null, day, overview: kind === "leader" ? packSel.overview : false }; homeNav = keyNav ? "replace" : "push"; draw(); };
+  const select = (kind, projectId, threadId, day = null) => { packSel = { ...packSel, kind, project: projectId ?? packSel.project, thread: threadId ?? null, sub: null, create: null, day, overview: kind === "leader" ? packSel.overview : false }; homeNav = keyNav ? "replace" : "push"; draw(); };
   const canOpenProject = (g) => g && (g.manager || projects.some(x => x.id === g.id));
   const openCur = () => {
     if (!model) return;
@@ -3032,7 +3060,7 @@ function showPack() {
     }
     else if (packSel.thread) location.hash = "#/t/" + encodeURIComponent(packSel.thread) + (packSel.sub ? "/s/" + encodeURIComponent(packSel.sub) : "");
   };
-  const setView = (v) => { packView = v; store.set("rux.packview", v); homeNav = "push"; draw(); };
+  const setView = (v) => { packSel.create = null; packView = v; store.set("rux.packview", v); homeNav = "push"; draw(); };
   onPrefs = () => { pan = { x: 0, y: 0 }; draw(); };
   // Daily: earlier days fold open and shut (kept like the folded projects); the filter picks the view.
   const toggleDay = (date) => { if (daysOpen.has(date)) daysOpen.delete(date); else daysOpen.add(date); saveOpen(); select("day", null, null, date); };
@@ -3249,6 +3277,8 @@ function showPack() {
     const seg = (v, label) => h("button", { type: "button", class: "work-icon-tool", title: label + " view", "aria-label": label + " view", "aria-pressed": packView === v ? "true" : "false", onclick: () => setView(v) }, toolIcon(v), toolLabel(label));
     const fopt = (v, label, sub) => h("button", { type: "button", role: "radio", "aria-checked": (dailyOn() ? "daily" : "all") === v ? "true" : "false", onclick: () => { filterOpen = false; setListView(v).catch(err => alert(err.message)); } },
       h("span", { class: "ck" }, (dailyOn() ? "daily" : "all") === v ? ico("M5 12l5 5L20 7", 13, { "stroke-width": 2.4 }) : ""), h("span", {}, label, h("small", {}, sub)));
+    syncHome();
+    const createProject = packSel.project || "scratch";
     toolBox.replaceChildren(...[
       mode === "tree" ? h("button", { type: "button", class: "tree-search work-icon-tool", "aria-label": "Search", title: "Search", onclick: openPalette }, ico(SEARCH_ICON, 16)) : null,
       mode === "list" ? h("div", { class: "filt" },
@@ -3257,8 +3287,8 @@ function showPack() {
         filterOpen ? h("div", { class: "menu-pop", role: "menu", onkeydown: (e) => { if (e.key === "Escape") { e.stopPropagation(); toggleFilter(false); } } },
           fopt("daily", "Daily", "today, then earlier days"), fopt("all", "All time", "every project and thread")) : null) : null,
       h("div", { class: "seg2", role: "group", "aria-label": "Layout" }, seg("list", "List"), seg("tree", "Tree")),
-      h("a", { class: "work-icon-tool", "aria-label": "New thread", title: "New thread", href: "#/new/p/" + encodeURIComponent(packSel.project || "scratch") }, toolIcon(mode === "list" ? "folder" : "compose"), mode === "tree" ? toolLabel("+ thread") : null),
-      h("a", { class: "work-icon-tool", "aria-label": "New project", title: "New project", href: "#/new-project" }, toolIcon("folderAdd"), toolLabel("+ project")),
+      h("a", { class: "work-icon-tool", "aria-label": "New thread", title: "New thread", href: split() ? creationHref("thread", createProject) : "#/new/p/" + encodeURIComponent(createProject) }, toolIcon(mode === "list" ? "folder" : "compose"), mode === "tree" ? toolLabel("+ thread") : null),
+      h("a", { class: "work-icon-tool", "aria-label": "New project", title: "New project", href: split() ? creationHref("project") : "#/new-project" }, toolIcon("folderAdd"), toolLabel("+ project")),
       h("button", { type: "button", class: "work-icon-tool work-open-full", "aria-label": "Open full screen", title: "Open full screen (F)", onclick: () => openCur() }, ico(ICON_FULL, 15)),
       h("label", {}, h("input", { type: "checkbox", checked: packArchived, onchange: (e) => { packArchived = e.target.checked; draw(); } }), " archived")].filter(Boolean));
 
@@ -3306,7 +3336,6 @@ function showPack() {
 
     if (split()) updatePanel();
     lastSel = key; lastMode = mode;
-    syncHome();
 
     // The route says what's selected: a click adds it to history, anything else (a key, a correction) replaces it.
     function syncHome() {
@@ -3315,7 +3344,9 @@ function showPack() {
       const path = k === "leader" ? (isDaily && leaderPane() ? "today" : "lead") : k === "project" ? "p/" + encodeURIComponent(packSel.project ?? "")
         : k === "day" ? "day/" + packSel.day
         : (isDaily && packSel.day && packSel.day !== daysState?.today ? "day/" + packSel.day + "/" : "") + thread();
-      const want = "#/home/" + path + "?view=" + (dailyOn() ? "daily" : "all") + (mode === "tree" ? "&layout=tree" : "");
+      const create = packSel.create === "#/new-project" ? "&create=project"
+        : packSel.create ? "&create=thread&project=" + packSel.create.slice("#/new/p/".length) : "";
+      const want = "#/home/" + path + "?view=" + (dailyOn() ? "daily" : "all") + (mode === "tree" ? "&layout=tree" : "") + create;
       if (location.hash === want || !homeRoute(location.hash)) return;
       history[how === "push" && location.hash && location.hash !== "#/" ? "pushState" : "replaceState"](null, "", want);
       lastWork = want;
@@ -4345,9 +4376,19 @@ function repoPicker(state, { blank = true, onChange }) {
   return { head, list, search, draw, move, known };
 }
 
+function inWorkCreation() { return WORK_PANEL && new URLSearchParams(parent.location.hash.split("?")[1]).has("create"); }
+function creationBack(href) {
+  if (inWorkCreation()) return h("button", { type: "button", class: "back", "aria-label": "Back", title: "Back to Work",
+    onclick: () => parent.postMessage({ rux: "panel-create-back" }, location.origin) }, "‹");
+  return h("a", { class: "back", href, "aria-label": "Back" }, "‹");
+}
+function finishCreation(kind, id) {
+  if (inWorkCreation()) parent.postMessage({ rux: "panel-created", id }, location.origin);
+  else location.hash = "#/" + kind + "/" + encodeURIComponent(id);
+}
 function showNew(pid) {
   const proj = pid ? projects.find(p => p.id === pid) : null;
-  $("#hdr").replaceChildren(h("a", { class: "back", href: proj ? "#/p/" + encodeURIComponent(pid) : "#/", "aria-label": "Back" }, "‹"), h("span", { class: "title" }, proj ? "new thread · " + proj.name : "new thread"));
+  $("#hdr").replaceChildren(creationBack(proj ? "#/p/" + encodeURIComponent(pid) : "#/"), h("span", { class: "title" }, proj ? "new thread · " + proj.name : "new thread"));
   if (!proj) document.body.dataset.nobar = "1";
   const saved = proj ? { repo: proj.repo ? shortRepo(proj.repo) : "", branch: proj.branch || "", model: proj.model || "", effort: proj.effort || "" } : JSON.parse(store.get("rux.new") || "{}");
   const state = { repo: saved.repo || "" };
@@ -4406,7 +4447,7 @@ function showNew(pid) {
     const size = placeSel.value === "local" ? {} : { ...(cpusIn.value ? { cpus: parseInt(cpusIn.value, 10) } : {}), ...(memIn.value.trim() ? { memory: memIn.value.trim() } : {}) };
     const t = await api("POST", "/api/threads", { repo: state.repo.trim(), branch: branch.value, prompt: text, ...size, ...(({ engine, model, effort }) => ({ model, effort, ...(engine ? { engine } : {}) }))(mp.get()), placement: { ...(placeSel.value === "local" ? { local: true } : {}), ...(authSel.value ? { authority: authSel.value } : {}) } });
     await loadList();
-    location.hash = "#/t/" + encodeURIComponent(t.id);
+    if (form.isConnected) finishCreation("t", t.id);
   }
   $("#main").replaceChildren(form);
   if (wide.matches || document.body.dataset.view === "new") prompt.focus();
@@ -4418,7 +4459,7 @@ function showNew(pid) {
 
 // ---------- new project ----------
 function showNewProject() {
-  $("#hdr").replaceChildren(h("a", { class: "back", href: "#/", "aria-label": "Back" }, "‹"), h("span", { class: "title" }, "new project"));
+  $("#hdr").replaceChildren(creationBack("#/"), h("span", { class: "title" }, "new project"));
   document.body.dataset.nobar = "1";
   const state = { repo: "" };
   const go = h("button", { class: "run", type: "submit", disabled: true }, "create project");
@@ -4440,7 +4481,7 @@ function showNewProject() {
     e.preventDefault();
     if (!state.repo.trim()) return;
     go.disabled = true;
-    try { const p = await api("POST", "/api/projects", { repo: state.repo.trim() }); await loadList(); location.hash = "#/p/" + encodeURIComponent(p.id); }
+    try { const p = await api("POST", "/api/projects", { repo: state.repo.trim() }); await loadList(); if (form.isConnected) finishCreation("p", p.id); }
     catch (err) { alert(err.message); go.disabled = false; }
   });
   $("#main").replaceChildren(form);

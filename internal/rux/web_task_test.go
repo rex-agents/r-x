@@ -513,6 +513,22 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.wait("the desktop shortcut hints", `document.querySelectorAll("#command-palette[open] .palette-row-status kbd").length === 4`)
 	p.shot("desktop-command-palette.png")
 	p.b.eval(`document.querySelector(".palette-input button").click()`, nil)
+	for _, create := range []struct{ action, view, selector, shot string }{
+		{"New thread", "daily", ".composer-card", "desktop-new-thread.png"},
+		{"New project", "all", "button.run", "desktop-new-project.png"},
+	} {
+		p.b.navigate(p.url + "/#/home/today?view=" + create.view)
+		p.wait("the "+create.view+" sidebar", `location.hash.endsWith("view=" + `+fmt.Sprintf("%q", create.view)+`) && document.querySelector(".pack.split .sidebar-search")?.offsetWidth > 0`)
+		p.b.eval(fmt.Sprintf(`[...document.querySelectorAll("#toptools a")].find(a => a.title === %q).click()`, create.action), nil)
+		p.wait(create.action+" inside Work", fmt.Sprintf(`(() => {
+			const frame = document.querySelector(".pack.split .apanel-f:not([hidden])");
+			return document.querySelector(".sidebar-search")?.offsetWidth > 0 &&
+				!!frame?.contentDocument?.querySelector(%q) && !!frame.contentDocument.querySelector("button.back");
+		})()`, create.selector))
+		p.shot(create.shot)
+		p.b.eval(`document.querySelector(".apanel-f").contentDocument.querySelector("button.back").click()`, nil)
+		p.wait("return to the "+create.view+" selection", `!location.hash.includes("create=") && document.querySelector(".pack.split .sidebar-search")?.offsetWidth > 0`)
+	}
 	p.b.navigate(p.url + "/#/home/t/T?view=all&layout=tree")
 	p.wait("the selected task preview", `document.querySelector(".tree-preview:not([hidden])")?.offsetWidth > 0 && document.querySelectorAll(".tree-preview a").length === 4`)
 	p.b.eval(`document.querySelector(".tzoom [aria-label='Fit all']").click()`, nil)
