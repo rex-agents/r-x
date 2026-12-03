@@ -1470,6 +1470,24 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   .theme-tokens .tok input[type=color] { width: 30px; height: 22px; }
   .res-docked .result-detail { background: var(--panel); }
 }
+
+@media (min-width: 900px) {
+  #tstrip .roster { gap: 2px; }
+  #tstrip .acard { padding: 7px 8px; gap: 3px; border-color: transparent; background: transparent; }
+  #tstrip .acard:hover, #tstrip .acard[aria-current="true"] { background: var(--accent-bg); border-color: var(--line); }
+  #tstrip .acard .a2 { font-size: 11px; gap: 4px; }
+  #tstrip .acard .a3, #tstrip .acard .a4 { font-size: 11px; }
+  #tstrip .chips { display: grid; gap: 3px; align-items: stretch; }
+  #tstrip .achip { border: 1px solid transparent; border-radius: 7px; max-width: none; min-height: 32px; }
+  #tstrip .achip:hover, #tstrip .achip[aria-current="true"] { border-color: var(--line); background: var(--accent-bg); }
+  #tstrip .achip small { margin-left: auto; }
+  .agwrap .agside { border-left: 1px solid var(--line); padding: 16px; background: var(--panel); }
+}
+@media (max-width: 599px) {
+  body:not([data-panel]) #app .composer-card { left: 0; right: 0; bottom: 0; border-radius: 20px 20px 0 0; border-width: 1px 0 0; padding: 12px 16px calc(10px + env(safe-area-inset-bottom)); }
+  body[data-kb]:not([data-panel]) #app .composer-card { bottom: var(--kb); padding-bottom: 10px; }
+  body:not([data-panel]) #app .composer-card .sendup:not(.stop) { background: var(--accent); }
+}
 </style>
 </head>
 <body data-view="pack" data-mode="work">
