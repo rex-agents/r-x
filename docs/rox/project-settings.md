@@ -36,6 +36,11 @@ Keys in `.rox.json` and `.rox.local.json`:
 | `container`, `linux`, `macos` | `cpus`, `memory`, `image`, `prebuild` for that backend |
 | `fly`, `railway` | no settings; a branch can't choose what your cloud account runs or spends |
 
+An `image` here can be a registry image, rox's own (`rox:linux`), one of your templates or the launcher config's
+image, or this project's own [project image](images-and-caching.md) (`rox:PROJECT`, `rox-PROJECT-macos`). rox refuses
+another project's local project image (`rox:OTHER`, `rox:OTHER-agents`, `rox-OTHER-macos`), since it holds that
+project's checkout and setup; `rox up --image NAME` can still choose one.
+
 Settings that describe the launching machine (`engine`, `user`, `identity`, `host_key`, `git_keys`,
 `git_known_hosts`, `tailscale`, `git_agent`) and the cloud sections' keys can only be set in rox's
 own config and are rejected in project files.

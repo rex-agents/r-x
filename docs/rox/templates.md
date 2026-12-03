@@ -114,9 +114,16 @@ The template step prints `rox-simd check`, which probes each private simulator A
 socket. Guests cloned from the template start rox-simd when the auto-login session starts.
 
 rox-simd listens only on the guest: a Unix socket at `~/.rox-simd/sock` (mode 0600, JSON lines; this is what
-`rux sim` uses) and HTTP/WebSocket on `127.0.0.1:7790` (the live stream for the review host). It has no
-authentication of its own. SSH and the review host's tunnel are the boundary. It needs the desktop session
+`rux sim` uses) and HTTP/WebSocket on `127.0.0.1:7790` (the live stream for the review host). Each time the
+launchd agent starts it, it first writes a new random launch token to `~/.rox-simd/token` (32 bytes as hex,
+mode 0600). Every HTTP request and WebSocket must carry it as `Authorization: Bearer TOKEN`, with a `Host` of
+`127.0.0.1` or `localhost` and no `Origin` but that host's own; anything else gets 401 or 403. `rox-simd serve`
+won't start without a token file (`$ROX_SIMD_TOKEN_FILE` names another one). The review host reads the token
+(through `rox exec` for a guest, from the file for the Mac's own helper) and adds the header itself, so
+reviewers' browsers never see it. There's no test page on `/` any more. It needs the desktop session
 that auto-login provides, not Simulator.app, and it asks for no Screen Recording or Accessibility permission.
+Templates built before launch tokens keep an older helper that ignores the token: rebuild them with
+`rox template macos --xcode`.
 
 In a guest:
 

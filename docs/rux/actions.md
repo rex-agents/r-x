@@ -36,6 +36,8 @@ An action is a folder `~/.rux/actions/NAME/` with a `tool.json` and a script. `e
 - Output streams into the thread. A run that's waiting for approval or takes longer than `--wait` (seconds; default 90) reports back to the agent as a `[rux]` message when it ends.
 - Actions run as you. Anything that runs code from a guest, like a build, must go through `rux sandbox DIR -- CMD`. That's a macOS sandbox with no network, no Apple Events or system services, and nothing in your home folder readable or writable except DIR.
 
+What `rux sandbox` keeps out, even when DIR or a `--read` path would cover it: `~/.rux`, `~/.ssh`, `~/Library/Keychains`, `~/.config/gh`, `~/.aws`, `~/.netrc`, `~/.git-credentials`, `~/.gnupg`, `~/.docker` and `~/.kube`, and the ssh-agent socket (`$SSH_AUTH_SOCK`). DIR can't be your home folder or contain any of those. Unix sockets are refused except syslog's and mDNSResponder's (DNS lookups), and those the sandboxed processes make inside DIR. `rux sandbox DIR --net -- CMD` also allows outgoing TCP and UDP, with the same limits otherwise: the actions use it only to fetch Swift packages, whose manifests and plugins run then. HOME is DIR in the sandbox, so packages that need your Git credentials or SSH keys (private packages) can't be fetched this way.
+
 ## itch-publish
 
 `itch-publish` builds the game on the Mac with the project's build command (default `make dist`, sandboxed) and pushes the output (default `build/itch`) with butler. Each branch goes to its own channel (`mac-BRANCH`), and the main branch goes to `mac`. It can also push a finished build with `--build`. Set `target` (`user/game`) in the project's settings, and store `BUTLER_API_KEY` with `rix secret set BUTLER_API_KEY`; `butler login` saves one in `~/Library/Application Support/itch/butler_creds`.
@@ -46,7 +48,7 @@ An action is a folder `~/.rux/actions/NAME/` with a `tool.json` and a script. `e
 
 The checkout came from a guest, so its code (package manifests, build plugins, macros, build scripts) only runs sandboxed:
 
-1. The Swift packages are fetched into the checkout (SwiftPM evaluates the manifests in its own sandbox).
+1. The Swift packages are fetched into the checkout in `rux sandbox --net`: network, but nothing in your home folder (HOME is the checkout), since manifests and plugins run then. Their caches stay in `.rux-build` in the checkout. Private packages that need your Git credentials can't be fetched.
 2. In `rux sandbox`, the targets' build settings are read and the scheme is archived unsigned. Xcode's caches go in the checkout (`CFFIXED_USER_HOME`), and SwiftPM's and the compiler's own sandboxes are off, since they can't nest in rux's.
 3. Each bundle is signed ad hoc with its target's `CODE_SIGN_ENTITLEMENTS` (which must be in the repo), so the export keeps them.
 4. `xcodebuild -exportArchive` signs with automatic signing (it makes the distribution certificate and profiles the first time) and uploads. Xcode picks the next build number.
@@ -73,7 +75,7 @@ rux action ios-sim --stop                              # end the review and dele
 
 **What runs where:**
 
-1. The checkout is uploaded to the Mac. Swift packages are fetched outside the sandbox, as in `testflight`; SwiftPM evaluates their manifests in its own sandbox.
+1. The checkout is uploaded to the Mac. Swift packages are fetched in `rux sandbox --net`, as in `testflight`: network, but nothing in your home folder.
 2. **Sandboxed** (`rux sandbox`: no network, nothing in your home folder except the checkout): `xcodebuild build -sdk iphonesimulator`, unsigned. It uses the same environment as `testflight`: Xcode's caches in the checkout (`CFFIXED_USER_HOME`), and SwiftPM's and the compiler's own sandboxes off.
 3. The bundle id comes from the built app's `Info.plist`. The thread gets its own simulator device, `rux-THREAD`: the newest iPhone on the newest iOS runtime unless you pass `--device`. Later runs reuse it (it's recorded in the action's state folder). It's booted, and the app is installed and launched.
 4. The run calls back to the authority to start the review, and the agent gets the link. Running `rux action ios-sim --source .` again after changes reinstalls the app on the same device under the same review. Then `rux review again` starts a new round.
