@@ -594,7 +594,7 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 		return location.hash.startsWith("#/home/t/T?") && box.top === 0 && box.bottom === innerHeight && top.getBoundingClientRect().left === box.right &&
 			sidebar.querySelector(".pack-body").offsetWidth > 0 &&
 			document.querySelector("#work-context-title").textContent.includes("currency") &&
-			top.querySelector("#work-thread-tools [aria-label=\"Toggle thread inspector\"]") && !top.querySelector("#work-thread-tools .seg2") &&
+			top.querySelector("#work-thread-tools [aria-label=\"Collapse thread details\"]") && !top.querySelector("#work-thread-tools .seg2") &&
 			frame.contentDocument.querySelector(".pane-bar").offsetHeight === 0;
 	})()`)
 	p.notWiderThan(1024)
@@ -622,12 +622,30 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.wait("thread title status and metadata", `document.querySelector("#work-context-status.pill.ok:not([hidden])") &&
 		document.querySelector("#work-context-meta").textContent.includes("task/cart-rounding") &&
 		document.querySelector("#work-context-meta").textContent.includes("opus")`)
+	p.wait("the details toggle is the final Work toolbar action", `document.querySelector("#work-thread-tools").lastElementChild.matches(".work-details-toggle[aria-expanded=true]")`)
+	p.shot("desktop-details-open.png")
+	p.b.eval(`document.querySelector("#top .work-details-toggle").click()`, nil)
+	p.wait("the thread inspector collapses and the chat fills its column", `(() => {
+		const doc = document.querySelector(".apanel-f").contentDocument;
+		return document.querySelector(".work-details-toggle").getAttribute("aria-expanded") === "false" &&
+			doc.querySelector(".task-inspector.details-collapsed")?.offsetWidth === 0 &&
+			doc.querySelector("#main").getBoundingClientRect().right === doc.documentElement.clientWidth;
+	})()`)
+	p.shot("desktop-details-collapsed.png")
 	p.b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 390, "height": 844, "deviceScaleFactor": 1, "mobile": true})
 	p.wait("the selected task on mobile", `location.hash === "#/t/T" && !!document.querySelector(".tl .lane")`)
+	p.wait("the mobile info button is the last header action", `document.querySelector(".task-phone-actions").lastElementChild.matches("[aria-label='Toggle thread inspector']")`)
+	p.b.eval(`document.querySelector(".task-phone-actions").lastElementChild.click()`, nil)
+	p.wait("mobile details sheet", `document.querySelector(".agent-sheet[open] .task-inspector")?.offsetWidth > 0`)
+	p.shot("phone-details-sheet.png")
+	p.b.eval(`document.querySelector(".agent-sheet[open]").close()`, nil)
 	p.shot("phone-resized-task.png")
 	p.b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": false})
 	p.wait("the selected task after widening", `location.hash.startsWith("#/home/t/T?") &&
 		!!document.querySelector(".apanel-f").contentDocument?.querySelector(".task-inspector-agent")`)
+	p.wait("the inspector remains collapsed after returning to desktop", `document.querySelector(".work-details-toggle")?.getAttribute("aria-expanded") === "false"`)
+	p.b.eval(`document.querySelector(".work-details-toggle").click()`, nil)
+	p.wait("details expanded again", `document.querySelector(".apanel-f").contentDocument.querySelector(".task-inspector").offsetWidth > 170`)
 	p.wait("the centered sidebar view switcher", `(() => {
 		const sidebar = document.querySelector(".pack-main").getBoundingClientRect();
 		const switcher = document.querySelector(".work-sidebar-brand .seg2").getBoundingClientRect();

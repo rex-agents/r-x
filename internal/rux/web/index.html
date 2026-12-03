@@ -538,7 +538,14 @@ a.fchip:hover { border-color: var(--accent-dim); }
 #work-sidebar-expand { display: none; }
 @media (min-width: 900px) {
   body:has(.pack.split.sidebar-collapsed) { --work-sidebar-width: 0px !important; }
-  .pack.split.sidebar-collapsed .pack-main { display: none; }
+  .pack.split .pack-main { overflow: hidden; }
+  .pack.split.sidebar-collapsed .pack-main { visibility: hidden; border-right: 0; }
+  @media (prefers-reduced-motion: no-preference) {
+    body:has(.pack.split) #top, .pack.split .apanel { transition: margin-left 160ms ease; }
+    .pack.split .pack-main { transition: width 160ms ease; }
+    body:has(.pane-resizer:active) :is(#top, .pack.split .apanel, .pack.split .pack-main) { transition: none; }
+  }
+  body:has(.pack.split) .pane-resizer:active { cursor: col-resize; }
   body:has(.pack.split.sidebar-collapsed) #work-sidebar-expand { display: inline-flex; }
   body:has(.pack.split) #top > :is(#topmon, #topset) { display: none; }
   .work-sidebar-brand > .seg2 { grid-column: 2; padding: 2px; background: var(--bg); }
@@ -1460,10 +1467,15 @@ body[data-work-unified] #app .pane-bar { display: none !important; }
 body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: none !important; }
 .embedded-thread-header .title, .embedded-thread-header .tproj { display: none; }
 .embedded-thread-header .menu { margin-left: auto; }
+body[data-work-panel] #app > .pane:has(> .details-collapsed) { --details-column: 0px; }
+.pane > .details-collapsed { visibility: hidden; min-width: 0; padding-inline: 0 !important; border-inline: 0 !important; }
+@media (prefers-reduced-motion: no-preference) {
+  body[data-work-panel] #app > .pane:not(:has(.pane-resizer:active)) { transition: grid-template-columns 160ms ease; }
+}
 .task-inspector { display: none; }
 .agent-sheet .task-inspector { display: block; padding-block: 12px; }
 @media (min-width: 700px) {
-  body[data-work-panel][data-task] #app > .pane:has(> .task-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr) clamp(174px, var(--saved-work-details-width, 27%), 43vw); }
+  body[data-work-panel][data-task] #app > .pane:has(> .task-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr) var(--details-column, clamp(174px, var(--saved-work-details-width, 27%), 43vw)); }
   .pane > .task-inspector:not([hidden]) { display: block; position: relative; grid-area: 2 / 2 / 3 / 3; overflow: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 16px; }
 }
 .task-inspector section + section { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
@@ -1480,7 +1492,7 @@ body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: no
 .agent-inspector[hidden] { display: none; }
 @media (min-width: 900px) {
   body[data-task]:not([data-panel]) #app > .pane:has(> .agent-inspector:not([hidden])) { grid-template-columns: 280px minmax(0, 1fr) 280px; }
-  body[data-work-panel][data-task] #app > .pane:has(> .agent-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr) clamp(174px, var(--saved-work-details-width, 25%), 43vw); }
+  body[data-work-panel][data-task] #app > .pane:has(> .agent-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr) var(--details-column, clamp(174px, var(--saved-work-details-width, 25%), 43vw)); }
   body[data-work-panel] .pane > .agent-inspector { grid-row-end: 3; }
   .pane > .agent-inspector { position: relative; grid-area: 2 / -2 / 4 / -1; overflow: auto; display: grid; align-content: start; gap: 12px; padding: 16px 14px; background: var(--panel); border-left: 1px solid var(--line); }
 }
@@ -1515,7 +1527,7 @@ body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: no
 }
 body[data-work-panel] .pane > .basic-inspector { display: none; }
 @media (min-width: 700px) {
-  body[data-work-panel][data-view="thread"] #app > .pane:has(> .basic-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr) clamp(174px, var(--saved-work-details-width, 26%), 43vw); }
+  body[data-work-panel][data-view="thread"] #app > .pane:has(> .basic-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr) var(--details-column, clamp(174px, var(--saved-work-details-width, 26%), 43vw)); }
   body[data-work-panel] .pane > .basic-inspector:not([hidden]) { display: grid; position: relative; grid-area: 2 / 2 / 3 / 3; margin: 0; overflow: auto; align-content: start; gap: 6px; padding: 16px; border-width: 0 0 0 1px; border-radius: 0; grid-template-columns: minmax(0, 1fr); }
   .basic-inspector > b { margin-bottom: 8px; }
 }
@@ -1945,7 +1957,7 @@ function mountWorkToolbar(...controls) {
   const slot = parent.document.querySelector("#work-thread-tools");
   if (!slot) return;
   slot.replaceChildren(...controls.filter(Boolean));
-  document.body.toggleAttribute("data-work-unified", slot.childElementCount > 0);
+  document.body.toggleAttribute("data-work-unified", slot.childElementCount > 0 && !$("#hdr .agent-chat-header"));
 }
 // safeURL is u if it's a link the app may put in an href or src: http(s), a path on this origin
 // ("/…", not "//…" or "/\…"), an in-app route ("#/…"), or a blob:; data:image/… too when img
@@ -3052,6 +3064,22 @@ function paneResizer(panel, { label, edge, property, key, min, ratio, onDone }) 
     save();
   });
   return handle;
+}
+const DETAILS_INFO = ["M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0", "M12 11v6", "M12 7h.01"];
+function workDetailsToggle(panel) {
+  const key = "rux.workDetailsCollapsed";
+  const button = h("button", { type: "button", class: "icon-btn work-details-toggle", onclick: () => set(!panel.classList.contains("details-collapsed")) });
+  function set(collapsed) {
+    panel.classList.toggle("details-collapsed", collapsed);
+    store.set(key, collapsed ? "1" : "0");
+    const label = collapsed ? "Expand thread details" : "Collapse thread details";
+    button.setAttribute("aria-label", label);
+    button.setAttribute("aria-expanded", String(!collapsed));
+    button.title = label;
+    button.replaceChildren(ico(collapsed ? "M4 4h16v16H4zM14 4v16m-3-5-3-3 3-3" : "M4 4h16v16H4zM14 4v16m-6-5 3-3-3-3", 17));
+  }
+  set(store.get(key) === "1");
+  return button;
 }
 function detailsResizer(panel) {
   return paneResizer(panel, { label: "Resize thread details", edge: "left", property: "--saved-work-details-width",
@@ -5283,10 +5311,10 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const sideContent = side ? h("div", { class: "agent-inspector-content" }) : null;
   if (side) side.append(sideContent, ...(WORK_PANEL ? [detailsResizer(side)] : []));
   const agentSheet = ag ? h("dialog", { class: "native-dialog agent-sheet", "aria-label": "Agent details" }) : null;
-  const agentDetails = ag ? h("button", { type: "button", class: "icon-btn agent-details-toggle", "aria-label": "Agent details", title: "Toggle agent details", "aria-expanded": String(WORK_PANEL || wide.matches), onclick: () => {
+  const agentDetails = ag && WORK_PANEL ? workDetailsToggle(side) : ag ? h("button", { type: "button", class: "icon-btn agent-details-toggle", "aria-label": "Agent details", title: "Toggle agent details", "aria-expanded": String(WORK_PANEL || wide.matches), onclick: () => {
     if (WORK_PANEL || wide.matches) { side.hidden = !side.hidden; agentDetails.setAttribute("aria-expanded", String(!side.hidden)); }
     else { side.hidden = false; agentSheet.append(side); agentSheet.showModal(); agentDetails.setAttribute("aria-expanded", "true"); }
-  } }, ico("M4 4h16v16H4zM14 4v16", 18)) : null;
+  } }, ico(wide.matches ? "M4 4h16v16H4zM14 4v16" : DETAILS_INFO, 18)) : null;
   const agentSwitch = ag ? h("div", { class: "seg2 agent-switch", role: "group", "aria-label": "Switch agent" },
     ...[[-1, "Previous agent", "M6 15l6-6 6 6"], [1, "Next agent", "M6 9l6 6 6-6"]].map(([offset, label, icon]) =>
       h("button", { type: "button", "aria-label": label, title: label, onclick: () => switchTaskAgent(ag.task, ag.name, offset) }, ico(icon, 15)))) : null;
@@ -5301,6 +5329,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const card = h("div", { class: "scard2", hidden: true }), wsRow = h("div", { class: "wsrow", hidden: true });
   const embeddedDetails = WORK_PANEL && !proj && !sub && !ag;
   const cardResize = embeddedDetails ? detailsResizer(card) : null;
+  const basicToggle = embeddedDetails ? workDetailsToggle(card) : null;
   if (embeddedDetails) {
     card.classList.add("basic-inspector");
     card.setAttribute("role", "complementary");
@@ -5311,7 +5340,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const info = details ? h("button", { type: "button", class: "thread-info", "aria-label": "Thread info", onclick: () => {
     details.append(card);
     details.showModal();
-  } }, ico(["M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0", "M12 11v6", "M12 7h.01"], 18)) : null;
+  } }, ico(DETAILS_INFO, 18)) : null;
   if (details) details.append(h("header", { class: "sheet-heading" }, h("h2", {}, "Thread details"),
     h("button", { type: "button", class: "btn", onclick: () => details.close() }, "Done")));
   const txEmpty = h("div", { class: "tx-empty", hidden: true }, "nothing in this thread's transcript yet");
@@ -5350,16 +5379,19 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const stopAgent = ag ? h("button", { type: "button", class: "btn agent-stop", title: "Stop agent", "aria-label": "Stop agent", hidden: true, onclick: interrupt },
     ico("M6 6h12v12H6z", 13), h("span", {}, " Stop agent")) : null;
   const identity = ag ? h("div", { class: "agent-identity" }, h("div", { class: "agent-identity-line" }, crumb, h("span", { class: "sep" }, "›"), titleEl, statusHolder), agentBranch, phoneStatus) : null;
-  const actions = ag ? h("div", { class: "agent-chat-actions" }, agentSwitch, stopAgent, agentDetails, menu) : menu;
+  const actions = ag ? h("div", { class: "agent-chat-actions" }, agentSwitch, stopAgent, menu, WORK_PANEL ? null : agentDetails) : menu;
   $("#hdr").replaceChildren(h("div", { class: ag ? "thdr agent-chat-header" : details ? "thdr thread-phone-header" : WORK_PANEL && !proj && !sub ? "thdr embedded-thread-header" : "thdr" }, ...[back, ...(ag ? [identity] : [titleEl, statusHolder, projEl, details ? phoneStatus : null]),
     proj && !isGuest() ? h("a", { class: "btn", href: "#/new/p/" + encodeURIComponent(proj.id) }, "+ thread") : null,
-    info,
-    isGuest() ? h("span", { class: "guest-badge" }, "watching") : sub ? null : actions].filter(Boolean)));
-  if (WORK_PANEL && !sub && !ag) mountWorkToolbar(actions);
+    isGuest() ? h("span", { class: "guest-badge" }, "watching") : sub ? null : actions, info].filter(Boolean)));
+  if (WORK_PANEL && !sub) {
+    if (ag) mountWorkToolbar(agentDetails);
+    else mountWorkToolbar(actions, basicToggle);
+  }
   function rvSoon() { clearTimeout(rvTimer); rvTimer = setTimeout(() => rvPanel?.reload(), 400); }
   function openReviews() {
     if (!rvPanel) return;
-    if (ag && side.hidden) agentDetails.click();
+    if (ag && (side.hidden || side.classList.contains("details-collapsed"))) agentDetails.click();
+    if (basicToggle && card.classList.contains("details-collapsed")) basicToggle.click();
     if (ag && !WORK_PANEL && !wide.matches && !agentSheet.open) agentDetails.click();
     if (details && narrow() && !details.open) info.click();
     rvPanel.el.scrollIntoView({ block: "nearest" });
@@ -6584,13 +6616,10 @@ function showTask(id) {
   if (inspector) inspector.append(inspectorContent, ...(WORK_PANEL ? [detailsResizer(inspector)] : []));
   const taskSheet = phone ? h("dialog", { class: "native-dialog agent-sheet", "aria-label": "Thread details" },
     h("header", { class: "sheet-heading" }, h("h2", {}, "Thread details"), h("button", { type: "button", class: "btn", onclick: () => taskSheet.close() }, "Done")), inspector) : null;
-  const inspectorToggle = inspector ? h("button", { type: "button", class: "icon-btn", title: "Toggle thread inspector",
-    "aria-label": "Toggle thread inspector", "aria-pressed": phone ? null : "true", onclick: () => {
-      if (taskSheet) { taskSheet.showModal(); return; }
-      inspector.hidden = !inspector.hidden;
-      inspectorToggle.setAttribute("aria-pressed", String(!inspector.hidden));
-    } }, ico("M4 4h16v16H4zM14 4v16", 18)) : null;
-  if (taskSheet) { colEl.append(taskSheet); $(".thdr", $("#hdr")).append(h("div", { class: "task-phone-actions" }, inspectorToggle, menu)); }
+  const inspectorToggle = WORK_PANEL ? workDetailsToggle(inspector) : taskSheet ? h("button",
+    { type: "button", class: "icon-btn", title: "Thread details", "aria-label": "Toggle thread inspector", onclick: () => taskSheet.showModal() },
+    ico(DETAILS_INFO, 18)) : null;
+  if (taskSheet) { colEl.append(taskSheet); $(".thdr", $("#hdr")).append(h("div", { class: "task-phone-actions" }, menu, inspectorToggle)); }
   else if (inspector) main.before(inspector);
   const rv = WORK_PANEL ? null : rosterView(id, { phone });
   const sumRow = h("div", { class: "task-sum" });
