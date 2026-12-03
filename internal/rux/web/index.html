@@ -1384,6 +1384,18 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   .pack.daily .lrow[aria-pressed="true"] { background: var(--accent-bg); }
   body[data-view="monitor"] .mon-dash { padding-bottom: 24px; }
 }
+
+.result-open { font-size: 12px; margin-top: 4px; }
+.result-detail { max-height: min(85dvh, 760px); overflow: auto; }
+.result-detail header, .result-meta { display: flex; align-items: center; gap: 10px; }
+.result-detail header h2 { flex: 1; font-size: 17px; overflow-wrap: anywhere; }
+.result-detail header a { color: var(--accent); }
+.result-meta { padding: 10px 0; color: var(--muted); }
+.result-detail section { padding: 10px 12px; margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+.result-detail h3 { color: var(--muted); font-size: 12px; margin-bottom: 4px; text-transform: capitalize; }
+@media (max-width: 899px) {
+  .native-dialog.result-detail { max-width: none; max-height: none; width: 100%; height: 100%; border-radius: 0; border: 0; padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); }
+}
 </style>
 </head>
 <body data-view="pack" data-mode="work">
@@ -5458,7 +5470,12 @@ function decisionCard(d, { onAnswer, busy }) {
 
 function resultsView(task, { onAnswer } = {}) {
   const el = h("div", { class: "res", "aria-label": "results" });
-  let busy = "";
+  const content = h("div");
+  const detail = h("dialog", { class: "native-dialog result-detail", "aria-label": "Agent result" });
+  let busy = "", selected = "";
+  el.append(content, detail);
+  detail.addEventListener("close", () => { selected = ""; });
+  detail.addEventListener("click", e => { if (e.target.closest("a[href^='#']")) detail.close(); });
   function set(res, meta) {
     const cols = res.columns || [], keys = res.keys || [], pr = res.pr, last = res.last_decision;
     const out = [];
@@ -5471,16 +5488,29 @@ function resultsView(task, { onAnswer } = {}) {
       h("div", { class: "al-h" }, h("span", { class: "al-k" }, "◆ the task's PR"), h("span", { class: "al-t" }, pr.agent + "'s work" + (pr.branch ? " · " + pr.branch : "")),
         pr.pr_url ? h("a", { class: "btn sm", href: safeURL(pr.pr_url), target: "_blank", rel: "noopener" }, prLabel(pr) + " ↗") : null, h("span", { class: "pill" }, "not merged")),
       h("div", { class: "al-q" }, [pr.commit ? "commit " + short(pr.commit) : "", pr.merged ? `${pr.from} on ${pr.branch}, built from the base (${pr.merged})` : "", pr.previous ? "replaces " + pr.previous + "'s" : "", pr.error || "", "merging is yours"].filter(Boolean).join(" · "))));
-    if (!cols.length) { out.push(h("div", { class: "tx-empty" }, "no agent has reported a result yet")); el.replaceChildren(...out); return; }
+    if (!cols.length) { out.push(h("div", { class: "tx-empty" }, "no agent has reported a result yet")); content.replaceChildren(...out); if (detail.open) detail.close(); return; }
     // The table: agents across, fields down.
     const head = h("tr", {}, h("th", { class: "rk" }, ""), ...cols.map(c => {
       const a = c.agent;
       return h("th", { class: "rh " + engClass(a), "data-agent": a.name, scope: "col" },
         h("div", { class: "a1" }, h("span", { class: "dot " + packDot(a.status) }), h("a", { href: agentHref(task, a.name) }, a.name), c.pr ? h("span", { class: "pill ok" }, "PR") : null),
-        h("div", { class: "a2" }, engBadge(a), a.role ? h("span", { class: "arole" }, a.role) : null, whereTag(a)));
+        h("div", { class: "a2" }, engBadge(a), a.role ? h("span", { class: "arole" }, a.role) : null, whereTag(a)),
+        h("button", { type: "button", class: "lnk result-open", onclick: () => { selected = a.name; drawDetail(c); detail.showModal(); } }, "Details"));
     }));
     const rows = [];
-    const row = (k, cls, cell) => rows.push(h("tr", { class: cls || "", "data-key": k }, h("th", { class: "rk", scope: "row" }, k), ...cols.map(c => h("td", { "data-agent": c.agent.name }, cell(c)))));
+    const fields = [];
+    const row = (k, cls, cell) => {
+      fields.push([k, cell]);
+      rows.push(h("tr", { class: cls || "", "data-key": k }, h("th", { class: "rk", scope: "row" }, k), ...cols.map(c => h("td", { "data-agent": c.agent.name }, cell(c)))));
+    };
+    function drawDetail(c) {
+      const a = c.agent;
+      detail.replaceChildren(
+        h("header", {}, h("button", { type: "button", class: "lnk", onclick: () => detail.close() }, "‹ Results"),
+          h("h2", {}, a.name), h("a", { href: agentHref(task, a.name) }, "Transcript")),
+        h("div", { class: "result-meta" }, engBadge(a), a.role ? h("span", {}, a.role) : null),
+        ...fields.map(([label, cell]) => h("section", {}, h("h3", {}, label), cell(c))));
+    }
     row("summary", "rsum", c => c.working ? h("span", { class: "w" }, "● still working") : h("div", { class: "cb" }, c.agent.result.status ? h("span", { class: "rst" }, c.agent.result.status) : null, md(c.agent.result.summary || "")));
     for (const k of keys) row(k, "rf", c => {
       const v = c.agent.result?.fields?.[k];
@@ -5494,7 +5524,12 @@ function resultsView(task, { onAnswer } = {}) {
     row("cost", "rc", c => h("span", {}, agentCost(c.agent) === "—" ? "quota" : agentCost(c.agent), c.agent.tokens ? h("span", { class: "hint" }, " · " + fmtTok(c.agent.tokens)) : null));
     row("time", "rt", c => h("span", {}, fmtDur(c.elapsed_ms || 0)));
     out.push(h("div", { class: "rwrap" }, h("table", { class: "rtab" }, h("thead", {}, head), h("tbody", {}, ...rows))));
-    el.replaceChildren(...out);
+    content.replaceChildren(...out);
+    if (detail.open) {
+      const match = cols.find(c => c.agent.name === selected);
+      if (match) drawDetail(match);
+      else detail.close();
+    }
   }
   return { el, set };
 }
