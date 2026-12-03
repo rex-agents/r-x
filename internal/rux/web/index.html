@@ -6472,7 +6472,7 @@ function showTask(id, { results: wantResults = false } = {}) {
       h("button", { type: "button", onclick: () => { menu.open = false; stopAll.click(); } }, "Stop all"),
       h("button", { type: "button", onclick: () => { menu.open = false; editBudget(id, true, meta?.task_budget || roster?.spend?.limit || null); } }, "Set limit"))) : null;
   $("#hdr").replaceChildren(h("div", { class: WORK_PANEL ? "thdr embedded-task-header" : "thdr" }, back, titleEl, pillBox, projEl, orchLink, phoneSummary, menu));
-  const inspector = WORK_PANEL ? h("aside", { class: "task-inspector", "aria-label": "Thread inspector" }) : null;
+  const inspector = WORK_PANEL ? h("div", { class: "task-inspector", role: "complementary", "aria-label": "Thread inspector" }) : null;
   const inspectorToggle = inspector ? h("button", { type: "button", class: "icon-btn", title: "Toggle thread inspector",
     "aria-label": "Toggle thread inspector", "aria-pressed": "true", onclick: () => {
       inspector.hidden = !inspector.hidden;

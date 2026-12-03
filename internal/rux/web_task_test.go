@@ -566,6 +566,12 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": false})
 	p.wait("the wide Work task layout", `innerWidth === 1440 && document.querySelector("#top").offsetHeight < 65 &&
 		!!document.querySelector(".apanel-f").contentDocument?.querySelector(".tl .lane")`)
+	p.wait("visible inspector beside the task timeline", `(() => {
+		const doc = document.querySelector(".apanel-f").contentDocument;
+		const inspector = doc.querySelector(".task-inspector");
+		return inspector?.offsetWidth > 0 && inspector.querySelectorAll(".task-inspector-agent").length === 3 &&
+			inspector.getBoundingClientRect().left >= doc.querySelector("#ftr").getBoundingClientRect().right - 1;
+	})()`)
 	p.shot("desktop-work-task-wide.png")
 	p.b.eval(`document.querySelector("#work-thread-tools [data-view=results]").click()`, nil)
 	p.wait("Results from the shared topbar", `document.querySelector(".apanel-f").contentDocument.body.hasAttribute("data-results")`)
