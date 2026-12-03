@@ -41,6 +41,14 @@ credentials and forwards to `api.anthropic.com` or `api.openai.com`, streaming r
 subscription token (`sk-ant-oat…`) is sent as `Authorization: Bearer` with `anthropic-beta: oauth-2025-04-20`;
 an API key as `x-api-key`. Cookies are dropped, and the real key is never sent to the guest.
 
+**Model requests only.** The proxy forwards model use, not the rest of a provider's API: paths under
+`/v1/files`, `/v1/uploads`, `/v1/batches`, `/v1/messages/batches`, `/v1/fine_tuning`, `/v1/organization(s)`,
+`/v1/admin`, `/v1/api_keys`, `/v1/assistants`, `/v1/threads`, `/v1/vector_stores`, `/v1/containers`, `/v1/skills` and
+`/v1/evals` are refused (403) for every provider. For the built-in `anthropic` and `openai`, the paths Claude
+Code and Codex use (`/v1/messages`, `/v1/messages/count_tokens`, `/v1/models`; `/v1/responses`, `/v1/chat/completions`,
+`/v1/embeddings`, `/v1/models`) are known; another path is still forwarded and logged once, so the list can follow
+the clients. Other providers (OpenAI- or Anthropic-compatible servers) get every path but the refused ones.
+
 **No credential, no request.** When the vault source has no credential for a provider that needs one, the
 proxy doesn't forward the request. It answers with an error in the provider's JSON shape, which Claude Code
 and Codex show in the thread, naming what to store. Examples: `rux has no openai credential for this thread:
