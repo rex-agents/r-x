@@ -291,6 +291,8 @@ func TestActionSecretNames(t *testing.T) {
 	write("ok", `{"run":"true","secrets":["BUTLER_API_KEY@work","OTHER"]}`)
 	write("twice", `{"run":"true","secrets":["K","K@work"]}`)
 	write("badacct", `{"run":"true","secrets":["K@Not Valid"]}`)
+	write("sbok", `{"run":"true","secrets":["K@work","L"],"sandbox_secrets":["K"]}`)
+	write("sbbad", `{"run":"true","secrets":["K"],"sandbox_secrets":["M"]}`)
 	for _, tool := range h.load() {
 		switch tool.Name {
 		case "ok":
@@ -304,6 +306,14 @@ func TestActionSecretNames(t *testing.T) {
 		case "badacct":
 			if !strings.Contains(tool.Error, "bad secret") {
 				t.Errorf("badacct: %q", tool.Error)
+			}
+		case "sbok":
+			if tool.Error != "" {
+				t.Errorf("sbok: %q", tool.Error)
+			}
+		case "sbbad":
+			if !strings.Contains(tool.Error, "sandbox_secrets: M") {
+				t.Errorf("sbbad: %q", tool.Error)
 			}
 		}
 	}
