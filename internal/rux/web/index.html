@@ -1344,6 +1344,14 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   .mseg .seg2 { display: flex; width: 100%; }
   .mseg .seg2 button { flex: 1; min-height: 34px; }
 }
+
+.palette-trigger { padding: 5px 9px; text-align: left; border-radius: 7px; background: var(--raise); color: var(--text); }
+.palette-trigger kbd { float: right; margin-left: 10px; }
+#command-palette { margin-top: min(16vh, 120px); }
+#command-palette input { padding: 8px 10px 12px; border-bottom: 1px solid var(--line); font-size: 16px; }
+.palette-results { max-height: 52vh; overflow: auto; padding-top: 8px; }
+.palette-results a { display: block; padding: 7px 10px; border-radius: 6px; }
+.palette-results a:hover, .palette-results a[data-selected] { background: var(--raise); color: var(--bright); }
 </style>
 </head>
 <body data-view="pack" data-mode="work">
@@ -1352,6 +1360,7 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   <span class="spacer"></span>
   <a class="diskchip" id="topdisk" href="#/monitor" hidden></a>
   <div class="upd" id="topupd" hidden></div>
+  <button type="button" class="palette-trigger">Search <kbd>⌘K</kbd></button>
   <div class="pack-tools" id="toptools"></div>
   <a class="topset" id="topmon" href="#/monitor" aria-label="Monitor" title="monitor (m)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></a>
   <a class="topset" id="topset" href="#/settings" aria-label="Settings" title="settings (,)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></a>
@@ -1364,6 +1373,7 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
     <footer id="ftr" hidden><div class="col" id="ftr-in"></div></footer>
   </section>
   <aside aria-label="Projects">
+    <button type="button" class="palette-trigger">Search or run a command <kbd>⌘K</kbd></button>
     <a class="workspace-brand" href="#/"><img src="icon.svg" width="20" height="20" alt=""><span class="brand">rux</span></a>
     <nav class="workspace-links" aria-label="Workspace">
       <a href="#/">Work</a><a href="#/today">Today</a><a href="#/monitor">Monitor</a>
@@ -2137,6 +2147,59 @@ function route() {
   else if (location.hash === "#/new") { document.body.dataset.view = "new"; showNew(); }
   else { location.replace("#/"); }
 }
+function openPalette() {
+  if (PANEL || isGuest() || $(".setup") || $("#command-palette")) return;
+  const input = h("input", { type: "search", placeholder: "Search or run a command", "aria-label": "Search commands", autofocus: true });
+  const list = h("div", { class: "palette-results" });
+  const dialog = h("dialog", { id: "command-palette", class: "native-dialog", "aria-label": "Command palette" }, input, list);
+  const commands = [
+    ["Today", "#/today"], ["Work", "#/"], ["Monitor", "#/monitor"], ["Settings", "#/settings"],
+    ["New thread", "#/new"], ["New project", "#/new-project"], ["Archive", "#/archive"],
+    ...projects.filter(p => !p.archived).map(p => [p.name, "#/p/" + encodeURIComponent(p.id)]),
+    ...threads.filter(t => !t.archived && t.status !== "destroyed").map(t => [t.title || t.id, "#/t/" + encodeURIComponent(t.id)]),
+  ];
+  let selected = 0;
+  function select(index) {
+    const rows = [...list.querySelectorAll("a")];
+    if (!rows.length) return;
+    rows[selected]?.removeAttribute("data-selected");
+    selected = (index + rows.length) % rows.length;
+    rows[selected].setAttribute("data-selected", "");
+    rows[selected].scrollIntoView({ block: "nearest" });
+  }
+  function draw() {
+    const terms = input.value.trim().toLowerCase().split(/\s+/);
+    const matches = commands.filter(([label]) => terms.every(term => label.toLowerCase().includes(term))).slice(0, 30);
+    list.replaceChildren(...matches.map(([label, href]) => h("a", { href, onclick: () => dialog.close() }, label)));
+    if (!matches.length) list.append(h("div", { class: "empty", role: "status" }, "No matches"));
+    selected = 0;
+    select(0);
+  }
+  input.addEventListener("input", draw);
+  dialog.addEventListener("keydown", e => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); select(selected + (e.key === "ArrowDown" ? 1 : -1)); }
+    if (e.key === "Enter" && e.target === input) { e.preventDefault(); list.querySelector("[data-selected]")?.click(); }
+    if (e.key === "Escape") e.stopPropagation();
+  });
+  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  document.body.append(dialog);
+  dialog.showModal();
+  draw();
+}
+document.querySelectorAll(".palette-trigger").forEach(button => button.addEventListener("click", openPalette));
+addEventListener("keydown", e => {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== "k" || isGuest()) return;
+  if (PANEL) {
+    e.preventDefault();
+    parent.postMessage({ rux: "panel-palette" }, location.origin);
+  } else {
+    e.preventDefault();
+    openPalette();
+  }
+});
+addEventListener("message", e => {
+  if (e.origin === location.origin && e.source === $(".apanel-f")?.contentWindow && e.data?.rux === "panel-palette") openPalette();
+});
 addEventListener("hashchange", route);
 addEventListener("hashchange", () => requestAnimationFrame(syncBar)); // a bar that left takes its room with it
 // Global keys: esc goes back to the nav view; there, n starts a thread, p a project, m opens the monitor
