@@ -344,7 +344,8 @@ func (s *server) localPackView() authapi.Pack {
 	}
 }
 
-// threadSummaries lists every thread, newest first, with managers' workers as sub-agents.
+// threadSummaries lists every thread, newest first: a task with its agents, a manager or the lead
+// with the threads it started (StartedThreads; they're threads of their own, not its agents).
 func (s *server) threadSummaries() []authapi.ThreadSummary {
 	s.mu.Lock()
 	ts := make([]*thread, 0, len(s.threads))
@@ -363,10 +364,15 @@ func (s *server) threadSummaries() []authapi.ThreadSummary {
 	}
 	children := map[string][]authapi.SubAgentSummary{}
 	agents := map[string][]authapi.AgentSummary{}
+	workers := map[string]bool{}
 	for i, m := range metas {
 		if m.Parent != "" && (m.ParentAuthority == "" || m.ParentAuthority == s.authName()) {
 			children[m.Parent] = append(children[m.Parent], authapi.SubAgentSummary{ID: m.ID, Name: m.Title, Status: m.Status, Guest: m.Guest, Authority: s.authName()})
-			agents[m.Parent] = append(agents[m.Parent], ags[i])
+			if s.isWorker(&metas[i]) {
+				workers[m.ID] = true // a manager's or the lead's thread: no agent of it
+			} else {
+				agents[m.Parent] = append(agents[m.Parent], ags[i])
+			}
 		}
 	}
 	out := make([]authapi.ThreadSummary, len(metas))
@@ -378,6 +384,7 @@ func (s *server) threadSummaries() []authapi.ThreadSummary {
 	for n, i := range order {
 		out[n] = s.summarize(metas[i], costs[i], children[metas[i].ID])
 		out[n].Step, out[n].Tokens, out[n].Agents = ags[i].Step, ags[i].Tokens, sortAgents(agents[metas[i].ID])
+		out[n].Worker = workers[metas[i].ID]
 		s.labelRounds(ts[i], out[n].Agents)
 		s.addSpend(ts[i], &out[n], ags[i])
 	}
@@ -396,7 +403,14 @@ func (s *server) summarize(m threadMeta, cost threadCost, subs []authapi.SubAgen
 	if m.Archived {
 		status = "archived"
 	}
+	var started []authapi.SubAgentSummary
+	if bossKind(m.Kind) && len(subs) > 0 {
+		// A manager's or the lead's threads are threads of their own; subagents keeps them for
+		// one release, for clients that read them from there.
+		started = subs
+	}
 	return authapi.ThreadSummary{
+		StartedThreads: started, StartedBy: m.Parent, StartedByAuthority: parentAuth, Worker: m.Worker,
 		ID: m.ID, Project: m.Project, Title: m.Title, Status: status, Archived: m.Archived,
 		Authority: s.authName(), Guest: m.Guest, Placement: authapi.Placement{Local: m.Backend == "local", Authority: s.authName()},
 		SubAgents: subs, Cost: cost.Total, CostToday: cost.Today, CostWeek: cost.Week, Updated: m.Updated.UTC().Format(time.RFC3339),
@@ -421,12 +435,15 @@ func (s *server) summaryOf(t *thread) authapi.ThreadSummary {
 		c.mu.Lock()
 		if c.meta.Parent == m.ID && (c.meta.ParentAuthority == "" || c.meta.ParentAuthority == s.authName()) {
 			subs = append(subs, authapi.SubAgentSummary{ID: c.meta.ID, Name: c.meta.Title, Status: c.meta.Status, Guest: c.meta.Guest, Authority: s.authName()})
-			agents = append(agents, s.agentSummaryLocked(c))
+			if !bossKind(m.Kind) && !c.meta.Worker {
+				agents = append(agents, s.agentSummaryLocked(c)) // a task's agent
+			}
 		}
 		c.mu.Unlock()
 	}
 	s.mu.Unlock()
 	sum := s.summarize(m, cost, subs)
+	sum.Worker = s.isWorker(&m)
 	sum.Step, sum.Tokens, sum.Agents, sum.Health = self.Step, self.Tokens, sortAgents(agents), health
 	s.addSpend(t, &sum, self)
 	return sum
@@ -536,14 +553,19 @@ type threadView struct {
 	threadMeta
 	Authority string                    `json:"authority"`
 	Placement authapi.Placement         `json:"placement"`
-	SubAgents []authapi.SubAgentSummary `json:"subagents"`
-	Cost      float64                   `json:"cost"`
-	Provider  string                    `json:"provider,omitempty"` // the proxy provider its model uses
-	Account   string                    `json:"account,omitempty"`  // the named account its model uses, "" for the default
-	Agents    []authapi.AgentSummary    `json:"agents,omitempty"`   // a task's agents (task.go)
-	Step      string                    `json:"step,omitempty"`
-	Tokens    int64                     `json:"tokens,omitempty"`
-	Health    *authapi.ThreadHealth     `json:"health,omitempty"` // storage.go
+	SubAgents []authapi.SubAgentSummary `json:"subagents"` // as ThreadSummary.SubAgents (deprecated for a manager or the lead)
+	// StartedThreads, StartedBy and StartedByAuthority are as ThreadSummary's: a manager's or the
+	// lead's threads, and the thread that started this one (Parent, which stays for one release).
+	StartedThreads     []authapi.SubAgentSummary `json:"started_threads,omitempty"`
+	StartedBy          string                    `json:"started_by,omitempty"`
+	StartedByAuthority string                    `json:"started_by_authority,omitempty"`
+	Cost               float64                   `json:"cost"`
+	Provider           string                    `json:"provider,omitempty"` // the proxy provider its model uses
+	Account            string                    `json:"account,omitempty"`  // the named account its model uses, "" for the default
+	Agents             []authapi.AgentSummary    `json:"agents,omitempty"`   // a task's agents (task.go)
+	Step               string                    `json:"step,omitempty"`
+	Tokens             int64                     `json:"tokens,omitempty"`
+	Health             *authapi.ThreadHealth     `json:"health,omitempty"` // storage.go
 	// Usage is its own model use as the proxy metered it; Spend its total with the threads it
 	// started (a task's agents, a manager's workers), against its limit (metering.go).
 	Usage *authapi.Usage     `json:"usage,omitempty"`
@@ -556,9 +578,13 @@ func (s *server) viewOf(t *thread) threadView {
 	sum.Agents = sortAgents(append(sum.Agents, s.remoteAgents(context.Background(), sum.ID)...))
 	s.labelRounds(t, sum.Agents)
 	m := t.view()
-	m.ZoneFlag = sum.ZoneFlag
+	m.ZoneFlag, m.Worker = sum.ZoneFlag, sum.Worker
+	if bossKind(m.Kind) {
+		sum.StartedThreads = sum.SubAgents
+	}
 	return threadView{threadMeta: m, Authority: sum.Authority, Placement: sum.Placement, SubAgents: sum.SubAgents, Cost: sum.Cost, Provider: sum.Provider, Account: sum.Account,
-		Agents: sum.Agents, Step: sum.Step, Tokens: sum.Tokens, Health: sum.Health, Usage: sum.Usage, Spend: sum.Spend}
+		Agents: sum.Agents, Step: sum.Step, Tokens: sum.Tokens, Health: sum.Health, Usage: sum.Usage, Spend: sum.Spend,
+		StartedThreads: sum.StartedThreads, StartedBy: sum.StartedBy, StartedByAuthority: sum.StartedByAuthority}
 }
 
 // subAgent serves a thread's sub-agent through one of the thread handlers: the sub-agent must

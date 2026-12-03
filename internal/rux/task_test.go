@@ -180,8 +180,10 @@ func hasItem(tl []tlEntry, kind, to string) bool {
 	return false
 }
 
-// A manager's workers aren't a task's agents: no names unless asked for, and no spawn notes.
-func TestManagerWorkersHaveNoNames(t *testing.T) {
+// A manager's or the lead's start_thread starts a thread of its own in the project, never an agent:
+// a thread link (rux:thread/ID), no name or role, no spawn note, no roster entry, no task spend;
+// its wait_agents, read_thread and list_threads work on it by thread id.
+func TestManagerThreadsAreThreads(t *testing.T) {
 	s, _ := resourceServer(t)
 	t.Cleanup(func() { settle(t, s) })
 	s.mu.Lock()
@@ -191,12 +193,108 @@ func TestManagerWorkersHaveNoNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	toolText(t)(s.callManagerTool(mgr, "start_thread", json.RawMessage(`{"prompt":"one"}`)))
-	if k := s.childrenOf(mgr); len(k) != 1 || k[0].view().Name != "" {
-		t.Fatalf("manager's worker: %+v", k)
+	out := toolText(t)(s.callManagerTool(mgr, "start_thread", json.RawMessage(`{"prompt":"one","title":"fix cart","name":"impl","role":"implementer"}`)))
+	ws := s.startedBy(mgr)
+	if len(ws) != 1 {
+		t.Fatalf("started: %d", len(ws))
+	}
+	w := ws[0]
+	wm := w.view()
+	if !strings.Contains(out, "Started thread "+wm.ID) || !strings.Contains(out, "(rux:thread/"+wm.ID+")") ||
+		strings.Contains(out, "Started agent") || strings.Contains(out, "rux:thread/"+mgr.meta.ID+"/") || !strings.Contains(out, "name and role are for a task's agents") {
+		t.Errorf("start_thread from a manager:\n%s", out)
+	}
+	if !wm.Worker || wm.Name != "" || wm.Role != "" || wm.Parent != mgr.meta.ID || !s.isWorker(&wm) || s.isAgent(&wm) {
+		t.Errorf("worker meta: worker %v name %q role %q parent %q", wm.Worker, wm.Name, wm.Role, wm.Parent)
+	}
+	if k := s.childrenOf(mgr); len(k) != 0 {
+		t.Errorf("a manager has agents: %d", len(k))
 	}
 	if tl, _, _ := s.timeline(mgr, "", "", 0, 0, 50); hasItem(tl, "spawn", "") {
 		t.Errorf("a manager's log has spawn notes: %+v", tl)
+	}
+	if r := s.rosterOf(mgr); len(r.Agents) != 0 || len(r.Rounds) != 0 {
+		t.Errorf("a manager's roster: %+v", r)
+	}
+	sum := s.summaryOf(mgr)
+	if len(sum.Agents) != 0 || len(sum.StartedThreads) != 1 || sum.StartedThreads[0].ID != wm.ID || sum.Spend != nil {
+		t.Errorf("manager summary: agents %d, started %+v, spend %+v", len(sum.Agents), sum.StartedThreads, sum.Spend)
+	}
+	if len(sum.SubAgents) != 1 { // deprecated, kept for a release
+		t.Errorf("manager subagents: %+v", sum.SubAgents)
+	}
+	if ws := s.summaryOf(w); !ws.Worker || ws.StartedBy != mgr.meta.ID || ws.StartedByAuthority != s.authName() || ws.Parent != mgr.meta.ID {
+		t.Errorf("worker summary: %+v", ws)
+	}
+	for _, x := range s.threadSummaries() {
+		if x.ID == mgr.meta.ID && (len(x.Agents) != 0 || len(x.StartedThreads) != 1) {
+			t.Errorf("pack: manager agents %d started %d", len(x.Agents), len(x.StartedThreads))
+		}
+		if x.ID == wm.ID && (!x.Worker || x.StartedBy != mgr.meta.ID) {
+			t.Errorf("pack: worker %+v", x)
+		}
+	}
+	if s.taskOf(w) != nil {
+		t.Error("a manager's thread's spend counts toward the manager")
+	}
+	if v := s.viewOf(mgr); len(v.StartedThreads) != 1 || len(v.Agents) != 0 {
+		t.Errorf("manager view: started %d agents %d", len(v.StartedThreads), len(v.Agents))
+	}
+
+	// wait_agents takes its threads, by thread id; not by a name.
+	settle(t, s)
+	w.mu.Lock()
+	w.meta.Status, w.meta.PromptSent, w.outbox = "idle", true, nil
+	w.mu.Unlock()
+	out = toolText(t)(s.callManagerTool(mgr, "wait_agents", json.RawMessage(`{"timeout_s":2}`)))
+	if !strings.Contains(out, "All 1 threads are done") || !strings.Contains(out, `"id": "`+wm.ID+`"`) || !strings.Contains(out, `"title": "fix cart"`) ||
+		strings.Contains(out, `"name"`) || !strings.Contains(out, "rux:thread/ID") || strings.Contains(out, "/NAME") {
+		t.Errorf("wait_agents (all):\n%s", out)
+	}
+	if out = toolText(t)(s.callManagerTool(mgr, "wait_agents", json.RawMessage(`{"names":["`+wm.ID+`"],"timeout_s":2}`))); !strings.Contains(out, `"state": "done"`) {
+		t.Errorf("wait_agents (by id):\n%s", out)
+	}
+	if _, err := s.callManagerTool(mgr, "wait_agents", json.RawMessage(`{"names":["impl"]}`)); err == nil || !strings.Contains(err.Error(), "use a thread id") {
+		t.Errorf("wait_agents by an agent name: %v", err)
+	}
+	// read_thread and list_threads: by thread id, linked as a thread, not called an agent.
+	if out = toolText(t)(s.callManagerTool(mgr, "read_thread", json.RawMessage(`{"thread_id":"`+wm.ID+`"}`))); !strings.Contains(out, "(rux:thread/"+wm.ID+" ") {
+		t.Errorf("read_thread:\n%s", out)
+	}
+	if out = toolText(t)(s.callManagerTool(mgr, "list_threads", nil)); !strings.Contains(out, wm.ID) || strings.Contains(out, "agent ") || !strings.Contains(out, "started by you") {
+		t.Errorf("list_threads:\n%s", out)
+	}
+	// task_results is a task's.
+	if _, err := s.callManagerTool(mgr, "task_results", nil); err == nil || !strings.Contains(err.Error(), "not your agents") {
+		t.Errorf("task_results from a manager: %v", err)
+	}
+	// Its report_result reaches the manager with its next wake-up, not as an agent's note.
+	if out = toolText(t)(s.callManagerTool(w, "report_result", json.RawMessage(`{"summary":"fixed"}`))); !strings.Contains(out, "The thread that started you") {
+		t.Errorf("report_result from a manager's thread: %s", out)
+	}
+	if tl, _, _ := s.timeline(mgr, "", "", 0, 0, 50); hasItem(tl, "result", "") {
+		t.Errorf("a manager's log has an agent result: %+v", tl)
+	}
+
+	// A thread an older build's manager started with a name is still a thread, not an agent.
+	old := taskThread(t, s, threadMeta{ID: "OLD", Token: "OLD-tok", Status: "idle", Title: "old", Project: p.ID, Parent: mgr.meta.ID, Name: "legacy", PromptSent: true})
+	om := old.view()
+	if !s.isWorker(&om) || len(s.childrenOf(mgr)) != 0 || s.agentOfTask(mgr, "legacy") != nil || s.agentOfTask(mgr, "OLD") != nil {
+		t.Errorf("a named legacy worker counts as an agent")
+	}
+	if sum := s.summaryOf(mgr); len(sum.Agents) != 0 || len(sum.StartedThreads) != 2 {
+		t.Errorf("legacy: manager agents %d started %d", len(sum.Agents), len(sum.StartedThreads))
+	}
+
+	// The lead's threads are threads too.
+	lead, err := s.createThread(createReq{Prompt: "hello", Kind: "lead"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out = toolText(t)(s.callManagerTool(lead, "start_thread", json.RawMessage(`{"prompt":"two","title":"docs","project":"`+p.ID+`"}`)))
+	lw := s.startedBy(lead)
+	if len(lw) != 1 || !lw[0].view().Worker || !strings.Contains(out, "(rux:thread/"+lw[0].meta.ID+")") || len(s.childrenOf(lead)) != 0 {
+		t.Errorf("lead start_thread:\n%s", out)
 	}
 }
 

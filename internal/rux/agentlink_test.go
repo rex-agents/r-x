@@ -22,6 +22,8 @@ func TestResolveLink(t *testing.T) {
 			SubAgents: []authapi.SubAgentSummary{{ID: "s-tests1", Name: "tests", Status: "idle"}}},
 		{threadMeta: threadMeta{ID: "s-tests1", Title: "tests", Project: "acme-api", Parent: "t-fix01", Status: "idle", Updated: at}},
 		{threadMeta: threadMeta{ID: "t-gone01", Title: "old spike", Project: "acme-api", Parent: "t-mgr01", Status: "destroyed", Archived: true}},
+		// A thread an older build's manager started with a name: still a thread of its own.
+		{threadMeta: threadMeta{ID: "t-docs01", Title: "write the docs", Name: "docs", Project: "acme-api", Parent: "t-mgr01", Worker: true, Status: "idle", Updated: at}},
 	}
 	cases := []struct {
 		ref                        string
@@ -39,6 +41,10 @@ func TestResolveLink(t *testing.T) {
 		{"thread/t-fix01/tests", "ok", "sub-agent", "t-fix01", "s-tests1", "tests", "idle", "api"},
 		{"thread/s-tests1", "ok", "sub-agent", "s-tests1", "", "tests", "idle", "api"}, // a worker's child, by its own id
 		{"thread/t-mgr01", "ok", "manager", "t-mgr01", "", "api manager", "idle", "api"},
+		// A manager's threads are threads, never its sub-agents: an old MANAGER/NAME link opens the thread.
+		{"thread/t-docs01", "ok", "worker", "t-docs01", "", "write the docs", "idle", "api"},
+		{"thread/t-mgr01/docs", "ok", "worker", "t-docs01", "", "write the docs", "idle", "api"},
+		{"thread/t-mgr01/t-fix01", "ok", "worker", "t-fix01", "", "fix the login bug", "running", "api"},
 		{"thread/t-gone01", "archived", "worker", "t-gone01", "", "old spike", "archived", "api"},
 		{"t-fix01", "ok", "worker", "t-fix01", "", "fix the login bug", "running", "api"}, // a bare ref, as rux agent takes
 		{"api", "ok", "manager", "t-mgr01", "", "api manager", "idle", "api"},

@@ -136,9 +136,10 @@ func threadLink(l authapi.AgentLink, t threadView, sub string, ts []threadView, 
 	case "manager":
 		l.Kind = "manager"
 	default:
-		// A thread its manager or the lead started is a worker; one a worker started is a sub-agent.
+		// A thread the user, a manager or the lead started is a thread of its own (a worker); one a
+		// task started is that task's agent, a sub-agent.
 		l.Kind = "worker"
-		if p, ok := byID[t.Parent]; ok && p.Kind != "manager" && p.Kind != "lead" && p.Kind != authapi.LeadPastKind {
+		if p, ok := byID[t.Parent]; ok && !t.Worker && !bossKind(p.Kind) {
 			l.Kind = "sub-agent"
 		}
 	}
