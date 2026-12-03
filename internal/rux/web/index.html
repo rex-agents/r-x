@@ -534,7 +534,26 @@ a.fchip:hover { border-color: var(--accent-dim); }
 .pack.split .apanel { display: flex; flex: 1; min-width: 0; flex-direction: column; }
 .work-context, .work-sidebar-brand { display: none; }
 .work-thread-tools { display: none; }
-.work-open-full { display: none !important; }
+#work-sidebar-expand { display: none; }
+@media (min-width: 900px) {
+  body:has(.pack.split.sidebar-collapsed) { --work-sidebar-width: 0px !important; }
+  .pack.split.sidebar-collapsed .pack-main { display: none; }
+  body:has(.pack.split.sidebar-collapsed) #work-sidebar-expand { display: inline-flex; }
+  body:has(.pack.split) #top > :is(#topmon, #topset) { display: none; }
+  .pack.split .work-sidebar-brand { gap: 4px; }
+  .work-sidebar-brand > .logo { margin-right: auto; }
+  .work-sidebar-brand .work-icon-tool { width: 29px; height: 30px; display: grid; place-items: center; }
+  .work-sidebar-brand .work-tool-icon { display: flex; }
+  .work-sidebar-brand .work-tool-label { display: none; }
+  .pack.treeview.split .apanel { position: relative; }
+  .pack.treeview.split .apanel > :not(.tv) { display: none; }
+  .pack.split:not(.treeview) .apanel > .tv { display: none; }
+}
+body[data-work-panel][data-view="thread"] #ftr { border-top: 0; background: transparent; margin-top: -16px; }
+body[data-work-panel][data-view="thread"] #main { padding-bottom: 16px; }
+body[data-work-panel][data-view="thread"] #ftr .composer-card { border-radius: 20px; box-shadow: 0 8px 26px #0005; }
+.earlier-project { display: flex; gap: 8px; align-items: center; padding: 6px 12px 3px 35px; color: var(--muted); font-size: 12px; }
+.daily-earlier .earlier-thread { padding-left: 14px; }
 @media (min-width: 900px) {
   body:has(.pack.split) { --work-sidebar-width: 264px; }
   body:has(.pack.split) #top { min-height: 55px; margin-left: var(--work-sidebar-width); background: var(--bg); gap: 8px 12px; flex-wrap: nowrap; }
@@ -551,7 +570,6 @@ a.fchip:hover { border-color: var(--accent-dim); }
   body:has(.pack.split) #top:has(.work-thread-tools:not(:empty)) #toptools { gap: 6px; }
   body:has(.pack.split) #top:has(.work-thread-tools:not(:empty)) #toptools > label { display: none; }
   .work-thread-tools .tlink { padding: 3px 7px; font-size: 12px; }
-  body:has(.pack.split) #toptools .work-open-full { display: inline-flex !important; }
 }
 .apanel-h { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .apanel-h b { color: var(--bright); font-weight: 600; font-size: 13px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1596,8 +1614,8 @@ body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: no
   .pack.split.daily .daily-lead-icon { color: var(--accent); }
   .pack.split.daily .l1 .dot { order: 2; }
   .pack.split.daily .daily-row-count { display: inline; color: var(--muted); font-size: 11px; white-space: nowrap; }
-  .pack.split.daily .daily-sidebar-footer { display: flex; flex: none; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
-  .daily-sidebar-footer a { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-left: auto; border-radius: 6px; }
+  .pack.split .daily-sidebar-footer { display: flex; flex: none; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+  .daily-sidebar-footer a { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; }
   .daily-sidebar-footer a:hover { background: var(--raise); }
   .pack.split.daily .today { padding-top: 36px; }
   .pack.split.daily .today .tm { width: 180px; }
@@ -1846,6 +1864,7 @@ body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: no
 <body data-view="pack" data-mode="work">
 <header id="top">
   <div class="strip" id="strip"></div>
+  <button type="button" id="work-sidebar-expand" class="icon-btn" title="Expand sidebar" aria-label="Expand sidebar"></button>
   <div class="work-context"><b id="work-context-title"></b><small id="work-context-meta"></small></div>
   <div id="tree-heading"><b>All projects</b><small id="tree-summary"></small></div>
   <span class="spacer"></span>
@@ -2926,11 +2945,10 @@ function showPack() {
   controls.setAttribute("aria-expanded", "false");
   controls.onclick = () => controls.setAttribute("aria-expanded", String(controls.getAttribute("aria-expanded") === "false"));
   // The agent panel: on a wide screen the list keeps the left and the selection's conversation
-  // (the app itself, in ?panel mode) takes the right; enter talks in it, f goes full screen.
+  // (the app itself, in ?panel mode) takes the right; enter focuses it.
   const frame = h("iframe", { class: "apanel-f", title: "agent panel" });
   const panelTitle = h("b", {}), panelEmpty = h("div", { class: "empty" }, "nothing to talk to here");
-  const panelHead = h("div", { class: "apanel-h" }, panelTitle,
-    h("button", { type: "button", class: "plain", title: "full screen (f)", onclick: () => openCur() }, ico(ICON_FULL, 13), " full screen"));
+  const panelHead = h("div", { class: "apanel-h" }, panelTitle);
   const paneBox = h("div", { class: "dpane", hidden: true }); // daily: the today pane, or a past day's
   const panelBox = h("section", { class: "apanel", "aria-label": "Agent panel" }, panelHead, frame, panelEmpty, paneBox);
   const todaySummary = h("span", { class: "mobile-today-summary" });
@@ -2941,11 +2959,25 @@ function showPack() {
   const sidebarSearch = h("button", { type: "button", class: "palette-trigger sidebar-search", onclick: openPalette }, ico(SEARCH_ICON, 15), h("span", {}, "Search or run a command"), h("kbd", {}, "⌘K"));
   const sidebarStatus = h("span");
   const sidebarDot = h("span", { class: "dot", "aria-hidden": "true" });
-  const sidebarFooter = h("div", { class: "daily-sidebar-footer" }, sidebarDot, sidebarStatus,
-    h("a", { href: "#/settings", title: "Settings", "aria-label": "Settings" }, ico("M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2m10-10 2-2", 16)));
+  const projectAction = h("a", { href: "#/new-project", title: "New project", "aria-label": "New project" }, workIcon("folderAdd", 17));
+  const sidebarFooter = h("div", { class: "daily-sidebar-footer" }, sidebarDot, sidebarStatus, h("span", { class: "spacer" }),
+    projectAction, ...["topmon", "topset"].map(id => { const link = $("#" + id).cloneNode(true); link.removeAttribute("id"); return link; }));
+  const sidebarViews = h("div", { class: "seg2", role: "group", "aria-label": "Work view" });
+  const sidebarCollapse = h("button", { type: "button", class: "icon-btn", title: "Collapse sidebar", "aria-label": "Collapse sidebar",
+    onclick: () => toggleSidebar(true) }, ico("M4 4h16v16H4zM10 4v16m6-5-3-3 3-3", 17));
   const sidebarBrand = h("div", { class: "work-sidebar-brand" },
-    h("a", { href: "#/", class: "logo", title: "Back to Work list", "aria-label": "Back to Work list" }, "Work"));
+    h("a", { href: "#/", class: "logo", title: "Back to Work list", "aria-label": "Back to Work list" }, "Work"), sidebarViews, sidebarCollapse);
   const root = h("div", { class: "pack" }, h("div", { class: "pack-main" }, sidebarBrand, sidebarSearch, bannerBox, todayHead, body, sidebarFooter), panelBox);
+  const sidebarExpand = $("#work-sidebar-expand");
+  sidebarExpand.replaceChildren(ico("M4 4h16v16H4zM10 4v16m3-5 3-3-3-3", 17));
+  sidebarExpand.onclick = () => toggleSidebar(false);
+  root.classList.toggle("sidebar-collapsed", store.get("rux.sidebarCollapsed") === "1");
+  function toggleSidebar(collapsed) {
+    root.classList.toggle("sidebar-collapsed", collapsed);
+    store.set("rux.sidebarCollapsed", collapsed ? "1" : "0");
+    if (layout() === "tree") draw();
+    (collapsed ? sidebarExpand : sidebarCollapse).focus();
+  }
   const threadPath = () => "t/" + encodeURIComponent(packSel.thread) +
     (packSel.agent ? "/a/" + encodeURIComponent(packSel.agent) : packSel.sub ? "/s/" + encodeURIComponent(packSel.sub) : "");
   const split = () => layout() === "list" && wide.matches;
@@ -2960,7 +2992,6 @@ function showPack() {
     onOpenDay: (date) => { daysOpen.add(date); saveOpen(); select("day", null, null, date); },
     onOpenThread: (id, date) => select("thread", allThreads(packState).find(t => t.id === id)?.project ?? null, id, date),
     onBack: () => { packSel = { ...packSel, kind: "leader", overview: true, day: null }; homeNav = "push"; draw(); },
-    onFull: () => openCur(),
   });
   function updatePanel() {
     const g = model.sel, k = packSel.kind;
@@ -2997,7 +3028,6 @@ function showPack() {
   const onPanelMsg = (e) => {
     if (e.origin !== location.origin) return;
     if (e.data?.rux === "panel-esc") { window.focus(); body.querySelector('.lrow[aria-pressed="true"]')?.focus({ preventScroll: true }); }
-    else if (e.data?.rux === "panel-full") openCur();
     else if (e.data?.rux === "panel-back") { packSel = { ...packSel, kind: "leader", overview: true, thread: null, day: null }; homeNav = "push"; draw(); }
     else if (e.source === frame.contentWindow && packSel.create && !frame.hidden) {
       if (e.data?.rux === "panel-create-back") {
@@ -3074,12 +3104,6 @@ function showPack() {
   onPrefs = () => { pan = { x: 0, y: 0 }; draw(); };
   // Daily: earlier days fold open and shut (kept like the folded projects); the filter picks the view.
   const toggleDay = (date) => { if (daysOpen.has(date)) daysOpen.delete(date); else daysOpen.add(date); saveOpen(); select("day", null, null, date); };
-  let filterOpen = false;
-  const toggleFilter = (on = !filterOpen) => { filterOpen = on; draw(); if (on) requestAnimationFrame(() => toolBox.querySelector(".filt .menu-pop button")?.focus()); };
-  const onDocClick = (e) => { if (filterOpen && !e.target.closest?.(".filt")) { filterOpen = false; draw(); } };
-  document.addEventListener("click", onDocClick);
-  const onCloseFilt = () => { filterOpen = false; setTimeout(draw, 0); };
-  toolBox.addEventListener("closefilt", onCloseFilt);
   onDay = () => draw();
   loadDays().then(() => draw());
   if (!persona && !FIXTURE) loadPersona().then(() => draw());
@@ -3099,8 +3123,6 @@ function showPack() {
     const ts = sel ? sel.threads : [], gi = groups.indexOf(sel), folded = sel && packCollapsed.has(sel.id);
     let handled = true;
     if (e.key === "Enter") { if (split()) talk(); else if (daily() && k === "day") toggleDay(packSel.day); else openCur(); }
-    else if (e.key === "f" && split()) openCur();
-    else if (e.key === "y" && list) toggleFilter();
     else if (daily() && (e.key === "ArrowRight" || e.key === "ArrowLeft" || e.key === "ArrowDown" || e.key === "ArrowUp")) {
       const i = flat.findIndex(x => x.key === selKey()), cur = flat[i];
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { const it = flat[i + (e.key === "ArrowDown" ? 1 : -1)]; if (it) select(it.kind, it.project, it.thread, it.day); else handled = false; }
@@ -3239,7 +3261,7 @@ function showPack() {
     zoomLbl.textContent = Math.round(s * 100) + "%";
   }
   homeLive = () => { lastMode = ""; draw(); };
-  cleanup = () => { homeLive = null; onPrefs = () => {}; onDay = () => {}; pane?.stop(); stop(); clearInterval(tick); clearInterval(daysTick); clearTimeout(daysSoon); document.removeEventListener("click", onDocClick); toolBox.removeEventListener("closefilt", onCloseFilt); removeEventListener("keydown", onKey); removeEventListener("pointermove", onMove); removeEventListener("pointerup", onUp); removeEventListener("pointercancel", onUp); removeEventListener("resize", onResize); removeEventListener("click", onClickCtl); removeEventListener("message", onPanelMsg); };
+  cleanup = () => { homeLive = null; onPrefs = () => {}; onDay = () => {}; pane?.stop(); stop(); clearInterval(tick); clearInterval(daysTick); clearTimeout(daysSoon); removeEventListener("keydown", onKey); removeEventListener("pointermove", onMove); removeEventListener("pointerup", onUp); removeEventListener("pointercancel", onUp); removeEventListener("resize", onResize); removeEventListener("click", onClickCtl); removeEventListener("message", onPanelMsg); };
 
   function draw() {
     if (!root.isConnected) return;
@@ -3284,22 +3306,27 @@ function showPack() {
       !live ? h("div", { class: "pack-banner warn" }, "live feed disconnected, reconnecting…") : null].filter(Boolean));
     const toolIcon = (name) => h("span", { class: "work-tool-icon", "aria-hidden": "true" }, workIcon(name));
     const toolLabel = (label) => h("span", { class: "work-tool-label" }, label);
-    const seg = (v, label) => h("button", { type: "button", class: "work-icon-tool", title: label + " view", "aria-label": label + " view", "aria-pressed": packView === v ? "true" : "false", onclick: () => setView(v) }, toolIcon(v), toolLabel(label));
-    const fopt = (v, label, sub) => h("button", { type: "button", role: "radio", "aria-checked": (dailyOn() ? "daily" : "all") === v ? "true" : "false", onclick: () => { filterOpen = false; setListView(v).catch(err => alert(err.message)); } },
-      h("span", { class: "ck" }, (dailyOn() ? "daily" : "all") === v ? ico("M5 12l5 5L20 7", 13, { "stroke-width": 2.4 }) : ""), h("span", {}, label, h("small", {}, sub)));
+    const activeView = mode === "tree" ? "tree" : dailyOn() ? "daily" : "list";
+    const viewOptions = () => [["daily", "Daily view", "calendar"], ["list", "List view", "list"], ["tree", "Tree view", "tree"]].map(([v, label, icon]) =>
+      h("button", { type: "button", class: "work-icon-tool", title: label, "aria-label": label, "aria-pressed": String(activeView === v), onclick: () => {
+        if (v === "tree") setView("tree");
+        else {
+          packView = "list";
+          store.set("rux.packview", "list");
+          setListView(v === "daily" ? "daily" : "all").catch(err => alert(err.message));
+        }
+      } }, toolIcon(icon)));
     syncHome();
+    sidebarViews.replaceChildren(...(wide.matches ? viewOptions() : []));
+    sidebarDot.className = "dot " + (p.degraded ? "failed" : live ? "ok" : "idle");
+    sidebarStatus.textContent = p.degraded || !live ? "Offline" : "Live";
+    projectAction.href = split() ? creationHref("project") : "#/new-project";
     const createProject = packSel.project || "scratch";
     toolBox.replaceChildren(...[
-      mode === "tree" ? h("button", { type: "button", class: "tree-search work-icon-tool", "aria-label": "Search", title: "Search", onclick: openPalette }, ico(SEARCH_ICON, 16)) : null,
-      mode === "list" ? h("div", { class: "filt" },
-        h("button", { type: "button", "aria-haspopup": "menu", "aria-expanded": filterOpen ? "true" : "false", title: "what the list shows (y)", onclick: () => toggleFilter() },
-          workIcon("daily", 14), isDaily ? "Daily" : "All time", h("span", { class: "cv" }, ico("M3 4 5 2l2 2M3 6l2 2 2-2", 10, { viewBox: "0 0 10 10", "stroke-width": 1.3 }))),
-        filterOpen ? h("div", { class: "menu-pop", role: "menu", onkeydown: (e) => { if (e.key === "Escape") { e.stopPropagation(); toggleFilter(false); } } },
-          fopt("daily", "Daily", "today, then earlier days"), fopt("all", "All time", "every project and thread")) : null) : null,
-      h("div", { class: "seg2", role: "group", "aria-label": "Layout" }, seg("list", "List"), seg("tree", "Tree")),
+      !wide.matches && mode === "tree" ? h("button", { type: "button", class: "tree-search work-icon-tool", "aria-label": "Search", title: "Search", onclick: openPalette }, ico(SEARCH_ICON, 16)) : null,
+      wide.matches ? null : h("div", { class: "seg2", role: "group", "aria-label": "Work view" }, ...viewOptions()),
       h("a", { class: "work-icon-tool", "aria-label": "New thread", title: "New thread", href: split() ? creationHref("thread", createProject) : "#/new/p/" + encodeURIComponent(createProject) }, toolIcon(mode === "list" ? "folder" : "compose"), mode === "tree" ? toolLabel("+ thread") : null),
-      h("a", { class: "work-icon-tool", "aria-label": "New project", title: "New project", href: split() ? creationHref("project") : "#/new-project" }, toolIcon("folderAdd"), toolLabel("+ project")),
-      h("button", { type: "button", class: "work-icon-tool work-open-full", "aria-label": "Open full screen", title: "Open full screen (F)", onclick: () => openCur() }, ico(ICON_FULL, 15)),
+      wide.matches ? null : h("a", { class: "work-icon-tool", "aria-label": "New project", title: "New project", href: "#/new-project" }, toolIcon("folderAdd"), toolLabel("+ project")),
       h("label", {}, h("input", { type: "checkbox", checked: packArchived, onchange: (e) => { packArchived = e.target.checked; draw(); } }), " archived")].filter(Boolean));
 
     // What each node says.
@@ -3336,13 +3363,13 @@ function showPack() {
     if (root.classList.contains("treeview") !== (mode === "tree")) controls.setAttribute("aria-expanded", "false");
     root.classList.toggle("treeview", mode === "tree");
     if (mode === "tree") $("#tree-summary").textContent = `${plural(groups.length, "project")} · ${all.filter(isWorking).length} of ${all.length} threads working`;
-    root.classList.toggle("split", split());
+    root.classList.toggle("split", wide.matches);
     root.classList.toggle("daily", isDaily);
     root.classList.toggle("all-time", mode === "list" && !isDaily);
     workTitle.textContent = isDaily ? "Today" : "All time";
     compose.replaceChildren(workIcon(mode === "list" ? "folder" : "compose", 19));
     compose.href = "#/new" + (packSel.project != null ? "/p/" + encodeURIComponent(packSel.project || "scratch") : "");
-    if (mode === "tree") drawTree(); else if (isDaily) drawDaily(); else drawList();
+    if (mode === "tree") { if (wide.matches) drawList(); drawTree(); } else if (isDaily) drawDaily(); else drawList();
 
     if (split()) updatePanel();
     lastSel = key; lastMode = mode;
@@ -3402,7 +3429,8 @@ function showPack() {
       }));
       tw.style.width = W + "px"; tw.style.height = H + "px";
       tw.replaceChildren(svg, ...nodes);
-      if (body.firstChild !== tv) body.replaceChildren(tv);
+      if (wide.matches) { if (tv.parentElement !== panelBox) panelBox.append(tv); }
+      else if (body.firstChild !== tv) body.replaceChildren(tv);
       const task = k === "thread" ? sel?.threads.find(t => t.id === packSel.thread) : null;
       const taskAgents = (task?.agents || []).filter(a => a.name);
       preview.replaceChildren(...(taskAgents.length ? [
@@ -3428,14 +3456,12 @@ function showPack() {
       const row = (nk, item, cls, on, dotCls, name, meta, onclick, extra = []) => {
         flat.push({ key: nk, ...item });
         rows.push(h("div", { class: "lrow-w " + cls },
-          h("button", { type: "button", class: "lrow", "data-k": nk, "aria-pressed": on ? "true" : "false", onclick, ondblclick: openCur },
+          h("button", { type: "button", class: "lrow", "data-k": nk, "aria-pressed": on ? "true" : "false", onclick },
             dotCls == null ? null : h("span", { class: "dot " + dotCls, "aria-hidden": "true" }), h("span", { class: "ln" }, ...[].concat(name)), h("span", { class: "lm" }, ...[].concat(meta)), ...extra)));
       };
       const td = ds?.days?.[0], today = ds?.today;
       const lead = todaysLead();
       const working = all.filter(isWorking).length;
-      sidebarDot.className = "dot " + leaderDot;
-      sidebarStatus.textContent = `${p.degraded ? "Disconnected" : "Live"} · ${working} of ${all.length} working`;
       todaySummary.textContent = [td?.short, `${working} of ${all.length} working`].filter(Boolean).join(" · ");
       rows.push(h("div", { class: "dsec daily-date" }, h("b", {}, "Today"), h("span", {}, td?.short || "")));
       const leadStatus = !lead ? "fresh session" : lead.status === "running" ? "working" : lead.status === "idle" ? "session ready" : lead.status;
@@ -3483,11 +3509,19 @@ function showPack() {
               h("span", { class: "dcaret", "aria-hidden": "true", onclick: (e) => { e.stopPropagation(); toggleDay(d.date); } }, ico(shut ? ICON_RIGHT : ICON_DOWN, 13))]);
           if (shut) continue;
           if (phone) rows.push(h("a", { class: "dnone", href: "#/day/" + d.date, style: "color:var(--accent)" }, "open " + d.label + " ›"));
+          const projects = new Map();
           for (const t of d.threads) {
-            const s = liveStatus(t);
-            row("t:" + t.id + "@" + d.date, { kind: "thread", project: t.project, thread: t.id, day: d.date, parentKey: "d:" + d.date }, "l2", k === "thread" && packSel.thread === t.id && packSel.day === d.date,
-              goneStatus(s) ? "" : packDot(s), t.title, `${projOf(d, t.project)} · ${dayStatus(s, true)}`,
-              () => phone ? open("thread", t.id) : select("thread", t.project, t.id, d.date));
+            if (!projects.has(t.project)) projects.set(t.project, []);
+            projects.get(t.project).push(t);
+          }
+          for (const [project, threads] of projects) {
+            rows.push(h("div", { class: "earlier-project" }, workIcon("folder", 14), projOf(d, project)));
+            for (const t of threads) {
+              const s = liveStatus(t);
+              row("t:" + t.id + "@" + d.date, { kind: "thread", project, thread: t.id, day: d.date, parentKey: "d:" + d.date }, "l2 earlier-thread", k === "thread" && packSel.thread === t.id && packSel.day === d.date,
+                goneStatus(s) ? "" : packDot(s), t.title, dayStatus(s, true),
+                () => phone ? open("thread", t.id) : select("thread", project, t.id, d.date));
+            }
           }
           rows.push(h("div", { class: "lgap" }));
         }
@@ -3505,7 +3539,7 @@ function showPack() {
       const row = (nk, item, level, on, dotCls, name, meta, onclick, extra = []) => {
         flat.push({ key: nk, ...item });
         rows.push(h("div", { class: "lrow-w l" + level },
-          h("button", { type: "button", class: "lrow", "data-k": nk, "aria-pressed": on ? "true" : "false", onclick, ondblclick: openCur },
+          h("button", { type: "button", class: "lrow", "data-k": nk, "aria-pressed": on ? "true" : "false", onclick },
             h("span", { class: "dot " + dotCls, "aria-hidden": "true" }), h("span", { class: "ln" }, name), h("span", { class: "lm" }, ...[].concat(meta))),
           ...extra));
       };
@@ -3602,7 +3636,7 @@ async function sendToLead(text, { files = [], model, effort } = {}) {
   return t.id;
 }
 
-const ICON_FULL = ["M15 3h6v6", "M9 21H3v-6", "M21 3l-7 7", "M3 21l7-7"], ICON_RET = ["M5 4v7a4 4 0 0 0 4 4h11", "M15 10l5 5-5 5"];
+const ICON_RET = ["M5 4v7a4 4 0 0 0 4 4h11", "M15 10l5 5-5 5"];
 const ICON_RIGHT = "M9 6l6 6-6 6", ICON_DOWN = "M6 9l6 6 6-6";
 const ICON_CLIP = "M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48";
 const ICON_UP = ["M12 19V5", "M5 12l7-7 7 7"], ICON_PLUS = ["M12 5v14", "M5 12h14"], ICON_LOCK = ["M6 11h12v9H6z", "M8.5 11V8a3.5 3.5 0 0 1 7 0v3"];
@@ -4086,7 +4120,7 @@ function todayPane(o = {}) {
   const explain = h("div", { class: "explain" });
   const body = h("div", { class: "today" }, mascot, label, h("div", { class: "dh1" }, "what's on today?"), explain, chips, comp.el, sugg, ybox, sofar);
   const el = h("div", { class: "dpane" },
-    o.full ? null : h("div", { class: "dp-h" }, h("b", {}, "today"), "·", hdrDate, h("span", { class: "spacer" }), h("button", { type: "button", class: "go", title: "full screen (f)", onclick: () => o.onFull?.() }, ico(ICON_FULL, 13), " full screen")),
+    o.full ? null : h("div", { class: "dp-h" }, h("b", {}, "today"), "·", hdrDate),
     h("div", { class: "dp-b" }, body));
   let last = "";
   function update() {
@@ -4158,7 +4192,6 @@ function dayPane(date, o = {}) {
     if (!d) { hdr.replaceChildren(h("b", {}, date)); main.replaceChildren(h("div", { class: "empty" }, err || "loading…")); return; }
     comp.setPlaceholder(`ask ${leadName()} about ${d.label === "yesterday" ? "yesterday" : d.label}…`);
     hdr.replaceChildren(...[h("b", {}, d.label), "·", h("span", {}, d.short), h("span", { class: "badge2" }, "past day · read only"), h("span", { class: "spacer" }),
-      o.full ? null : h("button", { type: "button", class: "go", style: "color:var(--muted)", title: "full screen (f)", onclick: () => o.onFull?.() }, ico(ICON_FULL, 13), " full screen"),
       h("button", { type: "button", class: "go", onclick: () => o.onBack?.() }, "back to today ›")].filter(Boolean));
     const r = d.recap || { status: "none" };
     const recapBody = r.status === "ready" ? h("div", { class: "text" }, md(r.text || ""))
@@ -5186,7 +5219,6 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const identity = ag ? h("div", { class: "agent-identity" }, h("div", { class: "agent-identity-line" }, crumb, h("span", { class: "sep" }, "›"), titleEl, statusHolder), agentBranch, phoneStatus) : null;
   const actions = ag ? h("div", { class: "agent-chat-actions" }, agentSwitch, stopAgent, agentDetails, menu) : menu;
   $("#hdr").replaceChildren(h("div", { class: ag ? "thdr agent-chat-header" : details ? "thdr thread-phone-header" : WORK_PANEL && !proj && !sub ? "thdr embedded-thread-header" : "thdr" }, ...[back, ...(ag ? [identity] : [titleEl, statusHolder, projEl, details ? phoneStatus : null]),
-    BAR && !(ag && WORK_PANEL) ? h("button", { type: "button", class: "go", title: "full screen (f)", onclick: () => parent.postMessage({ rux: "panel-full" }, location.origin) }, ico(ICON_FULL, 13), " full screen") : null,
     proj && !isGuest() ? h("a", { class: "btn", href: "#/new/p/" + encodeURIComponent(proj.id) }, "+ thread") : null,
     canReview ? rvBtn : null, info,
     isGuest() ? h("span", { class: "guest-badge" }, "watching") : sub ? null : actions].filter(Boolean)));

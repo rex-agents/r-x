@@ -521,7 +521,7 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	} {
 		p.b.navigate(p.url + "/#/home/today?view=" + create.view)
 		p.wait("the "+create.view+" sidebar", `location.hash.endsWith("view=" + `+fmt.Sprintf("%q", create.view)+`) && document.querySelector(".pack.split .sidebar-search")?.offsetWidth > 0`)
-		p.b.eval(fmt.Sprintf(`[...document.querySelectorAll("#toptools a")].find(a => a.title === %q).click()`, create.action), nil)
+		p.b.eval(fmt.Sprintf(`[...document.querySelectorAll("#toptools a, .daily-sidebar-footer a")].find(a => a.title === %q).click()`, create.action), nil)
 		p.wait(create.action+" inside Work", fmt.Sprintf(`(() => {
 			const frame = document.querySelector(".pack.split .apanel-f:not([hidden])");
 			return document.querySelector(".sidebar-search")?.offsetWidth > 0 &&
@@ -575,13 +575,16 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 			inspector.querySelector(".task-stop-all")?.textContent === "Stop all" && !doc.querySelector("#ftr .to-row, #ftr select[aria-label=\"send to\"]") &&
 			inspector.getBoundingClientRect().left >= doc.querySelector("#ftr").getBoundingClientRect().right - 1;
 	})()`)
-	p.wait("centered desktop toolbar icons", `(() => {
-		const icons = [...document.querySelectorAll("#top :is(.work-icon-tool, .topset, .work-thread-tools .icon-btn) svg")]
-			.filter(icon => icon.getBoundingClientRect().width);
-		const boxes = icons.map(icon => icon.getBoundingClientRect());
-		return boxes.length >= 8 && boxes.every(box => box.width === 18 && box.height === 18 &&
-			Math.abs(box.top - boxes[0].top) < 1);
-	})()`)
+	p.wait("the desktop sidebar view and footer controls", `document.querySelectorAll(".work-sidebar-brand .seg2 button").length === 3 &&
+		document.querySelectorAll(".daily-sidebar-footer a").length === 3 &&
+		!document.querySelector("#top [aria-label='Open full screen']")`)
+	p.b.eval(`document.querySelector("[aria-label='Collapse sidebar']").click()`, nil)
+	p.wait("a collapsed Work sidebar", `!document.querySelector(".pack-main").offsetWidth &&
+		document.querySelector("#work-sidebar-expand").offsetWidth > 0 &&
+		document.querySelector(".apanel").getBoundingClientRect().left === 0`)
+	p.shot("desktop-work-sidebar-collapsed.png")
+	p.b.eval(`document.querySelector("#work-sidebar-expand").click()`, nil)
+	p.wait("an expanded Work sidebar", `document.querySelector(".pack-main").offsetWidth > 0`)
 	p.shot("desktop-work-task-wide.png")
 	p.b.eval(`document.querySelector(".apanel-f").contentDocument.querySelector(".task-inspector-agent[href$='/impl-codex']").click()`, nil)
 	p.wait("agent chat inside the Work sidebar", `(() => {
