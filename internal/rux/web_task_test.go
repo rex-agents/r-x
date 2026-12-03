@@ -550,13 +550,13 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.notWiderThan(1024)
 	p.shot("today-1024.png")
 	p.b.navigate(p.url + "/#/home/t/T?view=daily")
-	p.wait("a full-height sidebar showing task agents", `(() => {
+	p.wait("a full-height Daily sidebar on the task timeline", `(() => {
 		const sidebar = document.querySelector(".pack.split .pack-main"), top = document.querySelector("#top"),
-			frame = document.querySelector(".apanel-f"), nested = sidebar?.querySelector(".work-agent-sidebar .acard");
-		if (!sidebar || !nested) return false;
+			frame = document.querySelector(".apanel-f");
+		if (!sidebar || !frame?.contentDocument) return false;
 		const box = sidebar.getBoundingClientRect();
 		return box.top === 0 && box.bottom === innerHeight && top.getBoundingClientRect().left === box.right &&
-			nested.offsetWidth > 0 && sidebar.querySelector(".pack-body").offsetWidth === 0 &&
+			!sidebar.querySelector(".work-agent-sidebar").childElementCount && sidebar.querySelector(".pack-body").offsetWidth > 0 &&
 			document.querySelector("#work-context-title").textContent.includes("currency") &&
 			top.querySelector("#work-thread-tools [data-view=results]") &&
 			frame.contentDocument.querySelector(".pane-bar").offsetHeight === 0;
@@ -571,15 +571,17 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.wait("Results from the shared topbar", `document.querySelector(".apanel-f").contentDocument.body.hasAttribute("data-results")`)
 	p.b.eval(`document.querySelector("#work-thread-tools [data-view=timeline]").click()`, nil)
 	p.wait("Timeline from the shared topbar", `!document.querySelector(".apanel-f").contentDocument.body.hasAttribute("data-results")`)
-	p.b.eval(`document.querySelector(".work-agent-sidebar .acard[data-agent=impl-codex]").click()`, nil)
+	p.b.eval(`document.querySelector("#work-thread-tools [data-view=agents]").click()`, nil)
+	p.wait("the task's Agents tab", `document.querySelector(".apanel-f").contentDocument.querySelector(".task-agents:not([hidden]) .acard[data-agent=impl-codex]")?.offsetWidth > 0`)
+	p.b.eval(`document.querySelector(".apanel-f").contentDocument.querySelector(".task-agents .acard[data-agent=impl-codex]").click()`, nil)
 	p.wait("agent chat inside the Work sidebar", `(() => {
 		const frame = document.querySelector(".apanel-f"), doc = frame.contentDocument;
 		return location.hash.startsWith("#/home/t/T/a/impl-codex?") && frame.contentWindow.location.hash === "#/t/T/a/impl-codex" &&
 			doc.querySelector(".agmain .tx")?.innerText.includes("Money.SumExact") && !!document.querySelector(".work-agent-sidebar .acard[aria-current=true]");
 	})()`)
 	p.shot("desktop-work-agent.png")
-	p.b.eval(`document.querySelector(".work-sidebar-return").click()`, nil)
-	p.wait("the Daily list restored after an agent chat", `document.querySelector(".pack.daily .pack-body")?.offsetWidth > 0 &&
+	p.b.eval(`document.querySelector(".apanel-f").contentDocument.querySelector(".agent-chat-header .back").click()`, nil)
+	p.wait("the Daily list restored on the task timeline", `document.querySelector(".pack.daily .pack-body")?.offsetWidth > 0 &&
 		document.querySelector(".work-agent-sidebar").childElementCount === 0`)
 	p.b.navigate(p.url + "/#/home/t/t1?view=all")
 	p.wait("a regular thread shares the desktop Work shell", `(() => {

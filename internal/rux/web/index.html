@@ -1486,9 +1486,9 @@ body[data-work-panel][data-task] #tstrip .acard .a1 { flex-wrap: wrap; }
 body[data-work-panel][data-task] #tstrip .acard .a1 a { min-width: 0; }
 body[data-work-panel][data-task] #main { grid-area: 2 / 2 / 3 / 3; }
 body[data-work-panel][data-task] #ftr { grid-area: 3 / 2 / 4 / 3; }
-body[data-work-roster][data-task] #app > .pane { grid-template-columns: minmax(0, 1fr); }
-body[data-work-roster][data-task] #tstrip { display: none; }
-body[data-work-roster][data-task] :is(#main, #ftr) { grid-column: 1; }
+body:is([data-work-roster], [data-work-task-overview])[data-task] #app > .pane { grid-template-columns: minmax(0, 1fr); }
+body:is([data-work-roster], [data-work-task-overview])[data-task] #tstrip { display: none; }
+body:is([data-work-roster], [data-work-task-overview])[data-task] :is(#main, #ftr) { grid-column: 1; }
 body[data-work-panel] #hdr:has(.embedded-task-header) { min-height: 44px; padding: 0 16px; }
 .embedded-task-header .title, .embedded-task-header .tproj { display: none; }
 .embedded-task-header .seg2 { margin-left: auto; }
@@ -2677,6 +2677,7 @@ function route() {
   $("#ftr").hidden = true;
   delete document.body.dataset.nobar;
   delete document.body.dataset.task;
+  delete document.body.dataset.workTaskOverview;
   delete document.body.dataset.results;
   if (location.hash === "#/pack") history.replaceState(null, "", "#/"); // PACK is WORK's home now
   const mode = location.hash === "#/monitor" ? "monitor" : "work";
@@ -6383,6 +6384,7 @@ function resultsView(task, { onAnswer } = {}) {
 
 function showTask(id, { results: wantResults = false } = {}) {
   prThread = id;
+  if (WORK_PANEL) document.body.dataset.workTaskOverview = "";
   document.body.dataset.task = "";
   taskIds.add(id);
   let meta = null, roster = taskCache.get(id) || null, closed = false, items = [], more = false, loading = false, current = "";
@@ -6400,7 +6402,7 @@ function showTask(id, { results: wantResults = false } = {}) {
       await loadResults();
     } });
   const segB = (v, label) => h("button", { type: "button", "data-view": v, onclick: () => { view = v; applyView(); } }, label);
-  const seg = h("span", { class: "seg2", role: "group", "aria-label": "view" }, segB("timeline", "Timeline"), ...(phone ? [segB("agents", "Agents")] : []), segB("results", "Results"));
+  const seg = h("span", { class: "seg2", role: "group", "aria-label": "view" }, segB("timeline", "Timeline"), ...(phone || WORK_PANEL ? [segB("agents", "Agents")] : []), segB("results", "Results"));
   const mseg = h("div", { class: "mseg" });
   const pick = h("div", { class: "task-pick", hidden: true },
     h("strong", {}, "Your pick is needed."),
@@ -6456,15 +6458,14 @@ function showTask(id, { results: wantResults = false } = {}) {
       h("button", { type: "button", onclick: () => { menu.open = false; editBudget(id, true, meta?.task_budget || roster?.spend?.limit || null); } }, "Set limit"))) : null;
   $("#hdr").replaceChildren(h("div", { class: WORK_PANEL ? "thdr embedded-task-header" : "thdr" }, back, titleEl, pillBox, projEl, orchLink, phoneSummary, menu));
   const rv = rosterView(id, { phone });
-  const agentPane = phone ? h("section", { class: "task-agents", hidden: true }, h("h2", {}, "Agents"), rv.el) : null;
-  if (agentPane) colEl.append(agentPane);
   const sumRow = h("div", { class: "task-sum" });
+  const agentPane = phone || WORK_PANEL ? h("section", { class: "task-agents", hidden: true }, h("h2", {}, "Agents"), WORK_PANEL ? sumRow : null, rv.el) : null;
+  if (agentPane) colEl.append(agentPane);
   if (phone) mseg.append(seg);
   else $(".thdr", $("#hdr")).insertBefore(seg, orchLink);
   if (WORK_PANEL) mountWorkToolbar(seg, orchLink);
-  $("#tstrip-in").replaceChildren(...(phone ? [mseg] : [sumRow, rv.el]));
-  if (WORK_PANEL) mountWorkRoster(sumRow, rv.el);
-  $("#tstrip").hidden = false;
+  $("#tstrip-in").replaceChildren(...(phone ? [mseg] : WORK_PANEL ? [] : [sumRow, rv.el]));
+  $("#tstrip").hidden = WORK_PANEL;
 
   // The composer: to the orchestrator, or one agent (the "to" picker, or @name at the start).
   const toSel = h("select", { "aria-label": "send to", onchange: () => syncTo() });
