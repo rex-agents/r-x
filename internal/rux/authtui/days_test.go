@@ -133,7 +133,7 @@ func TestDailyList(t *testing.T) {
 		"TODAY'S PROJECTS", pSite, "manager destroyed · 2 threads", pRux, "manager idle · 3 threads",
 		"│ ● Green accent color", "│   destroyed · rv-host-8e8e8ef37191 · 5h", "│   running · rv-host-d54b1a3a8e7a · now",
 		"EARLIER ─", "yesterday fri, nov 27", "3 threads · inreachxr", "thursday thu, nov 26", "3 threads · r-x, inreachxr",
-		"last thursday thu, nov 19", "1 thread · chrisdmacrae.com"} {
+		"last thursday thu, nov 19", "1 thread · 1 archived · chrisdmacrae.com"} {
 		if !strings.Contains(l, want) {
 			t.Errorf("the list lacks %q", want)
 		}
@@ -155,14 +155,14 @@ func TestDailyList(t *testing.T) {
 		t.Fatal("an archived thread shows")
 	}
 
-	// Expand yesterday: its threads, with project and status (destroyed reads done).
+	// Expand yesterday: its threads by project, as the web app has them, each with its status (destroyed reads done).
 	selectRow(t, m, "day:2026-11-27")
 	if strings.Contains(leftCol(m), "▾") && strings.Contains(leftCol(m), "Capture iPhone") {
 		t.Fatal("selecting a day shouldn't expand it")
 	}
 	press(m, "enter")
 	l = leftCol(m)
-	for _, want := range []string{"│ ● Capture iPhone signing", "│   up360inc/inreachxr · done", "│   up360inc/inreachxr · idle", "CSRF origin mismatch"} {
+	for _, want := range []string{"▭ up360inc/inreachxr 3 threads", "│ ● Capture iPhone signing", "│   done", "│   idle", "CSRF origin mismatch"} {
 		if !strings.Contains(l, want) {
 			t.Errorf("expanded: lacks %q:\n%s", want, l)
 		}
@@ -470,7 +470,187 @@ func TestDailyDump(t *testing.T) {
 	m, _ = bootDaily(t, 160, 50)
 	press(m, "y")
 	shot("4. y: the filter's choice", m)
+	m = bootWith(t, dailyArchivedFixture)
+	selectRow(t, m, "day:2026-11-26")
+	press(m, "enter")
+	shot("5. archived counts on every day; thursday expanded, by project", m)
+	m = bootWith(t, dailyManagersFixture)
+	selectRow(t, m, "day:2026-11-27")
+	press(m, "enter")
+	shot("6. managers: today's current and replaced-with-a-live-thread; yesterday's expanded", m)
 	if err := os.WriteFile(p, []byte(b.String()), 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// dailyArchivedFixture is the daily fixture with archived threads on every day, and a project
+// (chrisdmacrae.com on thursday) whose only thread that day is archived.
+func dailyArchivedFixture() (authapi.Pack, authapi.Days) {
+	pack, days := dailyFixture()
+	add := func(day int, id, proj string, ago time.Duration) {
+		d := &days.Days[day]
+		d.Threads = append(d.Threads, authapi.DayThread{ID: id, Title: "archived " + id, Project: proj, Status: "archived", Archived: true, Last: at(ago)})
+		found := false
+		for i := range d.Projects {
+			if d.Projects[i].ID == proj {
+				d.Projects[i].Threads++
+				found = true
+			}
+		}
+		if !found {
+			d.Projects = append(d.Projects, authapi.DayProject{ID: proj, Name: proj, Threads: 1})
+		}
+		pack.Authorities[0].Threads = append(pack.Authorities[0].Threads,
+			authapi.ThreadSummary{ID: id, Project: proj, Title: "archived " + id, Status: "archived", Archived: true, Authority: "mac", Updated: at(ago)})
+	}
+	add(0, "a-today", pRux, 2*time.Hour)        // today: 1
+	add(1, "a-y1", pInreach, 26*time.Hour)      // yesterday: 2
+	add(1, "a-y2", pInreach, 27*time.Hour)      //
+	add(2, "a-thu-site", pSite, 51*time.Hour)   // thursday: 3, one in a project with nothing else
+	add(2, "a-thu-rux", pRux, 52*time.Hour)     //
+	add(2, "a-thu-inr", pInreach, 53*time.Hour) //
+	return pack, days                           // last thursday: its own 1 (t-rss)
+}
+
+func bootWith(t *testing.T, fixture func() (authapi.Pack, authapi.Days)) *Model {
+	pack, days := fixture()
+	t.Helper()
+	f := newFake(t)
+	f.pack, f.days = pack, &days
+	m := boot(t, f, 160, 90)
+	m.opts.Now = func() time.Time { return dailyNow }
+	m.persona = authapi.Persona{Name: "jarvis", Setup: true}
+	m.packList = true
+	runCmd(m, m.fetchDays())
+	if !m.dailyOn() {
+		t.Fatal("the daily view isn't on")
+	}
+	return m
+}
+
+// Every day counts its archived threads, today and each earlier day alike, and a lists them
+// when a day is expanded, as it does today's.
+func TestDailyArchivedCounts(t *testing.T) {
+	m := bootWith(t, dailyArchivedFixture)
+	l := leftCol(m)
+	for _, want := range []string{
+		"manager idle · 3 threads · 1 archived",                 // today's r-x
+		"manager destroyed · 2 threads",                         // today's chrisdmacrae.com: none archived
+		"3 threads · 2 archived · inreachxr",                    // yesterday
+		"3 threads · 3 archived · r-x, inreachxr, chrisdmacrae", // thursday
+		"1 thread · 1 archived · chrisdmacrae.com",              // last thursday
+	} {
+		if !strings.Contains(l, want) {
+			t.Errorf("the list lacks %q", want)
+		}
+	}
+	if strings.Contains(l, "archived a-") {
+		t.Fatalf("archived threads listed with a off:\n%s", l)
+	}
+	if t.Failed() {
+		t.Fatal(l)
+	}
+	if v := plain(m.View()); !strings.Contains(v, "a  archived") {
+		t.Errorf("the footer has no a key:\n%s", v)
+	}
+
+	// Expanded with a off: each project counts its archived threads; one with only archived
+	// threads still shows, with its count.
+	selectRow(t, m, "day:2026-11-26")
+	press(m, "enter")
+	l = leftCol(m)
+	for _, want := range []string{"▭ chrisdmacrae/chrisdmacrae.com 1 archived", "▭ rex-agents/r-x 1 thread · 1 archived", "▭ up360inc/inreachxr 2 threads · 1 archived"} {
+		if !strings.Contains(l, want) {
+			t.Errorf("expanded thursday lacks %q:\n%s", want, l)
+		}
+	}
+	// a: the archived threads are listed, under their projects, every day.
+	press(m, "a")
+	for m.day.key != "day:2026-11-27" {
+		press(m, "up")
+	}
+	press(m, "enter")
+	l = leftCol(m)
+	for _, want := range []string{"archived a-thu-site", "archived a-thu-rux", "archived a-thu-inr", "archived a-y1", "archived a-y2", "archived a-today",
+		"6 threads · 3 archived", "5 threads · 2 archived · inreachxr", "▭ chrisdmacrae/chrisdmacrae.com 1 thread · 1 archived"} {
+		if !strings.Contains(l, want) {
+			t.Errorf("with a on, the list lacks %q:\n%s", want, l)
+		}
+	}
+	// The past pane counts them too.
+	if v := plain(m.View()); !strings.Contains(v, "▭ up360inc/inreachxr 5 threads · 2 archived") {
+		t.Errorf("the past pane's project box:\n%s", v)
+	}
+}
+
+// dailyManagersFixture gives today a current manager (r-x) and a replaced one whose worker is
+// still live (chrisdmacrae.com), and yesterday its project's manager.
+func dailyManagersFixture() (authapi.Pack, authapi.Days) {
+	pack, days := dailyFixture()
+	ts := &pack.Authorities[0].Threads
+	*ts = append(*ts,
+		authapi.ThreadSummary{ID: "m-inr", Project: pInreach, Title: "inreach · manager", Status: "idle", Authority: "mac", Kind: "manager", Updated: at(26 * time.Hour)},
+		authapi.ThreadSummary{ID: "t-live", Project: pSite, Title: "Dark mode", Status: "running", Authority: "mac", Parent: "m-site", Updated: at(time.Minute)})
+	today, yday := &days.Days[0], &days.Days[1]
+	today.Threads = append(today.Threads, authapi.DayThread{ID: "t-live", Title: "Dark mode", Project: pSite, Status: "running", Parent: "m-site", Last: at(time.Minute)})
+	today.Managers = []authapi.DayManager{
+		{ID: "m-site", Project: pSite, Status: "destroyed", Live: 1},
+		{ID: "m-rux", Project: pRux, Status: "idle", Current: true, Last: at(time.Hour)},
+	}
+	yday.Managers = []authapi.DayManager{{ID: "m-inr", Project: pInreach, Status: "idle", Current: true, Last: at(26 * time.Hour)}}
+	return pack, days
+}
+
+// Each day lists the managers active on it under their projects; a dead or replaced manager
+// that still has live threads shows with them under it.
+func TestDailyManagers(t *testing.T) {
+	m := bootWith(t, dailyManagersFixture)
+	l := leftCol(m)
+	order := []string{pSite, "◆ chrisdmacrae/chrisdmacrae.com · earlier manager", "earlier manager · destroyed · 1 live thread",
+		"│   │ ● Dark mode", "Green accent color", pRux, "◆ rex-agents/r-x · manager", "manager · idle · 1h", "Tree rendering setting"}
+	at := 0
+	for _, s := range order {
+		i := strings.Index(l[at:], s)
+		if i < 0 {
+			t.Fatalf("%q isn't after the one before it:\n%s", s, l)
+		}
+		at += i
+	}
+	if strings.Count(l, "Dark mode") != 1 {
+		t.Fatalf("the replaced manager's thread is listed twice:\n%s", l)
+	}
+	// A manager row opens its own conversation.
+	selectRow(t, m, "m:2026-11-28:m-site")
+	if m.convID != "m-site" {
+		t.Fatalf("the panel is on %q", m.convID)
+	}
+	if !strings.Contains(plain(m.View()), "daily › chrisdmacrae/chrisdmacrae.com › earlier manager") {
+		t.Errorf("the crumb:\n%s", plain(m.View()))
+	}
+
+	// An earlier day: its manager under its project, once expanded; left folds back to the day.
+	if strings.Contains(leftCol(m), "up360inc/inreachxr · manager") {
+		t.Fatal("yesterday's manager shows before it's expanded")
+	}
+	selectRow(t, m, "day:2026-11-27")
+	press(m, "enter")
+	l = leftCol(m)
+	if i, j := strings.Index(l, "▭ up360inc/inreachxr"), strings.Index(l, "◆ up360inc/inreachxr · manager"); i < 0 || j < i || !strings.Contains(l, "manager · idle") {
+		t.Fatalf("yesterday's manager:\n%s", l)
+	}
+	press(m, "down")
+	if m.day.key != "m:2026-11-27:m-inr" || m.convID != "m-inr" {
+		t.Fatalf("down from yesterday: %q, panel %q", m.day.key, m.convID)
+	}
+	if v := plain(m.View()); !strings.Contains(v, "daily › yesterday · fri, nov 27 › up360inc/inreachxr › manager") {
+		t.Errorf("the crumb:\n%s", v)
+	}
+	press(m, "left")
+	if m.day.key != "day:2026-11-27" || m.day.open["2026-11-27"] {
+		t.Fatalf("left: %q open %v", m.day.key, m.day.open)
+	}
+	// The past pane lists it in its project's box.
+	if v := plain(m.View()); !strings.Contains(v, "◆ manager") {
+		t.Errorf("the past pane has no manager:\n%s", v)
 	}
 }
