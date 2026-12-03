@@ -530,6 +530,7 @@ a.fchip:hover { border-color: var(--accent-dim); }
 .pack.split .pack-main { flex: 0 0 min(440px, 38%); border-right: 1px solid var(--line); }
 .pack.split .apanel { display: flex; flex: 1; min-width: 0; flex-direction: column; }
 .work-context, .work-sidebar-brand { display: none; }
+.work-thread-tools { display: none; }
 .work-open-full { display: none !important; }
 @media (min-width: 900px) {
   body:has(.pack.split) { --work-sidebar-width: 264px; }
@@ -543,6 +544,10 @@ a.fchip:hover { border-color: var(--accent-dim); }
   body:has(.pack.split) .apanel { margin-left: var(--work-sidebar-width); }
   .pack.split .work-sidebar-brand { display: flex; align-items: center; min-height: 44px; padding: 0 14px; }
   .pack.split .apanel-h { display: none; }
+  body:has(.pack.split) .work-thread-tools:not(:empty) { display: flex; align-items: center; flex: none; gap: 6px; }
+  body:has(.pack.split) #top:has(.work-thread-tools:not(:empty)) #toptools { gap: 6px; }
+  body:has(.pack.split) #top:has(.work-thread-tools:not(:empty)) #toptools > label { display: none; }
+  .work-thread-tools .tlink { padding: 3px 7px; font-size: 12px; }
   body:has(.pack.split) #toptools .work-open-full { display: inline-flex !important; }
 }
 .apanel-h { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
@@ -1475,6 +1480,7 @@ body[data-work-panel] #hdr:has(.embedded-task-header) { min-height: 44px; paddin
 .embedded-task-header .title, .embedded-task-header .tproj { display: none; }
 .embedded-task-header .seg2 { margin-left: auto; }
 body[data-work-panel] #hdr:has(.embedded-thread-header) { min-height: 40px; padding: 0 16px; }
+body[data-work-unified] #app .pane-bar { display: none !important; }
 .embedded-thread-header .title, .embedded-thread-header .tproj { display: none; }
 .embedded-thread-header .menu { margin-left: auto; }
 body[data-work-panel] .agent-chat-header :is(.crumb, .sep) { display: none; }
@@ -1827,6 +1833,7 @@ body[data-work-panel] .agent-chat-header :is(.crumb, .sep) { display: none; }
     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6M11 13l1-4 7-7 3 3-7 7z"/></svg>
   </a>
   <div class="pack-tools" id="toptools"></div>
+  <div class="work-thread-tools" id="work-thread-tools"></div>
   <a class="topset" id="topmon" href="#/monitor" aria-label="Monitor" title="monitor (m)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></a>
   <a class="topset" id="topset" href="#/settings" aria-label="Settings" title="settings (,)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></a>
 </header>
@@ -1883,6 +1890,13 @@ addEventListener("message", (e) => {
 // The home keeps its route in step with the panel: a sub-agent opened here shows in its URL.
 if (PANEL) addEventListener("hashchange", () => parent.postMessage({ rux: "panel-at", hash: location.hash }, location.origin));
 const $ = (s, el = document) => el.querySelector(s);
+function mountWorkToolbar(...controls) {
+  if (!WORK_PANEL || !window.frameElement?.matches(".apanel-f")) return;
+  const slot = parent.document.querySelector("#work-thread-tools");
+  if (!slot) return;
+  slot.replaceChildren(...controls.filter(Boolean));
+  document.body.toggleAttribute("data-work-unified", slot.childElementCount > 0);
+}
 // safeURL is u if it's a link the app may put in an href or src: http(s), a path on this origin
 // ("/…", not "//…" or "/\…"), an in-app route ("#/…"), or a blob:; data:image/… too when img
 // is set (an img src). Anything else is null. Every URL that comes from events, UI specs or the
@@ -2608,6 +2622,7 @@ function route() {
     applyHome(home); homeLive(); return;
   }
   cleanup(); cleanup = () => {};
+  mountWorkToolbar();
   if (!linkNav) linkTrail = []; // gone somewhere by other means: no way back along links
   linkNav = false;
   $("#ftr").hidden = true;
@@ -2909,6 +2924,7 @@ function showPack() {
     const native = daily() && (k === "day" || (k === "leader" && leaderPane()));
     paneBox.hidden = !native; panelHead.hidden = native || daily();
     if (native) {
+      $("#work-thread-tools").replaceChildren();
       frame.hidden = true; panelEmpty.hidden = true;
       const key = k === "day" ? "day:" + packSel.day : "today";
       if (key !== paneKey) {
@@ -2925,6 +2941,7 @@ function showPack() {
     frame.hidden = !target; panelEmpty.hidden = !!target;
     const base = "/?panel&bar&work-panel" + (FIXTURE ? "&fixture" : "");
     if (!target || (target === panelAt && base === frameBase)) return;
+    $("#work-thread-tools").replaceChildren();
     panelAt = target;
     if (!frame.getAttribute("src") || base !== frameBase) { frameBase = base; frame.src = base + target; }
     else try { frame.contentWindow.location.replace(base + target); } catch { frame.src = base + target; } // replace: the panel's moves aren't steps of the tab's history
@@ -5082,6 +5099,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
     proj && !isGuest() ? h("a", { class: "btn", href: "#/new/p/" + encodeURIComponent(proj.id) }, "+ thread") : null,
     canReview ? rvBtn : null, info,
     isGuest() ? h("span", { class: "guest-badge" }, "watching") : sub ? null : actions].filter(Boolean)));
+  if (WORK_PANEL && !proj && !sub) mountWorkToolbar(rvBtn, actions);
   // The review queue (reviewPanel): the header button shows how many notes wait for you.
   let rvPanel = null, rvTimer = 0;
   async function refreshReviews() {
@@ -6301,7 +6319,9 @@ function showTask(id, { results: wantResults = false } = {}) {
     if (linkBack()) e.preventDefault();
     else if (WORK_PANEL) { e.preventDefault(); parent.postMessage({ rux: "panel-back" }, location.origin); }
   } }, phone ? [ico("M15 4l-8 8 8 8", 16), "Today"] : "‹");
-  const orchLink = h("a", { class: "btn tlink", href: agentHref(id, "orchestrator"), title: "the orchestrator's own transcript" }, "transcript");
+  const orchLink = h("a", { class: "btn tlink", href: agentHref(id, "orchestrator"), title: "the orchestrator's own transcript", onclick: e => {
+    if (WORK_PANEL && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); location.hash = agentHref(id, "orchestrator"); }
+  } }, "Transcript");
   const phoneSummary = h("span", { class: "task-phone-summary" });
   const menu = phone ? h("details", { class: "task-phone-menu" },
     h("summary", { "aria-label": "Task actions" }, ico("M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM7 12h.1m4.9 0h.1m4.9 0h.1", 22)),
@@ -6315,6 +6335,7 @@ function showTask(id, { results: wantResults = false } = {}) {
   const sumRow = h("div", { class: "task-sum" });
   if (phone) mseg.append(seg);
   else $(".thdr", $("#hdr")).insertBefore(seg, orchLink);
+  if (WORK_PANEL) mountWorkToolbar(seg, orchLink);
   $("#tstrip-in").replaceChildren(...(phone ? [mseg] : [sumRow, rv.el]));
   $("#tstrip").hidden = false;
 
