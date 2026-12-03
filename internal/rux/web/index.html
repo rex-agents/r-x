@@ -940,7 +940,7 @@ body[data-bar] .back::after { content: none; }
 .composer-card.locked { opacity: .75; }
 .composer-card.locked .sendup { display: none; }
 .composer-card.locked .prompt .ph::before { color: var(--muted); font-style: italic; }
-.chat-composer-grip { display: none; }
+.chat-composer-grip, .chat-attach-icon { display: none; }
 @media (max-width: 899px) {
   body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card:not(.locked) .chat-composer-grip {
     display: grid; place-items: center; align-self: center; width: 56px; height: 16px; min-height: 16px; margin: -5px auto 0;
@@ -956,6 +956,10 @@ body[data-bar] .back::after { content: none; }
   body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) :is(.mpill, .sendup:disabled) { display: none; }
   body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) .sendup.stop { grid-area: 2 / 3; }
   body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card:not(.locked):focus-within .prompt { min-height: 96px; }
+  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card .attach-btn { width: 40px; height: 40px; border: 0; background: var(--accent-bg); color: var(--accent); }
+  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card .attach-btn .mo { display: none; }
+  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card .chat-attach-icon { display: block; }
+  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card .sendup:not(.stop) { background: var(--accent); }
 }
 /* the prompt is a ProseMirror editor (mdEditor): its base rules, the placeholder (.ph, on the empty
    first paragraph) and the Markdown it shows, compact so a message still reads as a message */
@@ -3864,7 +3868,7 @@ function composer(o) {
     busy = false; sync();
   }
   const clip = attach ? h("button", { type: "button", class: "attach-btn", "aria-label": "Attach files", title: "attach files (or paste, or drop)", onclick: () => fileIn.click() },
-    ico(ICON_CLIP, 17, { class: "de" }), ico(ICON_PLUS, 18, { class: "mo", "stroke-width": 2 })) : null;
+    ico(ICON_CLIP, 17, { class: "de" }), ico(ICON_PLUS, 18, { class: "mo", "stroke-width": 2 }), ico(ICON_CLIP, 20, { class: "chat-attach-icon" })) : null;
   const picks = h("span", { class: "picks" }, ...(mp ? mp.els : []));
   const extras = h("span", { class: "extras" }, ...extra);
   // the phone's one pill: the model's short name and the effort; it opens the sheet
