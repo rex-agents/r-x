@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>rux — monitor overview</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#F0965F}a:hover{color:#F7B48A}
+button{font:inherit;color:inherit;cursor:default}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; box-sizing: border-box; display: flex; flex-direction: column; background: #1A1512; border-radius: 12px; overflow: hidden; border: 1px solid rgba(255,255,255,0.12); font-family: -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif; font-size: 13px; color: #EDE6DF; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums">
+
+  <!-- Toolbar -->
+  <header style="height: 52px; flex-shrink: 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 12px 0 20px; background: rgba(43,36,31,0.92); border-bottom: 1px solid rgba(0,0,0,0.5)">
+    <div style="display: flex; align-items: center; gap: 8px">
+      <span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 50%; background: #FF5F57"></span>
+      <span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 50%; background: #FEBC2E"></span>
+      <span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 50%; background: #28C840"></span>
+      <span style="margin-left: 16px; font-size: 14px; font-weight: 600">Monitor</span>
+    </div>
+    <div role="tablist" aria-label="Monitor sections" style="display: flex; padding: 2px; border-radius: 7px; background: rgba(255,255,255,0.07)">
+      <button role="tab" aria-selected="true" style="height: 24px; padding: 0 16px; border: 0; border-radius: 5px; background: rgba(255,255,255,0.16); box-shadow: 0 1px 2px rgba(0,0,0,0.35); font-size: 12.5px; font-weight: 500">Overview</button>
+      <a role="tab" aria-selected="false" href="MonitorHosts.dc.html" style="height: 24px; padding: 0 16px; display: flex; align-items: center; border-radius: 5px; font-size: 12.5px; color: #C9C0B7; text-decoration: none">Hosts</a>
+      <button role="tab" aria-selected="false" style="height: 24px; padding: 0 16px; border: 0; border-radius: 5px; background: transparent; font-size: 12.5px; color: #C9C0B7">Network</button>
+    </div>
+    <div style="display: flex; align-items: center; justify-content: flex-end; gap: 10px">
+      <span style="font-size: 12px; color: #A39A91">Updated 5s ago</span>
+      <button aria-label="Refresh" style="width: 32px; height: 28px; border: 0; border-radius: 7px; background: transparent; display: flex; align-items: center; justify-content: center; color: #C9C0B7">
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2v3h-3"></path></svg>
+      </button>
+      <button style="height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 10px; border: 0; border-radius: 7px; background: rgba(255,255,255,0.07); font-size: 12.5px">
+        Last 14 days
+        <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#A39A91" stroke-width="1.3"><path d="M3 4 5 2l2 2M3 6l2 2 2-2"></path></svg>
+      </button>
+    </div>
+  </header>
+
+  <div style="flex: 1; overflow: hidden; padding: 20px 24px; display: flex; flex-direction: column; gap: 16px">
+
+    <!-- Stat tiles -->
+    <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px">
+      <sc-for list="{{tiles}}" as="t" hint-placeholder-count="7">
+        <div style="padding: 12px 14px; border-radius: 10px; background: #221C18; border: 1px solid rgba(255,255,255,0.07); display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 11.5px; color: #A39A91">{{t.label}}</span>
+          <span style="font-size: 24px; font-weight: 600; letter-spacing: -0.02em; color: #EDE6DF">{{t.value}}</span>
+          <span style="font-size: 11.5px; color: #948A80; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{t.sub}}</span>
+        </div>
+      </sc-for>
+    </div>
+
+    <!-- Charts row -->
+    <div style="display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px">
+      <section aria-label="Agent turns per day" style="padding: 16px 18px; border-radius: 10px; background: #221C18; border: 1px solid rgba(255,255,255,0.07); display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; align-items: baseline; gap: 10px">
+          <span style="font-size: 13px; font-weight: 600">Agent turns per day</span>
+          <span style="font-size: 12px; color: #A39A91">474 in the last 14 days</span>
+        </div>
+        <div style="display: flex; gap: 8px; height: 220px">
+          <div aria-hidden="true" style="width: 28px; display: flex; flex-direction: column; justify-content: space-between; padding-bottom: 22px; font-size: 11px; color: #948A80; text-align: right">
+            <span>200</span><span>150</span><span>100</span><span>50</span><span>0</span>
+          </div>
+          <div style="flex: 1; position: relative; display: flex; flex-direction: column">
+            <div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 0; bottom: 22px; display: flex; flex-direction: column; justify-content: space-between">
+              <div style="height: 1px; background: rgba(255,255,255,0.05)"></div>
+              <div style="height: 1px; background: rgba(255,255,255,0.05)"></div>
+              <div style="height: 1px; background: rgba(255,255,255,0.05)"></div>
+              <div style="height: 1px; background: rgba(255,255,255,0.05)"></div>
+              <div style="height: 1px; background: rgba(255,255,255,0.18)"></div>
+            </div>
+            <div role="img" aria-label="Turns per day: zero until Sun Nov 29, then 34, 115, 169, 110, and 46 today" style="flex: 1; position: relative; display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 2px; align-items: end">
+              <sc-for list="{{days}}" as="d" hint-placeholder-count="14">
+                <div onMouseEnter="{{d.enter}}" onMouseLeave="{{leave}}" style="height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative">
+                  <div style="width: 70%; height: {{d.h}}; background: {{d.fill}}; border-radius: 4px 4px 0 0"></div>
+                </div>
+              </sc-for>
+              <sc-if value="{{tip.show}}" hint-placeholder-val="{{ false }}">
+                <div style="position: absolute; left: {{tip.left}}; top: 8px; transform: translateX(-50%); padding: 6px 10px; border-radius: 7px; background: #3A312A; border: 1px solid rgba(255,255,255,0.14); box-shadow: 0 6px 16px rgba(0,0,0,0.4); font-size: 12px; white-space: nowrap; pointer-events: none">
+                  <div style="color: #A39A91">{{tip.date}}</div>
+                  <div style="font-weight: 600">{{tip.value}} turns</div>
+                </div>
+              </sc-if>
+            </div>
+            <div aria-hidden="true" style="height: 22px; display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 2px; align-items: end; font-size: 11px; color: #948A80">
+              <sc-for list="{{days}}" as="d" hint-placeholder-count="14">
+                <span style="text-align: center">{{d.label}}</span>
+              </sc-for>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section aria-label="Turns by project" style="padding: 16px 18px; border-radius: 10px; background: #221C18; border: 1px solid rgba(255,255,255,0.07); display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; align-items: baseline; gap: 10px">
+          <span style="font-size: 13px; font-weight: 600">Turns by project</span>
+          <span style="font-size: 12px; color: #A39A91">All time</span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <sc-for list="{{projects}}" as="p" hint-placeholder-count="5">
+            <div title="{{p.name}}: {{p.n}} turns" style="display: flex; flex-direction: column; gap: 5px">
+              <div style="display: flex; justify-content: space-between; font-size: 12.5px">
+                <span style="color: #C9C0B7">{{p.name}}</span><span style="font-weight: 500">{{p.n}}</span>
+              </div>
+              <div style="height: 8px; border-radius: 4px; background: rgba(255,255,255,0.06)"><div style="height: 8px; width: {{p.w}}; min-width: 4px; border-radius: 4px; background: #D9733A"></div></div>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+    </div>
+
+    <!-- Spend -->
+    <section aria-label="Spend by account" style="flex: 1; border-radius: 10px; background: #221C18; border: 1px solid rgba(255,255,255,0.07); display: flex; flex-direction: column; overflow: hidden">
+      <div style="padding: 14px 18px 10px; display: flex; align-items: baseline; gap: 10px">
+        <span style="font-size: 13px; font-weight: 600">Spend by account</span>
+        <span style="font-size: 12px; color: #A39A91">Estimated at API list prices from metered tokens · 7 days includes today</span>
+        <div style="flex: 1"></div>
+        <button aria-label="About these estimates" style="width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.18); background: transparent; font-size: 11px; color: #C9C0B7">?</button>
+      </div>
+
+      <div role="alert" style="margin: 0 18px 12px; padding: 10px 12px; border-radius: 8px; background: rgba(224,176,74,0.1); border: 1px solid rgba(224,176,74,0.25); display: flex; align-items: center; gap: 10px">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#E0B04A" stroke-width="1.5"><path d="M8 1.8 15 14H1z"></path><path d="M8 6v4M8 11.8v.4"></path></svg>
+        <span style="flex: 1; font-size: 12.5px; color: #E3DBD3"><strong style="font-weight: 600">Claude plan limits unavailable.</strong> rux’s token can run models but can’t read usage. Signing in with Claude grants the profile scope.</span>
+        <button style="height: 26px; padding: 0 12px; border-radius: 6px; border: 0; background: rgba(255,255,255,0.12); font-size: 12.5px">Sign in with Claude…</button>
+      </div>
+
+      <div role="table" aria-label="Spend by account" style="display: flex; flex-direction: column; font-size: 12.5px">
+        <div role="row" style="display: grid; grid-template-columns: 1.4fr 0.8fr 0.9fr 0.9fr 0.8fr 1.2fr 1.8fr 0.6fr; gap: 12px; padding: 8px 18px; border-top: 1px solid rgba(255,255,255,0.06); border-bottom: 1px solid rgba(255,255,255,0.06); background: rgba(255,255,255,0.02); font-size: 11.5px; font-weight: 500; color: #A39A91">
+          <span role="columnheader">Account</span><span role="columnheader" style="text-align: right">Today</span><span role="columnheader" style="text-align: right">7 days</span><span role="columnheader" style="text-align: right">All time</span><span role="columnheader" style="text-align: right">Tokens</span><span role="columnheader">Billing</span><span role="columnheader">Plan quota</span><span role="columnheader" style="text-align: right">Threads</span>
+        </div>
+        <sc-for list="{{accounts}}" as="a" hint-placeholder-count="3">
+          <div role="row" style="display: grid; grid-template-columns: 1.4fr 0.8fr 0.9fr 0.9fr 0.8fr 1.2fr 1.8fr 0.6fr; gap: 12px; align-items: center; padding: 0 18px; height: 48px; border-bottom: 1px solid rgba(255,255,255,0.05)">
+            <span role="cell" style="display: flex; align-items: center; gap: 8px">
+              <span aria-hidden="true" style="width: 20px; height: 20px; border-radius: 5px; background: {{a.badgeBg}}; color: #1A1512; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{a.initial}}</span>
+              <span style="font-weight: 500">{{a.vendor}}</span><span style="color: #A39A91">{{a.name}}</span>
+            </span>
+            <span role="cell" style="text-align: right; color: {{a.dim}}">{{a.today}}</span>
+            <span role="cell" style="text-align: right; font-weight: 600; color: {{a.dim}}">{{a.week}}</span>
+            <span role="cell" style="text-align: right; color: {{a.dim}}">{{a.all}}</span>
+            <span role="cell" style="text-align: right; color: #C9C0B7">{{a.tokens}}</span>
+            <span role="cell"><span style="font-size: 11.5px; padding: 2px 8px; border-radius: 9px; background: rgba(255,255,255,0.07); color: #C9C0B7">{{a.billing}}</span></span>
+            <span role="cell">
+              <sc-if value="{{a.hasQuota}}" hint-placeholder-val="{{ true }}">
+                <span style="display: flex; gap: 14px; align-items: center">
+                  <span style="display: flex; align-items: center; gap: 6px"><span style="color: #A39A91">5h</span><span aria-hidden="true" style="width: 56px; height: 5px; border-radius: 3px; background: rgba(255,255,255,0.08)"><span style="display: block; width: 81%; height: 5px; border-radius: 3px; background: #E0B04A"></span></span>81%</span>
+                  <span style="display: flex; align-items: center; gap: 6px"><span style="color: #A39A91">7d</span><span aria-hidden="true" style="width: 56px; height: 5px; border-radius: 3px; background: rgba(255,255,255,0.08)"><span style="display: block; width: 95%; height: 5px; border-radius: 3px; background: #EB6F5E"></span></span>95% <span style="font-size: 11px; color: #F08A7E">Near limit</span></span>
+                </span>
+              </sc-if>
+              <sc-if value="{{a.noQuota}}" hint-placeholder-val="{{ false }}"><span style="color: #948A80">—</span></sc-if>
+            </span>
+            <span role="cell" style="text-align: right; color: #C9C0B7">{{a.threads}}</span>
+          </div>
+        </sc-for>
+      </div>
+      <div style="padding: 10px 18px; font-size: 11.5px; color: #948A80">With an API key the estimate is the bill. On a Claude or ChatGPT plan it shows what the same use would cost on the API.</div>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const hov = this.state && this.state.hov;
+    const vals = [0,0,0,0,0,0,0,0,0,34,115,169,110,46];
+    const dates = ['Fri, Nov 20','Sat, Nov 21','Sun, Nov 22','Mon, Nov 23','Tue, Nov 24','Wed, Nov 25','Thu, Nov 26','Fri, Nov 27','Sat, Nov 28','Sun, Nov 29','Mon, Nov 30','Tue, Dec 1','Wed, Dec 2','Thu, Dec 3 (today)'];
+    const labels = ['20','','22','','24','','26','','28','','30','','2','Today'];
+    const days = vals.map((v, i) => ({
+      h: v === 0 ? '0px' : (v / 200 * 100) + '%',
+      fill: hov === i ? '#F0965F' : '#D9733A',
+      label: labels[i],
+      enter: () => this.setState({ hov: i })
+    }));
+    const tip = hov == null ? { show: false } : { show: true, left: ((hov + 0.5) / 14 * 100) + '%', date: dates[hov], value: vals[hov] };
+    const proj = [['rex-agents/r-x', 232], ['up360inc/inreachxr', 222], ['chrisdmacrae.com', 9], ['scratch', 6], ['rexnotch', 5]];
+    return {
+      tiles: [
+        { label: 'Hosts up', value: '3 / 3', sub: 'friday, jarvis, asus' },
+        { label: 'Devices', value: '1', sub: '1 client connected' },
+        { label: 'Guests running', value: '3', sub: '+ 6 not made by rox' },
+        { label: 'Ports exposed', value: '0', sub: 'serve or funnel' },
+        { label: 'Threads working', value: '4 / 23', sub: 'today' },
+        { label: 'Turns today', value: '46', sub: '474 this week' },
+        { label: 'Disk free', value: '38 GB', sub: 'of 141 GB on asus' }
+      ],
+      days,
+      leave: () => this.setState({ hov: null }),
+      tip,
+      projects: proj.map(([name, n]) => ({ name, n, w: (n / 232 * 100) + '%' })),
+      accounts: [
+        { initial: 'C', badgeBg: '#D9733A', vendor: 'Claude', name: 'default', today: '$20.93', week: '$1,421.96', all: '$1,421.96', tokens: '1.54B', billing: 'Covered by plan', hasQuota: true, noQuota: false, threads: 123, dim: '#EDE6DF' },
+        { initial: 'C', badgeBg: '#D9733A', vendor: 'Claude', name: 'up360', today: '$0.00', week: '$1,392.35', all: '$1,392.35', tokens: '804.1M', billing: 'API · estimated', hasQuota: false, noQuota: true, threads: 11, dim: '#EDE6DF' },
+        { initial: 'O', badgeBg: '#C9C0B7', vendor: 'OpenAI', name: 'default', today: '—', week: 'Not tracked', all: '—', tokens: '—', billing: 'Not tracked', hasQuota: false, noQuota: true, threads: 4, dim: '#948A80' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

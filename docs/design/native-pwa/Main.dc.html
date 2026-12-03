@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>rux — thread view</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#F0965F}a:hover{color:#F7B48A}
+button{font:inherit;color:inherit;cursor:default}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; box-sizing: border-box; display: flex; background: #1A1512; border-radius: 12px; overflow: hidden; border: 1px solid rgba(255,255,255,0.12); font-family: -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif; font-size: 13px; color: #EDE6DF; -webkit-font-smoothing: antialiased">
+
+  <!-- Sidebar (vibrancy) -->
+  <nav aria-label="Projects and threads" style="width: 264px; flex-shrink: 0; display: flex; flex-direction: column; background: rgba(43,36,31,0.92); border-right: 1px solid rgba(0,0,0,0.45); box-shadow: inset -1px 0 0 rgba(255,255,255,0.04)">
+    <div style="height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 20px">
+      <span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 50%; background: #FF5F57"></span>
+      <span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 50%; background: #FEBC2E"></span>
+      <span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 50%; background: #28C840"></span>
+      <div style="flex: 1"></div>
+      <button aria-label="Hide sidebar" style="width: 28px; height: 28px; border: 0; background: transparent; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #A39A91">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="2.5" width="13" height="11" rx="2.5"></rect><path d="M6 2.5v11"></path></svg>
+      </button>
+    </div>
+
+    <div style="padding: 0 12px 8px">
+      <button style="width: 100%; height: 28px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: 7px; border: 0; background: rgba(255,255,255,0.06); color: #A39A91; font-size: 13px">
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5 14 14"></path></svg>
+        <span style="flex: 1; text-align: left">Search or run a command</span>
+        <span style="font-size: 11px; color: #948A80">⌘K</span>
+      </button>
+    </div>
+
+    <div style="flex: 1; overflow: hidden; padding: 4px 10px; display: flex; flex-direction: column; gap: 1px">
+      <div style="padding: 10px 10px 6px; font-size: 11px; font-weight: 600; color: #948A80; display: flex; justify-content: space-between"><span>Today</span><span style="font-weight: 500">Thu, Dec 3</span></div>
+
+      <button style="height: 30px; display: flex; align-items: center; gap: 9px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; text-align: left">
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="#F0965F" stroke-width="1.4"><path d="M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3M3.6 3.6l2 2M10.4 10.4l2 2M3.6 12.4l2-2M10.4 5.6l2-2"></path></svg>
+        <span style="flex: 1; font-weight: 500">friday</span>
+        <span style="font-size: 11px; color: #948A80">lead</span>
+      </button>
+
+      <div style="padding: 14px 10px 6px; font-size: 11px; font-weight: 600; color: #948A80">Projects</div>
+
+      <button style="height: 30px; display: flex; align-items: center; gap: 7px; padding: 0 10px 0 4px; border: 0; border-radius: 7px; background: transparent; text-align: left">
+        <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="#948A80"><path d="M2.5 4 6 8l3.5-4z"></path></svg>
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="#A39A91" stroke-width="1.3"><path d="M1.5 4.5a1 1 0 0 1 1-1h3.5l1.5 1.5h6a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"></path></svg>
+        <span style="flex: 1">rex-agents/r-x</span>
+        <span aria-label="manager idle" style="width: 6px; height: 6px; border-radius: 50%; background: #7BC67E"></span>
+      </button>
+      <button style="height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 32px; border: 0; border-radius: 7px; background: rgba(232,131,74,0.22); text-align: left">
+        <span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: #7BC67E"></span>
+        <span style="flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 500">Security audit v0.13.0</span>
+        <span style="font-size: 11px; color: #EDE6DF; background: rgba(255,255,255,0.12); padding: 1px 6px; border-radius: 8px">2</span>
+      </button>
+      <button style="height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 32px; border: 0; border-radius: 7px; background: transparent; text-align: left; color: #A39A91">
+        <span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; border: 1.3px solid #948A80; box-sizing: border-box"></span>
+        <span style="flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">rox serve: tailnet-only</span>
+        <span style="font-size: 11px; color: #948A80">3d</span>
+      </button>
+
+      <sc-for list="{{projects}}" as="p" hint-placeholder-count="4">
+        <button style="height: 30px; display: flex; align-items: center; gap: 7px; padding: 0 10px 0 4px; border: 0; border-radius: 7px; background: transparent; text-align: left">
+          <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="#948A80"><path d="M4 2.5 8 6l-4 3.5z"></path></svg>
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="#A39A91" stroke-width="1.3"><path d="M1.5 4.5a1 1 0 0 1 1-1h3.5l1.5 1.5h6a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"></path></svg>
+          <span style="flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">{{p.name}}</span>
+          <span style="font-size: 11px; color: #948A80">{{p.count}}</span>
+        </button>
+      </sc-for>
+
+      <div style="padding: 14px 10px 6px; font-size: 11px; font-weight: 600; color: #948A80">Earlier</div>
+      <sc-for list="{{days}}" as="d" hint-placeholder-count="5">
+        <button style="height: 30px; display: flex; align-items: center; gap: 9px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; text-align: left">
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="#A39A91" stroke-width="1.3"><rect x="2" y="3" width="12" height="11" rx="2"></rect><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"></path></svg>
+          <span style="flex: 1">{{d.day}}</span>
+          <span style="font-size: 11px; color: #948A80">{{d.count}}</span>
+        </button>
+      </sc-for>
+    </div>
+
+    <div style="height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 20px; border-top: 1px solid rgba(255,255,255,0.06); font-size: 12px; color: #A39A91">
+      <span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: #7BC67E; box-shadow: 0 0 0 3px rgba(123,198,126,0.18)"></span>
+      <span style="flex: 1">Live · 2 of 136 working</span>
+      <button aria-label="Settings" style="width: 26px; height: 26px; border: 0; background: transparent; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #A39A91">
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="2.2"></circle><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"></path></svg>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Main column -->
+  <main style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+    <!-- Unified toolbar -->
+    <header style="height: 52px; flex-shrink: 0; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 20px; border-bottom: 1px solid rgba(0,0,0,0.5); box-shadow: 0 1px 0 rgba(255,255,255,0.04)">
+      <div style="display: flex; flex-direction: column; gap: 1px; min-width: 0">
+        <div style="display: flex; align-items: center; gap: 8px">
+          <span style="font-size: 14px; font-weight: 600">Security audit v0.13.0</span>
+          <span style="font-size: 11px; font-weight: 500; color: #9BD69E; background: rgba(123,198,126,0.14); padding: 2px 7px; border-radius: 9px">Ready</span>
+        </div>
+        <span style="font-size: 11.5px; color: #A39A91">rex-agents/r-x · release/v0.13.0 · Claude + Codex</span>
+      </div>
+      <div style="flex: 1"></div>
+
+      <div role="group" aria-label="View" style="display: flex; padding: 2px; border-radius: 7px; background: rgba(255,255,255,0.07)">
+        <button aria-label="List view" aria-pressed="true" style="width: 32px; height: 24px; border: 0; border-radius: 5px; background: rgba(255,255,255,0.16); box-shadow: 0 1px 2px rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: center">
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M5.5 4h8M5.5 8h8M5.5 12h8"></path><circle cx="2.5" cy="4" r=".6"></circle><circle cx="2.5" cy="8" r=".6"></circle><circle cx="2.5" cy="12" r=".6"></circle></svg>
+        </button>
+        <button aria-label="Tree view" aria-pressed="false" style="width: 32px; height: 24px; border: 0; border-radius: 5px; background: transparent; display: flex; align-items: center; justify-content: center; color: #A39A91">
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="6" width="4" height="4" rx="1"></rect><rect x="10.5" y="2" width="4" height="4" rx="1"></rect><rect x="10.5" y="10" width="4" height="4" rx="1"></rect><path d="M5.5 8h2.5M8 4v8M8 4h2.5M8 12h2.5"></path></svg>
+        </button>
+      </div>
+
+      <button style="height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 10px; border: 0; border-radius: 7px; background: rgba(255,255,255,0.07); font-size: 12.5px">
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2" y="3" width="12" height="11" rx="2"></rect><path d="M2 6.5h12"></path></svg>
+        Daily
+        <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#A39A91" stroke-width="1.3"><path d="M3 4 5 2l2 2M3 6l2 2 2-2"></path></svg>
+      </button>
+
+      <div aria-hidden="true" style="width: 1px; height: 20px; background: rgba(255,255,255,0.1)"></div>
+
+      <button aria-label="New thread" style="width: 32px; height: 28px; border: 0; border-radius: 7px; background: transparent; display: flex; align-items: center; justify-content: center; color: #C9C0B7">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M13 9.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h3.5"></path><path d="M11.5 1.5 14.5 4.5 8.5 10.5H5.5V7.5z"></path></svg>
+      </button>
+      <button aria-label="Activity monitor" style="width: 32px; height: 28px; border: 0; border-radius: 7px; background: transparent; display: flex; align-items: center; justify-content: center; color: #C9C0B7">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1 8h3l2-5 4 10 2-5h3"></path></svg>
+      </button>
+      <button aria-label="Toggle inspector" aria-pressed="true" style="width: 32px; height: 28px; border: 0; border-radius: 7px; background: rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: center; color: #EDE6DF">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="2.5" width="13" height="11" rx="2.5"></rect><path d="M10 2.5v11"></path></svg>
+      </button>
+    </header>
+
+    <div style="flex: 1; display: flex; min-height: 0">
+      <!-- Conversation -->
+      <section aria-label="Conversation" style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+        <div style="flex: 1; overflow: hidden; padding: 28px 40px 0; display: flex; flex-direction: column; align-items: center">
+          <div style="width: 100%; max-width: 720px; display: flex; flex-direction: column; gap: 18px">
+
+            <div style="display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.55; color: #E3DBD3">
+              <p style="margin: 0">Two PRs are open for you to review, three fixes are running, and the rest of the audit is queued.</p>
+            </div>
+
+            <!-- PR card -->
+            <article style="border-radius: 10px; background: #241E1A; border: 1px solid rgba(255,255,255,0.08); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+              <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #A39A91">
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#7BC67E" stroke-width="1.4"><circle cx="4" cy="3.5" r="1.5"></circle><circle cx="4" cy="12.5" r="1.5"></circle><circle cx="12" cy="12.5" r="1.5"></circle><path d="M4 5v6M12 11V6.5a2 2 0 0 0-2-2H7.5"></path><path d="M9 3 7.5 4.5 9 6"></path></svg>
+                <span>rex-agents/r-x</span><span style="color: #EDE6DF; font-weight: 600">#66</span>
+                <div style="flex: 1"></div>
+                <span style="font-size: 11px; font-weight: 500; color: #9BD69E; background: rgba(123,198,126,0.14); padding: 2px 8px; border-radius: 9px">Open</span>
+              </div>
+              <div style="font-size: 14px; font-weight: 600; line-height: 1.4">rux: check Origin and Content-Type on the web app; review proxy Origin and screenshot browser network hardening</div>
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; color: #A39A91">
+                <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; background: rgba(255,255,255,0.06); padding: 2px 6px; border-radius: 5px">fix/v0.13-request-origin → release/v0.13.0</span>
+                <span><span style="color: #9BD69E">+779</span> <span style="color: #F08A7E">−31</span> · 25 files</span>
+                <span>✓ 5 checks · 1 skipped</span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px">
+                <span style="font-size: 12px; color: #948A80">No conflicts · updated 11m ago</span>
+                <div style="flex: 1"></div>
+                <button style="height: 26px; padding: 0 12px; border-radius: 6px; border: 0; background: rgba(255,255,255,0.09); font-size: 12.5px">Review diff</button>
+                <a href="#" style="font-size: 12.5px; text-decoration: none">Open on GitHub ↗</a>
+              </div>
+            </article>
+
+            <!-- Agents running -->
+            <div style="border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); overflow: hidden">
+              <sc-for list="{{running}}" as="r" hint-placeholder-count="3">
+                <div style="display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.06); background: rgba(255,255,255,0.02)">
+                  <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#A39A91" stroke-width="1.4"><path d="M2.5 4 6 7.5 2.5 11M8 12h5.5"></path></svg>
+                  <span style="font-weight: 500">{{r.name}}</span>
+                  <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; color: #948A80">{{r.branch}}</span>
+                  <div style="flex: 1"></div>
+                  <span style="font-size: 12px; color: #A39A91">{{r.status}}</span>
+                </div>
+              </sc-for>
+            </div>
+
+            <div style="font-size: 12px; color: #948A80; display: flex; gap: 6px"><span>28s</span><span>·</span><span>3 turns</span><span>·</span><span>Opus 5.5</span></div>
+
+            <!-- worker event -->
+            <div style="display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 10px; background: rgba(232,131,74,0.08); font-size: 13px">
+              <span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: #E8834A"></span>
+              <span style="color: #F0965F; font-weight: 500">Worker</span>
+              <span>Harden pack/quorum protocol</span>
+              <span style="color: #A39A91">finished a turn after 24m 50s</span>
+              <div style="flex: 1"></div>
+              <a href="#" style="font-size: 12.5px; text-decoration: none">Open</a>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 6px">
+              <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #948A80">
+                <span aria-hidden="true" style="width: 18px; height: 18px; border-radius: 5px; background: #E8834A; display: flex; align-items: center; justify-content: center; color: #1A1512; font-size: 11px; font-weight: 700">r</span>
+                <span style="color: #C9C0B7; font-weight: 500">Claude</span><span>1:35 AM</span>
+              </div>
+              <p style="margin: 0; font-size: 14px; line-height: 1.55; color: #E3DBD3"><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12.5px; background: rgba(255,255,255,0.06); padding: 1px 5px; border-radius: 4px">fix-pack</span> ended its turn while its tests were still running. It hasn't opened its PR yet and still holds its slot, so nothing changes for now.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Composer -->
+        <div style="padding: 12px 40px 20px; display: flex; justify-content: center">
+          <div style="width: 100%; max-width: 720px; border-radius: 12px; background: #262019; border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(0,0,0,0.3); padding: 12px 12px 10px 14px; display: flex; flex-direction: column; gap: 10px">
+            <label for="reply" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Reply</label>
+            <input id="reply" placeholder="Reply to Security audit…" style="border: 0; background: transparent; outline: none; font: inherit; font-size: 14px; color: #EDE6DF; padding: 2px 0">
+            <div style="display: flex; align-items: center; gap: 4px">
+              <button aria-label="Attach" style="width: 28px; height: 26px; border: 0; background: transparent; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #A39A91">
+                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M13.5 7.5 8 13a3.5 3.5 0 0 1-5-5l5.5-5.5a2.3 2.3 0 0 1 3.3 3.3L6.3 11.3a1.2 1.2 0 0 1-1.7-1.7L9.5 4.7"></path></svg>
+              </button>
+              <sc-for list="{{pickers}}" as="k" hint-placeholder-count="3">
+                <button style="height: 26px; display: flex; align-items: center; gap: 5px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; font-size: 12.5px; color: #C9C0B7">
+                  {{k.label}}
+                  <svg aria-hidden="true" width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="#948A80" stroke-width="1.3"><path d="M3 4 5 2l2 2M3 6l2 2 2-2"></path></svg>
+                </button>
+              </sc-for>
+              <div style="flex: 1"></div>
+              <button aria-label="Send" style="width: 30px; height: 30px; border: 0; border-radius: 50%; background: #E8834A; display: flex; align-items: center; justify-content: center; color: #1A1512">
+                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"></path></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Inspector -->
+      <aside aria-label="Inspector" style="width: 288px; flex-shrink: 0; border-left: 1px solid rgba(0,0,0,0.45); background: #1E1915; padding: 16px 14px; display: flex; flex-direction: column; gap: 18px; overflow: hidden">
+        <div style="display: flex; flex-direction: column; gap: 2px">
+          <div style="display: flex; justify-content: space-between; padding: 0 6px 6px; font-size: 11px; font-weight: 600; color: #948A80"><span>Agents</span><span style="font-weight: 500">7 · 2 working</span></div>
+          <sc-for list="{{agents}}" as="a" hint-placeholder-count="7">
+            <button style="height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; text-align: left">
+              <span aria-hidden="true" style="width: 3px; height: 14px; border-radius: 2px; background: {{a.vendor}}"></span>
+              <span aria-hidden="true" style="{{a.dot}}"></span>
+              <span style="flex: 1; color: {{a.color}}">{{a.name}}</span>
+              <span style="font-size: 11.5px; color: #948A80">{{a.state}}</span>
+            </button>
+          </sc-for>
+        </div>
+
+        <div style="height: 1px; background: rgba(255,255,255,0.06)"></div>
+
+        <div style="display: flex; flex-direction: column; gap: 8px; padding: 0 6px">
+          <div style="font-size: 11px; font-weight: 600; color: #948A80">Host</div>
+          <div style="display: grid; grid-template-columns: 72px 1fr; row-gap: 6px; font-size: 12.5px">
+            <span style="color: #A39A91">Machine</span><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px">rv-host-a8bfc3e6fc5b</span>
+            <span style="color: #A39A91">CPUs</span><span>4</span>
+            <span style="color: #A39A91">Branch</span><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px">release/v0.13.0</span>
+          </div>
+        </div>
+
+        <div style="height: 1px; background: rgba(255,255,255,0.06)"></div>
+
+        <div style="display: flex; flex-direction: column; gap: 6px; padding: 0 6px">
+          <div style="font-size: 11px; font-weight: 600; color: #948A80">Pull requests</div>
+          <a href="#" style="text-decoration: none; display: flex; gap: 8px; font-size: 12.5px; color: #EDE6DF"><span style="color: #9BD69E">#66</span><span style="color: #C9C0B7">Cross-site request checks</span></a>
+          <a href="#" style="text-decoration: none; display: flex; gap: 8px; font-size: 12.5px; color: #EDE6DF"><span style="color: #9BD69E">#67</span><span style="color: #C9C0B7">Runner events, URL checks, CSP</span></a>
+        </div>
+
+        <div style="height: 1px; background: rgba(255,255,255,0.06)"></div>
+
+        <div style="display: flex; flex-direction: column; gap: 6px; padding: 0 6px">
+          <div style="font-size: 11px; font-weight: 600; color: #948A80">Queued</div>
+          <div style="font-size: 12.5px; line-height: 1.6; color: #C9C0B7">Review isolation, agent credentials, TUI text, resource limits, update signing, macOS helpers, test races</div>
+        </div>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const C = '#E8834A', X = '#6FA8DC';
+    const live = 'width: 7px; height: 7px; border-radius: 50%; background: #7BC67E';
+    const off = 'width: 7px; height: 7px; border-radius: 50%; border: 1.3px solid #948A80; box-sizing: border-box';
+    const ag = (name, vendor, on, state) => ({ name, vendor, dot: on ? live : off, color: on ? '#EDE6DF' : '#A39A91', state });
+    return {
+      projects: [
+        { name: 'chrisdmacrae.com', count: '2' },
+        { name: 'rexnotch', count: '' },
+        { name: 'scratch', count: '' },
+        { name: 'up360inc/inreachxr', count: '1' }
+      ],
+      days: [
+        { day: 'Yesterday', count: '23' },
+        { day: 'Tuesday', count: '14' },
+        { day: 'Monday', count: '33' },
+        { day: 'Sunday', count: '27' },
+        { day: 'Last week…', count: '' }
+      ],
+      running: [
+        { name: 'fix-pack', branch: 'thread/…/fix-pack', status: 'Turn done · tests running' },
+        { name: 'fix-disk', branch: 'thread/…/fix-disk', status: 'Working · 11m' },
+        { name: 'fix-uploads', branch: 'thread/…/fix-uploads', status: 'Working · 7m' }
+      ],
+      agents: [
+        ag('fix-disk', C, true, '11m'),
+        ag('fix-uploads', C, true, '7m'),
+        ag('fix-pack', C, true, 'idle'),
+        ag('audit-codex', X, false, 'removed'),
+        ag('fix-origin', C, false, 'removed'),
+        ag('fix-events', C, false, 'removed'),
+        ag('audit-claude', C, false, 'removed')
+      ],
+      pickers: [{ label: 'Claude Code' }, { label: 'Opus 5.5' }, { label: 'Effort: default' }]
+    };
+  }
+}
+</script>
+</body>
+</html>

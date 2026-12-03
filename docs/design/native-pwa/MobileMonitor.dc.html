@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>rux mobile — monitor</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#F0965F}a:hover{color:#F7B48A}
+button{font:inherit;color:inherit;cursor:default}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; display: flex; flex-direction: column; background: #1A1512; font-family: -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif; font-size: 16px; color: #EDE6DF; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums">
+  <div aria-hidden="true" style="height: 50px; flex-shrink: 0"></div>
+
+  <header style="padding: 44px 16px 10px; display: flex; flex-direction: column; gap: 12px">
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <h1 style="margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -0.02em">Monitor</h1>
+      <span style="font-size: 14px; color: #A39A91">Updated 5s ago</span>
+    </div>
+    <div role="tablist" aria-label="Monitor sections" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 2px; border-radius: 9px; background: rgba(255,255,255,0.08)">
+      <button role="tab" aria-selected="true" style="height: 32px; border: 0; border-radius: 7px; background: rgba(255,255,255,0.18); box-shadow: 0 1px 3px rgba(0,0,0,0.35); font-size: 14px; font-weight: 600">Overview</button>
+      <button role="tab" aria-selected="false" style="height: 32px; border: 0; border-radius: 7px; background: transparent; font-size: 14px; color: #C9C0B7">Hosts</button>
+      <button role="tab" aria-selected="false" style="height: 32px; border: 0; border-radius: 7px; background: transparent; font-size: 14px; color: #C9C0B7">Network</button>
+    </div>
+  </header>
+
+  <div style="flex: 1; overflow: hidden; padding: 4px 16px 0; display: flex; flex-direction: column; gap: 16px">
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+      <sc-for list="{{tiles}}" as="t" hint-placeholder-count="4">
+        <div style="padding: 12px 14px; border-radius: 12px; background: #241E1A; display: flex; flex-direction: column; gap: 2px">
+          <span style="font-size: 13px; color: #A39A91">{{t.label}}</span>
+          <span style="font-size: 26px; font-weight: 600; letter-spacing: -0.02em">{{t.value}}</span>
+          <span style="font-size: 12px; color: #948A80">{{t.sub}}</span>
+        </div>
+      </sc-for>
+    </div>
+
+    <section aria-label="Agent turns per day" style="padding: 14px; border-radius: 12px; background: #241E1A; display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-weight: 600">Turns per day</span><span style="font-size: 13px; color: #A39A91">474 · 14 days</span></div>
+      <div style="position: relative">
+        <div role="img" aria-label="Turns per day: zero until Nov 29, then 34, 115, 169, 110, and 46 today. Drag to scrub." onPointerMove="{{scrub}}" onPointerDown="{{scrub}}" onPointerLeave="{{leave}}" style="height: 130px; display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 3px; align-items: end; border-bottom: 1px solid rgba(255,255,255,0.18); touch-action: none">
+          <sc-for list="{{days}}" as="d" hint-placeholder-count="14">
+            <div style="height: {{d.h}}; background: {{d.fill}}; border-radius: 4px 4px 0 0"></div>
+          </sc-for>
+        </div>
+        <sc-if value="{{tip.show}}" hint-placeholder-val="{{ false }}">
+          <div style="position: absolute; top: -4px; left: {{tip.left}}; transform: translateX(-50%); padding: 5px 9px; border-radius: 8px; background: #3A312A; border: 1px solid rgba(255,255,255,0.14); font-size: 13px; white-space: nowrap; pointer-events: none"><span style="color: #A39A91">{{tip.date}}</span> <strong style="font-weight: 600">{{tip.value}}</strong></div>
+        </sc-if>
+      </div>
+      <div aria-hidden="true" style="display: flex; justify-content: space-between; font-size: 12px; color: #948A80"><span>Nov 20</span><span>Nov 27</span><span>Today</span></div>
+    </section>
+
+    <section aria-label="Spend by account" style="display: flex; flex-direction: column; gap: 6px">
+      <span style="padding: 0 4px; font-size: 13px; font-weight: 600; color: #A39A91">Spend · 7 days</span>
+      <div style="border-radius: 12px; background: #241E1A; overflow: hidden">
+        <sc-for list="{{spend}}" as="s" hint-placeholder-count="3">
+          <div style="min-height: 56px; display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-bottom: {{s.divider}}">
+            <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">{{s.name}}</span><span style="font-size: 13px; color: {{s.subColor}}">{{s.sub}}</span></span>
+            <span style="font-weight: 600; color: {{s.color}}">{{s.week}}</span>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </div>
+
+  <nav aria-label="Main" style="flex-shrink: 0; padding: 8px 24px 30px; display: flex; justify-content: space-around; background: rgba(36,30,26,0.94); border-top: 1px solid rgba(255,255,255,0.08)">
+    <sc-for list="{{tabs}}" as="t" hint-placeholder-count="3">
+      <a href="{{t.href}}" aria-current="{{t.current}}" style="min-width: 64px; display: flex; flex-direction: column; align-items: center; gap: 3px; color: {{t.color}}; text-decoration: none; font-size: 11px; font-weight: 500">
+        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="{{t.icon}}"></path></svg>
+        {{t.label}}
+      </a>
+    </sc-for>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const hov = this.state && this.state.hov;
+    const vals = [0,0,0,0,0,0,0,0,0,34,115,169,110,46];
+    const dates = ['Nov 20','Nov 21','Nov 22','Nov 23','Nov 24','Nov 25','Nov 26','Nov 27','Nov 28','Nov 29','Nov 30','Dec 1','Dec 2','Today'];
+    const tabs = [
+      { label: 'Work', href: 'MobileToday.dc.html', icon: 'M2.5 4h11M2.5 8h11M2.5 12h7' },
+      { label: 'Monitor', href: 'MobileMonitor.dc.html', icon: 'M1 8h3l2-5 4 10 2-5h3' },
+      { label: 'Settings', href: '#', icon: 'M8 5.8a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4zM8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4' }
+    ].map((t, i) => ({ ...t, current: i === 1 ? 'page' : 'false', color: i === 1 ? '#F0965F' : '#A39A91' }));
+    const sp = [
+      { name: 'Claude · default', sub: '7d quota 95% · near limit', subColor: '#F08A7E', week: '$1,421.96', color: '#EDE6DF' },
+      { name: 'Claude · up360', sub: 'API · estimated', subColor: '#A39A91', week: '$1,392.35', color: '#EDE6DF' },
+      { name: 'OpenAI · default', sub: '4 threads', subColor: '#A39A91', week: 'Not tracked', color: '#948A80' }
+    ];
+    return {
+      tabs,
+      tiles: [
+        { label: 'Threads working', value: '4 / 23', sub: 'today' },
+        { label: 'Turns today', value: '46', sub: '474 this week' },
+        { label: 'Hosts up', value: '3 / 3', sub: 'friday, jarvis, asus' },
+        { label: 'Disk free', value: '38 GB', sub: 'of 141 GB on asus' }
+      ],
+      days: vals.map((v, i) => ({ h: v === 0 ? '2px' : (v / 180 * 100) + '%', fill: v === 0 ? 'rgba(255,255,255,0.08)' : (hov === i ? '#F0965F' : '#D9733A') })),
+      tip: hov == null ? { show: false } : { show: true, left: ((hov + 0.5) / 14 * 100) + '%', date: dates[hov], value: vals[hov] },
+      scrub: (e) => { const r = e.currentTarget.getBoundingClientRect(); const i = Math.min(13, Math.max(0, Math.floor((e.clientX - r.left) / r.width * 14))); this.setState({ hov: i }); },
+      leave: () => this.setState({ hov: null }),
+      spend: sp.map((s, i) => ({ ...s, divider: i < sp.length - 1 ? '1px solid rgba(255,255,255,0.06)' : '0' }))
+    };
+  }
+}
+</script>
+</body>
+</html>
