@@ -1323,12 +1323,7 @@ button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font
 .subagent-context { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 12px 0; color: var(--muted); }
 .subagent-context a { color: var(--accent); }
 @media (max-width: 899px) {
-  #hdr .agent-chat-header { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 2px 8px; padding-block: 5px; }
-  #hdr .agent-chat-header .back { grid-area: 1 / 1 / span 2; }
-  #hdr .agent-chat-header .title { grid-area: 1 / 2; min-width: 0; font-size: 15px; }
-  #hdr .agent-chat-header .thread-phone-status { display: block; grid-area: 2 / 2; text-align: left; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #hdr .agent-chat-header :is(.crumb, .sep, .agent-header-meta, .tproj) { display: none; }
-  .agent-chat-header .agent-chat-actions { grid-area: 1 / 3 / span 2; }
   .agent-chat-actions .agent-switch button { min-width: 28px; }
   #tstrip .chips .achip { flex: none; max-width: none; }
 }
@@ -1450,16 +1445,31 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 }
 .thread-info { display: none; }
 .thread-phone-status { display: none; }
-@media (max-width: 599px) {
-  #hdr .thdr.thread-phone-header { display: grid; grid-template-columns: 64px minmax(0, 1fr) 64px; gap: 2px 6px; }
-  #hdr .thread-phone-header .back { grid-area: 1 / 1 / span 2; color: var(--accent); font-size: 15px; white-space: nowrap; }
-  #hdr .thread-phone-header .title { grid-area: 1 / 2; min-width: 0; text-align: center; font-size: 15px; }
-  .thread-phone-status { display: block; grid-area: 2 / 2; text-align: center; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #hdr .thread-phone-header .thread-info { grid-area: 1 / 3 / span 2; justify-self: end; justify-content: center; width: 44px; height: 44px; }
-  #hdr .thread-phone-header :is(.pill, .tproj) { display: none; }
-  #hdr .thread-phone-header .menu { grid-area: 3 / 3; justify-self: end; }
-  #hdr .thread-phone-header > a.btn { grid-area: 3 / 1 / 4 / 3; justify-self: start; align-self: center; white-space: nowrap; } /* a manager's + thread */
+.back-label { display: none; }
+/* A phone's or tablet's chat header (a thread, manager, lead or a task's agent): one row like a
+   native navigation bar. The back chevron and its label on the left, the title centred with its
+   status · branch under it, and ⋯ and ⓘ side by side on the right, 44px each. The two sides are
+   the same width, so the title stays centred and ends in … before it reaches either. */
+@media (max-width: 899px) {
+  #hdr:has(> .thdr:is(.thread-phone-header, .agent-chat-header)) { min-height: 52px; max-width: none; padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right)); }
+  #hdr .thdr:is(.thread-phone-header, .agent-chat-header) { display: grid; grid-template-columns: 88px minmax(0, 1fr) 44px 44px; align-items: center; align-content: center; gap: 0; min-height: 52px; padding-block: 2px; }
+  #hdr .thdr:is(.thread-phone-header, .agent-chat-header) > .back { grid-area: 1 / 1 / span 2; justify-self: start; display: inline-flex; align-items: center; gap: 1px; width: auto; min-width: 44px; min-height: 44px; font-size: 17px; color: var(--accent); white-space: nowrap; }
+  #hdr .thdr:is(.thread-phone-header, .agent-chat-header) > .back svg { flex: none; margin-left: -4px; }
+  #hdr .thdr:is(.thread-phone-header, .agent-chat-header) .back-label { display: inline; }
+  #hdr .thread-phone-header > .title, #hdr .agent-chat-header .agent-identity { grid-area: 1 / 2; min-width: 0; margin-inline: 6px; }
+  #hdr .thdr:is(.thread-phone-header, .agent-chat-header) .title { display: block; text-align: center; font-size: 17px; font-weight: 600; line-height: 1.25; }
+  #hdr .thdr:is(.thread-phone-header, .agent-chat-header) .thread-phone-status { display: block; text-align: center; font-size: 12px; line-height: 1.3; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #hdr .thread-phone-header > .thread-phone-status { grid-area: 2 / 2; margin-inline: 6px; }
+  #hdr .thread-phone-header :is(.pill, .tproj, .guest-badge), #hdr .thread-phone-header > a.btn { display: none; } /* a manager's + thread is in ⋯ */
+  #hdr .thread-phone-header > .menu { grid-area: 1 / 3 / span 2; }
+  #hdr .thread-phone-header > .thread-info { grid-area: 1 / 4 / span 2; }
+  #hdr .thdr:is(.thread-phone-header, .agent-chat-header) :is(.menu > .icon-btn, .thread-info, .agent-details-toggle) { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; color: var(--accent); }
+  #hdr .thdr:is(.thread-phone-header, .agent-chat-header) .menu-pop { top: 44px; }
+  #hdr .agent-chat-header .agent-identity { display: block; }
+  #hdr .agent-chat-header .agent-identity-line { display: block; }
+  #hdr .agent-chat-header > :is(.agent-chat-actions, .guest-badge) { grid-area: 1 / 3 / span 2 / span 2; justify-self: end; gap: 0; margin: 0; }
 }
+@media (max-width: 359px) { #hdr .thdr:is(.thread-phone-header, .agent-chat-header) .back-label { display: none; } }
 .native-dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line3); border-radius: 14px; padding: 16px; margin: auto; width: min(520px, calc(100% - 24px)); }
 .native-dialog::backdrop { background: var(--scrim); }
 .native-dialog .scard2 { margin: 8px 0 0; }
@@ -1540,8 +1550,6 @@ body[data-work-panel] .pane > .agent-inspector { grid-row-end: 3; }
 .agent-inspector .akv { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 3px 6px 14px; }
 .agent-inspector .akv h3 { text-transform: none; letter-spacing: normal; }
 @media (max-width: 899px) {
-  #hdr .agent-chat-header .agent-identity { grid-area: 1 / 2 / span 2; }
-  #hdr .agent-chat-header .agent-identity :is(.title, .thread-phone-status) { display: block; }
   .agent-identity :is(.agent-branch, .pill), .agent-chat-actions :is(.agent-switch, .agent-stop) { display: none; }
 }
 body[data-work-panel][data-view="thread"] #app > .pane:has(> .basic-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr) var(--details-column, clamp(174px, var(--saved-work-details-width, 26%), 43vw)); }
@@ -5399,10 +5407,12 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const canReview = !sub && !isGuest(); // the queue is the owner's; friends leave feedback instead
   const rvPanel = canReview ? reviewPanel(id) : null;
   let rvTimer = 0, reviewOpened = false;
-  const back = ag ? h("a", { class: "back", href: "#/t/" + encodeURIComponent(ag.task), "aria-label": "Back to the task", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, "‹")
+  // On a phone or tablet: a chevron and where it goes back to, as a native navigation bar has.
+  const backLabel = (label) => [ico("M15 18l-6-6 6-6", 24, { "stroke-width": 2.2 }), h("span", { class: "back-label" }, label)];
+  const back = ag ? h("a", { class: "back", href: "#/t/" + encodeURIComponent(ag.task), "aria-label": "Back to the task", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, ...(!WORK_PANEL && narrow() ? backLabel("Task") : ["‹"]))
     : sub ? h("a", { class: "back", href: parentHref, "aria-label": "Back to parent thread", title: "Back to parent thread", onclick: e => { if (linkBack()) e.preventDefault(); } }, "‹")
     : BAR ? h("button", { type: "button", class: "back", "aria-label": "Back", onclick: () => { if (!linkBack()) parent.postMessage({ rux: "panel-back" }, location.origin); } }, "‹")
-    : h("a", { class: "back", href: "#/", "aria-label": "Back", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, details && narrow() ? "‹ Today" : "‹");
+    : h("a", { class: "back", href: "#/", "aria-label": "Back", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, ...(details && narrow() ? backLabel("Today") : ["‹"]));
   const crumb = ag ? h("a", { class: "crumb", href: "#/t/" + encodeURIComponent(ag.task), title: "the task" }, taskCache.get(ag.task)?.orchestrator?.title || "task") : null;
   if (ag) titleEl.textContent = ag.name;
   const agentBranch = ag ? h("span", { class: "agent-branch" }) : null;
@@ -5430,7 +5440,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
 
   function drawHead(m) {
     const st = sub ? "read only" : m.archived ? "archived" : m.kind === "lead.past" ? "read only" : m.status === "destroyed" ? "destroyed" : statusText(m);
-    phoneStatus.textContent = [st, m.branch, m.model ? agentModel(m) : null].filter(Boolean).join(" · ");
+    phoneStatus.textContent = [isGuest() ? "watching" : null, st, m.branch, m.model ? agentModel(m) : null].filter(Boolean).join(" · ");
     statusHolder.replaceChildren(...[h("span", { class: "pill " + threadStatusClass(m) }, h("span", { class: "dot " + (offline(m) ? "" : m.status) }), st),
       m.branch ? h("span", { class: "pill shrink", title: "branch" + (commit ? " · last pushed commit" : "") }, ico(ICON_BRANCH, 13), h("span", { class: "pt" }, m.branch + (commit ? " · " + commit : ""))) : null,
       m.account ? h("span", { class: "pill acct shrink", title: "model account (pinned when the thread started)" }, h("span", { class: "pt" }, accountLabel(m))) : null].filter(Boolean));
@@ -5646,6 +5656,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       h("div", { class: "info" }, meta?.repo ? shortRepo(meta.repo) + (meta.branch ? "@" + meta.branch : "") : "blank workspace"),
       meta?.guest ? h("div", { class: "info" }, (proj ? "manager · " : "") + meta.guest) : null,
       meta?.cpus || meta?.memory ? h("div", { class: "info" }, guestSize(meta)) : null,
+      proj && !isGuest() && narrow() ? h("button", { onclick: () => { closeMenu(); location.hash = "#/new/p/" + encodeURIComponent(proj.id); } }, "new thread") : null, // the header's + thread, on a phone
       h("button", { onclick: () => { closeMenu(); openShare(id, meta?.title, refresh); } }, (meta?.shared || []).length ? `share · ${meta.shared.length}` : "share…"),
       !proj && !meta?.archived ? h("button", { onclick: archive }, "archive") : null,
       !proj && meta?.archived ? h("button", { onclick: () => setArchived(false) }, "unarchive") : null,
