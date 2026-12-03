@@ -94,6 +94,8 @@ func taskDemo(t *testing.T) (*server, map[string]*thread) {
 // and the phone's one-line roster.
 func TestWebTaskPage(t *testing.T) {
 	s, th := taskDemo(t)
+	child := taskThread(t, s, threadMeta{ID: "child", Parent: "B", Token: "child-token", Title: "Check rounding tests", Status: "idle"})
+	appendAt(child, time.Now(), `{"type":"assistant","message":{"content":[{"type":"text","text":"The rounding regression passes."}]}}`)
 	app, _ := s.routes()
 	if addr := os.Getenv("RUX_TASK_DEMO"); addr != "" { // a long-running demo, for screenshots
 		ln, err := net.Listen("tcp", addr)
@@ -269,6 +271,10 @@ func TestWebTaskPage(t *testing.T) {
 	(&webPage{t: t, b: b}).shot("phone-agent-details.png")
 	b.eval(`document.querySelector(".agent-sheet header button").click(); document.querySelector(".agent-switch button[aria-label='Next agent']").click()`, nil)
 	waitJS("the next agent button", `location.hash === "#/t/T/a/critic"`)
+	b.navigate(srv.URL + "/#/t/B/s/child")
+	waitJS("the read-only nested transcript", `document.querySelector(".tx")?.innerText.includes("The rounding regression passes.") &&
+		document.querySelector("#ftr .composer-card.locked") && document.querySelector(".subagent-context a")?.getAttribute("href") === "#/t/B"`)
+	(&webPage{t: t, b: b}).shot("phone-nested-agent-chat.png")
 }
 
 func lastOutboxText(th *thread) string {
