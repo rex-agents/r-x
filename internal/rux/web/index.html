@@ -211,7 +211,7 @@ main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; min-height:
 .field.mpick .ddl { min-width: 0; max-width: 100%; }
 .field.mpick .ddl select.sel { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .field { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); padding: 10px 2px; }
-#set-autopick-box, #set-budget-box { flex-wrap: wrap; } #set-autopick-box > *, #set-budget-box > * { min-width: 0; } #set-autopick-box .pnote, #set-budget-box .pnote { flex-basis: 100%; }
+#set-autopick-box, #set-budget-box { flex-direction: column; align-items: flex-start; gap: 6px; } #set-autopick-box > *, #set-budget-box > * { max-width: 100%; } #set-autopick-box label::after, #set-budget-box label::after { content: none; } #set-autopick-box label { color: var(--text); } #set-autopick-box input[type=checkbox] { width: auto; flex: none; }
 .field label { color: var(--muted); flex: none; font-size: 13px; }
 .field label::after { content: ":"; }
 .field:focus-within { border-color: var(--accent); }
