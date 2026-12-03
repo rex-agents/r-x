@@ -19,6 +19,11 @@ files are stored in `~/.rux/threads/ID/assets/` and shown inline in the thread:
   anything else (PDFs too) is a download. Shared files are served sandboxed, so one opened directly
   (an SVG, say) can't run script.
 
+Each shared file gets a name of its own (`NNN-name`), so two shares never replace each other. A
+thread's shared files (shares, screenshots, attachments and reported results) may take 1 GB
+together, and all threads' 20 GB; `rux serve --files-per-thread` and `--files-total` change that.
+A file over either is refused, and the error says which limit and how full it is.
+
 Images Claude opens with its Read tool also show up in the thread.
 
 ## Attaching files to a message

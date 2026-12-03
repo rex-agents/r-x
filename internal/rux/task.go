@@ -555,7 +555,7 @@ func (s *server) taskEvents(task *thread) int {
 	n := 0
 	for _, t := range append([]*thread{task}, s.childrenOf(task)...) {
 		t.mu.Lock()
-		n += len(t.events)
+		n += int(t.lastIDLocked())
 		t.mu.Unlock()
 	}
 	return n
@@ -594,15 +594,31 @@ var bTrue, bFalse = true, false
 
 // digestLocked brings t's timeline digest up to date with its log and returns it. t.mu is held.
 func (t *thread) digestLocked() []tlItem {
-	for ; t.digested < len(t.events); t.digested++ {
-		line := t.events[t.digested]
-		var se storedEvent
-		if json.Unmarshal(line, &se) != nil {
-			continue
-		}
-		t.digestEvent(se)
+	if t.digested < t.evBase { // events no longer in memory: from the log
+		t.diskReaderLocked().each(t.digested+1, t.evBase, func(id int64, line []byte) bool {
+			t.digestLine(line)
+			t.digested = id
+			return true
+		})
+		t.digested = t.evBase
+	}
+	for ; t.digested < t.lastIDLocked(); t.digested++ {
+		t.digestLine(t.memEventLocked(t.digested + 1))
+	}
+	if over := len(t.digest) - maxDigest; over > maxDigest/4 { // the timeline reaches back this far
+		t.digest = append([]tlItem(nil), t.digest[over:]...)
 	}
 	return t.digest
+}
+
+// maxDigest is how many timeline items a thread keeps.
+const maxDigest = 20000
+
+func (t *thread) digestLine(line []byte) {
+	var se storedEvent
+	if json.Unmarshal(line, &se) == nil {
+		t.digestEvent(se)
+	}
 }
 
 func (t *thread) digestEvent(se storedEvent) {
@@ -807,10 +823,7 @@ func (s *server) noteDirectMessage(t *thread, text string) {
 	parent, name, id := t.meta.Parent, t.meta.Name, t.meta.ID
 	local := t.meta.ParentAuthority == "" || t.meta.ParentAuthority == s.authName()
 	if parent != "" && local {
-		t.directNotes = append(t.directNotes, clipText(text, 1000))
-		if len(t.directNotes) > 10 {
-			t.directNotes = t.directNotes[len(t.directNotes)-10:]
-		}
+		t.addDirectNoteLocked(clipText(text, 1000))
 	}
 	t.mu.Unlock()
 	p := s.get(parent)
@@ -1099,4 +1112,13 @@ func engineName(m *threadMeta) string {
 		return "codex"
 	}
 	return "claude-code"
+}
+
+// addDirectNoteLocked keeps a note for the orchestrator's next news of t: the latest 10.
+// Hold t.mu.
+func (t *thread) addDirectNoteLocked(note string) {
+	t.directNotes = append(t.directNotes, note)
+	if len(t.directNotes) > 10 {
+		t.directNotes = append([]string(nil), t.directNotes[len(t.directNotes)-10:]...)
+	}
 }

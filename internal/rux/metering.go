@@ -528,7 +528,7 @@ func (s *server) announce(t *thread, scope string, b *authapi.Budget, usd float6
 	}
 	t.appendLocked("rux", 0, ruxEv("rux_budget", "scope", scope, "level", lvl, "raised", raised, "usd", round4(usd), "tokens", tok, "limit", lim, "text", text))
 	if scope == "agent" && lvl == budgetWarn && !raised {
-		t.directNotes = append(t.directNotes, "rux: "+text) // the orchestrator hears with the agent's next news
+		t.addDirectNoteLocked("rux: " + text) // the orchestrator hears with the agent's next news
 	}
 	parent, pa := m.Parent, m.ParentAuthority
 	t.mu.Unlock()

@@ -50,25 +50,38 @@ func (t *thread) noteStorage(what string, err error) {
 	}
 }
 
-// writeEventLocked writes an event's line to events.jsonl after any still waiting. A failed
-// write keeps them all for the next try. Hold t.mu.
+// writeEventLocked keeps an event's line in memory (the window, eventlog.go) and writes it to
+// events.jsonl after any still waiting. A failed write keeps them all, in memory too, for the
+// next try. Hold t.mu.
 func (t *thread) writeEventLocked(line []byte) {
-	if t.logf == nil {
-		return // a thread with no directory (tests)
+	if t.logf != nil { // a thread with no directory (tests) only keeps it
+		t.store.pending = append(t.store.pending, line) // first, so the window keeps it until it's written
 	}
-	t.store.pending = append(t.store.pending, line)
+	t.keepEventLocked(line, -1) // its index mark is recorded when it's written
 	t.flushEventsLocked()
 }
 
-// flushEventsLocked writes the events waiting for the disk. Hold t.mu.
+// flushEventsLocked writes the events waiting for the disk, recording an index mark where a
+// line is actually written, and lets written ones leave the window. Hold t.mu.
 func (t *thread) flushEventsLocked() {
 	if t.logf == nil {
 		return
 	}
 	for len(t.store.pending) > 0 {
-		if err := appendLine(t.logf, t.store.pending[0], false); err != nil {
+		id := t.lastIDLocked() - int64(len(t.store.pending)) + 1
+		line := t.store.pending[0]
+		if err := appendLine(t.logf, line, false); err != nil {
+			if st, serr := t.logf.Stat(); serr != nil || st.Size() != t.logSize {
+				t.logSize = -1 // a partial line may be left: offsets after this aren't known
+			}
 			t.noteStorage("events.jsonl", err)
 			return
+		}
+		if t.logSize >= 0 {
+			if (id-1)%evMarkEvery == 0 {
+				t.evMarks = append(t.evMarks, evMark{id, t.logSize})
+			}
+			t.logSize += int64(len(line)) + 1
 		}
 		t.store.pending[0] = nil
 		t.store.pending = t.store.pending[1:]
@@ -76,6 +89,7 @@ func (t *thread) flushEventsLocked() {
 	if len(t.store.pending) == 0 {
 		t.store.pending = nil
 	}
+	t.trimEventsLocked()
 	t.noteStorage("events.jsonl", nil)
 }
 
@@ -132,20 +146,26 @@ func (t *thread) healthEventLocked() {
 // usagePath is where a thread's metered use is kept.
 func (t *thread) usagePath() string { return filepath.Join(t.dir, "usage.json") }
 
-// placeEventLocked keeps a loaded event's id equal to its place in t.events (events[i] has id
-// i+1). Writes lost to a full disk leave holes: the ids missing before this one become
-// rux_gap placeholders, which the apps skip, so ids already seen are never handed out again.
-// An id that repeats an earlier one (from before writes were checked) is numbered on from the
-// last. It returns the line to keep. Hold t.mu, or own t.
-func (t *thread) placeEventLocked(line []byte, se *storedEvent) []byte {
-	next := int64(len(t.events)) + 1
-	if se.ID <= 0 || se.ID == next {
+// placeEventLocked keeps a loaded event's id equal to its place in the thread's events (the
+// next id is lastIDLocked()+1). Writes lost to a full disk leave holes: the ids missing before
+// this one become rux_gap placeholders, which the apps skip, so ids already seen are never
+// handed out again. An id that repeats an earlier one (from before writes were checked) is
+// numbered on from the last. It's the rule diskEventID reads events.jsonl back by. off is where
+// the line starts in events.jsonl (-1: not known). It returns the line to keep. Hold t.mu, or
+// own t.
+func (t *thread) placeEventLocked(line []byte, id, off int64) []byte {
+	next := t.lastIDLocked() + 1
+	if id <= 0 || id == next {
 		return line
 	}
-	if se.ID > next {
-		for id := next; id < se.ID; id++ {
-			t.events = append(t.events, gapLine(id))
+	if id > next {
+		for g := next; g < id; g++ {
+			t.keepEventLocked(gapLine(g), off) // a mark here finds the next line on disk, whose id is later
 		}
+		return line
+	}
+	var se storedEvent
+	if json.Unmarshal(line, &se) != nil {
 		return line
 	}
 	se.ID = next

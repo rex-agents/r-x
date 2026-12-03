@@ -4725,6 +4725,8 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   // drawn only from rux; a runner's are its agent's stream and the few about itself.
   function render(ev, src) {
     if (typeof ev.type !== "string" || (ev.type.startsWith("rux_") && src !== "rux" && !RUNNER_RUX.has(ev.type))) return;
+    // An event over the size cap, replaced by a stand-in (eventcap.go): say so, as plain text.
+    if (typeof ev.truncated === "number" && typeof ev.text === "string") add(h("div", { class: "done" }, ev.text));
     switch (ev.type) {
       case "rux_imported": { // a turn the guest reported that rux didn't queue (typed in a native session): its text, not yours
         owed = 0;

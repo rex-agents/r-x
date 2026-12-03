@@ -77,6 +77,9 @@ type overview struct {
 }
 
 // viewer tracking: tailnet IPs that requested the app recently.
+// maxViewers bounds the addresses viewers remembers.
+const maxViewers = 1024
+
 type viewers struct {
 	mu   sync.Mutex
 	seen map[string]time.Time
@@ -91,7 +94,18 @@ func (v *viewers) note(r *http.Request) {
 	if v.seen == nil {
 		v.seen = map[string]time.Time{}
 	}
-	v.seen[ip] = time.Now()
+	now := time.Now()
+	if len(v.seen) >= maxViewers { // forget the ones not seen lately
+		for k, at := range v.seen {
+			if now.Sub(at) > time.Hour {
+				delete(v.seen, k)
+			}
+		}
+		if len(v.seen) >= maxViewers {
+			clear(v.seen)
+		}
+	}
+	v.seen[ip] = now
 	v.mu.Unlock()
 }
 
@@ -445,4 +459,24 @@ func (s *server) handleOverviewStream(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+}
+
+// onceSet tells whether a key is new, remembering at most 1000 (then it starts over), for
+// logging each once.
+type onceSet struct {
+	mu   sync.Mutex
+	keys map[string]bool
+}
+
+func (o *onceSet) first(key string) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.keys[key] {
+		return false
+	}
+	if o.keys == nil || len(o.keys) >= 1000 {
+		o.keys = map[string]bool{}
+	}
+	o.keys[key] = true
+	return true
 }

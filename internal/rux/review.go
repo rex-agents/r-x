@@ -1107,8 +1107,8 @@ const maxShotsPerSend = 10
 // review.Batch numbers only the images that are attached.
 //
 // Copies get unguessable names, so if the send fails, nobody can find one: only the message's
-// events have its URL. They aren't removed, as storeAssetBytes numbers files by how many there
-// are, and could then replace another file.
+// events have its URL. They aren't removed: they count towards the thread's shared-files quota
+// like any other.
 func (s *server) reviewShots(t *thread, notes []review.Feedback) []attachment {
 	var files []attachment
 	for i := range notes {
