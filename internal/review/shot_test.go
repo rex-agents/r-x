@@ -123,7 +123,7 @@ func TestNotesGoToShotsAndScreenshotsStayPrivate(t *testing.T) {
 	c := client()
 	do(t, c, "GET", f.srv.URL+Prefix+"t/rv1", nil, "")
 	u, _ := url.Parse(f.srv.URL)
-	c.Jar.SetCookies(u, []*http.Cookie{{Name: appCookiePrefix("rv1") + "session", Value: "abc"}, {Name: "elsewhere", Value: "1"}})
+	c.Jar.SetCookies(u, []*http.Cookie{{Name: AppCookiePrefix("rv1") + "session", Value: "abc"}, {Name: "elsewhere", Value: "1"}})
 	body := `{"kind":"pin","comment":"x","shot":"/forged.png","shot_note":"forged","scroll":{"x":0,"y":120},
 		"element":{"selector":"#a","tag":"a","rect":{"x":0,"y":0,"w":1,"h":1},"components":["Buy","Card","List","Page","App","Root","Router","Provider","Extra"],"source":"src/Buy.tsx:4:2"}}`
 	if code, out, _ := do(t, c, "POST", f.srv.URL+Prefix+"feedback", map[string]string{"Content-Type": "application/json"}, body); code != http.StatusCreated {

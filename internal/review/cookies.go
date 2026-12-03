@@ -92,17 +92,17 @@ func (h *Host) checkReview(v, login string, now time.Time) (string, bool) {
 	return string(id), true
 }
 
-// appCookiePrefix is what the app's cookies are called by in the reviewer's browser: cookies
+// AppCookiePrefix is what the app's cookies are called by in the reviewer's browser: cookies
 // ignore ports, so the hostname's cookies are shared with whatever else it serves, other reviews
 // included. The app only sees, and only sets, cookies under its own review's prefix.
-func appCookiePrefix(reviewID string) string {
+func AppCookiePrefix(reviewID string) string {
 	sum := sha256.Sum256([]byte("rx-review-app-cookie\x00" + reviewID))
 	return "rv_" + hex.EncodeToString(sum[:8]) + "_"
 }
 
 // appCookies are a request's cookies for the review's app: those under its prefix, without it.
 func appCookies(r *http.Request, reviewID string) []*http.Cookie {
-	prefix := appCookiePrefix(reviewID)
+	prefix := AppCookiePrefix(reviewID)
 	var out []*http.Cookie
 	for _, c := range r.Cookies() {
 		if name, ok := strings.CutPrefix(c.Name, prefix); ok && name != "" {
@@ -142,7 +142,7 @@ func cookieName(s string) bool {
 // worker's scope.
 func filterResponseHeaders(h http.Header, reviewID string) {
 	if lines := h.Values("Set-Cookie"); len(lines) > 0 {
-		prefix := appCookiePrefix(reviewID)
+		prefix := AppCookiePrefix(reviewID)
 		h.Del("Set-Cookie")
 		for _, l := range lines {
 			if out, ok := prefixSetCookie(l, prefix); ok {

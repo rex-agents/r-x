@@ -194,7 +194,7 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case Prefix + "cookie.js":
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		prefix, _ := json.Marshal(appCookiePrefix(sess.Review))
+		prefix, _ := json.Marshal(AppCookiePrefix(sess.Review))
 		fmt.Fprintf(w, cookieShim, prefix)
 		return
 	case Prefix + "me":

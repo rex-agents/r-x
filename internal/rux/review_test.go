@@ -394,7 +394,7 @@ func TestReviewScreenshotsAndRounds(t *testing.T) {
 	}
 	var v reviewView
 	rcall(t, c, "POST", rig.app.URL+"/review?thread=t1", agent, `{"port":5173}`, &v)
-	sam := map[string]string{"Tailscale-User-Login": "sam@example.com", "Tailscale-User-Name": "Sam", "Cookie": "cart=3"}
+	sam := map[string]string{"Tailscale-User-Login": "sam@example.com", "Tailscale-User-Name": "Sam", "Cookie": review.AppCookiePrefix(v.ID) + "cart=3; unrelated=1"}
 	reviewer := jarClient()
 	rcall(t, reviewer, "GET", rig.tailnet.URL+review.Prefix+"t/"+v.ID, sam, "", nil)
 	note := func(comment string) {

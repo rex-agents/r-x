@@ -134,7 +134,7 @@ func TestTailnetEntryAndProxy(t *testing.T) {
 		t.Errorf("csp %q", csp)
 	}
 	// What the dev server sees: its own host, no review cookie, no Tailscale identity.
-	_, echo, _ := do(t, c, "GET", f.srv.URL+"/echo", map[string]string{"Tailscale-User-Login": "sam@example.com", "Cookie": appCookiePrefix("rv1") + "app=1; other=2; " + appCookiePrefix("rv2") + "app=3", "Origin": f.srv.URL}, "")
+	_, echo, _ := do(t, c, "GET", f.srv.URL+"/echo", map[string]string{"Tailscale-User-Login": "sam@example.com", "Cookie": AppCookiePrefix("rv1") + "app=1; other=2; " + AppCookiePrefix("rv2") + "app=3", "Origin": f.srv.URL}, "")
 	var seen struct {
 		Host    string
 		Headers http.Header

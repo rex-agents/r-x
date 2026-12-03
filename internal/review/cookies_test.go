@@ -73,7 +73,7 @@ func TestAppCookiesStayWithTheirReview(t *testing.T) {
 		"&c=" + url.QueryEscape(sessionCookie+"=y") + "&c=" + url.QueryEscape("bad name=z") + "&c=" + url.QueryEscape("=nameless")
 	_, _, hdr := do(t, one, "GET", srv.URL+set, sam, "")
 	got := hdr.Values("Set-Cookie")
-	p1 := appCookiePrefix("rv1")
+	p1 := AppCookiePrefix("rv1")
 	want := []string{p1 + "sid=a1; Path=/; HttpOnly", p1 + reviewCookie + "=x", p1 + sessionCookie + "=y"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("Set-Cookie %q, want %q", got, want)
@@ -86,7 +86,7 @@ func TestAppCookiesStayWithTheirReview(t *testing.T) {
 	for _, c := range []*http.Client{one, two} {
 		c.Jar.SetCookies(u, []*http.Cookie{
 			{Name: p1 + "sid", Value: "a1"},
-			{Name: appCookiePrefix("rv2") + "sid", Value: "b2"},
+			{Name: AppCookiePrefix("rv2") + "sid", Value: "b2"},
 			{Name: "grafana_session", Value: "other"},
 		})
 	}
@@ -125,7 +125,7 @@ func TestCookieShimRunsFirst(t *testing.T) {
 		t.Fatalf("shim not first in head: %s", page)
 	}
 	_, js, hdr := do(t, c, "GET", srv.URL+Prefix+"cookie.js", sam, "")
-	prefix, _ := json.Marshal(appCookiePrefix("rv1"))
+	prefix, _ := json.Marshal(AppCookiePrefix("rv1"))
 	if !strings.Contains(js, string(prefix)) || !strings.HasPrefix(hdr.Get("Content-Type"), "text/javascript") {
 		t.Errorf("shim %s", js)
 	}
