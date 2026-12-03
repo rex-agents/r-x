@@ -1398,12 +1398,28 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 }
 
 .palette-trigger { padding: 5px 9px; text-align: left; border-radius: 7px; background: var(--raise); color: var(--text); }
-.palette-trigger kbd { float: right; margin-left: 10px; }
-#command-palette { margin-top: min(16vh, 120px); }
-#command-palette input { padding: 8px 10px 12px; border-bottom: 1px solid var(--line); font-size: 16px; }
-.palette-results { max-height: 52vh; overflow: auto; padding-top: 8px; }
-.palette-results a { display: block; padding: 7px 10px; border-radius: 6px; }
-.palette-results a:hover, .palette-results a[data-selected] { background: var(--raise); color: var(--bright); }
+.palette-trigger > svg, .palette-input > svg { flex: none; color: var(--muted); }
+.palette-trigger kbd { margin-left: auto; }
+#command-palette { width: min(640px, calc(100% - 24px)); margin-top: min(16vh, 120px); padding: 0; background: var(--raise); overflow: hidden; }
+.palette-input, .palette-footer { display: flex; align-items: center; gap: 12px; padding: 0 18px; }
+.palette-input { height: 54px; border-bottom: 1px solid var(--line); }
+.palette-input input { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; outline: 0; font-size: 17px; }
+#command-palette kbd { border-radius: 4px; padding: 2px 6px; background: var(--panel); color: var(--muted); font: 11px var(--sans); }
+.palette-results { max-height: 52dvh; overflow: auto; padding: 8px; }
+.palette-results h2 { padding: 8px 10px 4px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.palette-results a { display: flex; align-items: center; min-height: 36px; gap: 10px; padding: 0 10px; border-radius: 8px; }
+.palette-results a:hover, .palette-results a[data-selected] { background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--bright); }
+.palette-row-icon { flex: 0 0 15px; color: var(--muted); text-align: center; }
+.palette-row-label, .palette-row-context { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.palette-row-label { font-weight: 500; }
+.palette-row-context { color: var(--muted); }
+.palette-row-status { margin-left: auto; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.palette-footer { min-height: 36px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11.5px; }
+.palette-footer span:last-child { margin-left: auto; }
+@media (max-width: 599px) {
+  .palette-footer .palette-keyboard, .palette-row-context { display: none; }
+  .palette-results a { min-height: 44px; }
+}
 
 .native-settings { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 24px; align-items: start; }
 .settings-nav { display: grid; position: sticky; top: 0; gap: 4px; padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
@@ -1573,7 +1589,7 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 .sidebar-search { display: none; }
 @media (min-width: 1100px) {
   body:has(.pack.split) #top > .palette-trigger { display: none; }
-  .pack.split .sidebar-search { display: block; margin: 10px 12px 0; }
+  .pack.split .sidebar-search { display: flex; align-items: center; gap: 8px; min-height: 32px; margin: 10px 12px 0; }
   .mon-dash .ui-grid:has(> [data-anchor="monitor:daily"]) { grid-template-columns: minmax(0, 8fr) minmax(0, 5fr) !important; }
 }
 @media (min-width: 900px) {
@@ -2279,7 +2295,7 @@ function showSettings(keep) {
   const nav = h("nav", { class: "settings-nav", "aria-label": "Settings sections" });
   const search = h("input", { type: "search", placeholder: "Search", "aria-label": "Search settings" });
   const noMatch = h("span", { class: "settings-no-match", role: "status", hidden: true }, "No matching settings");
-  const searchIcon = ico("M16 16l5 5M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z", 14);
+  const searchIcon = ico(SEARCH_ICON, 14);
   const settingsIcons = {
     General: "M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4",
     Appearance: "M12 3a9 9 0 1 0 0 18V3Z",
@@ -2487,17 +2503,22 @@ function route() {
   else if (location.hash === "#/new") { document.body.dataset.view = "new"; showNew(); }
   else { location.replace("#/"); }
 }
+const SEARCH_ICON = "M16 16l5 5M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z";
 function openPalette() {
   if (PANEL || isGuest() || $(".setup, dialog:modal")) return;
   const input = h("input", { type: "search", placeholder: "Search or run a command", "aria-label": "Search commands", autofocus: true });
   const list = h("div", { class: "palette-results" });
-  const dialog = h("dialog", { id: "command-palette", class: "native-dialog", "aria-label": "Command palette" }, input, list);
-  const commands = [
-    ["Today", "#/today"], ["Work", "#/"], ["Monitor", "#/monitor"], ["Settings", "#/settings"],
-    ["New thread", "#/new"], ["New project", "#/new-project"], ["Archive", "#/archive"],
-    ...projects.filter(p => !p.archived).map(p => [p.name, "#/p/" + encodeURIComponent(p.id)]),
-    ...threads.filter(t => !t.archived && t.status !== "destroyed").map(t => [t.title || t.id, "#/t/" + encodeURIComponent(t.id)]),
-  ];
+  const dialog = h("dialog", { id: "command-palette", class: "native-dialog", "aria-label": "Command palette" },
+    h("div", { class: "palette-input" }, ico(SEARCH_ICON, 18), input, h("button", { type: "button", "aria-label": "Close command palette", onclick: () => dialog.close() }, h("kbd", {}, "esc"))),
+    list, h("footer", { class: "palette-footer" }, ...["↑↓ Navigate", "↩ Open", "⌘↩ Open in new window"].map(label => h("span", { class: "palette-keyboard" }, label)), h("span", {}, "Type > for commands")));
+  const openThreads = threads.filter(t => !t.archived && t.status !== "destroyed");
+  const sections = {
+    Agents: openThreads.flatMap(t => (t.agents || []).filter(a => a.name).map(a => [a.name, agentHref(t.id, a.name), "›_", t.title || t.id, a.status])),
+    Commands: [["Today", "#/today", "◷"], ["Work", "#/", "≡"], ["Monitor", "#/monitor", "∿"], ["Settings", "#/settings", "⚙"],
+      ["New thread", "#/new", "+"], ["New project", "#/new-project", "▸"], ["Archive", "#/archive", "□"]],
+    Projects: projects.filter(p => !p.archived).map(p => [p.name, "#/p/" + encodeURIComponent(p.id), "▸"]),
+    Threads: openThreads.map(t => [t.title || t.id, "#/t/" + encodeURIComponent(t.id), "≡", t.project, t.status]),
+  };
   let selected = 0;
   function select(index) {
     const rows = [...list.querySelectorAll("a")];
@@ -2508,17 +2529,32 @@ function openPalette() {
     rows[selected].scrollIntoView({ block: "nearest" });
   }
   function draw() {
-    const terms = input.value.trim().toLowerCase().split(/\s+/);
-    const matches = commands.filter(([label]) => terms.every(term => label.toLowerCase().includes(term))).slice(0, 30);
-    list.replaceChildren(...matches.map(([label, href]) => h("a", { href, onclick: () => dialog.close() }, label)));
-    if (!matches.length) list.append(h("div", { class: "empty", role: "status" }, "No matches"));
+    const query = input.value.trim().toLowerCase(), commandOnly = query.startsWith(">");
+    const terms = query.replace(/^>/, "").trim().split(/\s+/);
+    const rows = [];
+    for (const [group, entries] of Object.entries(sections)) {
+      if (commandOnly && group !== "Commands") continue;
+      const matches = entries.filter(([label, , , context]) => terms.every(term => (label + " " + (context || "")).toLowerCase().includes(term))).slice(0, 8);
+      if (!matches.length) continue;
+      rows.push(h("h2", {}, group), ...matches.map(([label, href, glyph, context, status]) =>
+        h("a", { href, onclick: () => dialog.close() }, h("span", { class: "palette-row-icon", "aria-hidden": "true" }, glyph),
+          h("span", { class: "palette-row-label" }, label), context ? h("span", { class: "palette-row-context" }, context) : null,
+          status ? h("span", { class: "palette-row-status" }, status) : null)));
+    }
+    list.replaceChildren(...rows);
+    if (!rows.length) list.append(h("div", { class: "empty", role: "status" }, "No matches"));
     selected = 0;
     select(0);
   }
   input.addEventListener("input", draw);
   dialog.addEventListener("keydown", e => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); select(selected + (e.key === "ArrowDown" ? 1 : -1)); }
-    if (e.key === "Enter" && e.target === input) { e.preventDefault(); list.querySelector("[data-selected]")?.click(); }
+    if (e.key === "Enter" && e.target === input) {
+      e.preventDefault();
+      const row = list.querySelector("[data-selected]");
+      if (row && (e.metaKey || e.ctrlKey)) { window.open(row.href, "_blank", "noopener"); dialog.close(); }
+      else row?.click();
+    }
     if (e.key === "Escape") e.stopPropagation();
   });
   dialog.addEventListener("close", () => dialog.remove(), { once: true });
@@ -2685,8 +2721,8 @@ function showPack() {
   const workTitle = h("h1");
   const todayHead = h("div", { class: "mobile-today-head" }, workTitle, todaySummary,
     h("button", { type: "button", class: "palette-trigger", "aria-label": "Search threads, agents, commands", onclick: openPalette },
-      ico("M16 16l5 5M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z", 16), "Threads, agents, commands"));
-  const sidebarSearch = h("button", { type: "button", class: "palette-trigger sidebar-search", onclick: openPalette }, "Search or run a command ", h("kbd", {}, "⌘K"));
+      ico(SEARCH_ICON, 16), "Threads, agents, commands"));
+  const sidebarSearch = h("button", { type: "button", class: "palette-trigger sidebar-search", onclick: openPalette }, ico(SEARCH_ICON, 15), h("span", {}, "Search or run a command"), h("kbd", {}, "⌘K"));
   const root = h("div", { class: "pack" }, h("div", { class: "pack-main" }, sidebarSearch, bannerBox, todayHead, body), panelBox);
   const splitMq = matchMedia("(min-width: 1100px)");
   const split = () => layout() === "list" && splitMq.matches;
