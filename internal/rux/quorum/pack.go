@@ -25,6 +25,7 @@ type packHub struct {
 	subs map[chan PackDelta]struct{}
 
 	reports  map[string]*entry
+	rejected map[string]string // leader: why a member's last report was refused, until one is taken
 	local    Report
 	cached   *PackSnapshot
 	cachedAt time.Time
@@ -33,7 +34,31 @@ type packHub struct {
 }
 
 func newPackHub(n *Node) *packHub {
-	return &packHub{n: n, subs: map[chan PackDelta]struct{}{}, reports: map[string]*entry{}, infos: map[string]string{}}
+	return &packHub{n: n, subs: map[chan PackDelta]struct{}{}, reports: map[string]*entry{}, rejected: map[string]string{}, infos: map[string]string{}}
+}
+
+// reject records why the leader refused a member's report, for awayText.
+func (h *packHub) reject(name, why string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.rejected[name] = why
+}
+
+// awayText says why a member isn't online, for a placement error: its status, how long since
+// its last report, and why the last one was refused, if it was.
+func (h *packHub) awayText(name, status string) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var parts []string
+	if e := h.reports[name]; e != nil {
+		parts = append(parts, fmt.Sprintf("last report %s ago", time.Since(e.seen).Round(time.Second)))
+	} else {
+		parts = append(parts, "no report since this leader took over")
+	}
+	if why := h.rejected[name]; why != "" {
+		parts = append(parts, "its report was refused: "+why)
+	}
+	return fmt.Sprintf("%s (%s: %s)", name, status, strings.Join(parts, ", "))
 }
 
 func (h *packHub) status(e *entry) string {
@@ -172,6 +197,7 @@ func (h *packHub) ingest(rep Report) {
 		h.local = rep
 	} else {
 		h.reports[rep.Authority] = &entry{rep: rep, seen: time.Now()}
+		delete(h.rejected, rep.Authority)
 	}
 	h.publishChangedLocked(rep.Authority)
 }
@@ -236,6 +262,7 @@ func (h *packHub) tick() {
 			if _, ok := cfg.Members[name]; !ok {
 				delete(h.infos, name)
 				delete(h.reports, name)
+				delete(h.rejected, name)
 				h.publishLocked(PackDelta{Type: "authority.remove", Name: name})
 			}
 		}

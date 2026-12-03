@@ -238,26 +238,28 @@ func (s *server) localHost() authapi.HostInfo {
 	return h
 }
 
-// guestsUsed counts the guest slots this host's threads hold: one per guest, or one per 4 GiB of
-// memory for a bigger one (a 12G Xcode guest holds three), since a slot stands for memory. A
-// thread whose guest is gone (lost, or failed with no guest in rox ls) holds none: counting those
-// leaked a slot for every thread whose guest vanished or whose removal failed.
+// guestsUsed counts the guest slots in use on this host: the guests that are running, not the
+// threads that name one. A thread's guest holds one slot, or one per 4 GiB of memory for a bigger
+// one (a 12G Xcode guest holds three), since a slot stands for memory, when rox ls lists it as
+// running, or while the thread is starting or waking it (rox may not list it yet). An idle or
+// asleep thread whose guest is stopped, or whose guest was removed or never came back, holds
+// none: counting every thread with a guest name filled a pack's slots with guests that weren't
+// there. A guest shared by a task's agents counts once. Running rox guests no thread here uses
+// (spares, sub-agents' guests, ones made with rox directly) take the host's room too, a slot
+// each. Guests on another machine (Fly, Railway, Proxmox) take none. The rox list is the cached
+// one, so a report never waits on rox ls; until rox ls has answered once, a thread counts unless
+// it's asleep or gone.
 func (s *server) guestsUsed() int {
-	var live map[string]bool // rox's guests, listed only if a failed thread needs checking
-	isLive := func(name string) bool {
-		if live == nil {
-			var gs []roxGuest
-			if s.guestLister != nil {
-				gs = s.guestLister()
-			} else {
-				gs = cachedRoxGuests()
-			}
-			live = map[string]bool{}
-			for _, g := range gs {
-				live[g.Name] = true
-			}
-		}
-		return live[name]
+	var gs []roxGuest
+	known := true
+	if s.guestLister != nil {
+		gs = s.guestLister()
+	} else {
+		gs, known = cachedRoxGuestsKnown()
+	}
+	listed := make(map[string]roxGuest, len(gs))
+	for _, g := range gs {
+		listed[g.Name] = g
 	}
 	s.mu.Lock()
 	ts := make([]*thread, 0, len(s.threads))
@@ -265,7 +267,8 @@ func (s *server) guestsUsed() int {
 		ts = append(ts, t)
 	}
 	s.mu.Unlock()
-	n := 0
+	slots := map[string]int{} // guest name -> the slots it holds
+	owned := map[string]bool{}
 	for _, t := range ts {
 		t.mu.Lock()
 		guest, backend, status, memory, runtime := t.meta.Guest, t.meta.Backend, t.meta.Status, t.meta.Memory, t.meta.Runtime
@@ -273,19 +276,54 @@ func (s *server) guestsUsed() int {
 		if guest == "" || backend == "local" || remoteRuntime(runtime) { // Fly, Railway and Proxmox guests use another machine's room
 			continue
 		}
-		switch status {
-		case "destroyed", "destroying", "lost":
+		owned[guest] = true
+		g, ok := listed[guest]
+		if ok && remoteRuntime(g.Backend) {
 			continue
-		case "failed":
-			// A failed thread may still hold a guest (its runner died) or none (its removal
-			// failed because the guest was already gone): rox ls decides.
-			if !isLive(guest) {
-				continue
-			}
 		}
-		n += slotsFor(memoryBytes(memory)) // a live thread counts even before rox ls lists the guest it's starting
+		var use bool
+		switch {
+		case threadStarting(status):
+			use = true
+		case known:
+			use = ok && guestRunning(g.Phase)
+		default: // rox ls hasn't answered: count what may be running
+			use = !threadDormant(status)
+		}
+		if use {
+			slots[guest] = max(slots[guest], slotsFor(memoryBytes(memory)))
+		}
+	}
+	for _, g := range gs {
+		if !owned[g.Name] && !remoteRuntime(g.Backend) && guestRunning(g.Phase) {
+			slots[g.Name] = max(slots[g.Name], 1)
+		}
+	}
+	n := 0
+	for _, k := range slots {
+		n += k
 	}
 	return n
+}
+
+// threadStarting is a thread status while its guest is being made or started.
+func threadStarting(status string) bool {
+	return status == "provisioning" || status == "starting" || status == "waking"
+}
+
+// threadDormant is a thread status whose guest isn't running: asleep, or gone.
+func threadDormant(status string) bool {
+	switch status {
+	case "asleep", "sleeping", "failed", "lost", "destroying", "destroyed":
+		return true
+	}
+	return false
+}
+
+// guestRunning reports whether a guest in rox ls takes the host's room: anything but stopped or
+// failed. A phase rox doesn't report (an older rox) counts as running.
+func guestRunning(phase string) bool {
+	return !guestStopped(phase) && phase != "failed"
 }
 
 func (s *server) localAuthority() authapi.AuthorityInfo {

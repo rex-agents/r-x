@@ -907,6 +907,9 @@ func (n *Node) Status() Status {
 		}
 	}
 	s.VaultOK = n.vault.OK()
+	for _, a := range n.pack.Snapshot().Authorities {
+		s.Slots = append(s.Slots, AuthoritySlots{Name: a.Name, Status: a.Status, Used: a.Host.GuestsUsed, Max: a.Host.GuestsMax, Caps: a.Host.Caps})
+	}
 	switch {
 	case s.Leader == "" && n.raftNode() == nil:
 		s.Degraded = "the authority isn't running"

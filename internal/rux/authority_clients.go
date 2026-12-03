@@ -150,37 +150,47 @@ func (g *clientRegistry) notify() {
 
 // ---- guests ----
 
-// guestList caches `rox ls`, which is slow, and refreshes it in the background.
+// guestList caches `rox ls`, which is slow, and refreshes it in the background. ok is whether
+// rox ls has ever answered: until then the list is empty because nothing is known, not because
+// the host has no guests.
 var guestCache struct {
 	sync.Mutex
 	at         time.Time
 	v          []roxGuest
+	ok         bool
 	refreshing bool
 }
 
 func cachedRoxGuests() []roxGuest {
+	v, _ := cachedRoxGuestsKnown()
+	return v
+}
+
+// cachedRoxGuestsKnown is cachedRoxGuests, and whether rox ls has answered at least once.
+func cachedRoxGuestsKnown() ([]roxGuest, bool) {
 	guestCache.Lock()
 	defer guestCache.Unlock()
 	if time.Since(guestCache.at) > 5*time.Second && !guestCache.refreshing {
 		if guestCache.at.IsZero() { // first call: wait once rather than show nothing
 			guestCache.Unlock()
-			v, _ := listRoxGuests()
+			v, err := listRoxGuests()
 			guestCache.Lock()
 			guestCache.v, guestCache.at = v, time.Now()
+			guestCache.ok = guestCache.ok || err == nil
 		} else {
 			guestCache.refreshing = true
 			go func() {
 				v, err := listRoxGuests()
 				guestCache.Lock()
 				if err == nil {
-					guestCache.v = v
+					guestCache.v, guestCache.ok = v, true
 				}
 				guestCache.at, guestCache.refreshing = time.Now(), false
 				guestCache.Unlock()
 			}()
 		}
 	}
-	return guestCache.v
+	return guestCache.v, guestCache.ok
 }
 
 // localGuests are this host's rox guests with their CPU and memory, and the thread using each.

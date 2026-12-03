@@ -32,7 +32,7 @@ If the URL other authorities should use isn't your tailnet address, pass `--url`
 
 ## Status
 
-`rux quorum status` shows the leader and term, the members and which of them vote, the vault host, how Git keys are served, and anything degraded.
+`rux quorum status` shows the leader and term, the members and which of them vote, the vault host, how Git keys are served, each authority's guest slots (online or not, used/total, what it can run), and anything degraded.
 
 ## Failover
 
@@ -56,9 +56,11 @@ Every placement carries the leader's term. An authority refuses a placement from
 
 A thread placed from another authority runs as a sandboxed thread of its own on the one that runs it. The request names the repo, not one of that authority's projects, so it can't reach a project that is a local directory there. It can't run in an existing guest there (start a thread in an existing guest on the authority that has it), and its parent, if any, is on the authority that placed it. It uses the vault host's vault, or that authority's default. It runs unsandboxed on the host only if that authority's own [zone](projects-and-managers.md#zoning-a-project) for the repo's project allows `host`: a zone that comes with the request only narrows that authority's, so an unzoned project never runs on the host.
 
-Pinning (`--on NAME`) always goes to that authority. Otherwise the leader picks the authority with the most free guest slots, then the lowest load, then the one that asked.
+Pinning (`--on NAME`) always goes to that authority. Otherwise the leader picks, among the members that are online, the authority with the most free guest slots, then the lowest load, then the one that asked.
 
-An authority has one guest slot per CPU and per 4 GiB of memory, whichever is fewer (at least one). A slot stands for 4 GiB: each of its threads that holds a guest uses one, or one per 4 GiB of the guest's memory if it asked for more (a 12G Xcode guest uses three). Threads that hold a guest are live ones, and failed ones whose guest `rox ls` still lists. Guests on another machine (Fly, Railway, a Proxmox node) use none of this host's slots. Lost threads, and threads whose guest was removed, don't use one. Removing a thread whose guest is already gone completes the removal. A new thread goes only to an authority with as many free slots as its guest's memory needs, or to one with nothing running if its memory fits there.
+An authority has one guest slot per CPU and per 4 GiB of memory, whichever is fewer (at least one). Slots count what is running on the host, not the threads that name a guest. A slot stands for 4 GiB: a guest uses one, or one per 4 GiB of its memory if its thread asked for more (a 12G Xcode guest uses three), when `rox ls` lists it as running, or while its thread is starting or waking it (before `rox ls` lists it). A stopped guest uses none, so an idle or asleep thread whose guest is stopped, removed, or never came back holds no slot, and waking it takes its slot back. A guest a task's agents share counts once. Running rox guests no thread uses (spares, sub-agents' guests, guests made with `rox` directly) use a slot each: they take the host's room. Guests on another machine (Fly, Railway, a Proxmox node) use none of this host's slots. The count uses rux's cached `rox ls` (refreshed every few seconds), so a report never waits on rox; until `rox ls` has answered once, every thread with a guest counts unless it's asleep or gone. Removing a thread whose guest is already gone completes the removal. A new thread goes only to an authority with as many free slots as its guest's memory needs, or to one with nothing running if its memory fits there. An authority that would run the guest on another machine (it can only run Fly, Railway or Proxmox guests of the kinds the thread may use) isn't limited by its own slots or size.
+
+A member is online while its reports reach the leader (every 2 seconds); after a few missed ones it's stale, then unreachable, and the leader leaves it out of placement. When a placement fails, the error says why for each authority: its used and total slots (and the slots the guest needs), what it can run, or its size; and which members weren't considered because they aren't online, with how long since their last report and, if the leader refused a report, why. With no member online the error is "no authority in the pack is online", not a missing slot. `rux quorum status` lists every authority's status, slots used/total and what it can run, as the leader sees them.
 
 ## The vault host
 
