@@ -1459,10 +1459,15 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 }
 .daily-lead-icon, .daily-lead-chevron, .daily-lead-mobile-meta { display: none; }
 .daily-row-icon, .daily-row-count { display: none; }
+.work-tool-icon { display: none; }
 .daily-sidebar-footer { display: none; }
 .work-projects, .daily-earlier { display: contents; }
 .all-time-project-label { display: none; }
 @media (min-width: 1100px) {
+  #toptools .work-tool-icon { display: block; }
+  #toptools .work-icon-tool { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 28px; border-radius: 7px; }
+  #toptools .work-icon-tool:hover { background: var(--raise); }
+  #toptools .work-tool-label { display: none; }
   .pack.split.daily .plist { padding: 6px 10px 20px; }
   .pack.split.daily .dsec { justify-content: space-between; padding: 12px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: normal; text-transform: none; }
   .pack.split.daily .dsec b { color: inherit; }
@@ -3038,18 +3043,20 @@ function showPack() {
       p.degraded ? h("div", { class: "pack-banner warn" }, "degraded: no pack leader is reachable, showing this authority only") : null,
       !p.vault_ok ? h("div", { class: "pack-banner err" }, "vault unreachable: cached keys work until their TTL, new credentialed work will fail") : null,
       !live ? h("div", { class: "pack-banner warn" }, "live feed disconnected, reconnecting…") : null].filter(Boolean));
-    const seg = (v, label) => h("button", { type: "button", "aria-pressed": packView === v ? "true" : "false", onclick: () => setView(v) }, label);
+    const toolIcon = (name) => h("span", { class: "work-tool-icon", "aria-hidden": "true" }, workIcon(name));
+    const toolLabel = (label) => h("span", { class: "work-tool-label" }, label);
+    const seg = (v, label) => h("button", { type: "button", class: "work-icon-tool", title: label + " view", "aria-label": label + " view", "aria-pressed": packView === v ? "true" : "false", onclick: () => setView(v) }, toolIcon(v), toolLabel(label));
     const fopt = (v, label, sub) => h("button", { type: "button", role: "radio", "aria-checked": (dailyOn() ? "daily" : "all") === v ? "true" : "false", onclick: () => { filterOpen = false; setListView(v).catch(err => alert(err.message)); } },
       h("span", { class: "ck" }, (dailyOn() ? "daily" : "all") === v ? ico("M5 12l5 5L20 7", 13, { "stroke-width": 2.4 }) : ""), h("span", {}, label, h("small", {}, sub)));
     toolBox.replaceChildren(...[
       mode === "list" ? h("div", { class: "filt" },
         h("button", { type: "button", "aria-haspopup": "menu", "aria-expanded": filterOpen ? "true" : "false", title: "what the list shows (y)", onclick: () => toggleFilter() },
-          ico(["M3 5h18", "M6 12h12", "M10 19h4"], 14), isDaily ? "daily" : "all time", h("span", { class: "cv" }, ico(ICON_DOWN, 12))),
+          workIcon("daily", 14), isDaily ? "Daily" : "All time", h("span", { class: "cv" }, ico("M3 4 5 2l2 2M3 6l2 2 2-2", 10, { viewBox: "0 0 10 10", "stroke-width": 1.3 }))),
         filterOpen ? h("div", { class: "menu-pop", role: "menu", onkeydown: (e) => { if (e.key === "Escape") { e.stopPropagation(); toggleFilter(false); } } },
           fopt("daily", "Daily", "today, then earlier days"), fopt("all", "All time", "every project and thread")) : null) : null,
-      h("div", { class: "seg2", role: "group", "aria-label": "Layout" }, seg("tree", "tree"), seg("list", "list")),
-      h("a", { href: "#/new/p/" + encodeURIComponent(packSel.project || "scratch") }, "+ thread"),
-      h("a", { href: "#/new-project" }, "+ project"),
+      h("div", { class: "seg2", role: "group", "aria-label": "Layout" }, seg("list", "List"), seg("tree", "Tree")),
+      h("a", { class: "work-icon-tool", "aria-label": "New thread", title: "New thread", href: "#/new/p/" + encodeURIComponent(packSel.project || "scratch") }, toolIcon("compose"), toolLabel("+ thread")),
+      h("a", { class: "work-icon-tool", "aria-label": "New project", title: "New project", href: "#/new-project" }, toolIcon("folder"), toolLabel("+ project")),
       h("label", {}, h("input", { type: "checkbox", checked: packArchived, onchange: (e) => { packArchived = e.target.checked; draw(); } }), " archived")].filter(Boolean));
 
     // What each node says.
@@ -3191,7 +3198,7 @@ function showPack() {
         [h("span", { class: "daily-lead-desktop-meta" }, `${leadStatus} · ${working}/${all.length} threads working`),
           h("span", { class: "daily-lead-mobile-meta" }, `Today’s lead · ${lead ? leadStatus : "tap to start"}`)],
         () => phone ? (location.hash = lead ? "#/t/" + encodeURIComponent(lead.id) : "#/today") : k === "leader" && todaysLead() ? (packSel.overview = !packSel.overview, homeNav = "push", draw()) : select("leader"),
-        [h("span", { class: "daily-lead-icon", "aria-hidden": "true" }, ico("M12 2v5m0 10v5M2 12h5m10 0h5M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3", 18)),
+        [h("span", { class: "daily-lead-icon", "aria-hidden": "true" }, workIcon("lead", 18)),
           h("span", { class: "daily-lead-chevron", "aria-hidden": "true" }, ico(ICON_RIGHT, 16)), h("span", { class: "daily-row-count" }, "lead")]);
       if (!ds) { rows.push(h("div", { class: "dnone" }, "loading days…")); }
       else {
@@ -3205,7 +3212,7 @@ function showPack() {
           row("p:" + dp.id, { kind: "project", project: dp.id }, "l1", k === "project" && packSel.project === dp.id, mdot, dp.name,
             `${ms ? "manager " + ms : dp.id === "scratch" || dp.id === "" ? "no project" : "no manager yet"} · ${plural(ts.length, "thread")}`,
             () => phone ? (canOpenProject(g || { id: dp.id }) && open("project", dp.id)) : select("project", dp.id),
-            [h("span", { class: "daily-row-icon", "aria-hidden": "true" }, ico("M3 7h6l2 2h10v10H3z", 15))]);
+            [h("span", { class: "daily-row-icon", "aria-hidden": "true" }, workIcon("folder"))]);
           for (const t of ts) {
             const s = liveStatus(t), live = all.find(x => x.id === t.id);
             row("t:" + t.id + "@" + today, { kind: "thread", project: dp.id, thread: t.id, day: today, parentKey: "p:" + dp.id }, "l2", k === "thread" && packSel.thread === t.id && packSel.day === today, packDot(s), t.title,
@@ -3226,7 +3233,7 @@ function showPack() {
           row("d:" + d.date, { kind: "day", day: d.date }, "lday", k === "day" && packSel.day === d.date, null, [h("b", {}, d.label), h("span", {}, d.short)],
             `${plural(d.threads.length, "thread")}${names.length ? " · " + names.join(", ") : d.lead ? " · lead session" : ""}`,
             () => { if (phone) { toggleDay(d.date); return; } if (k === "day" && packSel.day === d.date) toggleDay(d.date); else { daysOpen.add(d.date); saveOpen(); select("day", null, null, d.date); } },
-            [h("span", { class: "daily-row-icon", "aria-hidden": "true" }, ico("M4 5h16v15H4zM4 9h16M8 3v4m8-4v4", 15)),
+            [h("span", { class: "daily-row-icon", "aria-hidden": "true" }, workIcon("calendar")),
               h("span", { class: "daily-row-count", title: plural(d.threads.length, "thread") }, d.threads.length),
               h("span", { class: "dcaret", "aria-hidden": "true", onclick: (e) => { e.stopPropagation(); toggleDay(d.date); } }, ico(shut ? ICON_RIGHT : ICON_DOWN, 13))]);
           if (shut) continue;
@@ -4074,6 +4081,16 @@ function ico(paths, size = 14, extra = {}) {
   return s;
 }
 const ICON_FOLDER = "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z";
+const WORK_ICON_PATHS = {
+  list: "M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.01m-.01 4h.01m-.01 4h.01",
+  tree: "M2.5 6h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1ZM11.5 2h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Zm0 8h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1ZM5.5 8H8m0-4v8m0-8h2.5M8 12h2.5",
+  daily: "M4 3h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM2 6.5h12",
+  calendar: "M4 3h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM2 7h12M5 2v3m6-3v3",
+  compose: "M13 9.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h3.5M11.5 1.5 14.5 4.5 8.5 10.5H5.5V7.5z",
+  folder: "M1.5 4.5a1 1 0 0 1 1-1h3.5l1.5 1.5h6a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z",
+  lead: "M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3M3.6 3.6l2 2M10.4 10.4l2 2M3.6 12.4l2-2M10.4 5.6l2-2",
+};
+const workIcon = (name, size = 15) => ico(WORK_ICON_PATHS[name], size, { viewBox: "0 0 16 16", "stroke-width": 1.4 });
 const ICON_BRANCH = ["M6 7v10", "M18 9c0 5-6 4-12 8", "M8 5a2 2 0 1 1-4 0 2 2 0 0 1 4 0z", "M8 19a2 2 0 1 1-4 0 2 2 0 0 1 4 0z", "M20 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0z"];
 // repoPicker: the REPOSITORY section (search box and the list: a blank box, then repos). state.repo is the
 // pick; "" is the blank box. Up/down (move) change the pick. Repos come from GET /api/repos.
