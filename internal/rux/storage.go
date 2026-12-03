@@ -111,14 +111,13 @@ func (t *thread) healthEventLocked() {
 		return
 	}
 	h := t.healthLocked()
-	// What changed, leaving out the free space, which moves with every report.
-	r := t.store.runner
-	key := fmt.Sprintf("%q %v %q %v %d", t.store.err, r.ReadOnly, r.Err, r.Total > 0 && r.Free < guestLowFree, t.store.undelivered)
-	if key == t.store.reported {
-		return
+	// What changed, leaving out the free space, which moves with every report. "" is healthy.
+	key := ""
+	if h != nil {
+		r := t.store.runner
+		key = fmt.Sprintf("%q %v %q %v %d", t.store.err, r.ReadOnly, r.Err, r.Total > 0 && r.Free < guestLowFree, t.store.undelivered)
 	}
-	if t.store.reported == "" && h == nil {
-		t.store.reported = key
+	if key == t.store.reported {
 		return
 	}
 	t.store.reported = key
