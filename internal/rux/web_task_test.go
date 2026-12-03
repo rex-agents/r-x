@@ -102,7 +102,7 @@ func TestWebTaskPage(t *testing.T) {
 		time.Sleep(20 * time.Minute)
 		return
 	}
-	srv := httptest.NewServer(app)
+	srv := httptest.NewServer(s.userOnly(app)) // with the web app's request checks, as rux serve has
 	t.Cleanup(srv.Close)
 	b := startChrome(t)
 	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": false})
@@ -300,7 +300,7 @@ func TestWebComparePage(t *testing.T) {
 		time.Sleep(20 * time.Minute)
 		return
 	}
-	srv := httptest.NewServer(app)
+	srv := httptest.NewServer(s.userOnly(app)) // with the web app's request checks, as rux serve has
 	t.Cleanup(srv.Close)
 	b := startChrome(t)
 	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": false})
