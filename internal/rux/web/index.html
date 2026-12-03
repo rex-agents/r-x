@@ -533,9 +533,10 @@ a.fchip:hover { border-color: var(--accent-dim); }
 .work-open-full { display: none !important; }
 @media (min-width: 900px) {
   body:has(.pack.split) { --work-sidebar-width: 264px; }
-  body:has(.pack.split) #top { min-height: 55px; margin-left: var(--work-sidebar-width); background: var(--bg); gap: 8px 12px; }
-  body:has(.pack.split) #top > .strip { display: none; }
-  body:has(.pack.split) .work-context { display: grid; flex: 0 1 auto; min-width: 0; gap: 2px; }
+  body:has(.pack.split) #top { min-height: 55px; margin-left: var(--work-sidebar-width); background: var(--bg); gap: 8px 12px; flex-wrap: nowrap; }
+  body:has(.pack.split) #top > :is(.strip, .spacer) { display: none; }
+  body:has(.pack.split) #toptools { flex: none; gap: 10px; }
+  body:has(.pack.split) .work-context { display: grid; flex: 1 1 0; min-width: 0; gap: 2px; }
   .work-context :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .work-context small { color: var(--muted); font-size: 11.5px; }
   body:has(.pack.split) .pack-main { position: fixed; inset: 0 auto 0 0; width: var(--work-sidebar-width); }
@@ -1464,8 +1465,15 @@ body[data-work-panel][data-task] #tstrip-in { padding: 0 10px; }
 body[data-work-panel][data-task] #tstrip .roster { grid-template-columns: minmax(0, 1fr); }
 body[data-work-panel][data-task] #tstrip .chips { display: grid; gap: 3px; }
 body[data-work-panel][data-task] #tstrip .achip { max-width: none; width: 100%; }
+body[data-work-panel][data-task] #tstrip .acard { background: transparent; border-color: transparent; padding: 7px 6px; }
+body[data-work-panel][data-task] #tstrip .acard:hover { background: var(--accent-bg); }
+body[data-work-panel][data-task] #tstrip .acard .a1 { flex-wrap: wrap; }
+body[data-work-panel][data-task] #tstrip .acard .a1 a { min-width: 0; }
 body[data-work-panel][data-task] #main { grid-area: 2 / 2 / 3 / 3; }
 body[data-work-panel][data-task] #ftr { grid-area: 3 / 2 / 4 / 3; }
+body[data-work-panel] #hdr:has(.embedded-task-header) { min-height: 44px; padding: 0 16px; }
+.embedded-task-header .title, .embedded-task-header .tproj { display: none; }
+.embedded-task-header .seg2 { margin-left: auto; }
 @media (min-width: 700px) {
   body[data-work-panel] #main > .thread-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(185px, 26%); gap: 18px; }
   body[data-work-panel] .thread-content > .scard2 { align-self: start; position: sticky; top: 12px; grid-template-columns: minmax(0, 1fr); row-gap: 4px; padding: 12px; }
@@ -6280,7 +6288,10 @@ function showTask(id, { results: wantResults = false } = {}) {
   const colEl = h("div", { class: "col" }, pick, filt, empty, tl, rview.el);
   main.replaceChildren(colEl);
   const titleEl = h("span", { class: "title" }, ""), pillBox = h("span", { style: "display:contents" }), projEl = h("span", { class: "tproj" });
-  const back = h("a", { class: "back", href: "#/", "aria-label": phone ? "Back to Today" : "Back", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, phone ? [ico("M15 4l-8 8 8 8", 16), "Today"] : "‹");
+  const back = h("a", { class: "back", href: "#/", "aria-label": phone ? "Back to Today" : "Back", onclick: (e) => {
+    if (linkBack()) e.preventDefault();
+    else if (WORK_PANEL) { e.preventDefault(); parent.postMessage({ rux: "panel-back" }, location.origin); }
+  } }, phone ? [ico("M15 4l-8 8 8 8", 16), "Today"] : "‹");
   const orchLink = h("a", { class: "btn tlink", href: agentHref(id, "orchestrator"), title: "the orchestrator's own transcript" }, "transcript");
   const phoneSummary = h("span", { class: "task-phone-summary" });
   const menu = phone ? h("details", { class: "task-phone-menu" },
@@ -6288,7 +6299,7 @@ function showTask(id, { results: wantResults = false } = {}) {
     h("div", {}, h("a", { href: orchLink.getAttribute("href") }, "Transcript"),
       h("button", { type: "button", onclick: () => { menu.open = false; stopAll.click(); } }, "Stop all"),
       h("button", { type: "button", onclick: () => { menu.open = false; editBudget(id, true, meta?.task_budget || roster?.spend?.limit || null); } }, "Set limit"))) : null;
-  $("#hdr").replaceChildren(h("div", { class: "thdr" }, back, titleEl, pillBox, projEl, orchLink, phoneSummary, menu));
+  $("#hdr").replaceChildren(h("div", { class: WORK_PANEL ? "thdr embedded-task-header" : "thdr" }, back, titleEl, pillBox, projEl, orchLink, phoneSummary, menu));
   const rv = rosterView(id, { phone });
   const agentPane = phone ? h("section", { class: "task-agents", hidden: true }, h("h2", {}, "Agents"), rv.el) : null;
   if (agentPane) colEl.append(agentPane);

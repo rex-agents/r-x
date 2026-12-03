@@ -544,6 +544,10 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	})()`)
 	p.notWiderThan(1024)
 	p.shot("desktop-work-task.png")
+	p.b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": false})
+	p.wait("the wide Work task layout", `innerWidth === 1440 && document.querySelector("#top").offsetHeight < 65 &&
+		!!document.querySelector(".apanel-f").contentDocument?.querySelector(".tl .lane")`)
+	p.shot("desktop-work-task-wide.png")
 	p.noErrors()
 }
 
