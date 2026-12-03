@@ -1234,11 +1234,19 @@ button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font
 .agent-switch { flex: none; }
 .agent-switch button, .agent-details-toggle { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 30px; }
 .agent-details-toggle[aria-expanded="true"] { background: var(--raise); }
+.agent-chat-actions { display: flex; align-items: center; gap: 6px; flex: none; }
 .agent-sheet .agside { display: grid; gap: 10px; margin-top: 12px; }
 .subagent-context { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 12px 0; color: var(--muted); }
 .subagent-context a { color: var(--accent); }
 @media (max-width: 899px) {
-  .agent-sheet { margin: auto 0 0; width: 100%; max-width: none; max-height: 80dvh; border-radius: 18px 18px 0 0; }
+  #hdr .agent-chat-header { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 2px 8px; padding-block: 5px; }
+  #hdr .agent-chat-header .back { grid-area: 1 / 1 / span 2; }
+  #hdr .agent-chat-header .title { grid-area: 1 / 2; min-width: 0; font-size: 15px; }
+  #hdr .agent-chat-header .thread-phone-status { display: block; grid-area: 2 / 2; text-align: left; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #hdr .agent-chat-header :is(.crumb, .sep, .agent-header-meta, .tproj) { display: none; }
+  .agent-chat-header .agent-chat-actions { grid-area: 1 / 3 / span 2; }
+  .agent-chat-actions .agent-switch button { min-width: 28px; }
+  #tstrip .chips .achip { flex: none; max-width: none; }
 }
 .akv { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 12px 14px; display: grid; grid-template-columns: 92px minmax(0, 1fr); row-gap: 5px; font-size: 12px; }
 .akv > span { color: var(--muted); } .akv > b { font-weight: 400; color: var(--bright); overflow-wrap: anywhere; }
@@ -1416,6 +1424,7 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   .thread-info { display: inline-flex; align-items: center; color: var(--accent); padding: 8px; font-size: 18px; }
   body:not([data-panel]) #main > .col > .scard2 { display: none; }
   .native-dialog.thread-sheet { margin: auto 0 0; width: 100%; max-width: none; border-radius: 18px 18px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .native-dialog.agent-sheet { margin: auto 0 0; width: 100%; max-width: none; max-height: 80dvh; border-radius: 18px 18px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
   .mseg .seg2 { display: flex; width: 100%; }
   .mseg .seg2 button { flex: 1; min-height: 34px; }
 }
@@ -4969,7 +4978,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
 
   details?.addEventListener("close", () => details.before(card));
   const titleEl = h("span", { class: "title" }, proj ? proj.name : "");
-  const statusHolder = h("span", { style: "display:contents" }), projEl = h("span", { class: "tproj" });
+  const statusHolder = h("span", { class: ag ? "agent-header-meta" : "", style: "display:contents" }), projEl = h("span", { class: "tproj" });
   const phoneStatus = h("span", { class: "thread-phone-status" });
   let commit = ""; // the commit it last pushed, when the transcript says
   const menu = h("div", { class: "menu" }, h("button", { class: "icon-btn", "aria-label": "More", onclick: (e) => { e.stopPropagation(); toggleMenu(); } }, ico(["M5 12h.01", "M12 12h.01", "M19 12h.01"], 18, { "stroke-width": 3 })));
@@ -4981,11 +4990,12 @@ function showThread(id, proj = null, sub = null, opts = {}) {
     : h("a", { class: "back", href: "#/", "aria-label": "Back", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, details && narrow() ? "‹ Today" : "‹");
   const crumb = ag ? h("a", { class: "crumb", href: "#/t/" + encodeURIComponent(ag.task), title: "the task" }, taskCache.get(ag.task)?.orchestrator?.title || "task") : null;
   if (ag) titleEl.textContent = ag.name;
-  $("#hdr").replaceChildren(h("div", { class: details ? "thdr thread-phone-header" : "thdr" }, ...[back, crumb, crumb ? h("span", { class: "sep" }, "›") : null, titleEl, statusHolder, projEl, details ? phoneStatus : null,
+  const actions = ag ? h("div", { class: "agent-chat-actions" }, agentSwitch, agentDetails, menu) : menu;
+  $("#hdr").replaceChildren(h("div", { class: ag ? "thdr agent-chat-header" : details ? "thdr thread-phone-header" : "thdr" }, ...[back, crumb, crumb ? h("span", { class: "sep" }, "›") : null, titleEl, statusHolder, projEl, details || ag ? phoneStatus : null,
     BAR ? h("button", { type: "button", class: "go", title: "full screen (f)", onclick: () => parent.postMessage({ rux: "panel-full" }, location.origin) }, ico(ICON_FULL, 13), " full screen") : null,
     proj && !isGuest() ? h("a", { class: "btn", href: "#/new/p/" + encodeURIComponent(proj.id) }, "+ thread") : null,
-    canReview ? rvBtn : null, info, agentSwitch, agentDetails,
-    isGuest() ? h("span", { class: "guest-badge" }, "watching") : menu].filter(Boolean)));
+    canReview ? rvBtn : null, info,
+    isGuest() ? h("span", { class: "guest-badge" }, "watching") : actions].filter(Boolean)));
   // The review queue (reviewPanel): the header button shows how many notes wait for you.
   let rvPanel = null, rvTimer = 0;
   async function refreshReviews() {
