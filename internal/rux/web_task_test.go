@@ -446,6 +446,9 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": false})
 	p.b.navigate(p.url + "/#/home/today?view=daily")
 	p.wait("the desktop search bar", `document.querySelector(".pack.split .sidebar-search")?.offsetWidth > 0`)
+	p.wait("the compact desktop Today rows", `document.querySelector(".pack.split.daily .l0 .lrow")?.offsetHeight === 30 &&
+		document.querySelector(".pack.split.daily .l1 .daily-row-icon")?.offsetWidth > 0`)
+	p.shot("desktop-today.png")
 	p.b.eval(`document.querySelector(".sidebar-search").click()`, nil)
 	p.wait("the desktop shortcut hints", `document.querySelectorAll("#command-palette[open] .palette-row-status kbd").length === 4`)
 	p.shot("desktop-command-palette.png")

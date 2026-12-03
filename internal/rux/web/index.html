@@ -1458,8 +1458,28 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   body[data-view="monitor"] .mon-dash { padding-bottom: 24px; }
 }
 .daily-lead-icon, .daily-lead-chevron, .daily-lead-mobile-meta { display: none; }
+.daily-row-icon, .daily-row-count { display: none; }
 .work-projects, .daily-earlier { display: contents; }
 .all-time-project-label { display: none; }
+@media (min-width: 1100px) {
+  .pack.split.daily .plist { padding: 6px 10px 20px; }
+  .pack.split.daily .dsec { justify-content: space-between; padding: 12px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: normal; text-transform: none; }
+  .pack.split.daily .dsec b { color: inherit; }
+  .pack.split.daily .dsec.rule::after { content: none; }
+  .pack.split.daily .lrow { display: flex; gap: 8px; min-height: 30px; padding: 4px 10px; font-size: 13px; border-radius: 7px; }
+  .pack.split.daily .lrow .ln { flex: 1; font-size: inherit; font-weight: 500; }
+  .pack.split.daily .lrow .lm { display: none; }
+  .pack.split.daily .lrow:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .pack.split.daily .lrow-w.l2 { padding-left: 22px; }
+  .pack.split.daily .lrow-w.l2::before { display: none; }
+  .pack.split.daily .lrow-w.lday + .lday { margin-top: 0; }
+  .pack.split.daily .lday .ln span { display: none; }
+  .pack.split.daily .l0 .dot, .pack.split.daily .l0 .tag { display: none; }
+  .pack.split.daily .daily-lead-icon, .pack.split.daily .daily-row-icon { display: flex; flex: none; order: -1; color: var(--muted); }
+  .pack.split.daily .daily-lead-icon { color: var(--accent); }
+  .pack.split.daily .l1 .dot { order: 2; }
+  .pack.split.daily .daily-row-count { display: inline; color: var(--muted); font-size: 11px; white-space: nowrap; }
+}
 @media (max-width: 599px) {
   .pack.all-time .plist { padding-inline: 16px; gap: 0; }
   .pack.all-time .l0 .lrow { border-radius: 12px; min-height: 56px; }
@@ -3153,14 +3173,14 @@ function showPack() {
       const lead = todaysLead();
       const working = all.filter(isWorking).length;
       todaySummary.textContent = [td?.short, `${working} of ${all.length} working`].filter(Boolean).join(" · ");
-      rows.push(h("div", { class: "dsec daily-date" }, h("b", {}, "today"), h("span", {}, td?.short || "")));
+      rows.push(h("div", { class: "dsec daily-date" }, h("b", {}, "Today"), h("span", {}, td?.short || "")));
       const leadStatus = !lead ? "fresh session" : lead.status === "running" ? "working" : lead.status === "idle" ? "session ready" : lead.status;
       row("leader", { kind: "leader" }, "l0", k === "leader", lead ? packDot(lead.status) : leaderDot, [leadName, h("span", { class: "tag" }, "today's lead")],
         [h("span", { class: "daily-lead-desktop-meta" }, `${leadStatus} · ${working}/${all.length} threads working`),
           h("span", { class: "daily-lead-mobile-meta" }, `Today’s lead · ${lead ? leadStatus : "tap to start"}`)],
         () => phone ? (location.hash = lead ? "#/t/" + encodeURIComponent(lead.id) : "#/today") : k === "leader" && todaysLead() ? (packSel.overview = !packSel.overview, homeNav = "push", draw()) : select("leader"),
         [h("span", { class: "daily-lead-icon", "aria-hidden": "true" }, ico("M12 2v5m0 10v5M2 12h5m10 0h5M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3", 18)),
-          h("span", { class: "daily-lead-chevron", "aria-hidden": "true" }, ico(ICON_RIGHT, 16))]);
+          h("span", { class: "daily-lead-chevron", "aria-hidden": "true" }, ico(ICON_RIGHT, 16)), h("span", { class: "daily-row-count" }, "lead")]);
       if (!ds) { rows.push(h("div", { class: "dnone" }, "loading days…")); }
       else {
         sec("Projects");
@@ -3172,12 +3192,14 @@ function showPack() {
           const mdot = ms ? packDot(ms) : "idle";
           row("p:" + dp.id, { kind: "project", project: dp.id }, "l1", k === "project" && packSel.project === dp.id, mdot, dp.name,
             `${ms ? "manager " + ms : dp.id === "scratch" || dp.id === "" ? "no project" : "no manager yet"} · ${plural(ts.length, "thread")}`,
-            () => phone ? (canOpenProject(g || { id: dp.id }) && open("project", dp.id)) : select("project", dp.id));
+            () => phone ? (canOpenProject(g || { id: dp.id }) && open("project", dp.id)) : select("project", dp.id),
+            [h("span", { class: "daily-row-icon", "aria-hidden": "true" }, ico("M3 7h6l2 2h10v10H3z", 15))]);
           for (const t of ts) {
             const s = liveStatus(t), live = all.find(x => x.id === t.id);
             row("t:" + t.id + "@" + today, { kind: "thread", project: dp.id, thread: t.id, day: today, parentKey: "p:" + dp.id }, "l2", k === "thread" && packSel.thread === t.id && packSel.day === today, packDot(s), t.title,
               [live?.zone_flag ? h("span", { class: "zflag", title: live.zone_flag }, "⚠ " + live.zone_flag + " · ") : "", [s, (live?.agents || []).length ? taskLine(live) : t.guest, ago(live?.updated || t.last)].filter(Boolean).join(" · ")],
-              () => phone ? open("thread", t.id) : select("thread", dp.id, t.id, today));
+              () => phone ? open("thread", t.id) : select("thread", dp.id, t.id, today),
+              [live?.agents?.length ? h("span", { class: "daily-row-count", title: plural(live.agents.length, "agent") }, live.agents.length) : null]);
             const nest = live && agentNest(live);
             if (nest) rows.push(nest);
           }
@@ -3192,7 +3214,9 @@ function showPack() {
           row("d:" + d.date, { kind: "day", day: d.date }, "lday", k === "day" && packSel.day === d.date, null, [h("b", {}, d.label), h("span", {}, d.short)],
             `${plural(d.threads.length, "thread")}${names.length ? " · " + names.join(", ") : d.lead ? " · lead session" : ""}`,
             () => { if (phone) { toggleDay(d.date); return; } if (k === "day" && packSel.day === d.date) toggleDay(d.date); else { daysOpen.add(d.date); saveOpen(); select("day", null, null, d.date); } },
-            [h("span", { class: "dcaret", "aria-hidden": "true", onclick: (e) => { e.stopPropagation(); toggleDay(d.date); } }, ico(shut ? ICON_RIGHT : ICON_DOWN, 13))]);
+            [h("span", { class: "daily-row-icon", "aria-hidden": "true" }, ico("M4 5h16v15H4zM4 9h16M8 3v4m8-4v4", 15)),
+              h("span", { class: "daily-row-count", title: plural(d.threads.length, "thread") }, d.threads.length),
+              h("span", { class: "dcaret", "aria-hidden": "true", onclick: (e) => { e.stopPropagation(); toggleDay(d.date); } }, ico(shut ? ICON_RIGHT : ICON_DOWN, 13))]);
           if (shut) continue;
           if (phone) rows.push(h("a", { class: "dnone", href: "#/day/" + d.date, style: "color:var(--accent)" }, "open " + d.label + " ›"));
           for (const t of d.threads) {
