@@ -543,6 +543,10 @@ type threadView struct {
 	Step      string                    `json:"step,omitempty"`
 	Tokens    int64                     `json:"tokens,omitempty"`
 	Health    *authapi.ThreadHealth     `json:"health,omitempty"` // storage.go
+	// Usage is its own model use as the proxy metered it; Spend its total with the threads it
+	// started (a task's agents, a manager's workers), against its limit (metering.go).
+	Usage *authapi.Usage     `json:"usage,omitempty"`
+	Spend *authapi.TaskSpend `json:"spend,omitempty"`
 }
 
 func (s *server) viewOf(t *thread) threadView {
@@ -552,7 +556,7 @@ func (s *server) viewOf(t *thread) threadView {
 	m := t.view()
 	m.ZoneFlag = sum.ZoneFlag
 	return threadView{threadMeta: m, Authority: sum.Authority, Placement: sum.Placement, SubAgents: sum.SubAgents, Cost: sum.Cost, Provider: sum.Provider, Account: sum.Account,
-		Agents: sum.Agents, Step: sum.Step, Tokens: sum.Tokens, Health: sum.Health}
+		Agents: sum.Agents, Step: sum.Step, Tokens: sum.Tokens, Health: sum.Health, Usage: sum.Usage, Spend: sum.Spend}
 }
 
 // subAgent serves a thread's sub-agent through one of the thread handlers: the sub-agent must

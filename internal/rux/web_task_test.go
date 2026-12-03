@@ -787,6 +787,98 @@ func TestWebPhoneMonitor(t *testing.T) {
 	p.noErrors()
 }
 
+// managerDemo is a project whose manager has started two workers, has a message queued and has
+// shared a file: what its details panel shows.
+func managerDemo(t *testing.T) *server {
+	s, _, _ := testServer(t)
+	s.name = "jarvis"
+	s.projects = map[string]*project{"acme/shop": {ID: "acme/shop", Name: "acme/shop", Repo: "https://github.com/acme/shop.git"}}
+	now := time.Now()
+	mk := func(m threadMeta) *thread {
+		m.Project, m.Token, m.PromptSent, m.Backend, m.Connected = "acme/shop", m.ID+"-tok", true, "rox", true
+		if m.Updated.IsZero() {
+			m.Updated = now.Add(-2 * time.Minute)
+		}
+		th := taskThread(t, s, m)
+		th.mu.Lock()
+		th.send = make(chan wireMsg, 100) // connected
+		th.mu.Unlock()
+		return th
+	}
+	mgr := mk(threadMeta{ID: "M", Kind: "manager", Title: "acme/shop", Branch: "main", Model: "opus", Effort: "high", Guest: "rux-mgr-acme",
+		Runtime: "container", CPUs: 4, Memory: "8G", Status: "idle", Created: now.Add(-time.Hour), Accounts: map[string]string{"anthropic": "work"},
+		Budget: &authapi.Budget{USD: 5}})
+	mk(threadMeta{ID: "W1", Title: "Fix the checkout totals", Parent: "M", Model: "opus", Status: "running", Created: now.Add(-30 * time.Minute)})
+	mk(threadMeta{ID: "W2", Title: "Update the price fixtures", Parent: "M", Model: "opus", Status: "idle", Created: now.Add(-20 * time.Minute)})
+	appendAt(mgr, now.Add(-50*time.Minute), `{"type":"rux_user","text":"Fix the totals and update the fixtures."}`)
+	appendAt(mgr, now.Add(-49*time.Minute), `{"type":"assistant","message":{"content":[{"type":"text","text":"I've started two workers: one on the totals, one on the fixtures."}]}}`)
+	appendAt(mgr, now.Add(-48*time.Minute), `{"type":"result","subtype":"success","duration_ms":60000,"total_cost_usd":0.37,"usage":{"input_tokens":12000,"output_tokens":3000}}`)
+	for _, ev := range []string{
+		`{"type":"rux_asset","name":"plan.md","url":"/api/threads/M/assets/plan.md","mime":"text/markdown","size":2048,"caption":"the plan"}`,
+		`{"type":"rux_queued","mid":"q1","text":"Also check JPY carts."}`,
+	} {
+		mgr.mu.Lock()
+		se := storedEvent{ID: int64(len(mgr.events)) + 1, TS: now.UnixMilli(), Src: "rux", Ev: json.RawMessage(ev)}
+		line, _ := json.Marshal(se)
+		mgr.events = append(mgr.events, line)
+		mgr.logf.Write(append(line, '\n'))
+		mgr.mu.Unlock()
+	}
+	return s
+}
+
+// The project manager's chat has a thread's details panel: the same toggle at the end of the Work
+// toolbar, the same collapse state and, on a phone, the same ⓘ sheet; it shows what the manager
+// runs, where, what it spent, its workers, what's queued and shared, and its actions.
+func TestWebManagerDetails(t *testing.T) {
+	s := managerDemo(t)
+	app, _ := s.routes()
+	p := openWebPage(t, s.userOnly(app), "/#/home/p/acme%2Fshop?view=daily", 1440, 900, false)
+	p.wait("the manager's details beside its chat", `(() => {
+		const doc = document.querySelector(".apanel-f")?.contentDocument, card = doc?.querySelector(".pane > .basic-inspector:not([hidden])");
+		if (!card || card.getAttribute("aria-label") !== "Manager details" || card.offsetWidth < 170) return false;
+		const text = card.innerText;
+		return ["acme/shop · manager", "opus · effort high", "claude-code", "work", "rux-mgr-acme", "container", "4 CPUs · 8G", "main",
+			"1 message waiting", "plan.md", "restart manager", "No reviews yet"].every(s => text.includes(s)) &&
+			card.querySelectorAll("section[aria-label=Workers] a").length === 2 &&
+			card.querySelector("section[aria-label=Workers] a").textContent.includes("Fix the checkout totals") &&
+			!!card.querySelector(".akv") && card.querySelector(".akv").innerText.includes("budget") &&
+			card.getBoundingClientRect().left >= doc.querySelector("#main").getBoundingClientRect().right - 1;
+	})()`)
+	p.wait("the details toggle is the final Work toolbar action", `document.querySelector("#work-thread-tools").lastElementChild.matches(".work-details-toggle[aria-expanded=true][aria-label='Collapse manager details']")`)
+	p.noErrors()
+	p.shot("desktop-manager-details.png")
+	p.b.eval(`document.querySelector("#top .work-details-toggle").click()`, nil)
+	p.wait("the manager's details collapse and the chat fills the column", `(() => {
+		const doc = document.querySelector(".apanel-f").contentDocument;
+		return document.querySelector(".work-details-toggle").getAttribute("aria-expanded") === "false" &&
+			doc.querySelector(".basic-inspector.details-collapsed")?.offsetWidth === 0 &&
+			Math.abs(doc.querySelector("#main").getBoundingClientRect().right - doc.documentElement.clientWidth) < 1;
+	})()`)
+	p.shot("desktop-manager-details-collapsed.png")
+	p.b.navigate(p.url + "/#/t/W1")
+	p.wait("a thread keeps the collapsed state", `document.querySelector(".apanel-f")?.contentDocument?.querySelector(".basic-inspector.details-collapsed") &&
+		document.querySelector(".work-details-toggle").getAttribute("aria-label") === "Expand thread details"`)
+	p.b.eval(`document.querySelector("#top .work-details-toggle").click()`, nil)
+
+	p.b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": true})
+	p.b.navigate(p.url + "/#/p/acme%2Fshop")
+	p.wait("the manager's ⓘ in the phone header", `document.querySelector("#hdr .thread-info[aria-label='Manager info']")?.offsetWidth > 0 &&
+		!document.querySelector("#main .scard2")?.offsetWidth`)
+	p.notWiderThan(390)
+	p.shot("phone-manager.png")
+	p.b.eval(`document.querySelector("#hdr .thread-info").click()`, nil)
+	p.wait("the manager's details sheet", `(() => {
+		const sheet = document.querySelector(".thread-sheet[open]");
+		return sheet?.querySelector("h2")?.textContent === "Manager details" && sheet.querySelector(".scard2")?.offsetWidth > 0 &&
+			sheet.querySelectorAll("section[aria-label=Workers] a").length === 2 && sheet.getBoundingClientRect().bottom <= innerHeight + 1;
+	})()`)
+	p.shot("phone-manager-details.png")
+	p.b.eval(`document.querySelector(".thread-sheet[open]").scrollTop = 99999`, nil)
+	p.shot("phone-manager-details-end.png")
+	p.noErrors()
+}
+
 // The results in headless Chrome, with fields nothing in rux knows: the roster cards show each
 // scout's summary and first fields; the results show themselves, as a table with the agents across
 // and the union of their fields down (in the order first reported), links and the shared file,

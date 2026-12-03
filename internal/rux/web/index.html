@@ -1437,6 +1437,7 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   #hdr .thread-phone-header .thread-info { grid-area: 1 / 3 / span 2; justify-self: end; justify-content: center; width: 44px; height: 44px; }
   #hdr .thread-phone-header :is(.pill, .tproj) { display: none; }
   #hdr .thread-phone-header .menu { grid-area: 3 / 3; justify-self: end; }
+  #hdr .thread-phone-header > a.btn { grid-area: 3 / 1 / 4 / 3; justify-self: start; align-self: center; white-space: nowrap; } /* a manager's + thread */
 }
 .native-dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line3); border-radius: 14px; padding: 16px; margin: auto; width: min(520px, calc(100% - 24px)); }
 .native-dialog::backdrop { background: var(--scrim); }
@@ -1528,7 +1529,7 @@ body[data-work-panel] .pane > .basic-inspector:not([hidden]) { display: grid; po
 @media (max-width: 899px) {
   .thread-info { display: inline-flex; align-items: center; color: var(--accent); padding: 8px; font-size: 18px; }
   body:not([data-panel]) #main > .col > .scard2 { display: none; }
-  .native-dialog.thread-sheet { margin: auto 0 0; width: 100%; max-width: none; border-radius: 18px 18px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .native-dialog.thread-sheet { margin: auto 0 0; width: 100%; max-width: none; max-height: 85dvh; border-radius: 18px 18px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
   .native-dialog.agent-sheet { margin: auto 0 0; width: 100%; max-width: none; max-height: 80dvh; border-radius: 18px 18px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
 }
 
@@ -1822,6 +1823,15 @@ body[data-work-panel] .pane > .basic-inspector:not([hidden]) { display: grid; po
 .thread-inspector-agents a { display: flex; gap: 7px; align-items: center; padding: 4px 0; min-width: 0; }
 .thread-inspector-agents b { font-weight: 500; overflow-wrap: anywhere; }
 .thread-inspector-agents small { margin-left: auto; color: var(--muted); }
+.thread-inspector-agents .more { color: var(--muted); font-size: 12px; padding: 2px 0; }
+/* The rest of a thread's or manager's details: spend, files and actions, each the card's full width. */
+.scard2 > :is(.akv, .thread-inspector-files, .agacts) { grid-column: 1 / -1; }
+.scard2 > .akv { background: transparent; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 10px 0 2px; margin-top: 6px; }
+.scard2 > .akv h3 { text-transform: none; letter-spacing: normal; font-weight: 600; }
+.thread-inspector-files { display: grid; gap: 2px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; min-width: 0; }
+.thread-inspector-files h3 { font-size: 12px; font-weight: 600; color: var(--muted); margin: 0 0 4px; }
+.thread-inspector-files a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 0; }
+.scard2 > .agacts { margin: 8px 0 4px; }
 
 #work-controls, #work-compose, #tree-heading, #toptools .tree-search { display: none; }
 @media (max-width: 899px) {
@@ -3053,13 +3063,13 @@ function paneResizer(panel, { label, edge, property, key, min, ratio, onDone }) 
   return handle;
 }
 const DETAILS_INFO = ["M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0", "M12 11v6", "M12 7h.01"];
-function workDetailsToggle(panel) {
-  const key = "rux.workDetailsCollapsed";
+function workDetailsToggle(panel, noun = "thread") {
+  const key = "rux.workDetailsCollapsed"; // one state for every details panel: a thread's, a task's, a manager's
   const button = h("button", { type: "button", class: "icon-btn work-details-toggle", onclick: () => set(!panel.classList.contains("details-collapsed")) });
   function set(collapsed) {
     panel.classList.toggle("details-collapsed", collapsed);
     store.set(key, collapsed ? "1" : "0");
-    const label = collapsed ? "Expand thread details" : "Collapse thread details";
+    const label = (collapsed ? "Expand " : "Collapse ") + noun + " details";
     button.setAttribute("aria-label", label);
     button.setAttribute("aria-expanded", String(!collapsed));
     button.title = label;
@@ -5297,6 +5307,7 @@ function reviewPanel(tid) {
 // manager's conversation, under the project's open threads.
 function showThread(id, proj = null, sub = null, opts = {}) {
   prThread = id;
+  if (proj) document.body.dataset.view = "thread"; // a project's page is its manager's conversation, laid out as a thread's
   // An agent of a task (#/t/TASK/a/NAME): its transcript, the task's agents as chips, a side panel.
   const ag = opts.agentOf || null;
   const side = ag ? h("div", { class: "agside agent-inspector", role: "complementary", "aria-label": "agent" }) : null;
@@ -5317,24 +5328,27 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const working = h("div", { class: "working", hidden: true }, "working", h("span", { class: "cursor" }));
   const healthBar = h("div", { class: "healthbar", role: "status", hidden: true });
   const panel = proj ? threadsPanel(proj.id) : null;
-  // The details card: project, status, guest, last activity, and the workspace once it's checked out.
+  // The details card, a thread's and a project manager's alike: what it runs, where, what it spent,
+  // the threads it started, what's queued and shared, its review queue and what you can do to it.
   const card = h("div", { class: "scard2", hidden: true }), wsRow = h("div", { class: "wsrow", hidden: true });
-  const embeddedDetails = WORK_PANEL && !proj && !sub && !ag;
+  const noun = proj ? "manager" : "thread", Noun = proj ? "Manager" : "Thread";
+  const embeddedDetails = WORK_PANEL && !sub && !ag;
   const cardResize = embeddedDetails ? detailsResizer(card) : null;
-  const basicToggle = embeddedDetails ? workDetailsToggle(card) : null;
+  const basicToggle = embeddedDetails ? workDetailsToggle(card, noun) : null;
   if (embeddedDetails) {
     card.classList.add("basic-inspector");
     card.setAttribute("role", "complementary");
-    card.setAttribute("aria-label", "Thread details");
+    card.setAttribute("aria-label", Noun + " details");
     main.before(card);
   }
-  const details = !proj && !sub && !ag && !PANEL ? h("dialog", { class: "native-dialog thread-sheet", "aria-label": "Thread info" }) : null;
-  const info = details ? h("button", { type: "button", class: "thread-info", "aria-label": "Thread info", onclick: () => {
+  const details = !sub && !ag && !PANEL ? h("dialog", { class: "native-dialog thread-sheet", "aria-label": Noun + " info" }) : null;
+  const info = details ? h("button", { type: "button", class: "thread-info", "aria-label": Noun + " info", title: Noun + " details", onclick: () => {
     details.append(card);
     details.showModal();
   } }, ico(DETAILS_INFO, 18)) : null;
-  if (details) details.append(h("header", { class: "sheet-heading" }, h("h2", {}, "Thread details"),
+  if (details) details.append(h("header", { class: "sheet-heading" }, h("h2", {}, Noun + " details"),
     h("button", { type: "button", class: "btn", onclick: () => details.close() }, "Done")));
+  const sharedFiles = []; // what it shared (rux share, rux screenshot), newest last, for the card's Files
   const txEmpty = h("div", { class: "tx-empty", hidden: true }, "nothing in this thread's transcript yet");
   // Opened from an agent link: the way back to the conversation it was in.
   const from = linkTrail[linkTrail.length - 1];
@@ -5348,9 +5362,9 @@ function showThread(id, proj = null, sub = null, opts = {}) {
     main.before(side);
     main.replaceChildren(agentLayout);
   }
-  else main.replaceChildren(h("div", { class: "col" + (!proj && !sub ? " thread-content" : "") },
+  else main.replaceChildren(h("div", { class: "col" + (!sub ? " thread-content" : "") },
     h("div", { class: "thread-transcript" }, fromBar, subContext, panel?.el, txEmpty, tx, working, healthBar),
-    proj || sub || embeddedDetails ? null : card, details));
+    sub || embeddedDetails ? null : card, details));
 
   details?.addEventListener("close", () => details.before(card));
   const titleEl = h("span", { class: "title" }, proj ? proj.name : "");
@@ -5358,7 +5372,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const phoneStatus = h("span", { class: "thread-phone-status" });
   let commit = ""; // the commit it last pushed, when the transcript says
   const menu = h("div", { class: "menu" }, h("button", { class: "icon-btn", "aria-label": "More", title: "More actions", onclick: (e) => { e.stopPropagation(); toggleMenu(); } }, ico(["M5 12h.01", "M12 12h.01", "M19 12h.01"], 18, { "stroke-width": 3 })));
-  const canReview = !proj && !sub && !isGuest(); // the queue is the owner's; friends leave feedback instead
+  const canReview = !sub && !isGuest(); // the queue is the owner's; friends leave feedback instead
   const rvPanel = canReview ? reviewPanel(id) : null;
   let rvTimer = 0, reviewOpened = false;
   const back = ag ? h("a", { class: "back", href: "#/t/" + encodeURIComponent(ag.task), "aria-label": "Back to the task", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, "‹")
@@ -5404,23 +5418,70 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       stopAgent.hidden = isGuest() || m.status !== "running";
       drawSide();
     }
-    if (proj || sub || ag) return;
-    const kv = (k, v, cls = "") => [h("span", {}, k), h("b", { class: cls }, v)];
-    card.hidden = false;
-    const taskAgents = (m.agents || []).filter(a => a.name);
-    const agentLinks = taskAgents.length ? h("section", { class: "thread-inspector-agents", "aria-label": "Agents" },
-      h("h3", {}, "Agents"), ...taskAgents.map(a => h("a", { href: agentHref(id, a.name) },
-        h("span", { class: "dot " + packDot(a.status) }), h("b", {}, a.name), h("small", {}, a.status)))) : null;
-    const taskPR = m.task_pr || m.pr;
-    const prLink = taskPR?.pr_url && safeURL(taskPR.pr_url);
-    card.replaceChildren(...(cardResize ? [cardResize] : []), ...(agentLinks ? [agentLinks] : []), ...kv("project", m.kind === "lead" || m.kind === "lead.past" ? "every project (lead)" : projName(m.project)), ...kv("status", st, threadStatusClass(m)),
-      ...kv("guest", m.guest || (m.backend === "local" ? "this host" : "none yet")), ...kv("last activity", ago(m.updated)),
-      ...(m.branch ? kv("branch", m.branch) : []),
-      ...(m.account ? kv("account", accountLabel(m)) : []),
-      ...(prLink ? kv("pull request", h("a", { href: prLink, target: "_blank", rel: "noopener" }, taskPR.pr ? "#" + taskPR.pr : "Open pull request")) : []),
-      wsRow, ...(rvPanel ? [rvPanel.el] : []));
+    if (sub || ag) return;
+    drawCard(m, st);
     if (opts.review && !reviewOpened) { reviewOpened = true; requestAnimationFrame(openReviews); }
   }
+  // drawCard fills the details card; a section with nothing to say (no workers, nothing queued or
+  // shared, no PR) isn't drawn. The manager's is the same card: it runs, spends and starts threads too.
+  function drawCard(m, st) {
+    const kv = (k, v, cls = "") => v ? [h("span", {}, k), h("b", { class: cls }, v)] : [];
+    const links = (label, list, more = 0) => list.length ? h("section", { class: "thread-inspector-agents", "aria-label": label },
+      h("h3", {}, label), ...list, more > 0 ? h("div", { class: "more" }, `+ ${more} more`) : null) : null;
+    card.hidden = false;
+    const taskAgents = (m.agents || []).filter(a => a.name), named = new Set(taskAgents.map(a => a.id));
+    const agentLinks = links("Agents", taskAgents.map(a => h("a", { href: agentHref(id, a.name) },
+      h("span", { class: "dot " + packDot(a.status) }), h("b", {}, a.name), h("small", {}, a.status))));
+    // The threads it started (a manager's workers, a thread's sub-agents), working ones first.
+    const started = (m.subagents || []).filter(w => !named.has(w.id)).map(w => ({ ...w, ...(threads.find(t => t.id === w.id) || {}), status: w.status }))
+      .filter(w => !w.archived).sort((a, b) => (b.status === "running") - (a.status === "running"));
+    const workerLinks = links(proj ? "Workers" : "Sub-agents", started.slice(0, 8).map(w => h("a", { href: "#/t/" + encodeURIComponent(w.id), title: w.authority && w.authority !== m.authority ? "on " + w.authority : "" },
+      h("span", { class: "dot " + packDot(w.status) }), h("b", {}, w.title || w.name || w.id), h("small", {}, statusText(w)))), started.length - 8);
+    const taskPR = m.task_pr || m.pr;
+    const prLink = taskPR?.pr_url && safeURL(taskPR.pr_url);
+    const queuedN = queued.size;
+    const files = sharedFiles.slice(-8).reverse();
+    const filesBox = files.length ? h("section", { class: "thread-inspector-files", "aria-label": "Files" },
+      h("h3", {}, "Files" + (sharedFiles.length > files.length ? ` · ${sharedFiles.length}` : "")),
+      ...files.map(f => h("a", { href: f.url, target: "_blank", rel: "noopener", title: f.caption || f.name }, f.name))) : null;
+    const total = m.spend && (m.agents || []).length ? m.spend : null; // its own spend and its workers' together
+    const can = !isGuest() && !m.archived && m.status !== "destroyed" && m.kind !== "lead.past";
+    const act = (label, fn) => h("button", { type: "button", onclick: async (e) => {
+      const b = e.currentTarget;
+      b.disabled = true;
+      try { await fn(); refresh(); } catch (err) { alert(err.message); }
+      b.disabled = false;
+    } }, label);
+    const acts = can ? [
+      m.status === "running" ? act("‖ interrupt", () => api("POST", `/api/threads/${id}/interrupt`)) : null,
+      ["asleep", "sleeping"].includes(m.status) || (!m.connected && ["running", "idle"].includes(m.status) && m.guest && !m.shared_guest) ? act("wake", () => api("POST", `/api/threads/${id}/wake`)) : null,
+      m.guest && !m.shared_guest && ["running", "idle", "failed", "asleep"].includes(m.status) ? act("restart guest", () => api("POST", `/api/threads/${id}/restart`)) : null,
+      h("button", { type: "button", onclick: () => openShare(id, meta?.title, refresh) }, (m.shared || []).length ? `share · ${m.shared.length}` : "share…"),
+      proj ? h("button", { type: "button", class: "danger", onclick: destroy }, "restart manager") : null,
+    ].filter(Boolean) : [];
+    card.replaceChildren(...[...(cardResize ? [cardResize] : []), agentLinks, workerLinks,
+      ...kv("project", proj ? proj.name + " · manager" : m.kind === "lead" || m.kind === "lead.past" ? "every project (lead)" : projName(m.project)),
+      ...kv("status", st, threadStatusClass(m)),
+      ...kv("model", agentModel(m) + (m.effort ? " · effort " + m.effort : "")), ...kv("engine", engName(m)),
+      ...kv("account", m.account ? accountLabel(m) : "default"),
+      ...kv("guest", m.guest || (m.backend === "local" ? "this host" : "none yet")),
+      ...kv("runtime", m.guest_kind || m.runtime), ...kv("size", guestSize(m)), ...kv("authority", m.authority),
+      ...kv("branch", m.branch ? m.branch + (commit ? " · " + commit : "") : ""),
+      ...kv("last activity", ago(m.updated)),
+      ...kv("queued", queuedN ? plural(queuedN, "message") + " waiting for the agent" : ""),
+      ...kv("shared with", (m.shared || []).join(", ")),
+      ...(prLink ? kv("pull request", h("a", { href: prLink, target: "_blank", rel: "noopener" }, taskPR.pr ? "#" + taskPR.pr : "Open pull request")) : []),
+      wsRow,
+      agentSpend(m, id, { turns: false }),
+      total ? h("div", { class: "akv" }, h("h3", {}, "with its " + (proj ? "workers" : "agents")), ...kv("cost", fmtUSD(total.usd)), ...kv("tokens", fmtTok(total.tokens)),
+        ...(total.limit ? [...kv("limit", budgetText(total.limit) + " · " + Math.round(total.pct || 0) + "% used" + (total.blocked ? " · reached" : "")), budgetBar(total.pct || 0, `${Math.round(total.pct || 0)}% of the limit`)] : [])) : null,
+      filesBox,
+      acts.length ? h("div", { class: "agacts", role: "group", "aria-label": Noun + " actions" }, ...acts) : null,
+      rvPanel?.el].filter(Boolean));
+  }
+  // The card's queued and shared files follow the transcript: redrawn once per frame at most.
+  let cardT = 0;
+  const cardSoon = () => { if (cardT || sub || ag) return; cardT = requestAnimationFrame(() => { cardT = 0; if (meta) drawHead(meta); }); };
 
   // The reply box: the shared composer. A thread keeps its agent, so its harness is fixed; a model
   // or effort change applies at once. Running with nothing typed, send becomes stop.
@@ -5969,6 +6030,10 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       case "rux_asset": {
         if (ev.quiet) break;
         const isImg = ev.inline && ev.mime?.startsWith("image/"), url = safeURL(ev.url, isImg); // a shared file: a path on this origin
+        if (url && !/^data:/i.test(url) && !sharedFiles.some(f => f.url === url)) {
+          sharedFiles.splice(renderInto === tx ? sharedFiles.length : 0, 0, { url, name: ev.name || "file", caption: ev.caption || "" }); // an older page's go first
+          cardSoon();
+        }
         const cap = h("div", { class: "cap" }, ev.caption || ev.name, url && !/^data:/i.test(url) ? h("a", { href: url + (url.includes("?") ? "&" : "?") + "download" }, fmtSize(ev.size || 0) + " ↓") : null);
         let body;
         if (!url) body = h("span", { class: "file" }, "▤ " + (ev.name || "file"));
@@ -6024,12 +6089,12 @@ function showThread(id, proj = null, sub = null, opts = {}) {
         { const el = h("div", { class: "user queued" }, h("div", {}, ev.text || "",
             (ev.images || []).length ? h("div", { class: "imgs" }, ...ev.images.map(u => safeURL(u, true)).filter(Boolean).map(u => h("img", { src: u, loading: "lazy" }))) : null, fileChips(ev.files),
             h("div", { class: "qnote" }, "sent · waiting for the agent")));
-          queued.set(ev.mid, el); renderInto.append(el);
+          queued.set(ev.mid, el); renderInto.append(el); cardSoon();
           if (caughtUp && atBottom()) main.scrollTop = main.scrollHeight; }
         break;
       case "rux_user":
         owed = 0; // a new message: whatever comes next answers it
-        if (ev.mid) { announced.add(ev.mid); queued.get(ev.mid)?.remove(); queued.delete(ev.mid); }
+        if (ev.mid) { announced.add(ev.mid); queued.get(ev.mid)?.remove(); if (queued.delete(ev.mid)) cardSoon(); }
         if (ev.text.startsWith("[rux] ")) {
           const m = ev.text.match(/^\[rux\] worker \S+ \("(.*?)"\)(?::| )(.*?)(?:\. Its last message|$)/m);
           const tm = ev.text.match(/^\[rux\] Action run \S+ \((.*?)\) ended: (\w+)/);
@@ -6847,7 +6912,8 @@ function whereBox(a, meta, roster) {
 
 // agentSpend is the side panel's spend: the estimate and what it's based on, the token breakdown,
 // the budget with its bar, and the engine's own figure beside the proxy's.
-function agentSpend(a, task) {
+// A thread's or a manager's details card shows it too, without turns (only a task's roster counts them).
+function agentSpend(a, task, { turns = true } = {}) {
   const kv = (k, v) => v ? [h("span", {}, k), h("b", {}, v)] : [];
   const u = a.usage, t = u?.tokens || {}, n = (x) => x ? fmtTok(x).replace(" tok", "") : "0", pct = agentBudgetPct(a), b = a.budget;
   const notEnforced = b && (b.minutes || b.turns) ? [b.minutes ? b.minutes + "m" : "", b.turns ? b.turns + " turns" : ""].filter(Boolean).join(" · ") : "";
@@ -6861,7 +6927,7 @@ function agentSpend(a, task) {
     ...(u?.unpriced ? kv("unpriced", fmtTok(u.unpriced) + " (no price for the model)") : []),
     ...((u?.models || []).length > 1 ? u.models.flatMap(m => kv(m.model.replace(/^claude-/, ""), (m.priced ? fmtUSD(m.usd) : "unpriced") + " · " + n(m.tokens.input + m.tokens.output + (m.tokens.cache_read || 0) + (m.tokens.cache_write || 0)))) : []),
     ...(u?.engine_usd ? kv("engine says", "$" + u.engine_usd.toFixed(2) + " (Claude Code's own estimate)") : []),
-    ...kv("turns", a.turns ? String(a.turns) : "0"),
+    ...(turns ? kv("turns", a.turns ? String(a.turns) : "0") : []),
     ...(hasBudget(b) ? [...kv("budget", budgetText(b) + " · " + Math.round(pct) + "% used" + (u?.blocked || pct >= 100 ? " · reached" : "")), budgetBar(pct, `${Math.round(pct)}% of its budget`)] : []),
     ...(notEnforced ? kv("time limits", notEnforced + " (shown, not enforced)") : []),
     a.name !== "orchestrator" ? h("div", { class: "full" }, h("button", { type: "button", class: "lnk", onclick: () => editBudget(a.id, false, b) }, hasBudget(b) ? (pct >= 100 ? "raise budget" : "change budget") : "set a budget")) : null,
