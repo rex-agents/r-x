@@ -222,6 +222,7 @@ type toolRun struct {
 	summary  string
 	detached bool // the caller stopped waiting; tell the thread when it ends
 	ended    bool
+	endedAt  time.Time // when it ended; pruneRunsLocked drops it some time after
 }
 
 func (r *toolRun) changed() {
@@ -391,6 +392,7 @@ func (s *server) handleGuestToolRun(w http.ResponseWriter, r *http.Request) {
 
 	run := &toolRun{ID: id, Tool: spec.Name, Thread: m.ID, notify: make(chan struct{}), state: "starting", token: randHex(24)}
 	s.tools.mu.Lock()
+	s.tools.pruneRunsLocked(time.Now())
 	s.tools.runs[id] = run
 	s.tools.mu.Unlock()
 	go s.execRun(run, spec, proj, t, work, vals, req)
@@ -457,7 +459,7 @@ func (s *server) handleGuestToolStatus(w http.ResponseWriter, r *http.Request) {
 	run := s.tools.runs[r.PathValue("run")]
 	s.tools.mu.Unlock()
 	if run == nil || run.Thread != t.meta.ID {
-		http.Error(w, "no such run (runs are kept until the server restarts)", 404)
+		http.Error(w, "no such run (finished runs are kept for a while, until the server restarts)", 404)
 		return
 	}
 	run.mu.Lock()
@@ -581,7 +583,7 @@ func (s *server) execRun(run *toolRun, spec *toolSpec, proj *project, t *thread,
 	ev := func(kv ...any) { t.event(ruxEv("rux_tool", append([]any{"run", run.ID, "tool", spec.Name}, kv...)...)) }
 	finish := func(state string, code int, summary string) {
 		run.mu.Lock()
-		run.state, run.code, run.summary, run.ended = state, code, summary, true
+		run.state, run.code, run.summary, run.ended, run.endedAt = state, code, summary, true, time.Now()
 		detached := run.detached
 		tail := run.lines[max(0, len(run.lines)-30):]
 		run.changed()
@@ -977,4 +979,40 @@ func (s *server) toolSecrets(vault, thread string, names []string) (map[string]s
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	return src.Secrets(ctx, thread, names)
+}
+
+// Finished runs stay for rux action status for keepRunsFor, and at most maxEndedRuns of them.
+var (
+	keepRunsFor  = 6 * time.Hour
+	maxEndedRuns = 200
+)
+
+// pruneRunsLocked drops finished runs past keepRunsFor, then the oldest while there are more
+// than maxEndedRuns. Runs not finished stay. Hold h.mu.
+func (h *toolHost) pruneRunsLocked(now time.Time) {
+	type ended struct {
+		id string
+		at time.Time
+	}
+	var done []ended
+	for id, r := range h.runs {
+		r.mu.Lock()
+		e, at := r.ended, r.endedAt
+		r.mu.Unlock()
+		if !e {
+			continue
+		}
+		if now.Sub(at) > keepRunsFor {
+			delete(h.runs, id)
+			continue
+		}
+		done = append(done, ended{id, at})
+	}
+	if len(done) <= maxEndedRuns {
+		return
+	}
+	sort.Slice(done, func(i, j int) bool { return done[i].at.Before(done[j].at) })
+	for _, d := range done[:len(done)-maxEndedRuns] {
+		delete(h.runs, d.id)
+	}
 }

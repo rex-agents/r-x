@@ -813,10 +813,7 @@ func (s *server) noteDirectMessage(t *thread, text string) {
 	parent, name, id := t.meta.Parent, t.meta.Name, t.meta.ID
 	local := t.meta.ParentAuthority == "" || t.meta.ParentAuthority == s.authName()
 	if parent != "" && local {
-		t.directNotes = append(t.directNotes, clipText(text, 1000))
-		if len(t.directNotes) > 10 {
-			t.directNotes = t.directNotes[len(t.directNotes)-10:]
-		}
+		t.addDirectNoteLocked(clipText(text, 1000))
 	}
 	t.mu.Unlock()
 	p := s.get(parent)
@@ -1153,4 +1150,13 @@ func engineName(m *threadMeta) string {
 		return "codex"
 	}
 	return "claude-code"
+}
+
+// addDirectNoteLocked keeps a note for the orchestrator's next news of t: the latest 10.
+// Hold t.mu.
+func (t *thread) addDirectNoteLocked(note string) {
+	t.directNotes = append(t.directNotes, note)
+	if len(t.directNotes) > 10 {
+		t.directNotes = append([]string(nil), t.directNotes[len(t.directNotes)-10:]...)
+	}
 }

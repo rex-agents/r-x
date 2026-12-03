@@ -431,7 +431,7 @@ func containerNetwork() (gateway, subnet string, err error) {
 // which sets Tailscale-User-Login. Only unproxied requests from loopback skip
 // the check (e.g. curl on this machine).
 func (s *server) userOnly(h http.Handler) http.Handler {
-	var seen sync.Map
+	var seen onceSet // what was logged already
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		login := r.Header.Get("Tailscale-User-Login")
 		if s.allowUser != "" {
@@ -443,14 +443,14 @@ func (s *server) userOnly(h http.Handler) http.Handler {
 			if !direct && !strings.EqualFold(login, s.allowUser) {
 				if m := s.memberFor(login); m != nil && login != "" && s.friendApp != nil {
 					// A friend: only the threads shared with them (members.go).
-					if _, dup := seen.LoadOrStore("friend:"+login, true); !dup {
+					if seen.first("friend:"+login) {
 						log.Printf("web app used by friend %s", login)
 					}
 					s.viewers.note(r)
 					s.friendApp.ServeHTTP(w, withGuest(r, m))
 					return
 				}
-				if _, dup := seen.LoadOrStore("deny:"+login, true); !dup {
+				if seen.first("deny:"+login) {
 					log.Printf("denied web request from %q (login %q)", r.RemoteAddr, login)
 				}
 				http.Error(w, "forbidden", http.StatusForbidden)
@@ -459,7 +459,7 @@ func (s *server) userOnly(h http.Handler) http.Handler {
 		}
 		s.viewers.note(r)
 		if login != "" {
-			if _, dup := seen.LoadOrStore(login, true); !dup {
+			if seen.first(login) {
 				log.Printf("web app used by %s", login)
 			}
 		}

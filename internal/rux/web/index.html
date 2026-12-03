@@ -4653,6 +4653,8 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const clip = (s, n = 20000) => s.length > n ? s.slice(0, n) + `\n… ${s.length - n} more characters` : s;
 
   function render(ev) {
+    // An event over the size cap, replaced by a stand-in (eventcap.go): say so, as plain text.
+    if (typeof ev.truncated === "number" && typeof ev.text === "string") add(h("div", { class: "done" }, ev.text));
     switch (ev.type) {
       case "rux_setup":
         if (ws && !ws.mark.textContent) { ws.line(ev.text); break; }
