@@ -940,6 +940,23 @@ body[data-bar] .back::after { content: none; }
 .composer-card.locked { opacity: .75; }
 .composer-card.locked .sendup { display: none; }
 .composer-card.locked .prompt .ph::before { color: var(--muted); font-style: italic; }
+.chat-composer-grip { display: none; }
+@media (max-width: 899px) {
+  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card:not(.locked) .chat-composer-grip {
+    display: grid; place-items: center; align-self: center; width: 56px; height: 16px; min-height: 16px; margin: -5px auto 0;
+  }
+  .chat-composer-grip::before { content: ""; width: 36px; height: 4px; border-radius: 4px; background: var(--line3); }
+  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 10px;
+  }
+  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) .chat-composer-grip { grid-area: 1 / 1 / 2 / -1; }
+  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) .crow { display: contents; }
+  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) .attach-btn { grid-area: 2 / 1; }
+  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) .prompt { grid-area: 2 / 2; overflow: hidden; min-width: 0; }
+  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) :is(.mpill, .sendup:disabled) { display: none; }
+  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) .sendup.stop { grid-area: 2 / 3; }
+  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card:not(.locked):focus-within .prompt { min-height: 96px; }
+}
 /* the prompt is a ProseMirror editor (mdEditor): its base rules, the placeholder (.ph, on the empty
    first paragraph) and the Markdown it shows, compact so a message still reads as a message */
 .ProseMirror { position: relative; outline: 0; color: var(--bright); caret-color: var(--accent); white-space: pre-wrap; white-space: break-spaces; overflow-wrap: anywhere; font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; cursor: text; }
@@ -3793,10 +3810,12 @@ function composer(o) {
   const stopNow = () => stopMode && onStop && !has() && !reason;
   function sync() {
     const stop = stopNow();
+    el.toggleAttribute("data-draft", has() || prepping || busy);
     btn.classList.toggle("stop", stop);
     // the label is hidden on a phone, where the button is a round ↑ (or ■ to stop)
     btn.replaceChildren(h("span", { class: "sl" }, busy ? "sending" : stop ? "stop" : label), stop ? ico("M7 7h10v10H7z", 15, { class: "mo", fill: "currentColor", "stroke-width": 1 }) : ico(ICON_UP, 15, { "stroke-width": 2.4 }));
     btn.setAttribute("aria-label", busy ? "sending" : stop ? "stop" : label);
+    btn.title = busy ? "Sending" : stop ? "Stop" : "Send";
     btn.disabled = !!reason || busy || prepping || (!stop && !has());
   }
   // The phone's bar and the computer's card differ in the placeholder, the prompt's first height and enter.
@@ -3854,7 +3873,8 @@ function composer(o) {
   const drawPill = () => { const s = mp.short(); pillM.textContent = s.model; pillE.textContent = s.effort; pillE.hidden = !s.effort; pill.setAttribute("aria-label", "model: " + s.model + (s.effort ? ", effort: " + s.effort : "")); };
   if (mp) { mp.watch(drawPill); drawPill(); }
   const lockIco = h("span", { class: "lockico", "aria-hidden": "true" }, ico(ICON_LOCK, 16));
-  const el = h("div", { class: "composer-card " + size }, input, completion?.menu, strip, fileIn, h("div", { class: "crow" }, clip, extras, picks, pill, lockIco, btn));
+  const grip = h("button", { type: "button", class: "chat-composer-grip", title: "Expand composer", "aria-label": "Expand composer", onclick: () => input.focus() });
+  const el = h("div", { class: "composer-card " + size }, grip, input, completion?.menu, strip, fileIn, h("div", { class: "crow" }, clip, extras, picks, pill, lockIco, btn));
   barRO.observe(el);
   setMode(); sync();
   return {
