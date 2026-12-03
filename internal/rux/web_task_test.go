@@ -747,6 +747,17 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	})()`)
 	p.shot("desktop-thread-composer-focused.png")
 
+	p.wait("conversation controls keep their left inset when the composer collapses", `(() => {
+		const doc = document.querySelector(".apanel-f").contentDocument;
+		const card = doc.querySelector("#ftr .composer-card");
+		const picks = card.querySelector(".picks");
+		const inset = () => picks.getBoundingClientRect().left - card.getBoundingClientRect().left;
+		const expanded = inset();
+		card.querySelector(".prompt").blur();
+		return !card.matches(":focus-within") && Math.abs(inset() - expanded) < 1;
+	})()`)
+	p.shot("desktop-thread-composer-collapsed.png")
+
 	p.b.navigate(p.url + "/#/home/p/acme%2Fshop?view=daily")
 	p.wait("project settings in the card beneath the single toolbar", `(() => {
 		const doc = document.querySelector(".apanel-f")?.contentDocument;
