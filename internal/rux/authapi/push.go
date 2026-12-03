@@ -11,7 +11,7 @@ import "time"
 //	PATCH  /api/push/devices/{id}     {"label"?, "prefs"?} → PushDevice
 //	DELETE /api/push/devices/{id}     revoke
 //	POST   /api/push/test             {"id"?, "endpoint"?} → [PushResult]
-//	POST   /api/push/viewing          {"endpoint"?, "route", "visible"}
+//	POST   /api/push/viewing          {"view"?, "endpoint"?, "route", "thread"?, "project"?, "lead"?, "visible"}
 
 // PushKey is the authority's VAPID public key (base64url, uncompressed P-256), the
 // applicationServerKey a browser subscribes with.
