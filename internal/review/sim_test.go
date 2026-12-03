@@ -41,11 +41,13 @@ func simHost(t *testing.T, mode Mode) (*simdfake.Fake, *Memory, *imageShots, *ht
 	t.Helper()
 	fake := simdfake.New()
 	t.Cleanup(fake.Close)
+	fake.Token = testSimToken
 	helper := httptest.NewServer(fake.Handler())
 	t.Cleanup(helper.Close)
 	up, _ := url.Parse(helper.URL)
 	mem := NewMemory()
 	mem.Add(Review{ID: "rv", Title: "Checkout on iPhone", Kind: KindSim, Device: fakeUDID, DeviceName: "iPhone 17 Pro"}, up)
+	mem.SetSimToken("rv", testSimToken)
 	shots := &imageShots{got: make(chan shotResult, 4)}
 	h := &Host{Mode: mode, Reviews: mem, Shots: shots, LocalName: "Sam"}
 	srv := httptest.NewServer(h)
@@ -434,5 +436,29 @@ func TestSimNoteFromAnotherSessionsHold(t *testing.T) {
 	postNote(t, a, srv, map[string]any{"kind": "note", "comment": "hi", "frame": ts + 1})
 	if got := <-shots.got; got.f.Sim.Seen {
 		t.Fatal("a note for another frame used the hold")
+	}
+}
+
+const testSimToken = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+// The host's requests to the helper carry its launch token; without the right one the helper
+// refuses the stream and the page says so.
+func TestSimHelperToken(t *testing.T) {
+	_, mem, _, srv := simHost(t, Local)
+	helperURL, _ := mem.Upstream(context.Background(), "rv")
+	resp, err := http.Get(helperURL.String() + "/devices")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("the helper answered %s without a token", resp.Status)
+	}
+	mem.SetSimToken("rv", strings.Repeat("f", 64))
+	c := enterSim(t, srv)
+	ws := dialSim(t, srv, c)
+	m, _ := next(t, ws)
+	if m["type"] != "error" || m["code"] != "unreachable" {
+		t.Fatalf("with a stale token: %v", m)
 	}
 }

@@ -20,7 +20,11 @@ func fakeSimd(t *testing.T) *simdfake.Server {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	srv, err := simdfake.Start(simdfake.New(), filepath.Join(dir, "sock"), "127.0.0.1:0")
+	fake := simdfake.New()
+	fake.Token = testSimdToken
+	os.WriteFile(filepath.Join(dir, "token"), []byte(testSimdToken+"\n"), 0o600)
+	t.Setenv("ROX_SIMD_TOKEN_FILE", filepath.Join(dir, "token"))
+	srv, err := simdfake.Start(fake, filepath.Join(dir, "sock"), "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}

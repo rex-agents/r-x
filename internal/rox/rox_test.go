@@ -566,3 +566,37 @@ func TestFunnelRemoveArgvForwardsAllAndPort(t *testing.T) {
 		t.Fatalf("port form: %q", got)
 	}
 }
+
+// A checkout's settings may name this project's own baked images, rox's base images, the
+// launcher's own image and templates, or a registry image, but not another project's image.
+func TestCheckRepoImage(t *testing.T) {
+	launcher := map[string]any{"image": "rox-macos", "templates": map[string]any{"rox-macos-xcode": map[string]any{}}}
+	for _, c := range []struct {
+		backend, image string
+		ok             bool
+	}{
+		{"container", "rox:shop", true},
+		{"container", "rox:shop-agents", true},
+		{"container", "rox:linux", true},
+		{"container", "rox:linux-agents", true},
+		{"container", "ghcr.io/acme/dev:latest", true},
+		{"container", "ubuntu:24.04", true},
+		{"container", "rox:billing", false},
+		{"container", "rox:billing-agents", false},
+		{"macos", "rox-shop-macos", true},
+		{"macos", "rox-macos", true},
+		{"macos", "rox-macos-xcode", true},
+		{"macos", "ghcr.io/cirruslabs/macos-tahoe-base:latest", true},
+		{"macos", "rox-billing-macos", false},
+		{"linux", "rox-billing-linux", false},
+		{"linux", "rox-shop-linux", true},
+	} {
+		err := checkRepoImage(ProjectConfig, c.backend, c.image, "Shop", launcher)
+		if (err == nil) != c.ok {
+			t.Errorf("%s %s: %v, want ok=%v", c.backend, c.image, err, c.ok)
+		}
+		if err != nil && (!strings.Contains(err.Error(), "--image "+c.image) || !strings.Contains(err.Error(), ProjectConfig)) {
+			t.Errorf("message doesn't say how to choose it: %v", err)
+		}
+	}
+}

@@ -590,3 +590,36 @@ func writeAgentContext(context, base, install string) error {
 	containerfile := render(agentContainerfile, map[string]string{"base": base, "install": install})
 	return sys.WriteMode(filepath.Join(context, "Containerfile"), []byte(containerfile), 0o644)
 }
+
+// tartProjectImage matches the names ProjectImageName gives Tart project images.
+var tartProjectImage = regexp.MustCompile(`^rox-[a-z0-9-]+-(macos|linux)$`)
+
+// checkRepoImage refuses an image that a checkout's .rox.json or .rox.local.json (where) names
+// when it names another project's baked image (ProjectImageName, AgentImageName), which holds
+// that project's checkout and setup state.
+// A repo may name its own baked images, rox's base images, the launcher's own image and
+// templates, or a registry image; the launcher's --image flag can still choose any image.
+func checkRepoImage(where, backend, image, project string, launcher map[string]any) error {
+	if image == str(launcher["image"]) {
+		return nil
+	}
+	if templates, ok := launcher["templates"].(map[string]any); ok {
+		if _, ok := templates[image]; ok {
+			return nil
+		}
+	}
+	own := ProjectImageName(backend, project, "")
+	var foreign bool
+	switch {
+	case strings.HasPrefix(image, "rox:"):
+		name := strings.TrimSuffix(strings.TrimSuffix(image, "-agents"), "-project")
+		foreign = name != own && name != DefaultContainerImage
+	case tartProjectImage.MatchString(image):
+		foreign = strings.TrimSuffix(image, "-project") != own
+	}
+	if !foreign {
+		return nil
+	}
+	return fmt.Errorf("%s names the local image %s, which belongs to another project. A project's %s may name its own image (%s) or a registry image; to use %s anyway, pass --image %s",
+		where, image, where, own, image, image)
+}

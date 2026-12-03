@@ -15,8 +15,10 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -361,4 +363,42 @@ func (c *Client) Snapshot(ctx context.Context, udid string, interactiveOnly bool
 	}
 	err := c.Do(ctx, "snapshot", f, &out)
 	return out, err
+}
+
+// TokenPath is the file rox-simd's launch token is in for the current user: ~/.rox-simd/token,
+// or ROX_SIMD_TOKEN_FILE. rox-simd's launchd agent writes a fresh one at every start.
+func TokenPath() string {
+	if p := os.Getenv("ROX_SIMD_TOKEN_FILE"); p != "" {
+		return p
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".rox-simd", "token")
+}
+
+// MinTokenLen is the shortest launch token rox-simd accepts.
+const MinTokenLen = 32
+
+// ReadToken reads the current user's rox-simd launch token. It's read again for each use,
+// since a restarted helper has a new one.
+func ReadToken() (string, error) {
+	b, err := os.ReadFile(TokenPath())
+	if err != nil {
+		return "", fmt.Errorf("rox-simd's launch token: %w", err)
+	}
+	return ParseToken(string(b))
+}
+
+// ParseToken checks a launch token as read from its file.
+func ParseToken(s string) (string, error) {
+	t := strings.TrimSpace(s)
+	if len(t) < MinTokenLen || strings.ContainsFunc(t, func(r rune) bool { return r <= ' ' || r >= 0x7f }) {
+		return "", errors.New("rox-simd's launch token is missing or malformed; restart rox-simd (rux sim doctor)")
+	}
+	return t, nil
+}
+
+// Authorize adds rox-simd's launch token to a request's headers. rox-simd answers 401 to HTTP
+// requests and WebSockets without it.
+func Authorize(h http.Header, token string) {
+	h.Set("Authorization", "Bearer "+token)
 }

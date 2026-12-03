@@ -42,6 +42,9 @@ func TestSimReviewThroughAuthority(t *testing.T) {
 	if v.Kind != "sim" || v.Device != "FAKE-IPHONE-17-PRO" || v.DevName != "iPhone 17 Pro" || !strings.HasPrefix(v.Title, "iPhone 17 Pro · ") || v.URL == "" {
 		t.Fatalf("view: %+v", v)
 	}
+	if rig.simTokenReads.Load() == 0 {
+		t.Fatal("the authority checked the guest's rox-simd without reading its launch token")
+	}
 	if ev := rig.events("rux_review"); len(ev) != 1 || ev[0]["kind"] != "sim" || ev[0]["device_name"] != "iPhone 17 Pro" {
 		t.Fatalf("event: %v", ev)
 	}

@@ -208,8 +208,16 @@ func (h *Host) simStream(w http.ResponseWriter, r *http.Request, sess Session, r
 	client.SetReadLimit(maxSimMsg)
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
+	hdr, err := h.simHeader(ctx, rv.ID)
+	if err != nil {
+		log.Printf("review %s: the simulator helper's token: %v", rv.ID, err)
+		b, _ := json.Marshal(map[string]string{"type": "error", "code": "unreachable", "message": "The simulator helper in the agent's guest isn't ready. The agent may need to restart it (rux sim doctor)."})
+		client.Write(ctx, websocket.MessageText, b)
+		client.Close(websocket.StatusTryAgainLater, "upstream")
+		return
+	}
 	dctx, dcancel := context.WithTimeout(ctx, 15*time.Second)
-	upc, _, err := websocket.Dial(dctx, streamURL(up, rv.Device, maxWidth, fps), nil)
+	upc, _, err := websocket.Dial(dctx, streamURL(up, rv.Device, maxWidth, fps), &websocket.DialOptions{HTTPHeader: hdr})
 	dcancel()
 	if err != nil {
 		log.Printf("review %s: the simulator's stream: %v", rv.ID, err)
@@ -549,7 +557,12 @@ func (h *Host) simShot(rv Review, hold *simHold, f Feedback) ([]byte, error) {
 		}
 		u := *up
 		u.Path, u.RawQuery = "/devices/"+url.PathEscape(rv.Device)+"/screenshot", "format=png"
+		hdr, err := h.simHeader(ctx, rv.ID)
+		if err != nil {
+			return nil, err
+		}
 		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+		req.Header = hdr
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			return nil, err
@@ -637,4 +650,22 @@ func MarkSim(data []byte, screenW, screenH int, f Feedback) ([]byte, error) {
 		return nil, err
 	}
 	return out.Bytes(), nil
+}
+
+// simHeader is the headers for the host's own requests to a sim review's helper: its launch
+// token, when the Reviews has one (SimTokens).
+func (h *Host) simHeader(ctx context.Context, id string) (http.Header, error) {
+	hdr := http.Header{}
+	st, ok := h.Reviews.(SimTokens)
+	if !ok {
+		return hdr, nil
+	}
+	tok, err := st.SimToken(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if tok != "" {
+		sim.Authorize(hdr, tok)
+	}
+	return hdr, nil
 }

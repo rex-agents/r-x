@@ -362,6 +362,16 @@ func Up(o *UpOptions) error {
 		if image == "" || strings.HasPrefix(image, "-") {
 			return fmt.Errorf("Choose a %s image with --image or in %s", backend, origin("image"))
 		}
+		// .rox.json and .rox.local.json come with the checkout, so they may not pick another project's image.
+		if where := origin("image"); o.Image == "" && where != config.Path {
+			project := ""
+			if src != nil {
+				project = src.Name
+			}
+			if err := checkRepoImage(where, backend, image, project, launcherSettings); err != nil {
+				return err
+			}
+		}
 	}
 	identity, hostKey, user := "", "", "workspace"
 	if engine == "" && !isCloud(backend) && !isProxmox(backend) {

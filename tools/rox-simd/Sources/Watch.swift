@@ -24,7 +24,14 @@ func watch(_ args: [String]) -> Never {
     }
     let st = State()
     let lock = NSLock()
-    let task = URLSession.shared.webSocketTask(with: url)
+    var request = URLRequest(url: url)
+    do {
+        request.setValue("Bearer " + (try LaunchToken.load()), forHTTPHeaderField: "Authorization")
+    } catch {
+        FileHandle.standardError.write(Data("rox-simd: \(error)\n".utf8))
+        exit(1)
+    }
+    let task = URLSession.shared.webSocketTask(with: request)
     func receive() {
         task.receive { result in
             guard case .success(let msg) = result else { return }

@@ -41,7 +41,9 @@ simulators on that guest:
 - Written in Swift (or Objective-C where needed), built with `xcrun swiftc` from the r-x repo by a Makefile target,
   and shipped in the Xcode guest image, not in `rux`. One binary, no other runtime dependencies.
 - Listens only on `127.0.0.1` (TCP for the web) and a Unix socket at `~/.rox-simd/sock` (mode 0600) for the CLI.
-  There is no authentication of its own: the review host's auth and SSH tunnel are the boundary.
+  HTTP and WebSocket requests need the launch token its launcher writes to `~/.rox-simd/token` (mode 0600) at each
+  start, as `Authorization: Bearer TOKEN`, a loopback `Host` and no foreign `Origin`. The review host adds the
+  token server-side; the socket needs none.
 
 ## Device lifecycle
 
@@ -182,9 +184,9 @@ picker, segmented and key.
 - A client message may carry an `id`. The reply is then `{"type":"result","id",…,"ok":true}`. Failures are
   `{"type":"error","code","message","id"?}`, whether or not there was an `id`.
 - `GET /devices` returns the `devices` response. `GET /devices/{udid}/screenshot?format=png|jpeg` returns the
-  image bytes. Its errors are the JSON error object, with HTTP 400, 404, 409 (`not_booted`, `booting`), 501
+  image bytes. Its errors are the JSON error object, with HTTP 400, 401 (no or wrong token), 403 (Host or Origin), 404, 409 (`not_booted`, `booting`), 501
   (`unsupported`), 504 or 500.
-- Extras: `GET /` serves a small test viewer, `GET /stats` lists the running encoders and `GET /check` returns the
+- Extras: `GET /stats` lists the running encoders and `GET /check` returns the
   `check` report.
 
 **Deviation: touch moves.** Moves are coalesced to at most one per ~17 ms, not 8 ms. SimulatorKit's own message

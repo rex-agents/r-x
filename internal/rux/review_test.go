@@ -12,10 +12,12 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/rex-agents/r-x/internal/review"
+	"github.com/rex-agents/r-x/internal/sim"
 )
 
 type reviewRig struct {
@@ -28,6 +30,8 @@ type reviewRig struct {
 	dev     *httptest.Server
 	tunnels []string
 	closed  []string
+	// simTokenReads counts reads of a guest's rox-simd launch token.
+	simTokenReads atomic.Int32
 }
 
 func newReviewRig(t *testing.T) *reviewRig {
@@ -52,6 +56,10 @@ func newReviewRig(t *testing.T) *reviewRig {
 	h.closeTunnel = func(guest string, port int) error {
 		rig.closed = append(rig.closed, guest+":"+strconv.Itoa(port))
 		return nil
+	}
+	h.guestSimToken = func(_ context.Context, guest string) (string, error) {
+		rig.simTokenReads.Add(1)
+		return sim.ReadToken() // the guest's token file is fakeSimd's
 	}
 	h.serveLocal = func(public bool, candidates []int, local int) (int, string, error) {
 		if public {

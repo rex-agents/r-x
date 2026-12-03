@@ -595,8 +595,8 @@ The first run installs Chromium, which takes about a minute.`,
 				run:     runTool},
 			{name: "sandbox", group: groupTools, synopsis: "rux sandbox DIR -- CMD", args: true,
 				summary: "run CMD with no network and writes only in DIR (macOS)",
-				usage:   "rux sandbox DIR [--read PATH]... -- CMD [ARGS...]",
-				long:    "--read PATH  also let CMD read PATH (repeatable); nothing else in your home folder is readable",
+				usage:   "rux sandbox DIR [--read PATH]... [--net] -- CMD [ARGS...]",
+				long:    "--read PATH  also let CMD read PATH (repeatable); nothing else in your home folder is readable\n--net        allow outgoing TCP and UDP (fetching packages); Unix sockets stay limited\nCredentials in your home folder (~/.ssh, ~/.rux, ~/Library/Keychains, ~/.config/gh, ~/.aws, ~/.netrc, ...)\nand the ssh-agent socket stay out even with --read.",
 				run:     runSandbox},
 
 			// Other

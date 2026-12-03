@@ -77,7 +77,10 @@ that reaches it), the element under a pin (role, label, value, id and frame, fro
 snapshot) and the screenshot.
 
 The authority reaches `rox-simd`'s port (7790) in the guest the same way as a dev server, through a
-[`rox tunnel`](../rox/funnels-and-tailscale.md#rox-tunnel). `rux review --sim` fails early when the helper or the
+[`rox tunnel`](../rox/funnels-and-tailscale.md#rox-tunnel). rox-simd wants its launch token on every request
+([rox-simd](../rox/templates.md#rox-simd-the-ios-simulator-helper)): the authority reads it from the guest with
+`rox exec` (or from the Mac's own `~/.rox-simd/token` for `ios-sim` reviews) and adds it to its own requests, so
+reviewers' browsers never get it. `rux review --sim` fails early when the helper or the
 simulator isn't there, or the simulator isn't booted.
 
 **Without a macOS guest:** an agent in any guest, even a Linux container, can run its app in *your Mac's* simulator

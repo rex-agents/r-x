@@ -47,6 +47,9 @@ type Input struct {
 type Fake struct {
 	// CheckOutput is what `rox-simd check` prints (rux sim doctor shows it).
 	CheckOutput string
+	// Token, when set, is the launch token HTTP requests must carry, as rox-simd requires; they
+	// also need a loopback Host and no Origin but their own.
+	Token string
 
 	mu          sync.Mutex
 	devices     []*device
@@ -774,7 +777,24 @@ func (f *Fake) Handler() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(out)
 	})
-	return mux
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if f.Token != "" {
+			host := strings.ToLower(r.Host)
+			name := host
+			if h, _, err := net.SplitHostPort(host); err == nil {
+				name = h
+			}
+			if name != "127.0.0.1" && name != "localhost" || (r.Header.Get("Origin") != "" && strings.ToLower(r.Header.Get("Origin")) != "http://"+host) {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+			if r.Header.Get("Authorization") != "Bearer "+f.Token {
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
+			}
+		}
+		mux.ServeHTTP(w, r)
+	})
 }
 
 func (f *Fake) stream(w http.ResponseWriter, r *http.Request) {
