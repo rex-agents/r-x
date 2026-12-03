@@ -4353,9 +4353,9 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       e.target.disabled = true;
       try { await api("POST", `/api/threads/${id}/${path}`); refresh(); } catch (err) { alert(err.message); e.target.disabled = false; }
     } }, label);
-    healthBar.replaceChildren(h("span", {}, bits.join(" ")),
+    healthBar.replaceChildren(...[h("span", {}, bits.join(" ")),
       (hl.runner || hl.undelivered) && m.guest && !m.shared_guest && m.connected ? act("restart guest", "restart") : null,
-      stale ? act("wake", "wake") : null);
+      stale ? act("wake", "wake") : null].filter(Boolean));
   }
   async function interrupt() { try { await api("POST", `/api/threads/${id}/interrupt`); } catch (err) { alert(err.message); } }
   function toggleMenu() {

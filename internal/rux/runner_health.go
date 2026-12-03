@@ -44,8 +44,8 @@ func (h runnerHealth) problem() string {
 	if h.ReadOnly {
 		bits = append(bits, "the guest's disk is read-only")
 	}
-	if h.Err != "" {
-		bits = append(bits, h.Err)
+	if h.Err != "" && !(h.ReadOnly && strings.Contains(h.Err, "read-only") && !strings.Contains(h.Err, ";")) {
+		bits = append(bits, h.Err) // a lone "read-only" failure says no more than the line above
 	}
 	if h.Total > 0 && h.Free < guestLowFree {
 		bits = append(bits, "the guest has "+fmtBytes(int64(h.Free))+" free")

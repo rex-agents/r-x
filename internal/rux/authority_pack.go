@@ -225,7 +225,7 @@ func (s *server) localHost() authapi.HostInfo {
 			h.Load = oh.Load[0]
 		}
 	}
-	h.Disk, h.DiskFree = homeDisk()
+	h.Disk, h.DiskFree = hostDiskSpace()
 	// One guest per CPU, and per 4 GiB of memory (slotMem, the default guest size).
 	h.GuestsMax = h.CPUs
 	if h.Mem > 0 {
