@@ -28,9 +28,9 @@ func (s *server) handleUIPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.mu.Lock()
-	tok := t.meta.Token
+	tok, gone := t.meta.Token, t.meta.Status == "destroyed"
 	t.mu.Unlock()
-	if subtle.ConstantTimeCompare([]byte(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")), []byte(tok)) != 1 {
+	if gone || subtle.ConstantTimeCompare([]byte(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")), []byte(tok)) != 1 {
 		http.Error(w, "forbidden", 403)
 		return
 	}

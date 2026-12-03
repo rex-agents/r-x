@@ -72,6 +72,7 @@ func (t *thread) queueLocked(m wireMsg) error {
 		return err
 	}
 	t.outbox = append(t.outbox, outItem{ID: m.ID, Msg: m})
+	t.noteQueuedLocked(m, true)
 	t.kickLocked()
 	return nil
 }

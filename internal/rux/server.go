@@ -220,6 +220,7 @@ type thread struct {
 	upgradeTried bool      // runner upgrade attempted this server run
 	lastText     string    // the latest assistant text, for wake-ups and summaries
 	outbox       []outItem // user messages the runner hasn't acked; see outbox.go
+	queued       map[string]queuedMsg // every user message queued for the runner, by id (runnerevents.go)
 	outLog       *os.File
 	kick         chan struct{} // wakes the current connection to send the outbox
 
@@ -545,12 +546,17 @@ func openThread(dir string, meta *threadMeta) (*thread, error) {
 	if err != nil {
 		return nil, err
 	}
+	t.loadQueued()
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<20), wsReadLimit)
 	for sc.Scan() {
 		line := append([]byte(nil), sc.Bytes()...)
+		if bytes.Contains(line, []byte(`"src":"runner"`)) && bytes.Contains(line, []byte(`"rux_`)) {
+			line = t.vetStoredLocked(line) // as it would be stored now (runnerevents.go)
+		}
 		var se storedEvent
 		if json.Unmarshal(line, &se) == nil {
+			t.noteQueuedEvent(se.Src, se.Ev)
 			t.rseq = max(t.rseq, se.RSeq)
 			if se.Src == "rux" && bytes.Contains(se.Ev, []byte(`"rux_reprovision"`)) {
 				t.rseq = 0 // a new guest's runner counts from 1
@@ -569,7 +575,11 @@ func openThread(dir string, meta *threadMeta) (*thread, error) {
 	if err := sc.Err(); err != nil {
 		return t, err
 	}
-	return t, t.loadOutbox()
+	err = t.loadOutbox()
+	for _, it := range t.outbox {
+		t.noteQueuedLocked(it.Msg, true)
+	}
+	return t, err
 }
 
 func (t *thread) saveMeta() error {
@@ -1336,9 +1346,9 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.mu.Lock()
-	tok := t.meta.Token
+	tok, gone := t.meta.Token, t.meta.Status == "destroyed"
 	t.mu.Unlock()
-	if subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("token")), []byte(tok)) != 1 {
+	if gone || subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("token")), []byte(tok)) != 1 {
 		http.Error(w, "forbidden", 403)
 		return
 	}
@@ -1475,9 +1485,10 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 		var parent, parentAuth, wake string
 		if m.Seq > t.rseq {
 			t.rseq = m.Seq
-			t.appendLocked("runner", m.Seq, m.Ev)
-			t.statusFromEventLocked(m.Ev)
-			parent, parentAuth, wake = t.meta.Parent, t.meta.ParentAuthority, t.wakeTextLocked(m.Ev)
+			src, ev := t.vetRunnerEventLocked(m.Ev) // only what a runner may say (runnerevents.go)
+			t.appendLocked(src, m.Seq, ev)
+			t.statusFromEventLocked(ev)
+			parent, parentAuth, wake = t.meta.Parent, t.meta.ParentAuthority, t.wakeTextLocked(ev)
 		}
 		t.mu.Unlock()
 		if parent != "" && wake != "" {
