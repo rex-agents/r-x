@@ -2816,6 +2816,7 @@ function showPack() {
   const plist = h("div", { class: "plist" }); // kept across redraws so it keeps its scroll
   $("#main").replaceChildren(root);
   let live = false, model = null, lastSel = "", lastMode = "", pan = { x: 0, y: 0 }, at = null;
+  let fitAll = false;
   const tick = setInterval(() => draw(), 5000);
   let statusKey = "";
   const stop = packFeed(() => { const k = allThreads(packState).map(t => t.id + t.status).join(); if (k !== statusKey) { if (statusKey) daysAfter(); statusKey = k; } draw(); }, (v) => { live = v; });
@@ -2889,7 +2890,7 @@ function showPack() {
     else if (e.key === "z") setTree(treeFocused() ? "all" : "focused").catch(() => {});
     else if (!list && (e.key === "+" || e.key === "=")) zoomBy(1.2);
     else if (!list && e.key === "-") zoomBy(1 / 1.2);
-    else if (!list && e.key === "0") { packZoom = 1; store.set("rux.zoom", "1"); pan = { x: 0, y: 0 }; place(true); }
+    else if (!list && e.key === "0") { fitAll = false; packZoom = 1; store.set("rux.zoom", "1"); pan = { x: 0, y: 0 }; place(true); }
     else if (e.key === "ArrowRight") {
       const near = (xs, y) => xs.reduce((b, x) => Math.abs(x.y - y) < Math.abs(b.y - y) ? x : b);
       if (k === "leader" && groups.length) select("project", list ? (sel ? sel.id : groups[0].id) : near(groups, model.ly).id);
@@ -2933,6 +2934,7 @@ function showPack() {
   };
   tv.addEventListener("pointerdown", (e) => {
     if (e.target.closest(".tzoom, .tree-preview")) return;
+    fitAll = false;
     if (e.pointerType === "touch") {
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (touches.size === 2) { pinch = pinchState(); drag = null; dragged = true; return; }
@@ -2971,6 +2973,7 @@ function showPack() {
   // zoomBy scales the tree by f, keeping the point (px, py) of the view where it is.
   function zoomBy(f, px = tv.clientWidth / 2, py = tv.clientHeight / 2) {
     if (!at) return;
+    fitAll = false;
     const s0 = packZoom, s1 = Math.min(2, Math.max(Math.min(0.35, s0), s0 * f));
     if (s1 === s0) return;
     const tx = tv.clientWidth / 2 - at.x * s0 + pan.x, ty = tv.clientHeight / 2 - at.y * s0 + pan.y;
@@ -2983,8 +2986,10 @@ function showPack() {
   addEventListener("resize", onResize);
   function fitTree() {
     if (!at || !tw.offsetWidth || !tw.offsetHeight) return;
-    packZoom = Math.min(1, Math.max(1, tv.clientWidth - 48) / tw.offsetWidth, Math.max(1, tv.clientHeight - 88) / tw.offsetHeight);
-    pan = { x: (at.x - tw.offsetWidth / 2) * packZoom, y: (at.y - tw.offsetHeight / 2) * packZoom };
+    fitAll = true;
+    const reserve = tv.clientWidth >= 900 && preview.childElementCount ? 248 : 0;
+    packZoom = Math.min(1, Math.max(1, tv.clientWidth - 48 - reserve) / tw.offsetWidth, Math.max(1, tv.clientHeight - 88) / tw.offsetHeight);
+    pan = { x: (at.x - tw.offsetWidth / 2) * packZoom - reserve / 2, y: (at.y - tw.offsetHeight / 2) * packZoom };
     place(false);
   }
   // place moves the tree so the selected card sits in the middle of the view, offset by any panning.
@@ -3177,7 +3182,8 @@ function showPack() {
         : { x: col(2) + cw / 2, y: sel.threads.find(t => t.id === packSel.thread).y + ch / 2 };
       const moved = key !== lastSel || mode !== lastMode;
       if (moved) pan = { x: 0, y: 0 };
-      place(moved && lastMode === "tree");
+      if (fitAll) fitTree();
+      else place(moved && lastMode === "tree");
     }
 
     // The daily list: TODAY (the lead), TODAY'S PROJECTS (each with today's threads), EARLIER (a row per
