@@ -6515,6 +6515,7 @@ function taskPill(r) {
 // …/decision {id, option} or {id, decline}; an option's action (open a PR, stop agents) runs only
 // then, once. The app never merges.
 const short = (sha) => (sha || "").slice(0, 7);
+const NO_RES = { columns: [], keys: [] }; // results with nothing in them: empties a view
 const prLabel = (p) => p.pr ? "PR #" + p.pr : "";
 const diffCell = (c) => {
   const d = c.diff;
@@ -6674,33 +6675,43 @@ function showTask(id) {
     const st = rs(n), res = resFor(n);
     st.view ||= resultsView(id, { onAnswer });
     st.view.el.hidden = !shows(res);
-    const key = JSON.stringify(res);
-    if (!st.view.el.hidden && key !== st.resKey) { st.resKey = key; st.view.set(res, meta); }
+    const key = st.view.el.hidden ? "" : JSON.stringify(res);
+    if (key !== st.resKey) { st.resKey = key; st.view.set(key ? res : NO_RES, meta); }
   }
+  // A hidden view is emptied too: a question it showed before the rounds loaded (all of it round 0
+  // then) moves to its round, and mustn't linger hidden here, where decisionEl would find it.
   function drawResults() {
     const res = resFor(0);
     rview.el.hidden = !shows(res);
-    if (!rview.el.hidden) rview.set(res, meta);
+    rview.set(rview.el.hidden ? NO_RES : res, meta);
     for (const r of rounds) drawRoundRes(r.n);
     if (rounds.length) drawTL(); // a round's summary and default fold follow its results
   }
   const decisionEl = () => document.querySelector(".pnote2.decide") || rview.el;
-  let resT = null, resLoading = false;
+  let resT = null, resLoad = null, resAgain = false;
   const loadResultsSoon = () => { clearTimeout(resT); resT = setTimeout(() => loadResults(), 300); };
-  async function loadResults() {
-    if (closed || resLoading) return;
-    resLoading = true;
-    try {
-      const r = await api("GET", `/api/threads/${encodeURIComponent(id)}/results`);
-      if (closed) return;
-      const key = JSON.stringify(r);
-      if (key !== JSON.stringify(resData)) {
-        resData = r;
-        drawResults();
-        drawHead();
-      }
-    } catch (err) { console.warn(err); }
-    resLoading = false;
+  // loadResults fetches the results once more. A call while a fetch is out runs another after it
+  // (that fetch may predate what the caller changed, such as an answer); its promise covers both.
+  function loadResults() {
+    if (resLoad) { resAgain = true; return resLoad; }
+    resLoad = (async () => {
+      do {
+        resAgain = false;
+        if (closed) break;
+        try {
+          const r = await api("GET", `/api/threads/${encodeURIComponent(id)}/results`);
+          if (closed) break;
+          const key = JSON.stringify(r);
+          if (key !== JSON.stringify(resData)) {
+            resData = r;
+            drawResults();
+            drawHead();
+          }
+        } catch (err) { console.warn(err); }
+      } while (resAgain);
+      resLoad = null;
+    })();
+    return resLoad;
   }
   const colEl = h("div", { class: "col" }, empty, tl, rview.el);
   main.replaceChildren(colEl);

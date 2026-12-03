@@ -42,8 +42,12 @@ func TestRunnerContinuesAfterServerSeq(t *testing.T) {
 	defer srv.Close()
 	r.serverURL = "ws" + strings.TrimPrefix(srv.URL, "http")
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go r.connectOnce(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		r.connectOnce(ctx)
+	}()
+	defer func() { cancel(); <-done }() // nothing of the connection writes to the state dir after the test
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		r.mu.Lock()
