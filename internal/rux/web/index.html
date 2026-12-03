@@ -1317,7 +1317,8 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   .app-tabs a { display: grid; place-items: center; min-height: 49px; padding: 0 8px; }
 }
 
-.push-note, .fb, .alink, .prcard { border-left: 1px solid var(--line3); }
+.push-note, .fb, .alink, .prcard { border: 1px solid var(--line); }
+.lrow[aria-pressed="true"]::before { content: none; }
 .hbar, #top { background: var(--panel); }
 .ubub .user, .composer-card { border: 1px solid var(--line); }
 .amsg .md, .ubub .user { font-size: 15px; line-height: 1.55; }
@@ -1325,6 +1326,12 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 .native-dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line3); border-radius: 14px; padding: 16px; margin: auto; width: min(520px, calc(100% - 24px)); }
 .native-dialog::backdrop { background: var(--scrim); }
 .native-dialog .scard2 { margin: 8px 0 0; }
+.thread-transcript { min-width: 0; }
+@media (min-width: 1100px) {
+  #main > .thread-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(210px, 25%); gap: 24px; max-width: 1320px; }
+  .thread-content > .scard2 { align-self: start; position: sticky; top: 16px; grid-template-columns: minmax(0, 1fr); padding: 14px; row-gap: 4px; font-size: 12px; }
+  .thread-content > .scard2 > b { margin-bottom: 8px; }
+}
 @media (min-width: 900px) {
   body[data-task]:not([data-panel]) #app > aside, body[data-view="monitor"] #app > aside { display: none !important; }
   body[data-task]:not([data-panel]) #app > .pane {
@@ -2181,7 +2188,7 @@ function route() {
   else { location.replace("#/"); }
 }
 function openPalette() {
-  if (PANEL || isGuest() || $(".setup") || $("#command-palette")) return;
+  if (PANEL || isGuest() || $(".setup, dialog:modal")) return;
   const input = h("input", { type: "search", placeholder: "Search or run a command", "aria-label": "Search commands", autofocus: true });
   const list = h("div", { class: "palette-results" });
   const dialog = h("dialog", { id: "command-palette", class: "native-dialog", "aria-label": "Command palette" }, input, list);
@@ -2238,7 +2245,7 @@ addEventListener("hashchange", () => requestAnimationFrame(syncBar)); // a bar t
 // Global keys: esc goes back to the nav view; there, n starts a thread, p a project, m opens the monitor
 // and , the settings.
 addEventListener("keydown", (e) => {
-  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || document.querySelector(".lightbox")) return;
+  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || document.querySelector(".lightbox, dialog:modal")) return;
   const t = e.target;
   if (e.key === "Escape") {
     const menu = document.querySelector(".menu-pop");
@@ -2483,7 +2490,7 @@ function showPack() {
   // and ← → also fold and unfold a project.
   function onKey(e) { keyNav = true; try { onKeyNow(e); } finally { keyNav = false; } }
   function onKeyNow(e) {
-    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || typingIn(e.target) || document.querySelector(".lightbox")) return;
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || typingIn(e.target) || document.querySelector(".lightbox, dialog:modal")) return;
     const t = e.target, onCard = t === document.body || t?.matches?.(".pcard, .lrow, .tv");
     if (!model || !onCard) return;
     const { groups, sel, flat } = model, k = packSel.kind, list = layout() === "list";
@@ -3663,7 +3670,7 @@ function showNew(pid) {
   branch.addEventListener("input", update);
   // up/down pick the repository unless you are typing somewhere that uses the arrows
   const onArrow = (e) => {
-    if ((e.key !== "ArrowDown" && e.key !== "ArrowUp") || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || document.querySelector(".lightbox")) return;
+    if ((e.key !== "ArrowDown" && e.key !== "ArrowUp") || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || document.querySelector(".lightbox, dialog:modal")) return;
     if (typingIn(e.target) && e.target !== picker.search) return;
     e.preventDefault(); picker.move(e.key === "ArrowDown" ? 1 : -1);
   };
@@ -4367,7 +4374,9 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const from = linkTrail[linkTrail.length - 1];
   const fromBar = from ? h("button", { type: "button", class: "linkback", onclick: () => linkBack() }, "‹ back to ", h("b", {}, from.title || "the conversation"), wide.matches ? h("kbd", {}, "esc") : null) : null;
   if (ag) main.replaceChildren(h("div", { class: "col agwrap" }, h("div", { class: "agmain" }, fromBar, txEmpty, tx, working, healthBar), side));
-  else main.replaceChildren(h("div", { class: "col" }, fromBar, panel?.el, proj || sub ? null : card, details, txEmpty, tx, working, healthBar));
+  else main.replaceChildren(h("div", { class: "col" + (!proj && !sub ? " thread-content" : "") },
+    h("div", { class: "thread-transcript" }, fromBar, panel?.el, txEmpty, tx, working, healthBar),
+    proj || sub ? null : card, details));
 
   details?.addEventListener("close", () => details.before(card));
   const titleEl = h("span", { class: "title" }, proj ? proj.name : "");
@@ -5531,6 +5540,7 @@ function showTask(id, { results: wantResults = false } = {}) {
   if (phone) { rv.el.hidden = true; colEl.append(rv.el); }
   const sumRow = h("div", { class: "task-sum" });
   if (phone) mseg.append(seg);
+  else $(".thdr", $("#hdr")).insertBefore(seg, orchLink);
   $("#tstrip-in").replaceChildren(...(phone ? [mseg] : [sumRow, rv.el]));
   $("#tstrip").hidden = false;
   setFoot(["work", "task"], [["enter", "send"], ["@name", "one agent"], ["esc", "back"]]);
@@ -5589,7 +5599,7 @@ function showTask(id, { results: wantResults = false } = {}) {
     sumRow.replaceChildren(...[h("span", {}, plural(list.length - 1, "agent"), " · ", h("b", {}, list.slice(1).filter(a => a.status === "running").length + " working")),
       h("span", { class: "spacer" }), h("span", { title: metered ? "estimated at list prices from the tokens the model proxy metered" + (sp?.covered ? `; ${fmtUSD(sp.covered)} of it is covered by a plan` : "") : "as the engines reported" },
         h("b", {}, fmtUSD(cost)), metered ? " est." : "", tok ? " · " + fmtTok(tok) : ""),
-      h("span", {}, h("b", {}, agentElapsed(roster?.orchestrator || meta)), " elapsed"), limEl, guestShareChip(roster?.guest), phone ? "" : seg].filter(x => x != null)); // null children would print "null"
+      h("span", {}, h("b", {}, agentElapsed(roster?.orchestrator || meta)), " elapsed"), limEl, guestShareChip(roster?.guest)].filter(x => x != null)); // null children would print "null"
   }
   function setRoster(r) {
     const names = agentsOf(roster).map(a => a.name).join();
