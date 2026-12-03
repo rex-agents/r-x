@@ -884,7 +884,7 @@ func (s *server) handlePushTest(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 404, "no registered device")
 		return
 	}
-	n := authapi.PushNote{Kind: authapi.PushTest, Title: "rux · " + s.authName(), Body: "Notifications work on this device. Tap to open rux.",
+	n := authapi.PushNote{Kind: authapi.PushTest, Title: "Work · " + s.authName(), Body: "Notifications work on this device. Tap to open the app.",
 		Tag: "rux-test", URL: "#/settings", Authority: s.authName(), TS: time.Now().UnixMilli()}
 	writeJSONResp(w, 200, s.pushSend(n, to))
 }

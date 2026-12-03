@@ -53,11 +53,11 @@ func (s *server) themeColors() (bg, accent string) {
 
 func (s *server) handleManifest(w http.ResponseWriter, r *http.Request) {
 	bg, _ := s.themeColors()
-	name := "rux"
-	short := "rux"
+	name := "Work"
+	short := "Work"
 	m := map[string]any{
 		"id": "./", "name": name, "short_name": short,
-		"description": "Your rux authority's agents: the lead, projects and threads, from your phone.",
+		"description": "Your authority's agents: the lead, projects and threads, from your phone.",
 		"start_url":   "./", "scope": "./", "display": "standalone", "orientation": "any",
 		"background_color": bg, "theme_color": bg,
 		"icons": []map[string]string{

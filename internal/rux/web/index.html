@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="rux">
+<meta name="apple-mobile-web-app-title" content="Work">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;700&display=swap">
-<title>rux</title>
+<title>Work</title>
 <style>
 :root {
   --bg: #1a1512; --panel: #241e1a; --raise: #312822; --line: #3c322b; --line2: #302721; --line3: #514239;
@@ -699,8 +699,6 @@ table.mt { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width:
 .setup-box .logo canvas { max-width: 100%; height: auto; }
 
 /* ---------- daily view (prefs.view "daily"): today, today's projects, earlier days ---------- */
-.brandmark { display: inline-flex; align-items: center; gap: 9px; color: var(--bright); font-weight: 700; font-size: 16px; margin-right: 8px; }
-.brandmark i { width: 4px; height: 18px; border-radius: 2px; background: var(--accent); }
 .filt { position: relative; }
 .filt > button { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px; border: 1px solid var(--line3); border-radius: 8px; color: var(--text); font-size: 12px; }
 .filt > button:hover, .filt > button[aria-expanded="true"] { color: var(--accent); border-color: var(--accent-dim); }
@@ -1883,7 +1881,7 @@ body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: no
   </section>
   <aside aria-label="Projects">
     <button type="button" class="palette-trigger">Search or run a command <kbd>⌘K</kbd></button>
-    <a class="workspace-brand" href="#/"><img src="icon.svg" width="20" height="20" alt=""><span class="brand">rux</span></a>
+    <a class="workspace-brand" href="#/">Work</a>
     <nav class="workspace-links" aria-label="Workspace">
       <a href="#/">Work</a><a href="#/today">Today</a><a href="#/monitor">Monitor</a>
     </nav>
@@ -1891,7 +1889,7 @@ body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: no
     <div class="list" id="list"></div>
     <a class="sb-new" id="sb-new" href="#/new">+ new thread <kbd>n</kbd></a>
     <div class="grow"></div>
-    <div class="mascot mascot-box" id="sb-mascot"><img src="mascot.png" alt="rux mascot" width="527" height="400" style="width:100%;height:auto;display:block"></div>
+    <div class="mascot mascot-box" id="sb-mascot" hidden></div>
     <a class="sb-set" id="sb-set" href="#/settings">⚙ settings</a>
     <div class="leader-card" id="leadcard"></div>
   </aside>
@@ -2047,7 +2045,6 @@ function drawStrip() {
   const sp = (cls, ...k) => h("span", { class: cls || null }, ...k);
   const state = !p ? "connecting" : !packLive ? "offline" : p.degraded ? "degraded" : "live";
   $("#strip").replaceChildren(...[
-    h("span", { class: "brandmark" }, h("i"), "rux"),
     sp("", h("span", { class: "dot " + (!p ? "" : !packLive ? "failed" : p.degraded ? "provisioning" : "ok"), "aria-hidden": "true" }), h("b", {}, state)),
     p && !p.vault_ok ? sp("", h("span", { class: "dot failed", "aria-hidden": "true" }), "vault ", h("b", {}, "unreachable")) : null].filter(Boolean)); // the rest is in the monitor
   drawUpdate(); drawDisk();
@@ -2199,11 +2196,12 @@ if (!FIXTURE) { loadList(); setInterval(loadList, 4000); }
 // bigger where the light falls, in a gradient through three colours from top left to bottom right.
 let persona = null;
 function applyPersona() {
-  const name = (persona && persona.name) || "rux";
-  document.querySelectorAll(".brand").forEach(el => { el.textContent = name; });
-  document.title = name;
+  document.title = persona?.name || "Work";
   const m = logoOf(), box = document.getElementById("sb-mascot"); // the persona mascot, else the bundled picture already in the box
-  if (box && m && m.mask) { box.replaceChildren(mascotCanvas(m, 6)); box.dataset.persona = "1"; }
+  if (box) {
+    box.hidden = !m?.mask;
+    box.replaceChildren(...(m?.mask ? [mascotCanvas(m, 6)] : []));
+  }
 }
 async function loadPersona() {
   try { persona = await api("GET", "/api/persona"); } catch { return; } // an older authority has no persona
@@ -2253,7 +2251,7 @@ function showSetup() {
   if ($(".setup")) return;
   const root = h("div", { class: "setup" });
   document.body.append(root);
-  const suggest = (persona.host_name || "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "rux";
+  const suggest = (persona.host_name || "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "authority";
   let step = "name", name = suggest, desc = "", draft = null, err = "";
   const finish = () => { root.remove(); applyPersona(); route(); };
   const draw = async () => {
@@ -2263,7 +2261,7 @@ function showSetup() {
     render();
   };
   function render() {
-    const kids = [h("h1", {}, "Welcome to rux"), h("div", { class: "hint" }, "Let's set up your authority.")];
+    const kids = [h("h1", {}, "Set up your authority")];
     const input = (value, set, ph, onEnter) => h("div", { class: "field" }, h("input", { value, placeholder: ph, autofocus: true, maxlength: step === "name" ? 32 : 300,
       oninput: (e) => set(e.target.value), onkeydown: (e) => { if (e.key === "Enter") onEnter(); } }));
     if (step === "name") {
@@ -2426,7 +2424,7 @@ function showSettings(keep) {
     drawLogo(); mascotButtons();
   }
   async function keep_() {
-    try { await api("PUT", "/api/persona/mascot", draft); persona.mascot = draft; draft = null; applyPersona(); mMsg.textContent = "saved: every rux screen shows it now"; }
+    try { await api("PUT", "/api/persona/mascot", draft); persona.mascot = draft; draft = null; applyPersona(); mMsg.textContent = "saved: the sidebar shows it now"; }
     catch (e) { mMsg.textContent = "▲ " + e.message; }
     drawLogo(); mascotButtons();
   }
@@ -2950,7 +2948,7 @@ function showPack() {
     h("a", { href: "#/settings", title: "Settings", "aria-label": "Settings" }, ico("M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2m10-10 2-2", 16)));
   const sidebarBrand = h("div", { class: "work-sidebar-brand" }, h("a", { href: "#/", class: "logo", title: "Back to Work list", "aria-label": "Back to Work list", onclick: e => {
     if (agentSidebar.childElementCount) { e.preventDefault(); select("leader"); }
-  } }, h("i"), "rux"), h("button", { type: "button", class: "work-sidebar-return", onclick: () => select("leader") }, ico("M15 6l-6 6 6 6", 14), "All threads"));
+  } }, "Work"), h("button", { type: "button", class: "work-sidebar-return", onclick: () => select("leader") }, ico("M15 6l-6 6 6 6", 14), "All threads"));
   const agentSidebar = h("div", { class: "work-agent-sidebar", "aria-label": "Task agents", onclick: e => {
     const link = e.target.closest("a[href^='#/t/']");
     if (!link || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -4661,7 +4659,7 @@ function skillsEditor(pid) {
   const ago2 = (t) => t && !String(t).startsWith("0001") ? agoT(t) : "";
   function row(r) {
     const on = isOn(r);
-    const roots = r.source === "repo" ? [h("span", { class: "sk-src repo" }, "repo")] : r.source === "rux" ? [h("span", { class: "sk-src repo" }, "rux")] : (r.roots || []).map(x => h("span", { class: "sk-src" }, "~/" + x));
+    const roots = r.source === "repo" ? [h("span", { class: "sk-src repo" }, "repo")] : r.source === "rux" ? [h("span", { class: "sk-src repo" }, "built in")] : (r.roots || []).map(x => h("span", { class: "sk-src" }, "~/" + x));
     const tags = [];
     if (r.new) tags.push(h("span", { class: "sk-tag new" }, "new"));
     const secrets = (r.skipped || []).filter(k => k.why === "secret"), links = (r.skipped || []).filter(k => k.why === "link");
@@ -4677,7 +4675,7 @@ function skillsEditor(pid) {
     if (r.error) warns.push(h("div", { class: "warnline" }, "! can't read it: " + r.error));
     const eng = ENGINES.map(e => {
       const ok = (r.engines || []).includes(e);
-      const why = e === "harness" ? "rux's harness doesn't load skills yet" : ok ? "" : `${e} doesn't read ${(r.roots || []).join(", ")}`;
+      const why = e === "harness" ? "the harness doesn't load skills yet" : ok ? "" : `${e} doesn't read ${(r.roots || []).join(", ")}`;
       return h("span", { class: "sk-cap" + (ok ? "" : " off"), title: why }, e);
     });
     const notes = [];
@@ -4715,7 +4713,7 @@ function skillsEditor(pid) {
     const rescan = h("button", { type: "button", class: "btn", onclick: async () => { rescan.disabled = true; try { await load("POST", `/api/skills/rescan?project=${encodeURIComponent(pid)}`); } catch (e) { alert(e.message); } } }, "rescan");
     parts.push(group(where, `~/.claude/skills · ~/.codex/skills · ~/.agents/skills on ${v.from}`, hostRows(), rescan));
     if (v.host_error) parts.push(h("div", { class: "pnote zone-warn" }, `couldn't list the skills on ${v.from}: ${v.host_error}`));
-    if (ruxRows().length) parts.push(group("from rux", "built in: workflows on rux's multi-agent tools, in every guest", ruxRows()));
+    if (ruxRows().length) parts.push(group("Built-in skills", "Multi-agent workflows available in every guest", ruxRows()));
     if (forProject) {
       parts.push(group("in the repo", `${v.repo || "the checkout"} · .claude/skills, .agents/skills — come with the checkout`, repoRows()));
       if (v.repo_error) parts.push(h("div", { class: "pnote" }, "couldn't read the repo's skills: " + v.repo_error));
@@ -4855,7 +4853,7 @@ function showProjectSettings(pid) {
   const tokVal = (s) => { const m = String(s || "").trim().toLowerCase().match(/^([0-9]*\.?[0-9]+)\s*([km]?)/); return m ? Math.round(Number(m[1]) * ({ k: 1e3, m: 1e6 }[m[2]] || 1)) : 0; };
   const wsBox = h("div", { class: "field", id: "set-workspace-box" },
     h("div", { style: "display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--muted);flex-wrap:wrap" }, "a task's agents work in", wsSel),
-    h("div", { class: "pnote" }, "the orchestrator can still ask for another per agent (workspace worktree, shared, none or own-guest). Agents in the task's guest share its CPU, memory and disk: when their rough needs pass its memory rux warns, and nothing is refused for it. A missing agent CLI is installed into the guest when needed."));
+    h("div", { class: "pnote" }, "the orchestrator can still ask for another per agent (workspace worktree, shared, none or own-guest). Agents in the task's guest share its CPU, memory and disk: when their rough needs pass its memory the authority warns, and nothing is refused for it. A missing agent CLI is installed into the guest when needed."));
   const sk = skillsEditor(pid);
   // Section chips jump down the page, as in the settings mockup.
   const secH = (id, label, style) => h("h2", { id: "set-" + id, class: id === "skills" ? "sk-head" : "", style: style || "" }, label, id === "skills" ? sk.count : null);
@@ -5339,7 +5337,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
     // A thread on another authority of the pack reads here; acting on it is done on that authority.
     const here = (packState?.authorities || []).find(a => a.local)?.name, elsewhere = m.authority && here && m.authority !== here ? m.authority : "";
     if (!sub) comp.setDisabled(m.kind === "lead.past" ? "an earlier day's lead session is read-only · talk to today's lead"
-      : elsewhere ? `this thread runs on ${elsewhere} · read it here, and open rux on ${elsewhere} to message or act on it` : "",
+      : elsewhere ? `this thread runs on ${elsewhere} · read it here, and open the app on ${elsewhere} to message or act on it` : "",
       m.kind === "lead.past" ? "past day's lead · read-only" : `runs on ${elsewhere} · read-only here`);
     if (m.kind === "lead" && !isGuest()) comp.setPlaceholder("reply…", `Chat with ${leadName()}…`);
     working.hidden = !!sub || m.status !== "running";
@@ -6242,7 +6240,7 @@ function taskPill(r) {
 // rux's own diff for an agent with a branch, cost and time. Nothing in it knows what the agents
 // were for. The orchestrator asks the user with request_decision: its card answers with POST
 // …/decision {id, option} or {id, decline}; an option's action (open a PR, stop agents) runs only
-// then, once. rux never merges.
+// then, once. The app never merges.
 const short = (sha) => (sha || "").slice(0, 7);
 const prLabel = (p) => p.pr ? "PR #" + p.pr : "";
 const diffCell = (c) => {
@@ -6262,7 +6260,7 @@ function decisionCard(d, { onAnswer, busy }) {
       o.detail ? h("span", { class: "dd" }, o.detail) : null,
       o.does ? h("span", { class: "does" }, "↳ " + o.does) : null))),
     h("div", { class: "cbtns" }, h("button", { type: "button", class: "btn sm quiet", "data-decline": d.id, disabled: !!busy, onclick: () => onAnswer?.(d, "", true) }, busy === "decline" ? "declining…" : "Decline")),
-    h("div", { class: "al-q" }, "Nothing happens until you choose. An option that opens a PR is checked again when you tap it: if the agent's work moved since, it's refused. rux never merges."));
+    h("div", { class: "al-q" }, "Nothing happens until you choose. An option that opens a PR is checked again when you tap it: if the agent's work moved since, it's refused. The app never merges."));
 }
 
 function resultsView(task, { onAnswer } = {}) {
@@ -7081,7 +7079,7 @@ function drawNetbar() {
   if (!bar) { bar = h("div", { id: "netbar", class: "netbar", role: "status" }); document.body.append(bar); }
   bar.className = "netbar" + (off ? " off" : "");
   bar.replaceChildren(...(off ? [h("span", {}, "offline · reconnecting…")]
-    : [h("span", {}, "new version of rux"), h("button", { onclick: pwaReload }, "reload")]));
+    : [h("span", {}, "App update available"), h("button", { onclick: pwaReload }, "reload")]));
 }
 function netState(up) { if (pwa.online !== up) { pwa.online = up; drawNetbar(); } }
 { // every API call and the live feed say whether the authority answers
@@ -7139,9 +7137,9 @@ addEventListener("hashchange", () => setTimeout(pwaViewing, 0));
 // Why push can't work here, or "" when it can.
 function pushBlocker() {
   if (!isSecureContext) return { why: "http", text: `This page is plain http (${location.host}), and browsers only allow notifications on HTTPS or localhost. Open rux through tailscale serve — https://<machine>.<tailnet>.ts.net — and add that to your home screen.` };
-  if (isIOS() && !standalone()) return { why: "ios-install", text: "On iPhone and iPad, notifications work only in the installed app (iOS 16.4 or later): Share → Add to Home Screen, then open rux from the home screen and turn them on there." };
+  if (isIOS() && !standalone()) return { why: "ios-install", text: "On iPhone and iPad, notifications work only in the installed app (iOS 16.4 or later): Share → Add to Home Screen, then open the app from the home screen and turn them on there." };
   if (!pushCapable()) return { why: "unsupported", text: "This browser doesn't support Web Push." };
-  if (Notification.permission === "denied") return { why: "denied", text: "Notifications are blocked for this site. Allow them in the browser's site settings (on iOS: Settings → Notifications → rux), then come back." };
+  if (Notification.permission === "denied") return { why: "denied", text: "Notifications are blocked for this site. Allow them in the browser's site settings (on iOS: Settings → Notifications → Work), then come back." };
   return null;
 }
 async function pushEnable(label) {
@@ -7171,20 +7169,20 @@ async function pushDisable() {
 function installSection() {
   const box = h("section", { class: "psec", id: "set-install" }, h("h2", {}, "App"));
   if (standalone() || pwa.installed) {
-    box.append(h("div", { class: "push-note ok" }, h("b", {}, "installed"), " · rux runs from your home screen as its own app."));
+    box.append(h("div", { class: "push-note ok" }, h("b", {}, "installed"), " · the app runs from your home screen as its own app."));
   } else if (isIOS()) {
-    box.append(h("div", { class: "hint" }, "Add rux to your home screen to use it as an app and get notifications:"),
+    box.append(h("div", { class: "hint" }, "Add the app to your home screen to use it as an app and get notifications:"),
       h("ol", { class: "install-steps" }, h("li", {}, "In Safari, tap ", h("b", {}, "Share"), " (the square with an arrow)."),
         h("li", {}, "Choose ", h("b", {}, "Add to Home Screen"), ", then ", h("b", {}, "Add"), "."),
-        h("li", {}, "Open ", h("b", {}, "rux"), " from the home screen, come back here and turn on notifications.")));
+        h("li", {}, "Open ", h("b", {}, "the app"), " from the home screen, come back here and turn on notifications.")));
   } else if (pwa.installEvt) {
-    box.append(h("div", { class: "hint" }, "Install rux as an app: its own window and icon, opens straight to your agents, works offline with the last view, and can get notifications."),
+    box.append(h("div", { class: "hint" }, "Install the app: its own window and icon, opens straight to your agents, works offline with the last view, and can get notifications."),
       h("div", { class: "actions", style: "margin-top:10px" }, h("button", { class: "start", onclick: async () => {
         const e = pwa.installEvt; pwa.installEvt = null;
         e.prompt(); const c = await e.userChoice.catch(() => ({})); if (c.outcome === "accepted") pwa.installed = true; pwaChanged();
       } }, "install app")));
   } else {
-    box.append(h("div", { class: "hint" }, isSecureContext ? "Your browser's menu can install rux or add it to the home screen (Install app / Add to Home screen)." : "Installing needs HTTPS: open rux through tailscale serve (https://<machine>.<tailnet>.ts.net)."));
+    box.append(h("div", { class: "hint" }, isSecureContext ? "Your browser's menu can install the app or add it to the home screen (Install app / Add to Home screen)." : "Installing needs HTTPS: open the app through tailscale serve (https://<machine>.<tailnet>.ts.net)."));
   }
   return box;
 }
@@ -7263,7 +7261,7 @@ function notificationsSection() {
     };
     inp.addEventListener("keydown", (e) => { if (e.key === "Enter") save(); });
     return h("div", {}, h("div", { class: "field", style: "margin-top:14px" }, h("label", {}, "contact"), inp, h("button", { class: "plain", onclick: save }, "save")), cmsg,
-      h("div", { class: "hint", style: "margin-top:6px" }, "who push services (Apple, Google) can reach about this authority's notifications: mailto:you@example.com or an https: URL. Empty: the rux project page. ", "From a terminal: ", h("code", {}, "rux authority push contact mailto:you@example.com"), "."));
+      h("div", { class: "hint", style: "margin-top:6px" }, "who push services (Apple, Google) can reach about this authority's notifications: mailto:you@example.com or an https: URL. Empty: the project page. ", "From a terminal: ", h("code", {}, "rux authority push contact mailto:you@example.com"), "."));
   }
   async function savePrefs(prefs) {
     const me = mine(); if (!me) return;
