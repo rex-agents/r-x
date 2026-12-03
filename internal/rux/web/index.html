@@ -531,6 +531,7 @@ a.fchip:hover { border-color: var(--accent-dim); }
 .pack.split .apanel { display: flex; flex: 1; min-width: 0; flex-direction: column; }
 .work-context, .work-sidebar-brand { display: none; }
 .work-thread-tools { display: none; }
+.work-agent-sidebar { display: none; }
 .work-open-full { display: none !important; }
 @media (min-width: 900px) {
   body:has(.pack.split) { --work-sidebar-width: 264px; }
@@ -543,6 +544,11 @@ a.fchip:hover { border-color: var(--accent-dim); }
   body:has(.pack.split) .pack-main { position: fixed; inset: 0 auto 0 0; width: var(--work-sidebar-width); }
   body:has(.pack.split) .apanel { margin-left: var(--work-sidebar-width); }
   .pack.split .work-sidebar-brand { display: flex; align-items: center; min-height: 44px; padding: 0 14px; }
+  .pack.split .work-agent-sidebar:not(:empty) { display: grid; align-content: start; flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 12px; }
+  .pack.split .pack-main:has(.work-agent-sidebar:not(:empty)) > :is(.pack-body, .sidebar-search, .daily-sidebar-footer) { display: none; }
+  .work-agent-sidebar .roster, .work-agent-sidebar .chips { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .work-agent-sidebar .acard, .work-agent-sidebar .achip { width: 100%; max-width: none; border-color: transparent; background: transparent; }
+  .work-agent-sidebar :is(.acard, .achip):hover, .work-agent-sidebar .achip[aria-current="true"] { background: var(--accent-bg); }
   .pack.split .apanel-h { display: none; }
   body:has(.pack.split) .work-thread-tools:not(:empty) { display: flex; align-items: center; flex: none; gap: 6px; }
   body:has(.pack.split) #top:has(.work-thread-tools:not(:empty)) #toptools { gap: 6px; }
@@ -1476,6 +1482,9 @@ body[data-work-panel][data-task] #tstrip .acard .a1 { flex-wrap: wrap; }
 body[data-work-panel][data-task] #tstrip .acard .a1 a { min-width: 0; }
 body[data-work-panel][data-task] #main { grid-area: 2 / 2 / 3 / 3; }
 body[data-work-panel][data-task] #ftr { grid-area: 3 / 2 / 4 / 3; }
+body[data-work-roster][data-task] #app > .pane { grid-template-columns: minmax(0, 1fr); }
+body[data-work-roster][data-task] #tstrip { display: none; }
+body[data-work-roster][data-task] :is(#main, #ftr) { grid-column: 1; }
 body[data-work-panel] #hdr:has(.embedded-task-header) { min-height: 44px; padding: 0 16px; }
 .embedded-task-header .title, .embedded-task-header .tproj { display: none; }
 .embedded-task-header .seg2 { margin-left: auto; }
@@ -1896,6 +1905,13 @@ function mountWorkToolbar(...controls) {
   if (!slot) return;
   slot.replaceChildren(...controls.filter(Boolean));
   document.body.toggleAttribute("data-work-unified", slot.childElementCount > 0);
+}
+function mountWorkRoster(...controls) {
+  if (!WORK_PANEL || !window.frameElement?.matches(".apanel-f:not([hidden])")) return;
+  const slot = parent.document.querySelector(".work-agent-sidebar");
+  if (!slot) return;
+  slot.replaceChildren(...controls);
+  document.body.toggleAttribute("data-work-roster", slot.childElementCount > 0);
 }
 // safeURL is u if it's a link the app may put in an href or src: http(s), a path on this origin
 // ("/…", not "//…" or "/\…"), an in-app route ("#/…"), or a blob:; data:image/… too when img
@@ -2623,6 +2639,7 @@ function route() {
   }
   cleanup(); cleanup = () => {};
   mountWorkToolbar();
+  mountWorkRoster();
   if (!linkNav) linkTrail = []; // gone somewhere by other means: no way back along links
   linkNav = false;
   $("#ftr").hidden = true;
@@ -2900,8 +2917,16 @@ function showPack() {
   const sidebarDot = h("span", { class: "dot", "aria-hidden": "true" });
   const sidebarFooter = h("div", { class: "daily-sidebar-footer" }, sidebarDot, sidebarStatus,
     h("a", { href: "#/settings", title: "Settings", "aria-label": "Settings" }, ico("M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2m10-10 2-2", 16)));
-  const sidebarBrand = h("div", { class: "work-sidebar-brand" }, h("a", { href: "#/", class: "logo", "aria-label": "Work" }, h("i"), "rux"));
-  const root = h("div", { class: "pack" }, h("div", { class: "pack-main" }, sidebarBrand, sidebarSearch, bannerBox, todayHead, body, sidebarFooter), panelBox);
+  const sidebarBrand = h("div", { class: "work-sidebar-brand" }, h("a", { href: "#/", class: "logo", title: "Back to Work list", "aria-label": "Back to Work list", onclick: e => {
+    if (agentSidebar.childElementCount) { e.preventDefault(); select("leader"); }
+  } }, h("i"), "rux"));
+  const agentSidebar = h("div", { class: "work-agent-sidebar", "aria-label": "Task agents", onclick: e => {
+    const link = e.target.closest("a[href^='#/t/']");
+    if (!link || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    frame.contentWindow.location.hash = link.getAttribute("href");
+  } });
+  const root = h("div", { class: "pack" }, h("div", { class: "pack-main" }, sidebarBrand, sidebarSearch, bannerBox, todayHead, body, agentSidebar, sidebarFooter), panelBox);
   const split = () => layout() === "list" && wide.matches;
   const daily = () => layout() === "list" && dailyOn();
   let panelAt = null, frameBase = "", pane = null, paneKey = "";
@@ -2925,6 +2950,7 @@ function showPack() {
     paneBox.hidden = !native; panelHead.hidden = native || daily();
     if (native) {
       $("#work-thread-tools").replaceChildren();
+      agentSidebar.replaceChildren();
       frame.hidden = true; panelEmpty.hidden = true;
       const key = k === "day" ? "day:" + packSel.day : "today";
       if (key !== paneKey) {
@@ -2939,10 +2965,11 @@ function showPack() {
     const target = k === "leader" ? (lead ? "#/t/" + encodeURIComponent(lead.id) : "#/lead") : k === "thread" ? "#/t/" + encodeURIComponent(packSel.thread) + (packSel.sub ? "/s/" + encodeURIComponent(packSel.sub) : "") : canOpenProject(g) ? "#/p/" + encodeURIComponent(g.id) : null;
     panelTitle.textContent = k === "leader" ? "lead" : k === "thread" ? (g?.threads.find(t => t.id === packSel.thread)?.title || "thread") : projName(g?.id) + (g?.manager ? " · manager" : "");
     frame.hidden = !target; panelEmpty.hidden = !!target;
-    if (!target) $("#work-thread-tools").replaceChildren();
+    if (!target) { $("#work-thread-tools").replaceChildren(); agentSidebar.replaceChildren(); }
     const base = "/?panel&bar&work-panel" + (FIXTURE ? "&fixture" : "");
     if (!target || (target === panelAt && base === frameBase)) return;
     $("#work-thread-tools").replaceChildren();
+    agentSidebar.replaceChildren();
     panelAt = target;
     if (!frame.getAttribute("src") || base !== frameBase) { frameBase = base; frame.src = base + target; }
     else try { frame.contentWindow.location.replace(base + target); } catch { frame.src = base + target; } // replace: the panel's moves aren't steps of the tab's history
@@ -5209,6 +5236,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   }
   if (ag) {
     $("#tstrip-in").replaceChildren(chips); $("#tstrip").hidden = false;
+    mountWorkRoster(chips);
     if (agRoster) { drawChips(); drawSide(); }
     stopAgFeed = taskFeed(ag.task, (r) => { agRoster = r; drawChips(); drawSide(); }, null);
   }
@@ -6338,6 +6366,7 @@ function showTask(id, { results: wantResults = false } = {}) {
   else $(".thdr", $("#hdr")).insertBefore(seg, orchLink);
   if (WORK_PANEL) mountWorkToolbar(seg, orchLink);
   $("#tstrip-in").replaceChildren(...(phone ? [mseg] : [sumRow, rv.el]));
+  if (WORK_PANEL) mountWorkRoster(sumRow, rv.el);
   $("#tstrip").hidden = false;
 
   // The composer: to the orchestrator, or one agent (the "to" picker, or @name at the start).
