@@ -62,6 +62,14 @@ jobs:
             echo "::error::HOMEBREW_TAP_KEY isn't set, so brew install rex-agents/tap/r-x would stay broken. Add a write deploy key on rex-agents/homebrew-tap and store its private half as this secret."
             exit 1
           fi
+      - name: Check the release signing key
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          if grep -Eq '^const ReleaseKey = "[^"]+"' internal/selfupdate/releasekey.go && [ -z "$RELEASE_SIGNING_KEY" ]; then
+            echo "::error::RELEASE_SIGNING_KEY isn't set, but the binaries have a release key, so they'd refuse this release. Store the secret from go run ./tools/signsum keygen."
+            exit 1
+          fi
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -72,6 +80,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_KEY: ${{ secrets.HOMEBREW_TAP_KEY }}
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          MACOS_TEAM_ID: ${{ secrets.MACOS_TEAM_ID }}
+      - name: Verify the checksums signature
+        run: |
+          key=$(sed -n 's/^const ReleaseKey = "\(.*\)"$/\1/p' internal/selfupdate/releasekey.go)
+          [ -z "$key" ] || go run ./tools/signsum verify dist/checksums.txt "$key"
       - name: Summarize
         run: |
           tag="${{ github.event.inputs.tag || github.ref_name }}"
