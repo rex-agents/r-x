@@ -60,7 +60,9 @@ type toolSpec struct {
 	Concurrency int           `json:"concurrency,omitempty"`
 	Timeout     string        `json:"timeout,omitempty"`
 	MaxUploadMB int64         `json:"max_upload_mb,omitempty"`
-	Run         string        `json:"run"`
+	// MaxUnpackedMB caps an upload's unpacked size; the default is 4× MaxUploadMB.
+	MaxUnpackedMB int64  `json:"max_unpacked_mb,omitempty"`
+	Run           string `json:"run"`
 
 	Dir     string   `json:"dir"`
 	Error   string   `json:"error,omitempty"`   // why the manifest can't be used
@@ -359,7 +361,11 @@ func (s *server) handleGuestToolRun(w http.ResponseWriter, r *http.Request) {
 	if spec.MaxUploadMB > 0 {
 		limit = spec.MaxUploadMB << 20
 	}
-	req, files, err := readRunUpload(http.MaxBytesReader(w, r.Body, limit), in, spec)
+	unpacked := 4 * limit
+	if spec.MaxUnpackedMB > 0 {
+		unpacked = spec.MaxUnpackedMB << 20
+	}
+	req, files, err := readRunUpload(http.MaxBytesReader(w, r.Body, limit), in, spec, unpacked)
 	if err != nil {
 		os.RemoveAll(work)
 		http.Error(w, err.Error(), 400)
@@ -466,113 +472,122 @@ func (s *server) handleGuestToolStatus(w http.ResponseWriter, r *http.Request) {
 		"log": run.lines[max(0, len(run.lines)-40):]})
 }
 
-// readRunUpload reads the upload, extracting file arguments under in/ARG/.
-// Returns the request and the host path of each file argument.
-func readRunUpload(body io.Reader, in string, spec *toolSpec) (*runRequest, map[string]string, error) {
+// readRunUpload reads the upload, extracting file arguments under in/ARG/. The unpacked tar
+// stream may be at most unpacked bytes. Returns the request and the host path of each file
+// argument. On an error, the caller removes in.
+func readRunUpload(body io.Reader, in string, spec *toolSpec, unpacked int64) (*runRequest, map[string]string, error) {
 	zr, err := gzip.NewReader(body)
 	if err != nil {
 		return nil, nil, fmt.Errorf("bad upload: %v", err)
 	}
-	tr := tar.NewReader(zr)
+	tr := tar.NewReader(&capReader{r: zr, left: unpacked})
 	var req *runRequest
 	files := map[string]string{}
 	isFile := map[string]bool{}
 	for _, a := range spec.Args {
 		isFile[a.Name] = a.Type == "file"
 	}
-	for {
+	roots := uploadRoots{}
+	defer roots.close()
+	fail := func(err error) (*runRequest, map[string]string, error) {
+		if errors.Is(err, errUnpackedLimit) {
+			err = fmt.Errorf("upload is over the unpacked limit of %d MB", unpacked>>20)
+		}
+		return nil, nil, err
+	}
+	for n := 0; ; n++ {
 		hd, err := tr.Next()
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
-			return nil, nil, fmt.Errorf("bad upload: %v", err)
+			return fail(fmt.Errorf("bad upload: %w", err))
+		}
+		if n >= uploadMaxEntries {
+			return fail(fmt.Errorf("upload has more than %d entries", uploadMaxEntries))
 		}
 		if req == nil {
 			if hd.Name != "rux-run.json" {
-				return nil, nil, errors.New("bad upload: rux-run.json must come first")
+				return fail(errors.New("bad upload: rux-run.json must come first"))
 			}
 			req = &runRequest{}
 			if err := json.NewDecoder(io.LimitReader(tr, 1<<20)).Decode(req); err != nil {
-				return nil, nil, fmt.Errorf("bad rux-run.json: %v", err)
+				return fail(fmt.Errorf("bad rux-run.json: %w", err))
 			}
 			continue
 		}
 		rest, ok := strings.CutPrefix(hd.Name, "files/")
 		arg, rel, _ := strings.Cut(rest, "/")
 		if !ok || !isFile[arg] {
-			return nil, nil, fmt.Errorf("unexpected file %q in upload", hd.Name)
+			return fail(fmt.Errorf("unexpected file %q in upload", hd.Name))
 		}
 		rel = filepath.Clean(filepath.FromSlash(strings.TrimSuffix(rel, "/")))
 		if rel == "." || filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return nil, nil, fmt.Errorf("bad path %q in upload", hd.Name)
+			return fail(fmt.Errorf("bad path %q in upload", hd.Name))
 		}
 		root := filepath.Join(in, arg)
-		dst := filepath.Join(root, rel)
 		if top := strings.SplitN(rel, string(filepath.Separator), 2)[0]; files[arg] == "" {
 			files[arg] = filepath.Join(root, top)
 		} else if files[arg] != filepath.Join(root, top) {
-			return nil, nil, fmt.Errorf("argument %s got more than one file", arg)
+			return fail(fmt.Errorf("argument %s got more than one file", arg))
 		}
-		if err := noSymlinkParents(root, dst); err != nil {
-			return nil, nil, err
+		// Every write goes through an os.Root for the argument, and never through a symlink.
+		r, err := roots.get(in, arg)
+		if err != nil {
+			return fail(err)
+		}
+		if err := noSymlinkParents(r, rel); err != nil {
+			return fail(err)
+		}
+		mkParent := func() error {
+			if d := filepath.Dir(rel); d != "." {
+				return r.MkdirAll(d, 0o755)
+			}
+			return nil
 		}
 		switch hd.Typeflag {
 		case tar.TypeDir:
-			if err := os.MkdirAll(dst, 0o755); err != nil {
-				return nil, nil, err
+			if err := r.MkdirAll(rel, 0o755); err != nil {
+				return fail(err)
 			}
 		case tar.TypeReg:
-			os.MkdirAll(filepath.Dir(dst), 0o755)
-			f, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_EXCL, os.FileMode(hd.Mode)&0o755|0o600)
+			if err := mkParent(); err != nil {
+				return fail(err)
+			}
+			f, err := r.OpenFile(rel, os.O_CREATE|os.O_WRONLY|os.O_EXCL, os.FileMode(hd.Mode)&0o755|0o600)
 			if err != nil {
-				return nil, nil, err
+				return fail(err)
 			}
 			_, err = io.Copy(f, tr)
 			f.Close()
 			if err != nil {
-				return nil, nil, fmt.Errorf("upload failed: %v", err)
+				if errors.Is(err, errUnpackedLimit) {
+					return fail(err)
+				}
+				return fail(fmt.Errorf("upload failed: %w", err))
 			}
 		case tar.TypeSymlink:
-			// Allowed when it stays inside the argument, as app bundles' do.
-			target := filepath.Clean(filepath.Join(filepath.Dir(dst), hd.Linkname))
-			if filepath.IsAbs(hd.Linkname) || !strings.HasPrefix(target, root+string(filepath.Separator)) {
-				return nil, nil, fmt.Errorf("symlink %q points outside the upload", hd.Name)
+			// Allowed when it resolves inside the argument, as app bundles' do.
+			if err := mkParent(); err != nil {
+				return fail(err)
 			}
-			os.MkdirAll(filepath.Dir(dst), 0o755)
-			if err := os.Symlink(hd.Linkname, dst); err != nil {
-				return nil, nil, err
+			if err := checkUploadLink(r, rel, hd.Linkname); err != nil {
+				return fail(err)
+			}
+			if err := r.Symlink(hd.Linkname, rel); err != nil {
+				return fail(err)
 			}
 		default:
-			return nil, nil, fmt.Errorf("unsupported file type in upload: %q", hd.Name)
+			return fail(fmt.Errorf("unsupported file type in upload: %q", hd.Name))
 		}
 	}
 	if req == nil {
-		return nil, nil, errors.New("bad upload: empty")
+		return fail(errors.New("bad upload: empty"))
 	}
 	if req.Args == nil {
 		req.Args = map[string]string{}
 	}
 	return req, files, nil
-}
-
-// noSymlinkParents makes sure writing to dst can't go through a symlink.
-func noSymlinkParents(root, dst string) error {
-	rel, _ := filepath.Rel(root, filepath.Dir(dst))
-	p := root
-	for _, c := range strings.Split(rel, string(filepath.Separator)) {
-		if c == "." || c == "" {
-			continue
-		}
-		p = filepath.Join(p, c)
-		if st, err := os.Lstat(p); err == nil && st.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("upload writes through a symlink at %s", p)
-		}
-	}
-	if st, err := os.Lstat(dst); err == nil && st.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("upload overwrites a symlink at %s", dst)
-	}
-	return nil
 }
 
 // execRun approves, runs and reports a tool run.
