@@ -1309,7 +1309,7 @@ button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font
   .agwrap { grid-template-columns: minmax(0, 1fr); } .agwrap .agside { display: none; }
   .chips { flex-wrap: nowrap; overflow-x: auto; padding: 8px 0; }
   .tfilter { display: none; }
-  body[data-task] .tfilter { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 8px; padding: 12px 0 6px; }
+  body[data-task] .tfilter { display: flex; position: sticky; top: 0; z-index: 1; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 8px; padding: 8px 0; background: var(--bg); }
   body[data-task] .tfilter > :is(span, .timeline-density) { display: none; }
   body[data-task] .tfilter button { display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 0; border-radius: 17px; background: var(--panel); font-size: 14px; }
   body[data-task] .tfilter button[aria-pressed="true"] { background: var(--accent-bg); color: var(--bright); }

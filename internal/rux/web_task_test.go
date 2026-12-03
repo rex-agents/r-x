@@ -550,6 +550,8 @@ func TestWebResultsGeneric(t *testing.T) {
 	ph.shot("results-mobile.png")
 	ph.b.eval(`document.querySelector("#tstrip [data-view=timeline]").click()`, nil)
 	ph.wait("the phone's decision banner", `!!document.querySelector(".task-pick:not([hidden])")`)
+	ph.wait("the phone's agent filters", `document.querySelectorAll(".tfilter .agent-avatar").length === 4`)
+	ph.b.eval(`document.querySelector("#main").scrollTop = 0`, nil)
 	ph.shot("task-mobile.png")
 	ph.b.eval(`document.querySelector(".task-phone-menu summary").click()`, nil)
 	ph.wait("the phone's task actions", `document.querySelector(".task-phone-menu[open]")?.innerText.includes("Set limit")`)
