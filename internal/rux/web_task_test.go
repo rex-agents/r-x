@@ -105,7 +105,7 @@ func TestWebTaskPage(t *testing.T) {
 		time.Sleep(20 * time.Minute)
 		return
 	}
-	srv := httptest.NewServer(app)
+	srv := httptest.NewServer(s.userOnly(app)) // with the web app's request checks, as rux serve has
 	t.Cleanup(srv.Close)
 	b := startChrome(t)
 	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": false})
@@ -322,7 +322,7 @@ type webPage struct {
 
 func openWebPage(t *testing.T, app http.Handler, path string, width, height int, mobile bool) *webPage {
 	t.Helper()
-	srv := httptest.NewServer(app)
+	srv := httptest.NewServer(app) // callers pass the app behind s.userOnly, as rux serve has
 	t.Cleanup(srv.Close)
 	b := startChrome(t)
 	scale := 1
@@ -403,7 +403,7 @@ func TestWebResultsGeneric(t *testing.T) {
 		time.Sleep(20 * time.Minute)
 		return
 	}
-	p := openWebPage(t, app, "/#/t/R", 1280, 900, false)
+	p := openWebPage(t, s.userOnly(app), "/#/t/R", 1280, 900, false)
 	p.wait("the results", `location.hash === "#/t/R/results" && document.querySelectorAll(".rtab thead th.rh").length === 3 && !document.querySelector(".res").hidden`)
 	var cols, keys []string
 	p.b.eval(`[...document.querySelectorAll(".rtab thead th.rh")].map(e => e.dataset.agent)`, &cols)
@@ -481,7 +481,7 @@ func TestWebResultsGeneric(t *testing.T) {
 	p.noErrors()
 
 	// The phone: the table scrolls in its own box; the page doesn't.
-	ph := openWebPage(t, app, "/?phone#/t/R/results", 390, 844, true)
+	ph := openWebPage(t, s.userOnly(app), "/?phone#/t/R/results", 390, 844, true)
 	if _, err := s.requestDecision(context.Background(), th["R"], decisionReq{Question: "Open a follow-up task for the vacuum question?", Options: []authapi.DecisionOption{{ID: "yes", Label: "Yes"}, {ID: "no", Label: "No"}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -526,7 +526,7 @@ func TestWebDecisionOpenPR(t *testing.T) {
 	}
 	ask("Which becomes the PR?")
 	app, _ := s.routes()
-	p := openWebPage(t, app, "/#/t/T/results", 1280, 900, false)
+	p := openWebPage(t, s.userOnly(app), "/#/t/T/results", 1280, 900, false)
 	p.wait("the card", `!!document.querySelector('.pnote2.decide [data-option="claude"]')`)
 	if c := p.text(`.pnote2.decide`); !strings.Contains(c, "opens a PR into the default branch from rux/T/impl-claude (impl-claude's commit aaaaaaa); never merged") {
 		t.Errorf("the card: %s", c)

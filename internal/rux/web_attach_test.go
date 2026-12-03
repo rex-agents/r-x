@@ -27,7 +27,7 @@ func TestWebAttachFiles(t *testing.T) {
 	s, th, rsrv := testServer(t)
 	s.name, th.meta.Title = "friday", "Tidy the release notes" // past the first-run setup
 	app, _ := s.routes()
-	srv := httptest.NewServer(app)
+	srv := httptest.NewServer(s.userOnly(app)) // with the web app's request checks, as rux serve has
 	t.Cleanup(srv.Close)
 	fr := dialRunner(t, rsrv, true)
 	fr.take(t, 1) // the thread's prompt

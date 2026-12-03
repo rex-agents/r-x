@@ -445,6 +445,7 @@ func TestReviewScreenshotsAndRounds(t *testing.T) {
 	get := func(login, path string) (int, string) {
 		r := httptest.NewRequest("GET", path, nil)
 		r.RemoteAddr = "100.64.0.9:5555" // via tailscale serve
+		r.Host = "mac.tail1.ts.net"
 		r.Header.Set("Tailscale-User-Login", login)
 		w := httptest.NewRecorder()
 		app.ServeHTTP(w, r)

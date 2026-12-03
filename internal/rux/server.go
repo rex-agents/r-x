@@ -45,6 +45,7 @@ type server struct {
 	memory     string
 	backend    string // "rox" or "local" (no sandbox; for testing the app itself)
 	allowUser  string
+	allowHosts string       // extra Host names the web app answers to, comma-separated (webguard.go)
 	membersMu  sync.Mutex   // members.json (members.go)
 	friendApp  http.Handler // what a friend's requests reach (guestApp)
 	guestNets  []*net.IPNet
@@ -269,6 +270,7 @@ func defineServeFlags(flags *flag.FlagSet, s *server) serveFlags {
 	flags.DurationVar(&s.sleepAfter, "sleep-after", 15*time.Minute, "stop a thread's guest after it's been idle this long, and start it again on the next message (0 to keep guests running)")
 	flags.StringVar(&s.backend, "backend", "rox", `"rox", or "local" to run threads unsandboxed on this host (testing only)`)
 	flags.StringVar(&s.allowUser, "allow-user", "", "only allow this Tailscale login through `tailscale serve` (recommended)")
+	flags.StringVar(&s.allowHosts, "allow-host", "", "comma-separated extra host names the web app is served at (IP addresses, localhost, single-label and *.ts.net names always work)")
 	flags.StringVar(&s.agent, "agent", "claude", "agent CLI new threads run in their guests when no model is chosen: claude or codex (a thread's model 'codex[/MODEL]' or 'claude-code[/MODEL]' picks one)")
 	o.claudeBin = flags.String("claude", "claude", "claude binary on this host, used only to list the models Claude Code offers")
 	o.github = flags.Bool("github", true, "give guests GitHub access and list repos with the token from rix credential github")
@@ -428,10 +430,11 @@ func containerNetwork() (gateway, subnet string, err error) {
 
 // userOnly enforces --allow-user for requests proxied by `tailscale serve`,
 // which sets Tailscale-User-Login. Only unproxied requests from loopback skip
-// the check (e.g. curl on this machine).
+// the check (e.g. curl on this machine). The owner's and friends' requests both pass
+// webGuard's checks first.
 func (s *server) userOnly(h http.Handler) http.Handler {
 	var seen sync.Map
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return s.webGuard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		login := r.Header.Get("Tailscale-User-Login")
 		if s.allowUser != "" {
 			host, _, _ := net.SplitHostPort(r.RemoteAddr)
@@ -463,7 +466,7 @@ func (s *server) userOnly(h http.Handler) http.Handler {
 			}
 		}
 		h.ServeHTTP(w, r)
-	})
+	}))
 }
 
 func (s *server) guestOnly(h http.Handler) http.Handler {

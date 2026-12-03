@@ -87,7 +87,7 @@ func TestWebSharedTask(t *testing.T) {
 	}
 	s, th := sharedDemo(t, root)
 	app, _ := s.routes()
-	srv := httptest.NewServer(app)
+	srv := httptest.NewServer(s.userOnly(app)) // with the web app's request checks, as rux serve has
 	t.Cleanup(srv.Close)
 	b := startChrome(t)
 	shot := func(name string) {

@@ -22,6 +22,8 @@ import (
 // localOnly reports whether a request came from this machine itself: over the authority's
 // unix socket, or straight from loopback. A request that went through `tailscale serve` (or
 // any proxy that says so) comes from loopback too, but carries proxy headers, and is refused.
+// So is a loopback request a browser made (it has Origin or Sec-Fetch-* headers): a page open
+// in a browser on this machine isn't necessarily the user's.
 func localOnly(r *http.Request) bool {
 	if onSock, _ := r.Context().Value(unixConnKey).(bool); onSock {
 		return true
@@ -31,7 +33,7 @@ func localOnly(r *http.Request) bool {
 	if ip == nil || !ip.IsLoopback() {
 		return false
 	}
-	return r.Header.Get("Tailscale-User-Login") == "" && r.Header.Get("X-Forwarded-For") == "" &&
+	return !browserRequest(r) && r.Header.Get("Tailscale-User-Login") == "" && r.Header.Get("X-Forwarded-For") == "" &&
 		r.Header.Get("Forwarded") == "" && r.Header.Get("Tailscale-Headers-Info") == ""
 }
 

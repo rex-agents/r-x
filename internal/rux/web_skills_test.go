@@ -40,7 +40,7 @@ func skillsPage(t *testing.T) (*server, *httptest.Server) {
 	}
 	s.threads["w2"] = th2
 	app, _ := s.routes()
-	srv := httptest.NewServer(app)
+	srv := httptest.NewServer(s.userOnly(app)) // with the web app's request checks, as rux serve has
 	t.Cleanup(srv.Close)
 	return s, srv
 }

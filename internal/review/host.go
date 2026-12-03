@@ -212,6 +212,12 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if h.Mode == Render {
 		st.cookies = sess.cookies
 	}
+	if foreignPage(r) && (unsafeMethod(r.Method) || websocketUpgrade(r)) {
+		// The proxy tells the app the request came from its own origin (rewrite), so a page
+		// elsewhere doesn't get to change anything or open a socket through it.
+		http.Error(w, "cross-origin request refused", http.StatusForbidden)
+		return
+	}
 	ctx := context.WithValue(r.Context(), ctxKey{}, st)
 	h.proxy.ServeHTTP(w, r.WithContext(ctx))
 }
@@ -531,11 +537,49 @@ func (h *Host) rewrite(pr *httputil.ProxyRequest) {
 	for _, c := range st.cookies {
 		pr.Out.AddCookie(c)
 	}
-	// Dev servers that check Origin (WebSocket HMR, CSRF) see their own.
-	if o := pr.Out.Header.Get("Origin"); o != "" {
+	// Dev servers that check Origin (WebSocket HMR, CSRF) see their own when the request came
+	// from the review host's own pages. Any other Origin passes unchanged, for the app to judge
+	// (ServeHTTP has refused such requests that change things).
+	if o := pr.Out.Header.Get("Origin"); o != "" && ownOrigin(o, pr.In.Host) {
 		pr.Out.Header.Set("Origin", "http://"+appHost(st))
 	}
 	pr.Out.Header.Del("Referer")
+}
+
+// ownOrigin reports whether origin is the review host itself, as host (the request's Host)
+// reached it: the same name and port.
+func ownOrigin(origin, host string) bool {
+	u, err := url.Parse(origin)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.Path == "" &&
+		strings.EqualFold(u.Host, host)
+}
+
+// foreignPage reports whether a browser made r for a page on another origin, a page on
+// another port of the same name included: its Sec-Fetch-Site says so, or, from browsers
+// that don't send that, its Origin isn't the review host's own.
+func foreignPage(r *http.Request) bool {
+	switch r.Header.Get("Sec-Fetch-Site") {
+	case "", "same-origin", "none":
+	default:
+		return true
+	}
+	o := r.Header.Get("Origin")
+	return o != "" && !ownOrigin(o, r.Host)
+}
+
+func unsafeMethod(m string) bool {
+	return m != http.MethodGet && m != http.MethodHead && m != http.MethodOptions
+}
+
+func websocketUpgrade(r *http.Request) bool {
+	for _, v := range r.Header.Values("Upgrade") {
+		for _, p := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(p), "websocket") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // localURL matches the app's absolute URLs to itself, which would leave the review host.
