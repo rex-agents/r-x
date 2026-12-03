@@ -1439,6 +1439,21 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   .monitor-updated { display: none; }
   .mon-dash[data-monitor-view="hosts"] { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }
+
+.result-list { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.result-list-head, .result-list button { display: grid; grid-template-columns: minmax(0, 2fr) minmax(62px, 1fr) 54px 58px; text-align: left; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; }
+.result-list-head { color: var(--muted); font-size: 12px; background: var(--panel); }
+.result-list button { border-top: 1px solid var(--line); }
+.result-list button:hover, .result-list button[aria-pressed="true"] { background: var(--accent-bg); }
+.result-list small { display: block; color: var(--muted); overflow-wrap: anywhere; }
+.result-view-switch { display: flex; justify-content: flex-end; }
+@media (min-width: 900px) {
+  body[data-task][data-results] #app > .pane { grid-template-columns: minmax(0, 1fr); }
+  body[data-task][data-results] #tstrip { display: none; }
+  body[data-task][data-results] #main, body[data-task][data-results] #ftr { grid-column: 1; }
+  .res-docked:has(.result-detail[open]) { grid-template-columns: minmax(0, 3fr) minmax(270px, 2fr); align-items: start; }
+  .res-docked .result-detail { position: sticky; top: 12px; margin: 0; width: 100%; max-height: min(68dvh, 760px); }
+}
 </style>
 </head>
 <body data-view="pack" data-mode="work">
@@ -2218,6 +2233,7 @@ function route() {
   $("#ftr").hidden = true;
   delete document.body.dataset.nobar;
   delete document.body.dataset.task;
+  delete document.body.dataset.results;
   if (location.hash === "#/pack") history.replaceState(null, "", "#/"); // PACK is WORK's home now
   const mode = location.hash === "#/monitor" ? "monitor" : "work";
   document.body.dataset.mode = mode;
@@ -5621,10 +5637,12 @@ function resultsView(task, { onAnswer } = {}) {
   const el = h("div", { class: "res", "aria-label": "results" });
   const content = h("div", { class: "result-content" });
   const detail = h("dialog", { class: "native-dialog result-detail", "aria-label": "Agent result" });
-  let busy = "", selected = "";
+  const docked = !narrow();
+  let busy = "", selected = "", comparing = false;
+  el.classList.toggle("res-docked", docked);
   el.append(content, detail);
   detail.addEventListener("close", () => { selected = ""; });
-  detail.addEventListener("click", e => { if (e.target.closest("a[href^='#'], button[data-diff]")) detail.close(); });
+  detail.addEventListener("click", e => { if (!docked && e.target.closest("a[href^='#'], button[data-diff]")) detail.close(); });
   function set(res, meta) {
     const cols = res.columns || [], keys = res.keys || [], pr = res.pr, last = res.last_decision;
     const out = [];
@@ -5644,7 +5662,7 @@ function resultsView(task, { onAnswer } = {}) {
       return h("th", { class: "rh " + engClass(a), "data-agent": a.name, scope: "col" },
         h("div", { class: "a1" }, h("span", { class: "dot " + packDot(a.status) }), h("a", { href: agentHref(task, a.name) }, a.name), c.pr ? h("span", { class: "pill ok" }, "PR") : null),
         h("div", { class: "a2" }, engBadge(a), a.role ? h("span", { class: "arole" }, a.role) : null, whereTag(a)),
-        h("button", { type: "button", class: "lnk result-open", onclick: () => { selected = a.name; drawDetail(c); detail.showModal(); } }, "Details"));
+        h("button", { type: "button", class: "lnk result-open", onclick: () => { if (docked) { selected = a.name; comparing = false; set(res, meta); } else { selected = a.name; drawDetail(c); detail.showModal(); } } }, "Details"));
     }));
     const rows = [];
     const fields = [];
@@ -5655,7 +5673,7 @@ function resultsView(task, { onAnswer } = {}) {
     function drawDetail(c) {
       const a = c.agent;
       detail.replaceChildren(
-        h("header", {}, h("button", { type: "button", class: "lnk", onclick: () => detail.close() }, "‹ Results"),
+        h("header", {}, docked ? null : h("button", { type: "button", class: "lnk", onclick: () => detail.close() }, "‹ Results"),
           h("h2", {}, a.name), h("a", { href: agentHref(task, a.name) }, "Transcript")),
         h("div", { class: "result-meta" }, engBadge(a), a.role ? h("span", {}, a.role) : null),
         ...fields.map(([label, cell]) => h("section", {}, h("h3", {}, label), cell(c))));
@@ -5672,9 +5690,29 @@ function resultsView(task, { onAnswer } = {}) {
         : c.diff_url ? h("a", { class: "lnk", href: safeURL(c.diff_url), target: "_blank", rel: "noopener", title: "the branch's diff on GitHub" }, "view ↗") : null));
     row("cost", "rc", c => h("span", {}, agentCost(c.agent) === "—" ? "quota" : agentCost(c.agent), c.agent.tokens ? h("span", { class: "hint" }, " · " + fmtTok(c.agent.tokens)) : null));
     row("time", "rt", c => h("span", {}, fmtDur(c.elapsed_ms || 0)));
-    out.push(h("div", { class: "rwrap" }, h("table", { class: "rtab" }, h("thead", {}, head), h("tbody", {}, ...rows))));
+    if (docked) {
+      if (!cols.some(c => c.agent.name === selected)) selected = cols[0].agent.name;
+      out.push(h("div", { class: "result-view-switch" },
+        h("button", { type: "button", class: "btn", "aria-pressed": String(comparing), onclick: () => { comparing = !comparing; set(res, meta); } },
+          comparing ? "Show agent list" : "Compare fields")));
+      if (!comparing) out.push(h("div", { class: "result-list", "aria-label": "Agent results" },
+        h("div", { class: "result-list-head", "aria-hidden": "true" }, ...["Agent", "Status", "Time", "Cost"].map(label => h("span", {}, label))),
+        ...cols.map(c => {
+          const a = c.agent;
+          return h("button", { type: "button", "aria-pressed": String(a.name === selected), onclick: () => { selected = a.name; set(res, meta); } },
+            h("span", {}, h("b", {}, a.name), h("small", {}, [a.role, engName(a)].filter(Boolean).join(" · "))),
+            h("span", {}, h("span", { class: "dot " + packDot(a.status) }), " ", a.result?.status || a.status),
+            h("span", {}, fmtDur(c.elapsed_ms || 0)), h("span", {}, agentCost(a)));
+        })));
+    }
+    out.push(h("div", { class: "rwrap", hidden: docked && !comparing }, h("table", { class: "rtab" }, h("thead", {}, head), h("tbody", {}, ...rows))));
     content.replaceChildren(...out);
-    if (detail.open) {
+    if (docked && !comparing) {
+      drawDetail(cols.find(c => c.agent.name === selected));
+      detail.setAttribute("open", "");
+    } else if (docked) {
+      detail.removeAttribute("open");
+    } else if (detail.open) {
       const match = cols.find(c => c.agent.name === selected);
       if (match) drawDetail(match);
       else detail.close();
@@ -5707,6 +5745,7 @@ function showTask(id, { results: wantResults = false } = {}) {
   function applyView() {
     const res = view === "results";
     const showAgents = view === "agents";
+    document.body.toggleAttribute("data-results", res);
     tl.hidden = filt.hidden = res || showAgents;
     empty.hidden = res || showAgents || items.length > 0;
     if (phone) rv.el.hidden = !showAgents;
@@ -6054,7 +6093,7 @@ function showMonitor() {
       box.replaceChildren(dashboard);
       if (r.at) refreshed.textContent = "Updated " + new Date(r.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       if (view === "hosts") {
-        const hosts = [...dashboard.querySelectorAll(".ui-card[data-anchor^='host:']")];
+        const hosts = [...dashboard.querySelectorAll(".ui-card[data-anchor^='host:'], .ui-card[data-anchor^='node:']")];
         if (hosts.length) {
           const nav = h("nav", { class: "monitor-host-list", "aria-label": "Hosts" }, h("h2", {}, "Hosts"));
           const choose = (anchor) => {
@@ -6063,7 +6102,7 @@ function showMonitor() {
             nav.querySelectorAll("button").forEach(btn => btn.setAttribute("aria-pressed", String(btn.dataset.host === anchor)));
           };
           for (const host of hosts) {
-            const name = host.dataset.anchor.slice(5);
+            const name = host.querySelector(".ui-card-t")?.textContent || host.dataset.anchor.slice(5);
             nav.append(h("button", { type: "button", "data-host": host.dataset.anchor, onclick: () => choose(host.dataset.anchor) },
               h("b", {}, name), h("small", {}, host.querySelector(".ui-card-s")?.textContent || "")));
           }
