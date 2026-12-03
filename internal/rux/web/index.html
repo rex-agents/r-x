@@ -708,14 +708,6 @@ table.mt { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width:
 .setup-box .logo canvas { max-width: 100%; height: auto; }
 
 /* ---------- daily view (prefs.view "daily"): today, today's projects, earlier days ---------- */
-.filt { position: relative; }
-.filt > button { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px; border: 1px solid var(--line3); border-radius: 8px; color: var(--text); font-size: 12px; }
-.filt > button:hover, .filt > button[aria-expanded="true"] { color: var(--accent); border-color: var(--accent-dim); }
-.filt > button .cv { color: var(--muted); font-size: 10px; }
-.filt .menu-pop { top: 36px; width: 220px; }
-.filt .menu-pop button { display: flex; gap: 10px; align-items: baseline; }
-.filt .menu-pop button .ck { width: 12px; color: var(--accent); flex: none; }
-.filt .menu-pop button small { display: block; color: var(--muted); font-size: 11.5px; }
 .pack.split.daily .pack-main { flex: 0 0 clamp(360px, 25.5%, 520px); }
 .pack.daily .plist { padding: 22px 18px 48px; gap: 0; }
 .dsec { flex: none; display: flex; align-items: center; gap: 10px; padding: 18px 18px 10px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
@@ -995,8 +987,8 @@ body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .co
 body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) :is(.mpill, .sendup:disabled) { display: none; }
 body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) .sendup.stop { grid-area: 2 / 3; }
 body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card:not(.locked):focus-within .prompt { min-height: 96px; }
-body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card .attach-btn { width: 40px; height: 40px; border: 0; background: var(--accent-bg); color: var(--accent); }
-body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card .attach-btn .mo { display: none; }
+body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card .attach-btn { width: 40px; height: 40px; border: 0; border-radius: 50%; justify-content: center; padding: 0; background: var(--accent-bg); color: var(--accent); }
+body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card .attach-btn :is(.mo, .de) { display: none; }
 body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card .chat-attach-icon { display: block; }
 body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card .sendup:not(.stop) { background: var(--accent); }
 /* the prompt is a ProseMirror editor (mdEditor): its base rules, the placeholder (.ph, on the empty
@@ -1766,16 +1758,14 @@ body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: no
     flex: none;
   }
   body:has(.pack:is(.split, .treeview)) #top #toptools .seg2 > .work-icon-tool { height: 32px; min-height: 32px; }
-  body:has(.pack:is(.split, .treeview)) #top #toptools .filt > button { height: 34px; }
   body:has(.pack:is(.split, .treeview)) #top .work-tool-icon { display: flex; }
-  body:has(.pack:is(.split, .treeview)) #top :is(.work-icon-tool, .topset, .work-thread-tools .icon-btn, .filt > button) > svg,
+  body:has(.pack:is(.split, .treeview)) #top :is(.work-icon-tool, .topset, .work-thread-tools .icon-btn) > svg,
   body:has(.pack:is(.split, .treeview)) #top .work-tool-icon > svg {
     display: block;
     width: 18px;
     height: 18px;
     flex: none;
   }
-  body:has(.pack:is(.split, .treeview)) #top .filt .cv { display: flex; align-items: center; }
 }
 @media (min-width: 1100px) {
   body:has(.pack.treeview) #toptools .work-tool-icon { display: block; }
