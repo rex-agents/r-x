@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#313438">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#1a1512">
 <meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -15,26 +15,27 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;700&display=swap">
 <title>rux</title>
 <style>
 :root {
-  --bg: #313438; --panel: #2b2e32; --raise: #383b40; --line: #3b3e43; --line2: #34373b; --line3: #4a4d53;
-  --text: #d4d8dc; --bright: #ececec; --muted: #9a9ea4; --faint: #7c8187;
-  --accent: #e378b3; --accent-dim: #b65f90; --accent-bg: rgba(227, 120, 179, .07);
-  --ok: #77db89; --err: #e77975; --warn: #ea8d79; --warm: #ea8d79; --ink: #1f2124;
-  --green: var(--ok); --green-dim: #5fae6e; --green-bg: rgba(119, 219, 137, .1); --glow: none; /* semantic "ok" colors, used by ui.js */
-  --accent2: #a78bfa; --ok-bg: rgba(119, 219, 137, .12); --warn-bg: rgba(234, 141, 121, .14); --scrim: rgba(20, 22, 24, .95); --select: #c0c5ca;
+  --bg: #1a1512; --panel: #241e1a; --raise: #312822; --line: #3c322b; --line2: #302721; --line3: #514239;
+  --text: #ede6df; --bright: #fff3e8; --muted: #b2a69c; --faint: #948a80;
+  --accent: #f0965f; --accent-dim: #c8794a; --accent-bg: rgba(240, 150, 95, .12);
+  --ok: #83c98d; --err: #ff8175; --warn: #ffc861; --warm: #f0965f; --ink: #1a1512;
+  --green: var(--ok); --green-dim: #5fae6e; --green-bg: rgba(131, 201, 141, .1); --glow: none;
+  --accent2: #d97bb6; --ok-bg: rgba(131, 201, 141, .12); --warn-bg: rgba(255, 200, 97, .14); --scrim: rgba(20, 16, 14, .86); --select: #ede6df;
+  --sans: -apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif;
   /* a theme (GET /api/theme) overrides all of these on <html>: applyTheme */
   --mono: "JetBrains Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
 }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 html, body { height: 100%; background: var(--bg); color: var(--text); }
-body { font: 13px/1.6 var(--mono); -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; display: flex; flex-direction: column; }
+body { font: 13px/1.6 var(--sans); -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; display: flex; flex-direction: column; }
 ::selection { background: var(--accent); color: var(--ink); }
 a { color: inherit; text-decoration: none; }
-a:hover { color: #fff; }
+a:hover { color: var(--bright); }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 input, textarea { font: inherit; color: var(--bright); background: transparent; border: 0; outline: 0; width: 100%; caret-color: var(--accent); }
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: .8; }
@@ -1293,6 +1294,28 @@ button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font
   .ptask { padding-left: 30px; }
   .thdr .tlink { display: none; }
 }
+
+/* Workspace chrome and typography */
+code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mono); }
+.workspace-brand { display: flex; align-items: center; gap: 9px; padding: 8px; font-size: 15px; font-weight: 600; }
+.workspace-links { display: grid; gap: 2px; margin-bottom: 12px; }
+.workspace-links a, .sb-set { padding: 6px 8px; border-radius: 7px; }
+.workspace-links a:hover, .sb-set:hover { background: var(--raise); }
+.app-tabs { display: none; }
+@media (min-width: 900px) {
+  body:not([data-panel]):not([data-guest]):not([data-view="pack"]) aside {
+    display: flex !important; order: -1; width: 264px; background: var(--panel);
+    border: 0; border-right: 1px solid var(--line); padding: 12px;
+  }
+  .pack.split .pack-main, .pack.split.daily .pack-main { flex-basis: 264px; background: var(--panel); }
+}
+@media (max-width: 899px) {
+  body[data-view="pack"]:not([data-guest]):not([data-panel]) .app-tabs {
+    display: flex; justify-content: space-around; flex: none; background: var(--panel);
+    border-top: 1px solid var(--line); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .app-tabs a { display: grid; place-items: center; min-height: 49px; padding: 0 8px; }
+}
 </style>
 </head>
 <body data-view="pack" data-mode="work">
@@ -1313,6 +1336,10 @@ button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font
     <footer id="ftr" hidden><div class="col" id="ftr-in"></div></footer>
   </section>
   <aside aria-label="Projects">
+    <a class="workspace-brand" href="#/"><img src="icon.svg" width="20" height="20" alt=""><span class="brand">rux</span></a>
+    <nav class="workspace-links" aria-label="Workspace">
+      <a href="#/">Work</a><a href="#/today">Today</a><a href="#/monitor">Monitor</a>
+    </nav>
     <div class="sb-h"><h2 class="lbl">Projects</h2><span class="spacer"></span><a class="sb-plus" href="#/new-project" aria-label="New project" title="new project"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a></div>
     <div class="list" id="list"></div>
     <a class="sb-new" id="sb-new" href="#/new">+ new thread <kbd>n</kbd></a>
@@ -1322,6 +1349,7 @@ button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font
     <div class="leader-card" id="leadcard"></div>
   </aside>
 </div>
+<nav class="app-tabs" aria-label="Workspace"><a href="#/">Work</a><a href="#/today">Today</a><a href="#/monitor">Monitor</a><a href="#/settings">Settings</a></nav>
 <footer id="foot"><span id="crumb"></span><span class="spacer"></span><span id="hints"></span></footer>
 <script src="ui.js"></script>
 <script src="vendor/prosemirror.js"></script>
@@ -1740,7 +1768,7 @@ function applyTheme(t, preview) {
   else for (const [k, v] of Object.entries(themeVars(t.resolved))) st.setProperty(k, v);
   st.colorScheme = light ? "light" : "dark";
   document.documentElement.toggleAttribute("data-light", light); // the engine hues have a light set
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t.default && !preview ? "#313438" : t.resolved.bg);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t.default && !preview ? "#1a1512" : t.resolved.bg);
 }
 async function loadTheme() {
   let t;
