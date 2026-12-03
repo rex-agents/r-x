@@ -1806,6 +1806,10 @@ function h(tag, attrs = {}, ...kids) {
     }
   }
   for (const c of kids.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
+  if (attrs["aria-label"] && !attrs.title && /^(button|a|summary)$/.test(tag) &&
+      (el.classList.contains("icon-btn") || (el.querySelector("svg") && !el.textContent.trim()))) {
+    el.title = attrs["aria-label"];
+  }
   return el;
 }
 async function api(method, path, body) {
@@ -3093,7 +3097,7 @@ function showPack() {
         filterOpen ? h("div", { class: "menu-pop", role: "menu", onkeydown: (e) => { if (e.key === "Escape") { e.stopPropagation(); toggleFilter(false); } } },
           fopt("daily", "Daily", "today, then earlier days"), fopt("all", "All time", "every project and thread")) : null) : null,
       h("div", { class: "seg2", role: "group", "aria-label": "Layout" }, seg("list", "List"), seg("tree", "Tree")),
-      h("a", { class: "work-icon-tool", "aria-label": "New thread", title: "New thread", href: "#/new/p/" + encodeURIComponent(packSel.project || "scratch") }, toolIcon("compose"), toolLabel("+ thread")),
+      h("a", { class: "work-icon-tool", "aria-label": "New thread", title: "New thread", href: "#/new/p/" + encodeURIComponent(packSel.project || "scratch") }, toolIcon(mode === "list" ? "folder" : "compose"), mode === "tree" ? toolLabel("+ thread") : null),
       h("a", { class: "work-icon-tool", "aria-label": "New project", title: "New project", href: "#/new-project" }, toolIcon("folderAdd"), toolLabel("+ project")),
       h("label", {}, h("input", { type: "checkbox", checked: packArchived, onchange: (e) => { packArchived = e.target.checked; draw(); } }), " archived")].filter(Boolean));
 

@@ -463,6 +463,12 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.wait("the desktop search bar", `document.querySelector(".pack.split .sidebar-search")?.offsetWidth > 0`)
 	p.wait("the compact desktop Today rows", `document.querySelector(".pack.split.daily .l0 .lrow")?.offsetHeight === 30 &&
 		document.querySelector(".pack.split.daily .l1 .daily-row-icon")?.offsetWidth > 0`)
+	p.wait("the desktop folder action and layout tooltips", `(() => {
+		const tools = document.querySelector("#toptools"), create = tools.querySelector("[aria-label='New thread']");
+		return create.title === "New thread" && create.textContent.trim() === "" &&
+			create.querySelector("path").getAttribute("d") === document.querySelector("#work-compose path").getAttribute("d") &&
+			[...tools.querySelectorAll(".seg2 button")].every(button => button.title === button.getAttribute("aria-label"));
+	})()`)
 	p.shot("desktop-today.png")
 	p.wait("the Today activity card", `!!document.querySelector(".sofar .scard")`)
 	if got := p.text(".sofar"); strings.HasSuffix(strings.TrimSpace(got), "null") {
