@@ -1309,6 +1309,21 @@ button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font
   .agwrap { grid-template-columns: minmax(0, 1fr); } .agwrap .agside { display: none; }
   .chips { flex-wrap: nowrap; overflow-x: auto; padding: 8px 0; }
   .tfilter { display: none; }
+  body[data-task] .tfilter { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 8px; padding: 12px 0 6px; }
+  body[data-task] .tfilter > :is(span, .timeline-density) { display: none; }
+  body[data-task] .tfilter button { display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 0; border-radius: 17px; background: var(--panel); font-size: 14px; }
+  body[data-task] .tfilter button[aria-pressed="true"] { background: var(--accent-bg); color: var(--bright); }
+  .tfilter .agent-avatar { width: 24px; height: 24px; }
+  .task-agents .mroster { gap: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--panel); }
+  .task-agents h2 { margin: 14px 4px 6px; font-size: 13px; color: var(--muted); }
+  .task-agents .mrow { grid-template-columns: 32px minmax(0, 1fr) auto; gap: 12px; min-height: 56px; padding: 8px 14px; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+  .task-agents .mrow .nm { display: grid; gap: 2px; font-size: 13px; }
+  .task-agents .mrow .nm b { font-size: 15px; font-weight: 500; }
+  .task-agents .mrow .nm span { overflow: hidden; text-overflow: ellipsis; }
+  .task-agents .mrow .r { font-size: 12px; }
+  .task-agents .msum { padding: 8px 14px; }
+  .task-agents .mgs { padding-inline: 14px; }
+  .agent-avatar { display: inline-grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--accent-bg); color: var(--accent); font-size: 11px; font-weight: 700; }
   .ptask { padding-left: 30px; }
   .thdr .tlink { display: none; }
 }
@@ -5574,6 +5589,7 @@ const engName = (a) => a.engine === "codex" ? "codex" : a.engine === "harness" ?
 const agentModel = (a) => { const m = a.model || ""; return a.engine === "codex" ? m.replace(/^codex\/?/, "") || "default" : a.engine === "harness" ? m : shortModel(m.replace(/^claude-code\/?/, "")) || "default"; };
 const engBadge = (a, full = true) => h("span", { class: "eng " + engClass(a).replace("e-lead", "e-claude") }, h("i"), full ? engName(a) + " · " + agentModel(a) : agentModel(a));
 const laneMark = (a) => a.name === "orchestrator" ? "O" : a.engine === "codex" ? "X" : a.engine === "harness" ? "H" : "C";
+const agentAvatar = (a) => h("span", { class: "agent-avatar " + engClass(a), "aria-hidden": "true" }, laneMark(a));
 const fmtTok = (n) => !n ? "" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M tok" : n >= 1000 ? Math.round(n / 1000) + "k tok" : n + " tok";
 const fmtDur = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? s + "s" : s < 3600 ? Math.round(s / 60) + "m" : s < 86400 ? (s / 3600).toFixed(s < 36000 ? 1 : 0).replace(/\.0$/, "") + "h" : Math.round(s / 86400) + "d"; };
 const agentActive = (a) => ["running", "provisioning", "starting", "waking"].includes(a.status);
@@ -5688,7 +5704,7 @@ function rosterView(task, { current = "", phone = narrow() } = {}) {
     window.__rosterRenders++;
     const [cls, sg, txt] = agentState(a), href = agentHref(task, a.name);
     if (phone) return h("a", { class: "mrow " + engClass(a), href, role: "listitem", "data-agent": a.name },
-      h("span", { class: "dot " + packDot(a.status) }), h("span", { class: "nm" }, h("b", {}, a.name), " ", h("span", { class: cls }, txt)),
+      agentAvatar(a), h("span", { class: "nm" }, h("b", {}, a.name), h("span", { class: cls }, [a.role, txt].filter(Boolean).join(" · "))),
       h("span", { class: "r" }, a.name === "orchestrator" ? agentModel(a) : [agentCost(a), ...(hasBudget(a.budget) ? [h("span", { class: "bp" + (agentBudgetPct(a) >= 100 ? " over" : agentBudgetPct(a) >= 80 ? " warn" : "") }, Math.round(agentBudgetPct(a)) + "%")] : []),
         h("span", { class: "el" }, agentElapsed(a))].flatMap((x, i) => i ? [" · ", x] : [x])));
     const pct = agentBudgetPct(a), est = a.usage ? (planCovered(a.usage) ? "est. · plan" : "est.") : "";
@@ -5895,7 +5911,7 @@ function showTask(id, { results: wantResults = false } = {}) {
     document.body.toggleAttribute("data-results", res);
     tl.hidden = filt.hidden = res || showAgents;
     empty.hidden = res || showAgents || items.length > 0;
-    if (phone) rv.el.hidden = !showAgents;
+    if (agentPane) agentPane.hidden = !showAgents;
     rview.el.hidden = !res;
     pick.hidden = !phone || res || !resData?.decision;
     colEl.style.maxWidth = res && !phone ? "none" : "";
@@ -5935,7 +5951,8 @@ function showTask(id, { results: wantResults = false } = {}) {
       h("button", { type: "button", onclick: () => { menu.open = false; editBudget(id, true, meta?.task_budget || roster?.spend?.limit || null); } }, "Set limit"))) : null;
   $("#hdr").replaceChildren(h("div", { class: "thdr" }, back, titleEl, pillBox, projEl, orchLink, phoneSummary, menu));
   const rv = rosterView(id, { phone });
-  if (phone) { rv.el.hidden = true; colEl.append(rv.el); }
+  const agentPane = phone ? h("section", { class: "task-agents", hidden: true }, h("h2", {}, "Agents"), rv.el) : null;
+  if (agentPane) colEl.append(agentPane);
   const sumRow = h("div", { class: "task-sum" });
   if (phone) mseg.append(seg);
   else $(".thdr", $("#hdr")).insertBefore(seg, orchLink);
@@ -5972,13 +5989,13 @@ function showTask(id, { results: wantResults = false } = {}) {
   $("#ftr").hidden = false;
 
   function drawFilter() {
-    const b = (on, label, f) => h("button", { type: "button", "aria-pressed": on ? "true" : "false", onclick: f }, label);
+    const b = (on, label, f, cls, avatar) => h("button", { type: "button", class: cls, "aria-pressed": on ? "true" : "false", onclick: f }, avatar, label);
     filt.replaceChildren(h("span", {}, "show"),
       b(!filter, "all agents", () => { filter = ""; drawFilter(); load(); }),
-      ...agentsOf(roster).map(a => b(filter === a.name, a.name, () => { filter = a.name; drawFilter(); load(); })),
+      ...agentsOf(roster).map(a => b(filter === a.name, a.name, () => { filter = a.name; drawFilter(); load(); }, "", phone ? agentAvatar(a) : null)),
       h("span", { class: "spacer" }),
-      b(mode === "milestones", "milestones", () => { mode = "milestones"; store.set("rux.tl.mode", mode); drawFilter(); load(); }),
-      b(mode === "steps", "every step", () => { mode = "steps"; store.set("rux.tl.mode", mode); drawFilter(); load(); }));
+      b(mode === "milestones", "milestones", () => { mode = "milestones"; store.set("rux.tl.mode", mode); drawFilter(); load(); }, "timeline-density"),
+      b(mode === "steps", "every step", () => { mode = "steps"; store.set("rux.tl.mode", mode); drawFilter(); load(); }, "timeline-density"));
   }
   function drawHead() {
     if (!meta) return;
