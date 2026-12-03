@@ -1310,11 +1310,12 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   .pack.split .pack-main, .pack.split.daily .pack-main { flex-basis: 264px; background: var(--panel); }
 }
 @media (max-width: 899px) {
-  body[data-view="pack"]:not([data-guest]):not([data-panel]) .app-tabs {
+  body:is([data-view="pack"], [data-view="monitor"], [data-settings]):not([data-guest]):not([data-panel]) .app-tabs {
     display: flex; justify-content: space-around; flex: none; background: var(--panel);
     border-top: 1px solid var(--line); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
   .app-tabs a { display: grid; place-items: center; min-height: 49px; padding: 0 8px; }
+  .app-tabs a[aria-current="page"] { color: var(--accent); }
 }
 
 .push-note, .fb, .alink, .prcard { border: 1px solid var(--line); }
@@ -1333,7 +1334,7 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   .thread-content > .scard2 > b { margin-bottom: 8px; }
 }
 @media (min-width: 900px) {
-  body[data-task]:not([data-panel]) #app > aside, body[data-view="monitor"] #app > aside { display: none !important; }
+  body[data-task]:not([data-panel]) #app > aside, body[data-view="monitor"] #app > aside, body[data-settings] #app > aside { display: none !important; }
   body[data-task]:not([data-panel]) #app > .pane {
     display: grid; grid-template-columns: 280px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
   }
@@ -1371,6 +1372,18 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   .native-settings { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .settings-nav { position: static; display: flex; flex-wrap: wrap; }
 }
+
+.mobile-today-head { display: none; }
+.tv { background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 22px 22px; }
+@media (max-width: 899px) {
+  .pack.daily .mobile-today-head { display: grid; gap: 8px; padding: 12px 16px 2px; }
+  .mobile-today-head h1 { color: var(--bright); font-size: 30px; line-height: 1.15; }
+  .mobile-today-head button { min-height: 38px; padding: 0 12px; }
+  .pack.daily .plist { padding-top: 12px; }
+  .pack.daily .lrow { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  .pack.daily .lrow[aria-pressed="true"] { background: var(--accent-bg); }
+  body[data-view="monitor"] .mon-dash { padding-bottom: 24px; }
+}
 </style>
 </head>
 <body data-view="pack" data-mode="work">
@@ -1406,7 +1419,7 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
     <div class="leader-card" id="leadcard"></div>
   </aside>
 </div>
-<nav class="app-tabs" aria-label="Workspace"><a href="#/">Work</a><a href="#/today">Today</a><a href="#/monitor">Monitor</a><a href="#/settings">Settings</a></nav>
+<nav class="app-tabs" aria-label="Workspace"><a href="#/">Work</a><a href="#/monitor">Monitor</a><a href="#/settings">Settings</a></nav>
 <footer id="foot"><span id="crumb"></span><span class="spacer"></span><span id="hints"></span></footer>
 <script src="ui.js"></script>
 <script src="vendor/prosemirror.js"></script>
@@ -2148,6 +2161,12 @@ function route() {
   if (location.hash === "#/pack") history.replaceState(null, "", "#/"); // PACK is WORK's home now
   const mode = location.hash === "#/monitor" ? "monitor" : "work";
   document.body.dataset.mode = mode;
+  document.body.toggleAttribute("data-settings", location.hash === "#/settings");
+  const tab = mode === "monitor" ? "#/monitor" : location.hash === "#/settings" ? "#/settings" : "#/";
+  document.querySelectorAll(".app-tabs a").forEach(link => {
+    if (link.getAttribute("href") === tab) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
   store.set("rux.mode", mode);
   if (mode === "work") lastWork = location.hash || "#/";
   const m = location.hash.match(/^#\/t\/([^/]+)(?:\/s\/(.+?)|\/a\/([^/]+))?(\/review|\/results)?$/), pm = location.hash.match(/^#\/p\/([^/]+)(\/settings)?$/), nm = location.hash.match(/^#\/new\/p\/([^/]+)$/), dm = location.hash.match(/^#\/day\/(\d{4}-\d\d-\d\d)$/);
@@ -2378,7 +2397,9 @@ function showPack() {
     h("button", { type: "button", class: "plain", title: "full screen (f)", onclick: () => openCur() }, ico(ICON_FULL, 13), " full screen"));
   const paneBox = h("div", { class: "dpane", hidden: true }); // daily: the today pane, or a past day's
   const panelBox = h("section", { class: "apanel", "aria-label": "Agent panel" }, panelHead, frame, panelEmpty, paneBox);
-  const root = h("div", { class: "pack" }, h("div", { class: "pack-main" }, bannerBox, body), panelBox);
+  const todayHead = h("div", { class: "mobile-today-head" }, h("h1", {}, "Today"),
+    h("button", { type: "button", class: "palette-trigger", onclick: openPalette }, "Search threads, agents, commands"));
+  const root = h("div", { class: "pack" }, h("div", { class: "pack-main" }, bannerBox, todayHead, body), panelBox);
   const splitMq = matchMedia("(min-width: 1100px)");
   const split = () => layout() === "list" && splitMq.matches;
   const daily = () => layout() === "list" && dailyOn();
