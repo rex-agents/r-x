@@ -2623,6 +2623,14 @@ function applyHome(r) {
     project: r.kind === "project" ? r.project : r.kind === "thread" ? undefined : packSel.project };
   if (r.kind === "thread" && r.day && !daysOpen.has(r.day)) { daysOpen.add(r.day); saveOpen(); }
 }
+// Desktop task links open in Work so the active Daily or All time list stays visible.
+function openTaskInWork() {
+  if (PANEL || isGuest() || !wide.matches) return false;
+  history.replaceState(null, "", "#/home" + location.hash.slice(1) + "?view=" + (dailyOn() ? "daily" : "all"));
+  route();
+  return true;
+}
+
 function route() {
   const home = isGuest() || PANEL ? null : homeRoute(location.hash);
   if (home && homeLive && document.body.dataset.view === "pack") { // back, forward or a link within the home
@@ -2655,6 +2663,7 @@ function route() {
     else { document.body.dataset.view = "project"; if (location.hash && location.hash !== "#/") history.replaceState(null, "", "#/"); showShared(); }
     return;
   }
+  if (m && !m[2] && !m[4] && (m[3] || taskIds.has(currentId)) && openTaskInWork()) return;
   renderList();
   $("#sb-set")?.classList.toggle("sel", location.hash === "#/settings");
   $("#topset")?.classList.toggle("sel", location.hash === "#/settings");
@@ -5290,7 +5299,11 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   function setMeta(m) {
     const first = !meta;
     // A thread with agents is a task: its page is the roster and the combined timeline.
-    if (!proj && !sub && !ag && !opts.noTask && !m.kind && (m.agents || []).length && !isGuest() && (!PANEL || WORK_PANEL)) { taskIds.add(id); cleanup(); cleanup = () => {}; showTask(id); return; }
+    if (!proj && !sub && !ag && !opts.noTask && !m.kind && (m.agents || []).length && !isGuest() ) {
+      taskIds.add(id);
+      if (!openTaskInWork()) { cleanup(); cleanup = () => {}; showTask(id); }
+      return;
+    }
     meta = m;
     if (!["asleep", "sleeping"].includes(m.status)) woke = false;
     else if (first && !PANEL) wakeSoon();

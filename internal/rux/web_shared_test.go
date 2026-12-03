@@ -102,7 +102,7 @@ func TestWebSharedTask(t *testing.T) {
 	}
 	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": false})
 	b.call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `window.__errs = []; addEventListener("error", e => __errs.push(e.message)); addEventListener("unhandledrejection", e => __errs.push(String(e.reason)));`})
-	b.navigate(srv.URL + "/#/t/T")
+	b.navigate(srv.URL + "/?panel&bar#/t/T")
 	waitJS := func(what, expr string) {
 		t.Helper()
 		for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
@@ -165,7 +165,7 @@ func TestWebSharedTask(t *testing.T) {
 	shot("shared-diff")
 	b.eval(`document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`, nil)
 	waitJS("the diff to close, staying on the agent", `!document.querySelector(".dlg-diff") && location.hash === "#/t/T/a/impl-claude"`)
-	b.navigate(srv.URL + "/#/t/T/a/critic")
+	b.navigate(srv.URL + "/?panel&bar#/t/T/a/critic")
 	waitJS("the critic's page", `!!document.querySelector('.agside .akv[data-where="worktree"]')`)
 	if w := text(`.agside .akv[data-where="worktree"]`); !strings.Contains(w, "read: no editing tools, no pushes") || !strings.Contains(w, "none (detached)") {
 		t.Errorf("the critic's where:\n%s", w)
@@ -194,7 +194,7 @@ func TestWebSharedTask(t *testing.T) {
 		}
 		s.noteWork(context.Background(), th[id])
 	}
-	b.navigate(srv.URL + "/#/t/T")
+	b.navigate(srv.URL + "/?panel&bar#/t/T")
 	waitJS("the results", `document.querySelectorAll(".rtab thead th.rh").length === 3 && !!document.querySelector('.rtab tr[data-key="diff"] button[data-diff="impl-codex"]')`)
 	if d := text(`.rtab tr[data-key="diff"] td[data-agent="impl-claude"]`); !strings.Contains(d, "+") || !strings.Contains(d, "2 files") {
 		t.Errorf("impl-claude's diff: %q", d)

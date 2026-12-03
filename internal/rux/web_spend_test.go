@@ -83,7 +83,7 @@ func TestWebTaskBudgets(t *testing.T) {
 		return v
 	}
 
-	b.navigate(srv.URL + "/#/t/T")
+	b.navigate(srv.URL + "/?panel&bar#/t/T")
 	waitJS("the roster", `document.querySelectorAll("#tstrip .acard").length === 4`)
 	claude := text(`document.querySelector('#tstrip .acard[data-agent="impl-claude"]').innerText`)
 	for _, want := range []string{"$1.80", "est. · plan", "of $2.5"} {
@@ -141,7 +141,7 @@ func TestWebTaskBudgets(t *testing.T) {
 
 	// The phone: one line per agent, with the budget's share.
 	// The task's timeline has the agent's budget news.
-	b.navigate(srv.URL + "/#/t/T")
+	b.navigate(srv.URL + "/?panel&bar#/t/T")
 	waitJS("the budget in the timeline", `document.querySelector(".tl") && document.querySelector(".tl").innerText.includes("reached its budget")`)
 
 	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": true})

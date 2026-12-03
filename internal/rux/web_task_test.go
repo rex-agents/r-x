@@ -112,7 +112,7 @@ func TestWebTaskPage(t *testing.T) {
 	b := startChrome(t)
 	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": false})
 	b.call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `window.__errs = []; addEventListener("error", e => __errs.push(e.message)); addEventListener("unhandledrejection", e => __errs.push(String(e.reason)));`})
-	b.navigate(srv.URL + "/#/t/T")
+	b.navigate(srv.URL + "/?panel&bar#/t/T")
 	waitJS := func(what, expr string) {
 		t.Helper()
 		for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
@@ -549,13 +549,13 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 		document.querySelector(".pack.split .sidebar-search").offsetWidth > 0 && document.querySelector("#work-controls").offsetWidth === 0`)
 	p.notWiderThan(1024)
 	p.shot("today-1024.png")
-	p.b.navigate(p.url + "/#/home/t/T?view=daily")
+	p.b.navigate(p.url + "/#/t/T")
 	p.wait("a full-height Daily sidebar on the task timeline", `(() => {
 		const sidebar = document.querySelector(".pack.split .pack-main"), top = document.querySelector("#top"),
 			frame = document.querySelector(".apanel-f");
 		if (!sidebar || !frame?.contentDocument) return false;
 		const box = sidebar.getBoundingClientRect();
-		return box.top === 0 && box.bottom === innerHeight && top.getBoundingClientRect().left === box.right &&
+		return location.hash.startsWith("#/home/t/T?") && box.top === 0 && box.bottom === innerHeight && top.getBoundingClientRect().left === box.right &&
 			sidebar.querySelector(".pack-body").offsetWidth > 0 &&
 			document.querySelector("#work-context-title").textContent.includes("currency") &&
 			top.querySelector("#work-thread-tools [aria-label=\"Toggle thread inspector\"]") && !top.querySelector("#work-thread-tools .seg2") &&
@@ -636,7 +636,7 @@ func TestWebResultsGeneric(t *testing.T) {
 		time.Sleep(20 * time.Minute)
 		return
 	}
-	p := openWebPage(t, s.userOnly(app), "/#/t/R", 1280, 900, false)
+	p := openWebPage(t, s.userOnly(app), "/?panel&bar#/t/R", 1280, 900, false)
 	p.wait("the results", `location.hash === "#/t/R" && document.querySelectorAll(".rtab thead th.rh").length === 3 && !document.querySelector(".res").hidden`)
 	p.wait("the selected desktop result", `document.querySelector(".result-list button[aria-pressed=true]")?.textContent.includes("scout-pg") && document.querySelector(".result-detail[open]")?.innerText.includes("Postgres fits")`)
 	p.b.eval(`[...document.querySelectorAll(".result-list button")].find(b => b.textContent.includes("scout-nats")).click()`, nil)
@@ -777,7 +777,7 @@ func TestWebDecisionOpenPR(t *testing.T) {
 	}
 	ask("Which becomes the PR?")
 	app, _ := s.routes()
-	p := openWebPage(t, s.userOnly(app), "/#/t/T", 1280, 900, false)
+	p := openWebPage(t, s.userOnly(app), "/?panel&bar#/t/T", 1280, 900, false)
 	p.wait("the card", `!!document.querySelector('.pnote2.decide [data-option="claude"]')`)
 	if c := p.text(`.pnote2.decide`); !strings.Contains(c, "opens a PR into the default branch from rux/T/impl-claude (impl-claude's commit aaaaaaa); never merged") {
 		t.Errorf("the card: %s", c)
@@ -802,7 +802,7 @@ func TestWebDecisionOpenPR(t *testing.T) {
 	}
 	// Declined: nothing changes.
 	ask("Switch to impl-codex's?")
-	p.b.navigate(p.url + "/#/t/T")
+	p.b.navigate(p.url + "/?panel&bar#/t/T")
 	p.wait("the second card", `!!document.querySelector(".pnote2.decide [data-decline]")`)
 	p.b.eval(`document.querySelector(".pnote2.decide [data-decline]").click()`, nil)
 	p.wait("declined", `!document.querySelector(".pnote2.decide") && document.querySelector(".pnote2[data-last]")?.innerText.includes("you declined")`)
