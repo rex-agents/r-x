@@ -358,47 +358,48 @@ func TestTaskDump(t *testing.T) {
 	write("tui-agent-90", m)
 }
 
-// r turns the AGENTS block into the compare table: a row per implementer (tests, diff, the
-// reviewer's score and risks, cost, time), the reviewer's verdict and the ask; p picks the
-// selected agent (POST …/pick), and r goes back to the agents.
+// r turns the AGENTS block into the results table: a row per agent that reported, a column per
+// field any of them gave (whatever they are), rux's diff, cost and time; the selected agent's
+// summary; and the orchestrator's question. 1–8 answer it (POST …/decision), x declines.
 func TestTaskCompareTable(t *testing.T) {
 	f := newFake(t)
 	ths := taskThreads(taskNow, "web")
 	ag := ths[0].Agents
 	ag[0].Status, ag[1].Status, ag[2].Status = "idle", "idle", "idle"
-	ag[0].Result = &authapi.AgentResult{Summary: "rounds once", Status: "ok", Tests: &authapi.AgentTests{Passed: 41}, DiffStat: "+97 -7 in 2 files", Reported: taskNow.Add(-2 * time.Minute).Format(time.RFC3339)}
-	ag[1].Result = &authapi.AgentResult{Summary: "SumExact", Status: "ok", Tests: &authapi.AgentTests{Passed: 38, Failed: 2}, DiffStat: "+143 -22 in 4 files", Reported: taskNow.Add(-1 * time.Minute).Format(time.RFC3339)}
-	ag[2].Result = &authapi.AgentResult{Summary: "**Recommend impl-claude.** Smaller.", Reported: taskNow.Format(time.RFC3339),
-		Review: &authapi.AgentReview{Recommend: "impl-claude", Scores: map[string]float64{"impl-claude": 8.6, "impl-codex": 7.4}, Risks: map[string][]string{"impl-codex": {"untested"}}}}
-	ths[0].NeedsPick = true
+	ag[0].Result = &authapi.AgentResult{Summary: "rounds once", Status: "done", Fields: authapi.Fields{{Key: "sources", Value: 7.0}, {Key: "confidence", Value: "high"}}, Reported: taskNow.Add(-2 * time.Minute).Format(time.RFC3339)}
+	ag[0].Work = &authapi.AgentWork{Commit: "abc", Diff: authapi.DiffSize{Added: 97, Deleted: 7, Files: 2, Known: true}}
+	ag[1].Result = &authapi.AgentResult{Summary: "SumExact", Fields: authapi.Fields{{Key: "confidence", Value: "medium"}, {Key: "transactional", Value: false}}, Reported: taskNow.Add(-1 * time.Minute).Format(time.RFC3339)}
+	ag[2].Result = &authapi.AgentResult{Summary: "**Recommend impl-claude.** Smaller.", Fields: authapi.Fields{{Key: "recommend", Value: "impl-claude"}}, Reported: taskNow.Format(time.RFC3339)}
+	ths[0].Decision = &authapi.Decision{ID: "d1", Question: "Which becomes the PR?", Default: "a", Options: []authapi.DecisionOption{
+		{ID: "a", Label: "impl-claude's", Does: "opens a PR from rux/t-task/impl-claude"}, {ID: "b", Label: "impl-codex's"}, {ID: "c", Label: "Keep going"}}}
 	f.pack.Authorities[0].Threads = append(f.pack.Authorities[0].Threads, ths...)
-	m := boot(t, f, 120, 45)
+	m := boot(t, f, 140, 45)
 	m.opts.Now = func() time.Time { return taskNow }
 	m.packList = true
 	runCmd(m, m.openConv("t-task", ""))
 	press(m, "r")
 	block := plain(strings.Join(m.agentBlock(m.convW()), "\n"))
-	t.Logf("the compare table:\n%s", block)
-	for _, want := range []string{"RESULTS", "tests", "review", "❯ ● impl-claude ★", "41/41 ✓", "+97 −7? 2f", "8.6", "$1.62", "12m",
-		"impl-codex", "38/40 ✗", "+143 −22? 4f", "7.4 ⚠1", "critic: Recommend impl-claude. Smaller.",
-		"● needs your pick: auto-pick is off · impl-claude looks like the winner (tests pass, impl-codex's fail)"} {
+	t.Logf("the results table:\n%s", block)
+	for _, want := range []string{"RESULTS", "sources", "confidence", "transactional", "recommend", "❯ ● impl-claude", "7", "high", "+97 −7", "$1.62",
+		"impl-codex", "medium", "no", "critic", "impl-claude: rounds once",
+		"● asks you: Which becomes the PR?", "1  impl-claude's (suggested) · opens a PR from rux/t-task/impl-claude", "3  Keep going", "x  decline"} {
 		if !strings.Contains(block, want) {
 			t.Errorf("the table lacks %q:\n%s", want, block)
 		}
 	}
-	if strings.Contains(block, "critic ") && strings.Contains(block, "● critic") {
-		t.Errorf("the reviewer has a row:\n%s", block)
+	if v := plain(m.View()); !strings.Contains(v, "1-3  answer") || !strings.Contains(v, "x  decline") {
+		t.Errorf("no answer keys in the footer:\n%s", v)
 	}
-	if v := plain(m.View()); !strings.Contains(v, "pick (opens a PR)") {
-		t.Errorf("no pick key in the footer:\n%s", v)
+	press(m, "2")
+	if got := f.stops(); !strings.Contains(got, "t-task/decision:d1:b:false") {
+		t.Fatalf("answer: %q", got)
 	}
-	press(m, "down")
-	press(m, "p")
-	if got := f.stops(); !strings.Contains(got, "t-task/pick:impl-codex") {
-		t.Fatalf("pick: %q", got)
-	}
-	if !strings.Contains(m.flash, "Picked impl-codex: PR #12 (not merged)") {
+	if !strings.Contains(m.flash, "Answered impl-codex's: PR #12") {
 		t.Errorf("flash: %q", m.flash)
+	}
+	press(m, "x")
+	if got := f.stops(); !strings.Contains(got, "t-task/decision:d1::true") {
+		t.Fatalf("decline: %q", got)
 	}
 	press(m, "r")
 	if b := plain(strings.Join(m.agentBlock(m.convW()), "\n")); !strings.Contains(b, "AGENTS") {
@@ -406,27 +407,35 @@ func TestTaskCompareTable(t *testing.T) {
 	}
 }
 
-// An agent's bar says where it works: a worktree in its task's guest (read-only for a reviewer),
-// or a guest of its own.
+// An agent's bar says where it works: its workspace in its task's guest (with read access if so),
+// or a guest of its own. A role is only a label.
 func TestAgentBarSaysWhere(t *testing.T) {
 	now := time.Now()
 	task := taskThreads(now, "acme/shop")[0]
-	task.Agents[0].Placement, task.Agents[0].Worktree = "shared", "/home/u/work/shop/.rux/wt/impl-claude"
-	task.Agents[1].Placement = "own"
-	task.Agents[2].Placement, task.Agents[2].Worktree, task.Agents[2].ReadOnly = "shared", "/home/u/work/shop/.rux/wt/critic", true
+	task.Agents[0].Workspace, task.Agents[0].Worktree = "worktree", "/home/u/work/shop/.rux/wt/impl-claude"
+	task.Agents[1].Workspace = "own-guest"
+	task.Agents[2].Workspace, task.Agents[2].Access = "none", "write"
 	rows := []rosterRow{agentRow(authapi.AgentSummary{Name: "orchestrator"}, now, true)}
 	for _, a := range task.Agents {
 		rows = append(rows, agentRow(a, now, false))
 	}
 	for id, want := range map[string]string{
-		"a-claude": "shared guest · wt/impl-claude · task/cart-rounding-claude",
+		"a-claude": "shared guest · wt/impl-claude",
 		"a-codex":  "implementer · own guest",
-		"a-critic": "reviewer · shared guest · read-only · wt/critic",
+		"a-critic": "reviewer · shared guest · no checkout",
 	} {
 		bar := ansi.Strip(strings.Join(drawAgentBar(&task, rows, id, 200), "\n"))
 		if !strings.Contains(bar, want) {
 			t.Errorf("%s's bar lacks %q:\n%s", id, want, bar)
 		}
+		if id == "a-critic" && strings.Contains(bar, "read") {
+			t.Errorf("a reviewer without access read shows as read:\n%s", bar)
+		}
+	}
+	task.Agents[2].Access = "read"
+	rows[3] = agentRow(task.Agents[2], now, false)
+	if bar := ansi.Strip(strings.Join(drawAgentBar(&task, rows, "a-critic", 200), "\n")); !strings.Contains(bar, "no checkout · read") {
+		t.Errorf("access read:\n%s", bar)
 	}
 	if agentExtra(&task, "a-claude") == agentExtra(&authapi.ThreadSummary{Agents: append([]authapi.AgentSummary{{ID: "a-claude"}}, task.Agents[1:]...)}, "a-claude") {
 		t.Error("agentExtra ignores where an agent works")

@@ -465,7 +465,7 @@ type TaskResults struct {
 	Settled bool `json:"settled"`
 	// Decision is the question waiting for the user; Last how the last one was answered; PR the
 	// task's PR, once an open_pr action opened one.
-	Decision *Decision       `json:"decision,omitempty"`
+	Decision *Decision        `json:"decision,omitempty"`
 	Last     *DecisionOutcome `json:"last_decision,omitempty"`
 	PR       *TaskPR          `json:"pr,omitempty"`
 	Repo     string           `json:"repo,omitempty"` // owner/name, when on GitHub
@@ -561,4 +561,3 @@ const (
 	AccessWrite = "write"
 	AccessRead  = "read"
 )
-

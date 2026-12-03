@@ -223,7 +223,7 @@ func (s *server) agentSummaryLocked(t *thread) authapi.AgentSummary {
 		Engine: m.Engine, Model: m.Model, Provider: s.threadProvider(m), Account: s.threadAccount(m),
 		Tokens: t.tokens, Cost: t.cost, Turns: t.turns, Guest: m.Guest, Branch: m.Branch,
 		Authority: s.authName(), Budget: m.Budget, Result: m.Result, Created: m.Created.UTC().Format("2006-01-02T15:04:05.000Z07:00"),
-			Workspace: workspaceOf(m), Worktree: m.Worktree, Base: m.WorktreeBase, WorkBranch: workBranchOf(*m), Work: m.Work,
+		Workspace: workspaceOf(m), Worktree: m.Worktree, Base: m.WorktreeBase, WorkBranch: workBranchOf(*m), Work: m.Work,
 	}
 	if a.Workspace != "" {
 		a.Access = accessOf(m)

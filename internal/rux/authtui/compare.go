@@ -42,8 +42,13 @@ func compareKey(task *authapi.ThreadSummary, sel int) string {
 
 // fieldCell is a field's value in a cell: one line.
 func fieldCell(v any) string {
-	if v == nil {
+	switch v {
+	case nil:
 		return "–"
+	case true:
+		return "yes"
+	case false:
+		return "no"
 	}
 	return strings.Join(strings.Fields(authapi.FieldText(v)), " ")
 }

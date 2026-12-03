@@ -278,10 +278,10 @@ func TestReportResultFreeForm(t *testing.T) {
 	}
 	// Refused: no summary, a nested field, a bad link, a bad field name.
 	for args, want := range map[string]string{
-		`{"summary":" "}`:                                       "summary is required",
-		`{"summary":"x","fields":{"a":{"b":1}}}`:                "fields.a",
+		`{"summary":" "}`:                                         "summary is required",
+		`{"summary":"x","fields":{"a":{"b":1}}}`:                  "fields.a",
 		`{"summary":"x","links":[{"url":"javascript:alert(1)"}]}`: "http(s)",
-		`{"summary":"x","fields":{"a\nb":1}}`:                   "field name",
+		`{"summary":"x","fields":{"a\nb":1}}`:                     "field name",
 	} {
 		if _, err := s.callManagerTool(a, "report_result", json.RawMessage(args)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", args, err)
@@ -442,8 +442,8 @@ func TestDecisionFlow(t *testing.T) {
 	}
 	// Refused when asked.
 	for args, want := range map[string]string{
-		`{"question":"q","options":[]}`: "at least one option",
-		`{"question":"","options":[{"label":"a"}]}`: "question is required",
+		`{"question":"q","options":[]}`:                                                            "at least one option",
+		`{"question":"","options":[{"label":"a"}]}`:                                                "question is required",
 		`{"question":"q","options":[{"label":"a","action":{"type":"open_pr","agent":"critic"}}]}`:  "critic has no branch rux made for it",
 		`{"question":"q","options":[{"label":"a","action":{"type":"open_pr","agent":"nobody"}}]}`:  `no agent "nobody"`,
 		`{"question":"q","options":[{"label":"a","action":{"type":"stop_agents","names":["x"]}}]}`: `no agent "x"`,

@@ -771,7 +771,10 @@ func (m *Model) agentChips(back string) []string {
 		return []string{chip("enter", "send"), chip("@name", "one agent"), chip("esc", "agents"), chip("tab", "list"), chip("ctrl+c", "quit")}
 	}
 	if m.convID == task.ID && m.roster.results {
-		return []string{chip("↑↓", "agent"), chip("p", "pick (opens a PR)"), chip("enter", "open agent"), chip("r", "agents"), chip("esc", "back")}
+		if task.Decision != nil {
+			return []string{chip("1-"+strconv.Itoa(len(task.Decision.Options)), "answer"), chip("x", "decline"), chip("↑↓", "agent"), chip("enter", "open agent"), chip("r", "agents")}
+		}
+		return []string{chip("↑↓", "agent"), chip("enter", "open agent"), chip("r", "agents"), chip("esc", "back")}
 	}
 	if m.convID != task.ID {
 		return []string{chip("[ ]", "prev/next agent"), chip("x", "interrupt"), chip("esc", "back to the task"), chip("enter", "message it"), chip("↑↓", "scroll")}

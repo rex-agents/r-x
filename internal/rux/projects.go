@@ -302,11 +302,11 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 		Tools                              *[]string
 		ToolsAllowed                       *[]string                    `json:"tools_allowed"`
 		ToolSettings                       map[string]map[string]string `json:"tool_settings"`
-		Zone                               *[]string                    `json:"zone"`     // [] clears it
-		Accounts                           *map[string]string           `json:"accounts"` // replaces the whole choice; {} or "default" values: the defaults
+		Zone                               *[]string                    `json:"zone"`                    // [] clears it
+		Accounts                           *map[string]string           `json:"accounts"`                // replaces the whole choice; {} or "default" values: the defaults
 		AgentWorkspaceDefault              *string                      `json:"agent_workspace_default"` // "" or auto, worktree, shared, own-guest
-		TaskBudget                         *authapi.Budget              `json:"task_budget"` // {} clears it
-		Skills                             json.RawMessage              `json:"skills"`      // {mode, enabled}, or null to follow the authority's default
+		TaskBudget                         *authapi.Budget              `json:"task_budget"`             // {} clears it
+		Skills                             json.RawMessage              `json:"skills"`                  // {mode, enabled}, or null to follow the authority's default
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		httpErr(w, 400, "bad JSON")
