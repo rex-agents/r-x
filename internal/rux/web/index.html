@@ -2776,7 +2776,7 @@ function showPack() {
   const sidebarStatus = h("span");
   const sidebarDot = h("span", { class: "dot", "aria-hidden": "true" });
   const sidebarFooter = h("div", { class: "daily-sidebar-footer" }, sidebarDot, sidebarStatus,
-    h("a", { href: "#/settings", "aria-label": "Settings" }, ico("M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2m10-10 2-2", 16)));
+    h("a", { href: "#/settings", title: "Settings", "aria-label": "Settings" }, ico("M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2m10-10 2-2", 16)));
   const root = h("div", { class: "pack" }, h("div", { class: "pack-main" }, sidebarSearch, bannerBox, todayHead, body, sidebarFooter), panelBox);
   const split = () => layout() === "list" && wide.matches;
   const daily = () => layout() === "list" && dailyOn();
