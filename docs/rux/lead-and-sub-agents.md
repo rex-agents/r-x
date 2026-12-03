@@ -129,7 +129,7 @@ Where you see a task:
 - **The web app** (`#/t/TASK`): the task's total spend against its limit, the roster of agent cards (name,
   role, engine · model, account, workspace, state or summary, the first few fields it reported, estimated
   cost and tokens, budget bar, elapsed), the combined timeline of every agent's messages, with a filter by
-  agent and milestones or every step, and the composer with its **to** picker and **stop all**. `enter` on
+  agent and milestones or every step, and a composer that replies to the parent thread. Use `@name` for a direct message or open the agent chat. **Stop all** is in the Agents section of thread details. `enter` on
   a card, or `open NAME ›`, drills into one agent (`#/t/TASK/a/NAME`): its transcript, a side panel with its
   engine, workspace, spend and result, and a composer that messages it; `[` `]` move between agents and
   `esc` goes back to the task. On a phone the roster folds into one line per agent.
