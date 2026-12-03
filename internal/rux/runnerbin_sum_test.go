@@ -29,6 +29,17 @@ func TestRunnerCommandChecksDownload(t *testing.T) {
 		if got := s.runnerSums("container"); got[host] != want {
 			t.Fatalf("runnerSums = %v, want %s for %s", got, want, host)
 		}
+		// A runtime name it doesn't know counts a darwin runner that's already here too.
+		mac := "darwin/" + runtime.GOARCH
+		if err := os.WriteFile(filepath.Join(dir, "rux-darwin-"+runtime.GOARCH), []byte("mac runner"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if got := s.runnerSums("container"); got[mac] != "" {
+			t.Errorf("a container got a darwin runner's sum: %v", got)
+		}
+		if got := s.runnerSums("some-backend"); got[mac] == "" || got[host] != want {
+			t.Errorf("runnerSums(some-backend) = %v, want both %s and %s", got, host, mac)
+		}
 	}
 	cmd := s.runnerCommand(&threadMeta{ID: "t1", Token: "tok"}, "container")
 	for _, w := range []string{`curl -fsSL "http://$srv/dl/rux-runner`, "sha256sum", `if [ -z "$want" ] || [ "$got" != "$want" ]`} {

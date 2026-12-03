@@ -162,10 +162,16 @@ func (s *server) runnerSums(rt string) map[string]string {
 	if rt == "macos" {
 		goos = "darwin"
 	}
+	// A runtime this doesn't know (not a rux runtime) may be either OS: the other one's
+	// runners count too, when they're already here.
+	other := ""
+	if !runtimes[rt] && rt != "" && !strings.HasPrefix(rt, "container") {
+		other = "darwin"
+	}
 	out := map[string]string{}
-	for _, arch := range []string{runtime.GOARCH, otherArch(runtime.GOARCH)} {
+	add := func(goos, arch string, fetch bool) {
 		var path string
-		if arch == runtime.GOARCH || remoteRuntime(rt) {
+		if fetch {
 			path, _ = s.runnerFor(goos, arch)
 		} else {
 			for _, p := range s.runnerCandidates(goos, arch) {
@@ -176,10 +182,16 @@ func (s *server) runnerSums(rt string) map[string]string {
 			}
 		}
 		if path == "" {
-			continue
+			return
 		}
 		if sum := fileSum(path); sum != "" {
 			out[goos+"/"+arch] = sum
+		}
+	}
+	for _, arch := range []string{runtime.GOARCH, otherArch(runtime.GOARCH)} {
+		add(goos, arch, arch == runtime.GOARCH || remoteRuntime(rt))
+		if other != "" {
+			add(other, arch, false)
 		}
 	}
 	return out
