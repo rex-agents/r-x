@@ -1,6 +1,8 @@
 package rux
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -83,6 +85,12 @@ func TestWebEventProvenance(t *testing.T) {
 	}
 	if !ok {
 		t.Fatal("the thread page didn't draw its events")
+	}
+	if dir := os.Getenv("RUX_TEST_SHOTS"); dir != "" { // RUX_TEST_SHOTS=DIR saves a screenshot
+		var r struct{ Data string }
+		json.Unmarshal(b.call("Page.captureScreenshot", map[string]any{"format": "png"}), &r)
+		data, _ := base64.StdEncoding.DecodeString(r.Data)
+		os.WriteFile(filepath.Join(dir, "provenance.png"), data, 0o644)
 	}
 	var text string
 	b.eval(`document.querySelector("#tx")?.textContent || document.body.textContent`, &text)
