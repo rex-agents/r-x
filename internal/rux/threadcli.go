@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/rex-agents/r-x/internal/rux/transcript"
+	"github.com/rex-agents/r-x/internal/termtext"
 )
 
 // rux thread: the local authority's threads, over its HTTP API (/api/threads).
@@ -150,7 +151,7 @@ func threadLs(w io.Writer, projectRef string, all, asJSON bool) error {
 }
 
 func clip(s string, n int) string {
-	s = strings.ReplaceAll(s, "\n", " ")
+	s = strings.ReplaceAll(termtext.Clean(s), "\n", " ")
 	if r := []rune(s); len(r) > n {
 		return string(r[:n-1]) + "…"
 	}

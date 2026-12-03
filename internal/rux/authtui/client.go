@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/rex-agents/r-x/internal/rux/authapi"
+	"github.com/rex-agents/r-x/internal/termtext"
 )
 
 // Client talks to one authority's HTTP API.
@@ -57,12 +58,24 @@ func (c *Client) do(method, path string, in, out any) error {
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
-		return &APIError{Method: method, Path: path, Status: resp.Status, Body: strings.TrimSpace(string(msg))}
+		return &APIError{Method: method, Path: path, Status: termtext.Clean(resp.Status), Body: cleanBody(msg)}
 	}
 	if out == nil {
 		return nil
 	}
-	return json.NewDecoder(resp.Body).Decode(out)
+	// Every string the authority sends is cleaned of terminal control sequences before the TUI
+	// or the CLI sees it: agents write titles, messages and results.
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(termtext.CleanJSON(data), out)
+}
+
+// cleanBody is an error answer's body as text to show: its JSON strings and the text itself
+// cleaned of terminal control sequences.
+func cleanBody(msg []byte) string {
+	return termtext.Clean(strings.TrimSpace(string(termtext.CleanJSON(msg))))
 }
 
 // APIError is a non-2xx answer from the authority.
@@ -292,7 +305,7 @@ func (c *Client) Stream(ctx context.Context, path string, fn func(SSE)) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("GET %s: %s", path, resp.Status)
+		return fmt.Errorf("GET %s: %s", path, termtext.Clean(resp.Status))
 	}
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 64<<10), 8<<20)
@@ -302,7 +315,7 @@ func (c *Client) Stream(ctx context.Context, path string, fn func(SSE)) error {
 		switch {
 		case line == "":
 			if ev.Data != "" {
-				fn(ev)
+				fn(SSE{Name: termtext.Clean(ev.Name), Data: termtext.CleanData(ev.Data)})
 			}
 			ev = SSE{}
 		case strings.HasPrefix(line, "event:"):
