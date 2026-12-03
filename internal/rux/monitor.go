@@ -742,7 +742,7 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time, view string) (j
 		all = append(all, t)
 	}
 	accountsCard := s.accountsCard(all, s.monAccounts(now)) // nil, so left out, until named accounts exist
-	hosts := el("Grid", P{"columns": 2, "minWidth": 360}, hostCards...)
+	hostGrid := el("Grid", P{"columns": 2, "minWidth": 360}, hostCards...)
 	overview := []any{
 		el("Grid", P{"columns": len(tiles), "minWidth": 140}, tiles...),
 		el("Grid", P{"columns": 2, "minWidth": 360}, subscription, activity),
@@ -753,11 +753,11 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time, view string) (j
 	case "overview":
 		cards = overview
 	case "hosts":
-		cards = []any{hosts, guestCard}
+		cards = []any{hostGrid, guestCard}
 	case "network":
 		cards = []any{connections, exposureCard}
 	default:
-		cards = append(overview, connections, hosts, guestCard, exposureCard)
+		cards = append(overview, connections, hostGrid, guestCard, exposureCard)
 	}
 	raw, _ := json.Marshal(el("Stack", P{"gap": 4}, cards...))
 	return uispec.Normalize(raw)
