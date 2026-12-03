@@ -6,7 +6,6 @@ package rux
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -53,13 +52,6 @@ func (s *server) themeColors() (bg, accent string) {
 	return cmpOr(r["bg"], defaultBG), cmpOr(r["accent"], "#f0965f")
 }
 
-func (s *server) appName(ctx context.Context) string {
-	if p, err := s.packSource().Pack(ctx); err == nil && p.Leader != "" {
-		return p.Leader
-	}
-	return s.authName()
-}
-
 func (s *server) withAppName(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
@@ -67,7 +59,7 @@ func (s *server) withAppName(next http.Handler) http.Handler {
 			return
 		}
 		page, _ := webFS.ReadFile("web/index.html")
-		name := html.EscapeString(s.appName(r.Context()))
+		name := html.EscapeString(s.authName())
 		page = bytes.Replace(page, []byte("<title>Work</title>"), []byte("<title>"+name+"</title>"), 1)
 		page = bytes.Replace(page, []byte(`name="apple-mobile-web-app-title" content="Work"`), []byte(`name="apple-mobile-web-app-title" content="`+name+`"`), 1)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -78,7 +70,7 @@ func (s *server) withAppName(next http.Handler) http.Handler {
 
 func (s *server) handleManifest(w http.ResponseWriter, r *http.Request) {
 	bg, _ := s.themeColors()
-	name := s.appName(r.Context())
+	name := s.authName()
 	m := map[string]any{
 		"id": "./", "name": name, "short_name": name,
 		"description": "Your authority's agents: the lead, projects and threads, from your phone.",
