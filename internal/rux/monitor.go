@@ -748,10 +748,20 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time, view string) (j
 		el("Grid", P{"columns": 2, "minWidth": 360}, subscription, activity),
 		accountsCard,
 	}
+	var projectRank []any
+	for _, project := range pcs {
+		projectRank = append(projectRank, el("Meter", P{"label": fmt.Sprintf("%s · %d", project.name, project.v), "value": project.v, "max": pcs[0].v}))
+	}
+	if len(projectRank) == 0 {
+		projectRank = append(projectRank, el("Text", P{"text": "No project turns yet", "tone": "muted"}))
+	}
+	trend := el("Card", P{"title": "Agent turns per day", "subtitle": "Last 14 days", "anchor": "monitor:daily"},
+		el("Chart", P{"kind": "bar", "labels": dayLabels, "series": []any{P{"name": "turns", "data": dayData}}, "height": 212}))
+	ranking := el("Card", P{"title": "Turns by project", "subtitle": "All time", "anchor": "monitor:ranking"}, el("Stack", P{"gap": 3}, projectRank...))
 	var cards []any
 	switch view {
 	case "overview":
-		cards = overview
+		cards = []any{overview[0], el("Grid", P{"columns": 2, "minWidth": 360}, trend, ranking), accountsCard, subscription}
 	case "hosts":
 		cards = []any{hostGrid, guestCard}
 	case "network":

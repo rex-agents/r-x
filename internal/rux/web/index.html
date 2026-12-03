@@ -1407,6 +1407,38 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 .composer-completion [role="option"]:hover, .composer-completion [aria-selected="true"] { background: var(--accent-bg); }
 .composer-completion b { font: 500 12px var(--mono); color: var(--bright); }
 .composer-completion span { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+[data-view="monitor"] #hdr, [data-settings] #hdr { max-width: none; }
+.monitor-updated { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.mon-dash .ui-card { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 16px; }
+.mon-dash .ui-card-t { font-weight: 600; }
+.mon-dash .ui-card-t::before { content: none; }
+.mon-dash .ui-grid:has(> .ui-stat) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)) !important; }
+.mon-dash [data-anchor="monitor:ranking"] .ui-meter .k > :last-child { display: none; }
+.mon-dash [data-anchor="monitor:ranking"] .ui-meter .bar i { background: var(--accent); }
+.mon-dash[data-monitor-view="hosts"] { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 22px; }
+.mon-dash[data-monitor-view="hosts"]:not(:has(.monitor-host-list)) { display: block; }
+.mon-dash[data-monitor-view="hosts"] .ui-grid { grid-template-columns: minmax(0, 1fr) !important; }
+.monitor-host-list { align-self: start; display: grid; gap: 4px; padding: 12px; background: var(--panel); border-radius: 10px; border: 1px solid var(--line); }
+.monitor-host-list h2 { font-size: 12px; color: var(--muted); margin: 0 8px 5px; }
+.monitor-host-list button { display: grid; text-align: left; padding: 7px 8px; border-radius: 7px; }
+.monitor-host-list button[aria-pressed="true"] { background: var(--accent-bg); }
+.monitor-host-list small { color: var(--muted); }
+.theme-preview { display: grid; grid-template-columns: 42% 58%; height: 68px; overflow: hidden; border-radius: 7px; border: 1px solid var(--line); background: var(--sample-bg); }
+.theme-preview span { padding: 10px 7px; }
+.theme-preview span:first-child { background: var(--sample-panel); }
+.theme-preview span::before, .theme-preview span::after { content: ""; display: block; height: 4px; width: 80%; border-radius: 3px; background: var(--sample-text); margin-bottom: 5px; }
+.theme-preview span:first-child::after { background: var(--sample-accent); }
+.theme-preview span:last-child::after { width: 60%; }
+@media (min-width: 900px) {
+  #main .native-settings { grid-template-columns: 220px minmax(0, 1fr); max-width: none; min-height: 100%; padding: 0; align-items: stretch; }
+  .native-settings .settings-nav { align-self: start; min-height: 100%; align-content: start; border-width: 0 1px 0 0; border-radius: 0; padding: 14px 10px; }
+  .settings-section { width: min(100%, 1040px); padding: 0 24px 36px 0; }
+}
+@media (max-width: 899px) {
+  .monitor-updated { display: none; }
+  .mon-dash[data-monitor-view="hosts"] { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}
 </style>
 </head>
 <body data-view="pack" data-mode="work">
@@ -1980,7 +2012,9 @@ function showSettings(keep) {
   function drawTheme() {
     const t = theme;
     if (!t) { tBox.replaceChildren(h("div", { class: "pnote" }, "this authority doesn't support themes")); return; }
-    const sw = (c) => h("div", { class: "sw" }, ...["bg", "panel", "text", "accent", "accent2", "ok", "warn", "err"].map(k => h("span", { style: `background:${c[k]}` })));
+    const sw = (c) => h("div", { class: "theme-preview", "aria-hidden": "true",
+      style: `--sample-bg:${c.bg};--sample-panel:${c.panel};--sample-text:${c.muted};--sample-accent:${c.accent}` },
+    h("span", {}), h("span", {}));
     const grid = h("div", { class: "tgrid" }, ...t.presets.map(p => h("button", { class: "tcard", "aria-pressed": p.name === t.preset ? "true" : "false",
       onclick: () => put({ preset: p.name }), onmouseenter: () => applyTheme({ ...t, preset: p.name, resolved: p.colors, default: false }, true),
       onmouseleave: () => applyTheme(theme, !theme.default) }, sw(p.colors), h("b", {}, p.name), h("small", {}, p.description))));
@@ -2037,19 +2071,22 @@ function showSettings(keep) {
         h("code", {}, "rux theme use matrix"), ", ", h("code", {}, "rux theme set accent=#ff8a3d"), ", ", h("code", {}, "rux theme reset"), ".")));
   const sections = [...col.children];
   const groups = {
-    General: sections.filter((_, i) => [0, 1, 2, 4].includes(i)),
-    Appearance: sections.filter((_, i) => [3, 7, 8].includes(i)),
+    General: [0, 4, 2, 1].map(i => sections[i]),
+    Appearance: [8, 7, 3].map(i => sections[i]),
     Skills: [sections[5]],
     Friends: [sections[6]],
   };
   const nav = h("nav", { class: "settings-nav", "aria-label": "Settings sections" });
   col.classList.add("native-settings");
   col.prepend(nav);
+  const heading = $(".title", $("#hdr"));
+  heading.textContent = settingsPage;
   for (const [label, group] of Object.entries(groups)) {
     const pane = h("div", { class: "settings-section", hidden: settingsPage !== label }, ...group);
     col.append(pane);
     nav.append(h("button", { type: "button", "aria-pressed": String(settingsPage === label), onclick: e => {
       settingsPage = label;
+      heading.textContent = label;
       for (const other of col.querySelectorAll(".settings-section")) other.hidden = other !== pane;
       for (const button of nav.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button === e.currentTarget));
       $("#main").scrollTop = 0;
@@ -5990,7 +6027,7 @@ const fmtGB = (b) => b >= 1 << 30 ? (b / (1 << 30)).toFixed(1) + "G" : Math.roun
 function showMonitor() {
   // The dashboard is built by the authority (GET /api/monitor) as a rux ui spec, the same one the
   // TUI draws; this renders it and refreshes it every ten seconds.
-  let view = "overview", request = 0;
+  let view = "overview", request = 0, selectedHost = "";
   const nav = h("div", { class: "seg2 monitor-nav", role: "group", "aria-label": "Monitor view" });
   for (const [key, label] of [["overview", "Overview"], ["hosts", "Hosts"], ["network", "Network"]]) {
     nav.append(h("button", { type: "button", "aria-pressed": String(view === key), onclick: e => {
@@ -6001,6 +6038,8 @@ function showMonitor() {
     } }, label));
   }
   $("#hdr").replaceChildren(h("a", { class: "back", href: "#/", "aria-label": "Back" }, "‹"), h("span", { class: "title" }, "Monitor"), nav);
+  const refreshed = h("span", { class: "monitor-updated" });
+  $("#hdr").append(refreshed, h("button", { type: "button", class: "icon-btn", "aria-label": "Refresh monitor", onclick: () => load() }, "↻"));
   const box = h("div", { class: "mon-dash" }, h("div", { class: "empty" }, "loading…"));
   $("#main").replaceChildren(box);
   let stopped = false;
@@ -6010,7 +6049,28 @@ function showMonitor() {
       const r = await api("GET", "/api/monitor?view=" + view);
       if (stopped || serial !== request) return;
       const top = $("#main").scrollTop;
-      box.replaceChildren(window.ruxUI.render(r.spec, { locked: true }));
+      const dashboard = window.ruxUI.render(r.spec, { locked: true });
+      box.dataset.monitorView = view;
+      box.replaceChildren(dashboard);
+      if (r.at) refreshed.textContent = "Updated " + new Date(r.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      if (view === "hosts") {
+        const hosts = [...dashboard.querySelectorAll(".ui-card[data-anchor^='host:']")];
+        if (hosts.length) {
+          const nav = h("nav", { class: "monitor-host-list", "aria-label": "Hosts" }, h("h2", {}, "Hosts"));
+          const choose = (anchor) => {
+            selectedHost = anchor;
+            hosts.forEach(host => { host.hidden = host.dataset.anchor !== anchor; });
+            nav.querySelectorAll("button").forEach(btn => btn.setAttribute("aria-pressed", String(btn.dataset.host === anchor)));
+          };
+          for (const host of hosts) {
+            const name = host.dataset.anchor.slice(5);
+            nav.append(h("button", { type: "button", "data-host": host.dataset.anchor, onclick: () => choose(host.dataset.anchor) },
+              h("b", {}, name), h("small", {}, host.querySelector(".ui-card-s")?.textContent || "")));
+          }
+          box.prepend(nav);
+          choose(hosts.some(host => host.dataset.anchor === selectedHost) ? selectedHost : hosts[0].dataset.anchor);
+        }
+      }
       $("#main").scrollTop = top;
     } catch (err) {
       if (!stopped && serial === request && !box.querySelector(".ui")) box.replaceChildren(h("div", { class: "empty" }, "couldn't load the monitor: " + err.message));
