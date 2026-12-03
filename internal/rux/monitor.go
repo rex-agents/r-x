@@ -389,7 +389,7 @@ func series[T any](samples []T, at func(T) int64, now time.Time, span time.Durat
 func round1(v float64) float64 { return float64(int(v*10+0.5)) / 10 }
 
 // monitorSpec builds the dashboard.
-func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessage, error) {
+func (s *server) monitorSpec(ctx context.Context, now time.Time, view string) (json.RawMessage, error) {
 	p, err := s.packSource().Pack(ctx)
 	if err != nil {
 		return nil, err
@@ -742,15 +742,24 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 		all = append(all, t)
 	}
 	accountsCard := s.accountsCard(all, s.monAccounts(now)) // nil, so left out, until named accounts exist
-	root := el("Stack", P{"gap": 4},
+	hosts := el("Grid", P{"columns": 2, "minWidth": 360}, hostCards...)
+	overview := []any{
 		el("Grid", P{"columns": len(tiles), "minWidth": 140}, tiles...),
 		el("Grid", P{"columns": 2, "minWidth": 360}, subscription, activity),
 		accountsCard,
-		connections,
-		el("Grid", P{"columns": 2, "minWidth": 360}, hostCards...),
-		guestCard,
-		exposureCard)
-	raw, _ := json.Marshal(root)
+	}
+	var cards []any
+	switch view {
+	case "overview":
+		cards = overview
+	case "hosts":
+		cards = []any{hosts, guestCard}
+	case "network":
+		cards = []any{connections, exposureCard}
+	default:
+		cards = append(overview, connections, hosts, guestCard, exposureCard)
+	}
+	raw, _ := json.Marshal(el("Stack", P{"gap": 4}, cards...))
 	return uispec.Normalize(raw)
 }
 
@@ -796,7 +805,7 @@ func monUptime(d time.Duration) string {
 
 // handleMonitor is GET /api/monitor: {"at", "spec"}, the dashboard as a rux ui spec.
 func (s *server) handleMonitor(w http.ResponseWriter, r *http.Request) {
-	spec, err := s.monitorSpec(r.Context(), time.Now())
+	spec, err := s.monitorSpec(r.Context(), time.Now(), r.URL.Query().Get("view"))
 	if err != nil {
 		httpErr(w, 502, err.Error())
 		return

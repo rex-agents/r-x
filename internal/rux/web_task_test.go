@@ -228,7 +228,9 @@ func TestWebTaskPage(t *testing.T) {
 	// The phone: one line per agent.
 	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": true})
 	b.navigate(srv.URL + "/?phone#/t/T")
-	waitJS("the phone roster", `document.querySelectorAll("#tstrip .mroster .mrow").length === 4 && !document.querySelector("#tstrip .acard")`)
+	waitJS("the mobile Agents tab", `!!document.querySelector('#tstrip [data-view="agents"]')`)
+	b.eval(`document.querySelector('#tstrip [data-view="agents"]').click()`, nil)
+	waitJS("the phone roster", `document.querySelectorAll("#main .mroster:not([hidden]) .mrow").length === 4 && !document.querySelector("#tstrip .acard")`)
 	if w := b.evalInt(`document.documentElement.scrollWidth`); w > 390 {
 		var wide []string
 		b.eval(`[...document.querySelectorAll("body *")].filter(e => e.getBoundingClientRect().right > 391).slice(0, 8).map(e => e.tagName + "." + e.className + " " + Math.round(e.getBoundingClientRect().right))`, &wide)

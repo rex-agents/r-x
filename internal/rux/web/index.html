@@ -1352,6 +1352,18 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 .palette-results { max-height: 52vh; overflow: auto; padding-top: 8px; }
 .palette-results a { display: block; padding: 7px 10px; border-radius: 6px; }
 .palette-results a:hover, .palette-results a[data-selected] { background: var(--raise); color: var(--bright); }
+
+.native-settings { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 24px; align-items: start; }
+.settings-nav { display: grid; position: sticky; top: 0; gap: 4px; padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.settings-nav button { padding: 7px 10px; text-align: left; border-radius: 6px; }
+.settings-nav button:hover, .settings-nav button[aria-pressed="true"] { background: var(--accent-bg); }
+.settings-section { min-width: 0; }
+.monitor-nav { margin-left: auto; }
+.mon-dash { max-width: 1440px; }
+@media (max-width: 899px) {
+  .native-settings { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .settings-nav { position: static; display: flex; flex-wrap: wrap; }
+}
 </style>
 </head>
 <body data-view="pack" data-mode="work">
@@ -1862,6 +1874,7 @@ applyWidth();
 addEventListener("storage", (e) => { if (e.key === "rux.wide") { applyWidth(); if (location.hash === "#/settings") showSettings(true); } });
 
 // ---------- settings: the authority's name, mascot and theme ----------
+let settingsPage = "General";
 function showSettings(keep) {
   setFoot(["settings"]);
   $("#hdr").replaceChildren(h("a", { class: "back", href: "#/", "aria-label": "Back" }, "‹"), h("span", { class: "title" }, "settings"));
@@ -1979,6 +1992,26 @@ function showSettings(keep) {
     h("section", { class: "psec" }, h("h2", {}, "Theme"), tBox,
       h("div", { class: "agent-tip" }, "The theme colors this app and the terminal UI everywhere at once. Agents can change it too: ",
         h("code", {}, "rux theme use matrix"), ", ", h("code", {}, "rux theme set accent=#ff8a3d"), ", ", h("code", {}, "rux theme reset"), ".")));
+  const sections = [...col.children];
+  const groups = {
+    General: sections.filter((_, i) => [0, 1, 2, 4].includes(i)),
+    Appearance: sections.filter((_, i) => [3, 7, 8].includes(i)),
+    Skills: [sections[5]],
+    Friends: [sections[6]],
+  };
+  const nav = h("nav", { class: "settings-nav", "aria-label": "Settings sections" });
+  col.classList.add("native-settings");
+  col.prepend(nav);
+  for (const [label, group] of Object.entries(groups)) {
+    const pane = h("div", { class: "settings-section", hidden: settingsPage !== label }, ...group);
+    col.append(pane);
+    nav.append(h("button", { type: "button", "aria-pressed": String(settingsPage === label), onclick: e => {
+      settingsPage = label;
+      for (const other of col.querySelectorAll(".settings-section")) other.hidden = other !== pane;
+      for (const button of nav.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button === e.currentTarget));
+      $("#main").scrollTop = 0;
+    } }, label));
+  }
   if (prev) $("#main").scrollTop = prev;
 }
 // ---------- sharing: friends who watch threads and leave feedback ----------
@@ -5778,19 +5811,30 @@ const fmtGB = (b) => b >= 1 << 30 ? (b / (1 << 30)).toFixed(1) + "G" : Math.roun
 function showMonitor() {
   // The dashboard is built by the authority (GET /api/monitor) as a rux ui spec, the same one the
   // TUI draws; this renders it and refreshes it every ten seconds.
-  $("#hdr").replaceChildren(h("a", { class: "back", href: "#/", "aria-label": "Back" }, "‹"), h("span", { class: "title" }, "monitor"));
+  let view = "overview", request = 0;
+  const nav = h("div", { class: "seg2 monitor-nav", role: "group", "aria-label": "Monitor view" });
+  for (const [key, label] of [["overview", "Overview"], ["hosts", "Hosts"], ["network", "Network"]]) {
+    nav.append(h("button", { type: "button", "aria-pressed": String(view === key), onclick: e => {
+      view = key;
+      for (const button of nav.children) button.setAttribute("aria-pressed", String(button === e.currentTarget));
+      box.replaceChildren(h("div", { class: "empty" }, "Loading…"));
+      load();
+    } }, label));
+  }
+  $("#hdr").replaceChildren(h("a", { class: "back", href: "#/", "aria-label": "Back" }, "‹"), h("span", { class: "title" }, "Monitor"), nav);
   const box = h("div", { class: "mon-dash" }, h("div", { class: "empty" }, "loading…"));
   $("#main").replaceChildren(box);
   let stopped = false;
   async function load() {
+    const serial = ++request;
     try {
-      const r = await api("GET", "/api/monitor");
-      if (stopped) return;
+      const r = await api("GET", "/api/monitor?view=" + view);
+      if (stopped || serial !== request) return;
       const top = $("#main").scrollTop;
       box.replaceChildren(window.ruxUI.render(r.spec, { locked: true }));
       $("#main").scrollTop = top;
     } catch (err) {
-      if (!stopped && !box.querySelector(".ui")) box.replaceChildren(h("div", { class: "empty" }, "couldn't load the monitor: " + err.message));
+      if (!stopped && serial === request && !box.querySelector(".ui")) box.replaceChildren(h("div", { class: "empty" }, "couldn't load the monitor: " + err.message));
     }
   }
   load();
