@@ -574,6 +574,14 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 			doc.querySelector(".pane-bar").offsetHeight === 0 && !!document.querySelector("#work-thread-tools [aria-label=More]");
 	})()`)
 	p.shot("desktop-work-thread.png")
+	p.b.navigate(p.url + "/#/home/p/acme%2Fshop?view=daily")
+	p.wait("project settings in the card beneath the single toolbar", `(() => {
+		const doc = document.querySelector(".apanel-f")?.contentDocument;
+		return doc?.querySelector(".tpanel-h .project-card-settings")?.offsetWidth > 0 && doc.querySelector(".pane-bar").offsetHeight === 0;
+	})()`)
+	p.shot("desktop-project-card.png")
+	p.b.eval(`document.querySelector(".apanel-f").contentDocument.querySelector(".project-card-settings").click()`, nil)
+	p.wait("project settings opens from the card", `document.querySelector(".apanel-f").contentWindow.location.hash === "#/p/acme%2Fshop/settings"`)
 	p.noErrors()
 }
 

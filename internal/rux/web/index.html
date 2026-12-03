@@ -146,6 +146,8 @@ main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; min-height:
 .tpanel { margin: 16px 0 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 6px; }
 .tpanel-h { display: flex; gap: 10px; align-items: baseline; padding: 6px 8px 6px; }
 .tpanel-h b { font-weight: 500; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); flex: 1; }
+.tpanel-h .project-card-settings { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 6px; color: var(--muted); }
+.tpanel-h .project-card-settings:hover { background: var(--raise); color: var(--bright); }
 .tpanel .pnote, .pnote { padding: 4px 8px 6px; font-size: 12px; color: var(--muted); }
 .intro { color: var(--muted); padding: 28px 0 8px; font-size: 13px; line-height: 1.7; }
 .intro b { color: var(--text); font-weight: 500; }
@@ -1493,6 +1495,7 @@ body[data-work-panel] #hdr:has(.embedded-task-header) { min-height: 44px; paddin
 .embedded-task-header .seg2 { margin-left: auto; }
 body[data-work-panel] #hdr:has(.embedded-thread-header) { min-height: 40px; padding: 0 16px; }
 body[data-work-unified] #app .pane-bar { display: none !important; }
+body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: none !important; }
 .embedded-thread-header .title, .embedded-thread-header .tproj { display: none; }
 .embedded-thread-header .menu { margin-left: auto; }
 body[data-work-panel] .agent-chat-header :is(.crumb, .sep) { display: none; }
@@ -4454,7 +4457,9 @@ function threadsPanel(pid) {
     h("div", { class: "tpanel-h" }, h("b", {}, "open threads"),
       h("button", { class: "ui-mini", title: "archive removed, failed and long-idle threads", onclick: async () => {
         try { const r = await api("POST", `/api/projects/${encodeURIComponent(pid)}/cleanup`); await loadList(); render(); if (!r.archived) alert("Nothing to clean up: no removed, failed or long-idle threads."); } catch (err) { alert(err.message); }
-      } }, "clean up")), body);
+      } }, "clean up"),
+      isGuest() ? null : h("a", { class: "project-card-settings", href: "#/p/" + encodeURIComponent(pid) + "/settings",
+        title: "Project settings", "aria-label": "Project settings" }, ico("M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4", 16))), body);
   let last = null;
   function render() {
     const ts = threads.filter(t => t.project === pid && t.kind !== "manager" && t.status !== "destroyed" && !t.archived);
@@ -4480,9 +4485,9 @@ async function showProject(pid) {
   if (p.manager) { showThread(p.manager, p); return; }
 
   // No manager yet: the first message starts one.
-  $("#hdr").replaceChildren(h("a", { class: "back", href: "#/", "aria-label": "Back" }, "‹"), h("span", { class: "title" }, p.name),
-    h("a", { class: "btn", href: "#/new/p/" + encodeURIComponent(pid) }, "+ thread"),
-    h("a", { class: "icon-btn", href: "#/p/" + encodeURIComponent(pid) + "/settings", title: "settings" }, "⚙"));
+  $("#hdr").replaceChildren(h("div", { class: WORK_PANEL ? "thdr embedded-project-header" : "thdr" },
+    h("a", { class: "back", href: "#/", "aria-label": "Back" }, "‹"), h("span", { class: "title" }, p.name),
+    h("a", { class: "btn", href: "#/new/p/" + encodeURIComponent(pid) }, "+ thread")));
   const panel = threadsPanel(pid);
   cleanup = () => panel.stop();
   $("#main").replaceChildren(h("div", { class: "col" }, panel.el,
@@ -5130,7 +5135,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
     proj && !isGuest() ? h("a", { class: "btn", href: "#/new/p/" + encodeURIComponent(proj.id) }, "+ thread") : null,
     canReview ? rvBtn : null, info,
     isGuest() ? h("span", { class: "guest-badge" }, "watching") : sub ? null : actions].filter(Boolean)));
-  if (WORK_PANEL && !proj && !sub) mountWorkToolbar(rvBtn, actions);
+  if (WORK_PANEL && !sub) mountWorkToolbar(rvBtn, actions);
   // The review queue (reviewPanel): the header button shows how many notes wait for you.
   let rvPanel = null, rvTimer = 0;
   async function refreshReviews() {
@@ -5293,7 +5298,6 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       meta?.guest ? h("div", { class: "info" }, (proj ? "manager · " : "") + meta.guest) : null,
       meta?.cpus || meta?.memory ? h("div", { class: "info" }, guestSize(meta)) : null,
       h("button", { onclick: () => { closeMenu(); openShare(id, meta?.title, refresh); } }, (meta?.shared || []).length ? `share · ${meta.shared.length}` : "share…"),
-      proj ? h("button", { onclick: () => { location.hash = "#/p/" + encodeURIComponent(proj.id) + "/settings"; } }, "settings") : null,
       !proj && !meta?.archived ? h("button", { onclick: archive }, "archive") : null,
       !proj && meta?.archived ? h("button", { onclick: () => setArchived(false) }, "unarchive") : null,
       !proj && meta?.archived ? h("button", { class: "danger", onclick: deleteForever }, "delete forever") : null,
