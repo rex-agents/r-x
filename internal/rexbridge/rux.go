@@ -48,7 +48,6 @@ var RuxSpecs = map[string]Spec{
 	"project skills":    {Args: "project?,choices*", Mode: "text", Title: "Rux: Show or Choose a Project's Skills"},
 
 	// Use a Theme Preset picks from the presets, so showing them is its own action no more.
-	"theme":         {Skip: true},
 	"theme show":    {Skip: true}, // rux theme
 	"theme presets": {Skip: true},
 	"theme use":     {Args: "preset", Choices: map[string][]string{"preset": themePresets}, Mode: "text", Title: "Rux: Use a Theme Preset"},
