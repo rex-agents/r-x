@@ -560,6 +560,8 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.wait("the selected task preview", `document.querySelector(".tree-preview:not([hidden])")?.offsetWidth > 0 && document.querySelectorAll(".tree-preview a").length === 4`)
 	p.b.eval(`document.querySelector(".tzoom [aria-label='Fit all']").click()`, nil)
 	p.wait("the fitted graph", `(() => { const graph = document.querySelector(".tw").getBoundingClientRect(); return graph.left >= 0 && graph.right <= innerWidth; })()`)
+	p.wait("one desktop Tree heading", `document.querySelector("#work-context-title").textContent === "All projects" &&
+		document.querySelector("#work-context-title").offsetWidth > 0 && !document.querySelector("#tree-heading").offsetWidth`)
 	p.shot("desktop-tree-preview.png")
 	p.b.eval(`document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "p", bubbles: true }))`, nil)
 	p.wait("New project retains the Tree sidebar", `location.hash.includes("layout=tree&create=project") &&
