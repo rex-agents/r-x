@@ -46,7 +46,7 @@ type server struct {
 	backend    string // "rox" or "local" (no sandbox; for testing the app itself)
 	allowUser  string
 	allowHosts string       // extra Host names the web app answers to, comma-separated (webguard.go)
-	membersMu sync.Mutex   // members.json (members.go)
+	membersMu  sync.Mutex   // members.json (members.go)
 	friendApp  http.Handler // what a friend's requests reach (guestApp)
 	guestNets  []*net.IPNet
 	nets       *guestNetState // local guests' networks (guestnet.go)

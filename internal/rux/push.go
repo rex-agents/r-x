@@ -117,7 +117,7 @@ func (s *server) pushes() *pushHub {
 	s.pushOnce.Do(func() {
 		h := &pushHub{dir: filepath.Join(s.dataDir, "push"), opened: map[string]time.Time{}, viewing: map[string]pushView{},
 			pending: map[string]*pushPending{}, lastErr: map[string]string{}, delay: pushDebounce, retry: pushGoneRetry,
-			client: &http.Client{Timeout: 15 * time.Second}}
+			client: &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}} // a push service answers itself
 		h.key, h.keyErr = loadOrCreateVAPID(h.dir)
 		if h.keyErr != nil {
 			log.Printf("push: %v", h.keyErr)
