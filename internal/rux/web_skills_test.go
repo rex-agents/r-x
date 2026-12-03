@@ -142,6 +142,8 @@ func TestSkillsDefaultInBrowser(t *testing.T) {
 	b := startChrome(t)
 	s, srv := skillsPage(t)
 	b.navigate(srv.URL + "/#/settings")
+	b.waitTrue("the Skills tab", `[...document.querySelectorAll(".settings-nav button")].some(b => b.textContent === "Skills")`)
+	b.eval(`[...document.querySelectorAll(".settings-nav button")].find(b => b.textContent === "Skills").click()`, nil)
 	b.waitTrue("the default list", `document.querySelectorAll("#set-skills .sk[data-skill]:not([data-source=rux])").length === 4`)
 	// The settings page is drawn again when the persona, theme or prefs arrive, which starts the
 	// editor over; if that happens mid-way, do it again on the new one.

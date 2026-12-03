@@ -27,7 +27,7 @@ func themeServer(t *testing.T) (*server, *httptest.Server) {
 func TestThemeAPI(t *testing.T) {
 	s, srv := themeServer(t)
 	var info authapi.ThemeInfo
-	if code := call(t, "GET", srv.URL+"/api/theme", nil, &info); code != 200 || !info.Default || info.Preset != "rux" || info.Resolved["accent"] != "#e378b3" {
+	if code := call(t, "GET", srv.URL+"/api/theme", nil, &info); code != 200 || !info.Default || info.Preset != "rux" || info.Resolved["accent"] != "#f0965f" {
 		t.Fatalf("default theme: %d %+v", code, info.Theme)
 	}
 	if len(info.Presets) < 2 || len(info.Tokens) != len(authapi.ThemeTokens) {

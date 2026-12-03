@@ -77,7 +77,11 @@ const DefaultThemePreset = "rux"
 
 // ThemePresets are the built-in themes.
 var ThemePresets = []ThemePreset{
-	{Name: "rux", Description: "quiet greys with a pink accent (the default)", Colors: map[string]string{
+	{Name: "rux", Description: "warm charcoal with an orange accent (the default)", Colors: map[string]string{
+		"bg": "#1a1512", "panel": "#241e1a", "raise": "#312822", "line": "#3c322b", "text": "#ede6df", "bright": "#fff3e8",
+		"muted": "#b2a69c", "faint": "#948a80", "accent": "#f0965f", "accent2": "#d97bb6", "ok": "#83c98d", "warn": "#ffc861",
+		"err": "#ff8175", "ink": "#1a1512"}},
+	{Name: "ash", Description: "cool gray with a pink accent", Colors: map[string]string{
 		"bg": "#313438", "panel": "#2b2e32", "raise": "#383b40", "line": "#3b3e43", "text": "#d4d8dc", "bright": "#ececec",
 		"muted": "#9a9ea4", "faint": "#7c8187", "accent": "#e378b3", "accent2": "#a78bfa", "ok": "#77db89", "warn": "#ea8d79",
 		"err": "#e77975", "ink": "#1f2124"}},
@@ -93,9 +97,9 @@ var ThemePresets = []ThemePreset{
 		"bg": "#0f1b26", "panel": "#13222f", "raise": "#1a2c3b", "line": "#24394b", "text": "#cfe3f0", "bright": "#f0f8ff",
 		"muted": "#8aa7bb", "faint": "#62809a", "accent": "#4cc9f0", "accent2": "#a78bfa", "ok": "#5ee6a8", "warn": "#ffd166",
 		"err": "#ff6b6b", "ink": "#0b1620"}},
-	{Name: "paper", Description: "light: warm white with magenta", Light: true, Colors: map[string]string{
-		"bg": "#f6f5f1", "panel": "#ffffff", "raise": "#ffffff", "line": "#dedbd2", "text": "#2b2a27", "bright": "#111111",
-		"muted": "#66635b", "faint": "#8f8b80", "accent": "#c2185b", "accent2": "#6d4bd8", "ok": "#1e8e3e", "warn": "#a35a00",
+	{Name: "paper", Description: "light: cream with rust orange", Light: true, Colors: map[string]string{
+		"bg": "#faf6ee", "panel": "#fffdf8", "raise": "#ece5d8", "line": "#ded4c6", "text": "#2b2a27", "bright": "#111111",
+		"muted": "#66635b", "faint": "#8f8b80", "accent": "#a74922", "accent2": "#6d4bd8", "ok": "#1e8e3e", "warn": "#a35a00",
 		"err": "#c5221f", "ink": "#ffffff"}},
 }
 

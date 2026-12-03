@@ -23,7 +23,7 @@ import (
 )
 
 // defaultBG is the default theme's background, which the page's theme-color meta also uses.
-const defaultBG = "#313438"
+const defaultBG = "#1a1512"
 
 // shellVersion is a hash of the embedded web app: the service worker's cache name, so every
 // build that changes a file installs a new worker and drops the old cache.
@@ -45,10 +45,10 @@ var shellVersion = sync.OnceValue(func() string {
 func (s *server) themeColors() (bg, accent string) {
 	t := loadTheme(s.dataDir)
 	if t.IsDefault() {
-		return defaultBG, "#e378b3"
+		return defaultBG, "#f0965f"
 	}
 	r := t.Resolve()
-	return cmpOr(r["bg"], defaultBG), cmpOr(r["accent"], "#e378b3")
+	return cmpOr(r["bg"], defaultBG), cmpOr(r["accent"], "#f0965f")
 }
 
 func (s *server) handleManifest(w http.ResponseWriter, r *http.Request) {
