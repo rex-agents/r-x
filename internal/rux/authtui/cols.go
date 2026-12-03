@@ -301,7 +301,7 @@ func (m *Model) projectNode(g *projectGroup) node {
 	switch {
 	case g.mgr != nil:
 		n.status = g.mgr.Status
-		n.body = [3]string{"manager " + g.mgr.Status, fmt.Sprintf("%d/%d of its threads working", n.working, n.workers), cost}
+		n.body = [3]string{"manager " + g.mgr.Status, fmt.Sprintf("%d/%d workers working", n.working, n.workers), cost}
 	case n.scratch:
 		for _, t := range g.threads {
 			if isWorking(t.Status) {

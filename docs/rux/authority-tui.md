@@ -33,7 +33,7 @@ LEADER                                       PROJECT AGENTS              THREADS
 ╰────────────────────────────────────────╯ │ ╭───────────────────────╮ │ ╰───────────────────────╯ ╰────────────────────────╯
 <T-rex>                                    └─│ ● web app             │─┘ ╭───────────────────────╮
                                              │ manager running       │   │ ● hand started        │
-                                             │ 2/3 of its threads w…│   │ idle                  │
+                                             │ 2/3 workers working   │   │ idle                  │
                                              │ $2.68 · 4 threads     │   │ mac · g-t6            │
                                              ╰───────────────────────╯   ╰───────────────────────╯
 pack › mac › web app › fix the login bug     ←↑↓→ move  enter open  n new thread  tab monitor  a archived  ? help  q quit
