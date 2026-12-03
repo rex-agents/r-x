@@ -4259,7 +4259,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const onDrop = (e) => { if (e.dataTransfer?.files?.length && !e.defaultPrevented) { e.preventDefault(); comp.addFiles(e.dataTransfer.files); } document.body.classList.remove("dropping"); }; // a drop on the composer attached them already
   addEventListener("dragover", onDragOver); addEventListener("dragleave", onDragLeave); addEventListener("drop", onDrop);
   const toRow = ag && !isGuest() ? h("div", { class: "to-row" }, h("span", {}, "to"), h("b", {}, ag.name), h("span", { class: "hint" }, ag.name === "orchestrator" ? "· the task's own agent" : "· queued until its step ends; the orchestrator sees it in the timeline")) : null;
-  $("#ftr-in").replaceChildren(...(isGuest() ? [refChip] : []), toRow, comp.el);
+  $("#ftr-in").replaceChildren(...[...(isGuest() ? [refChip] : []), toRow, comp.el].filter(Boolean)); // toRow is null outside a task agent: replaceChildren would print "null"
   $("#ftr").hidden = false;
   // Read-only conversations keep the box, locked, saying why.
   if (sub) comp.setDisabled("a sub-agent's conversation is read-only · message its thread instead", "a sub-agent is read-only");
@@ -5395,10 +5395,10 @@ function showTask(id, { results: wantResults = false } = {}) {
         budgetBar(sp.pct || 0, `${Math.round(sp.pct || 0)}% of the task's ${budgetText(lim)} limit` + (sp.blocked ? ": reached, model calls refused" : "")),
         h("button", { type: "button", class: "lnk", title: "change the task's limit", onclick: () => editBudget(id, true, meta.task_budget || lim) }, sp.blocked ? "raise" : "edit"))
       : phone ? null : h("button", { type: "button", class: "lnk tlim", title: "limit what the task (all its agents) may spend", onclick: () => editBudget(id, true, null) }, "set limit");
-    sumRow.replaceChildren(h("span", {}, plural(list.length - 1, "agent"), " · ", h("b", {}, list.slice(1).filter(a => a.status === "running").length + " working")),
+    sumRow.replaceChildren(...[h("span", {}, plural(list.length - 1, "agent"), " · ", h("b", {}, list.slice(1).filter(a => a.status === "running").length + " working")),
       h("span", { class: "spacer" }), h("span", { title: metered ? "estimated at list prices from the tokens the model proxy metered" + (sp?.covered ? `; ${fmtUSD(sp.covered)} of it is covered by a plan` : "") : "as the engines reported" },
         h("b", {}, fmtUSD(cost)), metered ? " est." : "", tok ? " · " + fmtTok(tok) : ""),
-      h("span", {}, h("b", {}, agentElapsed(roster?.orchestrator || meta)), " elapsed"), limEl, guestShareChip(roster?.guest), phone ? "" : seg);
+      h("span", {}, h("b", {}, agentElapsed(roster?.orchestrator || meta)), " elapsed"), limEl, guestShareChip(roster?.guest), phone ? "" : seg].filter(x => x != null)); // null children would print "null"
   }
   function setRoster(r) {
     const names = agentsOf(roster).map(a => a.name).join();

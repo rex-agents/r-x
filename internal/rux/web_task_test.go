@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -151,6 +152,11 @@ func TestWebTaskPage(t *testing.T) {
 		if !strings.Contains(tlText, want) {
 			t.Errorf("timeline lacks %q:\n%s", want, tlText)
 		}
+	}
+
+	// No stray "null" anywhere: DOM append and replaceChildren print a null child as text.
+	if page := strings.Join(strs(`[document.body.innerText]`), ""); regexp.MustCompile(`(^|\s)null(\s|$)`).MatchString(page) {
+		t.Errorf("the task page shows a stray null:\n%s", page)
 	}
 
 	// Filter: one agent, then every step.
