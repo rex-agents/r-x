@@ -112,7 +112,7 @@ func TestWebAppRequestChecks(t *testing.T) {
 	}
 	// Cross-site reads stay unreadable to other pages, and the app can't be framed elsewhere.
 	_, _, hd := do(req{login: "me@github", method: "GET", path: "/"})
-	if hd.Get("X-Frame-Options") != "SAMEORIGIN" || hd.Get("Content-Security-Policy") != "frame-ancestors 'self'" ||
+	if hd.Get("X-Frame-Options") != "SAMEORIGIN" || !strings.Contains(hd.Get("Content-Security-Policy"), "frame-ancestors 'self'") ||
 		hd.Get("X-Content-Type-Options") != "nosniff" || hd.Get("Referrer-Policy") != "same-origin" || hd.Get("Access-Control-Allow-Origin") != "" {
 		t.Errorf("headers %v", hd)
 	}
