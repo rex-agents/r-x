@@ -76,6 +76,7 @@ type server struct {
 	packLocal    PackSource
 	clients      clientRegistry
 	guestLister  func() []roxGuest                            // tests: the host's rox guests
+	guestPhases  func() (map[string]string, error)            // tests: rox ls's guest phases by name (watchdog.go)
 	guestStats   func() []containerStat                       // tests: their CPU and memory
 	nodes        nodePoller                                   // the Proxmox nodes rox drives (nodes.go)
 	nodeTargets  func() ([]rox.ProxmoxTarget, error)          // tests: the nodes in rox's config
@@ -361,6 +362,7 @@ func runServe(args []string) {
 	go s.nodeLoop()
 	go s.monitorLoop()
 	go s.sleepLoop()
+	go s.healthLoop() // the host's disk, stale threads, failed writes (hostdisk.go, watchdog.go)
 	go s.skillSyncLoop()
 	go s.recapLoop(context.Background())
 	go s.pastLeadLoop()
@@ -964,6 +966,9 @@ func (s *server) createThread(req createReq) (*thread, error) {
 	if err := s.checkFits(req.Runtime, req.CPUs, req.Memory); err != nil {
 		return nil, err
 	}
+	if err := s.diskAllowsWork(); err != nil { // the host's disk is nearly full (hostdisk.go)
+		return nil, err
+	}
 	now := time.Now()
 	title := req.Prompt
 	if i := strings.IndexByte(title, '\n'); i >= 0 {
@@ -1369,6 +1374,7 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 	t.kick = make(chan struct{}, 1)
 	kick := t.kick
 	t.meta.Connected = true
+	t.store.runner = runnerHealth{} // this runner reports its own (delivery.go)
 	have := t.rseq
 	t.appendLocked("rux", 0, ruxEv("rux_runner_connected", "hostname", hello.Info["hostname"], "dir", hello.Info["dir"], "session_id", hello.Info["session_id"]))
 	switch t.meta.Status {
@@ -1386,6 +1392,7 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 		if t.send == send {
 			t.send, t.cancel = nil, nil
 			t.meta.Connected = false
+			t.store.away = time.Now() // the watchdog asks about its guest if it stays away (watchdog.go)
 			t.appendLocked("rux", 0, ruxEv("rux_runner_disconnected"))
 		}
 		t.mu.Unlock()
@@ -1398,7 +1405,10 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 	go func() {
 		ping := time.NewTicker(30 * time.Second)
 		defer ping.Stop()
-		sent := map[string]bool{} // outbox ids written on this connection
+		// Unacked messages go again every resendAfter on a live connection (delivery.go).
+		resend := time.NewTicker(max(resendAfter/3, 10*time.Millisecond))
+		defer resend.Stop()
+		sent := map[string]time.Time{} // outbox ids written on this connection, and when
 		write := func(m wireMsg) bool {
 			if err := writeJSON(ctx, c, m); err != nil {
 				cancel()
@@ -1414,7 +1424,7 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 			}
 			var todo []outItem
 			for _, it := range t.outbox {
-				if !sent[it.ID] {
+				if at, ok := sent[it.ID]; !ok || time.Since(at) >= resendAfter {
 					todo = append(todo, it)
 				}
 			}
@@ -1423,12 +1433,14 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 				if !write(it.Msg) {
 					return false
 				}
-				sent[it.ID] = true
+				sent[it.ID] = time.Now()
+				t.mu.Lock()
 				if !acks { // an older runner can't ack, so being written is all we know
-					t.mu.Lock()
 					t.ackLocked(it.ID)
-					t.mu.Unlock()
+				} else {
+					t.noteSentLocked(it.ID)
 				}
+				t.mu.Unlock()
 			}
 			return true
 		}
@@ -1445,6 +1457,10 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 			case <-kick:
+				if !flush() {
+					return
+				}
+			case <-resend.C:
 				if !flush() {
 					return
 				}
@@ -1466,9 +1482,20 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 		if err := readJSON(ctx, c, &m); err != nil {
 			return
 		}
-		if m.T == "ack" {
+		switch m.T {
+		case "ack":
 			t.mu.Lock()
 			t.ackLocked(m.ID)
+			t.mu.Unlock()
+			continue
+		case "nack": // the runner couldn't store it; it goes again (delivery.go)
+			t.mu.Lock()
+			t.noteNackLocked(m.ID, m.Text)
+			t.mu.Unlock()
+			continue
+		case "health": // the guest's disk (runner_health.go)
+			t.mu.Lock()
+			t.noteRunnerHealthLocked(m.Info)
 			t.mu.Unlock()
 			continue
 		}
@@ -2047,6 +2074,7 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("POST /api/threads/{id}/native/release", s.handleNativeRelease)
 	app.HandleFunc("POST /api/threads/{id}/sleep", s.handleSleep)
 	app.HandleFunc("POST /api/threads/{id}/wake", s.handleWake)
+	app.HandleFunc("POST /api/threads/{id}/restart", s.handleRestartGuest)
 	app.HandleFunc("POST /api/threads/{id}/destroy", s.handleDestroy)
 	app.HandleFunc("POST /api/guests/{name}/sleep", s.guestAction("sleep"))
 	app.HandleFunc("POST /api/guests/{name}/wake", s.guestAction("wake"))

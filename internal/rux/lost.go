@@ -144,6 +144,11 @@ func (s *server) reprovision(t *thread) {
 		t.mu.Unlock()
 		return
 	}
+	if err := s.diskAllowsWork(); err != nil { // no new guest on a nearly full disk (hostdisk.go)
+		t.appendLocked("rux", 0, ruxEv("rux_error", "text", "not starting a new guest: "+err.Error()+". Send another message to try again."))
+		t.mu.Unlock()
+		return
+	}
 	old := t.meta.Guest
 	recap := t.recapLocked()
 	t.meta.Guest, t.meta.Connected = "", false

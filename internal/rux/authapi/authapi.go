@@ -98,6 +98,26 @@ type HostInfo struct {
 	Update *UpdateStatus `json:"update,omitempty"`
 }
 
+// Host disk levels (DiskLevel): under 5 GB or 5% free is a warning; under 1 GB is critical,
+// and the authority refuses new guests and threads until there's more space.
+const (
+	DiskWarn     = "warn"
+	DiskCritical = "critical"
+)
+
+// DiskLevel is "", DiskWarn or DiskCritical for a volume of total bytes with free bytes free.
+func DiskLevel(total, free uint64) string {
+	switch {
+	case total == 0:
+		return ""
+	case free < 1<<30:
+		return DiskCritical
+	case free < 5<<30 || free*20 < total:
+		return DiskWarn
+	}
+	return ""
+}
+
 // UpdateStatus is GET /api/update, and HostInfo.Update: the r-x release an authority runs
 // (rux, rox, rix and rox-rex ship together), the latest one, and how to update to it.
 type UpdateStatus struct {

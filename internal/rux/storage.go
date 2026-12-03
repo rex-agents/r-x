@@ -2,9 +2,11 @@ package rux
 
 import (
 	"encoding/json"
+	"fmt"
 	"github.com/rex-agents/r-x/internal/rux/authapi"
 	"log"
 	"path/filepath"
+	"time"
 )
 
 // A thread's storage health. Every write to its files is checked (durable.go). When one fails
@@ -13,13 +15,16 @@ import (
 // next one; meta.json is saved again once writes work. The first write that works clears it.
 
 type threadStore struct {
-	err        string   // the latest failed write, "" when writes work
-	metaDirty  bool     // meta.json is behind: saving it failed
-	pending    [][]byte // events in memory that events.jsonl doesn't have yet, oldest first
-	reported   string   // the health last put in the log as rux_health
-	inHealth   bool     // appending rux_health now
-	runner     runnerHealth
-	undelivered int // queued messages the runner hasn't acked after resendTries sends
+	err         string   // the latest failed write, "" when writes work
+	metaDirty   bool     // meta.json is behind: saving it failed
+	pending     [][]byte // events in memory that events.jsonl doesn't have yet, oldest first
+	reported    string   // the health last put in the log as rux_health
+	inHealth    bool     // appending rux_health now
+	runner      runnerHealth
+	undelivered int            // queued messages the runner hasn't acked after resendTries sends
+	tries       map[string]int // sends of each queued message not acked yet (delivery.go)
+	nack        string         // why the runner last refused a message
+	away        time.Time      // when its runner disconnected; zero: not since this server started
 }
 
 // noteStorage records how a write to one of t's files went. It doesn't take t.mu; callers
@@ -99,7 +104,6 @@ func (t *thread) healthLocked() *authapi.ThreadHealth {
 	return &h
 }
 
-
 // healthEventLocked puts a rux_health event in the log when t's health changed since the last
 // one, so the apps refresh it. Hold t.mu.
 func (t *thread) healthEventLocked() {
@@ -107,15 +111,17 @@ func (t *thread) healthEventLocked() {
 		return
 	}
 	h := t.healthLocked()
-	b, _ := json.Marshal(h)
-	if string(b) == t.store.reported {
+	// What changed, leaving out the free space, which moves with every report.
+	r := t.store.runner
+	key := fmt.Sprintf("%q %v %q %v %d", t.store.err, r.ReadOnly, r.Err, r.Total > 0 && r.Free < guestLowFree, t.store.undelivered)
+	if key == t.store.reported {
 		return
 	}
 	if t.store.reported == "" && h == nil {
-		t.store.reported = string(b)
+		t.store.reported = key
 		return
 	}
-	t.store.reported = string(b)
+	t.store.reported = key
 	t.store.inHealth = true
 	t.appendLocked("rux", 0, ruxEv("rux_health", "health", h))
 	t.store.inHealth = false

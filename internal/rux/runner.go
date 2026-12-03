@@ -62,17 +62,17 @@ type runner struct {
 	announced    map[string]bool // ids with a rux_user event already
 	gitEnv       []string        // extra environment for git and claude
 
-	mu        sync.Mutex
-	seq       int64
-	lines     [][]byte // lines[i] is the encoded wire event with seq i+1
-	logf      *os.File
-	pending   [][]byte    // lines the event log hasn't taken yet (a failed write), oldest first
-	out       chan []byte // live queue of the current connection; nil if none
+	mu      sync.Mutex
+	seq     int64
+	lines   [][]byte // lines[i] is the encoded wire event with seq i+1
+	logf    *os.File
+	pending [][]byte    // lines the event log hasn't taken yet (a failed write), oldest first
+	out     chan []byte // live queue of the current connection; nil if none
 
 	hmu        sync.Mutex
 	werr       map[string]string // writes failing in the guest, by file (runner_health.go)
 	healthKick chan struct{}     // a write started or stopped failing: report it now
-	outCancel context.CancelFunc
+	outCancel  context.CancelFunc
 
 	sessionID string
 	started   atomic.Bool // claude has persisted the session, so use --resume
