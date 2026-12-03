@@ -443,14 +443,14 @@ func (s *server) userOnly(h http.Handler) http.Handler {
 			if !direct && !strings.EqualFold(login, s.allowUser) {
 				if m := s.memberFor(login); m != nil && login != "" && s.friendApp != nil {
 					// A friend: only the threads shared with them (members.go).
-					if seen.first("friend:"+login) {
+					if seen.first("friend:" + login) {
 						log.Printf("web app used by friend %s", login)
 					}
 					s.viewers.note(r)
 					s.friendApp.ServeHTTP(w, withGuest(r, m))
 					return
 				}
-				if seen.first("deny:"+login) {
+				if seen.first("deny:" + login) {
 					log.Printf("denied web request from %q (login %q)", r.RemoteAddr, login)
 				}
 				http.Error(w, "forbidden", http.StatusForbidden)
