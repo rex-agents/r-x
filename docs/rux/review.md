@@ -112,7 +112,7 @@ The overlay lives in a closed shadow root. It's styled with a constructed styles
 
 ## For you: the queue
 
-The thread header gets a **review** button, with how many notes wait for you. The transcript shows each review
+The **Review** section in thread details shows how many notes are waiting. The transcript shows each review
 and note as it arrives. A new note also sends a **needs input** [notification](notifications.md), which opens
 the queue directly (`#/t/ID/review`).
 
