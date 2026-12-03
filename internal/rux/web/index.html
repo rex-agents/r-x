@@ -1230,6 +1230,16 @@ button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font
 .thdr .crumb + .sep { color: var(--faint); flex: none; }
 .agwrap { display: grid; grid-template-columns: minmax(0, 1fr) 280px; column-gap: 24px; max-width: 1240px; }
 .agwrap .agside { padding: 20px 0; display: grid; gap: 12px; align-content: start; position: sticky; top: 0; align-self: start; }
+.agwrap:has(> .agside[hidden]), .agwrap:not(:has(> .agside)) { grid-template-columns: minmax(0, 1fr); }
+.agent-switch { flex: none; }
+.agent-switch button, .agent-details-toggle { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 30px; }
+.agent-details-toggle[aria-expanded="true"] { background: var(--raise); }
+.agent-sheet .agside { display: grid; gap: 10px; margin-top: 12px; }
+.subagent-context { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 12px 0; color: var(--muted); }
+.subagent-context a { color: var(--accent); }
+@media (max-width: 899px) {
+  .agent-sheet { margin: auto 0 0; width: 100%; max-width: none; max-height: 80dvh; border-radius: 18px 18px 0 0; }
+}
 .akv { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 12px 14px; display: grid; grid-template-columns: 92px minmax(0, 1fr); row-gap: 5px; font-size: 12px; }
 .akv > span { color: var(--muted); } .akv > b { font-weight: 400; color: var(--bright); overflow-wrap: anywhere; }
 .akv h3 { grid-column: 1 / -1; font-size: 11.5px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
@@ -2651,9 +2661,7 @@ addEventListener("keydown", (e) => {
   // [ and ]: the task's previous and next agent, inside one.
   const am = (e.key === "[" || e.key === "]") && !t?.closest?.("input, textarea, select, [contenteditable]") && location.hash.match(/^#\/t\/([^/]+)\/a\/([^/]+)$/);
   if (am) {
-    const list = agentsOf(taskCache.get(decodeURIComponent(am[1]))), i = list.findIndex(a => a.name === decodeURIComponent(am[2]));
-    const next = list[(i + (e.key === "]" ? 1 : -1) + list.length) % list.length];
-    if (next && i >= 0) { e.preventDefault(); location.hash = agentHref(decodeURIComponent(am[1]), next.name); }
+    if (switchTaskAgent(decodeURIComponent(am[1]), decodeURIComponent(am[2]), e.key === "]" ? 1 : -1)) e.preventDefault();
     return;
   }
   if (t?.closest?.("input, textarea, select, [contenteditable]") || e.shiftKey || PANEL) return;
@@ -4909,6 +4917,14 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   // An agent of a task (#/t/TASK/a/NAME): its transcript, the task's agents as chips, a side panel.
   const ag = opts.agentOf || null;
   const side = ag ? h("div", { class: "agside", role: "complementary", "aria-label": "agent" }) : null;
+  const agentSheet = ag ? h("dialog", { class: "native-dialog agent-sheet", "aria-label": "Agent details" }) : null;
+  const agentDetails = ag ? h("button", { type: "button", class: "icon-btn agent-details-toggle", "aria-label": "Agent details", "aria-expanded": String(wide.matches), onclick: () => {
+    if (wide.matches) { side.hidden = !side.hidden; agentDetails.setAttribute("aria-expanded", String(!side.hidden)); }
+    else { side.hidden = false; agentSheet.append(side); agentSheet.showModal(); agentDetails.setAttribute("aria-expanded", "true"); }
+  } }, ico("M4 4h16v16H4zM14 4v16", 18)) : null;
+  const agentSwitch = ag ? h("div", { class: "seg2 agent-switch", role: "group", "aria-label": "Switch agent" },
+    ...[[-1, "Previous agent", "M6 15l6-6 6 6"], [1, "Next agent", "M6 9l6 6 6-6"]].map(([offset, label, icon]) =>
+      h("button", { type: "button", "aria-label": label, onclick: () => switchTaskAgent(ag.task, ag.name, offset) }, ico(icon, 15)))) : null;
   const evBase = `/api/threads/${id}` + (sub ? `/subagents/${sub}` : "");
   let meta = null, es = null, lastId = 0, closed = false, caughtUp = false;
   const main = $("#main");
@@ -4929,9 +4945,16 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   // Opened from an agent link: the way back to the conversation it was in.
   const from = linkTrail[linkTrail.length - 1];
   const fromBar = from ? h("button", { type: "button", class: "linkback", onclick: () => linkBack() }, "‹ back to ", h("b", {}, from.title || "the conversation"), wide.matches ? h("kbd", {}, "esc") : null) : null;
-  if (ag) main.replaceChildren(h("div", { class: "col agwrap" }, h("div", { class: "agmain" }, fromBar, txEmpty, tx, working, healthBar), side));
+  const parentHref = "#/t/" + encodeURIComponent(id);
+  const subContext = sub ? h("div", { class: "subagent-context" }, "Read-only sub-agent transcript", h("a", { href: parentHref }, "Open parent thread")) : null;
+  if (ag) {
+    agentSheet.append(h("header", { class: "sheet-heading" }, h("h2", {}, "Agent details"), h("button", { type: "button", class: "btn", onclick: () => agentSheet.close() }, "Done")));
+    const agentLayout = h("div", { class: "col agwrap" }, h("div", { class: "agmain" }, fromBar, txEmpty, tx, working, healthBar), side, agentSheet);
+    agentSheet.addEventListener("close", () => { agentSheet.before(side); agentDetails.setAttribute("aria-expanded", String(wide.matches)); });
+    main.replaceChildren(agentLayout);
+  }
   else main.replaceChildren(h("div", { class: "col" + (!proj && !sub ? " thread-content" : "") },
-    h("div", { class: "thread-transcript" }, fromBar, panel?.el, txEmpty, tx, working, healthBar),
+    h("div", { class: "thread-transcript" }, fromBar, subContext, panel?.el, txEmpty, tx, working, healthBar),
     proj || sub ? null : card, details));
 
   details?.addEventListener("close", () => details.before(card));
@@ -4943,6 +4966,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const canReview = !proj && !sub && !isGuest(); // the queue is the owner's; friends leave feedback instead
   const rvBtn = h("button", { type: "button", class: "btn rvbtn", hidden: true, title: "reviewers' notes on the agent's dev server", onclick: () => openReviews() }, "review", h("span", { class: "n", hidden: true }));
   const back = ag ? h("a", { class: "back", href: "#/t/" + encodeURIComponent(ag.task), "aria-label": "Back to the task", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, "‹")
+    : sub ? h("a", { class: "back", href: parentHref, "aria-label": "Back to parent thread", title: "Back to parent thread", onclick: e => { if (linkBack()) e.preventDefault(); } }, "‹")
     : BAR ? h("button", { type: "button", class: "back", "aria-label": "Back", onclick: () => { if (!linkBack()) parent.postMessage({ rux: "panel-back" }, location.origin); } }, "‹")
     : h("a", { class: "back", href: "#/", "aria-label": "Back", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, details && narrow() ? "‹ Today" : "‹");
   const crumb = ag ? h("a", { class: "crumb", href: "#/t/" + encodeURIComponent(ag.task), title: "the task" }, taskCache.get(ag.task)?.orchestrator?.title || "task") : null;
@@ -4950,7 +4974,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   $("#hdr").replaceChildren(h("div", { class: details ? "thdr thread-phone-header" : "thdr" }, ...[back, crumb, crumb ? h("span", { class: "sep" }, "›") : null, titleEl, statusHolder, projEl, details ? phoneStatus : null,
     BAR ? h("button", { type: "button", class: "go", title: "full screen (f)", onclick: () => parent.postMessage({ rux: "panel-full" }, location.origin) }, ico(ICON_FULL, 13), " full screen") : null,
     proj && !isGuest() ? h("a", { class: "btn", href: "#/new/p/" + encodeURIComponent(proj.id) }, "+ thread") : null,
-    canReview ? rvBtn : null, info,
+    canReview ? rvBtn : null, info, agentSwitch, agentDetails,
     isGuest() ? h("span", { class: "guest-badge" }, "watching") : menu].filter(Boolean)));
   // The review queue (reviewPanel): the header button shows how many notes wait for you.
   let rvPanel = null, rvTimer = 0;
@@ -5841,6 +5865,12 @@ function agentState(a) {
 const plainMd = (s) => String(s || "").replace(/\*\*|__|`/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
 const agentsOf = (r) => r ? [r.orchestrator, ...(r.agents || [])] : [];
 const agentHref = (task, name) => "#/t/" + encodeURIComponent(task) + "/a/" + encodeURIComponent(name);
+function switchTaskAgent(task, name, offset) {
+  const agents = agentsOf(taskCache.get(task)), index = agents.findIndex(a => a.name === name);
+  if (index < 0 || agents.length < 2) return false;
+  location.hash = agentHref(task, agents[(index + offset + agents.length) % agents.length].name);
+  return true;
+}
 // rosterKey is what a card shows, without the elapsed time (which ticks in place).
 const rosterKey = (a) => JSON.stringify([a.name, a.role, a.status, a.needs_input, a.engine, a.model, a.account, a.step, a.tokens, a.cost, a.result?.summary, a.budget, a.created, a.replied, a.workspace, a.access, a.worktree, a.result?.fields, a.usage?.plan, a.usage?.blocked, Math.round(agentBudgetPct(a))]);
 // Where an agent works: its workspace (a worktree of the task's checkout, the checkout itself, an
