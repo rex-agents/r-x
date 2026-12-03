@@ -558,7 +558,8 @@ body[data-work-panel][data-view="thread"] #ftr { grid-area: 2 / 1 / 3 / 2; align
 body[data-work-panel][data-view="thread"] #ftr :is(.composer-card, .newreply, .to-row) { pointer-events: auto; }
 body[data-work-panel][data-view="thread"] #ftr .composer-card { border-radius: 20px; box-shadow: 0 8px 26px #0005; }
 .earlier-project { display: flex; gap: 8px; align-items: center; padding: 6px 12px 3px 35px; color: var(--muted); font-size: 12px; }
-.daily-earlier .earlier-thread { padding-left: 14px; }
+.daily-earlier .earlier-project-threads { margin-inline-start: 42px; border-inline-start: 1px solid var(--line3); }
+.pack.daily .daily-earlier .lrow-w.earlier-thread { padding-inline-start: 13px; }
 @media (min-width: 900px) {
   body:has(.pack.split) { --work-sidebar-width: clamp(210px, var(--saved-work-sidebar-width, 264px), 40vw); }
   body:has(.pack.split) #top { min-height: 55px; margin-left: var(--work-sidebar-width); background: var(--bg); gap: 8px 12px; flex-wrap: nowrap; }
@@ -3636,12 +3637,14 @@ function showPack() {
           }
           for (const [project, threads] of projects) {
             rows.push(h("div", { class: "earlier-project" }, workIcon("folder", 14), projOf(d, project)));
+            const projectStart = rows.length;
             for (const t of threads) {
               const s = liveStatus(t);
               row("t:" + t.id + "@" + d.date, { kind: "thread", project, thread: t.id, day: d.date, parentKey: "d:" + d.date }, "l2 earlier-thread", k === "thread" && packSel.thread === t.id && packSel.day === d.date,
                 goneStatus(s) ? "" : packDot(s), t.title, dayStatus(s, true),
                 () => phone ? open("thread", t.id) : select("thread", project, t.id, d.date));
             }
+            rows.push(h("div", { class: "earlier-project-threads" }, ...rows.splice(projectStart)));
           }
           rows.push(h("div", { class: "lgap" }));
         }

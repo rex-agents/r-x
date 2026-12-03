@@ -439,6 +439,8 @@ func (p *webPage) shot(name string) {
 
 func TestWebPhoneWorkNavigation(t *testing.T) {
 	s, _ := taskDemo(t)
+	earlier := time.Now().Add(-48 * time.Hour)
+	taskThread(t, s, threadMeta{ID: "earlier-shop", Project: "acme/shop", Title: "Confirm inventory totals", Status: "idle", Created: earlier, Updated: earlier})
 	s.vaultDefault = "leader"
 	app, _ := s.routes()
 	p := openWebPage(t, s.userOnly(app), "/#/home/today?view=daily", 390, 844, true)
@@ -447,6 +449,16 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 		getComputedStyle(document.querySelector("#toptools")).display === "none"`)
 	p.notWiderThan(390)
 	p.shot("phone-work.png")
+	p.wait("the Earlier day", `!!document.querySelector(".daily-earlier .lday .lrow")`)
+	p.b.eval(`document.querySelector(".daily-earlier .lday .lrow").click()`, nil)
+	p.wait("Earlier threads visibly indented under their project", `(() => {
+		const folder = document.querySelector(".earlier-project svg");
+		const thread = document.querySelector(".earlier-thread .lrow");
+		return !!folder && !!thread && thread.getBoundingClientRect().left - folder.getBoundingClientRect().left > 16;
+	})()`)
+	p.b.eval(`document.querySelector(".earlier-project").scrollIntoView({block: "center"})`, nil)
+	p.shot("phone-earlier-nesting.png")
+
 	p.b.eval(`document.querySelector("#work-controls").click(), true`, new(bool))
 	p.wait("expanded Work options", `document.querySelector("#work-controls").getAttribute("aria-expanded") === "true" &&
 		document.querySelector("#toptools").offsetHeight > 0 &&
