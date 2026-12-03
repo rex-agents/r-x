@@ -228,7 +228,7 @@ func (m *Model) footer() string {
 		}
 		chips = append([]string{chip("←↑↓→", "move")}, open...)
 		chips = append(chips, chip("v", map[bool]string{true: "tree", false: "list"}[m.listMode()]), chip("y", m.filterLabel()), chip("z", map[bool]string{true: "show all", false: "focus"}[m.focusedTree()]), chip("n", "new thread"), chip("p", "new project"), chip("m", "monitor"), chip(",", "settings"),
-			chip("a", map[bool]string{true: "hide archived", false: "archived"}[m.archived]), chip("?", "help"), chip("q", "quit"))
+			chip("?", "help"), chip("q", "quit"))
 	}
 	chips = slices.DeleteFunc(chips, func(c string) bool { return c == "" })
 	left := m.breadcrumb()
@@ -370,7 +370,7 @@ func (m *Model) helpView() string {
 		{"y", "the list's filter: daily (today's lead, projects and threads, earlier days one row each) or all time. Saved on the authority"},
 		{"tab", "daily, docked: on the lead, the Today pane (talk to the lead, suggestions, pick up yesterday); on an earlier day, its pane (ask about it, bring it into today)"},
 		{"z", "tree rendering: all (every branch open) or focused (only the selected branch's threads; the rest show +N). Saved on the authority, for every screen"},
-		{"a", "show or hide archived threads"},
+		{"archived", "in the daily list, today's archived threads are under Earlier today and an earlier day's under that day, dimmed; the tree and all-time list leave them out"},
 		{"a task", "its agents nest under it in the list; its conversation has an AGENTS block: ↑↓ pick an agent, enter opens it, x interrupts it, @name text in the composer messages one. In an agent, [ ] go to the previous/next one and esc back to the task. No tab: tab goes back to the list"},
 		{"esc", "back to the pack"},
 		{"q  ctrl+c", "quit"},

@@ -53,7 +53,7 @@ type testAuthority struct {
 
 func newTestAuthority(t *testing.T, name string, vault quorum.VaultProvider) *testAuthority {
 	t.Helper()
-	dir := t.TempDir()
+	dir := authorityDir(t)
 	s := &server{threads: map[string]*thread{}, projects: map[string]*project{}, backend: "rox", dataDir: dir, name: name,
 		started: time.Now(), roxBin: "/nonexistent/rox", advertise: "127.0.0.1:1",
 		models: &modelCache{claudeBin: "/nonexistent/claude", dir: dir}, tools: newToolHost(dir)}
@@ -87,6 +87,31 @@ func newTestAuthority(t *testing.T, name string, vault quorum.VaultProvider) *te
 	}
 	t.Cleanup(ta.kill)
 	return ta
+}
+
+// authorityDir is a test authority's data dir. Unlike t.TempDir, its cleanup tries again for a
+// moment when a file appears while it's being removed: a quorum node that has just stopped can
+// still be finishing a write there (seen on macOS as "directory not empty").
+func authorityDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "rux-authority-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		for i := 0; ; i++ {
+			err := os.RemoveAll(dir)
+			if err == nil {
+				return
+			}
+			if i == 20 {
+				t.Errorf("removing %s: %v", dir, err)
+				return
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	})
+	return dir
 }
 
 // kill stops the authority: its quorum node and every listener.

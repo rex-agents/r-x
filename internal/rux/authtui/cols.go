@@ -63,8 +63,10 @@ func isWorking(s string) bool { return s == "running" || s == "working" }
 // it is stepped into.
 func (m *Model) packCols() int { return numCols - 1 }
 
+// visible says a thread is the tree's and the all-time list's: archived ones aren't (the daily
+// list keeps them, today's under Earlier today).
 func (m *Model) visible(t authapi.ThreadSummary) bool {
-	return m.archived || (t.Status != "archived" && !t.Archived)
+	return t.Status != "archived" && !t.Archived
 }
 
 func (m *Model) allThreads() []authapi.ThreadSummary {
