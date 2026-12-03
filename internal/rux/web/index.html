@@ -981,26 +981,24 @@ body[data-bar] .back::after { content: none; }
 .composer-card.locked .sendup { display: none; }
 .composer-card.locked .prompt .ph::before { color: var(--muted); font-style: italic; }
 .chat-composer-grip, .chat-attach-icon { display: none; }
-@media (max-width: 899px) {
-  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card:not(.locked) .chat-composer-grip {
-    display: grid; place-items: center; align-self: center; width: 56px; height: 16px; min-height: 16px; margin: -5px auto 0;
-  }
-  .chat-composer-grip::before { content: ""; width: 36px; height: 4px; border-radius: 4px; background: var(--line3); }
-  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) {
-    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 10px;
-  }
-  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) .chat-composer-grip { grid-area: 1 / 1 / 2 / -1; }
-  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) .crow { display: contents; }
-  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) .attach-btn { grid-area: 2 / 1; }
-  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) .prompt { grid-area: 2 / 2; overflow: hidden; min-width: 0; }
-  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) :is(.mpill, .sendup:disabled) { display: none; }
-  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) .sendup.stop { grid-area: 2 / 3; }
-  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card:not(.locked):focus-within .prompt { min-height: 96px; }
-  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card .attach-btn { width: 40px; height: 40px; border: 0; background: var(--accent-bg); color: var(--accent); }
-  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card .attach-btn .mo { display: none; }
-  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card .chat-attach-icon { display: block; }
-  body[data-view="thread"]:not([data-panel]) #app #ftr .composer-card .sendup:not(.stop) { background: var(--accent); }
+body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card:not(.locked) .chat-composer-grip {
+  display: grid; place-items: center; align-self: center; width: 56px; height: 16px; min-height: 16px; margin: -5px auto 0;
 }
+.chat-composer-grip::before { content: ""; width: 36px; height: 4px; border-radius: 4px; background: var(--line3); }
+body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 10px;
+}
+body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) .chat-composer-grip { grid-area: 1 / 1 / 2 / -1; }
+body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) .crow { display: contents; }
+body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) .attach-btn { grid-area: 2 / 1; }
+body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) .prompt { grid-area: 2 / 2; overflow: hidden; min-width: 0; }
+body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) :is(.mpill, .sendup:disabled) { display: none; }
+body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) .sendup.stop { grid-area: 2 / 3; }
+body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card:not(.locked):focus-within .prompt { min-height: 96px; }
+body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card .attach-btn { width: 40px; height: 40px; border: 0; background: var(--accent-bg); color: var(--accent); }
+body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card .attach-btn .mo { display: none; }
+body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card .chat-attach-icon { display: block; }
+body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card .sendup:not(.stop) { background: var(--accent); }
 /* the prompt is a ProseMirror editor (mdEditor): its base rules, the placeholder (.ph, on the empty
    first paragraph) and the Markdown it shows, compact so a message still reads as a message */
 .ProseMirror { position: relative; outline: 0; color: var(--bright); caret-color: var(--accent); white-space: pre-wrap; white-space: break-spaces; overflow-wrap: anywhere; font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; cursor: text; }
@@ -2819,7 +2817,7 @@ addEventListener("keydown", (e) => {
   const t = e.target;
   if (e.key === "Escape") {
     const menu = document.querySelector(".menu-pop");
-    if (menu) { menu.closest(".filt")?.dispatchEvent(new Event("closefilt")); menu.remove(); return; }
+    if (menu) { menu.remove(); return; }
     if (linkTrail.length && !typingIn(t)) { e.preventDefault(); linkBack(); return; } // back along an agent link
     if (WORK_PANEL && !typingIn(t) && /^#\/t\/[^/]+\/a\//.test(location.hash)) {
       e.preventDefault(); location.hash = location.hash.split("/a/")[0]; return;
@@ -3362,7 +3360,13 @@ function showPack() {
     model = { groups, sel, flat: [], ly: 0 };
     if (root.classList.contains("treeview") !== (mode === "tree")) controls.setAttribute("aria-expanded", "false");
     root.classList.toggle("treeview", mode === "tree");
-    if (mode === "tree") $("#tree-summary").textContent = `${plural(groups.length, "project")} · ${all.filter(isWorking).length} of ${all.length} threads working`;
+    if (mode === "tree") {
+      const summary = `${plural(groups.length, "project")} · ${all.filter(isWorking).length} of ${all.length} threads working`;
+      $("#tree-summary").textContent = summary;
+      $("#work-context-title").textContent = "All projects";
+      $("#work-context-meta").textContent = summary;
+      $("#work-thread-tools").replaceChildren();
+    }
     root.classList.toggle("split", wide.matches);
     root.classList.toggle("daily", isDaily);
     root.classList.toggle("all-time", mode === "list" && !isDaily);
@@ -4112,7 +4116,7 @@ function modelSheet(mp) {
   sheet.querySelector('[aria-checked="true"]')?.focus({ preventScroll: true });
 }
 
-// todayPane: the lead's day. o: { full, onSent(leadId), onOpenDay(date), onOpenThread(id), onFull() }.
+// todayPane: the lead's day. o: { full, onSent(leadId), onOpenDay(date), onOpenThread(id) }.
 function todayPane(o = {}) {
   const hdrDate = h("span"), mascot = h("div", { class: "tm" }), label = h("div", { class: "dlabel" });
   const chips = h("div", { class: "dchips" }), sugg = h("div", { class: "sugg" }), ybox = h("div", { style: "width:100%" }), sofar = h("div", { class: "sofar" });
