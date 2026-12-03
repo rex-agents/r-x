@@ -262,9 +262,11 @@ func TestWebTaskPage(t *testing.T) {
 	}
 	b.eval(`document.querySelector(".mrow[data-agent=impl-codex]").click()`, nil)
 	waitJS("the phone agent transcript", `location.hash === "#/t/T/a/impl-codex" && document.querySelector(".tx")?.innerText.includes("Money.SumExact")`)
+	(&webPage{t: t, b: b}).notWiderThan(390)
 	(&webPage{t: t, b: b}).shot("phone-agent-chat.png")
 	b.eval(`document.querySelector(".agent-details-toggle").click()`, nil)
-	waitJS("the phone inspector", `document.querySelector("dialog.agent-sheet[open] .agside")?.innerText.includes("implementer") &&
+	waitJS("the phone inspector", `document.querySelector("dialog.agent-sheet[open] .agside")?.offsetHeight > 0 &&
+		document.querySelector("dialog.agent-sheet[open] .agside").innerText.includes("implementer") &&
 		Math.abs(document.querySelector("dialog.agent-sheet").getBoundingClientRect().bottom - innerHeight) < 2`)
 	b.eval(`requestAnimationFrame(() => requestAnimationFrame(() => { window.agentSheetPainted = true; }))`, nil)
 	waitJS("the painted agent sheet", `window.agentSheetPainted === true`)
