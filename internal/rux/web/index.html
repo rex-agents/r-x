@@ -1252,10 +1252,27 @@ html[data-light] { --e-claude: #b3561a; --e-codex: #1f5fbf; --e-harness: #6d4bd8
 .task-sum .tlim { display: inline-flex; align-items: center; gap: 6px; } .task-sum .tlim .bbar { width: 72px; }
 button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; } button.lnk:hover { text-decoration: underline; }
 .st-wait { color: var(--warn); } .st-bad { color: var(--err); } .st-done { color: var(--muted); } .st-ok { color: var(--ok); }
-.tfilter { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--muted); padding: 18px 0 4px; }
-.tfilter .spacer { flex: 1; }
-.tfilter button { padding: 1px 10px; border-radius: 12px; border: 1px solid var(--line3); color: var(--muted); }
-.tfilter button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+/* A round of agents: a flat block in the conversation, its filter at the top, its results last. */
+.round { min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.round.live { border-color: color-mix(in srgb, var(--ok) 35%, var(--line)); }
+.round-h { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; padding: 8px 12px; }
+.round-toggle { display: inline-flex; align-items: baseline; gap: 8px; flex: 1 1 auto; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.round-toggle b { color: var(--bright); font-weight: 600; white-space: nowrap; }
+.round-chev { flex: none; width: 10px; color: var(--faint); }
+.round-started { min-width: 0; color: var(--muted); font-size: 12px; }
+.round-sum { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.round-state { display: inline-flex; align-items: center; gap: 6px; }
+.round-names { padding: 0 12px 9px 30px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.round-body { display: grid; min-width: 0; padding: 0 12px; border-top: 1px solid var(--line); }
+.rfilter { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding: 10px 0 2px; color: var(--muted); font-size: 12px; }
+.rfilter .spacer { flex: 1; }
+.rfilter button { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 1px 10px 1px 3px; border: 1px solid var(--line3); border-radius: 12px; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.rfilter button:is(.rall, .timeline-density) { padding-left: 10px; }
+.rfilter button[aria-pressed="true"] { border-color: var(--accent); color: var(--bright); }
+.rfilter .agent-avatar { display: inline-grid; flex: none; place-items: center; width: 18px; height: 18px; border-radius: 9px; background: color-mix(in srgb, var(--e, var(--accent)) 18%, transparent); color: var(--e, var(--accent)); font-size: 10px; font-weight: 700; }
+.round-tl { display: grid; gap: 14px; min-width: 0; padding: 12px 0; }
+.round .res { padding: 12px 0; border-top: 1px solid var(--line); }
+.round .tx-empty { padding: 4px 0; }
 .tl { display: grid; gap: 14px; padding: 12px 0 24px; }
 .lane { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; }
 .lane .gut { display: flex; justify-content: center; position: relative; }
@@ -1276,6 +1293,8 @@ button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font
 .lane .open { font-size: 12px; color: var(--accent); justify-self: start; }
 .lane .lres { border: 1px solid color-mix(in srgb, var(--ok) 40%, var(--line)); border-radius: 10px; padding: 8px 14px; font-size: 13px; display: grid; gap: 4px; }
 .lane .lres .rh { font-size: 12px; color: var(--ok); }
+.lane .lres { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 5px 12px; border-radius: 6px; }
+.lane .lres .rst { font-size: 11px; color: var(--accent2); } .lane .lres .rsm { flex: 1 1 200px; min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lane .err-line { font-size: 13px; }
 .evt { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 10px; text-align: center; }
 .evt::before, .evt::after { content: ""; flex: 1; min-width: 16px; height: 1px; background: var(--line); }
@@ -1381,12 +1400,14 @@ button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font
 @media (max-width: 899px) {
   .rtab th, .rtab td { min-width: 130px; padding: 6px 10px; } .rtab th.rk { min-width: 96px; width: 100px; }
   .chips { flex-wrap: nowrap; overflow-x: auto; padding: 8px 0; }
-  .tfilter { display: none; }
-  body[data-task] .tfilter { display: flex; position: sticky; top: 0; z-index: 1; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 8px; padding: 8px 0; background: var(--bg); }
-  body[data-task] .tfilter > :is(span, .timeline-density) { display: none; }
-  body[data-task] .tfilter button { display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 0; border-radius: 17px; background: var(--panel); font-size: 14px; }
-  body[data-task] .tfilter button[aria-pressed="true"] { background: var(--accent-bg); color: var(--bright); }
-  .tfilter .agent-avatar { width: 24px; height: 24px; }
+  .round-h { padding: 8px 10px; }
+  .round-body { padding: 0 10px; }
+  .round-names { padding: 0 10px 9px 28px; }
+  .rfilter { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 8px 10px 2px; }
+  .rfilter .spacer, .rfilter .timeline-density { display: none; }
+  .rfilter button { flex: none; min-height: 34px; padding: 0 12px 0 5px; border-radius: 17px; font-size: 13px; }
+  .rfilter button.rall { padding-left: 12px; }
+  .rfilter .agent-avatar { width: 24px; height: 24px; border-radius: 12px; font-size: 11px; }
   .agent-avatar { display: inline-grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--accent-bg); color: var(--accent); font-size: 11px; font-weight: 700; }
   .thdr .tlink { display: none; }
 }
@@ -1662,7 +1683,10 @@ body[data-work-panel] .pane > .basic-inspector:not([hidden]) { display: grid; po
 
 .result-content { display: grid; gap: 14px; min-width: 0; }
 .result-stack { display: grid; gap: 10px; min-width: 0; }
-.result-stack article { display: grid; gap: 8px; min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow-wrap: anywhere; }
+.result-stack article { display: grid; gap: 8px; align-content: start; min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow-wrap: anywhere; }
+.result-stack .afl { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: 12px; } .result-stack .afl i { font-style: normal; color: var(--faint); }
+.result-stack .cb p { margin: 0 0 4px; } .result-stack .rst { display: inline-block; margin-right: 6px; color: var(--accent2); font-size: 11px; }
+@media (min-width: 900px) { .result-stack { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); } }
 .result-stack header { display: flex; align-items: center; gap: 8px; }
 .result-stack header a { flex: 1; min-width: 0; font-weight: 600; }
 .result-stack .result-open { flex: none; margin: 0; min-height: 32px; }
@@ -6512,16 +6536,18 @@ function decisionCard(d, { onAnswer, busy }) {
     h("div", { class: "al-q" }, "Nothing happens until you choose. An option that opens a PR is checked again when you tap it: if the agent's work moved since, it's refused. The app never merges."));
 }
 
+// resultsView is a round's results: a flat card per agent (its summary, first fields, cost and
+// time), "Compare fields" for the table on a wide screen, and Details in a dialog; the question
+// and its answer, and the task's PR, above them.
 function resultsView(task, { onAnswer } = {}) {
   const el = h("div", { class: "res", "aria-label": "results" });
   const content = h("div", { class: "result-content" });
   const detail = h("dialog", { class: "native-dialog result-detail", "aria-label": "Agent result" });
-  const docked = !narrow();
+  const wide = !narrow();
   let busy = "", selected = "", comparing = false;
-  el.classList.toggle("res-docked", docked);
   el.append(content, detail);
   detail.addEventListener("close", () => { selected = ""; });
-  detail.addEventListener("click", e => { if (!docked && e.target.closest("a[href^='#'], button[data-diff]")) detail.close(); });
+  detail.addEventListener("click", e => { if (e.target === detail || e.target.closest("a[href^='#'], button[data-diff]")) detail.close(); });
   function set(res, meta) {
     const cols = res.columns || [], keys = res.keys || [], pr = res.pr, last = res.last_decision;
     const out = [];
@@ -6534,32 +6560,33 @@ function resultsView(task, { onAnswer } = {}) {
       h("div", { class: "al-h" }, h("span", { class: "al-k" }, "◆ the task's PR"), h("span", { class: "al-t" }, pr.agent + "'s work" + (pr.branch ? " · " + pr.branch : "")),
         pr.pr_url ? h("a", { class: "btn sm", href: safeURL(pr.pr_url), target: "_blank", rel: "noopener" }, prLabel(pr) + " ↗") : null, h("span", { class: "pill" }, "not merged")),
       h("div", { class: "al-q" }, [pr.commit ? "commit " + short(pr.commit) : "", pr.merged ? `${pr.from} on ${pr.branch}, built from the base (${pr.merged})` : "", pr.previous ? "replaces " + pr.previous + "'s" : "", pr.error || "", "merging is yours"].filter(Boolean).join(" · "))));
-    if (!cols.length) { out.push(h("div", { class: "tx-empty" }, "no agent has reported a result yet")); content.replaceChildren(...out); if (detail.open) detail.close(); return; }
+    if (!cols.length) { content.replaceChildren(...out); if (detail.open) detail.close(); return; }
+    const openDetail = (c) => { selected = c.agent.name; drawDetail(c); if (!detail.open) detail.showModal(); };
     // The table: agents across, fields down.
-    const head = docked ? h("tr", {}, h("th", { class: "rk" }, ""), ...cols.map(c => {
+    const head = wide ? h("tr", {}, h("th", { class: "rk" }, ""), ...cols.map(c => {
       const a = c.agent;
       return h("th", { class: "rh " + engClass(a), "data-agent": a.name, scope: "col" },
         h("div", { class: "a1" }, h("span", { class: "dot " + packDot(a.status) }), h("a", { href: agentHref(task, a.name) }, a.name), c.pr ? h("span", { class: "pill ok" }, "PR") : null),
         h("div", { class: "a2" }, engBadge(a), a.role ? h("span", { class: "arole" }, a.role) : null, whereTag(a)),
-        h("button", { type: "button", class: "lnk result-open", onclick: () => { if (docked) { selected = a.name; comparing = false; set(res, meta); } else { selected = a.name; drawDetail(c); detail.showModal(); } } }, "Details"));
+        h("button", { type: "button", class: "lnk result-open", onclick: () => openDetail(c) }, "Details"));
     })) : null;
     const rows = [];
     const fields = [];
     const row = (k, cls, cell) => {
       fields.push([k, cell]);
-      if (docked) rows.push(h("tr", { class: cls || "", "data-key": k }, h("th", { class: "rk", scope: "row" }, k), ...cols.map(c => h("td", { "data-agent": c.agent.name }, cell(c)))));
+      if (wide) rows.push(h("tr", { class: cls || "", "data-key": k }, h("th", { class: "rk", scope: "row" }, k), ...cols.map(c => h("td", { "data-agent": c.agent.name }, cell(c)))));
     };
     function drawDetail(c) {
       const a = c.agent;
       const metaLine = h("div", { class: "result-meta" }, engBadge(a), a.role ? h("span", {}, a.role) : null);
       const metrics = [["Time", fmtDur(c.elapsed_ms || 0)], ["Cost", agentCost(a) === "—" ? "quota" : agentCost(a)], ["Tokens", a.tokens ? fmtTok(a.tokens) : "—"]];
       detail.replaceChildren(...[
-        h("header", {}, docked ? null : h("button", { type: "button", class: "lnk", onclick: () => detail.close() }, "‹ Results"),
+        h("header", {}, h("button", { type: "button", class: "lnk", onclick: () => detail.close() }, "‹ Results"),
           h("h2", {}, a.name), h("a", { href: agentHref(task, a.name) }, "Transcript")),
-        docked ? metaLine : h("div", { class: "result-identity" }, agentAvatar(a), h("div", {}, h("b", {}, a.name), metaLine)),
-        docked ? null : h("div", { class: "result-summary" }, fields[0][1](c)),
-        docked ? null : h("div", { class: "result-metrics" }, ...metrics.map(([label, value]) => h("div", {}, h("small", {}, label), h("b", {}, value)))),
-        ...fields.map(([label, cell], i) => docked || (i > 0 && i < fields.length - 2) ? h("section", {}, h("h3", {}, label), cell(c)) : null),
+        h("div", { class: "result-identity" }, agentAvatar(a), h("div", {}, h("b", {}, a.name), metaLine)),
+        h("div", { class: "result-summary" }, fields[0][1](c)),
+        h("div", { class: "result-metrics" }, ...metrics.map(([label, value]) => h("div", {}, h("small", {}, label), h("b", {}, value)))),
+        ...fields.map(([label, cell], i) => i > 0 && i < fields.length - 2 ? h("section", {}, h("h3", {}, label), cell(c)) : null),
       ].filter(Boolean));
     }
     row("summary", "rsum", c => c.working ? h("span", { class: "w" }, "● still working") : h("div", { class: "cb" }, c.agent.result.status ? h("span", { class: "rst" }, c.agent.result.status) : null, md(c.agent.result.summary || "")));
@@ -6574,40 +6601,23 @@ function resultsView(task, { onAnswer } = {}) {
         : c.diff_url ? h("a", { class: "lnk", href: safeURL(c.diff_url), target: "_blank", rel: "noopener", title: "the branch's diff on GitHub" }, "view ↗") : null));
     row("cost", "rc", c => h("span", {}, agentCost(c.agent) === "—" ? "quota" : agentCost(c.agent), c.agent.tokens ? h("span", { class: "hint" }, " · " + fmtTok(c.agent.tokens)) : null));
     row("time", "rt", c => h("span", {}, fmtDur(c.elapsed_ms || 0)));
-    if (docked) {
-      if (!cols.some(c => c.agent.name === selected)) selected = cols[0].agent.name;
-      out.push(h("div", { class: "result-view-switch" },
-        h("button", { type: "button", class: "btn", "aria-pressed": String(comparing), onclick: () => { comparing = !comparing; set(res, meta); } },
-          comparing ? "Show agent list" : "Compare fields")));
-      if (!comparing) out.push(h("div", { class: "result-list", "aria-label": "Agent results" },
-        h("div", { class: "result-list-head", "aria-hidden": "true" }, ...["Agent", "Status", "Time", "Cost"].map(label => h("span", {}, label))),
-        ...cols.map(c => {
-          const a = c.agent;
-          return h("button", { type: "button", "aria-pressed": String(a.name === selected), onclick: () => { selected = a.name; set(res, meta); content.querySelector('.result-list button[aria-pressed="true"]')?.focus({ preventScroll: true }); } },
-            h("span", {}, h("b", {}, a.name), h("small", {}, [a.role, engName(a)].filter(Boolean).join(" · "))),
-            h("span", {}, h("span", { class: "dot " + packDot(a.status) }), " ", a.result?.status || a.status),
-            h("span", {}, fmtDur(c.elapsed_ms || 0)), h("span", {}, agentCost(a)));
-        })));
-      out.push(h("div", { class: "rwrap", hidden: !comparing }, h("table", { class: "rtab" }, h("thead", {}, head), h("tbody", {}, ...rows))));
-    } else {
-      out.push(h("div", { class: "result-stack", "aria-label": "Agent results" }, ...cols.map(c => {
-        const a = c.agent;
-        return h("article", { class: engClass(a), "data-agent": a.name },
-          h("header", {}, h("span", { class: "dot " + packDot(a.status), "aria-hidden": "true" }), h("a", { href: agentHref(task, a.name) }, a.name),
-            c.pr ? h("span", { class: "pill ok" }, "PR") : null,
-            h("button", { type: "button", class: "lnk result-open", "aria-label": "Result details for " + a.name, onclick: () => { selected = a.name; drawDetail(c); detail.showModal(); } }, "Details")),
-          h("div", { class: "a2" }, engBadge(a), a.role ? h("span", { class: "arole" }, a.role) : null, whereTag(a)),
-          fields[0][1](c),
-          h("div", { class: "result-stack-metrics" }, fields[fields.length - 2][1](c), fields[fields.length - 1][1](c)));
-      })));
-    }
+    if (wide && cols.length > 1) out.push(h("div", { class: "result-view-switch" },
+      h("button", { type: "button", class: "btn sm", "aria-pressed": String(comparing), onclick: () => { comparing = !comparing; set(res, meta); } },
+        comparing ? "Show result cards" : "Compare fields")));
+    out.push(h("div", { class: "result-stack", "aria-label": "Agent results", hidden: wide && comparing }, ...cols.map(c => {
+      const a = c.agent, fl = fieldsOf(a.result).slice(0, 4);
+      return h("article", { class: "rcard " + engClass(a), "data-agent": a.name },
+        h("header", {}, h("span", { class: "dot " + packDot(a.status), "aria-hidden": "true" }), h("a", { href: agentHref(task, a.name) }, a.name),
+          c.pr ? h("span", { class: "pill ok" }, "PR") : null,
+          h("button", { type: "button", class: "lnk result-open", "aria-label": "Result details for " + a.name, onclick: () => openDetail(c) }, "Details")),
+        h("div", { class: "a2" }, engBadge(a), a.role ? h("span", { class: "arole" }, a.role) : null, whereTag(a)),
+        fields[0][1](c),
+        fl.length ? h("div", { class: "afl" }, ...fl.map(([k, v]) => h("span", { title: k + ": " + fieldText(v) }, h("i", {}, k), " ", fieldText(v)))) : null,
+        h("div", { class: "result-stack-metrics" }, fields[fields.length - 2][1](c), fields[fields.length - 1][1](c)));
+    })));
+    if (wide) out.push(h("div", { class: "rwrap", hidden: !comparing }, h("table", { class: "rtab" }, h("thead", {}, head), h("tbody", {}, ...rows))));
     content.replaceChildren(...out);
-    if (docked && !comparing) {
-      drawDetail(cols.find(c => c.agent.name === selected));
-      detail.setAttribute("open", "");
-    } else if (docked) {
-      detail.removeAttribute("open");
-    } else if (detail.open) {
+    if (detail.open) {
       const match = cols.find(c => c.agent.name === selected);
       if (match) drawDetail(match);
       else detail.close();
@@ -6621,22 +6631,60 @@ function showTask(id) {
   document.body.dataset.task = "";
   taskIds.add(id);
   let meta = null, roster = taskCache.get(id) || null, closed = false, items = [], more = false, loading = false, current = "";
-  let mode = store.get("rux.tl.mode") === "steps" ? "steps" : "milestones", filter = "";
+  // Rounds (rounds.go): the agents the orchestrator started together. Each is a block in the
+  // conversation where it started, with its own filter, timeline and results; rstate keeps each
+  // one's filter, density, whether it's open and its results view across redraws.
+  let rounds = [];
+  const rstate = new Map();
+  const rs = (n) => {
+    if (!rstate.has(n)) { const o = store.get(`rux.round.${id}.${n}`); rstate.set(n, { filter: "", steps: false, items: null, open: o === "1" ? true : o === "0" ? false : null, view: null, resKey: "" }); }
+    return rstate.get(n);
+  };
   const main = $("#main");
   const tl = h("div", { class: "tl", "aria-label": "timeline" });
-  const filt = h("div", { class: "tfilter" });
   const empty = h("div", { class: "tx-empty", hidden: true }, "nothing in this task's timeline yet");
   const phone = narrow() && !WORK_PANEL;
   let resData = null;
-  const rview = resultsView(id, {
-    onAnswer: async (d, option, decline) => {
-      try { await api("POST", `/api/threads/${encodeURIComponent(id)}/decision`, decline ? { id: d.id, decline: true } : { id: d.id, option }); } catch (err) { alert(err.message); }
-      await loadResults();
-    } });
-  function drawResults() {
-    rview.el.hidden = !resData || !(resData.compare || resData.decision || resData.last_decision || resData.pr);
-    if (!rview.el.hidden) rview.set(resData, meta);
+  const onAnswer = async (d, option, decline) => {
+    try { await api("POST", `/api/threads/${encodeURIComponent(id)}/decision`, decline ? { id: d.id, decline: true } : { id: d.id, option }); } catch (err) { alert(err.message); }
+    await loadResults();
+  };
+  // rview has what belongs to no round: a question asked before any agent started.
+  const rview = resultsView(id, { onAnswer });
+  // roundAt is the round started last at or before ts; roundOfAgent the round an agent started in.
+  const roundAt = (ts) => { let n = 0; for (const r of rounds) if (r.start_ts <= ts) n = r.n; return n; };
+  const roundOfAgent = (a) => a.round || rounds.findLast(r => r.agents.some(x => x.id === a.id || x.name === a.name))?.n || 0;
+  // resFor is round n's part of the results: the cards of its agents that reported (the one its
+  // filter shows, if any), the question asked since it started (and before the next), and the PR
+  // from its agent's work.
+  function resFor(n) {
+    if (!resData) return null;
+    const f = n ? rs(n).filter : "";
+    const cols = (resData.columns || []).filter(c => c.agent.result && roundOfAgent(c.agent) === n && (!f || c.agent.name === f));
+    const keys = (resData.keys || []).filter(k => cols.some(c => c.agent.result?.fields?.[k] != null));
+    const d = resData.decision, last = resData.last_decision, pr = resData.pr;
+    return { ...resData, columns: cols, keys,
+      decision: d && roundAt(Date.parse(d.created)) === n ? d : null,
+      last_decision: !d && last && roundAt(Date.parse(last.at)) === n ? last : null,
+      pr: pr && roundOfAgent({ name: pr.agent, id: pr.agent_id }) === n ? pr : null };
   }
+  // shows: a round's results appear once one of its agents reported, or it has a question or a PR.
+  const shows = (res) => !!res && (res.columns.some(c => c.agent.result) || !!res.decision || !!res.last_decision || !!res.pr);
+  function drawRoundRes(n) {
+    const st = rs(n), res = resFor(n);
+    st.view ||= resultsView(id, { onAnswer });
+    st.view.el.hidden = !shows(res);
+    const key = JSON.stringify(res);
+    if (!st.view.el.hidden && key !== st.resKey) { st.resKey = key; st.view.set(res, meta); }
+  }
+  function drawResults() {
+    const res = resFor(0);
+    rview.el.hidden = !shows(res);
+    if (!rview.el.hidden) rview.set(res, meta);
+    for (const r of rounds) drawRoundRes(r.n);
+    if (rounds.length) drawTL(); // a round's summary and default fold follow its results
+  }
+  const decisionEl = () => document.querySelector(".pnote2.decide") || rview.el;
   let resT = null, resLoading = false;
   const loadResultsSoon = () => { clearTimeout(resT); resT = setTimeout(() => loadResults(), 300); };
   async function loadResults() {
@@ -6654,7 +6702,7 @@ function showTask(id) {
     } catch (err) { console.warn(err); }
     resLoading = false;
   }
-  const colEl = h("div", { class: "col" }, filt, empty, tl, rview.el);
+  const colEl = h("div", { class: "col" }, empty, tl, rview.el);
   main.replaceChildren(colEl);
   const titleEl = h("span", { class: "title" }, ""), pillBox = h("span", { style: "display:contents" }), projEl = h("span", { class: "tproj" });
   const back = h("a", { class: "back", href: "#/", "aria-label": phone ? "Back to Today" : "Back", onclick: (e) => {
@@ -6704,21 +6752,12 @@ function showTask(id) {
   $("#ftr-in").replaceChildren(comp.el);
   $("#ftr").hidden = false;
 
-  function drawFilter() {
-    const b = (on, label, f, cls, avatar) => h("button", { type: "button", class: cls, "aria-pressed": on ? "true" : "false", onclick: f }, avatar, label);
-    filt.replaceChildren(h("span", {}, "show"),
-      b(!filter, "all agents", () => { filter = ""; drawFilter(); load(); }),
-      ...agentsOf(roster).map(a => b(filter === a.name, a.name, () => { filter = a.name; drawFilter(); load(); }, "", phone ? agentAvatar(a) : null)),
-      h("span", { class: "spacer" }),
-      b(mode === "milestones", "milestones", () => { mode = "milestones"; store.set("rux.tl.mode", mode); drawFilter(); load(); }, "timeline-density"),
-      b(mode === "steps", "every step", () => { mode = "steps"; store.set("rux.tl.mode", mode); drawFilter(); load(); }, "timeline-density"));
-  }
   function drawHead() {
     if (!meta) return;
     titleEl.textContent = meta.title;
     projEl.textContent = projName(meta.project);
     const pk = resData ? resData.pr : meta.task_pr, needs = resData ? !!resData.decision : !!meta.decision;
-    pillBox.replaceChildren(...[taskPill(roster), needs ? h("button", { type: "button", class: "pill warn", "data-needs": "decision", onclick: () => rview.el.scrollIntoView({ block: "nearest" }) }, h("span", { class: "dot waiting" }), "needs your answer") : null,
+    pillBox.replaceChildren(...[taskPill(roster), needs ? h("button", { type: "button", class: "pill warn", "data-needs": "decision", onclick: () => decisionEl().scrollIntoView({ block: "nearest" }) }, h("span", { class: "dot waiting" }), "needs your answer") : null,
       pk ? h("span", { class: "pill ok" }, "◆ " + pk.agent + (pk.pr ? " · PR #" + pk.pr : "")) : null, meta.branch ? h("span", { class: "pill shrink", title: "branch" }, ico(ICON_BRANCH, 13), h("span", { class: "pt" }, meta.branch)) : null].filter(Boolean));
     const list = agentsOf(roster), sp = roster?.spend;
     const cost = sp ? sp.usd : list.reduce((n, a) => n + (a.cost || 0), 0), tok = sp ? sp.tokens : list.reduce((n, a) => n + (a.tokens || 0), 0);
@@ -6749,26 +6788,27 @@ function showTask(id) {
       h("span", {}, h("b", {}, agentElapsed(roster?.orchestrator || meta)), " elapsed"), limEl, guestShareChip(roster?.guest), inspector ? null : stopAll].filter(x => x != null)); // null children would print "null"
   }
   function setRoster(r) {
-    const names = agentsOf(roster).map(a => a.name).join();
     roster = r;
+    if (r.rounds && r.rounds.length > rounds.length) rounds = r.rounds; // a new round: its block shows before its first event loads
     rv?.set(r);
-    if (agentsOf(r).map(a => a.name).join() !== names) drawFilter();
     drawHead();
     if (items.length) drawTL(); // the running marks follow the agents' status
     loadResultsSoon(); // a result came in, or an agent's status changed
   }
 
-  // The timeline: lane blocks of consecutive items from one agent; your messages stand alone.
+  // The timeline: lane blocks of consecutive items from one agent; your messages stand alone. The
+  // orchestrator's conversation flows down the page; each round of agents is a block in it, where
+  // its first agent started.
   const byName = (n) => agentsOf(roster).find(a => a.name === n) || { name: n };
   const tm = (ts) => ts ? new Date(ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
   const mark = (it, a, lastStep) => it.ok === true ? h("span", { class: "mk st-ok" }, "✓") : it.ok === false ? h("span", { class: "mk st-bad" }, "✗")
     : lastStep && a.status === "running" ? h("span", { class: "mk st-wait" }, "…") : null;
-  function drawTL() {
+  // flow draws items (and, in the conversation, round blocks: {block: round}) as lanes and events.
+  function flow(seq) {
     const out = [];
-    if (more) out.push(h("button", { type: "button", class: "tl-more", onclick: () => load(items[0]?.ts) }, "load earlier"));
     let lane = null;
     const lastStepOf = new Map();
-    items.forEach((it, i) => { if (it.kind === "step" || it.kind === "steps") lastStepOf.set(it.agent, i); });
+    seq.forEach((it, i) => { if (it.kind === "step" || it.kind === "steps") lastStepOf.set(it.agent, i); });
     const close = () => {
       if (lane && lane.a.name !== "orchestrator") lane.body.append(h("a", { class: "open", href: agentHref(id, lane.a.name) }, `open ${lane.a.name} ›`));
       if (lane) { lane.who.append(...(lane.steps ? [h("span", {}, plural(lane.steps, "step"))] : []), h("span", { class: "t" }, tm(lane.t0) + (lane.t1 && tm(lane.t1) !== tm(lane.t0) ? "–" + tm(lane.t1) : ""))); }
@@ -6783,12 +6823,12 @@ function showTask(id) {
       lane = { a, body, who, steps: 0, t0: it.first_ts || it.ts, t1: it.ts };
       return lane;
     };
-    let spawns = null;
-    items.forEach((it, i) => {
-      if (it.kind !== "spawn") spawns = null;
+    seq.forEach((it, i) => {
+      if (it.block) { close(); out.push(roundBlock(it.block)); return; }
+      if (it.kind === "spawn") return; // its round's header says who started
       if (it.kind === "user") { close(); out.push(h("div", { class: "ubub" }, h("span", { class: "who" }, "you · " + tm(it.ts)), h("div", { class: "user" }, h("div", { class: "ub" }, it.text)))); return; }
       if (it.kind === "message") { close(); out.push(h("div", { class: "evt" }, h("span", {}, it.from || "you", " → ", h("a", { href: agentHref(id, it.to) }, it.to), ": ", h("span", { class: "dm" }, it.text)))); return; }
-      if (it.kind === "decision" || it.kind === "decision_answer" || it.kind === "pr") { close(); out.push(h("div", { class: "evt lpick" + (it.kind === "decision" ? " need" : ""), "data-kind": it.kind }, h("span", {}, h("span", { class: "rh" }, it.kind === "pr" ? "◆ " : it.kind === "decision" ? "● " : "✓ "), it.kind === "decision" ? h("button", { type: "button", class: "lnk", onclick: () => rview.el.scrollIntoView({ block: "nearest" }) }, it.text) : h("span", {}, it.text)))); return; }
+      if (it.kind === "decision" || it.kind === "decision_answer" || it.kind === "pr") { close(); out.push(h("div", { class: "evt lpick" + (it.kind === "decision" ? " need" : ""), "data-kind": it.kind }, h("span", {}, h("span", { class: "rh" }, it.kind === "pr" ? "◆ " : it.kind === "decision" ? "● " : "✓ "), it.kind === "decision" ? h("button", { type: "button", class: "lnk", onclick: () => decisionEl().scrollIntoView({ block: "nearest" }) }, it.text) : h("span", {}, it.text)))); return; }
       if (it.kind === "budget") { close(); out.push(h("div", { class: "evt" }, h("span", {}, h("span", { class: "rh" }, "$ "), it.agent && it.agent !== "orchestrator" ? h("a", { href: agentHref(id, it.agent) }, it.agent) : null, it.agent && it.agent !== "orchestrator" ? ": " : "", it.text))); return; }
       if (it.kind === "end" && it.ok !== false) return; // a turn ending is no news; a stop or an error is
       const L = laneFor(it);
@@ -6802,23 +6842,11 @@ function showTask(id) {
             mark(it, a, lastStepOf.get(it.agent) === i)));
           break;
         }
-        case "spawn": {
-          const who = h("a", { href: agentHref(id, it.to) }, it.to);
-          if (spawns) { spawns.n++; spawns.names.append(", ", who); spawns.count.textContent = plural(spawns.n, "agent"); break; }
-          const count = h("span", {}, "1 agent"), names = h("span", {}, who);
-          L.body.append(h("div", { class: "evt" }, h("span", {}, "started ", count, " · ", names)));
-          spawns = { n: 1, count, names };
-          break;
-        }
         case "result": {
+          // The result itself is a card after the round's timeline; here, that it came.
           const r = byName(a.name).result;
-          const details = [...fieldsOf(r).map(([k, v]) => k + ": " + fieldText(v)), r?.branch || ""].filter(Boolean);
-          const result = window.ruxUI?.render({ root: "result", elements: {
-            result: { type: "Card", props: { title: "Reported its result", subtitle: r?.status }, children: details.length ? ["summary", "details"] : ["summary"] },
-            summary: { type: "Text", props: { text: it.text || r?.summary || "" } },
-            details: { type: "Text", props: { text: details.join(" · "), tone: "muted" } },
-          } }, { locked: true });
-          L.body.append(h("div", { class: "lres" }, result || it.text));
+          L.body.append(h("div", { class: "lres" }, h("span", { class: "rh" }, "✓ Reported its result"), r?.status ? h("span", { class: "rst" }, r.status) : null,
+            h("span", { class: "rsm" }, plainMd(it.text || r?.summary || ""))));
           break;
         }
         case "end": L.body.append(h("div", { class: "done" }, it.text || "stopped")); break;
@@ -6826,10 +6854,80 @@ function showTask(id) {
       }
     });
     close();
+    return out;
+  }
+  // roundInfo is how a round is doing, from the roster: its agents, who works, who reported, cost.
+  function roundInfo(r) {
+    const all = agentsOf(roster), list = r.agents.map(x => all.find(a => a.id && a.id === x.id) || byName(x.name));
+    const working = list.filter(agentActive).length, needs = list.filter(a => a.needs_input).length;
+    const reported = list.filter(a => a.result).length, failed = list.filter(a => a.status === "failed" || a.status === "lost").length;
+    const cost = list.reduce((n, a) => n + (a.cost || 0), 0);
+    const ends = list.map(a => Date.parse(a.result?.reported || a.replied || "") || 0);
+    const end = working || needs ? Date.now() : Math.max(r.start_ts, ...ends);
+    const done = !!roster && !working && !needs;
+    const outcome = working ? `${working} working` : needs ? "needs your input" : [reported ? `${reported} reported` : "", failed ? `${failed} failed` : ""].filter(Boolean).join(" · ") || "done";
+    return { list, working, needs, reported, failed, cost, metered: list.some(a => a.usage || a.cost), dur: end - r.start_ts, done, outcome };
+  }
+  function roundBlock(r) {
+    const st = rs(r.n), info = roundInfo(r), last = rounds[rounds.length - 1]?.n === r.n;
+    drawRoundRes(r.n);
+    const asks = !!resFor(r.n)?.decision;
+    // A finished round folds to its summary line, unless it's the latest or has a question; yours to change.
+    const open = asks || (st.open ?? (!info.done || last));
+    const names = r.agents.map(x => x.name);
+    const toggle = h("button", { type: "button", class: "round-toggle", "aria-expanded": String(open), "aria-controls": `round-${r.n}`,
+      onclick: () => { st.open = !open; store.set(`rux.round.${id}.${r.n}`, st.open ? "1" : "0"); drawTL(); } },
+      h("span", { class: "round-chev", "aria-hidden": "true" }, open ? "▾" : "▸"), h("b", {}, "Round " + r.n),
+      h("span", { class: "round-started" }, `started ${plural(names.length, "agent")} · ${tm(r.start_ts)}`));
+    const sum = h("span", { class: "round-sum" },
+      h("span", { class: "round-state " + (info.working ? "running" : info.needs ? "st-wait" : info.failed ? "st-bad" : info.done ? "st-ok" : "") },
+        h("span", { class: "dot " + (info.working ? "running" : info.needs ? "provisioning" : info.failed ? "failed" : "idle"), "aria-hidden": "true" }), info.outcome),
+      info.metered ? h("span", {}, fmtUSD(info.cost)) : null, info.dur > 0 ? h("span", {}, fmtDur(info.dur)) : null);
+    const head = h("header", { class: "round-h" }, toggle, sum);
+    const el = h("section", { class: "round" + (info.working ? " live" : ""), "data-round": String(r.n), "data-state": info.done ? "done" : "running", "aria-label": "Round " + r.n });
+    if (!open) {
+      el.append(head, h("div", { class: "round-names" }, names.join(", ")));
+      return el;
+    }
+    // Its filter: everyone, or one agent; it narrows this round's timeline and results only.
+    const b = (on, label, f, cls, lead) => h("button", { type: "button", class: cls || "", "aria-pressed": on ? "true" : "false", onclick: f }, lead, label);
+    const pick = (f) => { st.filter = f; drawRoundRes(r.n); drawTL(); };
+    const filt = h("div", { class: "rfilter", role: "toolbar", "aria-label": `Show in round ${r.n}` },
+      b(!st.filter, "All", () => pick(""), "rall"),
+      ...info.list.map(a => b(st.filter === a.name, a.name, () => pick(st.filter === a.name ? "" : a.name), engClass(a), agentAvatar(a))),
+      h("span", { class: "spacer" }),
+      phone ? null : b(!st.steps, "milestones", () => { st.steps = false; drawTL(); }, "timeline-density"),
+      phone ? null : b(st.steps, "every step", async () => { st.steps = true; await loadRound(r.n); drawTL(); }, "timeline-density"));
+    const f = st.filter;
+    const its = (st.steps && st.items ? st.items : items.filter(it => it.round === r.n)).filter(it => !f || it.agent === f || it.to === f);
+    const body = flow(its);
+    const tlEl = h("div", { class: "round-tl", "aria-label": `Round ${r.n} timeline` }, ...(body.length ? body : [h("div", { class: "tx-empty" }, f ? `nothing from ${f} yet` : "no activity yet")]));
+    el.append(head, h("div", { class: "round-body", id: `round-${r.n}` }, filt, tlEl, st.view.el));
+    return el;
+  }
+  function drawTL() {
+    const out = [];
+    if (more) out.push(h("button", { type: "button", class: "tl-more", onclick: () => load(items[0]?.ts) }, "load earlier"));
+    // The conversation, with each round where it started.
+    const seq = [], pending = [...rounds].sort((a, b) => a.start_ts - b.start_ts || a.n - b.n);
+    for (const it of items) {
+      if (it.round) continue;
+      while (pending.length && pending[0].start_ts <= it.ts) seq.push({ block: pending.shift() });
+      seq.push(it);
+    }
+    seq.push(...pending.map(r => ({ block: r })));
+    out.push(...flow(seq));
     const stick = main.scrollHeight - main.scrollTop - main.clientHeight < 80;
     tl.replaceChildren(...out);
-    empty.hidden = items.length > 0;
+    empty.hidden = items.length > 0 || rounds.length > 0;
     if (stick) main.scrollTop = main.scrollHeight;
+  }
+  // loadRound fetches a round's every step, for its "every step" view.
+  async function loadRound(n) {
+    try {
+      const r = await api("GET", `/api/threads/${id}/timeline?` + new URLSearchParams({ round: n, mode: "steps", limit: 1000 }));
+      if (!closed) rs(n).items = r.items;
+    } catch (err) { console.warn(err); }
   }
   let loadT = null;
   const loadSoon = () => { clearTimeout(loadT); loadT = setTimeout(() => load(), 250); };
@@ -6837,13 +6935,15 @@ function showTask(id) {
     if (closed || loading) { if (!before) loadSoon(); return; }
     loading = true;
     try {
-      const q = new URLSearchParams({ mode: phone ? "milestones" : mode, limit: before ? 400 : 300 });
-      if (filter) q.set("agent", filter);
+      const q = new URLSearchParams({ mode: "milestones", limit: before ? 400 : 300 });
       if (before) q.set("before", before);
       const r = await api("GET", `/api/threads/${id}/timeline?` + q);
       if (closed) return;
       const first = !items.length;
       items = before ? [...r.items, ...items] : r.items; more = r.more;
+      rounds = r.rounds || rounds;
+      for (const [n, st] of rstate) if (st.steps) await loadRound(n);
+      drawResults();
       drawTL();
       if (first && !before) main.scrollTop = main.scrollHeight;
     } catch (err) { console.warn(err); }
@@ -6858,7 +6958,6 @@ function showTask(id) {
     } catch (err) { console.warn(err); }
   }
   if (roster) setRoster(roster);
-  drawFilter();
   refresh(); load(); loadResults(); drawResults();
   let reviewTimer = 0;
   const stopFeed = taskFeed(id, setRoster, () => { loadSoon(); loadResultsSoon(); clearTimeout(reviewTimer); if (taskReview) reviewTimer = setTimeout(taskReview.reload, 400); });

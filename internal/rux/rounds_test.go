@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
+	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -216,5 +219,157 @@ func TestRoundsAPI(t *testing.T) {
 		if strings.Join(got, ",") != "impl-claude:1,impl-codex:1,critic:2,tester:2" {
 			t.Errorf("summary agents: %v", got)
 		}
+	}
+}
+
+// Two rounds in headless Chrome: each is a block where it started, in order, with its own filter
+// and its results after its timeline; filtering one leaves the other alone; a finished round folds
+// to a summary line and opens again; the phone has the same at 390px.
+func TestWebAgentRounds(t *testing.T) {
+	s, th := roundsDemo(t)
+	app, _ := s.routes()
+	if addr := os.Getenv("RUX_ROUNDS_DEMO"); addr != "" { // a long-running demo, for trying it (go test -timeout 0)
+		ln, err := net.Listen("tcp", addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("demo on http://%s/#/t/T2", addr)
+		go http.Serve(ln, app)
+		select {}
+	}
+	p := openWebPage(t, s.userOnly(app), "/?panel&bar#/t/T2", 1440, 900, false)
+	strs := func(expr string) []string {
+		var v []string
+		p.b.eval(expr, &v)
+		return v
+	}
+	p.wait("two rounds", `document.querySelectorAll(".tl > .round").length === 2 && !!document.querySelector('.round[data-round="2"] .res:not([hidden]) .rcard')`)
+	if got := strings.Join(strs(`[...document.querySelectorAll(".tl > .round")].map(e => e.dataset.round)`), ","); got != "1,2" {
+		t.Errorf("rounds in order: %s", got)
+	}
+	// Chronological: the plan, round 1, the orchestrator's verdict, your ask, round 2.
+	var order []string
+	p.b.eval(`[...document.querySelectorAll(".tl > *")].map(e => e.matches(".round") ? "round " + e.dataset.round : e.matches(".ubub") ? "you: " + e.innerText.split("\n").pop().slice(0, 12) : e.matches(".lane") ? e.dataset.agent + ": " + e.querySelector(".bubble")?.innerText.slice(0, 12) : e.className)`, &order)
+	if got := strings.Join(order, " | "); got != "you: /bake-off Ca | orchestrator: Starting two | round 1 | orchestrator: Both reporte | you: Good. Have a | orchestrator: Starting a r | round 2" {
+		t.Errorf("the conversation: %s", got)
+	}
+	// Round 1 is done and not the latest: folded to a summary line.
+	r1 := `.round[data-round="1"]`
+	p.wait("round 1 folded", `document.querySelector('`+r1+` .round-toggle').getAttribute("aria-expanded") === "false" && !document.querySelector('`+r1+` .round-body')`)
+	if sum := p.text(r1); !strings.Contains(sum, "Round 1") || !strings.Contains(sum, "started 2 agents") || !strings.Contains(sum, "2 reported") || !strings.Contains(sum, "$2.50") || !strings.Contains(sum, "impl-claude, impl-codex") {
+		t.Errorf("round 1's summary: %q", sum)
+	}
+	// Round 2 runs: open, live, its filter at its start, its results (the tester's, the question) after
+	// its timeline; the reviewer, still at work, has no card yet.
+	r2 := `.round[data-round="2"]`
+	if st := strs(`[document.querySelector('` + r2 + `').dataset.state, document.querySelector('` + r2 + ` .round-sum').innerText]`); st[0] != "running" || !strings.Contains(st[1], "1 working") {
+		t.Errorf("round 2's state: %v", st)
+	}
+	if got := strings.Join(strs(`[...document.querySelectorAll('`+r2+` .rfilter button:not(.timeline-density)')].map(e => e.textContent)`), ","); got != "All,Ccritic,Ctester" && got != "All,Hcritic,Ctester" {
+		t.Errorf("round 2's filter: %s", got)
+	}
+	if got := strings.Join(strs(`[...document.querySelectorAll('`+r2+` .round-body > *')].map(e => e.className.split(" ")[0])`), ","); got != "rfilter,round-tl,res" {
+		t.Errorf("round 2's parts: %s", got)
+	}
+	if got := strings.Join(strs(`[...document.querySelectorAll('`+r2+` .rcard')].map(e => e.dataset.agent)`), ","); got != "tester" {
+		t.Errorf("round 2's result cards: %s", got)
+	}
+	p.wait("the question in round 2", `!!document.querySelector('`+r2+` .res .pnote2.decide') && !document.querySelector('`+r1+` .pnote2.decide')`)
+	// Open round 1: its filter, its two result cards, no question.
+	p.b.eval(`document.querySelector('`+r1+` .round-toggle').click()`, nil)
+	p.wait("round 1 open", `!!document.querySelector('`+r1+` .rfilter') && document.querySelectorAll('`+r1+` .rcard').length === 2`)
+	if got := strings.Join(strs(`[...document.querySelectorAll('`+r1+` .rfilter button:not(.timeline-density)')].map(e => e.querySelector(".agent-avatar") ? e.textContent.slice(1) : e.textContent)`), ","); got != "All,impl-claude,impl-codex" {
+		t.Errorf("round 1's filter: %s", got)
+	}
+	lanes := func(sel string) string {
+		return strings.Join(strs(`[...new Set([...document.querySelectorAll('`+sel+` .round-tl .lane')].map(e => e.dataset.agent))]`), ",")
+	}
+	if l := lanes(r1); l != "impl-claude,impl-codex" {
+		t.Errorf("round 1's lanes: %s", l)
+	}
+	if l := lanes(r2); l != "critic,tester" {
+		t.Errorf("round 2's lanes: %s", l)
+	}
+	p.notWiderThan(1440)
+	// Filter round 1 to impl-codex: its lanes and cards narrow; round 2's don't.
+	p.b.eval(`[...document.querySelectorAll('`+r1+` .rfilter button')].find(e => e.textContent.endsWith("impl-codex")).click()`, nil)
+	p.wait("round 1 filtered", `[...document.querySelectorAll('`+r1+` .round-tl .lane')].every(e => e.dataset.agent === "impl-codex") && document.querySelectorAll('`+r1+` .rcard').length === 1`)
+	if l := lanes(r2); l != "critic,tester" {
+		t.Errorf("round 2's lanes after filtering round 1: %s", l)
+	}
+	if got := strings.Join(strs(`[...document.querySelectorAll('`+r2+` .rfilter button[aria-pressed=true]')].map(e => e.textContent)`), ","); !strings.HasPrefix(got, "All") {
+		t.Errorf("round 2's filter after filtering round 1: %s", got)
+	}
+	if got := strings.Join(strs(`[...document.querySelectorAll('`+r1+` .rcard')].map(e => e.dataset.agent)`), ","); got != "impl-codex" {
+		t.Errorf("round 1's filtered cards: %s", got)
+	}
+	// And round 2 to the tester: round 1 stays on impl-codex.
+	p.b.eval(`[...document.querySelectorAll('`+r2+` .rfilter button')].find(e => e.textContent.endsWith("tester")).click()`, nil)
+	p.wait("round 2 filtered", `lanes = [...document.querySelectorAll('`+r2+` .round-tl .lane')], lanes.length > 0 && lanes.every(e => e.dataset.agent === "tester")`)
+	if l := lanes(r1); l != "impl-codex" {
+		t.Errorf("round 1's lanes after filtering round 2: %s", l)
+	}
+	// Every step, in one round only.
+	p.b.eval(`[...document.querySelectorAll('`+r1+` .rfilter button')].find(e => e.textContent === "every step").click()`, nil)
+	p.wait("round 1's every step", `document.querySelector('`+r1+` .timeline-density[aria-pressed=true]').textContent === "every step" && document.querySelector('`+r2+` .timeline-density[aria-pressed=true]').textContent === "milestones"`)
+	// The agent's own chat still opens from its lane.
+	p.b.eval(`document.querySelector('`+r1+` .lane .open').click()`, nil)
+	p.wait("impl-codex's chat", `location.hash === "#/t/T2/a/impl-codex" && document.querySelector(".tx")?.innerText.includes("Money.SumExact")`)
+	p.noErrors()
+
+	// Live: the reviewer reports; round 2 shows its card after its timeline.
+	p.b.navigate(p.url + "/?panel&bar#/t/T2")
+	p.wait("round 2 again", `document.querySelectorAll('`+r2+` .rcard').length >= 1`)
+	if err := s.reportResult(th["C2"], authapi.AgentResult{Summary: "The fix is right; one nit on naming.", Status: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	p.wait("the reviewer's card in round 2", `[...document.querySelectorAll('`+r2+` .rcard')].map(e => e.dataset.agent).join() === "critic,tester" && document.querySelectorAll('`+r1+` .rcard').length === 2`)
+
+	// The phone.
+	p.b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": true})
+	p.b.navigate(p.url + "/?phone#/t/T2")
+	p.wait("the phone's rounds", `document.querySelectorAll(".tl > .round").length === 2 && !!document.querySelector('`+r2+` .rfilter .agent-avatar')`)
+	p.notWiderThan(390)
+	p.noErrors()
+	roundShots(p, r1)
+}
+
+// roundShots saves the screenshots of rounds (RUX_SHOTS): the desktop's Work view at 1440 and the
+// phone at 390, each with round 1 folded, both rounds open, and round 1 filtered to one agent.
+func roundShots(p *webPage, r1 string) {
+	if os.Getenv("RUX_SHOTS") == "" {
+		return
+	}
+	for _, v := range []struct {
+		name, path string
+		w, h       int
+		mobile     bool
+		doc        string
+	}{
+		{"desktop", "/#/t/T2", 1440, 1300, false, `document.querySelector(".apanel-f")?.contentDocument`},
+		{"phone", "/?phone#/t/T2", 390, 1500, true, `document`},
+	} {
+		scale := 1
+		if v.mobile {
+			scale = 2
+		}
+		p.b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": v.w, "height": v.h, "deviceScaleFactor": scale, "mobile": v.mobile})
+		p.b.eval(`localStorage.removeItem("rux.round.T2.1"), true`, new(bool))
+		p.b.navigate(p.url + v.path)
+		d := `(` + v.doc + `)`
+		p.wait(v.name+" rounds", d+`?.querySelectorAll(".tl > .round").length === 2 && !!`+d+`.querySelector('.round[data-round="2"] .rcard')`)
+		p.b.eval(d+`.querySelector('`+r1+`').scrollIntoView({block: "start"})`, nil)
+		time.Sleep(300 * time.Millisecond)
+		p.shot("rounds-collapsed-" + v.name + ".png")
+		p.b.eval(d+`.querySelector('`+r1+` .round-toggle').click()`, nil)
+		p.wait(v.name+" round 1 open", d+`.querySelectorAll('`+r1+` .rcard').length === 2`)
+		p.b.eval(d+`.querySelector('`+r1+`').scrollIntoView({block: "start"})`, nil)
+		time.Sleep(300 * time.Millisecond)
+		p.shot("rounds-two-" + v.name + ".png")
+		p.b.eval(`[...`+d+`.querySelectorAll('`+r1+` .rfilter button')].find(e => e.textContent.endsWith("impl-codex")).click()`, nil)
+		p.wait(v.name+" round 1 filtered", d+`.querySelectorAll('`+r1+` .rcard').length === 1`)
+		p.b.eval(d+`.querySelector('`+r1+`').scrollIntoView({block: "start"})`, nil)
+		time.Sleep(300 * time.Millisecond)
+		p.shot("rounds-filtered-" + v.name + ".png")
 	}
 }
