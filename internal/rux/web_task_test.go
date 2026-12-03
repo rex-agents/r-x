@@ -514,7 +514,8 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.b.eval(`document.querySelector(".sidebar-search").click()`, nil)
 	p.wait("the desktop shortcut hints", `document.querySelectorAll("#command-palette[open] .palette-row-status kbd").length === 4`)
 	p.shot("desktop-command-palette.png")
-	p.b.eval(`document.querySelector(".palette-input button").click()`, nil)
+	p.b.eval(`document.elementFromPoint(1, 1).dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 1, clientY: 1 }))`, nil)
+	p.wait("palette dismissed by the backdrop", `!document.querySelector("#command-palette[open]")`)
 	for _, create := range []struct{ action, view, selector, shot string }{
 		{"New thread", "daily", ".composer-card", "desktop-new-thread.png"},
 		{"New project", "all", "button.run", "desktop-new-project.png"},
@@ -585,6 +586,15 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.shot("desktop-work-sidebar-collapsed.png")
 	p.b.eval(`document.querySelector("#work-sidebar-expand").click()`, nil)
 	p.wait("an expanded Work sidebar", `document.querySelector(".pack-main").offsetWidth > 0`)
+	p.wait("thread title status and metadata", `document.querySelector("#work-context-status.pill.ok:not([hidden])") &&
+		document.querySelector("#work-context-meta").textContent.includes("task/cart-rounding") &&
+		document.querySelector("#work-context-meta").textContent.includes("opus")`)
+	p.b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 390, "height": 844, "deviceScaleFactor": 1, "mobile": true})
+	p.wait("the selected task on mobile", `location.hash === "#/t/T" && !!document.querySelector(".tl .lane")`)
+	p.shot("phone-resized-task.png")
+	p.b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": false})
+	p.wait("the selected task after widening", `location.hash.startsWith("#/home/t/T?") &&
+		!!document.querySelector(".apanel-f").contentDocument?.querySelector(".task-inspector-agent")`)
 	p.shot("desktop-work-task-wide.png")
 	p.b.eval(`document.querySelector(".apanel-f").contentDocument.querySelector(".task-inspector-agent[href$='/impl-codex']").click()`, nil)
 	p.wait("agent chat inside the Work sidebar", `(() => {

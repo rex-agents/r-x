@@ -541,7 +541,7 @@ a.fchip:hover { border-color: var(--accent-dim); }
   body:has(.pack.split.sidebar-collapsed) #work-sidebar-expand { display: inline-flex; }
   body:has(.pack.split) #top > :is(#topmon, #topset) { display: none; }
   .pack.split .work-sidebar-brand { gap: 4px; }
-  .work-sidebar-brand > .logo { margin-right: auto; }
+  .work-sidebar-brand > .seg2 { margin-left: auto; }
   .work-sidebar-brand .work-icon-tool { width: 29px; height: 30px; display: grid; place-items: center; }
   .work-sidebar-brand .work-tool-icon { display: flex; }
   .work-sidebar-brand .work-tool-label { display: none; }
@@ -560,6 +560,8 @@ body[data-work-panel][data-view="thread"] #ftr .composer-card { border-radius: 2
   body:has(.pack.split) #top > :is(.strip, .spacer) { display: none; }
   body:has(.pack.split) #toptools { flex: none; gap: 10px; }
   body:has(.pack.split) .work-context { display: grid; flex: 1 1 0; min-width: 0; gap: 2px; }
+  .work-context-heading { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .work-context-heading .pill { flex: none; }
   .work-context :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .work-context small { color: var(--muted); font-size: 11.5px; }
   body:has(.pack.split) .pack-main { position: fixed; inset: 0 auto 0 0; width: var(--work-sidebar-width); }
@@ -1505,8 +1507,8 @@ body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: no
 }
 @media (min-width: 700px) {
   body[data-work-panel] { --work-inspector-width: max(185px, 26%); }
-  body[data-work-panel] #main > .thread-content { display: grid; grid-template-columns: minmax(0, 1fr) var(--work-inspector-width); gap: 18px; }
-  body[data-work-panel] .thread-content > .scard2 { align-self: start; position: sticky; top: 12px; grid-template-columns: minmax(0, 1fr); row-gap: 4px; padding: 12px; }
+  body[data-work-panel] #main > .thread-content { display: grid; grid-template-columns: minmax(0, 1fr) var(--work-inspector-width); gap: 18px; max-width: none; padding-right: 0; }
+  body[data-work-panel] .thread-content > .scard2 { align-self: start; position: sticky; top: 12px; grid-template-columns: minmax(0, 1fr); row-gap: 4px; padding: 16px; border-width: 0 0 0 1px; border-radius: 0; }
   body[data-work-panel]:has(.embedded-thread-header) #ftr-in { padding-right: calc(var(--work-inspector-width) + 18px); }
 }
 @media (max-width: 899px) {
@@ -1853,7 +1855,7 @@ body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: no
 <header id="top">
   <div class="strip" id="strip"></div>
   <button type="button" id="work-sidebar-expand" class="icon-btn" title="Expand sidebar" aria-label="Expand sidebar"></button>
-  <div class="work-context"><b id="work-context-title"></b><small id="work-context-meta"></small></div>
+  <div class="work-context"><div class="work-context-heading"><b id="work-context-title"></b><span id="work-context-status" class="pill" hidden></span></div><small id="work-context-meta"></small></div>
   <div id="tree-heading"><b>All projects</b><small id="tree-summary"></small></div>
   <span class="spacer"></span>
   <a class="diskchip" id="topdisk" href="#/monitor" hidden></a>
@@ -1980,6 +1982,7 @@ const offline = (t) => !t.connected && (t.status === "running" || t.status === "
 const accountLabel = (t) => (t.provider === "openai" && /codex/.test(t.model || "") ? "codex" : t.provider === "anthropic" && t.engine !== "harness" ? "claude" : t.provider || "model") + " · " + t.account;
 const statusText = (t) => offline(t) ? "offline"
   : ({ provisioning: "setting up", starting: "starting", running: "working", idle: "ready", sleeping: "going to sleep", asleep: "asleep", lost: "guest gone — next message starts a new one", waking: "waking up", failed: "failed", destroying: "removing", destroyed: "removed" }[t.status] || t.status);
+const threadStatusClass = (t) => t.archived || t.status === "asleep" ? "" : ["failed", "destroyed", "lost"].includes(t.status) ? "bad" : ["running", "idle"].includes(t.status) ? "ok" : "warn";
 const dot = (t) => h("span", { class: "dot " + (offline(t) ? "" : t.status) });
 // Grow a textarea with its content; it only scrolls once it hits its max-height.
 const autogrow = (ta) => {
@@ -2662,8 +2665,28 @@ function openTaskInWork() {
   return true;
 }
 
+let responsiveWork = null;
+function mobileWorkRoute(home) {
+  if (home?.layout !== "list") return null;
+  if (home.create) return home.create;
+  if (home.kind === "thread") return "#/t/" + encodeURIComponent(home.thread) +
+    (home.agent ? "/a/" + encodeURIComponent(home.agent) : home.sub ? "/s/" + encodeURIComponent(home.sub) : "");
+  if (home.kind === "project" && home.project) return "#/p/" + encodeURIComponent(home.project);
+  if (home.kind === "day") return "#/day/" + home.day;
+  return null;
+}
 function route() {
   const home = isGuest() || PANEL ? null : homeRoute(location.hash);
+  if (!wide.matches) {
+    const mobile = mobileWorkRoute(home);
+    if (mobile) {
+      responsiveWork = { desktop: location.hash, mobile };
+      applyHome(home);
+      history.replaceState(null, "", mobile);
+      route();
+      return;
+    }
+  }
   if (home && homeLive && document.body.dataset.view === "pack") { // back, forward or a link within the home
     linkTrail = []; linkNav = false; lastWork = location.hash || "#/";
     applyHome(home); homeLive(); return;
@@ -2732,6 +2755,11 @@ function openPalette() {
   const dialog = h("dialog", { id: "command-palette", class: "native-dialog", "aria-label": "Command palette" },
     h("div", { class: "palette-input" }, ico(SEARCH_ICON, 18), input, h("button", { type: "button", "aria-label": "Close command palette", onclick: () => dialog.close() }, h("kbd", {}, "esc"))),
     list, h("footer", { class: "palette-footer" }, ...["↑↓ Navigate", "↩ Open", "⌘↩ Open in new window"].map(label => h("span", { class: "palette-keyboard" }, label)), h("span", {}, "Type > for commands")));
+  dialog.addEventListener("click", e => {
+    if (e.target !== dialog) return;
+    const box = dialog.getBoundingClientRect();
+    if (e.clientX < box.left || e.clientX >= box.right || e.clientY < box.top || e.clientY >= box.bottom) dialog.close();
+  });
   const openThreads = threads.filter(t => !t.archived && t.status !== "destroyed");
   const inWork = document.body.dataset.view === "pack";
   const sections = {
@@ -2799,6 +2827,14 @@ addEventListener("message", e => {
   if (e.origin === location.origin && e.source === $(".apanel-f")?.contentWindow && e.data?.rux === "panel-palette") openPalette();
 });
 addEventListener("hashchange", route);
+wide.addEventListener("change", () => {
+  if (PANEL || isGuest()) return;
+  if (wide.matches && responsiveWork?.mobile === location.hash) {
+    history.replaceState(null, "", responsiveWork.desktop);
+    responsiveWork = null;
+    route();
+  } else if (!wide.matches && mobileWorkRoute(homeRoute(location.hash))) route();
+});
 addEventListener("hashchange", () => requestAnimationFrame(syncBar)); // a bar that left takes its room with it
 // Global keys: esc goes back to the nav view; there, n starts a thread, p a project, m opens the monitor
 // and , the settings.
@@ -2953,8 +2989,7 @@ function showPack() {
   const sidebarViews = h("div", { class: "seg2", role: "group", "aria-label": "Work view" });
   const sidebarCollapse = h("button", { type: "button", class: "icon-btn", title: "Collapse sidebar", "aria-label": "Collapse sidebar",
     onclick: () => toggleSidebar(true) }, ico("M4 4h16v16H4zM10 4v16m6-5-3-3 3-3", 17));
-  const sidebarBrand = h("div", { class: "work-sidebar-brand" },
-    h("a", { href: "#/", class: "logo", title: "Back to Work list", "aria-label": "Back to Work list" }, "Work"), sidebarViews, sidebarCollapse);
+  const sidebarBrand = h("div", { class: "work-sidebar-brand" }, sidebarViews, sidebarCollapse);
   const root = h("div", { class: "pack" }, h("div", { class: "pack-main" }, sidebarBrand, sidebarSearch, bannerBox, todayHead, body, sidebarFooter), panelBox);
   const sidebarExpand = $("#work-sidebar-expand");
   sidebarExpand.replaceChildren(ico("M4 4h16v16H4zM10 4v16m3-5 3-3-3-3", 17));
@@ -2985,7 +3020,15 @@ function showPack() {
     const g = model.sel, k = packSel.kind;
     const selectedThread = k === "thread" ? g?.threads.find(t => t.id === packSel.thread) : null;
     $("#work-context-title").textContent = k === "leader" ? (daily() ? "Today" : leadName()) : k === "day" ? (daysState?.days.find(d => d.date === packSel.day)?.label || packSel.day) : selectedThread ? selectedThread.title || selectedThread.id : projName(g?.id);
-    $("#work-context-meta").textContent = (selectedThread ? [projName(selectedThread.project), selectedThread.branch, selectedThread.status] : []).filter(Boolean).join(" · ");
+    const agent = selectedThread?.agents?.find(a => a.name === packSel.agent);
+    const context = agent || selectedThread;
+    const badge = $("#work-context-status");
+    badge.hidden = !context;
+    if (context) {
+      badge.className = "pill " + threadStatusClass(context);
+      badge.textContent = statusText({ ...context, connected: context.connected ?? true });
+    }
+    $("#work-context-meta").textContent = (context ? [projName(selectedThread.project), context.branch || context.work_branch, context.model ? engName(context) + " · " + agentModel(context) : engName(context)] : []).filter(Boolean).join(" · ");
     const native = !packSel.create && daily() && (k === "day" || (k === "leader" && leaderPane()));
     paneBox.hidden = !native; panelHead.hidden = native || daily() || !!packSel.create;
     if (native) {
@@ -3354,6 +3397,7 @@ function showPack() {
       const summary = `${plural(groups.length, "project")} · ${all.filter(isWorking).length} of ${all.length} threads working`;
       $("#tree-summary").textContent = summary;
       $("#work-context-title").textContent = "All projects";
+      $("#work-context-status").hidden = true;
       $("#work-context-meta").textContent = summary;
       $("#work-thread-tools").replaceChildren();
     }
@@ -5232,11 +5276,11 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   refreshReviews();
   if (opts.review && canReview) openReviews();
 
-  const pillCls = (m) => m.archived ? "" : m.status === "failed" || m.status === "destroyed" || m.status === "lost" ? "bad" : m.status === "running" || m.status === "idle" ? "ok" : m.status === "asleep" ? "" : "warn";
+
   function drawHead(m) {
     const st = sub ? "read only" : m.archived ? "archived" : m.kind === "lead.past" ? "read only" : m.status === "destroyed" ? "destroyed" : statusText(m);
-    phoneStatus.textContent = [st, m.branch].filter(Boolean).join(" · ");
-    statusHolder.replaceChildren(...[h("span", { class: "pill " + pillCls(m) }, h("span", { class: "dot " + (offline(m) ? "" : m.status) }), st),
+    phoneStatus.textContent = [st, m.branch, m.model ? agentModel(m) : null].filter(Boolean).join(" · ");
+    statusHolder.replaceChildren(...[h("span", { class: "pill " + threadStatusClass(m) }, h("span", { class: "dot " + (offline(m) ? "" : m.status) }), st),
       m.branch ? h("span", { class: "pill shrink", title: "branch" + (commit ? " · last pushed commit" : "") }, ico(ICON_BRANCH, 13), h("span", { class: "pt" }, m.branch + (commit ? " · " + commit : ""))) : null,
       m.account ? h("span", { class: "pill acct shrink", title: "model account (pinned when the thread started)" }, h("span", { class: "pt" }, accountLabel(m))) : null].filter(Boolean));
     projEl.textContent = proj ? "" : m.kind === "lead" || m.kind === "lead.past" ? "lead · " + (m.day || "") : projName(m.project);
@@ -5256,7 +5300,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
         h("span", { class: "dot " + packDot(a.status) }), h("b", {}, a.name), h("small", {}, a.status)))) : null;
     const taskPR = m.task_pr || m.pr;
     const prLink = taskPR?.pr_url && safeURL(taskPR.pr_url);
-    card.replaceChildren(...(agentLinks ? [agentLinks] : []), ...kv("project", m.kind === "lead" || m.kind === "lead.past" ? "every project (lead)" : projName(m.project)), ...kv("status", st, pillCls(m)),
+    card.replaceChildren(...(agentLinks ? [agentLinks] : []), ...kv("project", m.kind === "lead" || m.kind === "lead.past" ? "every project (lead)" : projName(m.project)), ...kv("status", st, threadStatusClass(m)),
       ...kv("guest", m.guest || (m.backend === "local" ? "this host" : "none yet")), ...kv("last activity", ago(m.updated)),
       ...(m.branch ? kv("branch", m.branch) : []),
       ...(m.account ? kv("account", accountLabel(m)) : []),
