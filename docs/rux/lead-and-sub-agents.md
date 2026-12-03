@@ -205,7 +205,8 @@ it for:
 - `fields`: name → value (text, a number or yes/no; a list of them is joined), in the order given; up to
   40, names up to 64 characters;
 - `links`: `{title, url}` (http(s) or `rux:thread/…`);
-- `files`: paths in its workspace, which rux shares from its guest as `rux share` would (one outside the
+- `files`: paths to regular files in its workspace, which rux shares from its guest as `rux share` would
+  (a symlink is followed only while it stays inside the workspace; one outside the
   workspace, or missing, is listed with why it wasn't shared);
 - `status`: free text ("done", "blocked", …);
 - `branch`: display only. A PR only ever comes from the branch rux made for the agent.
