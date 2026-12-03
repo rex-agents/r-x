@@ -665,6 +665,11 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 		return Math.abs(card.top - main.top) < 1 && Math.abs(card.bottom - main.bottom) < 1 && main.bottom > composer.bottom &&
 			!document.querySelector(".pack-main a[href*='/a/']");
 	})()`)
+	p.wait("the review queue inside thread details", `(() => {
+		const doc = document.querySelector(".apanel-f").contentDocument;
+		return doc.querySelector(".basic-inspector section[aria-label='Review'] .rv-empty")?.textContent.includes("No reviews yet") &&
+			!doc.querySelector(".rvwrap") && !document.querySelector("#work-thread-tools .rvbtn");
+	})()`)
 	p.shot("desktop-work-thread.png")
 	p.b.navigate(p.url + "/#/home/p/acme%2Fshop?view=daily")
 	p.wait("project settings in the card beneath the single toolbar", `(() => {

@@ -1108,8 +1108,12 @@ body[data-bar] .tx { padding-top: 24px; gap: 18px; }
   .msheet .ck svg { display: block; }
 }
 /* review queue (reviewPanel) */
-.rvwrap { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .45); display: grid; place-items: center; }
-.rvpanel { width: min(620px, calc(100vw - 24px)); max-height: 86vh; overflow-y: auto; background: var(--raise); border: 1px solid var(--line3); border-radius: 14px; padding: 14px 16px; color: var(--text); box-shadow: 0 20px 60px rgba(0,0,0,.4); }
+.rvpanel { grid-column: 1 / -1; min-width: 0; margin-top: 10px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--text); font-size: 13px; }
+.rvpanel .rv-head b { font-size: 13px; }
+.rvpanel .rv-review, .rvpanel .rv-body { min-width: 0; overflow-wrap: anywhere; }
+.rvpanel .rv-note { grid-template-columns: 18px minmax(0, 1fr); }
+.rvpanel .rv-acts { grid-column: 2; }
+.rvpanel :is(input, textarea, select) { max-width: 100%; }
 .rvpanel button { font: inherit; font-size: 13px; color: var(--text); background: var(--line); border: 0; border-radius: 7px; padding: 5px 10px; cursor: pointer; }
 .rvpanel button:disabled { opacity: .5; cursor: default; }
 .rvpanel button.danger { color: var(--err); }
@@ -1156,7 +1160,6 @@ body[data-bar] .tx { padding-top: 24px; gap: 18px; }
 .rv-card { border: 1px solid var(--line3); border-radius: 10px; padding: 10px 12px; margin: 6px 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .rv-card b { color: var(--bright); } .rv-card .spacer { flex: 1; }
 .rv-card a, .rv-card button { font: inherit; font-size: 13px; color: var(--accent); background: transparent; border: 1px solid var(--line3); border-radius: 7px; padding: 4px 10px; cursor: pointer; text-decoration: none; }
-.thdr .rvbtn .n { background: var(--accent); color: var(--ink); border-radius: 999px; padding: 0 6px; margin-left: 4px; font-size: 11px; font-weight: 700; }
 /* a host's disk running out: a chip in the top bar (drawDisk) */
 .diskchip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--warn); border: 1px solid var(--warn); background: var(--warn-bg); border-radius: 999px; padding: 2px 10px; white-space: nowrap; text-decoration: none; }
 .diskchip.critical { color: var(--err); border-color: var(--err); font-weight: 600; }
@@ -1188,11 +1191,6 @@ body[data-bar] .tx { padding-top: 24px; gap: 18px; }
 .upd-foot button:hover { color: var(--bright); }
 @media (max-width: 700px) {
   .upd-pop { position: fixed; left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 80vh; overflow: auto; border-radius: 18px 18px 0 0; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
-}
-@media (max-width: 700px) {
-  .rvwrap { place-items: end stretch; }
-  .rvpanel { width: 100%; max-height: 88vh; border-radius: 18px 18px 0 0; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
-  .rv-note { grid-template-columns: 22px 1fr; } .rv-acts { grid-column: 2; }
 }
 /* ---------- tasks: a thread with agents (#53) ----------
    The roster under the header, the combined timeline, the drill-down into one agent. One hue per
@@ -1429,7 +1427,6 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   #hdr .thread-phone-header .thread-info { grid-area: 1 / 3 / span 2; justify-self: end; justify-content: center; width: 44px; height: 44px; }
   #hdr .thread-phone-header :is(.pill, .tproj) { display: none; }
   #hdr .thread-phone-header .menu { grid-area: 3 / 3; justify-self: end; }
-  #hdr .thread-phone-header .rvbtn { grid-area: 3 / 2; justify-self: center; }
 }
 .native-dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line3); border-radius: 14px; padding: 16px; margin: auto; width: min(520px, calc(100% - 24px)); }
 .native-dialog::backdrop { background: var(--scrim); }
@@ -5134,13 +5131,8 @@ const fmtSize = (n) => n >= 1 << 20 ? (n / (1 << 20)).toFixed(1) + " MB" : n >= 
 // developer sends the ones that matter to the agent as one message, with their own words first,
 // and dismisses or marks done the rest. Reviewer links for people outside the tailnet are made
 // here too, and shown once.
-function reviewPanel(tid, onChange) {
-  const box = h("div", { class: "rvpanel", role: "dialog", "aria-modal": "true", "aria-label": "review queue" });
-  const wrap = h("div", { class: "rvwrap", onclick: (e) => { if (e.target === wrap) close(); } }, box);
-  const onKey = (e) => { if (e.key === "Escape") close(); };
-  function close() { wrap.remove(); removeEventListener("keydown", onKey); onChange?.(); }
-  addEventListener("keydown", onKey);
-  document.body.append(wrap);
+function reviewPanel(tid) {
+  const box = h("section", { class: "rvpanel", "aria-label": "Review", tabindex: "-1" });
   const picked = new Set();
   let data = null, showClosed = false, sharing = null, shared = null, busy = false;
   const words = h("textarea", { class: "rv-words", rows: 2, placeholder: "add your own words for the agent (optional)" });
@@ -5149,7 +5141,7 @@ function reviewPanel(tid, onChange) {
     for (const id of [...picked]) if (!data.notes.some(n => n.id === id && n.status === "new")) picked.delete(id);
     draw();
   }
-  const act = async (fn) => { if (busy) return; busy = true; try { await fn(); } catch (err) { alert(err.message); } busy = false; await load(); onChange?.(); };
+  const act = async (fn) => { if (busy) return; busy = true; try { await fn(); } catch (err) { alert(err.message); } busy = false; await load(); };
   const setStatus = (n, status) => act(() => api("PATCH", `/api/threads/${tid}/review-notes/${encodeURIComponent(n.id)}`, { status }));
   const send = () => act(async () => {
     await api("POST", `/api/threads/${tid}/review-notes/send`, { notes: [...picked], text: words.value });
@@ -5251,12 +5243,12 @@ function reviewPanel(tid, onChange) {
     return out;
   }
   function draw() {
-    if (!data) { box.replaceChildren(h("div", { class: "rv-head" }, h("b", {}, "review"), h("span", { class: "spacer" }), h("button", { type: "button", onclick: close }, "close")), h("div", { class: "rv-empty" }, "loading…")); return; }
+    if (!data) { box.replaceChildren(h("div", { class: "rv-head" }, h("b", {}, "Review")), h("div", { class: "rv-empty" }, "loading…")); return; }
     const open = data.notes.filter(n => n.status === "new");
     const closed = data.notes.filter(n => n.status !== "new");
     const allPicked = open.length > 0 && open.every(n => picked.has(n.id));
     box.replaceChildren(...[
-      h("div", { class: "rv-head" }, h("b", {}, "review"), h("span", { class: "rv-ago" }, open.length ? open.length + " waiting for you" : "nothing waiting"), h("span", { class: "spacer" }), h("button", { type: "button", onclick: close }, "close")),
+      h("div", { class: "rv-head" }, h("b", {}, "Review"), open.length ? h("span", { class: "rv-ago" }, open.length + " waiting") : null),
       data.error ? h("div", { class: "err-line" }, data.error) : null,
       ...data.reviews.slice().sort((a, b) => (a.stopped - b.stopped) || (new Date(b.created) - new Date(a.created))).map(reviewRow),
       !data.reviews.length ? h("div", { class: "rv-empty" }, "No reviews yet. The agent starts one with rux review.") : null,
@@ -5272,7 +5264,7 @@ function reviewPanel(tid, onChange) {
   }
   draw();
   load();
-  return { reload: load, close };
+  return { el: box, reload: load };
 }
 
 // ---------- thread ----------
@@ -5341,7 +5333,8 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   let commit = ""; // the commit it last pushed, when the transcript says
   const menu = h("div", { class: "menu" }, h("button", { class: "icon-btn", "aria-label": "More", title: "More actions", onclick: (e) => { e.stopPropagation(); toggleMenu(); } }, ico(["M5 12h.01", "M12 12h.01", "M19 12h.01"], 18, { "stroke-width": 3 })));
   const canReview = !proj && !sub && !isGuest(); // the queue is the owner's; friends leave feedback instead
-  const rvBtn = h("button", { type: "button", class: "btn rvbtn", hidden: true, title: "reviewers' notes on the agent's dev server", onclick: () => openReviews() }, "review", h("span", { class: "n", hidden: true }));
+  const rvPanel = canReview ? reviewPanel(id) : null;
+  let rvTimer = 0, reviewOpened = false;
   const back = ag ? h("a", { class: "back", href: "#/t/" + encodeURIComponent(ag.task), "aria-label": "Back to the task", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, "‹")
     : sub ? h("a", { class: "back", href: parentHref, "aria-label": "Back to parent thread", title: "Back to parent thread", onclick: e => { if (linkBack()) e.preventDefault(); } }, "‹")
     : BAR ? h("button", { type: "button", class: "back", "aria-label": "Back", onclick: () => { if (!linkBack()) parent.postMessage({ rux: "panel-back" }, location.origin); } }, "‹")
@@ -5355,24 +5348,18 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const actions = ag ? h("div", { class: "agent-chat-actions" }, agentSwitch, stopAgent, agentDetails, menu) : menu;
   $("#hdr").replaceChildren(h("div", { class: ag ? "thdr agent-chat-header" : details ? "thdr thread-phone-header" : WORK_PANEL && !proj && !sub ? "thdr embedded-thread-header" : "thdr" }, ...[back, ...(ag ? [identity] : [titleEl, statusHolder, projEl, details ? phoneStatus : null]),
     proj && !isGuest() ? h("a", { class: "btn", href: "#/new/p/" + encodeURIComponent(proj.id) }, "+ thread") : null,
-    canReview ? rvBtn : null, info,
+    info,
     isGuest() ? h("span", { class: "guest-badge" }, "watching") : sub ? null : actions].filter(Boolean)));
-  if (WORK_PANEL && !sub && !ag) mountWorkToolbar(rvBtn, actions);
-  // The review queue (reviewPanel): the header button shows how many notes wait for you.
-  let rvPanel = null, rvTimer = 0;
-  async function refreshReviews() {
-    if (!canReview) return;
-    try {
-      const d = await api("GET", `/api/threads/${id}/reviews`);
-      const n = d.notes.filter(x => x.status === "new").length, badge = $(".n", rvBtn);
-      rvBtn.hidden = !d.reviews.length; badge.hidden = !n; badge.textContent = n;
-    } catch {}
+  if (WORK_PANEL && !sub && !ag) mountWorkToolbar(actions);
+  function rvSoon() { clearTimeout(rvTimer); rvTimer = setTimeout(() => rvPanel?.reload(), 400); }
+  function openReviews() {
+    if (!rvPanel) return;
+    if (ag && side.hidden) agentDetails.click();
+    if (ag && !WORK_PANEL && !wide.matches && !agentSheet.open) agentDetails.click();
+    if (details && narrow() && !details.open) info.click();
+    rvPanel.el.scrollIntoView({ block: "nearest" });
+    rvPanel.el.focus({ preventScroll: true });
   }
-  function rvSoon() { clearTimeout(rvTimer); rvTimer = setTimeout(() => { refreshReviews(); rvPanel?.reload(); }, 400); }
-  function openReviews() { rvPanel?.close(); rvPanel = reviewPanel(id, () => { rvPanel = null; refreshReviews(); }); }
-  refreshReviews();
-  if (opts.review && canReview) openReviews();
-
 
   function drawHead(m) {
     const st = sub ? "read only" : m.archived ? "archived" : m.kind === "lead.past" ? "read only" : m.status === "destroyed" ? "destroyed" : statusText(m);
@@ -5402,7 +5389,8 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       ...(m.branch ? kv("branch", m.branch) : []),
       ...(m.account ? kv("account", accountLabel(m)) : []),
       ...(prLink ? kv("pull request", h("a", { href: prLink, target: "_blank", rel: "noopener" }, taskPR.pr ? "#" + taskPR.pr : "Open pull request")) : []),
-      wsRow);
+      wsRow, ...(rvPanel ? [rvPanel.el] : []));
+    if (opts.review && !reviewOpened) { reviewOpened = true; requestAnimationFrame(openReviews); }
   }
 
   // The reply box: the shared composer. A thread keeps its agent, so its harness is fixed; a model
@@ -5477,7 +5465,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   }
   function drawSide() {
     const a = agentNow();
-    if (sideContent && a) sideContent.replaceChildren(...agentSide(a, ag.task, meta, agRoster).filter(Boolean));
+    if (sideContent && a) sideContent.replaceChildren(...agentSide(a, ag.task, meta, agRoster).filter(Boolean), ...(rvPanel ? [rvPanel.el] : []));
   }
   if (ag) {
     if (agentRail) $("#tstrip-in").replaceChildren(
@@ -6200,7 +6188,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const leave = () => { if (!restored) return; clearTimeout(posT); clearTimeout(seenT); const p = posNow(); putView({ ...(p || {}), seen: savedSeen }, true); };
   const onVis = () => { if (document.visibilityState === "visible") { refresh(); if (es && es.readyState === 2) connect(); } else leave(); };
   document.addEventListener("visibilitychange", onVis);
-  cleanup = () => { leave(); if (embeddedDetails) card.remove(); stopAgFeed(); if (ag) { side.remove(); agentRail?.stop(); $("#tstrip").hidden = true; $("#tstrip-in").replaceChildren(); } main.removeEventListener("scroll", savePos); closed = true; es?.close(); olderIO.disconnect(); panel?.stop(); newReply?.remove(); io.disconnect(); document.removeEventListener("visibilitychange", onVisSeen); document.removeEventListener("click", closeMenu); document.removeEventListener("visibilitychange", onVis); removeEventListener("dragover", onDragOver); removeEventListener("dragleave", onDragLeave); removeEventListener("drop", onDrop); document.body.classList.remove("dropping"); };
+  cleanup = () => { leave(); clearTimeout(rvTimer); if (embeddedDetails) card.remove(); stopAgFeed(); if (ag) { side.remove(); agentRail?.stop(); $("#tstrip").hidden = true; $("#tstrip-in").replaceChildren(); } main.removeEventListener("scroll", savePos); closed = true; es?.close(); olderIO.disconnect(); panel?.stop(); newReply?.remove(); io.disconnect(); document.removeEventListener("visibilitychange", onVisSeen); document.removeEventListener("click", closeMenu); document.removeEventListener("visibilitychange", onVis); removeEventListener("dragover", onDragOver); removeEventListener("dragleave", onDragLeave); removeEventListener("drop", onDrop); document.body.classList.remove("dropping"); };
 }
 
 
@@ -6586,6 +6574,7 @@ function showTask(id) {
       h("button", { type: "button", onclick: () => { menu.open = false; editBudget(id, true, meta?.task_budget || roster?.spend?.limit || null); } }, "Set limit"))) : null;
   $("#hdr").replaceChildren(h("div", { class: WORK_PANEL ? "thdr embedded-task-header" : "thdr" }, back, titleEl, pillBox, projEl, phoneSummary, menu));
   const inspector = WORK_PANEL || phone ? h("div", { class: "task-inspector", role: "complementary", "aria-label": "Thread inspector" }) : null;
+  const taskReview = inspector ? reviewPanel(id) : null;
   const inspectorContent = inspector ? h("div") : null;
   if (inspector) inspector.append(inspectorContent, ...(WORK_PANEL ? [detailsResizer(inspector)] : []));
   const taskSheet = phone ? h("dialog", { class: "native-dialog agent-sheet", "aria-label": "Thread details" },
@@ -6654,6 +6643,7 @@ function showTask(id) {
         host.length ? h("section", {}, h("h2", {}, "Host"), h("dl", {}, ...host.flatMap(([label, value]) => [h("dt", {}, label), h("dd", {}, value)]))) : null,
         prs.length ? h("section", {}, h("h2", {}, "Pull requests"), ...prs.map(p => h("a", { class: "task-inspector-pr",
           href: safeURL(p.pr_url), target: "_blank", rel: "noopener" }, p.pr ? "#" + p.pr : "Open pull request"))) : null,
+        taskReview.el,
       ].filter(Boolean));
     }
     phoneSummary.textContent = `${workers.filter(a => a.status === "running").length} of ${workers.length} working · ${fmtUSD(cost)}`;
@@ -6779,9 +6769,10 @@ function showTask(id) {
   if (roster) setRoster(roster);
   drawFilter();
   refresh(); load(); loadResults(); drawResults();
-  const stopFeed = taskFeed(id, setRoster, () => { loadSoon(); loadResultsSoon(); });
+  let reviewTimer = 0;
+  const stopFeed = taskFeed(id, setRoster, () => { loadSoon(); loadResultsSoon(); clearTimeout(reviewTimer); if (taskReview) reviewTimer = setTimeout(taskReview.reload, 400); });
   if (wide.matches && !PANEL) comp.focus();
-  cleanup = () => { closed = true; inspector?.remove(); stopFeed(); rv?.stop(); clearTimeout(loadT); clearTimeout(resT); $("#tstrip").hidden = true; $("#tstrip-in").replaceChildren(); };
+  cleanup = () => { closed = true; clearTimeout(reviewTimer); inspector?.remove(); stopFeed(); rv?.stop(); clearTimeout(loadT); clearTimeout(resT); $("#tstrip").hidden = true; $("#tstrip-in").replaceChildren(); };
 }
 
 // showAgent opens one agent of a task: its own transcript (showThread), with the task's agents as
