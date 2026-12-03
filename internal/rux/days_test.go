@@ -3,6 +3,7 @@ package rux
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -167,6 +168,79 @@ func TestBuildDays(t *testing.T) {
 	// With nothing at all, today is still there.
 	if ds := buildDays(nil, nil, nil, loc, now); len(ds.Days) != 1 || ds.Days[0].Label != "today" || ds.Days[0].Threads == nil {
 		t.Fatalf("empty: %+v", ds)
+	}
+}
+
+// Each day lists the managers active on it: a project's current manager, and a dead or replaced
+// one only while it has live worker threads (then today too). Archived threads stay in every day,
+// flagged, so each day can count them.
+func TestBuildDaysManagers(t *testing.T) {
+	loc := time.UTC
+	now := time.Date(2026, 11, 28, 15, 0, 0, 0, loc)
+	at := func(d, h int) time.Time { return time.Date(2026, 11, d, h, 0, 0, 0, loc) }
+	q := func(ts ...time.Time) []int64 {
+		th := &thread{}
+		for _, x := range ts {
+			th.noteActive(x.UnixMilli())
+		}
+		return th.acts
+	}
+	th := func(id, proj, kind, status, parent string, archived bool, created time.Time, acts ...time.Time) dayThreadInput {
+		return dayThreadInput{sum: authapi.ThreadSummary{ID: id, Title: id, Project: proj, Kind: kind, Status: status, Parent: parent, Archived: archived},
+			created: created, updated: acts[len(acts)-1], acts: q(acts...)}
+	}
+	in := []dayThreadInput{
+		// p1: the old manager died but its worker lives on; the new one took over.
+		th("m-old", "p1", "manager", "destroyed", "", false, at(25, 9), at(25, 9), at(26, 9)),
+		th("w-live", "p1", "", "running", "m-old", false, at(26, 10), at(26, 10), at(27, 10)),
+		th("m-new", "p1", "manager", "idle", "", false, at(27, 9), at(27, 9), at(28, 9)),
+		// p2: a dead manager whose only worker is archived, and a replaced one with none: hidden.
+		th("m-gone", "p2", "manager", "destroyed", "", false, at(25, 9), at(26, 9)),
+		th("w-arch", "p2", "", "archived", "m-gone", true, at(26, 11), at(26, 11)),
+		th("m-repl", "p2", "manager", "idle", "", false, at(26, 8), at(26, 8), at(27, 8)),
+		th("m-cur2", "p2", "manager", "running", "", false, at(27, 12), at(27, 12)),
+		th("w-arch2", "p2", "", "archived", "m-cur2", true, at(27, 13), at(27, 13)),
+		th("w-arch3", "p1", "", "archived", "m-new", true, at(28, 10), at(28, 10)),
+	}
+	ds := buildDays(in, nil, nil, loc, now)
+	mgrs := map[string]string{}
+	arch := map[string]int{}
+	for _, d := range ds.Days {
+		var s []string
+		for _, m := range d.Managers {
+			s = append(s, fmt.Sprintf("%s:%v:%d", m.ID, m.Current, m.Live))
+		}
+		mgrs[d.Date] = strings.Join(s, " ")
+		for _, x := range d.Threads {
+			if x.Archived {
+				arch[d.Date]++
+			}
+		}
+	}
+	for date, want := range map[string]string{
+		"2026-11-28": "m-new:true:0 m-old:false:1", // m-old isn't active today: there for w-live
+		"2026-11-27": "m-new:true:0 m-cur2:true:0",
+		"2026-11-26": "m-old:false:1",
+	} {
+		if mgrs[date] != want {
+			t.Errorf("%s managers %q, want %q", date, mgrs[date], want)
+		}
+	}
+	if _, ok := mgrs["2026-11-25"]; ok {
+		t.Error("a day with only managers active on it")
+	}
+	if arch["2026-11-28"] != 1 || arch["2026-11-27"] != 1 || arch["2026-11-26"] != 1 {
+		t.Errorf("archived by day %v", arch)
+	}
+	for _, d := range ds.Days {
+		for _, x := range d.Threads {
+			if x.ID == "w-live" && x.Parent != "m-old" {
+				t.Errorf("w-live's parent %q", x.Parent)
+			}
+		}
+		if d.Date == "2026-11-27" && len(d.Projects) != 2 {
+			t.Errorf("thursday's projects (m-cur2's p2 has only an archived thread): %+v", d.Projects)
+		}
 	}
 }
 

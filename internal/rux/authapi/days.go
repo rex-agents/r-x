@@ -26,6 +26,10 @@ type Day struct {
 	Threads []DayThread `json:"threads"`
 	// Projects are the projects the day's threads belong to, by name ("" is threads with no project).
 	Projects []DayProject `json:"projects"`
+	// Managers are the project managers to show on the day: a project's current (live) manager on
+	// the days it was active, and a dead or replaced one only while it still has live (unarchived,
+	// undestroyed) worker threads, on the days it was active and today, so they stay reachable.
+	Managers []DayManager `json:"managers,omitempty"`
 	// Lead is the day's lead session, if one was started that day.
 	Lead *DayLead `json:"lead,omitempty"`
 	// Recap is the day's recap; absent in the Days list unless it's ready.
@@ -44,6 +48,8 @@ type DayThread struct {
 	Created   string `json:"created,omitempty"` // RFC 3339
 	// Last is its last activity on that day (RFC 3339); for today, its last activity.
 	Last string `json:"last"`
+	// Parent is the thread that started it, such as its project's manager.
+	Parent string `json:"parent,omitempty"`
 	// New: it was created that day (rather than carried over from an earlier one).
 	New bool `json:"new,omitempty"`
 }
@@ -55,6 +61,21 @@ type DayProject struct {
 	Threads int    `json:"threads"`
 	// Manager is the project's manager status now ("" when it has none).
 	Manager string `json:"manager,omitempty"`
+}
+
+// DayManager is a project manager as a day saw it.
+type DayManager struct {
+	ID        string `json:"id"`
+	Project   string `json:"project"`
+	Status    string `json:"status"` // its status now
+	Authority string `json:"authority,omitempty"`
+	// Last is its last activity on that day (RFC 3339); "" on a day it wasn't active (today, for a
+	// dead or replaced manager kept for its live threads).
+	Last string `json:"last,omitempty"`
+	// Current: it is its project's manager now. A dead or replaced one isn't.
+	Current bool `json:"current,omitempty"`
+	// Live is how many of its worker threads are still live (not archived, destroyed or destroying).
+	Live int `json:"live,omitempty"`
 }
 
 // DayLead is a day's lead session. Only today's takes messages; an earlier day's is kept, read-only.
