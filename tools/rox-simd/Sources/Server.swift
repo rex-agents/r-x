@@ -118,7 +118,7 @@ enum Listener {
         }
         let host = String(spec[..<colon])
         guard host == "127.0.0.1" || host == "localhost" else {
-            throw SimError(.badRequest, "rox-simd only listens on 127.0.0.1 (it has no authentication of its own).")
+            throw SimError(.badRequest, "rox-simd only listens on 127.0.0.1.")
         }
         let fd = socket(AF_INET, SOCK_STREAM, 0)
         guard fd >= 0 else { throw SimError(.internalError, "socket: \(String(cString: strerror(errno)))") }
@@ -162,8 +162,13 @@ func log(_ s: String) {
 
 final class Server {
     let service: Service
+    /// The launch token every HTTP request and WebSocket must carry (LaunchToken).
+    let token: String
 
-    init(service: Service) { self.service = service }
+    init(service: Service, token: String) {
+        self.service = service
+        self.token = token
+    }
 
     // MARK: Unix socket: JSON lines
 
@@ -198,6 +203,9 @@ final class Server {
             guard let i = l.firstIndex(of: ":") else { continue }
             headers[l[..<i].lowercased()] = l[l.index(after: i)...].trimmingCharacters(in: .whitespaces)
         }
+        if let status = admitHTTP(headers, token: token) {
+            return respond(c, status, text: status == 401 ? "unauthorized" : "forbidden")
+        }
         let method = String(reqLine[0])
         let comps = URLComponents(string: String(reqLine[1]))
         let path = comps?.path ?? "/"
@@ -207,7 +215,6 @@ final class Server {
         let parts = path.split(separator: "/").map(String.init)
 
         switch parts.count {
-        case 0: return respond(c, 200, type: "text/html; charset=utf-8", body: Data(viewerPage.utf8))
         case 1 where parts[0] == "devices":
             return respondJSON(c, service.handle(.devices))
         case 1 where parts[0] == "stats":
@@ -238,7 +245,7 @@ final class Server {
     }
 
     private func respond(_ c: Conn, _ status: Int, type: String = "text/plain; charset=utf-8", body: Data) {
-        let reason = [200: "OK", 400: "Bad Request", 404: "Not Found", 405: "Method Not Allowed", 409: "Conflict", 426: "Upgrade Required",
+        let reason = [200: "OK", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed", 409: "Conflict", 426: "Upgrade Required",
                       500: "Internal Server Error", 501: "Not Implemented", 503: "Service Unavailable", 504: "Gateway Timeout"][status] ?? "Error"
         var head = "HTTP/1.1 \(status) \(reason)\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\n"
         head += "Cache-Control: no-store\r\nConnection: close\r\n\r\n"

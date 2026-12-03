@@ -231,5 +231,38 @@ test("roles map to the spec's names") {
     expect(Service.role("AXSomethingNew", subrole: nil) == "somethingnew", "fallback")
 }
 
+test("HTTP requests need a loopback Host, no foreign Origin and the launch token") {
+    let tok = String(repeating: "a1", count: 32)
+    let ok = ["host": "127.0.0.1:7790", "authorization": "Bearer " + tok]
+    expect(admitHTTP(ok, token: tok) == nil, "token and loopback host")
+    expect(admitHTTP(["host": "localhost", "authorization": "Bearer " + tok], token: tok) == nil, "localhost without port")
+    expect(admitHTTP(ok.merging(["origin": "http://127.0.0.1:7790"]) { $1 }, token: tok) == nil, "same-host origin")
+    expect(admitHTTP(["host": "127.0.0.1:7790"], token: tok) == 401, "no token")
+    expect(admitHTTP(ok.merging(["authorization": "Bearer " + tok + "x"]) { $1 }, token: tok) == 401, "wrong token")
+    expect(admitHTTP(ok.merging(["authorization": "Basic " + tok]) { $1 }, token: tok) == 401, "other scheme")
+    expect(admitHTTP(ok.merging(["host": "sim.example.com:7790"]) { $1 }, token: tok) == 403, "other host name")
+    expect(admitHTTP(ok.merging(["host": "127.0.0.1.example.com"]) { $1 }, token: tok) == 403, "loopback prefix")
+    expect(admitHTTP(ok.merging(["host": "127.0.0.1:x"]) { $1 }, token: tok) == 403, "bad port")
+    expect(admitHTTP(["authorization": "Bearer " + tok], token: tok) == 403, "no host")
+    expect(admitHTTP(ok.merging(["origin": "http://example.com"]) { $1 }, token: tok) == 403, "other origin")
+    expect(admitHTTP(ok.merging(["origin": "null"]) { $1 }, token: tok) == 403, "null origin")
+}
+
+test("launch token file: owner-only, long enough") {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("rox-simd-token-\(getpid())")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let p = dir.appendingPathComponent("token").path
+    let tok = String(repeating: "0f", count: 32)
+    FileManager.default.createFile(atPath: p, contents: Data((tok + "\n").utf8), attributes: [.posixPermissions: 0o600])
+    expect((try? LaunchToken.load(p)) == tok, "reads a 0600 token")
+    chmod(p, 0o644)
+    expect((try? LaunchToken.load(p)) == nil, "refuses a readable token")
+    chmod(p, 0o600)
+    FileManager.default.createFile(atPath: p, contents: Data("short".utf8), attributes: [.posixPermissions: 0o600])
+    expect((try? LaunchToken.load(p)) == nil, "refuses a short token")
+    expect((try? LaunchToken.load(dir.appendingPathComponent("none").path)) == nil, "missing file")
+}
+
 print("\(count) checks, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

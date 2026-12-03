@@ -3,16 +3,13 @@ import Foundation
 let usage = """
     usage:
       rox-simd serve [--listen 127.0.0.1:7790] [--socket ~/.rox-simd/sock]
+                     # HTTP needs the launch token in ~/.rox-simd/token, or $ROX_SIMD_TOKEN_FILE
       rox-simd check [--json]
       rox-simd version
       rox-simd call '{"op":"devices"}'      # one request over the Unix socket, for scripts
       rox-simd watch --udid UDID [--seconds 10] [--query 'format=jpeg&fps=30'] [--dump frame.jpg]
 
     """
-
-func stateDir() -> URL {
-    FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".rox-simd")
-}
 
 func flag(_ args: [String], _ name: String) -> String? {
     guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
@@ -23,8 +20,15 @@ func serve(_ args: [String]) -> Never {
     signal(SIGPIPE, SIG_IGN)
     let listen = flag(args, "--listen") ?? "127.0.0.1:7790"
     let sockPath = (flag(args, "--socket") ?? stateDir().appendingPathComponent("sock").path) as NSString
+    let token: String
+    do {
+        token = try LaunchToken.load()
+    } catch {
+        log("\(error)")
+        exit(1)
+    }
     let service = Service(stateDir: stateDir())
-    let server = Server(service: service)
+    let server = Server(service: service, token: token)
     do {
         let unixFD = try Listener.unix(path: sockPath.expandingTildeInPath)
         let tcpFD = try Listener.tcp(listen)

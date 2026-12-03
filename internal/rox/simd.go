@@ -47,8 +47,25 @@ fi
 "$HOME/.local/bin/rox-simd" check || true
 `
 
+// simdLaunchScript starts rox-simd with a fresh launch token: it writes 32 random bytes as hex to
+// $1/.rox-simd/token (mode 0600, in a 0700 directory), then runs $2 serve. rox-simd requires that
+// token on every HTTP request and WebSocket; clients on the same account read it from the file.
+// launchd runs it at every start, so each launch has its own token.
+const simdLaunchScript = `set -eu
+umask 077
+d="$1/.rox-simd"
+mkdir -p "$d"
+chmod 700 "$d"
+t=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+[ ${#t} -eq 64 ]
+printf '%s\n' "$t" > "$d/token.new"
+mv -f "$d/token.new" "$d/token"
+exec "$2" serve
+`
+
 // SimdLaunchdPlist is rox-simd's launchd agent for a user whose home is home. It runs only in the
-// GUI session, which the simulator's display and input need, and restarts if it exits.
+// GUI session, which the simulator's display and input need, and restarts if it exits. Each start
+// goes through simdLaunchScript, which gives the helper a new launch token.
 func SimdLaunchdPlist(home string) string {
 	bin := home + "/.local/bin/rox-simd"
 	logPath := home + "/Library/Logs/rox-simd.log"
@@ -68,7 +85,9 @@ func SimdLaunchdPlist(home string) string {
 	<key>ProgramArguments</key>
 	<array>
 `)
-	fmt.Fprintf(&b, "\t\t<string>%s</string>\n\t\t<string>serve</string>\n", xmlEscape(bin))
+	for _, arg := range []string{"/bin/sh", "-c", simdLaunchScript, "rox-simd", home, bin} {
+		fmt.Fprintf(&b, "\t\t<string>%s</string>\n", xmlEscape(arg))
+	}
 	b.WriteString("\t</array>\n\t<key>RunAtLoad</key>\n\t<true/>\n")
 	fmt.Fprintf(&b, "\t<key>StandardErrorPath</key>\n\t<string>%s</string>\n\t<key>StandardOutPath</key>\n\t<string>%s</string>\n", xmlEscape(logPath), xmlEscape(logPath))
 	b.WriteString("</dict>\n</plist>\n")
@@ -97,8 +116,8 @@ func simdVersion(version string) string {
 	return version
 }
 
-// simdRunningCheck succeeds once rox-simd's socket is up after the user signs in.
-const simdRunningCheck = `test -S "$HOME/.rox-simd/sock"`
+// simdRunningCheck succeeds once rox-simd's socket and launch token are there after the user signs in.
+const simdRunningCheck = `test -S "$HOME/.rox-simd/sock" && test -s "$HOME/.rox-simd/token"`
 
 // InstallSimdLocal builds rox-simd from its embedded sources with this Mac's Xcode, installs it in
 // ~/.local/bin and loads its launchd agent in the signed-in user's GUI session: what an Xcode
