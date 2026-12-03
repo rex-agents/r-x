@@ -1497,6 +1497,21 @@ body[data-work-unified] #app .pane-bar { display: none !important; }
 body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: none !important; }
 .embedded-thread-header .title, .embedded-thread-header .tproj { display: none; }
 .embedded-thread-header .menu { margin-left: auto; }
+.task-inspector { display: none; }
+@media (min-width: 700px) {
+  body[data-work-task-overview] #app > .pane:has(> .task-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr) clamp(174px, 27%, 318px); }
+  .pane > .task-inspector:not([hidden]) { display: block; grid-area: 2 / 2 / 4 / 3; overflow: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 16px; }
+}
+.task-inspector section + section { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.task-inspector h2 { margin: 0 0 8px; display: flex; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.task-inspector h2 small { font-size: inherit; font-weight: 400; }
+.task-inspector .task-inspector-agent { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 5px; border-radius: 6px; color: var(--text); }
+.task-inspector-agent:hover { background: var(--accent-bg); }
+.task-inspector-agent small { margin-left: auto; color: var(--muted); }
+.task-inspector dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 12px; margin: 0; font-size: 12px; }
+.task-inspector dt { color: var(--muted); }
+.task-inspector dd { margin: 0; overflow-wrap: anywhere; }
+.task-inspector-pr { display: block; padding-block: 4px; }
 .agent-inspector[hidden] { display: none; }
 @media (min-width: 900px) {
   body[data-task]:not([data-panel]) #app > .pane:has(> .agent-inspector:not([hidden])) { grid-template-columns: 280px minmax(0, 1fr) 280px; }
@@ -6457,13 +6472,20 @@ function showTask(id, { results: wantResults = false } = {}) {
       h("button", { type: "button", onclick: () => { menu.open = false; stopAll.click(); } }, "Stop all"),
       h("button", { type: "button", onclick: () => { menu.open = false; editBudget(id, true, meta?.task_budget || roster?.spend?.limit || null); } }, "Set limit"))) : null;
   $("#hdr").replaceChildren(h("div", { class: WORK_PANEL ? "thdr embedded-task-header" : "thdr" }, back, titleEl, pillBox, projEl, orchLink, phoneSummary, menu));
+  const inspector = WORK_PANEL ? h("aside", { class: "task-inspector", "aria-label": "Thread inspector" }) : null;
+  const inspectorToggle = inspector ? h("button", { type: "button", class: "icon-btn", title: "Toggle thread inspector",
+    "aria-label": "Toggle thread inspector", "aria-pressed": "true", onclick: () => {
+      inspector.hidden = !inspector.hidden;
+      inspectorToggle.setAttribute("aria-pressed", String(!inspector.hidden));
+    } }, ico("M4 4h16v16H4zM14 4v16", 18)) : null;
+  if (inspector) main.before(inspector);
   const rv = rosterView(id, { phone });
   const sumRow = h("div", { class: "task-sum" });
   const agentPane = phone || WORK_PANEL ? h("section", { class: "task-agents", hidden: true }, h("h2", {}, "Agents"), WORK_PANEL ? sumRow : null, rv.el) : null;
   if (agentPane) colEl.append(agentPane);
   if (phone) mseg.append(seg);
   else $(".thdr", $("#hdr")).insertBefore(seg, orchLink);
-  if (WORK_PANEL) mountWorkToolbar(seg, orchLink);
+  if (WORK_PANEL) mountWorkToolbar(seg, orchLink, inspectorToggle);
   $("#tstrip-in").replaceChildren(...(phone ? [mseg] : WORK_PANEL ? [] : [sumRow, rv.el]));
   $("#tstrip").hidden = WORK_PANEL;
 
@@ -6514,6 +6536,19 @@ function showTask(id, { results: wantResults = false } = {}) {
     const list = agentsOf(roster), sp = roster?.spend;
     const cost = sp ? sp.usd : list.reduce((n, a) => n + (a.cost || 0), 0), tok = sp ? sp.tokens : list.reduce((n, a) => n + (a.tokens || 0), 0);
     const workers = list.filter(a => a.name !== "orchestrator");
+    if (inspector) {
+      const host = [["Machine", roster?.guest?.name || meta.guest], ["CPUs", roster?.guest?.cpus || meta.cpus], ["Branch", meta.branch]].filter(([, value]) => value);
+      const prs = [...new Map([pk, ...list.map(a => a.result)].filter(p => safeURL(p?.pr_url || "")).map(p => [p.pr_url, p])).values()];
+      inspector.replaceChildren(...[
+        h("section", {}, h("h2", {}, "Agents", h("small", {}, workers.length + " · " + workers.filter(a => a.status === "running").length + " working")),
+          ...workers.map(a => h("a", { class: "task-inspector-agent", href: agentHref(id, a.name) },
+            h("span", { class: "dot " + packDot(a.status), "aria-hidden": "true" }), a.name,
+            h("small", {}, a.status === "running" ? agentElapsed(a) || "working" : a.status)))),
+        host.length ? h("section", {}, h("h2", {}, "Host"), h("dl", {}, ...host.flatMap(([label, value]) => [h("dt", {}, label), h("dd", {}, value)]))) : null,
+        prs.length ? h("section", {}, h("h2", {}, "Pull requests"), ...prs.map(p => h("a", { class: "task-inspector-pr",
+          href: safeURL(p.pr_url), target: "_blank", rel: "noopener" }, p.pr ? "#" + p.pr : "Open pull request"))) : null,
+      ].filter(Boolean));
+    }
     phoneSummary.textContent = `${workers.filter(a => a.status === "running").length} of ${workers.length} working · ${fmtUSD(cost)}`;
     const metered = list.some(a => a.usage), lim = sp?.limit;
     const limEl = lim ? h("span", { class: "tlim" + (sp.blocked ? " over" : "") }, "limit ", h("b", {}, budgetText(lim)), sp.limit_from === "project" ? " (project)" : " / task",
@@ -6641,7 +6676,7 @@ function showTask(id, { results: wantResults = false } = {}) {
   refresh(); load(); loadResults(); applyView();
   const stopFeed = taskFeed(id, setRoster, () => { loadSoon(); loadResultsSoon(); });
   if (wide.matches && !PANEL) comp.focus();
-  cleanup = () => { closed = true; stopFeed(); rv.stop(); clearTimeout(loadT); clearTimeout(resT); $("#tstrip").hidden = true; $("#tstrip-in").replaceChildren(); };
+  cleanup = () => { closed = true; inspector?.remove(); stopFeed(); rv.stop(); clearTimeout(loadT); clearTimeout(resT); $("#tstrip").hidden = true; $("#tstrip-in").replaceChildren(); };
 }
 
 // showAgent opens one agent of a task: its own transcript (showThread), with the task's agents as
