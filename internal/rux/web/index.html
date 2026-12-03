@@ -1477,6 +1477,10 @@ body[data-work-panel] #hdr:has(.embedded-task-header) { min-height: 44px; paddin
 body[data-work-panel] #hdr:has(.embedded-thread-header) { min-height: 40px; padding: 0 16px; }
 .embedded-thread-header .title, .embedded-thread-header .tproj { display: none; }
 .embedded-thread-header .menu { margin-left: auto; }
+body[data-work-panel] .agent-chat-header :is(.crumb, .sep) { display: none; }
+@media (min-width: 900px) {
+  body[data-work-panel]:has(.agwrap > .agside:not([hidden])) #ftr-in { padding-right: 304px; }
+}
 @media (min-width: 700px) {
   body[data-work-panel] { --work-inspector-width: max(185px, 26%); }
   body[data-work-panel] #main > .thread-content { display: grid; grid-template-columns: minmax(0, 1fr) var(--work-inspector-width); gap: 18px; }
@@ -2900,7 +2904,7 @@ function showPack() {
   function updatePanel() {
     const g = model.sel, k = packSel.kind;
     const selectedThread = k === "thread" ? g?.threads.find(t => t.id === packSel.thread) : null;
-    $("#work-context-title").textContent = k === "leader" ? (daily() ? "Today" : leadName()) : k === "day" ? (daysState?.days.find(d => d.date === packSel.day)?.label || packSel.day) : selectedThread?.title || projName(g?.id);
+    $("#work-context-title").textContent = k === "leader" ? (daily() ? "Today" : leadName()) : k === "day" ? (daysState?.days.find(d => d.date === packSel.day)?.label || packSel.day) : selectedThread ? selectedThread.title || selectedThread.id : projName(g?.id);
     $("#work-context-meta").textContent = (selectedThread ? [projName(selectedThread.project), selectedThread.branch, selectedThread.status] : []).filter(Boolean).join(" · ");
     const native = daily() && (k === "day" || (k === "leader" && leaderPane()));
     paneBox.hidden = !native; panelHead.hidden = native || daily();
