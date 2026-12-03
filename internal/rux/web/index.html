@@ -1389,7 +1389,9 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   body[data-view="monitor"] .mon-dash { padding-bottom: 24px; }
 }
 .daily-lead-icon, .daily-lead-chevron, .daily-lead-mobile-meta { display: none; }
+.daily-projects, .daily-earlier { display: contents; }
 @media (max-width: 599px) {
+  .pack.daily .plist { padding-inline: 16px; }
   .pack.daily .dsec { padding-left: 4px; text-transform: none; letter-spacing: normal; font-weight: 600; font-size: 13px; }
   .pack.daily .daily-date { display: none; }
   .pack.daily .l0 .lrow { grid-template-columns: 36px minmax(0, 1fr) auto; padding: 13px; border-radius: 12px; background: var(--panel); }
@@ -1399,6 +1401,15 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   .daily-lead-icon { display: grid; place-items: center; grid-row: 1 / span 2; width: 36px; height: 36px; border-radius: 10px; background: var(--accent-bg); color: var(--accent); }
   .daily-lead-chevron { display: block; grid-column: 3; grid-row: 1 / span 2; color: var(--muted); }
   .daily-lead-mobile-meta { display: inline; font: 14px var(--sans); }
+  .daily-projects, .daily-earlier { display: block; flex: none; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+  .pack.daily :is(.daily-projects, .daily-earlier) .lrow { border: 0; border-radius: 0; background: transparent; min-height: 48px; }
+  .pack.daily :is(.daily-projects, .daily-earlier) .lrow-w + .lrow-w { border-top: 1px solid var(--line); margin-top: 0; }
+  .pack.daily :is(.daily-projects, .daily-earlier) .lrow:hover { background: var(--raise); }
+  .pack.daily :is(.daily-projects, .daily-earlier) .lrow:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .pack.daily .daily-projects .l2, .pack.daily .daily-earlier .l2 { padding-left: 22px; }
+  .pack.daily :is(.daily-projects, .daily-earlier) .l2::before { display: none; }
+  .pack.daily :is(.daily-projects, .daily-earlier) .lm { font-family: var(--sans); font-size: 13px; }
+  .pack.daily .daily-projects .lgap, .pack.daily .daily-earlier .lgap, .pack.daily .dsec.rule::after { display: none; }
 }
 
 .result-content { display: grid; gap: 14px; min-width: 0; }
@@ -2995,6 +3006,7 @@ function showPack() {
       if (!ds) { rows.push(h("div", { class: "dnone" }, "loading days…")); }
       else {
         sec("Projects");
+        const projectStart = rows.length;
         if (!td.projects.length) rows.push(h("div", { class: "dnone" }, "nothing yet today · n starts a thread, or ask " + leadName));
         for (const dp of td.projects) {
           const g = groups.find(x => x.id === dp.id), ts = td.threads.filter(t => t.project === dp.id && (packArchived || !t.archived));
@@ -3013,8 +3025,10 @@ function showPack() {
           }
           rows.push(h("div", { class: "lgap" }));
         }
+        if (td.projects.length) rows.push(h("div", { class: "daily-projects" }, ...rows.splice(projectStart)));
         const earlier = ds.days.filter(d => d.date !== today && (d.threads.length || d.lead));
         if (earlier.length) { sec("Earlier"); rows[rows.length - 1].classList.add("rule"); }
+        const earlierStart = rows.length;
         for (const d of earlier) {
           const shut = !daysOpen.has(d.date), names = [...new Set(d.projects.map(p => shortProj(p.name)))];
           row("d:" + d.date, { kind: "day", day: d.date }, "lday", k === "day" && packSel.day === d.date, null, [h("b", {}, d.label), h("span", {}, d.short)],
@@ -3031,6 +3045,7 @@ function showPack() {
           }
           rows.push(h("div", { class: "lgap" }));
         }
+        if (earlier.length) rows.push(h("div", { class: "daily-earlier" }, ...rows.splice(earlierStart)));
       }
       at = null;
       plist.replaceChildren(...rows);
