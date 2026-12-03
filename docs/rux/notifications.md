@@ -40,7 +40,15 @@ There are no tool permission prompts to notify about: threads run with pre-allow
 
 **Tapping one** opens the app at that agent's conversation, the [agent-link](agent-links.md) routes: `#/lead`, `#/p/PROJECT` for a manager, `#/t/THREAD`. An open app window is focused and switches to it.
 
-**Not while you're looking.** The app tells the authority which conversation it shows while it's visible (`POST /api/push/viewing`, refreshed every 45s). That device gets nothing about that conversation; the others still do. The service worker checks again when a push arrives and skips a notification for a conversation on screen.
+**Not while you're looking.** Every tab of the app tells the authority what it shows while it's visible (`POST /api/push/viewing`, refreshed every 45s): the route, the project it belongs to, and whether it's the lead. A report lasts 90 seconds without a refresh, and a tab that's hidden or in the background takes it back. While any tab on any of your devices has a fresh report, no device gets a notification about what it shows (every registered device is the authority's one user, so looking on the laptop quiets the phone too):
+
+| On screen | Holds back |
+| --- | --- |
+| a project: its page or settings, any of its threads, a task's agents, its manager | everything about that project: its threads' and workers' questions, turns and failures, the manager's, decisions and review notes |
+| the lead (`#/lead`, or today's lead thread) | the lead's questions and turns |
+| a thread outside any project | that thread's notes |
+
+Anything else still notifies: another project, the lead while you're in a project, a project while you're with the lead, or anything when no tab is visible. An older page that sends only its route still counts, with the project and lead taken from the thread the route names. The service worker checks again when a push arrives and skips a notification for a conversation on screen.
 
 **Bursts.** A thread's notes within 2 seconds collapse into one: the most important wins (input, then error, then finished). The push service also gets the thread as its `Topic`, so an undelivered notification is replaced by the next.
 
@@ -48,7 +56,7 @@ There are no tool permission prompts to notify about: threads run with pre-allow
 
 ## In a pack
 
-A device registers with one authority, the one whose web app it uses. The authority that owns a thread decides what's worth a notification (only it sees the thread's events), sends it to its own devices, and hands the note to every other member over the quorum link (`POST /quorum/push`, member credentials). Each member sends it to its own devices, after the same checks: that device's toggles and projects, whether the thread was opened from that device's authority, and what the device is showing.
+A device registers with one authority, the one whose web app it uses. The authority that owns a thread decides what's worth a notification (only it sees the thread's events), sends it to its own devices, and hands the note to every other member over the quorum link (`POST /quorum/push`, member credentials). Each member sends it to its own devices, after the same checks: that device's toggles and projects, whether the thread was opened from that device's authority, and what the app tabs of that authority are showing.
 
 So a phone that uses `jarvis`'s app gets notifications for threads on every authority, and doesn't register anywhere else. There's no subscription replication and no dependence on the leader, so a failover doesn't lose devices. If you register the same phone with two authorities, it gets each notification twice; the shared tag collapses them on the device.
 
@@ -84,7 +92,7 @@ A device is dropped when its push service answers 404 or 410 (the subscription i
 | `PATCH /api/push/devices/{id}` | `{"label"?, "prefs"?: {"input","finished","errors","projects"}}` |
 | `DELETE /api/push/devices/{id}` | revoke |
 | `POST /api/push/test` | `{"id"?}`: a test notification now, to one device or all; the result per device |
-| `POST /api/push/viewing` | `{"endpoint","route","thread","visible"}`: what the app shows |
+| `POST /api/push/viewing` | `{"view","endpoint","route","thread","project","lead","visible"}`: what a tab shows. `view` names the tab (or else `endpoint` its device); a report with neither isn't kept. `project` and `lead` are optional: the authority reads them from the route when they're missing |
 | `GET /api/push/contact`, `PUT /api/push/contact` | `{"contact","default"}`; PUT `{"contact"}` sets it (`""`: the default), 400 for anything but `mailto:ADDRESS` or an `https:` URL |
 
 The Go types are in `internal/rux/authapi/push.go`. From a terminal:
