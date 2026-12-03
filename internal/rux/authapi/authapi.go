@@ -365,6 +365,23 @@ type ThreadSummary struct {
 	Pick *TaskPick `json:"pick,omitempty"`
 	// NeedsPick: a task's fan-out is in, and the user hasn't picked (auto-pick didn't).
 	NeedsPick bool `json:"needs_pick,omitempty"`
+	// Health is set when something keeps the thread from working normally: its files can't be
+	// written, its guest's disk is read-only or nearly full, or messages aren't being delivered.
+	Health *ThreadHealth `json:"health,omitempty"`
+}
+
+// ThreadHealth is what's wrong with a thread's storage or delivery; see ThreadSummary.Health.
+type ThreadHealth struct {
+	// Storage: a write to the thread's files on the authority failed (a full or read-only disk);
+	// the error. Events wait in memory and are written once writes work.
+	Storage string `json:"storage,omitempty"`
+	// Runner: what the thread's runner reported about its guest: a read-only disk, a message it
+	// couldn't store, low free space. RunnerFree is the guest's free space in bytes.
+	Runner         string `json:"runner,omitempty"`
+	RunnerFree     uint64 `json:"runner_free,omitempty"`
+	RunnerReadOnly bool   `json:"runner_read_only,omitempty"`
+	// Undelivered counts queued messages the runner hasn't taken after several sends.
+	Undelivered int `json:"undelivered,omitempty"`
 }
 
 // Event types carried by PackEvent.

@@ -237,6 +237,9 @@ type thread struct {
 	directNotes  []string
 	resultNew    bool // it reported a result its parent hasn't been told of
 	skillSyncing bool // rix is changing the guest's skills: the outbox waits (skills.go)
+	// Storage and delivery health (storage.go): failed writes, events waiting for the disk, what
+	// the runner reported, messages not delivered.
+	store threadStore
 }
 
 // serveFlags are rux serve's flags that aren't fields of the server.
@@ -545,12 +548,15 @@ func openThread(dir string, meta *threadMeta) (*thread, error) {
 	if err != nil {
 		return nil, err
 	}
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 1<<20), wsReadLimit)
-	for sc.Scan() {
-		line := append([]byte(nil), sc.Bytes()...)
+	lines, err := readLogLines(f) // a half-written last line is dropped
+	if err != nil {
+		f.Close()
+		return nil, fmt.Errorf("reading events: %w", err)
+	}
+	for _, line := range lines {
 		var se storedEvent
 		if json.Unmarshal(line, &se) == nil {
+			line = t.placeEventLocked(line, &se) // ids stay unique and in order across lost writes
 			t.rseq = max(t.rseq, se.RSeq)
 			if se.Src == "rux" && bytes.Contains(se.Ev, []byte(`"rux_reprovision"`)) {
 				t.rseq = 0 // a new guest's runner counts from 1
@@ -566,19 +572,15 @@ func openThread(dir string, meta *threadMeta) (*thread, error) {
 	}
 	t.logf = f
 	t.loadUsage()
-	if err := sc.Err(); err != nil {
-		return t, err
-	}
 	return t, t.loadOutbox()
 }
 
 func (t *thread) saveMeta() error {
 	b, _ := json.MarshalIndent(t.meta, "", "  ")
-	tmp := filepath.Join(t.dir, "meta.json.tmp")
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, filepath.Join(t.dir, "meta.json"))
+	err := writeDurable(filepath.Join(t.dir, "meta.json"), b, 0o600)
+	t.store.metaDirty = err != nil // saved again once writes work (storage.go)
+	t.noteStorage("meta.json", err)
+	return err
 }
 
 // appendLocked stores an event and fans it out to SSE subscribers. Hold t.mu.
@@ -587,7 +589,7 @@ func (t *thread) appendLocked(src string, rseq int64, ev json.RawMessage) {
 	se := storedEvent{ID: int64(len(t.events)) + 1, TS: now.UnixMilli(), Src: src, RSeq: rseq, Ev: ev}
 	line, _ := json.Marshal(se)
 	t.events = append(t.events, line)
-	t.logf.Write(append(line, '\n'))
+	t.writeEventLocked(line) // a failed write keeps it for the next (storage.go)
 	t.noteActive(se.TS)
 	t.meta.Updated = now
 	t.addCost(line)
@@ -603,6 +605,7 @@ func (t *thread) appendLocked(src string, rseq int64, ev json.RawMessage) {
 			close(ch)
 		}
 	}
+	t.healthEventLocked()
 }
 
 func (t *thread) event(ev json.RawMessage) {
@@ -619,6 +622,7 @@ func (t *thread) setStatusLocked(st string) {
 	t.appendLocked("rux", 0, ruxEv("rux_status", "status", st, "connected", t.meta.Connected))
 	if err := t.saveMeta(); err != nil {
 		log.Printf("thread %s: saving meta: %v", t.meta.ID, err)
+		t.healthEventLocked()
 	}
 	if t.onStatus != nil {
 		t.onStatus()

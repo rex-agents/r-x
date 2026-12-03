@@ -83,14 +83,7 @@ func (t *thread) loadUsage() {
 // saveUsageLocked writes usage.json. t.mu is held.
 func (t *thread) saveUsageLocked() {
 	b, _ := json.Marshal(&t.usage)
-	tmp := filepath.Join(t.dir, "usage.json.tmp")
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		log.Printf("thread %s: saving usage: %v", t.meta.ID, err)
-		return
-	}
-	if err := os.Rename(tmp, filepath.Join(t.dir, "usage.json")); err != nil {
-		log.Printf("thread %s: saving usage: %v", t.meta.ID, err)
-	}
+	t.noteStorage("usage.json", writeDurable(t.usagePath(), b, 0o600)) // storage.go
 }
 
 // metered: the proxy has seen this thread's model use.

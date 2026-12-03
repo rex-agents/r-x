@@ -51,10 +51,9 @@ func (t *thread) writeRecLocked(rec outRec) error {
 	if err != nil {
 		return err
 	}
-	if _, err := t.outLog.Write(append(b, '\n')); err != nil {
-		return err
-	}
-	return t.outLog.Sync()
+	err = appendLine(t.outLog, b, true)
+	t.noteStorage("outbox.jsonl", err)
+	return err
 }
 
 // queueLocked stores m until the runner acks it, and wakes the connection that sends it.
