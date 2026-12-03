@@ -540,7 +540,9 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 		if (!sidebar || !nested) return false;
 		const box = sidebar.getBoundingClientRect();
 		return box.top === 0 && box.bottom === innerHeight && top.getBoundingClientRect().left === box.right &&
-			nested.offsetWidth > 0 && document.querySelector("#work-context-title").textContent.includes("currency");
+			nested.offsetWidth > 0 && document.querySelector("#work-context-title").textContent.includes("currency") &&
+			top.querySelector("#work-thread-tools [data-view=results]") &&
+			frame.contentDocument.querySelector(".pane-bar").offsetHeight === 0;
 	})()`)
 	p.notWiderThan(1024)
 	p.shot("desktop-work-task.png")
@@ -548,6 +550,10 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.wait("the wide Work task layout", `innerWidth === 1440 && document.querySelector("#top").offsetHeight < 65 &&
 		!!document.querySelector(".apanel-f").contentDocument?.querySelector(".tl .lane")`)
 	p.shot("desktop-work-task-wide.png")
+	p.b.eval(`document.querySelector("#work-thread-tools [data-view=results]").click()`, nil)
+	p.wait("Results from the shared topbar", `document.querySelector(".apanel-f").contentDocument.body.hasAttribute("data-results")`)
+	p.b.eval(`document.querySelector("#work-thread-tools [data-view=timeline]").click()`, nil)
+	p.wait("Timeline from the shared topbar", `!document.querySelector(".apanel-f").contentDocument.body.hasAttribute("data-results")`)
 	p.b.eval(`document.querySelector(".apanel-f").contentDocument.querySelector("#tstrip .acard[data-agent=impl-codex]").click()`, nil)
 	p.wait("agent chat inside the Work sidebar", `(() => {
 		const frame = document.querySelector(".apanel-f"), doc = frame.contentDocument;
@@ -559,7 +565,8 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.wait("a regular thread shares the desktop Work shell", `(() => {
 		const frame = document.querySelector(".apanel-f"), doc = frame?.contentDocument;
 		return !!document.querySelector(".pack.split") && !!doc?.querySelector(".embedded-thread-header") &&
-			!!doc.querySelector(".thread-content .scard2:not([hidden])") && !doc.body.hasAttribute("data-task");
+			!!doc.querySelector(".thread-content .scard2:not([hidden])") && !doc.body.hasAttribute("data-task") &&
+			doc.querySelector(".pane-bar").offsetHeight === 0 && !!document.querySelector("#work-thread-tools [aria-label=More]");
 	})()`)
 	p.shot("desktop-work-thread.png")
 	p.noErrors()

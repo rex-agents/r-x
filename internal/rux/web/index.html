@@ -1891,7 +1891,7 @@ addEventListener("message", (e) => {
 if (PANEL) addEventListener("hashchange", () => parent.postMessage({ rux: "panel-at", hash: location.hash }, location.origin));
 const $ = (s, el = document) => el.querySelector(s);
 function mountWorkToolbar(...controls) {
-  if (!WORK_PANEL || !window.frameElement?.matches(".apanel-f")) return;
+  if (!WORK_PANEL || !window.frameElement?.matches(".apanel-f:not([hidden])")) return;
   const slot = parent.document.querySelector("#work-thread-tools");
   if (!slot) return;
   slot.replaceChildren(...controls.filter(Boolean));
@@ -2939,6 +2939,7 @@ function showPack() {
     const target = k === "leader" ? (lead ? "#/t/" + encodeURIComponent(lead.id) : "#/lead") : k === "thread" ? "#/t/" + encodeURIComponent(packSel.thread) + (packSel.sub ? "/s/" + encodeURIComponent(packSel.sub) : "") : canOpenProject(g) ? "#/p/" + encodeURIComponent(g.id) : null;
     panelTitle.textContent = k === "leader" ? "lead" : k === "thread" ? (g?.threads.find(t => t.id === packSel.thread)?.title || "thread") : projName(g?.id) + (g?.manager ? " · manager" : "");
     frame.hidden = !target; panelEmpty.hidden = !!target;
+    if (!target) $("#work-thread-tools").replaceChildren();
     const base = "/?panel&bar&work-panel" + (FIXTURE ? "&fixture" : "");
     if (!target || (target === panelAt && base === frameBase)) return;
     $("#work-thread-tools").replaceChildren();
