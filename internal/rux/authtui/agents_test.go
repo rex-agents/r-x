@@ -456,3 +456,35 @@ func TestRosterSpend(t *testing.T) {
 		}
 	}
 }
+
+// Rounds: a header line over each round's agents, in order, with how it's doing and its cost;
+// each agent's result follows its name in its round; ↑↓ still move by agent.
+func TestTaskRosterRounds(t *testing.T) {
+	rows := []rosterRow{
+		agentRow(authapi.AgentSummary{ID: "T", Name: "orchestrator", Status: "idle"}, time.Now(), true),
+		agentRow(authapi.AgentSummary{ID: "A", Name: "impl-a", Status: "idle", Cost: 1.62, Round: 1, Result: &authapi.AgentResult{Summary: "Rounds **once**.\nMore.", Status: "done"}}, time.Now(), false),
+		agentRow(authapi.AgentSummary{ID: "B", Name: "impl-b", Status: "idle", Cost: 0.88, Round: 1, Result: &authapi.AgentResult{Summary: "SumExact.", Status: "done"}}, time.Now(), false),
+		agentRow(authapi.AgentSummary{ID: "C", Name: "critic", Status: "running", Cost: 0.31, Round: 2}, time.Now(), false),
+	}
+	block := plain(strings.Join(drawRoster(rows, 120, 3, true, nil), "\n"))
+	lines := strings.Split(block, "\n")
+	want := []string{"AGENTS", "orchestrator", "ROUND 1 · 2 agents · 2 reported · $2.50", "impl-a", "impl-b", "ROUND 2 · 1 agent · 1 working · $0.31", "❯ ● critic"}
+	if len(lines) < len(want) {
+		t.Fatalf("block:\n%s", block)
+	}
+	for i, w := range want {
+		if !strings.Contains(lines[i], w) {
+			t.Fatalf("line %d has no %q:\n%s", i, w, block)
+		}
+	}
+	if !strings.Contains(lines[3], "reported done: Rounds once.") || strings.Contains(lines[3], "More.") {
+		t.Errorf("impl-a's result: %q", lines[3])
+	}
+	// No rounds known: no headers, as before.
+	for i := range rows {
+		rows[i].round = 0
+	}
+	if b := plain(strings.Join(drawRoster(rows, 120, 0, true, nil), "\n")); strings.Contains(b, "ROUND") {
+		t.Errorf("headers with no rounds:\n%s", b)
+	}
+}

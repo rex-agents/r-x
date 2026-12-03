@@ -128,18 +128,54 @@ Where you see a task:
 
 - **The web app** (`#/t/TASK`): the task's total spend against its limit, the roster of agent cards (name,
   role, engine · model, account, workspace, state or summary, the first few fields it reported, estimated
-  cost and tokens, budget bar, elapsed), the combined timeline of every agent's messages, with a filter by
-  agent and milestones or every step, and a composer that replies to the parent thread. Use `@name` for a direct message or open the agent chat. **Stop all** is in the Agents section of thread details. `enter` on
+  cost and tokens, budget bar, elapsed), the conversation with each [round](#rounds) of agents inline
+  where it started, and a composer that replies to the parent thread. Use `@name` for a direct message or open the agent chat. **Stop all** is in the Agents section of thread details. `enter` on
   a card, or `open NAME ›`, drills into one agent (`#/t/TASK/a/NAME`): its transcript, a side panel with its
   engine, workspace, spend and result, and a composer that messages it; `[` `]` move between agents and
   `esc` goes back to the task. On a phone the roster folds into one line per agent.
 - **The authority TUI**: a task is one row of the list with its agents nested under it, and its
-  conversation has the AGENTS block (see [the authority TUI](authority-tui.md)).
-- **The pack**: `ThreadSummary.agents` in `/api/pack`, and an `agent.status` event on the pack's stream
-  whenever an agent's state changes.
+  conversation has the AGENTS block, with a `ROUND n` line over each round's agents (how many work or
+  reported, and its cost) and each agent's result after its name (see [the authority TUI](authority-tui.md)).
+- **The pack**: `ThreadSummary.agents` in `/api/pack` (each with its `round`), and an `agent.status` event
+  on the pack's stream whenever an agent's state changes.
 
 The roster only changes when an agent's status does (its state, step, spend, turns or result), at most
 once a second per agent; spinner frames and streamed text never redraw it.
+
+### Rounds
+
+A **round** is the agents the orchestrator started together. When it starts agents again later (after
+more conversation), that's the next round. The rule is deterministic and uses only the task's own log:
+
+1. Each agent starts where the task's log has its spawn (the `rux_agent` spawn event `start_thread`
+   writes). An agent with no spawn in the log starts at its creation time.
+2. Starts are taken in order of time, then of event.
+3. A start joins the round of the start before it when, between the two, there's no user message and
+   no end of the orchestrator's turn (**one lead turn**), or when they're at most **2 minutes** apart
+   with no user message and no orchestrator text between them (**a short window with no lead message**).
+   Rux's wakes aren't user messages. Otherwise it opens the next round.
+4. Rounds are numbered from 1.
+
+In the web app each round is a block in the conversation at the point where its first agent started:
+
+- a header: `Round n · started N agents · time`, with live status (who's working, who reported, who
+  failed), its cost and how long it took;
+- its **filter**: All, or one agent, which narrows that round's timeline (progress, messages, tool
+  steps, results) and its result cards, and leaves every other round alone; and milestones or every step,
+  for that round;
+- its timeline;
+- its **results** after the timeline: a card per agent that reported, **Compare fields** for the table on
+  a wide screen, Details in a dialog, and the question asked since the round started (until the next
+  one), with its answer and the task's PR from one of its agents.
+
+A finished round that isn't the latest folds to a summary line (its agents, outcome, cost and time); tap it
+to open it again, which the app remembers. A round with a question waiting stays open. `open NAME ›`
+in a round still opens that agent's own chat.
+
+The API has the same: `GET /api/threads/{id}/agents` (and the task stream's `roster`) gives `rounds`
+(`n`, `start_ts`, `start_ev`, `agents`) and each agent's `round`; `GET /api/threads/{id}/timeline` gives
+`rounds` and each item's `round` (0 for the orchestrator's own conversation), and `?round=N` keeps one
+round's items.
 
 ### Workspaces and access
 
@@ -215,8 +251,8 @@ it for:
 Nothing in rux interprets the fields: a skill or the orchestrator's prompt says which to report (the
 [built-in skills](#built-in-skills) each list theirs). Calling it again replaces the result.
 
-Agent results appear in the parent thread as cards. The thread also shows the comparison when
-multiple agents report. `task_results` gives the orchestrator the same data as text.
+Agent results appear in the parent thread as cards, after their [round](#rounds)'s timeline, with the
+comparison when more than one of its agents reported. `task_results` gives the orchestrator the same data as text.
 
 ### Decisions
 

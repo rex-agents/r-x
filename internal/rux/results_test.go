@@ -672,7 +672,7 @@ func TestTimelineDecision(t *testing.T) {
 	if _, err := s.answerDecision(context.Background(), task, d.ID, "yes", false); err != nil {
 		t.Fatal(err)
 	}
-	tl, _ := s.timeline(task, "", "", 0, 100)
+	tl, _, _ := s.timeline(task, "", "", 0, 0, 100)
 	if !hasItem(tl, "decision", "") || !hasItem(tl, "decision_answer", "") || !hasItem(tl, "pr", "impl-claude") || hasItem(tl, "pr", "impl-codex") {
 		t.Errorf("timeline: %+v", tl)
 	}

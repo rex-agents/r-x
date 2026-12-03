@@ -166,15 +166,18 @@ func TestWebTaskPage(t *testing.T) {
 		t.Errorf("the task page shows a stray null:\n%s", page)
 	}
 
-	// Filter: one agent, then every step.
-	b.eval(`[...document.querySelectorAll(".tfilter button")].find(e => e.textContent === "impl-claude").click()`, nil)
-	waitJS("the filter", `[...document.querySelectorAll(".tl .lane")].every(e => e.dataset.agent === "impl-claude") && document.querySelectorAll(".tl .lane").length > 0`)
-	milestones := b.evalInt(`document.querySelectorAll(".tl .lstep").length`)
-	b.eval(`[...document.querySelectorAll(".tfilter button")].find(e => e.textContent === "every step").click()`, nil)
-	waitJS("every step", fmt.Sprintf(`document.querySelectorAll(".tl .lstep").length > %d`, milestones))
-	b.eval(`[...document.querySelectorAll(".tfilter button")].find(e => e.textContent === "all agents").click()`, nil)
-	b.eval(`[...document.querySelectorAll(".tfilter button")].find(e => e.textContent === "milestones").click()`, nil)
-	waitJS("all agents again", `new Set([...document.querySelectorAll(".tl .lane")].map(e => e.dataset.agent)).size >= 3`)
+	// The round's filter, where its agents started: one agent, then every step.
+	if got := strings.Join(strs(`[...document.querySelectorAll(".tl > .round")].map(e => e.dataset.round + ":" + [...e.querySelectorAll(".rfilter button:not(.timeline-density)")].map(b => b.dataset.agent || b.textContent).join("/"))`), ","); got != "1:All/impl-claude/impl-codex/critic" {
+		t.Errorf("the round's filter: %s", got)
+	}
+	b.eval(`document.querySelector('.round .rfilter button[data-agent="impl-claude"]').click()`, nil)
+	waitJS("the filter", `[...document.querySelectorAll(".round-tl .lane")].every(e => e.dataset.agent === "impl-claude") && document.querySelectorAll(".round-tl .lane").length > 0`)
+	milestones := b.evalInt(`document.querySelectorAll(".round-tl .lstep").length`)
+	b.eval(`[...document.querySelectorAll(".round .rfilter button")].find(e => e.textContent === "every step").click()`, nil)
+	waitJS("every step", fmt.Sprintf(`document.querySelectorAll(".round-tl .lstep").length > %d`, milestones))
+	b.eval(`[...document.querySelectorAll(".round .rfilter button")].find(e => e.textContent === "All").click()`, nil)
+	b.eval(`[...document.querySelectorAll(".round .rfilter button")].find(e => e.textContent === "milestones").click()`, nil)
+	waitJS("all agents again", `new Set([...document.querySelectorAll(".round-tl .lane")].map(e => e.dataset.agent)).size >= 2`)
 
 	// Text and events that change no status never redraw the roster; a new step redraws one card.
 	b.eval(`window.__rosterRenders = 0`, nil)
@@ -899,11 +902,14 @@ func TestWebResultsGeneric(t *testing.T) {
 	}
 	p := openWebPage(t, s.userOnly(app), "/?panel&bar#/t/R", 1280, 900, false)
 	p.wait("the results", `location.hash === "#/t/R" && document.querySelectorAll(".rtab thead th.rh").length === 3 && !document.querySelector(".res").hidden`)
-	p.wait("the selected desktop result", `document.querySelector(".result-list button[aria-pressed=true]")?.textContent.includes("scout-pg") && document.querySelector(".result-detail[open]")?.innerText.includes("Postgres fits")`)
-	p.b.eval(`[...document.querySelectorAll(".result-list button")].find(b => b.textContent.includes("scout-nats")).click()`, nil)
-	p.wait("the selected NATS result", `document.querySelector(".result-detail[open]")?.innerText.includes("JetStream works")`)
+	// The round's result cards, after its timeline; Details in a dialog; Compare fields for the table.
+	p.wait("the result cards in the round", `[...document.querySelectorAll('.round[data-round="1"] .round-body > .res .rcard')].map(e => e.dataset.agent).join() === "scout-pg,scout-nats,scout-sqs" &&
+		document.querySelector('.round[data-round="1"] .round-body').lastElementChild.matches(".res")`)
+	p.b.eval(`document.querySelector('.rcard[data-agent="scout-nats"] .result-open').click()`, nil)
+	p.wait("the NATS result's details", `document.querySelector("dialog.result-detail[open]")?.innerText.includes("JetStream works")`)
+	p.b.eval(`document.querySelector("dialog.result-detail[open] header button").click()`, nil)
 	p.b.eval(`document.querySelector(".result-view-switch button").click()`, nil)
-	p.wait("the comparison table", `!!document.querySelector(".rwrap:not([hidden])")`)
+	p.wait("the comparison table", `!!document.querySelector(".rwrap:not([hidden])") && !!document.querySelector(".result-stack[hidden]")`)
 	var cols, keys []string
 	p.b.eval(`[...document.querySelectorAll(".rtab thead th.rh")].map(e => e.dataset.agent)`, &cols)
 	p.b.eval(`[...document.querySelectorAll(".rtab tbody tr")].map(e => e.dataset.key)`, &keys)
@@ -990,7 +996,7 @@ func TestWebResultsGeneric(t *testing.T) {
 	ph.notWiderThan(390)
 	ph.b.eval(`document.querySelector(".result-stack").scrollIntoView({block:"start"})`, nil)
 	ph.shot("results-mobile.png")
-	ph.wait("the phone's agent filters", `document.querySelectorAll(".tfilter .agent-avatar").length === 4`)
+	ph.wait("the phone's round filter", `document.querySelectorAll(".round .rfilter .agent-avatar").length === 3`)
 	ph.b.eval(`document.querySelector("#main").scrollTop = 0`, nil)
 	ph.shot("task-mobile.png")
 	ph.b.eval(`document.querySelector(".task-phone-menu summary").click()`, nil)
