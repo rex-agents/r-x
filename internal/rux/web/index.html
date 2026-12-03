@@ -1494,6 +1494,20 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 .thread-inspector-agents a { display: flex; gap: 7px; align-items: center; padding: 4px 0; min-width: 0; }
 .thread-inspector-agents b { font-weight: 500; overflow-wrap: anywhere; }
 .thread-inspector-agents small { margin-left: auto; color: var(--muted); }
+
+#work-controls, #work-compose { display: none; }
+@media (max-width: 599px) {
+  body:has(.pack.daily) #top { gap: 8px; }
+  body:has(.pack.daily) #top > .palette-trigger,
+  body:has(.pack.daily) #topmon, body:has(.pack.daily) #topset { display: none; }
+  body:has(.pack.daily) #work-controls, body:has(.pack.daily) #work-compose {
+    display: inline-flex; min-width: 42px; min-height: 38px; justify-content: center;
+    background: var(--raise); color: var(--accent); border-radius: 18px;
+  }
+  body:has(.pack.daily) #work-controls[aria-expanded="false"] ~ #toptools:not(:focus-within) { display: none; }
+  .app-tabs a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 58px; min-width: 64px; font-size: 11px; }
+  .app-tabs svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+}
 </style>
 </head>
 <body data-view="pack" data-mode="work">
@@ -1503,6 +1517,12 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   <a class="diskchip" id="topdisk" href="#/monitor" hidden></a>
   <div class="upd" id="topupd" hidden></div>
   <button type="button" class="palette-trigger">Search <kbd>⌘K</kbd></button>
+  <button type="button" id="work-controls" class="icon-btn" aria-label="Work view options" aria-controls="toptools" aria-expanded="false">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18"/></svg>
+  </button>
+  <a id="work-compose" class="icon-btn" href="#/new" aria-label="New thread">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6M11 13l1-4 7-7 3 3-7 7z"/></svg>
+  </a>
   <div class="pack-tools" id="toptools"></div>
   <a class="topset" id="topmon" href="#/monitor" aria-label="Monitor" title="monitor (m)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></a>
   <a class="topset" id="topset" href="#/settings" aria-label="Settings" title="settings (,)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></a>
@@ -1529,7 +1549,11 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
     <div class="leader-card" id="leadcard"></div>
   </aside>
 </div>
-<nav class="app-tabs" aria-label="Workspace"><a href="#/">Work</a><a href="#/monitor">Monitor</a><a href="#/settings">Settings</a></nav>
+<nav class="app-tabs" aria-label="Workspace">
+  <a href="#/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h12M4 18h8"/></svg>Work</a>
+  <a href="#/monitor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>Monitor</a>
+  <a href="#/settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg>Settings</a>
+</nav>
 <footer id="foot"><span id="crumb"></span><span class="spacer"></span><span id="hints"></span></footer>
 <script src="ui.js"></script>
 <script src="vendor/prosemirror.js"></script>
@@ -2505,6 +2529,9 @@ let packZoom = Math.min(2, Math.max(0.35, Number(store.get("rux.zoom")) || (matc
 function showPack() {
   document.body.dataset.view = "pack";
   const bannerBox = h("div"), toolBox = $("#toptools"), body = h("div", { class: "pack-body" });
+  const controls = $("#work-controls"), compose = $("#work-compose");
+  controls.setAttribute("aria-expanded", "false");
+  controls.onclick = () => controls.setAttribute("aria-expanded", String(controls.getAttribute("aria-expanded") === "false"));
   // The agent panel: on a wide screen the list keeps the left and the selection's conversation
   // (the app itself, in ?panel mode) takes the right; enter talks in it, f goes full screen.
   const frame = h("iframe", { class: "apanel-f", title: "agent panel" });
@@ -2848,6 +2875,7 @@ function showPack() {
     root.classList.toggle("treeview", mode === "tree");
     root.classList.toggle("split", split());
     root.classList.toggle("daily", isDaily);
+    compose.href = "#/new" + (packSel.project != null ? "/p/" + encodeURIComponent(packSel.project || "scratch") : "");
     if (mode === "tree") drawTree(); else if (isDaily) drawDaily(); else drawList();
 
     const cur = k === "thread" ? all.find(t => t.id === packSel.thread) : null;
