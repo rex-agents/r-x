@@ -236,6 +236,10 @@ func TestWebTaskPage(t *testing.T) {
 	if cur := strs(`[...document.querySelectorAll('#tstrip .achip[aria-current="true"]')].map(e => e.textContent)`); len(cur) != 1 || !strings.HasPrefix(cur[0], "impl-codex") {
 		t.Errorf("current chip: %v", cur)
 	}
+	(&webPage{t: t, b: b}).shot("desktop-agent-chat.png")
+	b.eval(`document.querySelector(".agent-details-toggle").click()`, nil)
+	waitJS("the collapsed desktop inspector", `document.querySelector(".agside").hidden && document.querySelector(".agent-details-toggle").getAttribute("aria-expanded") === "false"`)
+	b.eval(`document.querySelector(".agent-details-toggle").click()`, nil)
 	b.eval(`document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "]", bubbles: true }))`, nil)
 	waitJS("] to the next agent", `location.hash === "#/t/T/a/critic"`)
 	b.eval(`document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`, nil)
@@ -254,6 +258,14 @@ func TestWebTaskPage(t *testing.T) {
 		t.Errorf("the phone page is %dpx wide", w)
 		t.Logf("too wide: %v", wide)
 	}
+	b.eval(`document.querySelector(".mrow[data-agent=impl-codex]").click()`, nil)
+	waitJS("the phone agent transcript", `location.hash === "#/t/T/a/impl-codex" && document.querySelector(".tx")?.innerText.includes("Money.SumExact")`)
+	(&webPage{t: t, b: b}).shot("phone-agent-chat.png")
+	b.eval(`document.querySelector(".agent-details-toggle").click()`, nil)
+	waitJS("the phone inspector", `document.querySelector("dialog.agent-sheet[open] .agside")?.innerText.includes("implementer")`)
+	(&webPage{t: t, b: b}).shot("phone-agent-details.png")
+	b.eval(`document.querySelector(".agent-sheet header button").click(); document.querySelector(".agent-switch button[aria-label='Next agent']").click()`, nil)
+	waitJS("the next agent button", `location.hash === "#/t/T/a/critic"`)
 }
 
 func lastOutboxText(th *thread) string {

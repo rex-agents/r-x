@@ -1369,6 +1369,16 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 .hbar, #top { background: var(--panel); }
 .ubub .user, .composer-card { border: 1px solid var(--line); }
 .amsg .md, .ubub .user { font-size: 15px; line-height: 1.55; }
+.thread-transcript .prcard, .agmain .prcard { border-radius: 12px; padding: 12px 14px; }
+@media (min-width: 900px) {
+  .thread-transcript .ubub .user, .agmain .ubub .user { border-radius: 14px 14px 4px 14px; }
+  .agwrap .agside .akv { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 4px 4px 12px; }
+  .agwrap .agside .akv h3 { text-transform: none; letter-spacing: 0; font-weight: 600; }
+}
+@media (max-width: 899px) {
+  .thread-transcript .prcard .pr-t, .agmain .prcard .pr-t { -webkit-line-clamp: 2; font-size: 15px; }
+  .thread-transcript .prcard .pr-f .al-o, .agmain .prcard .pr-f .al-o { display: inline; }
+}
 .thread-info { display: none; }
 .thread-phone-status { display: none; }
 @media (max-width: 599px) {
