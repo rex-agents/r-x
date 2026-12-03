@@ -16,11 +16,11 @@ var RoxSpecs = map[string]Spec{
 	"reconnect":         {Args: "name", Pick: "name", Title: "Rox: Reconnect to a Guest"},
 	"start":             {Args: "name", Pick: "name", Title: "Rox: Start a Stopped Guest"},
 	"stop":              {Args: "name", Pick: "name", Title: "Rox: Stop a Guest"},
-	"down":              {Args: "name?", Pick: "name", Title: "Rox: Remove a Guest"},
+	"down":              {Args: "name?", Pick: "name", Confirm: "Delete this guest and its workspace?", Title: "Rox: Remove a Guest"},
 	"shell":             {Args: "name,project?,command*", Pick: "name", Title: "Rox: Open a Shell in a Guest"},
 	"forward":           {Args: "name,ports+", Pick: "name", Title: "Rox: Forward Ports to a Guest"},
 	"cp":                {Args: "name,copies+", Pick: "name", Title: "Rox: Copy Files into a Guest"},
-	"funnel add":        {Args: "name,port", Pick: "name", Title: "Rox: Put a Guest Port on the Internet"},
+	"funnel add":        {Args: "name,port", Pick: "name", Confirm: "Put this guest port on the public internet?", Title: "Rox: Put a Guest Port on the Internet"},
 	"funnel remove":     {Args: "name,port?", Pick: "name", Title: "Rox: Remove a Funnel"},
 	"funnel ls":         {Args: "name?", Mode: "text", Title: "Rox: List Funnels"},
 	"serve add":         {Args: "name,port", Pick: "name", Title: "Rox: Serve a Guest Port to the Tailnet"},
@@ -31,15 +31,15 @@ var RoxSpecs = map[string]Spec{
 	"tunnel ls":         {Args: "name?", Mode: "text", Title: "Rox: List Tunnels"},
 	"open":              {Args: "name,project?", Pick: "name", Title: "Rox: Open a Guest in the Rex App"},
 	"add-remote-host":   {Args: "name", Pick: "name", Custom: "add_remote_host"},
-	"template":          {Args: "backend", Choices: map[string][]string{"backend": {"macos", "linux"}}, Title: "Rox: Prepare a Tart Template"},
+	"template":          {Args: "backend", Choices: map[string][]string{"backend": {"ls", "macos", "linux"}}, Title: "Rox: List or Prepare Tart Templates"},
 	"config":            {Title: "Rox: Edit the Config"},
 	"config tailscale":  {Title: "Rox: Put Guests on the Tailnet"},
 	"service install":   {Mode: "text", Title: "Rox: Install the Service"},
 	"service uninstall": {Mode: "text", Title: "Rox: Uninstall the Service"},
 	"service status":    {Mode: "text", Title: "Rox: Service Status"},
 	"service run":       {Skip: true},
-	"skill install":     {Mode: "text", Title: "Rox: Install the Agent Skill"},
-	"self-update":       {Title: "Rox: Update"},
+	"skill install":     {Skip: true}, // rox self-update keeps the skill up to date
+	"self-update":       {Skip: true}, // Rux: Update updates rux, rox, rix and rox-rex together
 	"exec":              {Args: "name,command+", Pick: "name", Mode: "text", Title: "Rox: Run a Command in a Guest"},
 	"inspect":           {Args: "name", Pick: "name", Mode: "json", Title: "Rox: Inspect a Guest"},
 	"hooks":             {Mode: "text", Title: "Rox: Show the Hook Provider"},
@@ -62,10 +62,10 @@ var RixSpecs = map[string]Spec{
 	// A secret's value is typed in the terminal split; values never come back to Lua.
 	"secret set":      {Args: "name", Title: "Rix: Store a Secret"},
 	"secret ls":       {Mode: "text", Title: "Rix: List Secrets"},
-	"secret rm":       {Args: "name", Mode: "text", Title: "Rix: Delete a Secret"},
+	"secret rm":       {Args: "name", Mode: "text", Confirm: "Delete this secret from the vault?", Title: "Rix: Delete a Secret"},
 	"account ls":      {Mode: "text", Title: "Rix: List Named Model Accounts"},
 	"account rm":      {Args: "provider,name", Mode: "text", Title: "Rix: Forget a Named Model Account"},
-	"secret import":   {Args: "file", Title: "Rix: Import Secrets from an Env File"},
+	"secret import":   {Args: "file", Confirm: "Import the secrets? The env file is deleted afterwards.", Title: "Rix: Import Secrets from an Env File"},
 	"secret get":      {Skip: true},
 	"credential":      {Skip: true},
 	"sync set":        {Args: "agent,items", Choices: map[string][]string{"agent": {"claude", "codex"}}, Mode: "text", Title: "Rix: Choose What Guests Get"},
@@ -74,10 +74,10 @@ var RixSpecs = map[string]Spec{
 	"status":          {Args: "name?", Mode: "json", Title: "Rix: Vault Status"},
 	"git-agent start": {Args: "name", Pick: "name", Title: "Rix: Start a Guest's Git Agent"},
 	"git-agent stop":  {Args: "name", Pick: "name", Mode: "text", Title: "Rix: Stop a Guest's Git Agent"},
-	"git-agent sock":  {Args: "name", Pick: "name", Mode: "text", Title: "Rix: Show a Guest's Git Agent Socket"},
+	"git-agent sock":  {Skip: true}, // a socket path, for scripts
 	"config":          {Title: "Rix: Edit the Config"},
-	"migrate":         {Title: "Rix: Migrate from Python rox"},
-	"self-update":     {Title: "Rix: Update"},
+	"migrate":         {Skip: true}, // a one-off, from the terminal
+	"self-update":     {Skip: true}, // Rux: Update
 }
 
 // AnnotateTree applies specs to root's commands by their path below root.

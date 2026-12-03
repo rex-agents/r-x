@@ -11,46 +11,51 @@ var RuxSpecs = map[string]Spec{
 	"agent":    {Args: "ref?", Custom: "rux_open"},
 	"tui":      {Title: "Rux: Open the Authority TUI"},
 	"--simple": {Skip: true}, // rux_tui simple=true
-	"claude":   {Args: "prompt*", Title: "Rux: Claude Code as the Lead or This Project's Manager"},
-	"codex":    {Args: "prompt*", Title: "Rux: Codex as the Lead or This Project's Manager"},
+	// rux parses these flags by hand, so they're declared here for the actions to pass them.
+	"claude": {Args: "prompt*", Flags: []string{"lead:bool", "project", "model"}, Title: "Rux: Claude Code as the Lead or This Project's Manager"},
+	"codex":  {Args: "prompt*", Flags: []string{"lead:bool", "project", "model"}, Title: "Rux: Codex as the Lead or This Project's Manager"},
 
-	"thread ls":      {Mode: "text", Title: "Rux: List Threads"},
-	"thread start":   {Args: "prompt+", Title: "Rux: Start a Thread"},
-	"thread archive": {Args: "threads+", Mode: "text", Title: "Rux: Archive Threads"},
-	"thread open":    {Skip: true}, // rux_open opens threads
-	"thread usage":   {Args: "thread", Mode: "text", Title: "Rux: A Thread's Usage and Spend"},
-	"thread budget":  {Args: "thread,options*", Mode: "text", Title: "Rux: Show or Set a Thread's Budget (--usd N, --tokens N, --task)"},
+	"thread ls":    {Mode: "text", Title: "Rux: List Threads"},
+	"thread start": {Args: "prompt+", Title: "Rux: Start a Thread"},
+	"thread archive": {Args: "threads+", Pick: "threads", Picker: "thread", Mode: "text", Title: "Rux: Archive a Thread",
+		Confirm: "Archive this thread? Its guest and files are removed."},
+	"thread open":   {Skip: true}, // rux_open opens threads
+	"thread usage":  {Args: "thread", Pick: "thread", Picker: "thread", Mode: "text", Title: "Rux: A Thread's Usage and Spend"},
+	"thread budget": {Args: "thread,options*", Pick: "thread", Picker: "thread", Mode: "text", Title: "Rux: Show or Set a Thread's Budget (--usd N, --tokens N, --task)"},
 
-	"authority start":        {Mode: "text", Title: "Rux: Start the Authority"},
-	"authority stop":         {Mode: "text", Title: "Rux: Stop the Authority"},
-	"authority status":       {Mode: "text", Title: "Rux: Authority Status"},
-	"authority caps":         {Mode: "text", Title: "Rux: Guest Types This Machine Can Run"},
-	"authority skills":       {Args: "choices*", Mode: "text", Title: "Rux: Show or Choose the Default Skills"},
-	"authority logs":         {Title: "Rux: Follow the Authority's Log"},
-	"authority rename":       {Args: "name", Mode: "text", Title: "Rux: Rename the Authority"},
-	"authority mascot":       {Skip: true}, // draws in the terminal
-	"authority tree":         {Args: "mode?", Choices: map[string][]string{"mode": {"all", "focused"}}, Mode: "text", Title: "Rux: Show or Set the Tree Rendering"},
-	"authority view":         {Args: "view?", Choices: map[string][]string{"view": {"daily", "all"}}, Mode: "text", Title: "Rux: Show or Set the List View (Daily or All Time)"},
-	"authority push devices": {Mode: "text", Title: "Rux: Devices That Get Notifications"},
+	// --foreground would hold the action until it's killed; rux serve is the foreground authority.
+	"authority start":  {Mode: "text", Hide: []string{"foreground"}, Title: "Rux: Start the Authority"},
+	"authority stop":   {Mode: "text", Title: "Rux: Stop the Authority"},
+	"authority status": {Mode: "text", Title: "Rux: Authority Status"},
+	"authority caps":   {Mode: "text", Title: "Rux: Guest Types This Machine Can Run"},
+	"authority skills": {Args: "choices*", Mode: "text", Title: "Rux: Show or Choose the Default Skills"},
+	"authority logs":   {Extra: []string{"--follow"}, Title: "Rux: Follow the Authority's Log"},
+	"authority rename": {Args: "name", Mode: "text", Title: "Rux: Rename the Authority"},
+	"authority mascot": {Skip: true}, // draws in the terminal
+	// Display settings and notification devices are easier in the TUI's and web app's settings.
+	"authority tree":         {Skip: true},
+	"authority view":         {Skip: true},
+	"authority push devices": {Skip: true},
 	"authority push test":    {Args: "device?", Mode: "text", Title: "Rux: Send a Test Notification"},
-	"authority push revoke":  {Args: "device", Mode: "text", Title: "Rux: Stop Notifying a Device"},
-	"authority push contact": {Args: "contact?", Mode: "text", Title: "Rux: Show or Set the Push Contact"},
+	"authority push revoke":  {Skip: true},
+	"authority push contact": {Skip: true},
 
 	"project ls":        {Mode: "text", Title: "Rux: List Projects"},
-	"project zone":      {Args: "project?,types*", Mode: "text", Title: "Rux: Show or Set a Project's Zone"},
-	"project accounts":  {Args: "project?,choices*", Mode: "text", Title: "Rux: Show or Choose a Project's Model Accounts"},
+	"project zone":      {Args: "project?,types*", Flags: []string{"clear:bool"}, Mode: "text", Title: "Rux: Show or Set a Project's Zone"},
+	"project accounts":  {Args: "project?,choices*", Flags: []string{"clear:bool"}, Mode: "text", Title: "Rux: Show or Choose a Project's Model Accounts"},
 	"project workspace": {Args: "project?,choices*", Mode: "text", Title: "Rux: Show or Set Where a Project's Agents Work"},
 	"project budget":    {Args: "project?,options*", Mode: "text", Title: "Rux: Show or Set a Project's Default Task Limit (--usd N, --tokens N)"},
 	"project skills":    {Args: "project?,choices*", Mode: "text", Title: "Rux: Show or Choose a Project's Skills"},
 
-	"theme":         {Mode: "text", Title: "Rux: Show the Theme"},
+	// Use a Theme Preset picks from the presets, so showing them is its own action no more.
+	"theme":         {Skip: true},
 	"theme show":    {Skip: true}, // rux theme
-	"theme presets": {Mode: "text", Title: "Rux: List Theme Presets"},
-	"theme use":     {Args: "preset", Mode: "text", Title: "Rux: Use a Theme Preset"},
+	"theme presets": {Skip: true},
+	"theme use":     {Args: "preset", Choices: map[string][]string{"preset": themePresets}, Mode: "text", Title: "Rux: Use a Theme Preset"},
 	"theme set":     {Args: "tokens+", Mode: "text", Title: "Rux: Set Theme Colors"},
 	"theme reset":   {Mode: "text", Title: "Rux: Reset the Theme"},
 
-	"version": {Mode: "text", Title: "Rux: Version"},
+	"version": {Skip: true}, // rux update shows the version it updates from
 	// In a terminal: it asks before updating, and streams brew's output.
 	"update": {Title: "Rux: Update rux, rox, rix and rox-rex"},
 
@@ -71,6 +76,12 @@ var RuxSpecs = map[string]Spec{
 	"agent pane": {Skip: true}, "agent type": {Skip: true},
 }
 
+// themePresets are rux's built-in themes (authapi.ThemePresets; a rux test keeps them in step).
+var themePresets = []string{"rux", "ash", "matrix", "ember", "ocean", "paper"}
+
+// ThemePresets is themePresets, for that test.
+func ThemePresets() []string { return append([]string(nil), themePresets...) }
+
 // RuxHeader opens rux.lua.
 const RuxHeader = `-- rux as Rex actions. Generated by "rux rex lua"; rerun "rux rex install" after
 -- updating rux, rather than editing this file.
@@ -82,12 +93,14 @@ const RuxHeader = `-- rux as Rex actions. Generated by "rux rex lua"; rerun "rux
 --   rex do rux_open                         -- pick an agent, then how to open it
 --   rex do rux_open agent=lead
 --   rex do rux_open_native agent=web        -- the web project's manager, in Claude Code
---   rex do rux_open_view agent=t-3f2a9c     -- a thread's conversation
+--   rex do rux_open_view agent=20261129-005112-e14664   -- a thread's conversation
 --
 -- authority=URL picks the authority (default: the local one, as rux agent does).
 --
 -- The other actions are rux commands, named rux_COMMAND: rux_tui, rux_authority_status, ...
--- Flags are arguments with dashes as underscores.
+-- Flags are arguments with dashes as underscores. From the palette or a key, every action
+-- runs in a terminal split beside the pane, so you see what rux prints; from rex do, quick
+-- ones return their output instead.
 
 `
 
@@ -128,7 +141,12 @@ local function pick_agent(title, only, authority)
         subtitle = table.concat(parts, " · "), icon = k.icon, detail = a.id })
     end
   end
-  if #items == 0 then fail("No rux agents to open. Start a thread from rux or the web app.") end
+  if #items == 0 then
+    if only and only.manager then
+      fail("No project has a manager yet. Open one by name: rex do rux_open_manager agent=PROJECT, then send it a message.")
+    end
+    fail("No rux agents to open. Start a thread from rux or the web app.")
+  end
   local id, why = rex.ui.pick{ title = title, placeholder = "Filter agents", items = items }
   if id == nil then
     if why == "cancelled" then return nil end
@@ -175,22 +193,9 @@ local function open_agent(ctx, args, spec)
     if args.force then table.insert(argv, "--force") end
   end
   local label = tostring(id) .. (native and " · native" or " · rux")
-  local block = rex.layout.block{
-    flavor  = "com.superlogical.terminal.shell",
-    label   = label,
-    options = { command = argv, cwd = args.cwd_dir or pane_cwd(ctx), exit = { on_completion = false } },
-  }
-  local result, err
-  if ctx.block_id ~= nil then
-    result, err = rex.session.new_split{ anchor_id = ctx.block_id, direction = "vertical", side = "after",
-      ratio = 0.55, focus = true, layout = block }
-  else
-    result, err = rex.session.new_window{ layout = block }
-  end
-  if result == nil then
-    fail("Could not open a pane for " .. label .. ": " .. tostring(err) .. ". Run it from a Rex pane, or pass a session with rex do -s.")
-  end
-  return { block_id = result.block_ids and result.block_ids[1], window_id = result.window_id, agent = id, native = native, command = argv }
+  local opened = open_block(ctx, label, argv, args.cwd_dir or pane_cwd(ctx))
+  opened.agent, opened.native = id, native
+  return opened
 end
 
 local open_args = { ["agent"] = "string?", ["authority"] = "string?", ["native"] = "boolean?", ["force"] = "boolean?", ["cwd_dir"] = "string?" }
@@ -214,7 +219,6 @@ open_action("rux_open_native", "Rux: Open an Agent in Its Own Harness…",
 open_action("rux_open_lead", "Rux: Open the Lead…", "The authority's lead agent, in a pane.", { agent = "lead" })
 open_action("rux_open_manager", "Rux: Open a Project's Manager…", "A project's manager, in a pane.", { only = { manager = true } })
 open_action("rux_open_thread", "Rux: Open a Thread…", "A worker thread, in a pane.", { only = { worker = true } })
-open_action("rux_open_subagent", "Rux: Open a Sub-agent…", "A thread's sub-agent, in a pane.", { only = { subagent = true } })
 `
 
 func init() {

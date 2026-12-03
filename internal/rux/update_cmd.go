@@ -47,6 +47,9 @@ type updateIO struct {
 	restart     func(rux string) error       // stops the local authority and starts it from rux
 	brew        func(ctx context.Context, brew string, out io.Writer) error
 	install     func(tag, dir string, programs []string, progress func(string)) (selfupdate.ArchiveResult, error)
+	// refreshRex rewrites the installed Rex actions (rux.lua, rox.lua) with the new binaries,
+	// so they match the new commands and point at binaries that exist.
+	refreshRex func(rux, dir string)
 }
 
 func defaultUpdateIO() updateIO {
@@ -67,7 +70,25 @@ func defaultUpdateIO() updateIO {
 			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 			return cmd.Run()
 		},
-		brew: selfupdate.BrewUpgrade, install: selfupdate.InstallArchive}
+		brew: selfupdate.BrewUpgrade, install: selfupdate.InstallArchive, refreshRex: refreshRexModules}
+}
+
+// refreshRexModules runs the new rux and rox-rex to rewrite their Rex actions where they're
+// installed (they do nothing where they aren't). The running rux is the old one, so it can't.
+func refreshRexModules(rux, dir string) {
+	run := func(argv ...string) {
+		cmd := exec.Command(argv[0], argv[1:]...)
+		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+		_ = cmd.Run()
+	}
+	run(rux, "rex", "install", "--refresh")
+	roxRex := filepath.Join(dir, "rox-rex")
+	if p, err := exec.LookPath("rox-rex"); err == nil {
+		roxRex = p
+	}
+	if _, err := os.Stat(roxRex); err == nil {
+		run(roxRex, "install", "--refresh")
+	}
 }
 
 func fetchPackFrom(home string) (authapi.Pack, error) {
@@ -210,6 +231,10 @@ func runUpdate(args []string, io updateIO) int {
 			say("  %-8s %s left alone: %s. Update it with: %s self-update", s.Program, s.Path, s.Why, s.Program)
 		}
 		say("Updated to %s (the old binaries are beside them as *.old). Release notes: %s", tag, st.URL)
+	}
+
+	if io.refreshRex != nil {
+		io.refreshRex(newRux, in.Dir)
 	}
 
 	// A running authority keeps the old binary until it restarts.
