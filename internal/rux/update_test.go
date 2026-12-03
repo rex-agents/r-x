@@ -222,18 +222,20 @@ func TestMonitorUpdateRow(t *testing.T) {
 // ---- rux update ----
 
 type updateHarness struct {
-	io       updateIO
-	out      *bytes.Buffer
-	restarts []string
-	home     string
+	io        updateIO
+	out       *bytes.Buffer
+	restarts  []string
+	refreshes []string
+	home      string
 }
 
 func newUpdateHarness(t *testing.T, in selfupdate.Install, stdin string) *updateHarness {
 	h := &updateHarness{out: &bytes.Buffer{}, home: t.TempDir()}
 	h.io = updateIO{in: strings.NewReader(stdin), out: h.out, errOut: h.out, interactive: stdin != "",
 		detect: func() selfupdate.Install { return in }, home: h.home,
-		restart: func(rux string) error { h.restarts = append(h.restarts, rux); return nil },
-		brew:    selfupdate.BrewUpgrade, install: selfupdate.InstallArchive}
+		restart:    func(rux string) error { h.restarts = append(h.restarts, rux); return nil },
+		refreshRex: func(rux, dir string) { h.refreshes = append(h.refreshes, rux) },
+		brew:       selfupdate.BrewUpgrade, install: selfupdate.InstallArchive}
 	return h
 }
 
@@ -287,6 +289,10 @@ func TestRunUpdateHomebrew(t *testing.T) {
 	got, _ := os.ReadFile(calls)
 	if string(got) != "update\nupgrade --cask rex-agents/tap/r-x\n" {
 		t.Errorf("brew ran:\n%s", got)
+	}
+	// The Rex actions are rewritten by the new rux, so they match its commands.
+	if len(h.refreshes) != 1 {
+		t.Errorf("Rex actions refreshed %d times", len(h.refreshes))
 	}
 	if !strings.Contains(h.out.String(), "==> upgrade done") || !strings.Contains(h.out.String(), "Update rux, rox, rix and rox-rex from v0.9.0 to v0.10.0 (Homebrew)?") {
 		t.Errorf("output:\n%s", h.out)

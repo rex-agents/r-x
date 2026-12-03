@@ -51,7 +51,7 @@ If the runner must start at boot, pass its command after `rox up ... --`. It run
 - Collect the worker's summary and verification results. Review its changes in the guest and transfer needed artifacts through an authorized channel. Keep worker changes and their test results associated with the correct guest. Terminal capture is useful for review. Use a file or Git transport when exact artifact bytes matter.
 - `rox down NAME` deletes the guest, its files, and its Rex host entry. Run it on the launcher after collecting the results when cleanup is authorized. Keep the guest name available when work remains there. Always pass NAME. Without it, `rox down` picks the guest that has the current project, and when several do it asks which one to remove. It removes the whole guest, including every project added to it.
 
-Every rox and rix command is also a Rex action (`rex do rox_ls`, `rex do rox_up backend=container`) once the user has run `rox rex install`.
+Most rox and rix commands are also Rex actions (`rex do rox_ls`, `rex do rox_up backend=container`) once the user has run `rox-rex install`. From the palette they run in a split that stays open; from `rex do` quick ones return their output. `rex do rox_open_port name=NAME port=3000` tunnels a guest port here and returns its URL (the app opens it from the palette).
 
 Rex CLI access works independently of the Rex.app sidebar. Use the CLI and the saved IDs to supervise workers.
 

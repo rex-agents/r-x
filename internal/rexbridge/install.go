@@ -29,6 +29,16 @@ func InitPath() string {
 	return filepath.Join(ConfigDir(), "init.lua")
 }
 
+// StablePath is a program's path as PATH names it, made absolute but with symlinks kept, for
+// the modules to run. Homebrew links /opt/homebrew/bin/rux to a versioned file that an upgrade
+// removes; the link stays.
+func StablePath(p string) string {
+	if abs, err := filepath.Abs(p); err == nil {
+		return abs
+	}
+	return p
+}
+
 // ModulePath is where module name's Lua goes.
 func ModulePath(name string) string { return filepath.Join(ConfigDir(), name+".lua") }
 

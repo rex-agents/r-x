@@ -39,7 +39,7 @@ Linux template so first boot is faster. The `rox:linux` image no longer contains
 ## Commands
 
 ```
-rox-rex install [--no-reload]    # make every rox and rix command a Rex action
+rox-rex install [--no-reload]    # make rox and rix commands Rex actions
 rox-rex uninstall | lua
 rox-rex add-host NAME            # add a guest to the Rex app, which keeps its own host list
 rox-rex self-update [--check]

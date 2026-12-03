@@ -21,10 +21,11 @@ func rexConfigDir() string { return rexbridge.ConfigDir() }
 
 func rexInit() string { return rexbridge.InitPath() }
 
-// binaryFor finds a program on PATH, or beside this one, with symlinks resolved.
+// binaryFor finds a program on PATH, as PATH names it (Homebrew's links outlive upgrades; the
+// versioned files they point to don't), or else beside this one.
 func binaryFor(name string) string {
 	if p, err := sys.R.LookPath(name); err == nil {
-		return sys.Resolve(p)
+		return rexbridge.StablePath(p)
 	}
 	if self, err := os.Executable(); err == nil {
 		if sibling := filepath.Join(filepath.Dir(sys.Resolve(self)), name); sys.IsFile(sibling) {
@@ -41,7 +42,7 @@ func bridgePrograms(version string) []rexbridge.Program {
 	rixRoot := rix.RootCommand(version, &selfupdate.Updater{Program: "rix", Version: version})
 	rexbridge.AnnotateTree(rixRoot, rexbridge.RixSpecs)
 	if p, err := sys.R.LookPath("rex"); err == nil {
-		rexbridge.RexBin = sys.Resolve(p)
+		rexbridge.RexBin = rexbridge.StablePath(p)
 	}
 	return []rexbridge.Program{
 		{Name: "rox", Bin: binaryFor("rox"), Category: "Rox", Root: roxRoot},
@@ -64,7 +65,7 @@ func InstallBridge(version string, reload bool) error {
 	for _, a := range actions {
 		counts[a.Program]++
 	}
-	ui.Done("Wrote %d rox and %d rix actions to %s", counts["rox"], counts["rix"], ui.Code(rexbridge.ModulePath(rexModule)))
+	ui.Done("Wrote %d rox and %d rix actions to %s", counts["rox"]+rexbridge.ExtraActions("rox"), counts["rix"]+rexbridge.ExtraActions("rix"), ui.Code(rexbridge.ModulePath(rexModule)))
 	if programs[0].Bin == "" {
 		ui.Warn("rox isn't on PATH, so its actions fail until it is. Rerun rox-rex install after installing it")
 	}

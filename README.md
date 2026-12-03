@@ -13,7 +13,7 @@ rox works without rix and without Rex. With rix or rox-rex on `PATH`, rox calls 
 
 ```sh
 brew install rex-agents/tap/r-x        # or download an archive from the releases page
-rox-rex install                      # optional, needs Rex: every rox and rix command as a Rex action
+rox-rex install                      # optional, needs Rex: rox and rix commands as Rex actions
 rix migrate                            # coming from Python rox: move keys and credentials
 ```
 
@@ -101,7 +101,7 @@ rix secret import ~/.rux/secrets.env   # move secrets from an older rux
 
 ## Rex actions
 
-`rox-rex install` writes `~/.config/rex/rox.lua` and adds `require("rox")` to Rex's `init.lua`. Every rox and rix command becomes an action named `PROGRAM_COMMAND`:
+`rox-rex install` writes `~/.config/rex/rox.lua` and adds `require("rox")` to Rex's `init.lua`. Most rox and rix commands become actions named `PROGRAM_COMMAND`:
 
 ```sh
 rex do rox_ls                                  # JSON
@@ -110,7 +110,7 @@ rex do rox_shell name=rv-web-3f2a9c1b7d4e
 rex do rix_status
 ```
 
-In the palette, under **Rox** and **Rix**, a missing guest opens a picker. Choices such as the backend or agent open a picker too. Slow or interactive commands open a terminal split beside the pane, so you see rox's own output and type any secret there. Quick ones return their output. `Rox: Add a Guest to the Rex App…` copies the guest's address and opens Add Remote Host in the app.
+In the palette, under **Rox** and **Rix**, a missing guest opens a picker. Choices such as the backend or agent open a picker too. Every action runs in a split beside the pane that stays open, so you see its output and type any secret there; from `rex do`, quick ones return their output instead. Actions that delete or expose something ask first. `Rox: Add a Guest to the Rex App…` copies the guest's address and opens Add Remote Host in the app; `Rox: Open a Guest Port in the Browser…` tunnels a guest port here and opens it. See [docs/rox/rex-actions.md](docs/rox/rex-actions.md).
 
 Updates rewrite the actions when they're installed. `rox-rex uninstall` removes them.
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -16,7 +17,7 @@ import (
 
 // rux rex install writes rux.lua beside Rex's init.lua and loads it from there, as rox-rex
 // install does for rox and rix: Rex actions for rux's commands, and pickers that open any rux
-// agent in a Rex pane (rux agent --pane). It's rux's own command rather than part of rox-rex because
+// agent in a Rex pane (a split running rux agent). It's rux's own command rather than part of rox-rex because
 // the actions run rux and change with it: rux has to know where it's installed, and rewrites
 // them when it updates. rox-rex keeps to rox's hooks, and either can be installed alone.
 
@@ -45,7 +46,8 @@ func ruxBridgeTree() *cobra.Command {
 				s.flags(fs)
 				fs.VisitAll(func(f *flag.Flag) {
 					if b, isBool := f.Value.(interface{ IsBoolFlag() bool }); isBool && b.IsBoolFlag() {
-						cc.Flags().Bool(f.Name, false, f.Usage)
+						// The default matters: a switch that's on (--review) is turned off with =false.
+						cc.Flags().Bool(f.Name, f.DefValue == "true", f.Usage)
 					} else {
 						cc.Flags().String(f.Name, "", f.Usage)
 					}
@@ -64,13 +66,20 @@ func ruxBridgeTree() *cobra.Command {
 
 func ruxBridgePrograms() []rexbridge.Program {
 	if p, err := sys.R.LookPath("rex"); err == nil {
-		rexbridge.RexBin = sys.Resolve(p)
+		rexbridge.RexBin = rexbridge.StablePath(p)
 	}
-	bin := selfExe()
-	if p, err := sys.R.LookPath("rux"); err == nil && sys.Resolve(p) == sys.Resolve(bin) {
-		bin = sys.Resolve(p)
+	return []rexbridge.Program{{Name: "rux", Bin: ruxBridgeBin(), Category: "Rux", Root: ruxBridgeTree()}}
+}
+
+// ruxBridgeBin is the rux the actions run: the one on PATH as PATH names it when that's this
+// rux, since Homebrew's /opt/homebrew/bin/rux outlives an upgrade while the versioned file it
+// points to doesn't; else this rux's own path.
+func ruxBridgeBin() string {
+	self := selfExe()
+	if p, err := sys.R.LookPath("rux"); err == nil && sys.Resolve(p) == sys.Resolve(self) {
+		return rexbridge.StablePath(p)
 	}
-	return []rexbridge.Program{{Name: "rux", Bin: bin, Category: "Rux", Root: ruxBridgeTree()}}
+	return self
 }
 
 // RuxBridgeLua is rux.lua.
@@ -101,7 +110,13 @@ func runRex(args []string) {
 	var err error
 	switch args[0] {
 	case "install":
-		noReload := len(args) > 1 && (args[1] == "--no-reload" || args[1] == "-no-reload")
+		if slices.Contains(args[1:], "--refresh") {
+			// After an update (rux update runs it with the new rux): rewrite rux.lua if it's
+			// installed, so the actions match the new commands.
+			RefreshRexBridge()
+			return
+		}
+		noReload := slices.Contains(args[1:], "--no-reload") || slices.Contains(args[1:], "-no-reload")
 		err = installRexBridge(!noReload)
 	case "uninstall":
 		err = rexbridge.RemoveModule(ruxRexModule)
@@ -127,7 +142,8 @@ func installRexBridge(reload bool) error {
 	if err != nil {
 		return err
 	}
-	ui.Done("Wrote %d rux actions, 7 of them agent pickers, to %s", len(actions)+6, ui.Code(module))
+	// rux agent's one spec is the six agent pickers.
+	ui.Done("Wrote %d rux actions, 6 of them agent pickers, to %s", len(actions)+5, ui.Code(module))
 	if filepath.Base(programs[0].Bin) != "rux" {
 		ui.Warn("The actions run %s; install rux on PATH and rerun rux rex install if that moves", programs[0].Bin)
 	}

@@ -37,17 +37,16 @@ These were `rux open` on the `feat/rux-rex` branch, which never shipped; `rux ag
 
 `rux rex install` writes `rux.lua` beside Rex's `init.lua`, adds `require("rux")` to `init.lua` once, and reloads Rex. `rux rex uninstall` removes both, and `rux rex lua` prints the module. It's the same mechanism as [`rox-rex install`](../rox/rex-actions.md), and the two modules coexist.
 
-The agent pickers read `rux agent --list --json` and open `rux agent REF [--native]` in a split beside the pane that asked:
+The agent pickers read `rux agent --list --json` and open `rux agent REF [--native]` in a split beside the pane that asked (a new session when there's no pane):
 
 | Action | Palette title | Does |
 | --- | --- | --- |
-| `rux_open` | Rux: Open an Agent… | Pick any agent, then **rux view** or **Native harness**. |
+| `rux_open` | Rux: Open an Agent… | Pick any agent, sub-agents included, then **rux view** or **Native harness**. |
 | `rux_open_view` | Rux: Open an Agent's Conversation… | Pick an agent; open its rux view. |
 | `rux_open_native` | Rux: Open an Agent in Its Own Harness… | Pick an agent; open it natively. |
 | `rux_open_lead` | Rux: Open the Lead… | The lead; asks how to open it. |
-| `rux_open_manager` | Rux: Open a Project's Manager… | Pick from the managers. |
+| `rux_open_manager` | Rux: Open a Project's Manager… | Pick from the managers. A project's manager appears once it has a conversation; until then, open it by name (`agent=PROJECT`). |
 | `rux_open_thread` | Rux: Open a Thread… | Pick from the worker threads. |
-| `rux_open_subagent` | Rux: Open a Sub-agent… | Pick from the sub-agents. |
 
 All of them take `agent`, `native`, `force`, `authority` and `cwd_dir`, so they work from `rex do` and key bindings without a picker:
 
@@ -62,7 +61,11 @@ rex do rux_open_native agent=web force=true
 rex.bind("cmd+shift+o", "rux_open")
 ```
 
-rux's other commands are actions too, generated from their definitions like rox's: `rux_tui`, `rux_agent`, `rux_lead`, `rux_authority_start|stop|status|caps|logs|rename`, `rux_project_ls`, `rux_project_zone`, `rux_theme`, `rux_theme_use`, `rux_theme_reset`, `rux_skill_install` and `rux_version`. Commands for agents in guests and rux's internals (`runner`, `share`, `ui`, `serve`, `agent spawn`, …) aren't bridged. Every command `rux` routes has an entry in `rexbridge.RuxSpecs`, bridged or skipped, and a test fails when a new one doesn't.
+rux's other commands are actions too, generated from their definitions like rox's: `rux_tui`, `rux_claude`, `rux_codex`, `rux_update`, `rux_authority_start|stop|status|caps|logs|rename|skills|push_test`, `rux_project_ls|zone|accounts|budget|skills|workspace`, `rux_thread_ls|start|archive|usage|budget` and `rux_theme_use|set|reset`. They behave like [rox's actions](../rox/rex-actions.md#what-you-see): from the palette or a key they run in a split that stays open, so you see their output; from `rex do`, quick ones return it. Thread actions pick from the worker threads. **Rux: Archive a Thread** asks first, since archiving removes the thread's guest and files. **Rux: Authority Logs** follows the log. Switches that are on by default (`--review`, `--github`, `--model-proxy` of `rux authority start`) can be turned off with `name=false`.
+
+Commands for agents in guests, rux's internals (`runner`, `share`, `ui`, `serve`, `agent spawn`, …) and those that make no sense from the app (`rux version`, `rux theme` and `theme presets`, `rux authority tree|view`, `rux push devices|revoke|contact`) aren't bridged. Every command `rux` routes has an entry in `rexbridge.RuxSpecs`, bridged or skipped, and a test fails when a new one doesn't.
+
+`rux update` rewrites `rux.lua` (and rox-rex's `rox.lua`) with the new binaries. The actions run rux by the path `PATH` gives it, so Homebrew's link keeps working after an upgrade.
 
 `rux rex install` is part of rux, not `rox-rex`, because the actions run rux and change with it. rux knows where it is installed. It can rewrite `rux.lua` when it updates. People who use rux without rox-rex's hooks still get the actions. rox-rex keeps to rox.
 
