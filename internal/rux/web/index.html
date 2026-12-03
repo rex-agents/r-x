@@ -2499,9 +2499,18 @@ function showSettings(keep) {
     h("section", { class: "psec" }, h("h2", {}, "Theme"), tBox,
       h("div", { class: "agent-tip" }, "The theme colors this app and the terminal UI everywhere at once. Agents can change it too: ",
         h("code", {}, "rux theme use matrix"), ", ", h("code", {}, "rux theme set accent=#ff8a3d"), ", ", h("code", {}, "rux theme reset"), ".")));
+  const codexAuth = h("p", { class: "hint", role: "status" }, "Loading…");
+  const modelCredentials = h("section", { class: "psec" }, h("h2", {}, "Model credentials"), h("b", {}, "Codex"), codexAuth);
+  col.append(modelCredentials);
+  loadModels().then(() => {
+    if (!codexAuth.isConnected) return;
+    const codex = providerList.find(p => p.id === "codex");
+    codexAuth.textContent = codex?.auth === "vault host" ? "Credential source: pack vault host"
+      : codex?.auth ? "Sign-in: " + codex.auth : codex?.missing || "Credential source unavailable";
+  });
   const sections = [...col.children];
   const groups = {
-    General: [0, 4, 2, 1].map(i => sections[i]),
+    General: [...[0, 4, 2, 1].map(i => sections[i]), modelCredentials],
     Appearance: [8, 7, 3].map(i => sections[i]),
     Skills: [sections[5]],
     Friends: [sections[6]],
@@ -4333,11 +4342,11 @@ function modelPicker({ provider, model, effort, allow = null, lock = false, onCh
   function fill() {
     const ps = provs(), p = ps.find(x => x.id === cur.provider) || ps[0];
     cur.provider = p.id;
-    // Codex says what its threads sign in with (API key or ChatGPT sign-in), or that there's none.
+    const pickerAuth = x => x.id === "codex" && x.auth === "vault host" ? "" : x.auth;
     provSel.replaceChildren(...ps.map(x => h("option", { value: x.id, title: x.missing || "" },
-      x.name.toLowerCase() + (x.auth ? " · " + x.auth.toLowerCase() : x.missing ? " · not signed in" : ""))));
+      x.name.toLowerCase() + (pickerAuth(x) ? " · " + pickerAuth(x).toLowerCase() : x.missing ? " · not signed in" : ""))));
     provSel.value = p.id; provSel.disabled = lock || ps.length < 2;
-    provDdl.title = p.missing || (p.auth ? p.name + " signs in with: " + p.auth : "provider type");
+    provDdl.title = p.missing || (pickerAuth(p) ? p.name + " signs in with: " + pickerAuth(p) : "provider type");
     if (p.lazy && !p.models && !p.loading) {
       p.loading = true;
       api("GET", "/api/models?provider=" + encodeURIComponent(p.id)).then(r => { p.models = r.models || []; p.error = r.error; }).catch(e => { p.models = []; p.error = e.message; })
