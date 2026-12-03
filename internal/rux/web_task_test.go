@@ -833,7 +833,8 @@ func managerDemo(t *testing.T) *server {
 
 // The project manager's chat has a thread's details panel: the same toggle at the end of the Work
 // toolbar, the same collapse state and, on a phone, the same ⓘ sheet; it shows what the manager
-// runs, where, what it spent, its workers, what's queued and shared, and its actions.
+// runs, where, what it spent, what's queued and shared, and its actions. It doesn't list the threads
+// the manager started: they're in the sidebar.
 func TestWebManagerDetails(t *testing.T) {
 	s := managerDemo(t)
 	app, _ := s.routes()
@@ -844,9 +845,7 @@ func TestWebManagerDetails(t *testing.T) {
 		const text = card.innerText;
 		return ["acme/shop · manager", "opus · effort high", "claude-code", "work", "rux-mgr-acme", "container", "4 CPUs · 8G", "main",
 			"1 message waiting", "plan.md", "restart manager", "No reviews yet"].every(s => text.includes(s)) &&
-			[...card.querySelectorAll("section[aria-label='Threads it started'] a")].map(a => a.getAttribute("href")).join() === "#/t/W1,#/t/W2" &&
-			card.querySelector("section[aria-label='Threads it started'] a").textContent.includes("Fix the checkout totals") &&
-			!card.querySelector("section[aria-label=Agents], section[aria-label=Workers], section[aria-label=Sub-agents], a[href*='/a/'], a[href*='/s/']") &&
+			!card.querySelector("section[aria-label='Threads it started'], section[aria-label=Agents], section[aria-label=Workers], section[aria-label=Sub-agents], a[href*='/a/'], a[href*='/s/'], a[href^='#/t/W']") &&
 			!text.includes("with its") &&
 			!!card.querySelector(".akv") && card.querySelector(".akv").innerText.includes("budget") &&
 			card.getBoundingClientRect().left >= doc.querySelector("#main").getBoundingClientRect().right - 1;
@@ -882,7 +881,7 @@ func TestWebManagerDetails(t *testing.T) {
 	p.wait("the manager's details sheet", `(() => {
 		const sheet = document.querySelector(".thread-sheet[open]");
 		return sheet?.querySelector("h2")?.textContent === "Manager details" && sheet.querySelector(".scard2")?.offsetWidth > 0 &&
-			sheet.querySelectorAll("section[aria-label='Threads it started'] a[href^='#/t/W']").length === 2 && sheet.getBoundingClientRect().bottom <= innerHeight + 1;
+			!sheet.querySelector("section[aria-label='Threads it started'], a[href^='#/t/W']") && sheet.getBoundingClientRect().bottom <= innerHeight + 1;
 	})()`)
 	p.shot("phone-manager-details.png")
 	p.b.eval(`document.querySelector(".thread-sheet[open]").scrollTop = 99999`, nil)

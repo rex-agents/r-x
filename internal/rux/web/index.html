@@ -5454,16 +5454,15 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       h("h3", {}, label), ...list, more > 0 ? h("div", { class: "more" }, `+ ${more} more`) : null) : null;
     card.hidden = false;
     // A task's agents (threads it started in its guest, by name). A manager's or the lead's threads
-    // are never agents: they're listed below as threads, each linking to its own page.
+    // are never agents, and the card doesn't list them: they're in the sidebar already.
     const boss = isBoss(m);
     const taskAgents = boss ? [] : (m.agents || []).filter(a => a.name), named = new Set(taskAgents.map(a => a.id));
     const agentLinks = links("Agents", taskAgents.map(a => h("a", { href: agentHref(id, a.name) },
       h("span", { class: "dot " + packDot(a.status) }), h("b", {}, a.name), h("small", {}, a.status))));
-    // The threads it started (a manager's or the lead's threads; a task's agents with no name), working ones first.
-    const startedList = boss ? (m.started_threads || m.subagents || []) : (m.subagents || []);
-    const started = startedList.filter(w => !named.has(w.id)).map(w => ({ ...w, ...(threads.find(t => t.id === w.id) || {}), status: w.status }))
+    // A task's sub-agents (its agents with no name), working ones first.
+    const started = (boss ? [] : m.subagents || []).filter(w => !named.has(w.id)).map(w => ({ ...w, ...(threads.find(t => t.id === w.id) || {}), status: w.status }))
       .filter(w => !w.archived).sort((a, b) => (b.status === "running") - (a.status === "running"));
-    const workerLinks = links(boss ? "Threads it started" : "Sub-agents", started.slice(0, 8).map(w => h("a", { href: "#/t/" + encodeURIComponent(w.id), title: w.authority && w.authority !== m.authority ? "on " + w.authority : "" },
+    const workerLinks = links("Sub-agents", started.slice(0, 8).map(w => h("a", { href: "#/t/" + encodeURIComponent(w.id), title: w.authority && w.authority !== m.authority ? "on " + w.authority : "" },
       h("span", { class: "dot " + packDot(w.status) }), h("b", {}, w.title || w.name || w.id), h("small", {}, statusText(w)))), started.length - 8);
     const taskPR = m.task_pr || m.pr;
     const prLink = taskPR?.pr_url && safeURL(taskPR.pr_url);
@@ -6378,7 +6377,7 @@ function agentState(a) {
 const plainMd = (s) => String(s || "").replace(/\*\*|__|`/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
 const agentsOf = (r) => r ? [r.orchestrator, ...(r.agents || [])] : [];
 // isBoss: a project's manager or the lead. The threads they start are threads of their own (started_by,
-// worker), listed in started_threads; only a task has agents.
+// worker), in the sidebar; only a task has agents.
 const isBoss = (t) => ["manager", "lead", "lead.past"].includes(t?.kind);
 const agentHref = (task, name) => "#/t/" + encodeURIComponent(task) + "/a/" + encodeURIComponent(name);
 function switchTaskAgent(task, name, offset) {
