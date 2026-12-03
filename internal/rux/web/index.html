@@ -1379,12 +1379,26 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 .tv { background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 22px 22px; }
 @media (max-width: 899px) {
   .pack.daily .mobile-today-head { display: grid; gap: 8px; padding: 12px 16px 2px; }
-  .mobile-today-head h1 { color: var(--bright); font-size: 30px; line-height: 1.15; }
-  .mobile-today-head button { min-height: 38px; padding: 0 12px; }
+  .mobile-today-head h1 { color: var(--bright); font-size: 32px; line-height: 1.15; letter-spacing: -.02em; }
+  .mobile-today-summary { color: var(--muted); font-size: 14px; margin-top: -6px; }
+  .mobile-today-head button { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 12px; border-radius: 10px; }
+  .mobile-today-head button svg { color: var(--muted); }
   .pack.daily .plist { padding-top: 12px; }
   .pack.daily .lrow { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
   .pack.daily .lrow[aria-pressed="true"] { background: var(--accent-bg); }
   body[data-view="monitor"] .mon-dash { padding-bottom: 24px; }
+}
+.daily-lead-icon, .daily-lead-chevron, .daily-lead-mobile-meta { display: none; }
+@media (max-width: 599px) {
+  .pack.daily .dsec { padding-left: 4px; text-transform: none; letter-spacing: normal; font-weight: 600; font-size: 13px; }
+  .pack.daily .daily-date { display: none; }
+  .pack.daily .l0 .lrow { grid-template-columns: 36px minmax(0, 1fr) auto; padding: 13px; border-radius: 12px; background: var(--panel); }
+  .pack.daily .l0 .lrow:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .pack.daily .l0 .lrow[aria-pressed="true"]::before,
+  .pack.daily .l0 .lrow > .dot, .pack.daily .l0 .tag, .daily-lead-desktop-meta { display: none; }
+  .daily-lead-icon { display: grid; place-items: center; grid-row: 1 / span 2; width: 36px; height: 36px; border-radius: 10px; background: var(--accent-bg); color: var(--accent); }
+  .daily-lead-chevron { display: block; grid-column: 3; grid-row: 1 / span 2; color: var(--muted); }
+  .daily-lead-mobile-meta { display: inline; font: 14px var(--sans); }
 }
 
 .result-content { display: grid; gap: 14px; min-width: 0; }
@@ -2540,8 +2554,10 @@ function showPack() {
     h("button", { type: "button", class: "plain", title: "full screen (f)", onclick: () => openCur() }, ico(ICON_FULL, 13), " full screen"));
   const paneBox = h("div", { class: "dpane", hidden: true }); // daily: the today pane, or a past day's
   const panelBox = h("section", { class: "apanel", "aria-label": "Agent panel" }, panelHead, frame, panelEmpty, paneBox);
-  const todayHead = h("div", { class: "mobile-today-head" }, h("h1", {}, "Today"),
-    h("button", { type: "button", class: "palette-trigger", onclick: openPalette }, "Search threads, agents, commands"));
+  const todaySummary = h("span", { class: "mobile-today-summary" });
+  const todayHead = h("div", { class: "mobile-today-head" }, h("h1", {}, "Today"), todaySummary,
+    h("button", { type: "button", class: "palette-trigger", "aria-label": "Search threads, agents, commands", onclick: openPalette },
+      ico("M16 16l5 5M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z", 16), "Threads, agents, commands"));
   const sidebarSearch = h("button", { type: "button", class: "palette-trigger sidebar-search", onclick: openPalette }, "Search or run a command ", h("kbd", {}, "⌘K"));
   const root = h("div", { class: "pack" }, h("div", { class: "pack-main" }, sidebarSearch, bannerBox, todayHead, body), panelBox);
   const splitMq = matchMedia("(min-width: 1100px)");
@@ -2957,7 +2973,7 @@ function showPack() {
     // day, which unfolds into that day's threads). Rows are the list's, so the keys and focus work alike.
     function drawDaily() {
       const rows = [], flat = model.flat, phone = narrow(), ds = daysState;
-      const sec = (...k) => rows.push(h("div", { class: "dsec" }, ...k));
+      const sec = (label) => rows.push(h("div", { class: "dsec" }, label));
       const row = (nk, item, cls, on, dotCls, name, meta, onclick, extra = []) => {
         flat.push({ key: nk, ...item });
         rows.push(h("div", { class: "lrow-w " + cls },
@@ -2966,13 +2982,19 @@ function showPack() {
       };
       const td = ds?.days?.[0], today = ds?.today;
       const lead = todaysLead();
-      sec(h("b", {}, "today"), h("span", {}, td?.short || ""));
-      const leadMeta = `${!lead ? "fresh session" : lead.status === "running" ? "working" : lead.status === "idle" ? "session ready" : lead.status} · ${all.filter(isWorking).length}/${all.length} threads working`;
-      row("leader", { kind: "leader" }, "l0", k === "leader", lead ? packDot(lead.status) : leaderDot, [leadName, h("span", { class: "tag" }, "today's lead")], leadMeta,
-        () => phone ? (location.hash = lead ? "#/t/" + encodeURIComponent(lead.id) : "#/today") : k === "leader" && todaysLead() ? (packSel.overview = !packSel.overview, homeNav = "push", draw()) : select("leader"));
+      const working = all.filter(isWorking).length;
+      todaySummary.textContent = [td?.short, `${working} of ${all.length} working`].filter(Boolean).join(" · ");
+      rows.push(h("div", { class: "dsec daily-date" }, h("b", {}, "today"), h("span", {}, td?.short || "")));
+      const leadStatus = !lead ? "fresh session" : lead.status === "running" ? "working" : lead.status === "idle" ? "session ready" : lead.status;
+      row("leader", { kind: "leader" }, "l0", k === "leader", lead ? packDot(lead.status) : leaderDot, [leadName, h("span", { class: "tag" }, "today's lead")],
+        [h("span", { class: "daily-lead-desktop-meta" }, `${leadStatus} · ${working}/${all.length} threads working`),
+          h("span", { class: "daily-lead-mobile-meta" }, `Today’s lead · ${lead ? leadStatus : "tap to start"}`)],
+        () => phone ? (location.hash = lead ? "#/t/" + encodeURIComponent(lead.id) : "#/today") : k === "leader" && todaysLead() ? (packSel.overview = !packSel.overview, homeNav = "push", draw()) : select("leader"),
+        [h("span", { class: "daily-lead-icon", "aria-hidden": "true" }, ico("M12 2v5m0 10v5M2 12h5m10 0h5M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3", 18)),
+          h("span", { class: "daily-lead-chevron", "aria-hidden": "true" }, ico(ICON_RIGHT, 16))]);
       if (!ds) { rows.push(h("div", { class: "dnone" }, "loading days…")); }
       else {
-        sec("today's projects");
+        sec("Projects");
         if (!td.projects.length) rows.push(h("div", { class: "dnone" }, "nothing yet today · n starts a thread, or ask " + leadName));
         for (const dp of td.projects) {
           const g = groups.find(x => x.id === dp.id), ts = td.threads.filter(t => t.project === dp.id && (packArchived || !t.archived));
@@ -2992,7 +3014,7 @@ function showPack() {
           rows.push(h("div", { class: "lgap" }));
         }
         const earlier = ds.days.filter(d => d.date !== today && (d.threads.length || d.lead));
-        if (earlier.length) { sec("earlier"); rows[rows.length - 1].classList.add("rule"); }
+        if (earlier.length) { sec("Earlier"); rows[rows.length - 1].classList.add("rule"); }
         for (const d of earlier) {
           const shut = !daysOpen.has(d.date), names = [...new Set(d.projects.map(p => shortProj(p.name)))];
           row("d:" + d.date, { kind: "day", day: d.date }, "lday", k === "day" && packSel.day === d.date, null, [h("b", {}, d.label), h("span", {}, d.short)],
