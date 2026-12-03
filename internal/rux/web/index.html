@@ -1597,16 +1597,21 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 .thread-inspector-agents b { font-weight: 500; overflow-wrap: anywhere; }
 .thread-inspector-agents small { margin-left: auto; color: var(--muted); }
 
-#work-controls, #work-compose { display: none; }
+#work-controls, #work-compose, #tree-heading { display: none; }
 @media (max-width: 599px) {
-  body:has(.pack.daily) #top { gap: 8px; }
-  body:has(.pack.daily) #top > .palette-trigger,
-  body:has(.pack.daily) #topmon, body:has(.pack.daily) #topset { display: none; }
-  body:has(.pack.daily) #work-controls, body:has(.pack.daily) #work-compose {
+  body:has(.pack:is(.daily, .treeview)) #top { gap: 8px; }
+  body:has(.pack:is(.daily, .treeview)) #top > .palette-trigger,
+  body:has(.pack:is(.daily, .treeview)) :is(#topmon, #topset) { display: none; }
+  body:has(.pack:is(.daily, .treeview)) :is(#work-controls, #work-compose) {
     display: inline-flex; min-width: 42px; min-height: 38px; justify-content: center;
     background: var(--raise); color: var(--accent); border-radius: 18px;
   }
-  body:has(.pack.daily) #work-controls[aria-expanded="false"] ~ #toptools:not(:focus-within) { display: none; }
+  body:has(.pack:is(.daily, .treeview)) #work-controls[aria-expanded="false"] ~ #toptools:not(:focus-within) { display: none; }
+  body:has(.pack.treeview) #top > :is(.strip, .spacer) { display: none; }
+  body:has(.pack.treeview) #tree-heading { display: grid; flex: 1; min-width: 0; gap: 2px; color: var(--bright); font-size: 14px; }
+  #tree-heading b { font-weight: 600; }
+  #tree-summary { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  body:has(.pack.treeview) #top:has(#work-controls[aria-expanded="true"]) > .palette-trigger { display: block; order: 11; }
   .app-tabs a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 58px; min-width: 64px; font-size: 11px; }
   .app-tabs svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 }
@@ -1615,6 +1620,7 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 <body data-view="pack" data-mode="work">
 <header id="top">
   <div class="strip" id="strip"></div>
+  <div id="tree-heading"><b>All projects</b><small id="tree-summary"></small></div>
   <span class="spacer"></span>
   <a class="diskchip" id="topdisk" href="#/monitor" hidden></a>
   <div class="upd" id="topupd" hidden></div>
@@ -2997,6 +3003,7 @@ function showPack() {
     const openBranch = (g) => { if (packCollapsed.delete(g.id)) store.set("rux.collapsed", JSON.stringify([...packCollapsed])); select("project", g.id); };
     model = { groups, sel, flat: [], ly: 0 };
     root.classList.toggle("treeview", mode === "tree");
+    if (mode === "tree") $("#tree-summary").textContent = `${plural(groups.length, "project")} · ${all.filter(isWorking).length} of ${all.length} threads working`;
     root.classList.toggle("split", split());
     root.classList.toggle("daily", isDaily);
     compose.href = "#/new" + (packSel.project != null ? "/p/" + encodeURIComponent(packSel.project || "scratch") : "");
