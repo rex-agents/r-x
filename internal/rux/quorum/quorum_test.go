@@ -226,7 +226,7 @@ func TestPlaceQueuesDuringFailover(t *testing.T) {
 func TestFencing(t *testing.T) {
 	nodes := createPack(t, "a", "b")
 	a, b := nodes[0], nodes[1]
-	p, err := b.n.Place(context.Background(), PlaceRequest{Pinned: "b"})
+	p, err := a.n.Place(context.Background(), PlaceRequest{Pinned: "b"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,11 +236,15 @@ func TestFencing(t *testing.T) {
 	}
 	select {
 	case got := <-b.executed:
-		if got.Term != p.Term || string(got.Payload) != `{"x":1}` {
+		if got.Term != p.Term || string(got.Payload) != `{"x":1}` || !got.Remote {
 			t.Fatalf("executed %+v", got)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("not executed on b")
+	}
+	// a placement runs once
+	if _, err := a.n.Execute(context.Background(), p, nil); !errors.Is(err, ErrNotPlaced) {
+		t.Fatalf("again: %v", err)
 	}
 	// a placement from an older term is refused, locally and remotely
 	stale := p
@@ -248,20 +252,63 @@ func TestFencing(t *testing.T) {
 	if _, err := b.n.AcceptPlacement(context.Background(), stale); !errors.Is(err, ErrStaleTerm) {
 		t.Fatalf("local: %v", err)
 	}
-	if _, err := a.n.Execute(context.Background(), stale, nil); !errors.Is(err, ErrStaleTerm) {
+	p2, err := a.n.Place(context.Background(), PlaceRequest{Pinned: "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale2 := p2
+	stale2.Term = p2.Term - 1
+	if _, err := a.n.Execute(context.Background(), stale2, nil); !errors.Is(err, ErrNotPlaced) {
 		t.Fatalf("remote: %v", err)
 	}
 	if len(b.executed) != 0 {
 		t.Fatal("stale placement ran")
 	}
-	// a newer term moves the fence up
-	newer := p
-	newer.Term = p.Term + 5
-	if _, err := b.n.AcceptPlacement(context.Background(), newer); err != nil {
+	// a term ahead of raft's is refused, so it can't move the fence past real placements
+	termWait = 100 * time.Millisecond
+	t.Cleanup(func() { termWait = 2 * time.Second })
+	ahead := p
+	ahead.Term = p.Term + 1000
+	if _, err := b.n.AcceptPlacement(context.Background(), ahead); !errors.Is(err, ErrStaleTerm) {
+		t.Fatalf("a term ahead: %v", err)
+	}
+	if _, err := b.n.AcceptPlacement(context.Background(), p); err != nil {
+		t.Fatalf("after a term ahead was refused: %v", err)
+	}
+}
+
+// Only a placement the leader made for this authority, brought by the member that asked for
+// it, runs: not one a member makes up, and not one placed for another authority.
+func TestExecuteNeedsLeaderPlacement(t *testing.T) {
+	nodes := createPack(t, "a", "b", "c")
+	a, b, c := nodes[0], nodes[1], nodes[2]
+	ctx := context.Background()
+	made := Placement{ID: "made-up", Authority: "c", URL: c.srv.URL, Term: c.n.Term(), Requester: "b"}
+	if _, err := b.n.Execute(ctx, made, json.RawMessage(`{}`)); !errors.Is(err, ErrNotPlaced) {
+		t.Fatalf("made up: %v", err)
+	}
+	p, err := b.n.Place(ctx, PlaceRequest{Pinned: "c"})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.n.AcceptPlacement(context.Background(), p); !errors.Is(err, ErrStaleTerm) {
-		t.Fatalf("after newer term: %v", err)
+	// someone else's placement
+	if _, err := a.n.Execute(ctx, p, json.RawMessage(`{}`)); !errors.Is(err, ErrNotPlaced) {
+		t.Fatalf("brought by another member: %v", err)
+	}
+	// sent to the wrong authority
+	wrong := p
+	wrong.URL = a.srv.URL
+	if _, err := b.n.Execute(ctx, wrong, json.RawMessage(`{}`)); !errors.Is(err, ErrNotPlaced) {
+		t.Fatalf("to another authority: %v", err)
+	}
+	if len(c.executed) != 0 || len(a.executed) != 0 {
+		t.Fatal("an unverified placement ran")
+	}
+	if _, err := b.n.Execute(ctx, p, json.RawMessage(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.executed) != 1 {
+		t.Fatal("the leader's placement didn't run")
 	}
 }
 

@@ -130,11 +130,14 @@ func (n *Node) Handler() http.Handler {
 			writeJSON(w, http.StatusForbidden, &apiError{Code: "not_leader", Msg: "only the pack leader asks a member to take over"})
 			return
 		}
-		if err := n.forceLeader(n.Name()); err != nil {
-			writeJSON(w, http.StatusInternalServerError, &apiError{Msg: err.Error()})
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+		// The leader steps down once this answers; until then its heartbeats would hold off the
+		// election this member wins, so it takes over in the background.
+		go func() {
+			if err := n.forceLeader(n.Name()); err != nil {
+				n.logf("quorum: taking over as leader: %v", err)
+			}
+		}()
+		writeJSON(w, http.StatusAccepted, map[string]bool{"ok": true})
 	}))
 	mux.HandleFunc("GET /quorum/pack", member(func(w http.ResponseWriter, r *http.Request, _ string) {
 		writeJSON(w, http.StatusOK, n.pack.Snapshot())
