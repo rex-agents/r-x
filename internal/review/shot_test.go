@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -202,4 +203,48 @@ func TestRenderWithChromium(t *testing.T) {
 		os.WriteFile(dir+"/render-test.png", png, 0o644)
 	}
 	t.Logf("rendered %d bytes in %v", len(png), time.Since(start))
+}
+
+// TestRenderedPageReachesNothingLocal renders a page that tries to load from another loopback
+// port, as the authority's own web app would be. It needs RUX_TEST_BROWSER=1 like the above.
+func TestRenderedPageReachesNothingLocal(t *testing.T) {
+	browser := FindBrowser()
+	if os.Getenv("RUX_TEST_BROWSER") == "" || browser == "" {
+		t.Skip("set RUX_TEST_BROWSER=1, with Chromium or Chrome installed")
+	}
+	var mu sync.Mutex
+	var hits []string
+	local := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits = append(hits, r.Method+" "+r.URL.Path)
+		mu.Unlock()
+	}))
+	defer local.Close()
+	lu, _ := url.Parse(local.URL)
+	_, port, _ := net.SplitHostPort(lu.Host)
+	var pageHits int
+	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		pageHits++
+		mu.Unlock()
+		w.Header().Set("Content-Type", "text/html")
+		io.WriteString(w, `<html><body><img src="`+local.URL+`/img"><img src="http://localhost:`+port+`/img2">`+
+			`<script>fetch("`+local.URL+`/fetch",{method:"POST",mode:"no-cors",body:"{}"}).catch(()=>{})</script>hello</body></html>`)
+	}))
+	defer app.Close()
+	up, _ := url.Parse(app.URL)
+	mem := NewMemory()
+	mem.Add(Review{ID: "rv1"}, up)
+	r := NewRenderer(browser, mem)
+	if _, err := r.Render(context.Background(), Feedback{Review: "rv1", Kind: "note", URL: "http://x/", Viewport: Viewport{W: 400, H: 300}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if pageHits == 0 {
+		t.Fatal("the page itself wasn't loaded")
+	}
+	if len(hits) > 0 {
+		t.Errorf("the rendered page reached another local port: %v", hits)
+	}
 }
