@@ -9,10 +9,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rex-agents/r-x/internal/rux/authapi"
 )
 
 // appendAt stores an event as if it happened at ts, for fixtures with a past.
@@ -187,7 +190,7 @@ func TestWebTaskPage(t *testing.T) {
 	}
 
 	// A result shows on the card and in the timeline.
-	if _, err := s.callManagerTool(th["B"], "report_result", json.RawMessage(`{"summary":"SumExact keeps big.Rat until the end.","status":"ok","tests":{"passed":41,"failed":0},"diff_stat":"+64 -12"}`)); err != nil {
+	if _, err := s.callManagerTool(th["B"], "report_result", json.RawMessage(`{"summary":"SumExact keeps big.Rat until the end.","status":"done","fields":{"tests":"41 passed","diff":"+64 -12"}}`)); err != nil {
 		t.Fatal(err)
 	}
 	waitJS("the result", `document.querySelector(".tl").innerText.includes("reported its result") && document.querySelector('#tstrip .acard[data-agent="impl-codex"]').textContent.includes("+64 -12")`)
@@ -243,271 +246,332 @@ func lastOutboxText(th *thread) string {
 	return th.outbox[len(th.outbox)-1].Msg.Text
 }
 
-// compareDemo is taskDemo once the fan-out is in, as in the compare mockup (compare.html):
-// impl-claude's tests pass, impl-codex's fail on JPY, and the critic recommends impl-claude.
-// impl-codex went back to work after, so a pick stops it.
-func compareDemo(t *testing.T) (*server, map[string]*thread) {
+// researchDemo is a research fan-out (the /research skill): three scouts with no checkout
+// (workspace none) in the task's guest, on three engines, each reporting the fields the
+// orchestrator asked for (answer, confidence, sources, monthly cost, open questions) plus links
+// and a shared file; then the orchestrator asks the user which way to go. Nothing in it is code.
+func researchDemo(t *testing.T) (*server, map[string]*thread) {
+	s, _, _ := testServer(t)
+	s.name, s.memory = "jarvis", "4G"
+	s.projects = map[string]*project{"acme/billing": {ID: "acme/billing", Name: "acme/billing", Repo: "https://github.com/acme/billing.git"}}
+	now := time.Now()
+	at := func(min float64) time.Time { return now.Add(-time.Duration(min * float64(time.Minute))) }
+	const guest = "rv-billing-0123456789ab"
+	mk := func(m threadMeta) *thread {
+		m.Project, m.Token, m.PromptSent, m.Backend, m.Guest = "acme/billing", m.ID+"-tok", true, "rox", guest
+		if m.Parent != "" {
+			m.Placement, m.Workspace, m.SharedGuest, m.Worktree = "shared", authapi.WorkspaceNone, true, "/home/u/work/rux-R-"+m.Name
+		}
+		th := taskThread(t, s, m)
+		th.mu.Lock()
+		th.send = make(chan wireMsg, 100)
+		th.mu.Unlock()
+		return th
+	}
+	task := mk(threadMeta{ID: "R", Title: "Which job queue for billing retries?", Branch: "main", WorkDir: "/home/u/work/billing", Model: "opus", Status: "idle", Created: at(26)})
+	pg := mk(threadMeta{ID: "P", Title: "Postgres as the queue", Name: "scout-pg", Role: "researcher", Parent: "R", Model: "opus", Status: "idle", Created: at(24)})
+	nats := mk(threadMeta{ID: "N", Title: "NATS JetStream", Name: "scout-nats", Role: "researcher", Parent: "R", Model: "codex/gpt-5.5", Status: "idle", Created: at(23.9)})
+	sqs := mk(threadMeta{ID: "Q", Title: "SQS", Name: "scout-sqs", Role: "researcher", Parent: "R", Engine: "harness", Model: "deepseek/v4", Status: "idle", Created: at(23.8)})
+	appendAt(task, at(26), `{"type":"rux_user","text":"/research Which job queue should billing use for retries? We run Postgres 16 already; ~40k jobs/day, spiky at month end."}`)
+	appendAt(task, at(25), `{"type":"assistant","message":{"content":[{"type":"text","text":"Three candidates, one scout each, no checkout needed. Each reports: answer, confidence, sources, cost per month, open questions."}]}}`)
+	for _, a := range [][3]string{{"scout-pg", "P", "researcher"}, {"scout-nats", "N", "researcher"}, {"scout-sqs", "Q", "researcher"}} {
+		appendAt(task, at(24), `{"type":"rux_agent","op":"spawn","name":"`+a[0]+`","id":"`+a[1]+`","role":"`+a[2]+`"}`)
+	}
+	appendAt(pg, at(24), `{"type":"rux_user","text":"Research Postgres (SKIP LOCKED) as billing's retry queue."}`)
+	appendAt(pg, at(9), `{"type":"result","subtype":"success","duration_ms":800000,"total_cost_usd":0.94,"usage":{"input_tokens":9000,"output_tokens":14000,"cache_read_input_tokens":90000}}`)
+	appendAt(nats, at(23.9), `{"type":"rux_user","text":"Research NATS JetStream as billing's retry queue."}`)
+	appendAt(nats, at(8), `{"type":"result","subtype":"success","duration_ms":900000,"total_cost_usd":0.71,"usage":{"input_tokens":12000,"output_tokens":11000}}`)
+	appendAt(sqs, at(23.8), `{"type":"rux_user","text":"Research SQS as billing's retry queue."}`)
+	appendAt(sqs, at(6), `{"type":"result","subtype":"success","duration_ms":1000000,"total_cost_usd":0.12,"usage":{"input_tokens":20000,"output_tokens":9000}}`)
+	notes, _, err := s.shareAssetBytes(pg, []byte("# SKIP LOCKED at 40k jobs/day\n\nbench notes\n"), "pg-bench.md", "with scout-pg's result")
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := func(th *thread, r authapi.AgentResult) {
+		t.Helper()
+		if err := s.reportResult(th, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report(pg, authapi.AgentResult{Summary: "**Postgres fits.** `SELECT … FOR UPDATE SKIP LOCKED` on a jobs table handles 40k/day with headroom; retries are a column update in the same transaction as the billing write.", Status: "done",
+		Fields: authapi.Fields{{Key: "answer", Value: "Postgres (SKIP LOCKED)"}, {Key: "confidence", Value: "high"}, {Key: "sources", Value: 7.0}, {Key: "cost / month", Value: "$0 (existing db)"}, {Key: "transactional", Value: true}, {Key: "open questions", Value: "vacuum load at month end"}},
+		Links:  []authapi.ResultLink{{Title: "PG docs: SKIP LOCKED", URL: "https://www.postgresql.org/docs/16/sql-select.html"}}, Files: []authapi.ResultFile{{Path: "notes/pg-bench.md", File: notes, URL: "/api/threads/P/assets/" + notes}}})
+	report(nats, authapi.AgentResult{Summary: "JetStream works and is fast, but it's a new service to run and the retry can't share the billing transaction.", Status: "done",
+		Fields: authapi.Fields{{Key: "answer", Value: "NATS JetStream"}, {Key: "confidence", Value: "medium"}, {Key: "sources", Value: 5.0}, {Key: "cost / month", Value: "~$90 (3 small nodes)"}, {Key: "transactional", Value: false}, {Key: "open questions", Value: "who runs it on call"}},
+		Links:  []authapi.ResultLink{{Title: "JetStream docs", URL: "https://docs.nats.io/nats-concepts/jetstream"}}})
+	report(sqs, authapi.AgentResult{Summary: "SQS is cheap and managed; the outbox pattern is needed for exactly-once with the billing write.", Status: "partial",
+		Fields: authapi.Fields{{Key: "answer", Value: "SQS + outbox"}, {Key: "confidence", Value: "medium"}, {Key: "sources", Value: 4.0}, {Key: "cost / month", Value: "~$1"}, {Key: "transactional", Value: false}, {Key: "region", Value: "eu-west-1 only"}}})
+	appendAt(task, at(5), `{"type":"assistant","message":{"content":[{"type":"text","text":"All three reported. Postgres is the clear fit on cost and transactions; asking you."}]}}`)
+	if _, err := s.requestDecision(context.Background(), task, decisionReq{Question: "Which queue should billing use for retries?", Default: "pg", Options: []authapi.DecisionOption{
+		{ID: "pg", Label: "Postgres (SKIP LOCKED)", Detail: "no new service; retries in the billing transaction"},
+		{ID: "nats", Label: "NATS JetStream", Detail: "fast, but a new service to run"},
+		{ID: "more", Label: "Dig deeper on SQS", Detail: "scout-sqs keeps going on the outbox", Action: &authapi.DecisionAction{Type: authapi.ActionNone}},
+		{ID: "stop", Label: "Stop the scouts", Action: &authapi.DecisionAction{Type: authapi.ActionStopAgents, Names: []string{"scout-pg", "scout-nats", "scout-sqs"}}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	return s, map[string]*thread{"R": task, "P": pg, "N": nats, "Q": sqs}
+}
+
+// webPage opens path of app in headless Chrome at width × height (a phone when mobile).
+type webPage struct {
+	t   *testing.T
+	b   *browser
+	url string
+}
+
+func openWebPage(t *testing.T, app http.Handler, path string, width, height int, mobile bool) *webPage {
+	t.Helper()
+	srv := httptest.NewServer(app)
+	t.Cleanup(srv.Close)
+	b := startChrome(t)
+	scale := 1
+	if mobile {
+		scale = 2
+	}
+	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": width, "height": height, "deviceScaleFactor": scale, "mobile": mobile})
+	b.call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `window.__errs = []; addEventListener("error", e => __errs.push(e.message)); addEventListener("unhandledrejection", e => __errs.push(String(e.reason))); window.alert = (m) => __errs.push("alert: " + m);`})
+	b.navigate(srv.URL + path)
+	return &webPage{t: t, b: b, url: srv.URL}
+}
+
+func (p *webPage) wait(what, expr string) {
+	p.t.Helper()
+	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		var ok bool
+		p.b.eval(expr, &ok)
+		if ok {
+			return
+		}
+	}
+	var page string
+	p.b.eval(`location.hash + " errors: " + JSON.stringify(window.__errs) + " main: " + document.querySelector("#main").innerText.slice(0, 800)`, &page)
+	p.t.Fatalf("timed out waiting for %s; page: %s", what, page)
+}
+
+func (p *webPage) text(sel string) string {
+	var v string
+	p.b.eval(`(document.querySelector(`+"`"+sel+"`"+`) || {}).innerText || ""`, &v)
+	return v
+}
+
+func (p *webPage) noErrors() {
+	p.t.Helper()
+	var errs []string
+	p.b.eval(`window.__errs`, &errs)
+	if len(errs) > 0 {
+		p.t.Errorf("page errors: %v", errs)
+	}
+}
+
+func (p *webPage) notWiderThan(w int) {
+	p.t.Helper()
+	if got := p.b.evalInt(`document.documentElement.scrollWidth`); got > w {
+		var wide []string
+		p.b.eval(fmt.Sprintf(`[...document.querySelectorAll("body *")].filter(e => e.getBoundingClientRect().right > %d && !e.closest(".rwrap")).slice(0, 8).map(e => e.tagName + "." + e.className + " " + Math.round(e.getBoundingClientRect().right))`, w+1), &wide)
+		p.t.Errorf("the page is %dpx wide: %v", got, wide)
+	}
+}
+
+// shot saves a screenshot to dir/name when RUX_SHOTS names a folder: for looking at.
+func (p *webPage) shot(name string) {
+	dir := os.Getenv("RUX_SHOTS")
+	if dir == "" {
+		return
+	}
+	var r struct{ Data string }
+	json.Unmarshal(p.b.call("Page.captureScreenshot", map[string]any{"format": "png", "captureBeyondViewport": true}), &r)
+	data, _ := base64.StdEncoding.DecodeString(r.Data)
+	os.WriteFile(filepath.Join(dir, name), data, 0o644)
+}
+
+// The results in headless Chrome, with fields nothing in rux knows: the roster cards show each
+// scout's summary and first fields; the results show themselves, as a table with the agents across
+// and the union of their fields down (in the order first reported), links and the shared file,
+// cost and time; the decision card asks, and only its tap answers; the phone keeps the table in
+// its own scroller.
+func TestWebResultsGeneric(t *testing.T) {
+	s, th := researchDemo(t)
+	app, _ := s.routes()
+	if addr := os.Getenv("RUX_RESEARCH_DEMO"); addr != "" { // a long-running demo, for screenshots
+		ln, err := net.Listen("tcp", addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("demo on http://%s/#/t/R/results", addr)
+		go http.Serve(ln, app)
+		time.Sleep(20 * time.Minute)
+		return
+	}
+	p := openWebPage(t, app, "/#/t/R", 1280, 900, false)
+	p.wait("the results", `location.hash === "#/t/R/results" && document.querySelectorAll(".rtab thead th.rh").length === 3 && !document.querySelector(".res").hidden`)
+	var cols, keys []string
+	p.b.eval(`[...document.querySelectorAll(".rtab thead th.rh")].map(e => e.dataset.agent)`, &cols)
+	p.b.eval(`[...document.querySelectorAll(".rtab tbody tr")].map(e => e.dataset.key)`, &keys)
+	if strings.Join(cols, ",") != "scout-pg,scout-nats,scout-sqs" {
+		t.Errorf("columns: %v", cols)
+	}
+	if strings.Join(keys, ",") != "summary,answer,confidence,sources,cost / month,transactional,open questions,region,links,files,cost,time" {
+		t.Errorf("rows: %v", keys)
+	}
+	cell := func(key, agent string) string {
+		return p.text(`.rtab tr[data-key="` + key + `"] td[data-agent="` + agent + `"]`)
+	}
+	for _, c := range [][3]string{{"answer", "scout-pg", "Postgres (SKIP LOCKED)"}, {"sources", "scout-nats", "5"}, {"transactional", "scout-pg", "yes"}, {"transactional", "scout-sqs", "no"},
+		{"region", "scout-pg", "—"}, {"region", "scout-sqs", "eu-west-1 only"}, {"summary", "scout-sqs", "partial"}, {"links", "scout-pg", "PG docs: SKIP LOCKED"}, {"files", "scout-pg", "notes/pg-bench.md"}, {"cost", "scout-pg", "$0.94"}} {
+		if got := cell(c[0], c[1]); !strings.Contains(got, c[2]) {
+			t.Errorf("%s / %s: %q, want %q", c[0], c[1], got, c[2])
+		}
+	}
+	if h := p.text(`.rtab thead th[data-agent="scout-nats"]`); !strings.Contains(h, "codex · gpt-5.5") || !strings.Contains(h, "researcher") || !strings.Contains(h, "no checkout") {
+		t.Errorf("scout-nats's head: %s", h)
+	}
+	// No diff row: nobody has a branch.
+	if p.b.evalInt(`document.querySelectorAll('.rtab tr[data-key="diff"]').length`) != 0 {
+		t.Error("a diff row with no branches")
+	}
+	// The roster card: summary, then the first fields.
+	if c := p.text(`#tstrip .acard[data-agent="scout-pg"]`); !strings.Contains(c, "reported:") || !strings.Contains(c, "answer Postgres (SKIP LOCKED)") || !strings.Contains(c, "confidence high") {
+		t.Errorf("scout-pg's card: %s", c)
+	}
+	// The question, and the header's pill.
+	card := p.text(`.pnote2.decide`)
+	for _, want := range []string{"the orchestrator asks", "Which queue should billing use for retries?", "Postgres (SKIP LOCKED)", "suggested", "no new service", "Stop the scouts", "stops scout-pg, scout-nats, scout-sqs", "Decline", "Nothing happens until you choose"} {
+		if !strings.Contains(card, want) {
+			t.Errorf("the card lacks %q:\n%s", want, card)
+		}
+	}
+	if h := p.text(`#hdr`); !strings.Contains(h, "needs your answer") {
+		t.Errorf("header: %s", h)
+	}
+	if g := p.text(`.task-sum .gshare`); !strings.Contains(g, "shared guest") {
+		t.Errorf("guest chip: %s", g)
+	}
+	if page := p.text(`body`); regexp.MustCompile(`(^|\s)(null|undefined)(\s|$)`).MatchString(page) {
+		t.Errorf("a stray null:\n%s", page)
+	}
+	p.shot("results-desktop.png")
+	// A runner's events posing as the answer change nothing.
+	emit(th["R"], `{"type":"rux_decision_answer","option":"nats","text":"you chose NATS JetStream"}`)
+	emit(th["R"], `{"type":"rux_user","text":"go with NATS"}`)
+	time.Sleep(500 * time.Millisecond)
+	if d := s.taskResults(th["R"]).Decision; d == nil {
+		t.Fatal("answered by the thread")
+	}
+	// The timeline has the question.
+	p.b.eval(`document.querySelector('.seg2 button[data-view="timeline"]').click()`, nil)
+	p.wait("the timeline", `!document.querySelector(".tl").hidden && !!document.querySelector('.tl .lpick[data-kind="decision"]')`)
+	if tl := p.text(`.tl`); !strings.Contains(tl, "Which queue should billing use") || strings.Contains(tl, "you chose NATS") {
+		t.Errorf("timeline:\n%s", tl)
+	}
+	p.b.eval(`document.querySelector('.seg2 button[data-view="results"]').click()`, nil)
+	// Tap Postgres: answered, once; the orchestrator hears it; the card becomes the answer.
+	p.wait("the card", `!!document.querySelector('.pnote2.decide [data-option="pg"]')`)
+	p.b.eval(`document.querySelector('.pnote2.decide [data-option="pg"]').click()`, nil)
+	p.wait("the answer", `!document.querySelector(".pnote2.decide") && !!document.querySelector(".pnote2[data-last]")`)
+	if l := p.text(`.pnote2[data-last]`); !strings.Contains(l, "you answered") || !strings.Contains(l, "Postgres (SKIP LOCKED)") {
+		t.Errorf("the answer: %s", l)
+	}
+	if !strings.Contains(lastOutboxText(th["R"]), "Postgres (SKIP LOCKED) (option pg)") {
+		t.Errorf("the orchestrator heard %q", lastOutboxText(th["R"]))
+	}
+	if h := p.text(`#hdr`); strings.Contains(h, "needs your answer") {
+		t.Errorf("header after: %s", h)
+	}
+	p.noErrors()
+
+	// The phone: the table scrolls in its own box; the page doesn't.
+	ph := openWebPage(t, app, "/?phone#/t/R/results", 390, 844, true)
+	if _, err := s.requestDecision(context.Background(), th["R"], decisionReq{Question: "Open a follow-up task for the vacuum question?", Options: []authapi.DecisionOption{{ID: "yes", Label: "Yes"}, {ID: "no", Label: "No"}}}); err != nil {
+		t.Fatal(err)
+	}
+	ph.wait("the phone's results", `document.querySelectorAll(".rtab thead th.rh").length === 3 && !!document.querySelector(".pnote2.decide") && !!document.querySelector("#tstrip .mseg .seg2")`)
+	ph.notWiderThan(390)
+	if w := ph.b.evalInt(`document.querySelector(".rwrap").scrollWidth`); w <= 390 {
+		t.Errorf("the table fits a phone at %dpx: its own scroller isn't exercised", w)
+	}
+	ph.shot("results-mobile.png")
+	ph.noErrors()
+}
+
+// The decision card's open_pr in headless Chrome: the option says what it does (the branch rux
+// made, the commit, never merged); nothing happens until the tap; then the task's PR. A second
+// question declined leaves it alone. The project's agent_workspace_default saves from settings.
+func TestWebDecisionOpenPR(t *testing.T) {
+	gh := newFakeGitHubREST(t)
 	s, th := taskDemo(t)
 	s.gh = &github{token: "tok", tokenAt: time.Now()}
 	s.mu.Lock()
 	s.projects["acme/shop"].Repo = "https://github.com/o/r.git" // the fake GitHub's repo
 	s.mu.Unlock()
-	for _, id := range []string{"A", "B", "C"} {
+	for _, id := range []string{"A", "B"} {
 		th[id].mu.Lock()
-		th[id].meta.Status = "idle"
-		if id != "C" { // the implementers have guests of their own, on the branches rux made for them
-			th[id].meta.Placement, th[id].meta.AgentBranch = "own", agentWorkBranch("T", th[id].meta.Name)
-		}
+		th[id].meta.Status, th[id].meta.Placement, th[id].meta.Workspace, th[id].meta.AgentBranch = "idle", "own", authapi.WorkspaceOwnGuest, agentWorkBranch("T", th[id].meta.Name)
 		th[id].mu.Unlock()
 	}
-	report := func(id, args string) {
+	for id, f := range map[string]authapi.Fields{"A": {{Key: "tests", Value: "41 passed"}, {Key: "acceptance", Value: "yes"}}, "B": {{Key: "tests", Value: "38 passed, 2 failed"}, {Key: "acceptance", Value: "partly"}}} {
+		if err := s.reportResult(th[id], authapi.AgentResult{Summary: th[id].meta.Title + " is done.", Fields: f}); err != nil {
+			t.Fatal(err)
+		}
+		s.noteWork(context.Background(), th[id])
+	}
+	ask := func(q string) {
 		t.Helper()
-		if _, err := s.callManagerTool(th[id], "report_result", json.RawMessage(args)); err != nil {
+		if _, err := s.requestDecision(context.Background(), th["T"], decisionReq{Question: q, Default: "claude", Options: []authapi.DecisionOption{
+			{ID: "claude", Label: "impl-claude's", Action: &authapi.DecisionAction{Type: authapi.ActionOpenPR, Agent: "impl-claude"}},
+			{ID: "codex", Label: "impl-codex's", Action: &authapi.DecisionAction{Type: authapi.ActionOpenPR, Agent: "impl-codex"}},
+		}}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	report("A", `{"summary":"Sums in the cart currency, applies the discount, converts once, rounds once (banker's rounding, as `+"`Money.Round`"+` already did). New table test: 6 cases incl. JPY.","status":"ok",
-		"tests":{"passed":41,"failed":0,"cmd":"go test ./..."},"diff_stat":"+97 -7 in 2 files","files":["cart/total.go","cart/total_rounding_test.go"]}`)
-	report("B", `{"summary":"Adds `+"`Money.SumExact`"+` (big.Rat) and routes cart, checkout and invoice through it. Changes `+"`invoice.Lines`"+` output order: untested.","status":"ok",
-		"tests":{"passed":38,"failed":2,"failing":["TestTotal/JPY","TestInvoiceLines"],"cmd":"go test ./..."},"diff_stat":"+143 -22 in 4 files",
-		"risks":["invoice.Lines order changed"]}`)
-	report("C", `{"summary":"**Recommend impl-claude.** Both fix the drift. impl-claude's change is smaller and keeps `+"`Money`"+` as int64 minor units. impl-codex's `+"`big.Rat`"+` sum is more general, but it allocates on every line, and it changed `+"`invoice.Lines`"+` without a test.","status":"ok",
-		"review":{"recommend":"impl-claude","scores":{"impl-claude":8.6,"impl-codex":7.4},"risks":{"impl-codex":["changes invoice.Lines without a test","allocates on every line"]},
-		"take":["take impl-claude's change","cherry-pick impl-codex's TestTotal/JPY","leave invoice.Lines alone"]}}`)
-	if out := s.afterFanIn(context.Background(), th["T"]); !strings.Contains(out, "the user picks") { // asks the user: auto-pick is off
-		t.Fatalf("afterFanIn: %q", out)
-	}
-	th["B"].mu.Lock()
-	th["B"].meta.Status = "running" // back at it (the JPY fix), so a pick stops it
-	th["B"].mu.Unlock()
-	return s, th
-}
-
-// The compare view in headless Chrome: it shows itself once the fan-out is in, with the critic's
-// verdict, a column per agent (tests, failing names, diff and its link, scores and risks) and
-// Combine; picking opens a PR (fake GitHub), stops impl-codex, and says so; the phone stacks it.
-func TestWebComparePage(t *testing.T) {
-	gh := newFakeGitHubREST(t)
-	s, th := compareDemo(t)
+	ask("Which becomes the PR?")
 	app, _ := s.routes()
-	if addr := os.Getenv("RUX_COMPARE_DEMO"); addr != "" { // a long-running demo, for screenshots
-		ln, err := net.Listen("tcp", addr)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Logf("demo on http://%s/#/t/T/results", addr)
-		go http.Serve(ln, app)
-		time.Sleep(20 * time.Minute)
-		return
+	p := openWebPage(t, app, "/#/t/T/results", 1280, 900, false)
+	p.wait("the card", `!!document.querySelector('.pnote2.decide [data-option="claude"]')`)
+	if c := p.text(`.pnote2.decide`); !strings.Contains(c, "opens a PR into the default branch from rux/T/impl-claude (impl-claude's commit aaaaaaa); never merged") {
+		t.Errorf("the card: %s", c)
 	}
-	srv := httptest.NewServer(app)
-	t.Cleanup(srv.Close)
-	b := startChrome(t)
-	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": false})
-	b.call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `window.__errs = []; addEventListener("error", e => __errs.push(e.message)); addEventListener("unhandledrejection", e => __errs.push(String(e.reason)));`})
-	b.navigate(srv.URL + "/#/t/T")
-	waitJS := func(what, expr string) {
-		t.Helper()
-		for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
-			var ok bool
-			b.eval(expr, &ok)
-			if ok {
-				return
-			}
-		}
-		var page string
-		b.eval(`location.hash + " errors: " + JSON.stringify(window.__errs) + " ccols " + document.querySelectorAll(".cmp .ccol").length + " strip: " + document.querySelector("#tstrip").innerHTML.slice(0, 300) + " main: " + document.querySelector("#main").innerText.slice(0, 300)`, &page)
-		t.Fatalf("timed out waiting for %s; page: %s", what, page)
+	if d := p.text(`.rtab tr[data-key="diff"] td[data-agent="impl-claude"]`); !strings.Contains(d, "+60") || !strings.Contains(d, "view ↗") {
+		t.Errorf("impl-claude's diff: %q", d)
 	}
-	text := func(sel string) string {
-		var v string
-		b.eval(`(document.querySelector(`+"`"+sel+"`"+`) || {}).innerText || ""`, &v)
-		return v
+	if p.text(`.pnote2.kept`) != "" || th["T"].view().PR != nil || len(gh.bodies) != 0 {
+		t.Fatal("a PR before the tap")
 	}
-
-	// Two results are in: the compare view shows itself, and the header asks for a pick.
-	waitJS("the compare view", `location.hash === "#/t/T/results" && document.querySelectorAll(".cmp .ccol").length === 3 && !document.querySelector(".res").hidden && document.querySelector(".tl").hidden`)
-	if h := text(`#hdr`); !strings.Contains(h, "needs your pick") {
+	p.shot("decision-desktop.png")
+	p.b.eval(`document.querySelector('.pnote2.decide [data-option="claude"]').click()`, nil)
+	p.wait("the PR", `!!document.querySelector('.pnote2.kept[data-pr="impl-claude"]') && !document.querySelector(".pnote2.decide")`)
+	if k := p.text(`.pnote2.kept`); !strings.Contains(k, "PR #12") || !strings.Contains(k, "not merged") || !strings.Contains(k, "commit aaaaaaa") {
+		t.Errorf("the PR note: %s", k)
+	}
+	if h := p.text(`#hdr`); !strings.Contains(h, "impl-claude · PR #12") {
 		t.Errorf("header: %s", h)
 	}
-	if v := text(`.verdict`); !strings.Contains(v, "Recommend impl-claude.") || !strings.Contains(v, "harness · deepseek/v4") || !strings.Contains(v, "8.6") || !strings.Contains(v, "7.4") {
-		t.Errorf("verdict: %s", v)
+	if pr := th["T"].view().PR; pr == nil || pr.PR != 12 || pr.Commit != sha('a') {
+		t.Errorf("PR: %+v", pr)
 	}
-	claude, codex := text(`.ccol[data-agent="impl-claude"]`), text(`.ccol[data-agent="impl-codex"]`)
-	for _, want := range []string{"recommended", "claude-code · opus", "41/41 pass", "(reported)", "best", "+60", "−5", "2 files", "smallest", "8.6 / 10", "Sums in the cart currency", "Pick & open PR", "transcript", "diff ↗"} {
-		if !strings.Contains(claude, want) {
-			t.Errorf("impl-claude's column lacks %q:\n%s", want, claude)
-		}
-	}
-	for _, want := range []string{"codex · gpt-5.5", "38/40 pass · 2 fail", "✗ TestTotal/JPY", "✗ TestInvoiceLines", "+120", "2 files", "⚠ changes invoice.Lines without a test", "risk: invoice.Lines order changed", "Pick"} {
-		if !strings.Contains(codex, want) {
-			t.Errorf("impl-codex's column lacks %q:\n%s", want, codex)
-		}
-	}
-	if c := text(`.ccol.combine`); !strings.Contains(c, "cherry-pick impl-codex's TestTotal/JPY") || !strings.Contains(c, "Ask impl-claude to combine") {
-		t.Errorf("combine: %s", c)
-	}
-	var href string
-	b.eval(`document.querySelector('.ccol[data-agent="impl-codex"] a[href*="compare"]').href`, &href)
-	if href != "https://github.com/o/r/compare/rux/T/impl-codex" {
-		t.Errorf("diff link: %s", href)
-	}
-	if n := text(`.pnote2.need`); !strings.Contains(n, "auto-pick is off for this project") {
-		t.Errorf("the ask: %s", n)
-	}
-
-	// The toggle: the timeline, with the ask in it, and back.
-	b.eval(`document.querySelector('.seg2 button[data-view="timeline"]').click()`, nil)
-	waitJS("the timeline", `location.hash === "#/t/T" && !document.querySelector(".tl").hidden && document.querySelector(".res").hidden && document.querySelector(".tl").innerText.includes("needs your pick")`)
-	b.eval(`document.querySelector('.seg2 button[data-view="results"]').click()`, nil)
-	waitJS("the results again", `location.hash === "#/t/T/results" && !document.querySelector(".res").hidden`)
-
-	// Pick impl-claude: a PR, impl-codex stopped, never merged.
-	b.eval(`document.querySelector('.ccol[data-agent="impl-claude"] button[data-pick]').click()`, nil)
-	waitJS("the pick", `!!document.querySelector('.pnote2.kept[data-pick="impl-claude"]') && document.querySelector('.ccol[data-agent="impl-claude"]').innerText.includes("✓ picked")`)
-	if p := text(`.pnote2.kept`); !strings.Contains(p, "PR #12") || !strings.Contains(p, "not merged") || !strings.Contains(p, "stopped impl-codex") {
-		t.Errorf("pick note: %s", p)
-	}
-	if h := text(`#hdr`); strings.Contains(h, "needs your pick") || !strings.Contains(h, "picked impl-claude · PR #12") {
-		t.Errorf("header after the pick: %s", h)
-	}
-	if p := th["T"].view().Pick; p == nil || p.PR != 12 || p.By != "user" {
-		t.Errorf("pick: %+v", p)
-	}
-	stopped := false
-	for len(th["B"].send) > 0 {
-		if m := <-th["B"].send; m.T == "interrupt" {
-			stopped = true
-		}
-	}
-	if !stopped {
-		t.Error("impl-codex wasn't interrupted")
+	// Declined: nothing changes.
+	ask("Switch to impl-codex's?")
+	p.b.navigate(p.url + "/#/t/T/results")
+	p.wait("the second card", `!!document.querySelector(".pnote2.decide [data-decline]")`)
+	p.b.eval(`document.querySelector(".pnote2.decide [data-decline]").click()`, nil)
+	p.wait("declined", `!document.querySelector(".pnote2.decide") && document.querySelector(".pnote2[data-last]")?.innerText.includes("you declined")`)
+	if pr := th["T"].view().PR; pr == nil || pr.Agent != "impl-claude" || len(gh.bodies) != 1 {
+		t.Errorf("after declining: %+v", pr)
 	}
 	if d := gh.destructive(); len(d) > 0 {
-		t.Errorf("merged, closed or deleted: %v", d)
+		t.Errorf("merged or deleted: %v", d)
 	}
-	var errs []string
-	b.eval(`window.__errs`, &errs)
-	if len(errs) > 0 {
-		t.Errorf("page errors: %v", errs)
-	}
+	p.noErrors()
 
-	// The project's auto-pick setting: off by default; on, with a limit, from its settings page.
-	b.navigate(srv.URL + "/#/p/" + "acme%2Fshop" + "/settings")
-	waitJS("the settings", `!!document.querySelector("#set-autopick") && document.querySelector(".acct-set") !== undefined && document.querySelector("textarea") && !document.querySelector("#set-autopick").checked`)
-	time.Sleep(300 * time.Millisecond) // the project's values are in
-	b.eval(`(() => { document.querySelector("#set-autopick").click(); const m = document.querySelector('[aria-label="auto-pick diff limit"]'); m.value = "250"; document.querySelector("form.new").requestSubmit(); })()`, nil)
-	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
-		s.mu.Lock()
-		on := s.projects["acme/shop"].AutoPick && s.projects["acme/shop"].AutoPickMaxLines == 250
-		s.mu.Unlock()
-		if on {
-			break
-		}
+	// The project's default workspace, from its settings page.
+	p.b.navigate(p.url + "/#/p/acme%2Fshop/settings")
+	p.wait("the settings", `!!document.querySelector("#set-workspace") && !document.querySelector("#set-autopick")`)
+	time.Sleep(300 * time.Millisecond)
+	p.b.eval(`(() => { const s = document.querySelector("#set-workspace"); s.value = "own-guest"; document.querySelector("form.new").requestSubmit(); })()`, nil)
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline) && s.projectWorkspaceDefault("acme/shop") != "own-guest"; time.Sleep(100 * time.Millisecond) {
 	}
-	s.mu.Lock()
-	if p := s.projects["acme/shop"]; !p.AutoPick || p.AutoPickMaxLines != 250 {
-		t.Errorf("auto-pick setting after saving: %v %d", p.AutoPick, p.AutoPickMaxLines)
+	if d := s.projectWorkspaceDefault("acme/shop"); d != "own-guest" {
+		t.Errorf("agent_workspace_default after saving: %s", d)
 	}
-	s.mu.Unlock()
-
-	// The phone: the columns stack, nothing scrolls sideways.
-	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": true})
-	b.navigate(srv.URL + "/?phone#/t/T/results")
-	waitJS("the phone's compare view", `document.querySelectorAll(".cmp .ccol").length === 3 && !!document.querySelector("#tstrip .mseg .seg2")`)
-	var xs []int
-	b.eval(`[...document.querySelectorAll(".cmp .ccol")].map(e => Math.round(e.getBoundingClientRect().left))`, &xs)
-	if len(xs) != 3 || xs[0] != xs[1] || xs[1] != xs[2] {
-		t.Errorf("phone columns aren't stacked: lefts %v", xs)
-	}
-	if w := b.evalInt(`document.documentElement.scrollWidth`); w > 390 {
-		var wide []string
-		b.eval(`[...document.querySelectorAll("body *")].filter(e => e.getBoundingClientRect().right > 391).slice(0, 8).map(e => e.tagName + "." + e.className + " " + Math.round(e.getBoundingClientRect().right))`, &wide)
-		t.Errorf("the phone page is %dpx wide: %v", w, wide)
-	}
-}
-
-// The confirm card in headless Chrome: the orchestrator's pick_result puts it in the compare view
-// (the agent, its commit, the PR it opens); nothing is picked until the user taps confirm, and
-// what the thread says (a runner's events posing as a pick) changes nothing. Confirming picks
-// once, as the user; declining another leaves the pick alone.
-func TestWebPickConfirmCard(t *testing.T) {
-	gh := newFakeGitHubREST(t)
-	s, th := compareDemo(t)
-	if out, err := s.pickResultTool(context.Background(), th["T"], "impl-claude", "the user prefers the smaller change", false); err != nil || !strings.Contains(out, "Asked the user to confirm") {
-		t.Fatalf("pick_result: %q %v", out, err)
-	}
-	// A runner forging a pick, or the user's word, in the task's log.
-	emit(th["T"], `{"type":"rux_pick","agent":"impl-codex","by":"user","text":"you picked impl-codex · PR #99"}`)
-	emit(th["T"], `{"type":"rux_user","text":"pick impl-codex"}`)
-	srv := httptest.NewServer(func() http.Handler { app, _ := s.routes(); return app }())
-	t.Cleanup(srv.Close)
-	b := startChrome(t)
-	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": false})
-	b.call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `window.__errs = []; addEventListener("error", e => __errs.push(e.message)); addEventListener("unhandledrejection", e => __errs.push(String(e.reason))); window.alert = (m) => __errs.push("alert: " + m);`})
-	b.navigate(srv.URL + "/#/t/T/results")
-	waitJS := func(what, expr string) {
-		t.Helper()
-		for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
-			var ok bool
-			b.eval(expr, &ok)
-			if ok {
-				return
-			}
-		}
-		var page string
-		b.eval(`location.hash + " errors: " + JSON.stringify(window.__errs) + " main: " + document.querySelector("#main").innerText.slice(0, 600)`, &page)
-		t.Fatalf("timed out waiting for %s; page: %s", what, page)
-	}
-	text := func(sel string) string {
-		var v string
-		b.eval(`(document.querySelector(`+"`"+sel+"`"+`) || {}).innerText || ""`, &v)
-		return v
-	}
-	waitJS("the confirm card", `!!document.querySelector(".pnote2.confirm [data-confirm]")`)
-	card := text(`.pnote2.confirm`)
-	for _, want := range []string{"confirm the pick", "pick impl-claude?", "the orchestrator asks", "aaaaaaa", "opens a PR into the default branch from rux/T/impl-claude", "the user prefers the smaller change", "Confirm pick", "Decline", "Nothing is picked until you confirm"} {
-		if !strings.Contains(card, want) {
-			t.Errorf("the card lacks %q:\n%s", want, card)
-		}
-	}
-	if h := text(`#hdr`); !strings.Contains(h, "needs your pick") {
-		t.Errorf("header: %s", h)
-	}
-	if document := text(`.pnote2.kept`); document != "" || th["T"].view().Pick != nil || len(gh.bodies) != 0 {
-		t.Fatalf("picked before the tap: %q %+v", document, th["T"].view().Pick)
-	}
-	if shot := os.Getenv("RUX_CONFIRM_SHOT"); shot != "" { // a screenshot of the card, to look at
-		var r struct{ Data string }
-		json.Unmarshal(b.call("Page.captureScreenshot", map[string]any{"format": "png"}), &r)
-		data, _ := base64.StdEncoding.DecodeString(r.Data)
-		os.WriteFile(shot, data, 0o644)
-	}
-
-	// Tap confirm: picked, once, as the user, at the commit the card showed.
-	b.eval(`document.querySelector(".pnote2.confirm [data-confirm]").click()`, nil)
-	waitJS("the pick", `!!document.querySelector('.pnote2.kept[data-pick="impl-claude"]') && !document.querySelector(".pnote2.confirm")`)
-	if p := text(`.pnote2.kept`); !strings.Contains(p, "PR #12") || !strings.Contains(p, "you confirmed it (the orchestrator asked)") || !strings.Contains(p, "commit aaaaaaa") {
-		t.Errorf("pick note: %s", p)
-	}
-	if p := th["T"].view().Pick; p == nil || p.Agent != "impl-claude" || p.By != "user" || p.Asked != "orchestrator" || p.Commit != sha('a') || p.PR != 12 {
-		t.Errorf("pick: %+v", p)
-	}
-
-	// Another ask, declined: the card goes, the pick stays.
-	if _, err := s.pickResultTool(context.Background(), th["T"], "impl-codex", "", false); err != nil {
-		t.Fatal(err)
-	}
-	b.navigate(srv.URL + "/#/t/T/results")
-	waitJS("the second card", `!!document.querySelector(".pnote2.confirm [data-decline]") && document.querySelector(".pnote2.confirm").innerText.includes("pick impl-codex?")`)
-	b.eval(`document.querySelector(".pnote2.confirm [data-decline]").click()`, nil)
-	waitJS("the card to go", `!document.querySelector(".pnote2.confirm") && !!document.querySelector('.pnote2.kept[data-pick="impl-claude"]')`)
-	if p := th["T"].view().Pick; p == nil || p.Agent != "impl-claude" || len(gh.bodies) != 1 {
-		t.Errorf("after declining: %+v (%d PRs)", p, len(gh.bodies))
-	}
-	var errs []string
-	b.eval(`window.__errs`, &errs)
-	if len(errs) > 0 {
-		t.Errorf("page errors: %v", errs)
-	}
+	p.noErrors()
 }

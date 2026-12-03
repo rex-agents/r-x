@@ -226,46 +226,46 @@ var str = func(desc string) map[string]any { return map[string]any{"type": "stri
 var managerTools = []mcpTool{
 	{"list_threads", "List the worker threads in this project: id, title, status, branch, model, when it last changed, and the start of its latest message.",
 		obj(map[string]any{"include_removed": map[string]any{"type": "boolean", "description": "also list archived threads and threads whose guests were removed"}})},
-	{"start_thread", "Start a worker thread: a new sandboxed guest with the project's repo cloned, running Claude Code on the prompt. It works independently; you're told when it finishes a turn. Its result has the worker's agent link, rux:thread/ID, for telling the user. Workers can push branches; only the user merges. Give it cpus and memory for heavy work (big builds, many tests); each guest takes them from its host.",
-		obj(map[string]any{"prompt": str("the task, written so a fresh agent with no other context can do it"), "title": str("a short title for the thread, shown to the user (a few words)"), "branch": str("branch to start from (default: the project's)"),
+	{"start_thread", "Start a thread. From a task (a thread the user started), it starts an agent of your task: by default it works in your guest, in a git worktree of your checkout on a branch of its own (workspace and access change that), with its own engine, model and transcript; you're told when it finishes a turn, or wait for it with wait_agents. From a project's manager or the lead, it starts a worker with a sandboxed guest of its own and the project's repo cloned. The result has the agent's link for telling the user. Agents and workers can push branches; only the user merges.",
+		obj(map[string]any{"prompt": str("the work, written so a fresh agent with no other context can do it: the goal, where to look, how to know it's done, and what to report (report_result's summary and the fields you want)"), "title": str("a short title, shown to the user (a few words)"), "branch": str("branch to start from, for a guest of its own (default: the project's)"),
 			"model": str("model alias such as opus, sonnet, haiku, fable (default: the project's)"), "effort": str("low, medium, high, xhigh or max (default: the project's)"),
-			"cpus":      map[string]any{"type": "integer", "minimum": 1, "description": "CPUs for the worker's guest (default: the project's, else rox's; railway guests take none)"},
-			"memory":    map[string]any{"type": "string", "pattern": "^[0-9]+[KMGTkmgt]$", "description": "memory for the worker's guest, such as 8G or 512M (default: the project's, else 4G for a container; railway guests take none)"},
-			"authority": str("run it on this authority (host) of the pack; by default the pack picks the one with the most free capacity"),
-			"runtime":   str("guest type: container, container:apple, container:docker, container:podman, linux, macos, macos:xcode (a macOS guest with Xcode and the iOS Simulator), proxmox (an LXC container on the Proxmox node), proxmox-vm (a Linux VM there), fly or railway (default: a container, or the first type the project's zone allows; get_project shows the zone)"),
+			"cpus":      map[string]any{"type": "integer", "minimum": 1, "description": "CPUs for a guest of its own (default: the project's, else rox's; railway guests take none). Asking for a size gives it a guest of its own"},
+			"memory":    map[string]any{"type": "string", "pattern": "^[0-9]+[KMGTkmgt]$", "description": "memory for a guest of its own, such as 8G or 512M (default: the project's, else 4G for a container). Asking for a size gives it a guest of its own"},
+			"authority": str("run it on this authority (host) of the pack; by default the pack picks the one with the most free capacity (a guest of its own)"),
+			"runtime":   str("guest type, for a guest of its own: container, container:apple, container:docker, container:podman, linux, macos, macos:xcode (a macOS guest with Xcode and the iOS Simulator), proxmox (an LXC container on the Proxmox node), proxmox-vm (a Linux VM there), fly or railway (default: a container, or the first type the project's zone allows; get_project shows the zone)"),
 			"project":   str("the lead only: the project to start it in (its id, such as owner/repo; list_threads shows them)"),
-			"name":      str("the agent's name in your task: short and unique among your agents (lowercase letters, digits, -), such as impl-codex. It's how you, the user and the app refer to it (rux:thread/YOUR_ID/NAME, @NAME). Default: made from the role or title"),
-			"role":      str("what it does in your task, shown as a badge: implementer, reviewer, tester, researcher, …"),
-			"engine":    str("what it runs on: claude-code, codex, or harness (rux's own agent loop, with model as PROVIDER/MODEL such as deepseek/v4). Default: yours"),
+			"name":      str("the agent's name in your task: short and unique among your agents (lowercase letters, digits, -), such as scout-1. It's how you, the user and the app refer to it (rux:thread/YOUR_ID/NAME, @NAME). Default: made from the role or title"),
+			"role":      str("a label shown on the agent's card, such as implementer, researcher, reviewer: display only, it changes nothing about how or where the agent works"),
+			"engine":    str("what it runs on: claude-code, codex, or harness (rux's own agent loop, with model as PROVIDER/MODEL such as deepseek/v4). Default: yours. An engine whose CLI your guest lacks is installed there first"),
 			"account":   str("the named model account it uses, as PROVIDER@NAME (anthropic@work) or NAME for its engine's provider. Default: yours, else the project's"),
-			"placement": str("shared: in your guest, with a git worktree of your checkout (.rux/wt/NAME) on its own branch task/YOUR_BRANCH/NAME; own: a guest of its own. Default: shared when your guest has room (1 GiB for you, 2 GiB per writing agent, 1 GiB per read-only one) and its agent CLI, else own (the result says why). Commit before starting agents: their worktrees start from your branch's last commit"),
-			"access":    str("write (default): its own worktree and branch; read: a detached worktree it can't write to or push from, for reviewers (the default for roles such as reviewer, critic or judge)"),
+			"workspace": str("where it works. worktree: a git worktree of your checkout (.rux/wt/NAME) on its own branch task/YOUR_BRANCH/NAME, in your guest (commit first: it starts from your branch's last commit). shared: your checkout itself, in your guest (agents taking turns on one tree). none: an empty folder in your guest, no checkout. own-guest: a guest of its own with its own clone. Default: the project's agent_workspace_default, else worktree when you have a guest to share. Agents in your guest share its CPU and memory: the result warns when they may not fit, and nothing is refused for it"),
+			"access":    str("write (default) or read: a read agent's editing tools are off and its pushes refused (a worktree or clone of its own is made unwritable). Never inferred from the role"),
 			"budget": map[string]any{"type": "object", "description": "what it may spend: usd (estimated at list prices, whatever the account's plan) and/or tokens, which rux enforces (at 100% its model calls are refused until the user raises it; you're told); minutes and turns are shown, not enforced", "properties": map[string]any{
 				"usd": map[string]any{"type": "number"}, "tokens": map[string]any{"type": "integer"}, "minutes": map[string]any{"type": "integer"}, "turns": map[string]any{"type": "integer"}}}}, "prompt")},
 	{"wait_agents", "Wait until your agents (the threads you started) end their turn or need input, or until the timeout: the fan-in after starting several. Returns each one's state (done, needs_input, failed, asleep, removed, or working on a timeout), its last message and the result it reported.",
 		obj(map[string]any{"names": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "the agents to wait for, by name or thread id (default: all of yours)"},
 			"until":     str("all (default): wait for every one; any: return when the first is done or waiting"),
 			"timeout_s": map[string]any{"type": "integer", "minimum": 1, "maximum": 1800, "description": "give up after this many seconds (default 600) and say who's still working"}})},
-	{"report_result", "Report your result to the agent that started you, when your work is done: a summary, how the tests went, the diff's size and files, risks and the branch you pushed. A reviewer also gives its verdict on the agents it reviewed (review). The user and the orchestrator see it, side by side with the others' in the compare view; call it once at the end (calling again replaces it).",
+	{"report_result", "Report your result to the agent that started you, when your work is done: a summary, plus any fields worth comparing (the ones you were asked for), links, files to share and your branch. The user and the orchestrator see it, side by side with the other agents' results. Call it once at the end (calling again replaces it).",
 		obj(map[string]any{"summary": str("what you did and how it turned out, in a few sentences"),
-			"status":    str("ok, failed or partial"),
-			"tests":     map[string]any{"description": `how the tests went: {"passed": N, "failed": N, "failing": ["TestName", …], "cmd": "go test ./..."}, or a sentence`},
-			"diff_stat": str(`the size of your change, such as "+82 -7 in 2 files" (git diff --shortstat)`),
-			"files":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "the files your change touches (git diff --name-only)"},
-			"risks":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "what could go wrong, or what a reviewer should check"},
-			"branch":    str("the branch your work is on (pushed)"),
-			"review": map[string]any{"type": "object", "description": "reviewers only: your verdict on the agents you reviewed, by their names", "properties": map[string]any{
-				"recommend":      str("the agent whose work you recommend keeping"),
-				"clearly_better": map[string]any{"type": "boolean", "description": "the recommended work is clearly better than the others' (auto-pick may keep it on this alone)"},
-				"scores":         map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "number"}, "description": `a 0-10 score per agent: {"impl-claude": 8.6, "impl-codex": 7.4}`},
-				"risks":          map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}, "description": `risks you found, per agent: {"impl-codex": ["changes invoice.Lines without a test"]}; leave an agent out when you found none`},
-				"take":           map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "what's worth taking from the others into the recommended work"}}}}, "summary")},
-	{"task_results", "Compare your agents' results after a fan-out: each one's summary, tests, diff size, branch, cost and time, the reviewer's verdict and risks, whether one was picked, and what auto-pick makes of them. The user sees the same in the compare view.",
+			"status": str("a word for how it went, such as done, failed or partial"),
+			"fields": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": []string{"string", "number", "boolean"}}, "description": `values worth comparing, by name: {"tests": "41 passed", "confidence": "high", "sources": 6}. Use the names you were asked for; strings, numbers and bools only`},
+			"links":  map[string]any{"type": "array", "items": map[string]any{"type": "object", "properties": map[string]any{"title": str("what it is"), "url": str("http(s) URL")}, "required": []string{"url"}}, "description": "links worth opening: a PR, a doc, a dashboard"},
+			"files":  map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "files in your workspace to share with your result (paths relative to it), such as a report or a screenshot; up to 20, 25 MB each"},
+			"branch": str("the branch your work is on, for display (a PR only ever comes from the branch rux made for you)")}, "summary")},
+	{"task_results", "Your agents' results side by side: each one's summary, the fields it reported, links, shared files, its branch and the diff rux read from git, cost and time; plus the question waiting for the user and the task's PR. The user sees the same in the results view.",
 		obj(map[string]any{})},
-	{"pick_result", "Ask to keep one agent's work after a fan-out. Only the user picks: without auto this puts a confirm card in front of them (the agent, its commit, the PR it opens) and returns; the pick happens only when they tap confirm in the app, and you're told. With auto: true, rux picks by the project's auto-pick rules when the setting is on and its own evidence (the tests rux ran, the diff from git) makes a clear winner; otherwise it asks the user the same way. A pick opens a PR (from the agent's branch, or from the task's ref rux/task-<id> for an agent in your guest); it never merges, and the other agents' branches are kept.",
-		obj(map[string]any{"agent": str("the agent whose work to keep, by name"),
-			"reason": str("why, in a sentence (shown to the user and in the PR)"),
-			"auto":   map[string]any{"type": "boolean", "description": "pick by the project's auto-pick rules rather than relaying the user's choice"}}, "agent")},
+	{"request_decision", "Ask the user to choose: a question and options, shown as a card in the app (and a notification). It returns at once; you get a message with their answer (or that they declined). Only the user's tap answers it, once. An option may carry an action rux performs safely after the tap: open_pr (a PR from an agent's work: from the task's own branch rux/task-<id> built from the base plus the agent's commit, or from the branch rux made for an agent with a guest of its own; never merged, and refused if the agent's commit changed since you asked), stop_agents (interrupt agents' turns), or none. A new question replaces one that's waiting.",
+		obj(map[string]any{"question": str("the question, in a sentence or two"),
+			"options": map[string]any{"type": "array", "minItems": 1, "maxItems": 8, "description": "the choices", "items": map[string]any{"type": "object", "properties": map[string]any{
+				"id":     str("a short id (lowercase letters, digits, - or _), returned with the answer"),
+				"label":  str("what the button says"),
+				"detail": str("a line more about it (optional)"),
+				"action": map[string]any{"type": "object", "description": `optional: {"type": "open_pr", "agent": NAME}, {"type": "stop_agents", "names": [NAME, …]} or {"type": "none"}`, "properties": map[string]any{
+					"type":  str("open_pr, stop_agents or none"),
+					"agent": str("open_pr: the agent whose work the PR has"),
+					"names": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "stop_agents: the agents to stop"}}}}, "required": []string{"label"}}},
+			"default": str("the id of the option you suggest (shown first; it isn't chosen for them)")}, "question", "options")},
 	{"send_message", "Send a message to a worker thread, like a reply from the user. It's queued if the worker is mid-turn.",
 		obj(map[string]any{"thread_id": str("worker thread id"), "text": str("the message")}, "thread_id", "text")},
 	{"read_thread", "Read a worker thread's transcript, condensed: messages, tool calls, errors and shared files. Link it (rux:thread/ID) when you report on it.",
@@ -405,15 +405,15 @@ func (s *server) callManagerToolCtx(ctx context.Context, mgr *thread, name strin
 		Names          []string
 		Until          string
 		TimeoutS       int `json:"timeout_s"`
+		Workspace      string
 		Summary        string
 		Status         string
-		Tests          json.RawMessage
-		DiffStat       string `json:"diff_stat"`
-		Risks          []string
+		Fields         authapi.Fields
+		Links          []authapi.ResultLink
 		Files          []string
-		Review         *authapi.AgentReview
-		Agent, Reason  string
-		Auto           bool
+		Question       string
+		Options        []authapi.DecisionOption
+		Default        string
 	}
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &a); err != nil {
@@ -517,23 +517,32 @@ func (s *server) callManagerToolCtx(ctx context.Context, mgr *thread, name strin
 			Parent: mgr.meta.ID, ParentAuthority: s.authName(), Depth: s.depth(mgr) + 1, Vault: mgr.meta.Vault, CPUs: a.CPUs, Memory: a.Memory,
 			Placement: authapi.Placement{Authority: strings.TrimSpace(a.Authority)}, Runtime: a.Runtime,
 			Role: clipText(strings.TrimSpace(a.Role), 32), Budget: a.Budget}
-		placement := strings.TrimSpace(a.Placement)
-		if placement != "" && placement != "shared" && placement != "own" {
-			return nil, fmt.Errorf(`placement is "shared" (in your guest, in a worktree of your checkout) or "own" (a guest of its own)`)
+		workspace := strings.TrimSpace(a.Workspace)
+		switch strings.TrimSpace(a.Placement) { // the placement of earlier builds
+		case "":
+		case "shared":
+			workspace = cmpOr(workspace, authapi.WorkspaceWorktree)
+		case "own":
+			workspace = cmpOr(workspace, authapi.WorkspaceOwnGuest)
+		default:
+			return nil, errors.New(workspaceHelp)
+		}
+		switch workspace {
+		case "", authapi.WorkspaceWorktree, authapi.WorkspaceShared, authapi.WorkspaceNone, authapi.WorkspaceOwnGuest:
+		default:
+			return nil, errors.New(workspaceHelp)
 		}
 		switch strings.TrimSpace(a.Access) {
-		case "":
-			req.ReadOnly = readOnlyRole(req.Role)
-		case "read":
+		case "", authapi.AccessWrite:
+		case authapi.AccessRead:
 			req.ReadOnly = true
-		case "write":
 		default:
-			return nil, fmt.Errorf(`access is "write" (its own worktree and branch) or "read" (it can't write or push)`)
+			return nil, fmt.Errorf(`access is "write" (the default) or "read" (its editing tools are off and its pushes refused)`)
 		}
 		// A task's agents have names; a manager's or the lead's workers only when asked for one.
 		task := mgr.meta.Kind != "manager" && !lead
-		if !task && placement == "shared" {
-			return nil, fmt.Errorf("placement shared is for a task's agents: a manager's or the lead's workers get guests of their own")
+		if !task && workspace != "" && workspace != authapi.WorkspaceOwnGuest {
+			return nil, fmt.Errorf("workspace %s is for a task's agents: a manager's or the lead's workers get guests of their own", workspace)
 		}
 		if task || strings.TrimSpace(a.Name) != "" {
 			n, err := s.agentNameFor(mgr, a.Name, a.Role, cmpOr(a.Title, a.Prompt))
@@ -600,10 +609,10 @@ func (s *server) callManagerToolCtx(ctx context.Context, mgr *thread, name strin
 				return nil, err
 			}
 		}
-		// Where it runs: in your guest (a worktree there) when it can, else a guest of its own.
+		// Where it works: its workspace, in your guest unless it's own-guest (worktree.go).
 		note := ""
-		if task && placement != "own" {
-			share, why, err := s.planPlacement(ctx, mgr, placement, &req)
+		if task {
+			share, why, err := s.planWorkspace(ctx, mgr, workspace, &req)
 			if err != nil {
 				return nil, err
 			}
@@ -611,9 +620,7 @@ func (s *server) callManagerToolCtx(ctx context.Context, mgr *thread, name strin
 			if share != nil {
 				req.Guest, req.Placement = mgr.view().Guest, authapi.Placement{Authority: s.authName()}
 			}
-		}
-		if task {
-			// The task's picks are pinned to its repo and base as they are now (pick.go).
+			// The task's PRs are pinned to its repo and base as they are now (decision.go).
 			s.ensurePin(ctx, mgr)
 			if req.Share == nil && !req.ReadOnly {
 				req.WorkBranch = agentWorkBranch(mgr.meta.ID, req.Name) // its own guest checks it out
@@ -639,12 +646,27 @@ func (s *server) callManagerToolCtx(ctx context.Context, mgr *thread, name strin
 			mgr.event(ruxEv("rux_agent", "op", "spawn", "name", req.Name, "id", v.ID, "role", req.Role, "title", v.Title))
 		}
 		if req.Name != "" && req.Share != nil {
-			where := fmt.Sprintf("in your guest, in the worktree %s on branch %s (from %s's last commit)", req.Share.Worktree, req.Share.Branch, req.Share.Base)
-			if req.ReadOnly {
-				where = fmt.Sprintf("in your guest, read-only, in a detached worktree %s of %s (it can't write or push)", req.Share.Worktree, req.Share.Base)
+			sh := req.Share
+			var where string
+			switch sh.Mode {
+			case authapi.WorkspaceShared:
+				where = fmt.Sprintf("in your guest, working in your checkout %s itself (on %s)", sh.Worktree, sh.Base)
+			case authapi.WorkspaceNone:
+				where = fmt.Sprintf("in your guest, in an empty folder %s (no checkout)", sh.Worktree)
+			default:
+				where = fmt.Sprintf("in your guest, in the worktree %s on branch %s (from %s's last commit); you can read its work there (git diff %s...%s)", sh.Worktree, sh.Branch, sh.Base, sh.Base, sh.Branch)
+				if req.ReadOnly {
+					where = fmt.Sprintf("in your guest, in a detached worktree %s of %s", sh.Worktree, sh.Base)
+				}
 			}
-			return textContent(fmt.Sprintf("Started agent %s (thread %s, %q) %s. It starts in a few seconds; you'll get a message when it finishes a turn, or wait for it with wait_agents. You can read its work there (git diff %s...%s). Refer to it by its name in send_message, read_thread and wait_agents. Link it for the user as [%s](rux:thread/%s/%s).",
-				req.Name, v.ID, v.Title, where, req.Share.Base, cmpOr(req.Share.Branch, "HEAD"), req.Name, mgr.meta.ID, req.Name)), nil
+			if req.ReadOnly {
+				where += ", with read access (no editing tools, no pushes)"
+			}
+			if note != "" {
+				note = " " + note
+			}
+			return textContent(fmt.Sprintf("Started agent %s (thread %s, %q) %s.%s It starts in a few seconds; you'll get a message when it finishes a turn, or wait for it with wait_agents. Refer to it by its name in send_message, read_thread and wait_agents. Link it for the user as [%s](rux:thread/%s/%s).",
+				req.Name, v.ID, v.Title, where, note, req.Name, mgr.meta.ID, req.Name)), nil
 		}
 		if req.Name != "" {
 			if note != "" {
@@ -675,32 +697,53 @@ func (s *server) callManagerToolCtx(ctx context.Context, mgr *thread, name strin
 		}
 		return textContent(out), nil
 
-	case "pick_result":
-		out, err := s.pickResultTool(ctx, mgr, a.Agent, a.Reason, a.Auto)
+	case "request_decision":
+		if mgr.meta.Kind != "" || mgr.meta.Parent != "" || mgr.authority != "" {
+			return nil, fmt.Errorf("request_decision is for a task's orchestrator (a thread the user started); ask in your reply instead")
+		}
+		d, err := s.requestDecision(ctx, mgr, decisionReq{Question: a.Question, Options: a.Options, Default: a.Default})
 		if err != nil {
 			return nil, err
 		}
-		return textContent(out), nil
+		return textContent("Asked the user (decision " + d.ID + "):\n" + decisionText(d) + fmt.Sprintf("Nothing happens until they tap an option in the app ([the task](rux:thread/%s)); you'll get a message with their answer. Don't ask again meanwhile, and never merge.", mgr.meta.ID)), nil
 
 	case "report_result":
 		if mgr.meta.Parent == "" && mgr.authority == "" {
 			return nil, fmt.Errorf("report_result is for an agent that another thread started; you weren't started by one, so tell the user instead")
 		}
-		res := authapi.AgentResult{Summary: a.Summary, Status: strings.TrimSpace(a.Status), Tests: parseTests(a.Tests), DiffStat: clipText(strings.TrimSpace(a.DiffStat), 200),
-			Risks: a.Risks, Branch: strings.TrimSpace(a.Branch), Files: clipList(a.Files, 200, 300), Review: cleanReview(a.Review)}
-		// The branch is the one rux made for the agent; a report can't name another.
-		if wb := workBranchOf(mgr.view()); wb != "" {
-			if res.Branch != "" && res.Branch != wb {
-				return nil, fmt.Errorf("your work branch is %s (rux made it for you, and a pick's PR comes from it): commit your work there, then report again with branch %s or none", wb, wb)
-			}
-			res.Branch = wb
-		} else if res.Branch == "" {
-			res.Branch = mgr.view().Branch
+		if strings.TrimSpace(a.Summary) == "" {
+			return nil, errors.New("summary is required")
 		}
+		fields, err := authapi.CleanFields(a.Fields)
+		if err != nil {
+			return nil, err
+		}
+		res := authapi.AgentResult{Summary: a.Summary, Status: clipText(strings.TrimSpace(a.Status), 40), Fields: fields, Branch: clipText(strings.TrimSpace(a.Branch), 200)}
+		if len(a.Links) > authapi.MaxLinks {
+			return nil, fmt.Errorf("at most %d links", authapi.MaxLinks)
+		}
+		for _, l := range a.Links {
+			u := strings.TrimSpace(l.URL)
+			if !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "rux:") {
+				return nil, fmt.Errorf("link %q: an http(s) or rux: URL", u)
+			}
+			res.Links = append(res.Links, authapi.ResultLink{Title: clipText(cmpOr(strings.TrimSpace(l.Title), u), 200), URL: clipText(u, 2000)})
+		}
+		if len(a.Files) > authapi.MaxFiles {
+			return nil, fmt.Errorf("at most %d files", authapi.MaxFiles)
+		}
+		res.Files = s.shareResultFiles(ctx, mgr, clipList(a.Files, authapi.MaxFiles, 500))
 		if err := s.reportResult(mgr, res); err != nil {
 			return nil, err
 		}
-		return textContent("Reported. The orchestrator and the user see it."), nil
+		go s.noteWork(context.Background(), mgr) // its commit and diff size, for the results
+		out := "Reported. The orchestrator and the user see it."
+		for _, f := range res.Files {
+			if f.Error != "" {
+				out += "\nCouldn't share " + f.Path + ": " + f.Error
+			}
+		}
+		return textContent(out), nil
 
 	case "send_message", "interrupt_thread":
 		t, err := s.worker(mgr, a.ThreadID)
@@ -1000,14 +1043,16 @@ func (t *thread) condensed(max int) string {
 	}
 	if r := m.Result; r != nil {
 		fmt.Fprintf(&b, "\nresult (%s): %s", cmpOr(r.Status, "reported"), r.Summary)
-		if r.Tests != nil {
-			fmt.Fprintf(&b, "\n  tests: %s", testsText(r.Tests))
+		for _, f := range r.Fields {
+			fmt.Fprintf(&b, "\n  %s: %s", f.Key, authapi.FieldText(f.Value))
 		}
-		if r.DiffStat != "" {
-			fmt.Fprintf(&b, "\n  diff: %s", r.DiffStat)
+		for _, l := range r.Links {
+			fmt.Fprintf(&b, "\n  link: %s %s", l.Title, l.URL)
 		}
-		for _, k := range r.Risks {
-			fmt.Fprintf(&b, "\n  risk: %s", k)
+		for _, f := range r.Files {
+			if f.File != "" {
+				fmt.Fprintf(&b, "\n  shared file: %s (%s)", f.File, f.Path)
+			}
 		}
 		if r.Branch != "" {
 			fmt.Fprintf(&b, "\n  branch: %s", r.Branch)
@@ -1053,7 +1098,10 @@ func (t *thread) condensed(max int) string {
 			case "result":
 				fmt.Fprintf(&b, "(agent %s reported its result: %s)\n", g.Name, clipText(g.Text, 500))
 			}
-		case "rux_pick", "rux_pick_needed":
+		case "rux_decision", "rux_decision_answer", "rux_pr":
+			if se.Src != "rux" {
+				break // only rux writes these
+			}
 			var g struct{ Text string }
 			json.Unmarshal(se.Ev, &g)
 			fmt.Fprintf(&b, "(%s)\n", g.Text)

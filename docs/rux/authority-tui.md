@@ -116,11 +116,11 @@ A **task** is a thread whose agent (the *orchestrator*) started other threads wi
 | `enter` | open the selected agent; on the orchestrator, type to it |
 | `x` | interrupt the selected agent (`POST /api/threads/{task}/agents/interrupt {"names":[name]}`); on the orchestrator, the task's own turn |
 | `@` | start a message to one agent (`@name …` in the composer) |
-| `r` | the results: the block becomes a compare table (below) |
+| `r` | the results: the block becomes the results table (below) |
 | any other letter | starts typing in the composer, to the orchestrator |
 | `esc` | back to the list, without interrupting anything |
 
-**The results.** `r` turns the block into a compare table of the agents that reported (or are still working): tests (passed/total ✓ or ✗), the diff (+added −deleted, files), the reviewer's score with ⚠ and its count of risks, cost and time; ★ marks the agent the reviewer recommends and ◆ the picked one. Under the rows: the reviewer's verdict, and *needs your pick* (with the winner auto-pick sees, if any) or what was picked and its PR. `↑` `↓` choose an agent, `p` picks it (`POST /api/threads/{task}/pick`: a PR from its branch, the others stopped, nothing merged), `enter` opens it, and `r` or `esc` go back to the agents. See [results, compare and pick](lead-and-sub-agents.md#results-compare-and-pick).
+**The results.** `r` turns the block into a results table of the agents that reported (or are still working): a row per agent, a column per field they reported (the union, as many as fit; "+N more fields" says what didn't), rux's diff (+added −deleted), cost and time; ◆ marks the agent whose work is in the task's PR. Under the rows: the selected agent's summary, the task's PR, and the orchestrator's question when one waits, with its options numbered. `↑` `↓` choose an agent, `1`–`8` answer the question with that option (its action, such as opening the PR, runs then; `POST /api/threads/{task}/decision`), `x` declines it, `enter` opens the agent, and `r` or `esc` go back to the agents. See [results](lead-and-sub-agents.md#results) and [decisions](lead-and-sub-agents.md#decisions).
 
 In the composer, the top border reads *to orchestrator (@name: one agent)*: a message goes to the orchestrator, and one that starts with `@name` goes to that agent alone, without the `@name` (`POST /api/threads/{agent}/messages`; the authority notes a copy in the orchestrator's log). An unknown name stays in the box with *no agent named …*. `esc` in the composer gives the block the keys back (unless the orchestrator is working: then it interrupts, as in any conversation).
 

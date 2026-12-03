@@ -93,24 +93,29 @@ conversation without it.
 ## Tasks and their agents
 
 A **task** is a thread that runs other agents: each **agent** is a thread of its own, with the task as its
-parent. By default an agent works in the task's own guest, in a git worktree of its own
-([shared guest and worktrees](#shared-guest-and-worktrees)); with `placement: "own"` it gets a guest of its
-own. The task's own agent is the **orchestrator**; it runs on the thread's default engine,
-plans, starts the agents with `start_thread`, waits for them with `wait_agents`, and reads what they report
-with `report_result` (see [serve](serve.md#tasks-and-the-mcp-tools)). A thread becomes a task the moment it starts its first
-agent; a project's manager or the lead starting work still starts plain workers, as before.
+parent. The task's own agent is the **orchestrator**; it runs on the thread's default engine, starts agents
+with `start_thread`, waits for them with `wait_agents`, reads what they report with `report_result` and
+`task_results`, and asks you with `request_decision` (see [serve](serve.md#tasks-and-the-mcp-tools)). A
+thread becomes a task the moment it starts its first agent; a project's manager or the lead starting work
+still starts plain workers, as before.
+
+rux doesn't decide what the agents are for. Implementers and a reviewer, a research fan-out, parallel
+parts of one change, a review loop: the orchestrator sets that up from the prompt, often by following a
+[built-in skill](#built-in-skills). rux supplies the mechanics: where each agent works, what it may
+change, what it costs, what it reported, and a safe way to ask you and act on the answer.
 
 Each agent has:
 
-- a **name** (`impl-claude`, `critic`; lower case, unique in the task, picked for it if the orchestrator
-  doesn't), and a **role** (`implementer`, `reviewer`, …), free text shown on its card;
+- a **name** (`impl-claude`, `scout-pg`; lower case, unique in the task, picked for it if the
+  orchestrator doesn't) and a **role**: free text shown on its card. The role is a label only; nothing in
+  rux behaves differently for "reviewer" or any other role;
 - the **engine, model and account** it runs: the task's unless `start_thread` sets them, so one task can
   run Claude Code, Codex and the harness side by side, each on its own [account](models.md);
+- a **workspace** and **access** ([below](#workspaces-and-access));
 - a **budget** (dollars and/or tokens, enforced; minutes and turns, shown): the model proxy meters every
   agent's calls, tells you at 80% and refuses its calls at 100% until you raise it. The task can have a
   limit of its own, for all its agents together (see [spend and budgets](spend.md));
-- its **result**, once it calls `report_result`: a summary, tests passed and failed, the diff stat, risks
-  and the branch.
+- its **result**, once it calls `report_result` ([results](#results)).
 
 You can talk to any agent directly: in the web app pick it in the composer's **to** list or start the
 message with `@name`; in the TUI type `@name …`, or open the agent and type. Your message goes to that
@@ -121,11 +126,12 @@ agent works as before.
 Where you see a task:
 
 - **The web app** (`#/t/TASK`): the task's total spend against its limit, the roster of agent cards (name,
-  role, engine · model, account, state, current step, estimated cost and tokens, budget bar, elapsed), the combined timeline of every agent's messages, with a filter
-  by agent and milestones or every step, and the composer with its **to** picker and **stop all**.
-  `enter` on a card, or `open NAME ›`, drills into one agent (`#/t/TASK/a/NAME`): its transcript, a side
-  panel with its engine, guest, spend and result, and a composer that messages it; `[` `]` move between
-  agents and `esc` goes back to the task. On a phone the roster folds into one line per agent.
+  role, engine · model, account, workspace, state or summary, the first few fields it reported, estimated
+  cost and tokens, budget bar, elapsed), the combined timeline of every agent's messages, with a filter by
+  agent and milestones or every step, and the composer with its **to** picker and **stop all**. `enter` on
+  a card, or `open NAME ›`, drills into one agent (`#/t/TASK/a/NAME`): its transcript, a side panel with its
+  engine, workspace, spend and result, and a composer that messages it; `[` `]` move between agents and
+  `esc` goes back to the task. On a phone the roster folds into one line per agent.
 - **The authority TUI**: a task is one row of the list with its agents nested under it, and its
   conversation has the AGENTS block (see [the authority TUI](authority-tui.md)).
 - **The pack**: `ThreadSummary.agents` in `/api/pack`, and an `agent.status` event on the pack's stream
@@ -134,190 +140,166 @@ Where you see a task:
 The roster only changes when an agent's status does (its state, step, spend, turns or result), at most
 once a second per agent; spinner frames and streamed text never redraw it.
 
-### Shared guest and worktrees
+### Workspaces and access
 
-**Placement.** `start_thread`'s `placement` is `shared` or `own`. With neither, an agent is **shared** when
-the task's guest has room, and gets its own guest otherwise:
+By default a task's agents **share the task's guest**: nothing new boots, so an agent starts in seconds.
+`start_thread`'s `workspace` says where in it the agent works:
 
-- **shared**: the agent runs in the orchestrator's guest, in a git worktree of the task's checkout,
-  `<checkout>/.rux/wt/<name>` (git's `info/exclude` keeps `.rux/` out of the task's `git status`). Nothing
-  new boots, so it starts in seconds.
-- **own**: a guest of its own, as before, with its own clone of the project. Use it for an agent that needs
-  another runtime, authority or size, or that would get in the others' way (a long build, a server on a
-  fixed port).
+| workspace | where | branch |
+|---|---|---|
+| `worktree` (the default) | its own git worktree of the task's checkout, `<checkout>/.rux/wt/<name>` (git's `info/exclude` keeps `.rux/` out of the task's `git status`) | its own, `task/<task-branch>/<name>`, made from where the task's branch stands when it starts |
+| `shared` | the task's checkout itself, as the orchestrator sees it; rux doesn't lock or re-branch it | the task's |
+| `none` | an empty folder beside the checkout, `<parent>/rux-<task-id>-<name>`, for work that needs no code (research, writing) | none |
+| `own-guest` | a guest of its own with its own clone, as before; for another runtime, authority or size, or work that would get in the others' way (a long build, a server on a fixed port) | its own, `rux/<task-id>/<name>`, checked out after cloning; the agent pushes it |
 
-**Size.** rux counts what the guest's agents need: **1 GiB for the orchestrator, 2 GiB per writing agent,
-1 GiB per read-only one**, against the guest's memory (the project's `memory`, or 4 GiB when rux doesn't
-know it). An agent that wouldn't fit isn't refused: it falls back to its own guest, and the reply to
-`start_thread` (and the note in the task's transcript) says why, e.g. "your guest has 4 GiB of memory and
-its agents would need 5 GiB with this one (…); give the project more memory, or ask for fewer agents at
-once". It also falls back when the task has no guest yet or its guest is asleep, lost or failed; when rux
-doesn't know the task's checkout or branch; when the agent asks for another authority, runtime or size;
-or when its engine's CLI isn't in the guest (a Codex agent in a guest made for Claude Code). Asking for
-`placement: "shared"` explicitly refuses instead of falling back, with the same reason. A project's
-manager and the lead start workers, which always get their own guest.
+A project's **`agent_workspace_default`** (project settings → agents, `rux project workspace`, or
+`PATCH /api/projects/{id}`) sets the mode when the orchestrator gives none: `auto` (the default: a
+worktree when it can, its own guest when it can't, saying why), `worktree`, `shared` or `own-guest`. The
+`placement` of earlier builds still works (`shared` is `worktree`, `own` is `own-guest`).
 
-**Access.** `access` is `write` or `read`; by default a reviewer (a role that says reviewer, critic or
-judge) is read-only and everyone else writes.
+An agent can't share the task's guest when the task has no guest yet or it's asleep, lost or failed; when
+rux doesn't know the task's checkout or branch (except for `none`); or when the agent asks for another
+authority, runtime or size. With the default it then gets its own guest, and `start_thread`'s reply says
+why; asking for a shared mode explicitly refuses, with the reason. A project's manager and the lead start
+workers, which always get their own guest.
 
-- A **writing** agent works on its own branch, `task/<task-branch>/<name>`, made from the task's branch
-  where the task stands when the agent starts. It commits there; `report_result`'s `branch` is it (a report
-  naming another branch is refused). A writing agent with a **guest of its own** gets a branch too:
-  rux names it `rux/<task-id>/<name>`, its runner checks it out after cloning, and the agent pushes it.
-  That's the branch a pick's PR comes from.
-- A **read-only** agent gets a detached worktree at the task's commit, so it can read and run the code
-  and see its colleagues' branches (`git diff task/…/impl-a`), and nothing it does lands on a branch. rux
-  takes write permission off the worktree's files and folders, refuses its pushes with a pre-push hook,
-  and drops Claude Code's editing tools (Edit, Write, MultiEdit, NotebookEdit). That's a guard, not a
-  sandbox: the agent runs as the guest's user, so a shell command could chmod files back or write
-  elsewhere in the guest, and Codex and the harness only get the file permissions and the push hook.
-  Give an agent that must not touch anything its own guest.
+**Memory is advisory.** rux estimates what the guest's agents need, roughly **0.5 GiB for the
+orchestrator, 1 GiB per agent writing a checkout, 0.5 GiB per agent with read access or no checkout**,
+against the guest's memory (the project's `memory`, or 4 GiB when rux doesn't know it). Past it, the agent
+still starts; `start_thread`'s reply, the roster's guest chip and each agent's side panel warn ("⚠ the
+task's guest has 4 GiB of memory and its agents may need about 4.5 GiB…"). Give the project more memory, or
+start heavy agents with `own-guest`.
 
-**What's shared.** Agents in one guest share its **CPU, memory and disk** (rox sizes a guest once; rux
-only counts), its home folder (`~/.cache`, package-manager and build caches, `~/.claude`, `~/.codex`), its
-network and ports, and the task's git objects. Each has its own worktree, branch, transcript, engine,
-model, account and budget. The roster's summary and each agent's side panel show the shared guest and
-what its agents reserve ("shared guest · 3 agents · 6 of 8 GiB"); the monitor lists the guest once,
-"shared by N agents".
+**A missing agent CLI is installed.** An agent whose engine the task's guest lacks (a Codex agent in a
+guest made for Claude Code) still shares it: rux installs the CLI there first, the way rox installs a
+guest's agents (rox's bootstrap, `agents codex=latest`, over `rox exec`), and the reply says so. If the
+install fails the agent fails with the reason; start it with `own-guest` instead.
 
-**Sleep.** A shared agent sleeps and wakes with the task's guest: the guest doesn't go to sleep while any
-of its agents works, and a message to a sleeping shared agent wakes the guest.
+**Access** is `write` (the default) or `read`. It's never inferred from the role. An agent with read
+access gets no editing tools (Claude Code's Edit, Write, MultiEdit, NotebookEdit are dropped) and its
+pushes are refused by a pre-push hook; in a `worktree` it gets a detached worktree at the task's commit
+(so it can read and run the code and see its colleagues' branches, `git diff task/…/impl-a`) whose files
+rux write-protects. That's a guard, not a sandbox: the agent runs as the guest's user, so a shell command
+could chmod files back or write elsewhere in the guest. Give an agent that must not touch anything its own
+guest.
 
-**Cleanup.** When a shared agent is removed, rux commits a writer's uncommitted work to its branch
-("rux: NAME's uncommitted work when it was removed"), removes its worktree and keeps the branch. When the
-task is archived or its guest removed, its shared agents end too and their worktrees go with the guest:
-push or pick what you want to keep first.
+**What's shared.** Agents in one guest share its **CPU, memory and disk** (rox sizes a guest once), its
+home folder (`~/.cache`, package-manager and build caches, `~/.claude`, `~/.codex`), its network and
+ports, and the task's git objects. Each has its own workspace, transcript, engine, model, account and
+budget. The monitor lists the guest once, "shared by N agents".
 
-**Picking a shared agent** builds the task's own branch, **`rux/task-<task-id>`**, from the base the
-task pinned when it started plus the agent's commit (a fast-forward when it can, a merge commit
-otherwise), in a worktree of its own (`<checkout>/.rux/pick`, made fresh and removed after). The task's
-checkout, its branch and the agents' branches aren't touched. rux pushes that branch alone and opens the
-PR from it ([picks and refs](#picks-and-refs)). A **conflict stops the pick**: rux aborts the merge,
-checks the abort left nothing behind (and says so if it didn't), and tells you which files conflict;
-nothing is pushed, and the task stays **needs your pick**. Auto-pick never picks through a conflict.
-Uncommitted changes in the agent's worktree stop it too: ask the agent to commit them, then pick again.
-The compare view's **diff** for a shared agent is in the app (its branch against the task's base, plus
-its uncommitted files), since its branch may not be on GitHub yet.
+**Sleep.** An agent in the task's guest sleeps and wakes with it: the guest doesn't go to sleep while any
+of its agents works, and a message to a sleeping agent wakes the guest.
 
-### Results, compare and pick
+**Cleanup.** When a `worktree` agent is removed, rux commits a writer's uncommitted work to its branch
+("rux: NAME's uncommitted work when it was removed"), removes its worktree and keeps the branch. `shared`
+and `none` agents leave their folders alone (the checkout is the task's). When the task is archived or its
+guest removed, its agents end too and their worktrees go with the guest: open a PR for what you want to
+keep first.
 
-When two or more agents have reported a result, the task's page shows the **compare view**
-(`#/t/TASK/results`; the **timeline | results** switch flips between it and the timeline at any time):
+### Results
 
-- the **reviewer's verdict** on top: an agent whose role says it reviews (reviewer, critic, judge) or whose
-  `report_result` has a `review` (which agent it recommends and whether it's clearly better, a 0–10 score
-  and risks per agent, and what to take from the others), with a score bar per agent;
-- **one column per agent**: its status; its tests (passed of total, with the failing tests' names); its
-  diff (lines added and deleted, files, and the files themselves) with a link to its branch's diff on
-  GitHub; the reviewer's score and risks for it, and its own; time, cost and tokens; its summary; and
-  **Pick & open PR** (just **Pick** when the project isn't on GitHub or the agent has no branch), its
-  transcript and its diff. The best tests, smallest diff and top score are marked;
-- a **Combine** column when a reviewer listed what to take from the others: one button asks the picked
-  (or recommended) agent to fold it in;
-- where the pick stands: **needs your pick** (and why auto-pick didn't), or what was picked, its PR, and
-  which agents it stopped.
+An agent ends with **`report_result`**: a `summary` (required), and whatever else the orchestrator asked
+it for:
 
-On a phone the columns stack as cards. In the TUI, `r` on the task's AGENTS block shows the same as a
-compact table (tests, diff, the reviewer's score and ⚠ risks, cost, time; ★ recommended, ◆ picked), with
-the reviewer's verdict and the pick under it; `↑↓` choose an agent, `p` picks it, `enter` opens it, and `r`
-or `esc` go back to the agents.
+- `fields`: name → value (text, a number or yes/no; a list of them is joined), in the order given; up to
+  40, names up to 64 characters;
+- `links`: `{title, url}` (http(s) or `rux:thread/…`);
+- `files`: paths to regular files in its workspace, which rux shares from its guest as `rux share` would
+  (a symlink is followed only while it stays inside the workspace; one outside the
+  workspace, or missing, is listed with why it wasn't shared);
+- `status`: free text ("done", "blocked", …);
+- `branch`: display only. A PR only ever comes from the branch rux made for the agent.
 
-**Picking** keeps one agent's work. rux opens a PR into the base the task pinned (the project's
-branch, or the repo's default when none is set; an open PR there already is reused), interrupts the
-other agents' turns, and records the pick on the task, with the commit it picked. It **never merges a
-PR or deletes a branch**: the other agents' branches and guests stay, and merging the PR is yours.
+Nothing in rux interprets the fields: a skill or the orchestrator's prompt says which to report (the
+[built-in skills](#built-in-skills) each list theirs). Calling it again replaces the result.
 
-#### Who can pick
+The task's **results** (`#/t/TASK/results`; the **timeline | results** switch flips between it and the
+timeline, and it shows itself once two agents have reported or a question waits) are a table: **one column
+per agent** (name, engine · model, role, workspace), and rows for its summary and status, **every field any
+agent reported** (the union, in the order first reported; "—" where an agent didn't give it), its links,
+its files, **rux's own diff** for an agent with a branch (lines added and deleted and files, read from git
+against the task's base; **view** opens it in the app for a worktree agent, on GitHub otherwise), cost and
+time. On a phone the table scrolls sideways in its own box. `task_results` gives the orchestrator the same
+as text, and the TUI's `r` on the AGENTS block shows it as a compact table (agents as rows, the fields that
+fit as columns).
 
-Only you pick. A pick needs one of two things, each through the app's authenticated API on the
-authority's own listener (`POST /api/threads/{id}/pick`, which friends a thread is shared with and the
-guests can't reach):
+### Decisions
 
-- **your own pick**: **Pick & open PR** in the compare view, `p` in the TUI's compare table, or the API
-  with `{"agent": NAME}`. The app sends the commit it showed you, and the pick is refused if the agent's
-  work changed since;
-- **your confirmation of a pick the orchestrator asked for**: the orchestrator's `pick_result` doesn't
-  pick. It puts a **confirm card** in the compare view ("pick impl-claude? commit abc1234 · opens a PR into
-  main from rux/T/impl-claude"), sends you a notification, and returns. Tapping **Confirm pick** makes the
-  pick, as you (`by: user`, `asked: orchestrator`); **Decline** drops it. Either way the orchestrator is
-  told.
+The orchestrator asks you with **`request_decision`**: a question and up to 8 options, each with an id, a
+label, an optional detail and an optional **action**, and optionally the option it suggests. rux shows it as
+a **decision card** above the results (with a **needs your answer** pill in the header, a notification, and
+`1`–`8` / `x` in the TUI's results table), and returns at once; nothing happens until you answer. Actions:
 
-A confirm card is **bound** to the agent, its commit, the PR's head and base and whether it opens a PR,
-and it's **used once**: confirming, declining or a refused confirmation uses it up, a new ask replaces
-it, and it expires after a day. If the agent's commit (or where the PR would go) changed between the ask
-and your tap, the pick is refused and nothing happens: look again and pick. Nothing written in the
-thread counts as consent: not a message that names an agent ("don't pick impl-codex" included), not
-the orchestrator's word, and not events a runner sends, whatever they look like.
+- **`open_pr {agent}`**: open (or update) the task's PR with that agent's work, as below;
+- **`stop_agents {names}`**: interrupt those agents' turns (their work stays);
+- **`none`** (or no action): only tell the orchestrator.
 
-#### Picks and refs
+You answer by tapping an option, or decline. rux runs the option's action once and tells the orchestrator
+what you chose and what happened. A new question replaces one waiting.
+
+#### Who can answer
+
+Only you, through the app's authenticated API on the authority's own listener (`POST
+/api/threads/{id}/decision` with `{id, option}` or `{id, decline: true}`), which friends a thread is shared
+with and the guests can't reach. A decision is:
+
+- **owner-only and single-use**: answering, declining or a refused action uses it up; a wrong id or an
+  option it doesn't have is refused without using it; it expires after a day;
+- **bound to what the card shows**: an `open_pr` option is bound to the agent, its commit, the PR's head
+  and base and the repo, worked out when it's asked and shown on the card ("opens a PR into main from
+  rux/T/impl-claude (impl-claude's commit abc1234); never merged"). If any of them changed by your tap,
+  the action is refused, nothing is pushed, and the orchestrator is told: ask again;
+- **not forgeable from the thread**: nothing written in the thread counts as an answer, not a message
+  that names an option, not the orchestrator's word, and not events a runner sends, whatever they look like
+  (rux only honours decision, answer and PR events it wrote itself).
+
+#### The task's PR
 
 - **Pinned at the start.** When a task starts its first agent, rux pins the GitHub repo, the base branch
-  and the base's commit (read in the task's checkout). Every pick of the task goes to that repo and
-  base, even if the project's settings change later.
-- **The agent's branch is rux's.** A pick's PR comes from the branch rux made for the agent
-  (`task/<task-branch>/<name>` for a shared agent, `rux/<task-id>/<name>` for one with its own guest).
-  The `branch` in its report is display only, and must be that branch.
-- **One branch pushed, to one place.** For a shared agent, rux pushes only `rux/task-<task-id>`, to
-  `https://github.com/<owner>/<name>.git` of the pinned repo (never the checkout's remote), with an
-  explicit refspec (`<commit>:refs/heads/rux/task-<task-id>`) and a lease on the commit it pushed before,
-  so a branch someone else moved is left alone. It refuses in code to push anything else, and refuses
-  the base, `main`, `master`, the repo's default branch, the task's own branch and any agent's branch as
-  a push or as a PR's head.
-- **One pick at a time.** A task's picks are serialized (and a pick under way is saved with the task,
-  so one cut short shows and the next starts over from the base). The same commit picked twice is the
-  same pick.
-- **Picking again** builds `rux/task-<task-id>` afresh from the pinned base plus the new agent's commit
-  (the earlier pick's work isn't on it any more). The PR from it is updated, with a note. When the head
-  changes (an agent with its own guest), rux opens the new PR and closes the earlier one with a note.
-  Neither is ever merged.
+  and the base's commit (read in the task's checkout). Every PR of the task goes to that repo and base,
+  even if the project's settings change later.
+- **The agent's branch is rux's.** `open_pr` uses the branch rux made for the agent (`task/<task-branch>/<name>`
+  in a worktree, `rux/<task-id>/<name>` in its own guest). An agent with none (`shared`, `none`, or read
+  access) can't be an `open_pr` option. The `branch` in its report is display only.
+- **A worktree agent's work goes through the task's own branch**, **`rux/task-<task-id>`**: rux builds it
+  from the pinned base plus the agent's commit (a fast-forward when it can, a merge commit otherwise) in a
+  worktree of its own (`<checkout>/.rux/pick`, made fresh and removed after); the task's checkout and the
+  agents' branches aren't touched. A **conflict stops it**: rux aborts the merge, checks nothing was left
+  behind, and reports the conflicting files; nothing is pushed. Uncommitted changes in the agent's worktree
+  stop it too.
+- **One branch pushed, to one place.** rux pushes only `rux/task-<task-id>`, to
+  `https://github.com/<owner>/<name>.git` of the pinned repo (never the checkout's remote), with an explicit
+  refspec (`<commit>:refs/heads/rux/task-<task-id>`) and a lease on the commit it pushed before, so a
+  branch someone else moved is left alone. It refuses the base, `main`, `master`, the repo's default
+  branch, the task's own branch and any agent's branch as a push or as a PR's head.
+- **One at a time.** A task's actions are serialized (and one under way is saved with the task, so one cut
+  short shows and the next starts over from the base). The same commit twice is one PR.
+- **Again with another agent** rebuilds `rux/task-<task-id>` from the base plus that agent's commit and
+  updates the PR, with a note; when the head changes (an agent with its own guest), rux opens the new PR
+  and closes the earlier one with a note. Nothing is ever merged or deleted: merging is yours.
 
-#### Auto-pick
+### Built-in skills
 
-**Auto-pick** is a per-project setting, **off by default** (project settings → results,
-`rux project autopick on|off [--max-lines N]`, or `auto_pick` / `auto_pick_max_lines` /
-`auto_pick_reviewer` on `PATCH /api/projects/{id}`). It picks only on **evidence rux works out
-itself**. What the agents report about themselves is advisory:
+rux ships four workflows as skills, listed **from rux** in the skills settings and by `rux skill list`.
+Type `/NAME …` as a task's first message (or a later one) and rux expands the skill into it, whatever the
+engine; `rux skill show NAME` prints it, and `rux skill install` installs them next to the rux skill for
+local Claude Code and Codex sessions. Each says which fields its agents report:
 
-- **the diff's size** comes from git: the agent's commit against the pinned base (`git diff --shortstat`
-  in the task's checkout for a shared agent, GitHub's compare for one with its own guest), never the
-  report's `diff_stat`;
-- **the tests** count only when rux runs them: every candidate is in the task's guest and reported the
-  same plain test command (`report_result`'s `tests.cmd`: words only, no shell syntax), and rux runs it
-  in a fresh worktree of each agent's commit (`<checkout>/.rux/verify/<name>`, removed after), with a
-  10-minute timeout. The exit status is the result;
-- **a reviewer's verdict** is advisory unless you let it decide (**let a reviewer's "clearly better"
-  decide**, `auto_pick_reviewer`).
+- **`/bake-off <change>`**: two or more implementers try the same change in their own worktrees (report
+  `tests`, `acceptance`, `risks`); a judge with read access compares them (`recommend`, `margin`, `why`,
+  `take`); the orchestrator asks you with `open_pr` options for each implementer.
+- **`/split <change>`**: the change in independent parts, one agent each (`part`, `tests`, `files`,
+  `conflicts`); a merger agent combines their branches (`merged`, `tests`, `conflicts`); `open_pr` for the
+  merger.
+- **`/research <question>`**: scouts with workspace `none`, one per angle or candidate (`answer`,
+  `confidence`, `sources`, `open questions`, plus links and files); the orchestrator sums up and asks you
+  which way to go.
+- **`/review-loop <change>`**: an implementer and a reviewer with read access take turns, up to 3 rounds
+  (implementer: `round`, `tests`, `addressed`; reviewer: `round`, `verdict`, `must fix`, `nice to have`);
+  `open_pr` for the implementer when the reviewer approves, or a question when the rounds run out.
 
-When the orchestrator's `wait_agents` sees the fan-out finish (two or more results, nobody still
-working, nothing picked), rux works that out and looks at the results once:
-
-- auto-pick on and a **clear winner on that evidence**: rux picks it (`by: auto`). A winner is clear when
-  rux's test run passes for exactly that agent and fails for every other (or, if you allowed it, a
-  reviewer rates it clearly better), no reviewer recommends another or flagged a risk for it, its diff
-  from git is at most the limit (400 lines added + deleted by default), and it didn't report a failure;
-- auto-pick on, and the agents' own reports make a winner (their tests, or the reviewer) while rux's
-  evidence doesn't: rux asks you to **confirm** that pick (a confirm card, `asked: auto`);
-- otherwise rux asks you: the task shows **needs your pick**, with the winner the reports suggest, if any.
-
-Either way you get a notification that opens the compare view ("auto-picked impl-claude: rux's test run
-passes; impl-codex's fail · PR 12", "confirm the pick: …" or "needs your pick: …"), and the orchestrator's
-`wait_agents` reply says what happened. The orchestrator's `pick_result` with `auto: true` picks only by
-the same rules (refused when the setting is off; a confirm card when rux's evidence makes no clear
-winner). Without `auto` it always asks you with a confirm card.
-
-The compare view marks what's whose: the diff is rux's (from git) once it's worked out, the reported one
-until then (marked "reported"); the tests are the agent's report, marked "reported", plus "rux ran them:
-pass/fail" when rux did.
-
-### /bake-off
-
-rux ships a **`/bake-off`** skill: start a task with `/bake-off <the change>` and its orchestrator plans,
-starts `impl-claude` (Claude Code) and `impl-codex` (Codex) on the same prompt, waits for both, starts a
-`critic` on a third model to compare them, waits again, sums up the comparison with a link to the compare
-view, and picks only as above. Until per-project skills sync built-in skills into guests, rux expands
-`/bake-off` itself in the first message of a task (or a later message to it), whatever its engine;
-`rux skill show bake-off` prints it and `rux skill install` installs it next to the rux skill for local
-Claude Code and Codex sessions.
+They're starting points: the orchestrator can mix workspaces, engines and fields as the task needs.
 
 ## What happened to the in-process harness
 

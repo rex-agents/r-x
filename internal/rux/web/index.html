@@ -211,7 +211,7 @@ main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; min-height:
 .field.mpick .ddl { min-width: 0; max-width: 100%; }
 .field.mpick .ddl select.sel { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .field { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); padding: 10px 2px; }
-#set-autopick-box, #set-budget-box { flex-direction: column; align-items: flex-start; gap: 6px; } #set-autopick-box > *, #set-budget-box > * { max-width: 100%; } #set-autopick-box label::after, #set-budget-box label::after { content: none; } #set-autopick-box label { color: var(--text); } #set-autopick-box input[type=checkbox] { width: auto; flex: none; }
+#set-workspace-box, #set-budget-box { flex-direction: column; align-items: flex-start; gap: 6px; } #set-workspace-box > *, #set-budget-box > * { max-width: 100%; } #set-workspace-box label::after, #set-budget-box label::after { content: none; } #set-workspace-box select { width: auto; }
 .field label { color: var(--muted); flex: none; font-size: 13px; }
 .field label::after { content: ":"; }
 .field:focus-within { border-color: var(--accent); }
@@ -1136,9 +1136,9 @@ html[data-light] { --e-claude: #b3561a; --e-codex: #1f5fbf; --e-harness: #6d4bd8
 .task-sum b { color: var(--bright); font-weight: 500; }
 .task-sum .spacer { flex: 1; }
 .roster { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; padding: 10px 0 14px; }
-.acard { display: grid; gap: 6px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line3); background: var(--panel); text-align: left; border-top: 3px solid var(--e, var(--line3)); min-width: 0; color: var(--text); align-content: start; }
-.acard:hover { border-color: var(--muted); border-top-color: var(--e); color: var(--text); }
-.acard[aria-current="true"] { box-shadow: inset 0 0 0 1px var(--accent); border-color: var(--accent); border-top-color: var(--e); }
+.acard { display: grid; gap: 6px; padding: 10px 12px; border-radius: 6px; border: 1px solid var(--line3); background: var(--panel); text-align: left; min-width: 0; color: var(--text); align-content: start; }
+.acard:hover { border-color: var(--muted); color: var(--text); }
+.acard[aria-current="true"] { border-color: var(--accent); }
 .acard .a1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .acard .a1 b { color: var(--bright); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
 .acard .a2 { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; min-width: 0; }
@@ -1227,7 +1227,7 @@ button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font
 .mroster .msum { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); padding: 2px 0; width: 100%; text-align: left; }
 .mroster .msum b { color: var(--bright); font-weight: 500; }
 .mroster .msum .spacer { flex: 1; }
-.mrow { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 10px; border-radius: 8px; background: var(--panel); border-left: 3px solid var(--e); font-size: 12.5px; color: var(--text); }
+.mrow { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 10px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line2); font-size: 12.5px; color: var(--text); }
 .mrow .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mrow .nm b { color: var(--bright); font-weight: 600; } .mrow .nm span { color: var(--muted); }
 .mrow .r { font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -1240,53 +1240,43 @@ button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font
 .ptask .st { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* The compare view (results of a fan-out; #53 phase 2): the reviewers' verdicts, a column per agent, a pick. */
 .res { display: grid; gap: 14px; padding: 14px 0 28px; }
-.verdict { border: 1px solid var(--line3); border-left: 3px solid var(--accent); border-radius: 10px; background: var(--panel); padding: 12px 16px; display: grid; gap: 8px; }
-.verdict .vh { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12.5px; }
-.verdict .vh b { color: var(--bright); }
-.verdict .vh .avatar { width: 26px; height: 26px; font-size: 12px; border-radius: 7px; display: inline-grid; place-items: center; background: color-mix(in srgb, var(--e) 22%, transparent); color: var(--e); font-weight: 700; }
-.verdict .text { font-size: 13.5px; line-height: 1.7; }
-.verdict .take { font-size: 12.5px; color: var(--muted); }
-.scorebar { display: grid; grid-template-columns: minmax(70px, 110px) 1fr 34px; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
-.scorebar i { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; display: block; }
-.scorebar i b { display: block; height: 100%; background: var(--e); }
-.cmp { display: grid; gap: 12px; align-items: start; }
-.ccol { border: 1px solid var(--line3); border-top: 3px solid var(--e); border-radius: 10px; background: var(--panel); display: grid; align-content: start; min-width: 0; }
-.ccol.pick { box-shadow: 0 0 0 2px var(--accent); }
-.ccol .ch { padding: 10px 14px; display: grid; gap: 6px; border-bottom: 1px solid var(--line); }
-.ccol .ch .a1 { display: flex; align-items: center; gap: 8px; }
-.ccol .ch .a1 b { color: var(--bright); font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.ccol .row2 { display: flex; justify-content: space-between; gap: 12px; padding: 6px 14px; font-size: 12.5px; border-bottom: 1px solid var(--line2); }
-.ccol .row2 > span:first-child { color: var(--muted); flex: none; }
-.ccol .row2 > span:last-child { text-align: right; min-width: 0; overflow-wrap: anywhere; }
-.ccol .g { color: var(--ok); } .ccol .r { color: var(--err); } .ccol .w { color: var(--warn); }
-.ccol .best { color: var(--ok); font-size: 11px; margin-left: 6px; }
-.ccol .sub { padding: 2px 14px 8px; font-size: 11.5px; color: var(--muted); border-bottom: 1px solid var(--line2); display: grid; gap: 2px; }
-.ccol .sub.r { color: var(--err); } .ccol .sub.w { color: var(--warn); }
-.ccol details.sub summary { cursor: pointer; }
-.ccol .cb { padding: 10px 14px; font-size: 12.5px; line-height: 1.7; color: var(--text); min-width: 0; overflow-wrap: anywhere; }
-.ccol .cb p { margin: 0 0 6px; }
-.ccol .cf { padding: 10px 14px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; border-top: 1px solid var(--line); }
-.ccol .cf .start { padding: 4px 14px; min-height: 30px; font-size: 13px; }
-.ccol.combine { --e: var(--e-harness); }
+.rwrap { overflow-x: auto; border: 1px solid var(--line3); border-radius: 6px; background: var(--panel); }
+.rtab { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+.rtab th, .rtab td { padding: 7px 12px; border-bottom: 1px solid var(--line2); vertical-align: top; text-align: left; min-width: 150px; overflow-wrap: anywhere; }
+.rtab tr:last-child th, .rtab tr:last-child td { border-bottom: 0; }
+.rtab th.rk { position: sticky; left: 0; z-index: 1; background: var(--panel); color: var(--muted); font-weight: 400; min-width: 110px; width: 130px; border-right: 1px solid var(--line2); overflow-wrap: break-word; }
+.rtab thead th { border-bottom: 1px solid var(--line3); }
+.rtab th.rh { font-weight: 400; }
+.rtab th.rh .a1 { display: flex; align-items: center; gap: 8px; } .rtab th.rh .a1 a { color: var(--bright); font-weight: 600; text-decoration: none; }
+.rtab th.rh .a2 { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 4px; font-size: 11.5px; color: var(--muted); }
+.rtab .cb { line-height: 1.6; } .rtab .cb p { margin: 0 0 4px; } .rtab .rst { display: inline-block; font-size: 11px; color: var(--accent2); margin-right: 6px; }
+.rtab .g { color: var(--ok); } .rtab .r { color: var(--err); } .rtab .w { color: var(--warn); }
+.rtab .lst { display: grid; gap: 2px; } .rtab .lnk { font-size: 11.5px; }
+.rtab tr.rsum td { min-width: 200px; }
+.acard .afl { display: flex; gap: 10px; white-space: nowrap; overflow: hidden; font-size: 11.5px; color: var(--muted); }
+.acard .afl span { overflow: hidden; text-overflow: ellipsis; min-width: 0; } .acard .afl i { font-style: normal; color: var(--faint); }
+.mroster .mgs.warn { color: var(--warn); }
 .diffstat .a { color: var(--ok); } .diffstat .d { color: var(--err); }
 .btn.quiet { border-color: var(--line3); color: var(--text); }
-.pnote2 { display: grid; gap: 6px; max-width: 640px; padding: 11px 16px 10px; border: 1px solid var(--line3); border-left: 3px solid var(--accent2); border-radius: 10px; background: var(--panel); font-size: 13px; line-height: 1.45; }
+.pnote2 { display: grid; gap: 6px; max-width: 640px; padding: 11px 16px 10px; border: 1px solid var(--line3); border-radius: 6px; background: var(--panel); font-size: 13px; line-height: 1.45; }
 .pnote2 .al-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .pnote2 .al-k { color: var(--accent2); font-size: 12px; }
 .pnote2 .al-t { flex: 1 1 220px; font-weight: 600; color: var(--bright); min-width: 0; overflow-wrap: anywhere; }
 .pnote2 .al-q { color: var(--muted); border-left: 2px solid var(--line3); padding-left: 10px; font-style: italic; }
-.pnote2.need { border-left-color: var(--warn); max-width: none; } .pnote2.need .al-k { color: var(--warn); }
-.pnote2.kept { border-left-color: var(--ok); } .pnote2.kept .al-k { color: var(--ok); }
+.pnote2.need { max-width: none; } .pnote2.need .al-k { color: var(--warn); }
+.pnote2.kept .al-k { color: var(--ok); }
 .mseg { display: flex; justify-content: flex-end; padding: 0 0 8px; }
-.pnote2.confirm { border-left-color: var(--accent); max-width: none; } .pnote2.confirm .al-k { color: var(--accent); }
-.pnote2.confirm .cfacts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 12px; font-size: 12.5px; }
-.pnote2.confirm .cfacts span:nth-child(odd) { color: var(--muted); } .pnote2.confirm .cfacts code { overflow-wrap: anywhere; }
-.pnote2.confirm .cbtns { display: flex; gap: 8px; flex-wrap: wrap; }
+.pnote2.decide { border-color: color-mix(in srgb, var(--warn) 45%, var(--line3)); max-width: none; } .pnote2.decide .al-k { color: var(--warn); }
+.pnote2.decide .dopts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.pnote2.decide .dopt { display: grid; gap: 4px; text-align: left; padding: 9px 12px; border: 1px solid var(--line3); border-radius: 4px; background: var(--bg); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
+.pnote2.decide .dopt:hover:not(:disabled) { border-color: var(--accent); } .pnote2.decide .dopt.sug { border-color: var(--accent); }
+.pnote2.decide .dopt .dl { display: flex; gap: 8px; align-items: center; } .pnote2.decide .dopt b { color: var(--bright); }
+.pnote2.decide .dopt .dd { color: var(--muted); } .pnote2.decide .dopt .does { color: var(--faint); font-size: 11.5px; }
+.pnote2.decide .cbtns { display: flex; gap: 8px; flex-wrap: wrap; }
 .lpick { font-size: 12.5px; color: var(--text); } .lpick .rh { color: var(--ok); }
 .lpick.need .rh { color: var(--warn); }
 @media (max-width: 899px) {
-  .cmp { grid-template-columns: minmax(0, 1fr) !important; }
-  .verdict { padding: 10px 12px; }
+  .rtab th, .rtab td { min-width: 130px; padding: 6px 10px; } .rtab th.rk { min-width: 96px; width: 100px; }
   .agwrap { grid-template-columns: minmax(0, 1fr); } .agwrap .agside { display: none; }
   .chips { flex-wrap: nowrap; overflow-x: auto; padding: 8px 0; }
   .tfilter { display: none; }
@@ -3660,8 +3650,9 @@ function skillsEditor(pid) {
   const ENGINES = ["claude-code", "codex", "harness"];
   const hostRows = () => v.skills.filter(r => r.source === "host");
   const repoRows = () => v.skills.filter(r => r.source === "repo");
-  const isOn = (r) => r.source === "repo" || (!r.too_large && !r.error && !(r.clash || []).length && (mode === "all" || enabled.has(r.name)));
-  const recount = () => { const on = v.skills.filter(isOn).length; count.textContent = forProject ? `${on} of ${v.skills.length} go into this project's guests` : `${on} of ${v.skills.length} on by default`; };
+  const ruxRows = () => v.skills.filter(r => r.source === "rux");
+  const isOn = (r) => r.source === "repo" || r.source === "rux" || (!r.too_large && !r.error && !(r.clash || []).length && (mode === "all" || enabled.has(r.name)));
+  const recount = () => { const on = v.skills.filter(r => r.source !== "rux").filter(isOn).length; count.textContent = forProject ? `${on} of ${v.skills.length - ruxRows().length} go into this project's guests` : `${on} of ${v.skills.length - ruxRows().length} on by default`; };
   const setMode = (m) => {
     if (m === "choose" && mode !== "choose") enabled = new Set(hostRows().filter(isOn).map(r => r.name)); // start from what goes in now
     mode = m; following = "project"; dirty = true; draw();
@@ -3674,7 +3665,7 @@ function skillsEditor(pid) {
   const ago2 = (t) => t && !String(t).startsWith("0001") ? agoT(t) : "";
   function row(r) {
     const on = isOn(r);
-    const roots = r.source === "repo" ? [h("span", { class: "sk-src repo" }, "repo")] : (r.roots || []).map(x => h("span", { class: "sk-src" }, "~/" + x));
+    const roots = r.source === "repo" ? [h("span", { class: "sk-src repo" }, "repo")] : r.source === "rux" ? [h("span", { class: "sk-src repo" }, "rux")] : (r.roots || []).map(x => h("span", { class: "sk-src" }, "~/" + x));
     const tags = [];
     if (r.new) tags.push(h("span", { class: "sk-tag new" }, "new"));
     const secrets = (r.skipped || []).filter(k => k.why === "secret"), links = (r.skipped || []).filter(k => k.why === "link");
@@ -3696,14 +3687,14 @@ function skillsEditor(pid) {
     const notes = [];
     if (r.files) notes.push(`${r.files} file${r.files === 1 ? "" : "s"}`, fmtSize(r.size || 0));
     if ((r.runs_code || []).length) notes.push("runs " + r.runs_code.join(", "));
-    const tg = r.source === "repo" ? h("span", { class: "tg hint" }, "always on")
+    const tg = r.source === "repo" || r.source === "rux" ? h("span", { class: "tg hint" }, "always on")
       : h("button", { type: "button", class: "tg sk-switch", role: "switch", "aria-checked": on ? "true" : "false", "aria-label": r.name,
         disabled: !!(r.too_large || r.error || (r.clash || []).length), title: (r.clash || []).length ? "the repo's copy wins in this project" : "", onclick: () => toggle(r) });
     return h("div", { class: "sk" + (on ? "" : " off"), "data-skill": r.name, "data-source": r.source },
       h("div", { class: "n" }, h("b", {}, r.name), ...roots, ...tags),
       r.description ? h("div", { class: "d" }, r.description) : null,
       ...warns,
-      h("div", { class: "m" }, ...eng, notes.length ? h("span", {}, "· " + notes.join(" · ")) : null),
+      r.source === "rux" ? h("div", { class: "m" }, h("span", {}, "type /" + r.name + " in a thread")) : h("div", { class: "m" }, ...eng, notes.length ? h("span", {}, "· " + notes.join(" · ")) : null),
       tg);
   }
   function group(title, hint, rows, extra) {
@@ -3728,6 +3719,7 @@ function skillsEditor(pid) {
     const rescan = h("button", { type: "button", class: "btn", onclick: async () => { rescan.disabled = true; try { await load("POST", `/api/skills/rescan?project=${encodeURIComponent(pid)}`); } catch (e) { alert(e.message); } } }, "rescan");
     parts.push(group(where, `~/.claude/skills · ~/.codex/skills · ~/.agents/skills on ${v.from}`, hostRows(), rescan));
     if (v.host_error) parts.push(h("div", { class: "pnote zone-warn" }, `couldn't list the skills on ${v.from}: ${v.host_error}`));
+    if (ruxRows().length) parts.push(group("from rux", "built in: workflows on rux's multi-agent tools, in every guest", ruxRows()));
     if (forProject) {
       parts.push(group("in the repo", `${v.repo || "the checkout"} · .claude/skills, .agents/skills — come with the checkout`, repoRows()));
       if (v.repo_error) parts.push(h("div", { class: "pnote" }, "couldn't read the repo's skills: " + v.repo_error));
@@ -3856,10 +3848,9 @@ function showProjectSettings(pid) {
     }), h("div", { class: "pnote", style: "grid-column: 1 / -1" }, "new threads pin these when they start; running threads keep theirs · add accounts with rix auth claude --account NAME or rix secret set KEY --account NAME"));
     acctHead.hidden = acctBox.hidden = false;
   }
-  // Auto-pick (#53): keep a fan-out's clear winner without asking. Off by default.
-  const apOn = h("input", { type: "checkbox", id: "set-autopick" });
-  const apMax = h("input", { type: "number", min: "0", max: "100000", placeholder: "400", style: "width:7em", "aria-label": "auto-pick diff limit" });
-  const apRev = h("input", { type: "checkbox", id: "set-autopick-reviewer" });
+  // Where a task's agents work by default (start_thread's workspace when the orchestrator gives none).
+  const wsSel = h("select", { id: "set-workspace", "aria-label": "agents' default workspace" },
+    ...[["", "auto: a worktree each in the task's guest"], ["worktree", "worktree: a worktree each, in the task's guest"], ["shared", "shared: the task's checkout itself"], ["own-guest", "own guest: a guest per agent"]].map(([v, l]) => h("option", { value: v }, l)));
   // The default task limit (metering.go): what a task and its agents may spend together.
   const tbUSD = h("input", { type: "number", min: "0", step: "any", placeholder: "none", style: "width:7em", "aria-label": "task limit in dollars" });
   const tbTok = h("input", { type: "text", placeholder: "none", style: "width:7em", "aria-label": "task limit in tokens, such as 5M" });
@@ -3867,15 +3858,13 @@ function showProjectSettings(pid) {
     h("div", { style: "display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--muted);flex-wrap:wrap" }, "each task may spend $", tbUSD, "and/or", tbTok, "tokens"),
     h("div", { class: "pnote" }, "a task is a thread and the agents it starts. Dollars are estimated at list prices from the tokens the model proxy meters (covered by the plan on a Claude subscription or ChatGPT sign-in). At 80% you're told; at 100% the task's model calls are refused until you raise it on the task's page. A task's own limit wins; agents can have their own budgets too."));
   const tokVal = (s) => { const m = String(s || "").trim().toLowerCase().match(/^([0-9]*\.?[0-9]+)\s*([km]?)/); return m ? Math.round(Number(m[1]) * ({ k: 1e3, m: 1e6 }[m[2]] || 1)) : 0; };
-  const apBox = h("div", { class: "field", id: "set-autopick-box" },
-    h("label", { style: "display:flex;gap:8px;align-items:center;cursor:pointer" }, apOn, "auto-pick clear winners"),
-    h("div", { style: "display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--muted);flex-wrap:wrap" }, "only diffs up to", apMax, "lines"),
-    h("label", { style: "display:flex;gap:8px;align-items:center;cursor:pointer;font-size:12.5px" }, apRev, "let a reviewer's \"clearly better\" decide"),
-    h("div", { class: "pnote" }, "after a fan-out (such as /bake-off), keep an agent's work without asking only on evidence rux works out itself: rux ran the tests in a fresh checkout of each agent's commit and only that agent's pass (or, if you allow it, the reviewer rates it clearly better), the reviewer flagged no risk for it, and its diff from git is under the limit. What the agents report about their own tests is advisory: then rux asks you to confirm instead. Either way you're notified, and picking opens a PR: rux never merges."));
+  const wsBox = h("div", { class: "field", id: "set-workspace-box" },
+    h("div", { style: "display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--muted);flex-wrap:wrap" }, "a task's agents work in", wsSel),
+    h("div", { class: "pnote" }, "the orchestrator can still ask for another per agent (workspace worktree, shared, none or own-guest). Agents in the task's guest share its CPU, memory and disk: when their rough needs pass its memory rux warns, and nothing is refused for it. A missing agent CLI is installed into the guest when needed."));
   const sk = skillsEditor(pid);
   // Section chips jump down the page, as in the settings mockup.
   const secH = (id, label, style) => h("h2", { id: "set-" + id, class: id === "skills" ? "sk-head" : "", style: style || "" }, label, id === "skills" ? sk.count : null);
-  const jump = h("div", { class: "sk-jump", role: "navigation", "aria-label": "settings sections" }, ...[["defaults", "defaults"], ["zone", "zone"], ["accounts", "model accounts"], ["results", "results"], ["spend", "spend"], ["skills", "skills"], ["notes", "notes"], ["actions", "actions"]].map(([id, label]) =>
+  const jump = h("div", { class: "sk-jump", role: "navigation", "aria-label": "settings sections" }, ...[["defaults", "defaults"], ["zone", "zone"], ["accounts", "model accounts"], ["agents", "agents"], ["spend", "spend"], ["skills", "skills"], ["notes", "notes"], ["actions", "actions"]].map(([id, label]) =>
     h("button", { type: "button", "data-jump": id, onclick: () => { const el = document.getElementById("set-" + id); if (el && !el.hidden) el.scrollIntoView({ block: "start", behavior: "smooth" }); } }, label)));
   const form = h("form", { class: "new" },
     repoLine,
@@ -3893,8 +3882,8 @@ function showProjectSettings(pid) {
     hostWarn,
     acctHead,
     acctBox,
-    secH("results", "results", "margin-top:28px"),
-    apBox,
+    secH("agents", "agents", "margin-top:28px"),
+    wsBox,
     secH("spend", "spend", "margin-top:28px"),
     tbBox,
     secH("skills", "skills", "margin-top:28px"),
@@ -3914,7 +3903,7 @@ function showProjectSettings(pid) {
     save.disabled = true;
     try {
       await api("PATCH", `/api/projects/${encodeURIComponent(pid)}`, { branch: dBranch.value, model: dPick.get().model, effort: dPick.get().effort, cpus: dCPUs.value ? parseInt(dCPUs.value, 10) : 0, memory: dMem.value.trim(), notes: notes.value, zone: zoneBoxes.filter(b => b.cb.checked).map(b => b.k),
-        auto_pick: apOn.checked, auto_pick_reviewer: apRev.checked, auto_pick_max_lines: apMax.value ? Math.max(0, parseInt(apMax.value, 10) || 0) : 0,
+        agent_workspace_default: wsSel.value,
         task_budget: { usd: Math.max(0, Number(tbUSD.value) || 0), tokens: tokVal(tbTok.value) },
         ...(toolState ? { tools: [...toolState.on], tools_allowed: [...toolState.allowed], tool_settings: toolState.settings } : {}),
         ...(acctSel ? { accounts: Object.fromEntries(Object.entries(acctSel).filter(([, s]) => s.value).map(([pv, s]) => [pv, s.value])) } : {}),
@@ -3936,7 +3925,7 @@ function showProjectSettings(pid) {
       dCPUs.value = p.cpus ? String(p.cpus) : ""; dMem.value = p.memory || "";
       notes.value = p.notes || ""; autogrow(notes);
       setZone(p.zone);
-      apOn.checked = !!p.auto_pick; apRev.checked = !!p.auto_pick_reviewer; apMax.value = p.auto_pick_max_lines ? String(p.auto_pick_max_lines) : "";
+      wsSel.value = p.agent_workspace_default || "";
       tbUSD.value = p.task_budget?.usd ? String(p.task_budget.usd) : ""; tbTok.value = p.task_budget?.tokens ? fmtTok(p.task_budget.tokens).replace(" tok", "") : "";
       api("GET", "/api/accounts").then(list => drawAccounts(list, p)).catch(() => {});
       api("GET", "/api/tools").then(list => drawTools(list, p)).catch(err => toolsBox.replaceChildren(h("div", { class: "pnote" }, err.message)));
@@ -5012,32 +5001,42 @@ async function editBudget(id, isTask, cur) {
 function agentState(a) {
   if (a.needs_input) return ["st-wait", "‖ ", "needs your input"];
   if (a.status === "running") return ["", "● ", a.step || "working"];
-  if (["provisioning", "starting", "waking"].includes(a.status)) return ["st-wait", "◌ ", a.placement === "shared" ? "starting in the task's guest" : "starting its guest"];
+  if (["provisioning", "starting", "waking"].includes(a.status)) return ["st-wait", "◌ ", a.workspace && a.workspace !== "own-guest" ? "starting in the task's guest" : "starting its guest"];
   if (a.status === "failed" || a.status === "lost") return ["st-bad", "✗ ", a.status];
   if (a.status === "destroyed" || a.status === "archived" || a.status === "destroying") return ["st-done", "", "removed"];
   if (a.status === "asleep" || a.status === "sleeping") return ["st-done", "", "asleep"];
-  if (a.result) return ["st-ok", "✓ ", "reported: " + a.result.summary];
+  if (a.result) return ["st-ok", "✓ ", "reported: " + plainMd(a.result.summary)];
   return ["st-done", "", "idle · turn done"];
 }
+// plainMd is a line of markdown as plain text, for one-line places.
+const plainMd = (s) => String(s || "").replace(/\*\*|__|`/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
 const agentsOf = (r) => r ? [r.orchestrator, ...(r.agents || [])] : [];
 const agentHref = (task, name) => "#/t/" + encodeURIComponent(task) + "/a/" + encodeURIComponent(name);
 // rosterKey is what a card shows, without the elapsed time (which ticks in place).
-const rosterKey = (a) => JSON.stringify([a.name, a.role, a.status, a.needs_input, a.engine, a.model, a.account, a.step, a.tokens, a.cost, a.result?.summary, a.budget, a.created, a.replied, a.placement, a.worktree, a.usage?.plan, a.usage?.blocked, Math.round(agentBudgetPct(a))]);
-// Where an agent works (#53 phase 3): in its task's guest, in a worktree (shared), or a guest of its own.
+const rosterKey = (a) => JSON.stringify([a.name, a.role, a.status, a.needs_input, a.engine, a.model, a.account, a.step, a.tokens, a.cost, a.result?.summary, a.budget, a.created, a.replied, a.workspace, a.access, a.worktree, a.result?.fields, a.usage?.plan, a.usage?.blocked, Math.round(agentBudgetPct(a))]);
+// Where an agent works: its workspace (a worktree of the task's checkout, the checkout itself, an
+// empty folder, all in the task's guest; or a guest of its own) and its access.
 const homeDir = (p) => (p || "").replace(/^\/(?:home|Users)\/[^/]+\//, "~/").replace(/^\/root\//, "~/");
 const wtShort = (p) => { const m = (p || "").match(/\.rux\/wt\/[^/]+$/); return m ? m[0].slice(5) : homeDir(p); };
+const WS_LABEL = { worktree: "worktree", shared: "the task's checkout", none: "no checkout", "own-guest": "own guest" };
 function whereTag(a) {
-  if (a.name === "orchestrator" || !a.placement) return null;
-  if (a.placement !== "shared") return h("span", { class: "wt", title: "its own guest" + (a.guest ? " " + a.guest : "") }, "own guest");
-  return h("span", { class: "wt", title: (a.read_only ? "read-only, in " : "worktree ") + homeDir(a.worktree) + (a.branch ? " on " + a.branch : "") }, a.read_only ? "read-only · " + wtShort(a.worktree) : wtShort(a.worktree));
+  if (a.name === "orchestrator" || !a.workspace) return null;
+  const ro = a.access === "read";
+  const label = a.workspace === "worktree" ? wtShort(a.worktree) : WS_LABEL[a.workspace] || a.workspace;
+  const title = a.workspace === "own-guest" ? "its own guest" + (a.guest ? " " + a.guest : "") : a.workspace === "none" ? "an empty folder in the task's guest, " + homeDir(a.worktree)
+    : a.workspace === "shared" ? "the task's checkout itself, " + homeDir(a.worktree) : "worktree " + homeDir(a.worktree) + (a.work_branch ? " on " + a.work_branch : "");
+  return h("span", { class: "wt", "data-ws": a.workspace, title: (ro ? "read access · " : "") + title }, (ro ? "read · " : "") + label);
 }
+// A result's fields, in the order the agent gave them, as text.
+const fieldText = (v) => v === true ? "yes" : v === false ? "no" : v == null ? "" : String(v);
+const fieldsOf = (r) => Object.entries(r?.fields || {});
 const gibOf = (b) => { const g = (b || 0) / (1 << 30); return (Math.round(g * 10) / 10) + " GiB"; };
-const guestShareText = (g) => `shared guest ${g.name || "on this host"} · ${plural(g.writers + g.readers, "agent")} · ${gibOf(g.need)} of ${gibOf(g.memory)} reserved · they share its CPU, memory and disk`;
+const guestShareText = (g) => g.warning ? "⚠ " + g.warning : `shared guest ${g.name || "on this host"} · ${plural(g.writers + g.readers, "agent")} · they may need about ${gibOf(g.need)} of its ${gibOf(g.memory)} · they share its CPU, memory and disk`;
 function guestShareChip(g) {
   if (!g) return null;
   const pct = Math.min(100, Math.round(100 * (g.need || 0) / Math.max(1, g.memory || 1)));
-  return h("span", { class: "gshare" + (pct >= 100 ? " full" : ""), title: guestShareText(g), "data-guest": g.name || "" }, "shared guest ", h("b", {}, g.name || "host"),
-    h("span", { class: "meter", "aria-hidden": "true" }, h("b", { style: `width:${pct}%` })), `${gibOf(g.need)} of ${gibOf(g.memory)}`);
+  return h("span", { class: "gshare" + (g.warning ? " full" : ""), title: guestShareText(g), "data-guest": g.name || "", "data-warn": g.warning ? "1" : "" }, g.warning ? "⚠ " : "", "shared guest ", h("b", {}, g.name || "host"),
+    h("span", { class: "meter", "aria-hidden": "true" }, h("b", { style: `width:${pct}%` })), `~${gibOf(g.need)} of ${gibOf(g.memory)}`);
 }
 // showDiff opens a shared agent's diff, read from its worktree branch in the task's guest.
 async function showDiff(task, name) {
@@ -5090,7 +5089,8 @@ function rosterView(task, { current = "", phone = narrow() } = {}) {
       h("div", { class: "a3 " + cls, title: a.result?.summary || a.step || "" }, h("span", { class: "sg" }, sg), txt),
       hasBudget(a.budget) ? budgetBar(pct, `${Math.round(pct)}% of its ${budgetText(a.budget)} budget` + (a.usage?.blocked ? ": reached, model calls refused" : "")) : null,
       h("div", { class: "a4" }, h("span", { title: planLabel(a.usage) || "as its engine reported" }, h("b", {}, agentCost(a)), est ? h("span", { class: "est" }, " " + est) : null), a.tokens ? h("span", {}, fmtTok(a.tokens)) : null, h("span", { class: "el" }, agentElapsed(a)),
-        hasBudget(a.budget) ? h("span", { class: pct >= 100 ? "over" : "" }, "of " + budgetText(a.budget)) : null, a.result?.diff_stat ? h("span", {}, a.result.diff_stat) : null));
+        hasBudget(a.budget) ? h("span", { class: pct >= 100 ? "over" : "" }, "of " + budgetText(a.budget)) : null),
+      fieldsOf(a.result).length ? h("div", { class: "afl" }, ...fieldsOf(a.result).slice(0, 3).map(([k, v]) => h("span", { title: k + ": " + fieldText(v) }, h("i", {}, k), " ", fieldText(v)))) : null);
   };
   function drawSum(list) {
     if (!phone) return;
@@ -5100,7 +5100,7 @@ function rosterView(task, { current = "", phone = narrow() } = {}) {
     if (sum) sum.replaceWith(nsum); else el.prepend(nsum);
     sum = nsum;
     // The task's agents share its guest: say so, with what they reserve of it.
-    const g = last?.guest, ng = g ? h("div", { class: "mgs", "data-guest": g.name || "", title: guestShareText(g) }, `shared guest · ${plural(g.writers + g.readers, "agent")} · ${gibOf(g.need)} of ${gibOf(g.memory)} reserved`) : null;
+    const g = last?.guest, ng = g ? h("div", { class: "mgs" + (g.warning ? " warn" : ""), "data-guest": g.name || "", title: guestShareText(g) }, `${g.warning ? "⚠ " : ""}shared guest · ${plural(g.writers + g.readers, "agent")} · ~${gibOf(g.need)} of ${gibOf(g.memory)}`) : null;
     if (gline) gline.remove();
     if (ng) sum.after(ng);
     gline = ng;
@@ -5139,135 +5139,73 @@ function taskPill(r) {
   return h("span", { class: "pill " + (working ? "ok" : "") }, h("span", { class: "dot " + (working ? "running" : "idle") }), `${plural(list.length, "agent")} · ${working} working`);
 }
 
-// ---------- results: the compare view (#53 phase 2) ----------
-// GET /api/threads/{id}/results is the fan-out's results side by side: the reviewers' verdicts on
-// top, a column per agent (tests, diff, the reviewer's score and risks, time and cost, its summary),
-// a Combine column when a reviewer said what to take from the others, and a pick. Picking opens a
-// PR from the agent's branch (POST …/pick), stops the others and keeps their branches; rux never
-// merges. On a phone the columns stack.
-const testsCell = (r) => {
-  const t = r?.tests;
-  if (!t) return r?.status === "failed" ? h("span", { class: "r" }, "failed") : h("span", { class: "hint" }, "not reported");
-  if (!t.passed && !t.failed && !(t.failing || []).length) return h("span", {}, t.text || "reported");
-  const n = (t.passed || 0) + (t.failed || 0);
-  return t.failed || (t.failing || []).length ? h("span", { class: "r" }, `${t.passed || 0}/${n} pass · ${t.failed || (t.failing || []).length} fail`) : h("span", { class: "g" }, `${t.passed}/${n} pass`);
-};
-// The diff is rux's own, from git; until rux has worked it out, what the agent reported (marked so).
+// ---------- results and decisions ----------
+// GET /api/threads/{id}/results puts the agents' report_result side by side: a column per agent, a
+// row per field any of them reported (in the order they were first given), then links, files,
+// rux's own diff for an agent with a branch, cost and time. Nothing in it knows what the agents
+// were for. The orchestrator asks the user with request_decision: its card answers with POST
+// …/decision {id, option} or {id, decline}; an option's action (open a PR, stop agents) runs only
+// then, once. rux never merges.
+const short = (sha) => (sha || "").slice(0, 7);
+const prLabel = (p) => p.pr ? "PR #" + p.pr : "";
 const diffCell = (c) => {
-  const d = c.diff, r = c.agent.result;
-  if (!d?.known) return h("span", { class: r?.diff_stat ? "" : "hint", title: "as the agent reported it; rux hasn't read its diff from git yet" }, r?.diff_stat ? r.diff_stat + " (reported)" : "not reported");
+  const d = c.diff;
+  if (!d?.known) return h("span", { class: "hint" }, "—");
   return h("span", { class: "diffstat", title: "from git, against the task's base" }, h("span", { class: "a" }, "+" + d.added), " ", h("span", { class: "d" }, "−" + d.deleted), d.files ? ` · ${plural(d.files, "file")}` : "");
 };
-// rux's own test run of the agent's commit, when it ran one.
-const verifiedCell = (c) => c.verified == null ? null
-  : h("span", { class: c.verified ? "g" : "r", title: "rux ran " + (c.agent.evidence?.tests?.cmd || "the tests") + " in a fresh checkout of " + short(c.agent.evidence?.commit) }, c.verified ? "pass" : "fail");
-const short = (sha) => (sha || "").slice(0, 7);
-const bestTag = (c, k, label) => (c.best || []).includes(k) ? h("span", { class: "best" }, label) : null;
-const fmtScore = (v) => (Math.round(v * 10) / 10).toFixed(1);
-const prLabel = (p) => p.pr ? "PR #" + p.pr : "";
+const linkHref = (u) => /^rux:thread\//.test(u) ? "#/t/" + u.slice(11).split("/").map(encodeURIComponent).join("/a/") : u;
 
-// The confirm card: a pick the orchestrator (or auto-pick) asked for, bound to the agent's commit and
-// what it will do. Only a tap here (POST …/pick with its id) picks; declining uses it up too.
-function confirmCard(ap, { onConfirm, onDecline, busy }) {
-  const asked = ap.asked === "auto" ? "auto-pick suggests it (on the agents' own reports)" : "the orchestrator asks";
-  return h("div", { class: "pnote2 confirm", "data-approval": ap.id },
-    h("div", { class: "al-h" }, h("span", { class: "al-k" }, "◆ confirm the pick"), h("span", { class: "al-t" }, "pick " + ap.agent + "?"), h("span", { class: "pill" }, asked)),
-    h("div", { class: "cfacts" },
-      h("span", {}, "commit"), h("code", {}, short(ap.commit)),
-      h("span", {}, "does"), h("span", {}, ap.pr ? `opens a PR into ${ap.base || "the default branch"} from ${ap.head}` : ap.merge ? `builds ${ap.head} from ${ap.base || "the default branch"}, no PR` : "marks it chosen, no PR"),
-      ap.merge ? h("span", {}, "how") : null, ap.merge ? h("span", {}, `the base plus ${ap.agent}'s commit, in a worktree of its own; the task's checkout isn't touched`) : null,
-      ap.reason ? h("span", {}, "why") : null, ap.reason ? h("span", {}, ap.reason) : null),
-    h("div", { class: "cbtns" },
-      h("button", { type: "button", class: "start", "data-confirm": ap.id, disabled: !!busy, onclick: () => onConfirm?.(ap) }, busy === "confirm" ? "picking…" : "Confirm pick"),
-      h("button", { type: "button", class: "btn sm quiet", "data-decline": ap.id, disabled: !!busy, onclick: () => onDecline?.(ap) }, "Decline")),
-    h("div", { class: "al-q" }, "Nothing is picked until you confirm. If " + ap.agent + "'s work changes before then, the pick is refused and you're asked again. rux never merges the PR."));
+// decisionCard is the orchestrator's question. Only a tap here answers it.
+function decisionCard(d, { onAnswer, busy }) {
+  return h("div", { class: "pnote2 decide", "data-decision": d.id },
+    h("div", { class: "al-h" }, h("span", { class: "al-k" }, "● the orchestrator asks"), h("span", { class: "al-t" }, d.question)),
+    h("div", { class: "dopts" }, ...(d.options || []).map(o => h("button", { type: "button", class: "dopt" + (o.id === d.default ? " sug" : ""), "data-option": o.id, disabled: !!busy,
+      onclick: () => onAnswer?.(d, o.id, false) },
+      h("span", { class: "dl" }, h("b", {}, busy === o.id ? "…" : o.label), o.id === d.default ? h("span", { class: "pill ok" }, "suggested") : null),
+      o.detail ? h("span", { class: "dd" }, o.detail) : null,
+      o.does ? h("span", { class: "does" }, "↳ " + o.does) : null))),
+    h("div", { class: "cbtns" }, h("button", { type: "button", class: "btn sm quiet", "data-decline": d.id, disabled: !!busy, onclick: () => onAnswer?.(d, "", true) }, busy === "decline" ? "declining…" : "Decline")),
+    h("div", { class: "al-q" }, "Nothing happens until you choose. An option that opens a PR is checked again when you tap it: if the agent's work moved since, it's refused. rux never merges."));
 }
 
-function resultsView(task, { onPick, onCombine, onApproval } = {}) {
+function resultsView(task, { onAnswer } = {}) {
   const el = h("div", { class: "res", "aria-label": "results" });
   let busy = "";
   function set(res, meta) {
-    const cols = res.columns || [], revs = res.reviewers || [], pick = res.pick, take = revs.flatMap(r => r.review?.take || []);
-    const rec = cols.find(c => c.recommended);
+    const cols = res.columns || [], keys = res.keys || [], pr = res.pr, last = res.last_decision;
     const out = [];
-    // Where the pick stands.
-    if (pick) {
-      out.push(h("div", { class: "pnote2 kept", "data-pick": pick.agent },
-        h("div", { class: "al-h" }, h("span", { class: "al-k" }, "◆ picked"), h("span", { class: "al-t" }, pick.agent + (pick.branch ? " · " + pick.branch : "")),
-          pick.pr_url ? h("a", { class: "btn sm", href: pick.pr_url, target: "_blank", rel: "noopener" }, prLabel(pick) + " ↗") : null, h("span", { class: "pill" }, "not merged")),
-        h("div", { class: "al-q" }, [pick.by === "auto" ? "auto-picked on rux's own evidence" : pick.asked ? "you confirmed it (" + (pick.asked === "auto" ? "auto-pick" : "the orchestrator") + " asked)" : "you picked it",
-          pick.reason ? ": " + pick.reason : "", pick.commit ? " · commit " + short(pick.commit) : "", pick.merged ? ` · ${pick.from} on ${pick.branch}, built from the base (${pick.merged})` : "", pick.error ? " · " + pick.error : "", (pick.stopped || []).length ? " · stopped " + pick.stopped.join(", ") : "",
-          pick.previous ? ` · switched from ${pick.previous}` : "", ". Merging is yours; pick another to switch."].join(""))));
-    }
-    if (res.approval) {
-      out.push(confirmCard(res.approval, { busy: busy.startsWith("ap:") ? busy.slice(3) : "",
-        onConfirm: async (ap) => { busy = "ap:confirm"; set(res, meta); await onApproval?.(ap, false); busy = ""; },
-        onDecline: async (ap) => { busy = "ap:decline"; set(res, meta); await onApproval?.(ap, true); busy = ""; } }));
-    } else if (!pick && res.compare) {
-      const d = res.decision || {}, auto = res.auto_pick || {};
-      const sug = d.suggest ? ` · by their own reports ${d.suggest} looks like the winner (${d.suggest_reason})` : "";
-      const why = !auto.auto ? "auto-pick is off for this project" + sug : d.clear ? `${d.agent} is the clear winner (${d.reason})` : (d.why_not || "") + sug;
-      out.push(h("div", { class: "pnote2 need" }, h("div", { class: "al-h" }, h("span", { class: "al-k" }, "● needs your pick"), h("span", { class: "al-t" }, why),
-        meta?.project ? h("a", { class: "btn sm quiet", href: "#/p/" + encodeURIComponent(meta.project) + "/settings" }, "auto-pick settings") : null)));
-    }
-    // The reviewers' verdicts.
-    for (const rv of revs) {
-      const a = rv.agent, r = a.result || {}, scores = rv.review?.scores || {};
-      out.push(h("div", { class: "verdict " + engClass(a), "data-reviewer": a.name },
-        h("div", { class: "vh" }, h("span", { class: "avatar" }, (a.name[0] || "R").toUpperCase()), h("b", {}, a.name), engBadge(a), a.role ? h("span", { class: "arole" }, a.role) : null,
-          h("span", { class: "spacer" }), h("span", { class: "hint" }, [agentElapsed(a), agentCost(a)].filter(x => x && x !== "—").join(" · "))),
-        h("div", { class: "text" }, md(r.summary || "")),
-        ...cols.filter(c => scores[c.agent.name] != null).map(c => h("div", { class: "scorebar " + engClass(c.agent) }, h("span", {}, c.agent.name),
-          h("i", {}, h("b", { style: `width:${Math.max(0, Math.min(10, scores[c.agent.name])) * 10}%` })), h("span", {}, fmtScore(scores[c.agent.name]))))));
-    }
-    // A column per agent, and Combine.
-    const grid = h("div", { class: "cmp", style: `grid-template-columns: repeat(${Math.max(cols.length, 1)}, minmax(0, 1fr))${take.length ? " minmax(0, .8fr)" : ""}` });
-    for (const c of cols) {
-      const a = c.agent, r = a.result, t = r?.tests;
-      const picked = pick?.agent === a.name, ring = picked || (!pick && c.recommended);
-      const rows = [];
-      const row = (k, v, ...extra) => rows.push(h("div", { class: "row2" }, h("span", {}, k), h("span", {}, v, ...extra)));
-      if (c.working) row("status", h("span", { class: "w" }, "● still working"));
-      else {
-        if (r.status && r.status !== "ok") row("status", h("span", { class: r.status === "failed" ? "r" : "w" }, r.status));
-        row("tests", testsCell(r), c.verified == null ? h("span", { class: "hint", title: "as the agent reported them: advisory" }, " (reported)") : null, bestTag(c, "tests", "best"));
-        if (c.verified != null) row("rux ran them", verifiedCell(c));
-        if ((t?.failing || []).length) rows.push(h("div", { class: "sub r" }, ...t.failing.slice(0, 8).map(n => h("span", {}, "✗ " + n)), t.failing.length > 8 ? h("span", {}, `+${t.failing.length - 8} more`) : null));
-        row("diff", diffCell(c), bestTag(c, "smallest", "smallest"));
-        if ((r.files || []).length) rows.push(h("details", { class: "sub" }, h("summary", {}, plural(r.files.length, "file")), ...r.files.slice(0, 40).map(f => h("span", {}, f))));
-        if (c.score != null) row("review", h("span", {}, fmtScore(c.score) + " / 10"), bestTag(c, "score", "top"));
-        if ((c.review_risks || []).length) rows.push(h("div", { class: "sub w" }, ...c.review_risks.map(x => h("span", {}, "⚠ " + x))));
-        if ((r.risks || []).length) rows.push(h("div", { class: "sub" }, ...r.risks.map(x => h("span", {}, "risk: " + x))));
-      }
-      row("time · cost", h("span", {}, [fmtDur(c.elapsed_ms || 0), agentCost(a) === "—" ? "quota" : agentCost(a)].join(" · ")));
-      if (a.tokens) row("tokens", h("span", {}, fmtTok(a.tokens)));
-      const canPR = !!res.repo && !!(a.work_branch || res.task_ref && a.placement === "shared");
-      const pickBtn = c.working ? null : picked ? h("button", { type: "button", class: "btn sm", disabled: true }, "✓ picked")
-        : h("button", { type: "button", class: ring ? "start" : "btn sm", "data-pick": a.name, disabled: busy !== "", onclick: async () => { busy = a.name; set(res, meta); await onPick?.(a, canPR, a.evidence?.commit || ""); busy = ""; } },
-          busy === a.name ? "picking…" : canPR ? "Pick & open PR" : "Pick");
-      grid.append(h("div", { class: "ccol " + engClass(a) + (ring ? " pick" : ""), "data-agent": a.name },
-        h("div", { class: "ch" }, h("div", { class: "a1" }, h("span", { class: "dot " + packDot(a.status) }), h("b", {}, a.name),
-          picked ? h("span", { class: "pill ok" }, "picked") : c.recommended ? h("span", { class: "pill ok" }, "recommended") : null),
-          h("div", {}, engBadge(a))),
-        ...rows,
-        r ? h("div", { class: "cb" }, md(r.summary || "")) : null,
-        h("div", { class: "cf" }, pickBtn, picked && pick.pr_url ? h("a", { class: "btn sm quiet", href: pick.pr_url, target: "_blank", rel: "noopener" }, prLabel(pick) + " ↗") : null,
-          h("a", { class: "btn sm quiet", href: agentHref(task, a.name) }, "transcript"),
-          a.placement === "shared" && !a.read_only ? h("button", { type: "button", class: "btn sm quiet", "data-diff": a.name, title: "its worktree branch's diff, read in the task's guest", onclick: () => showDiff(task, a.name) }, "diff")
-            : c.diff_url ? h("a", { class: "btn sm quiet", href: c.diff_url, target: "_blank", rel: "noopener", title: "the branch's diff on GitHub" }, "diff ↗") : null)));
-    }
-    if (take.length) {
-      const who = (pick && cols.find(c => c.agent.name === pick.agent)) || rec || cols[0];
-      grid.append(h("div", { class: "ccol combine" }, h("div", { class: "ch" }, h("div", { class: "a1" }, h("b", {}, "Combine")), h("div", { class: "hint" }, "ask an agent to merge the best of both")),
-        h("div", { class: "cb" }, h("p", {}, "Suggested by " + revs.filter(r => r.review?.take?.length).map(r => r.agent.name).join(", ") + ":"), ...take.map(x => h("div", {}, "• " + x))),
-        who ? h("div", { class: "cf" }, h("button", { type: "button", class: "btn sm", onclick: () => onCombine?.(who.agent, take) }, `Ask ${who.agent.name} to combine`)) : null));
-    }
-    if (cols.length) out.push(grid);
-    else out.push(h("div", { class: "tx-empty" }, "no agent has reported a result yet"));
-    if (cols.length && !pick) out.push(h("div", { class: "pnote2" }, h("div", { class: "al-h" }, h("span", { class: "al-k" }, "◆ picking"),
-      h("span", { class: "al-t" }, cols.some(c => c.agent.placement === "shared") ? (res.base || "the default branch") + " ← " + (res.task_ref || "the task's ref") : (res.base || "the default branch") + " ← the agent's branch"),
-      h("span", { class: "pill" }, "never merged")),
-      h("div", { class: "al-q" }, (cols.some(c => c.agent.placement === "shared") ? `Picking builds ${res.task_ref || "the task's own ref"} from the base${res.base_commit ? " (" + short(res.base_commit) + ", pinned when the task started)" : ""} plus the agent's commit, in a worktree of its own, and ` + (res.repo ? "opens the PR from it" : "keeps it there") : res.repo ? "Picking opens a PR from the branch rux made for the agent" : "Picking marks the agent's work as the one kept") + ", stops the other agents and keeps their branches. A conflict stops the pick and asks you. Merging the PR stays with you.")));
+    if (res.decision) out.push(decisionCard(res.decision, { busy,
+      onAnswer: async (d, opt, decline) => { busy = decline ? "decline" : opt; set(res, meta); await onAnswer?.(d, opt, decline); busy = ""; } }));
+    else if (last) out.push(h("div", { class: "pnote2" + (last.error ? " need" : ""), "data-last": last.id },
+      h("div", { class: "al-h" }, h("span", { class: "al-k" }, last.declined ? "✗ you declined" : "✓ you answered"), h("span", { class: "al-t" }, last.question)),
+      h("div", { class: "al-q" }, [last.declined ? "" : last.label, last.result ? " · " + last.result : "", last.error ? " · " + (last.action || "it") + " failed: " + last.error : ""].join("").replace(/^ · /, ""))));
+    if (pr) out.push(h("div", { class: "pnote2 kept", "data-pr": pr.agent },
+      h("div", { class: "al-h" }, h("span", { class: "al-k" }, "◆ the task's PR"), h("span", { class: "al-t" }, pr.agent + "'s work" + (pr.branch ? " · " + pr.branch : "")),
+        pr.pr_url ? h("a", { class: "btn sm", href: pr.pr_url, target: "_blank", rel: "noopener" }, prLabel(pr) + " ↗") : null, h("span", { class: "pill" }, "not merged")),
+      h("div", { class: "al-q" }, [pr.commit ? "commit " + short(pr.commit) : "", pr.merged ? `${pr.from} on ${pr.branch}, built from the base (${pr.merged})` : "", pr.previous ? "replaces " + pr.previous + "'s" : "", pr.error || "", "merging is yours"].filter(Boolean).join(" · "))));
+    if (!cols.length) { out.push(h("div", { class: "tx-empty" }, "no agent has reported a result yet")); el.replaceChildren(...out); return; }
+    // The table: agents across, fields down.
+    const head = h("tr", {}, h("th", { class: "rk" }, ""), ...cols.map(c => {
+      const a = c.agent;
+      return h("th", { class: "rh " + engClass(a), "data-agent": a.name, scope: "col" },
+        h("div", { class: "a1" }, h("span", { class: "dot " + packDot(a.status) }), h("a", { href: agentHref(task, a.name) }, a.name), c.pr ? h("span", { class: "pill ok" }, "PR") : null),
+        h("div", { class: "a2" }, engBadge(a), a.role ? h("span", { class: "arole" }, a.role) : null, whereTag(a)));
+    }));
+    const rows = [];
+    const row = (k, cls, cell) => rows.push(h("tr", { class: cls || "", "data-key": k }, h("th", { class: "rk", scope: "row" }, k), ...cols.map(c => h("td", { "data-agent": c.agent.name }, cell(c)))));
+    row("summary", "rsum", c => c.working ? h("span", { class: "w" }, "● still working") : h("div", { class: "cb" }, c.agent.result.status ? h("span", { class: "rst" }, c.agent.result.status) : null, md(c.agent.result.summary || "")));
+    for (const k of keys) row(k, "rf", c => {
+      const v = c.agent.result?.fields?.[k];
+      return v == null ? h("span", { class: "hint" }, "—") : h("span", { class: typeof v === "boolean" ? (v ? "g" : "r") : "" }, fieldText(v));
+    });
+    if (cols.some(c => (c.agent.result?.links || []).length)) row("links", "rl", c => h("div", { class: "lst" }, ...(c.agent.result?.links || []).map(l => h("a", { href: linkHref(l.url), target: /^https?:/.test(l.url) ? "_blank" : null, rel: "noopener" }, l.title || l.url))));
+    if (cols.some(c => (c.agent.result?.files || []).length)) row("files", "rfi", c => h("div", { class: "lst" }, ...(c.agent.result?.files || []).map(f => f.url ? h("a", { href: f.url, target: "_blank", rel: "noopener", title: f.path }, f.path) : h("span", { class: "hint", title: f.error }, f.path + " ✗"))));
+    if (cols.some(c => c.diff?.known || c.agent.work_branch)) row("diff", "rd", c => h("span", {}, diffCell(c), " ",
+      c.agent.workspace === "worktree" && c.agent.access !== "read" ? h("button", { type: "button", class: "lnk", "data-diff": c.agent.name, title: "its worktree branch's diff, read in the task's guest", onclick: () => showDiff(task, c.agent.name) }, "view")
+        : c.diff_url ? h("a", { class: "lnk", href: c.diff_url, target: "_blank", rel: "noopener", title: "the branch's diff on GitHub" }, "view ↗") : null));
+    row("cost", "rc", c => h("span", {}, agentCost(c.agent) === "—" ? "quota" : agentCost(c.agent), c.agent.tokens ? h("span", { class: "hint" }, " · " + fmtTok(c.agent.tokens)) : null));
+    row("time", "rt", c => h("span", {}, fmtDur(c.elapsed_ms || 0)));
+    out.push(h("div", { class: "rwrap" }, h("table", { class: "rtab" }, h("thead", {}, head), h("tbody", {}, ...rows))));
     el.replaceChildren(...out);
   }
   return { el, set };
@@ -5286,17 +5224,9 @@ function showTask(id, { results: wantResults = false } = {}) {
   // timeline | results: "" until the results say (they show themselves once two agents reported).
   let view = wantResults ? "results" : "", resData = null;
   const rview = resultsView(id, {
-    onPick: async (a, pr, commit) => {
-      try { await api("POST", `/api/threads/${encodeURIComponent(id)}/pick`, { agent: a.name, pr, commit }); } catch (err) { alert(err.message); }
+    onAnswer: async (d, option, decline) => {
+      try { await api("POST", `/api/threads/${encodeURIComponent(id)}/decision`, decline ? { id: d.id, decline: true } : { id: d.id, option }); } catch (err) { alert(err.message); }
       await loadResults();
-    },
-    onApproval: async (ap, decline) => {
-      try { await api("POST", `/api/threads/${encodeURIComponent(id)}/pick`, { approval: ap.id, decline }); } catch (err) { alert(err.message); }
-      await loadResults();
-    },
-    onCombine: async (a, take) => {
-      const text = "Combine the best of both into your branch: " + take.map(x => "\n- " + x).join("") + "\nThen run the tests and report_result again.";
-      try { await api("POST", `/api/threads/${encodeURIComponent(a.id)}/messages`, { text }); location.hash = agentHref(id, a.name); } catch (err) { alert(err.message); }
     } });
   const segB = (v, label) => h("button", { type: "button", "data-view": v, onclick: () => { view = v; applyView(); } }, label);
   const seg = h("span", { class: "seg2", role: "group", "aria-label": "view" }, segB("timeline", "timeline"), segB("results", "results"));
@@ -5323,7 +5253,7 @@ function showTask(id, { results: wantResults = false } = {}) {
       const key = JSON.stringify(r);
       if (key !== JSON.stringify(resData)) {
         resData = r;
-        if (!view && r.compare) view = "results"; // the fan-out is in: the compare view shows itself
+        if (!view && (r.compare || r.decision)) view = "results"; // results are in, or a question waits: the results show themselves
         applyView();
         drawHead();
       }
@@ -5384,9 +5314,9 @@ function showTask(id, { results: wantResults = false } = {}) {
     if (!meta) return;
     titleEl.textContent = meta.title;
     projEl.textContent = projName(meta.project);
-    const pk = resData ? resData.pick : meta.pick, needs = resData ? (resData.compare && !resData.pick || !!resData.approval) : meta.pick_asked && !meta.pick;
-    pillBox.replaceChildren(...[taskPill(roster), needs ? h("a", { class: "pill warn", href: "#/t/" + encodeURIComponent(id) + "/results", onclick: (e) => { e.preventDefault(); view = "results"; applyView(); } }, h("span", { class: "dot waiting" }), "needs your pick") : null,
-      pk ? h("span", { class: "pill ok", title: pk.reason || "" }, "✓ picked " + pk.agent + (pk.pr ? " · PR #" + pk.pr : "")) : null, meta.branch ? h("span", { class: "pill shrink", title: "branch" }, ico(ICON_BRANCH, 13), h("span", { class: "pt" }, meta.branch)) : null].filter(Boolean));
+    const pk = resData ? resData.pr : meta.task_pr, needs = resData ? !!resData.decision : !!meta.decision;
+    pillBox.replaceChildren(...[taskPill(roster), needs ? h("a", { class: "pill warn", "data-needs": "decision", href: "#/t/" + encodeURIComponent(id) + "/results", onclick: (e) => { e.preventDefault(); view = "results"; applyView(); } }, h("span", { class: "dot waiting" }), "needs your answer") : null,
+      pk ? h("span", { class: "pill ok" }, "◆ " + pk.agent + (pk.pr ? " · PR #" + pk.pr : "")) : null, meta.branch ? h("span", { class: "pill shrink", title: "branch" }, ico(ICON_BRANCH, 13), h("span", { class: "pt" }, meta.branch)) : null].filter(Boolean));
     setFoot(["work", projName(meta.project), meta.title], [["enter", "send"], ["@name", "one agent"], ["esc", "back"]]);
     const list = agentsOf(roster), sp = roster?.spend;
     const cost = sp ? sp.usd : list.reduce((n, a) => n + (a.cost || 0), 0), tok = sp ? sp.tokens : list.reduce((n, a) => n + (a.tokens || 0), 0);
@@ -5447,7 +5377,7 @@ function showTask(id, { results: wantResults = false } = {}) {
       if (it.kind !== "spawn") spawns = null;
       if (it.kind === "user") { close(); out.push(h("div", { class: "ubub" }, h("span", { class: "who" }, "you · " + tm(it.ts)), h("div", { class: "user" }, h("div", { class: "ub" }, it.text)))); return; }
       if (it.kind === "message") { close(); out.push(h("div", { class: "evt" }, h("span", {}, it.from || "you", " → ", h("a", { href: agentHref(id, it.to) }, it.to), ": ", h("span", { class: "dm" }, it.text)))); return; }
-      if (it.kind === "pick" || it.kind === "pick_needed") { close(); out.push(h("div", { class: "evt lpick" + (it.kind === "pick_needed" ? " need" : "") }, h("span", {}, h("span", { class: "rh" }, it.kind === "pick" ? "◆ " : "● "), h("a", { href: "#/t/" + encodeURIComponent(id) + "/results", onclick: (e) => { e.preventDefault(); view = "results"; applyView(); } }, it.text)))); return; }
+      if (it.kind === "decision" || it.kind === "decision_answer" || it.kind === "pr") { close(); out.push(h("div", { class: "evt lpick" + (it.kind === "decision" ? " need" : ""), "data-kind": it.kind }, h("span", {}, h("span", { class: "rh" }, it.kind === "pr" ? "◆ " : it.kind === "decision" ? "● " : "✓ "), h("a", { href: "#/t/" + encodeURIComponent(id) + "/results", onclick: (e) => { e.preventDefault(); view = "results"; applyView(); } }, it.text)))); return; }
       if (it.kind === "budget") { close(); out.push(h("div", { class: "evt" }, h("span", {}, h("span", { class: "rh" }, "$ "), it.agent && it.agent !== "orchestrator" ? h("a", { href: agentHref(id, it.agent) }, it.agent) : null, it.agent && it.agent !== "orchestrator" ? ": " : "", it.text))); return; }
       if (it.kind === "end" && it.ok !== false) return; // a turn ending is no news; a stop or an error is
       const L = laneFor(it);
@@ -5472,7 +5402,7 @@ function showTask(id, { results: wantResults = false } = {}) {
         case "result": {
           const r = byName(a.name).result;
           L.body.append(h("div", { class: "lres" }, h("span", { class: "rh" }, "✓ reported its result" + (r?.status ? " · " + r.status : "")), h("div", {}, it.text),
-            r ? h("div", { class: "hint" }, [r.tests ? (r.tests.text || `tests ${r.tests.passed || 0} passed, ${r.tests.failed || 0} failed`) : "", r.diff_stat || "", r.branch || "", ...(r.risks || []).map(x => "risk: " + x)].filter(Boolean).join(" · ")) : null));
+            r ? h("div", { class: "hint" }, [...fieldsOf(r).slice(0, 4).map(([k, v]) => k + ": " + fieldText(v)), r.branch || ""].filter(Boolean).join(" · ")) : null));
           break;
         }
         case "end": L.body.append(h("div", { class: "done" }, it.text || "stopped")); break;
@@ -5543,22 +5473,24 @@ function agentSide(a, task, meta, roster) {
     agentSpend(a, task),
     agentQuota(a),
     r ? h("div", { class: "akv" }, h("h3", {}, "result" + (r.status ? " · " + r.status : "")), h("div", { class: "full" }, r.summary),
-      ...kv("tests", r.tests ? (r.tests.text || `${r.tests.passed || 0} passed, ${r.tests.failed || 0} failed`) + (r.tests.cmd ? " (" + r.tests.cmd + ")" : "") : ""), ...kv("diff", r.diff_stat), ...kv("branch", r.branch),
-      ...(r.risks || []).flatMap(x => kv("risk", x))) : null,
+      ...fieldsOf(r).flatMap(([k, v]) => kv(k, fieldText(v))), ...kv("branch", r.branch),
+      ...(r.links || []).flatMap(l => [h("span", {}, "link"), h("a", { href: linkHref(l.url), target: /^https?:/.test(l.url) ? "_blank" : null, rel: "noopener" }, l.title || l.url)]),
+      ...(r.files || []).flatMap(f => [h("span", {}, "file"), f.url ? h("a", { href: f.url, target: "_blank", rel: "noopener" }, f.path) : h("b", { title: f.error }, f.path + " (not shared)")])) : null,
     h("div", { class: "agacts" }, h("button", { type: "button", onclick: interrupt }, "‖ interrupt"),
-      a.placement === "shared" && !a.read_only && a.worktree ? h("button", { type: "button", onclick: () => showDiff(task, a.name) }, "diff") : null,
+      a.workspace === "worktree" && a.access !== "read" && a.worktree ? h("button", { type: "button", onclick: () => showDiff(task, a.name) }, "diff") : null,
       h("a", { class: "btn", href: "#/t/" + encodeURIComponent(task) }, "timeline")),
   ];
 }
 // whereBox is the side panel's "where": the guest (shared with the task, or its own), the worktree and branch.
 function whereBox(a, meta, roster) {
   const kv = (k, v) => v ? [h("span", {}, k), h("b", {}, v)] : [];
-  const g = roster?.guest, shared = a.placement === "shared";
-  const guest = shared ? "shared · " + (a.guest || g?.name || "the task's") + (g?.memory ? ` (${gibOf(g.memory)})` : "") : a.placement === "own" ? "own · " + (a.guest || "starting") : a.guest || "none yet";
-  return h("div", { class: "akv", "data-where": a.placement || "" }, h("h3", {}, "where"), ...kv("guest", guest),
-    ...(shared ? kv("worktree", homeDir(a.worktree)) : []), ...kv("branch", a.read_only ? "none (read-only, detached)" : a.branch || meta?.branch || ""),
-    ...(shared && a.base ? kv("from", a.base) : []), ...(a.read_only ? kv("access", "read-only: can't write or push") : []), ...kv("authority", a.authority),
-    shared && g ? h("div", { class: "full hint" }, `shares the guest's CPU, memory and disk with ${plural(g.writers + g.readers - 1, "other agent")} and the orchestrator · ${gibOf(g.need)} of ${gibOf(g.memory)} reserved`) : null);
+  const g = roster?.guest, ws = a.workspace || "", inTask = ws && ws !== "own-guest", ro = a.access === "read";
+  const guest = inTask ? "the task's · " + (a.guest || g?.name || "") + (g?.memory ? ` (${gibOf(g.memory)})` : "") : ws === "own-guest" ? "own · " + (a.guest || "starting") : a.guest || "none yet";
+  const folder = ws === "worktree" ? "worktree " + homeDir(a.worktree) : ws === "shared" ? "the task's checkout, " + homeDir(a.worktree) : ws === "none" ? "empty folder " + homeDir(a.worktree) + " (no checkout)" : "";
+  return h("div", { class: "akv", "data-where": ws }, h("h3", {}, "where"), ...kv("guest", guest), ...kv("workspace", folder || WS_LABEL[ws] || ""),
+    ...kv("branch", ws === "none" ? "" : ro && ws === "worktree" ? "none (detached)" : a.work_branch || a.branch || meta?.branch || ""),
+    ...(inTask && a.base ? kv("from", a.base) : []), ...kv("access", ro ? "read: no editing tools, no pushes" : "write"), ...kv("authority", a.authority),
+    inTask && g ? h("div", { class: "full hint" }, g.warning ? "⚠ " + g.warning : `shares the guest's CPU, memory and disk with ${plural(g.writers + g.readers - 1, "other agent")} and the orchestrator · they may need about ${gibOf(g.need)} of ${gibOf(g.memory)}`) : null);
 }
 
 // agentSpend is the side panel's spend: the estimate and what it's based on, the token breakdown,

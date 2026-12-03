@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-//go:embed skills/rux skills/bake-off
+//go:embed skills/rux skills/bake-off skills/research skills/review-loop skills/split
 var skillFS embed.FS
 
 // rux skill install [--agent claude|codex]... [--dir DIR] [--force]
@@ -19,7 +19,7 @@ var skillFS embed.FS
 // Installs the rux skill, which makes a Claude Code or Codex session the
 // orchestrator for `rux agent` sub-agents.
 func runSkill(args []string) {
-	const usage = "usage: rux skill install [--agent claude|codex] [--dir SKILLS_DIR] [--force]\n       rux skill show [rux|bake-off]"
+	const usage = "usage: rux skill install [--agent claude|codex] [--dir SKILLS_DIR] [--force]\n       rux skill show [rux|bake-off|research|review-loop|split]"
 	if len(args) == 0 {
 		usageExit(usage)
 	}
@@ -31,7 +31,7 @@ func runSkill(args []string) {
 		}
 		b, err := skillFS.ReadFile("skills/" + name + "/SKILL.md")
 		if err != nil || strings.Contains(name, "/") {
-			fail("rux skill show: no skill %q (rux and bake-off are rux's)", name)
+			fail("rux skill show: no skill %q (rux, bake-off, research, review-loop and split are rux's)", name)
 		}
 		os.Stdout.Write(b)
 	case "install":
@@ -79,7 +79,7 @@ func skillInstall(args []string) {
 		}
 	}
 	for _, t := range targets {
-		for _, name := range []string{"rux", "bake-off"} {
+		for _, name := range append([]string{"rux"}, builtinSkills...) {
 			dest := filepath.Join(t.skills, name)
 			if b, err := os.ReadFile(filepath.Join(dest, "SKILL.md")); err == nil || fileExists(dest) {
 				if !strings.Contains(string(b), "name: "+name) && !*force {

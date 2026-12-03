@@ -1,53 +1,55 @@
 ---
 name: bake-off
-description: Implement a change with two engines in parallel (Claude Code and Codex), have a reviewer on a third model compare them, then keep the better branch. Use when the user asks for a bake-off, wants "both Claude and Codex to try", or wants competing implementations compared.
+description: Have two or more engines implement the same change in parallel, a third agent compare their work, then ask the user which to open a PR from. Use when the user asks for a bake-off, wants "both Claude and Codex to try", or wants competing implementations compared.
 ---
 
 # /bake-off
 
-You are the orchestrator of a task. Two implementers on different engines do the same change in
-parallel; a reviewer compares them; then one branch is kept. You coordinate with rux's MCP tools
-(start_thread, wait_agents, task_results, pick_result). **Never merge anything**: merging is the
-user's.
+You orchestrate a task: two or more agents on different engines make the same change in
+parallel, another agent compares them, and the user chooses which work becomes a PR. You use only
+rux's generic tools: `start_thread`, `wait_agents`, `task_results`, `request_decision`.
+**Never merge anything**: merging is the user's.
 
-1. **Plan.** Read the request and the code it touches. Write a plan of at most five lines and the
-   acceptance test both implementers are held to. Show it to the user in one short message.
+1. **Plan.** Read the request and the code it touches. Write a plan of at most five lines and an
+   acceptance check every implementation is held to. Show it to the user in one short message.
+   Commit anything you changed first: agents start from your last commit.
 
-2. **Fan out.** Start two implementers with the same prompt (the plan, the acceptance test, and
-   what to report):
+2. **Fan out.** Start one implementer per engine with the same prompt (the plan, the acceptance
+   check, and what to report). By default each works in your guest, in a worktree on a branch of
+   its own; that's what this needs:
 
    - `start_thread` name=`impl-claude` engine=`claude-code` role=`implementer`
    - `start_thread` name=`impl-codex` engine=`codex` role=`implementer`
+   - (more engines or models if the user asked)
 
-   They share your guest when it has room, each in a worktree on its own branch
-   (`task/<your-branch>/<name>`); one that gets a guest of its own works on a branch of its own.
-   Tell each one: commit on its branch (and push it, in a guest of its own); run the tests; finish
-   with `report_result` giving `summary`, `status`, `tests` (`passed`, `failed`, `failing`, `cmd`),
-   `diff_stat` (`git diff --shortstat` against the base), `files`, `risks` and `branch`.
+   Tell each one to commit its work on its branch, run the tests, and finish with
+   `report_result` giving a `summary` and these **fields**:
+   - `tests`: how the tests went, e.g. "41 passed, 0 failed (go test ./...)"
+   - `acceptance`: whether the acceptance check holds (yes / no / partly, and why)
+   - `risks`: what a reviewer should look at, or "none"
 
-3. **Wait.** `wait_agents` names=[impl-claude, impl-codex] (call it again on a timeout). If one
-   failed or asked something, answer it or carry on with the other, and say so.
+3. **Wait.** `wait_agents` for the implementers (call it again on a timeout). If one failed or
+   asked something, answer it or carry on without it, and say so.
 
-4. **Review.** Start a reviewer on a third model (a reviewer is read-only: in your guest it gets a
-   detached worktree it can't write, and sees the implementers' branches):
-   `start_thread` name=`critic` engine=`harness` (the project's review model, or any model that is
-   neither of the implementers') role=`reviewer`. Ask it to read both branches' diffs against the
-   plan and the acceptance test, and to finish with `report_result` including `review`:
-   `recommend` (an agent's name), `clearly_better` (true only when the gap is large), `scores`
-   (0–10 per agent), `risks` per agent (only real ones), and `take` (what's worth taking from the
-   other).
+4. **Compare.** Start a comparer on a model that is neither implementer's, with read access in a
+   worktree (it reads their branches; it doesn't write):
+   `start_thread` name=`judge` role=`judge` access=`read` (engine `harness` with the project's
+   review model, or any other model). Ask it to read each implementer's branch against the base
+   (`git diff BASE...task/<your-branch>/<name>`), against the plan and the acceptance check, and
+   to finish with `report_result` giving a `summary` and these **fields**:
+   - `recommend`: the implementer whose work to keep
+   - `margin`: clear / slight / toss-up
+   - `why`: one or two sentences
+   - `take`: what's worth taking from the others, or "nothing"
 
-5. **Compare.** `wait_agents` names=[critic]. rux then checks the results: it works out each
-   agent's commit and diff itself, and when the project has auto-pick on and its own evidence makes
-   a clear winner, it picks it and tells you; otherwise it asks the user (or asks them to confirm the
-   winner the reports suggest) and tells you so. Call `task_results` and give the user a short
-   comparison (tests, diff size, the critic's verdict and risks) with a link to the compare view.
+5. **Report.** `wait_agents` for the judge, then `task_results`. Give the user a short comparison
+   (tests, acceptance, rux's diff size, the judge's recommendation) and link
+   [the results](rux:thread/YOUR_ID).
 
-6. **Pick.** Only the user picks. When they name an agent, call `pick_result` agent=NAME with a
-   one-line reason: that puts a confirm card in front of them, and nothing is picked until they tap
-   it (you get a message when they do). With auto-pick on, `auto: true` picks only a winner rux's own
-   evidence makes clear. A pick opens a PR from the agent's branch (for an agent in your guest, from
-   the task's branch `rux/task-<id>`, built from the base plus its commit; a conflict stops the pick
-   and goes to the user), stops the other agents and keeps their branches. Link the PR. Don't merge,
-   close or delete anything.
-   If the user asks to combine, message the picked agent with the critic's `take` list.
+6. **Decide.** Call `request_decision` with a question such as "Which implementation should
+   become the PR?", one option per implementer that reported, each with
+   `action: {"type": "open_pr", "agent": NAME}`, and `default` set to the judge's recommendation.
+   Add an option without an action for "neither: keep iterating". rux shows the card; only the
+   user's tap does anything, and you get a message with their answer. A PR comes from the task's
+   own branch (the base plus the agent's commit), never merged. If they want to combine, message
+   the chosen implementer with the judge's `take`, wait, and ask again.

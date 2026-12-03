@@ -332,12 +332,6 @@ func pushNoteFor(m *threadMeta, ev json.RawMessage, lastText, lastErr string) *a
 		if strings.HasPrefix(n.URL, "#/t/") {
 			n.URL += "/review" // opens the queue
 		}
-	case "rux_pick":
-		// A task kept an agent's work after a fan-out. The user's own picks are no news to them.
-		if e.By == "user" {
-			return nil
-		}
-		n.Kind, n.Body, n.Direct, n.URL = authapi.PushFinished, e.Text, true, n.URL+"/results"
 	case "rux_budget":
 		// A budget crossed 80% (news) or 100% (the agent is stopped until the user raises it).
 		if e.Raised || e.Level < budgetWarn {
@@ -347,8 +341,8 @@ func pushNoteFor(m *threadMeta, ev json.RawMessage, lastText, lastErr string) *a
 		if e.Level >= 100 {
 			n.Kind = authapi.PushInput
 		}
-	case "rux_pick_needed":
-		// A fan-out is in and auto-pick didn't pick: the user compares and picks.
+	case "rux_decision":
+		// The task's orchestrator asks the user to choose (request_decision).
 		n.Kind, n.Body, n.Direct, n.URL = authapi.PushInput, e.Text, true, n.URL+"/results"
 	case "rux_status":
 		if e.Status != "failed" && e.Status != "lost" {
@@ -380,7 +374,7 @@ func pushCheap(ev []byte) bool {
 
 var pushTypes = [][]byte{[]byte(`"type":"rux_ui"`), []byte(`"type":"result"`), []byte(`"type":"rux_status"`), []byte(`"type":"rux_exit"`),
 	[]byte(`"type":"rux_error"`), []byte(`"type":"rux_setup_failed"`), []byte(`"type":"rux_guest_lost"`),
-	[]byte(`"type":"rux_review_note"`), []byte(`"type":"rux_pick"`), []byte(`"type":"rux_pick_needed"`), []byte(`"type":"rux_budget"`)}
+	[]byte(`"type":"rux_review_note"`), []byte(`"type":"rux_decision"`), []byte(`"type":"rux_budget"`)}
 
 var questionTail = regexp.MustCompile(`\?[\s*_)"'”’]*$`)
 
@@ -450,10 +444,14 @@ func pushWanted(d *pushDevice, n authapi.PushNote, opened bool, viewing string) 
 // pushObserve looks at a thread's new event; called from thread.onEvent with t.mu held.
 func (s *server) pushObserve(t *thread, line []byte) {
 	var se struct {
-		Ev json.RawMessage `json:"ev"`
+		Src string          `json:"src"`
+		Ev  json.RawMessage `json:"ev"`
 	}
 	if !pushCheap(line) || json.Unmarshal(line, &se) != nil {
 		return
+	}
+	if se.Src != "rux" && bytes.Contains(se.Ev, []byte(`"type":"rux_decision"`)) {
+		return // only rux asks the user's decisions; a runner's forged one is nothing
 	}
 	h := s.pushes()
 	var e pushEvent

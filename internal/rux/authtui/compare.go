@@ -1,10 +1,10 @@
 package authtui
 
-// The compare table (#53 phase 2): r on a task's AGENTS block shows its agents' results side by
-// side, one row per agent (tests, diff, the reviewer's score and risks, cost, time), the reviewer's
-// verdict and where the pick stands; p picks the selected agent (a PR from its branch; the others
-// stop; nothing merges). It's built from the pack's summaries with authapi.BuildResults, as the web
-// app's compare view is.
+// The results table: r on a task's AGENTS block shows its agents' results, one row per agent
+// with the fields they reported as columns (the union of their keys, as many as fit), rux's own
+// diff size, cost and time; then the question the orchestrator asked, if one waits. 1–8 answer
+// it with that option (its action, such as open_pr, runs once you do), x declines it. It's built
+// from the pack's summaries with authapi.BuildResults, as the web app's results view is.
 
 import (
 	"fmt"
@@ -16,36 +16,50 @@ import (
 	"github.com/rex-agents/r-x/internal/rux/authapi"
 )
 
-// pickedMsg is a pick's answer.
-type pickedMsg struct {
-	agent string
-	pick  authapi.TaskPick
+// decidedMsg is a decision's answer.
+type decidedMsg struct {
+	label string
+	out   authapi.DecisionOutcome
 	err   error
 }
 
-// taskResults is the task's compare data.
+// taskResults is the task's results data.
 func (m *Model) taskResults(task *authapi.ThreadSummary) authapi.TaskResults {
-	return authapi.BuildResults(authapi.ResultsInput{Task: task.ID, Agents: task.Agents, Pick: task.Pick, Now: m.opts.Now()})
+	r := authapi.BuildResults(authapi.ResultsInput{Task: task.ID, Agents: task.Agents, PR: task.PR, Now: m.opts.Now()})
+	r.Decision = task.Decision
+	return r
 }
 
 // compareKey is what the table shows, for the block's cache.
 func compareKey(task *authapi.ThreadSummary, sel int) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "cmp|%d|%v|%v", sel, task.NeedsPick, task.Pick)
+	fmt.Fprintf(&b, "cmp|%d|%+v|%+v", sel, task.Decision, task.PR)
 	for _, a := range task.Agents {
-		fmt.Fprintf(&b, "|%s %s %v", a.Name, a.Status, a.Result)
+		fmt.Fprintf(&b, "|%s %s %+v %+v", a.Name, a.Status, a.Result, a.Work)
 	}
 	return b.String()
 }
 
-// drawCompare is the compare table w wide; sel is the selected row (an agent's column).
+// fieldCell is a field's value in a cell: one line.
+func fieldCell(v any) string {
+	switch v {
+	case nil:
+		return "–"
+	case true:
+		return "yes"
+	case false:
+		return "no"
+	}
+	return strings.Join(strings.Fields(authapi.FieldText(v)), " ")
+}
+
+// drawCompare is the results table w wide; sel is the selected row (an agent).
 func drawCompare(r authapi.TaskResults, task *authapi.ThreadSummary, w, sel int, keys bool) []string {
 	const (
-		cTests = 12
-		cDiff  = 14
-		cRev   = 9
-		cCost  = 7
-		cTime  = 6
+		cDiff = 12
+		cCost = 7
+		cTime = 6
+		cMax  = 18 // a field column's widest
 	)
 	nameW := 10
 	for _, c := range r.Columns {
@@ -58,7 +72,32 @@ func drawCompare(r authapi.TaskResults, task *authapi.ThreadSummary, w, sel int,
 		}
 		return blank(n-lipgloss.Width(s)) + s
 	}
-	out := []string{" " + stFaint.Render(fit("RESULTS", 4+nameW)+right("tests", cTests)+right("diff", cDiff)+right("review", cRev)+right("cost", cCost)+right("time", cTime))}
+	// The field columns that fit, in the order they were first reported.
+	room := inner - (4 + nameW + cDiff + cCost + cTime)
+	type col struct {
+		key string
+		w   int
+	}
+	var cols []col
+	for _, k := range r.Keys {
+		cw := min(max(lipgloss.Width(k), 4), cMax)
+		for _, c := range r.Columns {
+			if c.Agent.Result != nil {
+				cw = min(max(cw, lipgloss.Width(fieldCell(c.Agent.Result.Fields.Get(k)))), cMax)
+			}
+		}
+		cw += 2
+		if cw > room {
+			break
+		}
+		room -= cw
+		cols = append(cols, col{k, cw})
+	}
+	head := fit("RESULTS", 4+nameW)
+	for _, c := range cols {
+		head += right(c.key, c.w)
+	}
+	out := []string{" " + stFaint.Render(head+right("diff", cDiff)+right("cost", cCost)+right("time", cTime))}
 	if len(r.Columns) == 0 {
 		out = append(out, " "+stDim.Render("  no agent has reported a result yet"))
 	}
@@ -73,45 +112,26 @@ func drawCompare(r authapi.TaskResults, task *authapi.ThreadSummary, w, sel int,
 			mark = st.Render("❯ ")
 		}
 		name := a.Name
-		switch {
-		case c.Picked:
+		if c.PR {
 			name += " ◆"
-		case c.Recommended:
-			name += " ★"
 		}
 		ns := stText
 		if i == sel && keys {
 			ns = stBold
 		}
-		tests, tst := "–", stDim
-		if c.Working {
-			tests, tst = "working", fg(hYellow)
-		} else if t := a.Result.Tests; t != nil && (t.Passed > 0 || t.Failed > 0) {
-			tests = fmt.Sprintf("%d/%d", t.Passed, t.Passed+t.Failed)
-			if c.TestsPass != nil && *c.TestsPass {
-				tests, tst = tests+" ✓", fg(hGreen)
-			} else {
-				tests, tst = tests+" ✗", fg(hRed)
+		cells := ""
+		for _, k := range cols {
+			v, st := "–", stDim
+			if c.Working {
+				v, st = "…", fg(hYellow)
+			} else if x := a.Result.Fields.Get(k.key); x != nil {
+				v, st = fieldCell(x), stText
 			}
-		} else if c.TestsPass != nil && !*c.TestsPass {
-			tests, tst = "failed", fg(hRed)
+			cells += st.Render(right(v, k.w))
 		}
 		diff := "–"
-		if d := cmpDiff(c); d.Known {
+		if d := c.Diff; d.Known {
 			diff = fmt.Sprintf("+%d −%d", d.Added, d.Deleted)
-			if !c.Diff.Known {
-				diff += "?" // as the agent reported it; rux hasn't read it from git yet
-			}
-			if d.Files > 0 {
-				diff += fmt.Sprintf(" %df", d.Files)
-			}
-		}
-		rev, rst := "–", stDim
-		if c.Score != nil {
-			rev, rst = fmt.Sprintf("%.1f", *c.Score), stText
-		}
-		if n := len(c.ReviewRisks); n > 0 {
-			rev, rst = rev+fmt.Sprintf(" ⚠%d", n), fg(hYellow)
 		}
 		cost := "–"
 		if a.Cost > 0 {
@@ -120,44 +140,45 @@ func drawCompare(r authapi.TaskResults, task *authapi.ThreadSummary, w, sel int,
 		el := (time.Duration(c.ElapsedMS) * time.Millisecond).Round(time.Minute)
 		tm := fmt.Sprintf("%dm", int(el.Minutes()))
 		line := mark + fg(statusColor(agentDot(a.Status, a.NeedsInput))).Render("●") + " " + ns.Render(fit(name, nameW)) +
-			tst.Render(right(tests, cTests)) + stText.Render(right(diff, cDiff)) + rst.Render(right(rev, cRev)) + stText.Render(right(cost, cCost)) + stDim.Render(right(tm, cTime))
+			cells + stText.Render(right(diff, cDiff)) + stText.Render(right(cost, cCost)) + stDim.Render(right(tm, cTime))
 		out = append(out, " "+line)
 	}
-	for _, rv := range r.Reviewers {
-		s := rv.Agent.Name + ": " + strings.Join(strings.Fields(strings.NewReplacer("**", "", "`", "").Replace(rv.Agent.Result.Summary)), " ")
-		out = append(out, " "+stDim.Render(fit("  "+s, inner)))
+	// The selected agent's summary, under the table.
+	if n := len(r.Columns); n > 0 {
+		c := r.Columns[min(sel, n-1)]
+		if c.Agent.Result != nil {
+			s := c.Agent.Name + ": " + strings.Join(strings.Fields(strings.NewReplacer("**", "", "`", "").Replace(c.Agent.Result.Summary)), " ")
+			out = append(out, " "+stDim.Render(fit("  "+s, inner)))
+		}
+		if hidden := len(r.Keys) - len(cols); hidden > 0 {
+			out = append(out, " "+stFaint.Render(fit(fmt.Sprintf("  +%d more fields (widen the terminal, or open the results in the app)", hidden), inner)))
+		}
 	}
-	switch p := r.Pick; {
-	case p != nil:
-		s := "◆ picked " + p.Agent
+	if p := r.PR; p != nil {
+		s := "◆ " + p.Agent + "'s work"
 		if p.PR > 0 {
 			s += fmt.Sprintf(" · PR #%d", p.PR)
 		}
-		if p.Reason != "" {
-			s += " · " + p.Reason
-		}
 		out = append(out, " "+fg(hGreen).Render(fit("  "+s+" · not merged", inner)))
-	case r.Approval != nil:
-		// A pick the orchestrator (or auto-pick) asked for: confirm it in the app, or pick here (p).
-		s := "● confirm the pick in the app: " + r.Approval.Agent + " (commit " + shortCommit(r.Approval.Commit) + ")"
-		out = append(out, " "+fg(hYellow).Render(fit("  "+s, inner)))
-	case r.Compare:
-		s := "● needs your pick"
-		if task.NeedsPick || !r.Settings.Auto {
-			s += ": auto-pick is off"
-		}
-		switch {
-		case r.Decision.Clear:
-			s += " · " + r.Decision.Agent + " is the clear winner (" + r.Decision.Reason + ")"
-		case r.Decision.Suggest != "":
-			s += " · " + r.Decision.Suggest + " looks like the winner (" + r.Decision.SuggestReason + ")"
-		}
-		out = append(out, " "+fg(hYellow).Render(fit("  "+s, inner)))
 	}
-	return append(out, " "+stFaint.Render(strings.Repeat("─", min(inner, 4+nameW+cTests+cDiff+cRev+cCost+cTime))))
+	if d := r.Decision; d != nil {
+		out = append(out, " "+fg(hYellow).Render(fit("  ● asks you: "+d.Question, inner)))
+		for i, o := range d.Options {
+			s := fmt.Sprintf("    %d  %s", i+1, o.Label)
+			if o.ID == d.Default {
+				s += " (suggested)"
+			}
+			if o.Does != "" {
+				s += " · " + o.Does
+			}
+			out = append(out, " "+stText.Render(fit(s, inner)))
+		}
+		out = append(out, " "+stFaint.Render(fit("    x  decline", inner)))
+	}
+	return append(out, " "+stFaint.Render(strings.Repeat("─", min(inner, max(4+nameW+cDiff+cCost+cTime, inner-room)))))
 }
 
-// compareKeyPress takes a key while the compare table is up; ok false leaves it to the block.
+// compareKeyPress takes a key while the results table is up; ok false leaves it to the block.
 func (m *Model) compareKeyPress(task *authapi.ThreadSummary, s string) (bool, tea.Cmd) {
 	r := m.taskResults(task)
 	n := len(r.Columns)
@@ -178,51 +199,47 @@ func (m *Model) compareKeyPress(task *authapi.ThreadSummary, s string) (bool, te
 			return true, m.showConv(r.Columns[min(m.roster.rsel, n-1)].Agent.ID)
 		}
 		return true, nil
-	case "p":
-		if n == 0 {
+	case "x", "1", "2", "3", "4", "5", "6", "7", "8":
+		d := r.Decision
+		if d == nil {
+			return s != "x", nil
+		}
+		cl, tid, id := m.c, task.ID, d.ID
+		if s == "x" {
+			m.flash = "Declining…"
+			return true, func() tea.Msg {
+				out, err := cl.Decide(tid, id, "", true)
+				return decidedMsg{label: "declined", out: out, err: err}
+			}
+		}
+		i := int(s[0] - '1')
+		if i >= len(d.Options) {
 			return true, nil
 		}
-		c := r.Columns[min(m.roster.rsel, n-1)]
-		if c.Working {
-			m.flash = c.Agent.Name + " hasn't reported a result yet"
-			return true, nil
-		}
-		m.flash = "Picking " + c.Agent.Name + "…"
-		cl, tid, name := m.c, task.ID, c.Agent.Name
+		o := d.Options[i]
+		m.flash = "Answering " + o.Label + "…"
 		return true, func() tea.Msg {
-			p, err := cl.Pick(tid, name)
-			return pickedMsg{agent: name, pick: p, err: err}
+			out, err := cl.Decide(tid, id, o.ID, false)
+			return decidedMsg{label: o.Label, out: out, err: err}
 		}
 	}
 	return false, nil
 }
 
-// pickedText is the flash after a pick.
-func pickedText(msg pickedMsg) string {
+// decidedText is the flash after an answer.
+func decidedText(msg decidedMsg) string {
 	if msg.err != nil {
-		return "Couldn't pick " + msg.agent + ": " + msg.err.Error()
+		return "Couldn't answer: " + msg.err.Error()
 	}
-	s := "Picked " + msg.agent
+	if msg.out.Declined {
+		return "Declined"
+	}
+	s := "Answered " + msg.label
 	switch {
-	case msg.pick.PR > 0:
-		s += fmt.Sprintf(": PR #%d (not merged)", msg.pick.PR)
-	case msg.pick.Error != "":
-		s += ": " + msg.pick.Error
+	case msg.out.Error != "":
+		s += ": " + msg.out.Action + " failed: " + msg.out.Error
+	case msg.out.Result != "":
+		s += ": " + msg.out.Result
 	}
 	return s
-}
-
-// cmpDiff is a column's diff size: rux's own (from git) when it has one, else the reported.
-func cmpDiff(c authapi.ResultColumn) authapi.DiffSize {
-	if c.Diff.Known {
-		return c.Diff
-	}
-	return c.ReportedDiff
-}
-
-func shortCommit(c string) string {
-	if len(c) > 7 {
-		return c[:7]
-	}
-	return c
 }

@@ -389,7 +389,7 @@ func agentExtra(task *authapi.ThreadSummary, id string) string {
 	if a.Usage != nil {
 		u = fmt.Sprintf("%v|%s|%v", a.Usage.Tokens, a.Usage.Plan, a.Usage.Quota)
 	}
-	return fmt.Sprintf("%v|%s|%s|%s|%s|%s|%s|%t|%s", a.Budget, a.Account, a.Provider, a.Role, a.Branch, a.Placement, a.Worktree, a.ReadOnly, u)
+	return fmt.Sprintf("%v|%s|%s|%s|%s|%s|%s|%s|%s", a.Budget, a.Account, a.Provider, a.Role, a.Branch, a.Workspace, a.Worktree, a.Access, u)
 }
 
 // Column widths of the block.
@@ -469,23 +469,31 @@ func drawRoster(rows []rosterRow, w, sel int, keys bool, spend *authapi.TaskSpen
 	return append(out, " "+stFaint.Render(strings.Repeat("─", fixed+engW+stateW)))
 }
 
-// agentWhere says where an agent works (#53 phase 3): "shared guest · wt/impl-a" (a worktree in
-// its task's guest), with "read-only" for a reviewer's, or "own guest".
+// agentWhere says where an agent works: "shared guest · wt/impl-a" (a worktree in its task's
+// guest), "shared guest · checkout", "shared guest · no checkout" or "own guest", with "read"
+// for read access.
 func agentWhere(a authapi.AgentSummary) string {
-	switch a.Placement {
-	case "shared":
+	s := ""
+	switch a.Workspace {
+	case authapi.WorkspaceWorktree:
 		wt := a.Worktree
 		if i := strings.Index(wt, "/.rux/wt/"); i >= 0 {
 			wt = wt[i+len("/.rux/"):]
 		}
-		if a.ReadOnly {
-			return "shared guest · read-only · " + wt
-		}
-		return "shared guest · " + wt
-	case "own":
-		return "own guest"
+		s = "shared guest · " + wt
+	case authapi.WorkspaceShared:
+		s = "shared guest · checkout"
+	case authapi.WorkspaceNone:
+		s = "shared guest · no checkout"
+	case authapi.WorkspaceOwnGuest:
+		s = "own guest"
+	default:
+		return ""
 	}
-	return ""
+	if a.Access == authapi.AccessRead {
+		s += " · read"
+	}
+	return s
 }
 
 // drawAgentBar is an agent's bar, w wide: its name, engine and state; the task it's in; what it
@@ -763,7 +771,10 @@ func (m *Model) agentChips(back string) []string {
 		return []string{chip("enter", "send"), chip("@name", "one agent"), chip("esc", "agents"), chip("tab", "list"), chip("ctrl+c", "quit")}
 	}
 	if m.convID == task.ID && m.roster.results {
-		return []string{chip("↑↓", "agent"), chip("p", "pick (opens a PR)"), chip("enter", "open agent"), chip("r", "agents"), chip("esc", "back")}
+		if task.Decision != nil {
+			return []string{chip("1-"+strconv.Itoa(len(task.Decision.Options)), "answer"), chip("x", "decline"), chip("↑↓", "agent"), chip("enter", "open agent"), chip("r", "agents")}
+		}
+		return []string{chip("↑↓", "agent"), chip("enter", "open agent"), chip("r", "agents"), chip("esc", "back")}
 	}
 	if m.convID != task.ID {
 		return []string{chip("[ ]", "prev/next agent"), chip("x", "interrupt"), chip("esc", "back to the task"), chip("enter", "message it"), chip("↑↓", "scroll")}

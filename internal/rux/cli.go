@@ -450,12 +450,11 @@ rux project accounts [PROJECT] PROVIDER=ACCOUNT...    choose them, such as anthr
 rux project accounts [PROJECT] --clear                every provider uses its default account again
 rux project accounts [PROJECT] --json                 the project as JSON`,
 						long: "Named accounts come from rix (rix auth claude --account NAME, rix secret set KEY --account NAME;\nrix account ls lists them). A thread pins its project's accounts when it starts: changing them\naffects new threads only. Sub-agents use their parent's."},
-					{name: "autopick", aliases: []string{"auto-pick"}, args: true, summary: "whether rux keeps a fan-out's clear winner without asking (off by default)",
-						usage: `rux project autopick [PROJECT]                  the setting
-rux project autopick [PROJECT] on|off           turn it on or off
-rux project autopick [PROJECT] --max-lines N    the largest diff (lines added + deleted) it keeps (0: 400)
-rux project autopick [PROJECT] --json           as JSON`,
-						long: "After a task's agents report (a fan-out, such as /bake-off), rux keeps one agent's work only\nwhen it's a clear winner on evidence rux works out itself: rux ran the tests in a fresh checkout\nof each agent's commit and only that agent's pass; the reviewer flagged no risk for it; and its\ndiff from git is under the size limit. What agents report about their own tests is advisory:\nthen rux asks you to confirm instead, in the task's compare view. Either way you're notified,\nand you can switch the pick. Keeping opens a PR; rux never merges."},
+					{name: "workspace", args: true, summary: "where a project's task agents work by default",
+						usage: `rux project workspace [PROJECT]                                  the setting
+rux project workspace [PROJECT] auto|worktree|shared|own-guest   set it
+rux project workspace [PROJECT] --json                           as JSON`,
+						long: "A task's agents work where start_thread's workspace says; this is the default when it doesn't.\nauto (the default): a git worktree and branch of the task's checkout, in the task's guest, when\nthe task has one to share, else a guest of its own. worktree, shared (the task's checkout itself)\nand own-guest make that the default. Memory is advisory: rux warns when agents may not fit, and\ninstalls a missing agent CLI into the task's guest rather than starting another guest."},
 					{name: "budget", args: true, summary: "show or set the default spend limit of a project's tasks",
 						usage: `rux project budget [PROJECT]                     the default task limit
 rux project budget [PROJECT] --usd N [--tokens N] set it (0 removes one), such as --usd 10 or --tokens 5M

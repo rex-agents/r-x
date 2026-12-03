@@ -289,12 +289,15 @@ project (managers included), `send_message` reaches any of them, and `start_thre
 `project`. It's told to hand work inside one project to that project's manager, and to start workers
 itself for quick or cross-project jobs. The monitor is on its own button (`m`).
 
-## Auto-pick
+## Where a task's agents work
 
-After a task's agents report (a fan-out, such as `/bake-off`), rux can keep a **clear winner**'s work
-without asking. It's **off by default**; turn it on per project in its settings (**results → auto-pick
-clear winners**, with the largest diff it keeps, 400 lines by default), with
-`rux project autopick [PROJECT] on|off [--max-lines N]`, or with
-`PATCH /api/projects/{id} {"auto_pick": true, "auto_pick_max_lines": 250}`. The rules, and what a pick does
-(a PR from the agent's branch; never a merge), are in
-[results, compare and pick](lead-and-sub-agents.md#results-compare-and-pick).
+A task's agents share the task's guest by default, each in a worktree of its own. A project's
+**`agent_workspace_default`** changes what they get when the orchestrator doesn't say: `auto` (the
+default: a worktree when it can, a guest of its own when it can't), `worktree`, `shared` (the task's
+checkout itself) or `own-guest`. Set it in the project's settings (**agents**), with
+`rux project workspace [PROJECT] [auto|worktree|shared|own-guest]`, or with
+`PATCH /api/projects/{id} {"agent_workspace_default": "own-guest"}`. The orchestrator can still ask for any
+mode per agent, `none` included; see [workspaces and access](lead-and-sub-agents.md#workspaces-and-access).
+The auto-pick settings of earlier builds (`auto_pick`, `auto_pick_max_lines`, `auto_pick_reviewer`) are
+ignored: rux never keeps an agent's work without your answer to a
+[decision](lead-and-sub-agents.md#decisions).

@@ -127,12 +127,12 @@ func TestWebSharedTask(t *testing.T) {
 	if c := text(`#tstrip .acard[data-agent="impl-claude"] .wt`); c != "wt/impl-claude" {
 		t.Errorf("impl-claude's worktree tag: %q", c)
 	}
-	if c := text(`#tstrip .acard[data-agent="critic"] .wt`); c != "read-only · wt/critic" {
+	if c := text(`#tstrip .acard[data-agent="critic"] .wt`); c != "read · wt/critic" {
 		t.Errorf("critic's tag: %q", c)
 	}
 	var g string
 	b.eval(`document.querySelector("#tstrip .gshare").textContent + " | " + document.querySelector("#tstrip .gshare").title`, &g)
-	if !strings.Contains(g, "shared guest rv-acme-shop-7f2a91c3d4e5") || !strings.Contains(g, "6 GiB of 8 GiB") || !strings.Contains(g, "they share its CPU, memory and disk") {
+	if !strings.Contains(g, "shared guest rv-acme-shop-7f2a91c3d4e5") || !strings.Contains(g, "~3 GiB of 8 GiB") || !strings.Contains(g, "they share its CPU, memory and disk") {
 		t.Errorf("the guest chip: %q", g)
 	}
 	if n := text(`#tstrip .acard[data-agent="orchestrator"] .wt`); n != "" {
@@ -143,9 +143,9 @@ func TestWebSharedTask(t *testing.T) {
 
 	// An agent's side panel: where it works; its diff, from its branch.
 	b.eval(`document.querySelector('#tstrip .acard[data-agent="impl-claude"]').click()`, nil)
-	waitJS("the agent's page", `location.hash === "#/t/T/a/impl-claude" && !!document.querySelector('.agside .akv[data-where="shared"]')`)
-	where := text(`.agside .akv[data-where="shared"]`)
-	for _, want := range []string{"shared · rv-acme-shop-7f2a91c3d4e5 (8 GiB)", "/.rux/wt/impl-claude", "task/cart-rounding/impl-claude", "cart-rounding", "shares the guest's CPU, memory and disk with 2 other agents"} {
+	waitJS("the agent's page", `location.hash === "#/t/T/a/impl-claude" && !!document.querySelector('.agside .akv[data-where="worktree"]')`)
+	where := text(`.agside .akv[data-where="worktree"]`)
+	for _, want := range []string{"the task's · rv-acme-shop-7f2a91c3d4e5 (8 GiB)", "write", "/.rux/wt/impl-claude", "task/cart-rounding/impl-claude", "cart-rounding", "shares the guest's CPU, memory and disk with 2 other agents"} {
 		if !strings.Contains(where, want) {
 			t.Errorf("where lacks %q:\n%s", want, where)
 		}
@@ -166,8 +166,8 @@ func TestWebSharedTask(t *testing.T) {
 	b.eval(`document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`, nil)
 	waitJS("the diff to close, staying on the agent", `!document.querySelector(".dlg-diff") && location.hash === "#/t/T/a/impl-claude"`)
 	b.navigate(srv.URL + "/#/t/T/a/critic")
-	waitJS("the critic's page", `!!document.querySelector('.agside .akv[data-where="shared"]')`)
-	if w := text(`.agside .akv[data-where="shared"]`); !strings.Contains(w, "read-only: can't write or push") || !strings.Contains(w, "none (read-only, detached)") {
+	waitJS("the critic's page", `!!document.querySelector('.agside .akv[data-where="worktree"]')`)
+	if w := text(`.agside .akv[data-where="worktree"]`); !strings.Contains(w, "read: no editing tools, no pushes") || !strings.Contains(w, "none (detached)") {
 		t.Errorf("the critic's where:\n%s", w)
 	}
 	var btns []string
@@ -178,33 +178,32 @@ func TestWebSharedTask(t *testing.T) {
 		}
 	}
 
-	// The compare view: in-app diffs for shared agents, and a pick merges.
+	// The results: in-app diffs for worktree agents (rux's own size, from git), none for the reader.
 	for _, id := range []string{"A", "B", "C"} {
 		th[id].mu.Lock()
 		th[id].meta.Status = "idle"
 		th[id].mu.Unlock()
 	}
 	for id, args := range map[string]string{
-		"A": `{"summary":"Rounds once, at the end.","status":"ok","tests":{"passed":41,"failed":0},"diff_stat":"+9 -3 in 2 files"}`,
-		"B": `{"summary":"SumExact (big.Rat).","status":"ok","tests":{"passed":38,"failed":2},"diff_stat":"+8 -4 in 2 files"}`,
-		"C": `{"summary":"Recommend impl-claude.","status":"ok","review":{"recommend":"impl-claude","scores":{"impl-claude":8.6,"impl-codex":7.4}}}`,
+		"A": `{"summary":"Rounds once, at the end.","fields":{"tests":"41 passed"}}`,
+		"B": `{"summary":"SumExact (big.Rat).","fields":{"tests":"38 passed, 2 failed"}}`,
+		"C": `{"summary":"Recommend impl-claude.","fields":{"recommend":"impl-claude"}}`,
 	} {
 		if _, err := s.callManagerTool(th[id], "report_result", json.RawMessage(args)); err != nil {
 			t.Fatal(err)
 		}
+		s.noteWork(context.Background(), th[id])
 	}
-	if br := th["A"].view().Result.Branch; br != "task/cart-rounding/impl-claude" {
-		t.Errorf("report_result's branch: %q", br)
-	}
-	s.afterFanIn(context.Background(), th["T"])
 	b.navigate(srv.URL + "/#/t/T/results")
-	waitJS("the compare view", `document.querySelectorAll(".cmp .ccol").length === 2 && !!document.querySelector('.ccol[data-agent="impl-codex"] button[data-diff]') && document.querySelector(".res").textContent.includes("Picking builds")`)
-	if n := text(`.res`); !strings.Contains(n, "Picking builds rux/task-T from the base") || !strings.Contains(n, "in a worktree of its own") || !strings.Contains(n, "← rux/task-T") {
-		t.Errorf("the pick note: %s", n)
+	waitJS("the results", `document.querySelectorAll(".rtab thead th.rh").length === 3 && !!document.querySelector('.rtab tr[data-key="diff"] button[data-diff="impl-codex"]')`)
+	if d := text(`.rtab tr[data-key="diff"] td[data-agent="impl-claude"]`); !strings.Contains(d, "+") || !strings.Contains(d, "2 files") {
+		t.Errorf("impl-claude's diff: %q", d)
 	}
-	b.eval(`document.querySelector(".ccol .cf").scrollIntoView({ block: "center" })`, nil)
-	shot("shared-compare")
-	b.eval(`document.querySelector('.ccol[data-agent="impl-codex"] button[data-diff]').click()`, nil)
+	if d := text(`.rtab tr[data-key="diff"] td[data-agent="critic"]`); strings.Contains(d, "view") {
+		t.Errorf("the reader's diff cell: %q", d)
+	}
+	shot("shared-results")
+	b.eval(`document.querySelector('.rtab tr[data-key="diff"] button[data-diff="impl-codex"]').click()`, nil)
 	waitJS("impl-codex's diff", `!!document.querySelector(".dlg-diff .dpatch") && document.querySelector(".dlg-diff .dpatch").innerText.includes("SumExact")`)
 	b.eval(`document.querySelector(".dlg-diff .dh button").click()`, nil)
 	waitJS("closed", `!document.querySelector(".dlg-diff")`)
@@ -218,7 +217,7 @@ func TestWebSharedTask(t *testing.T) {
 	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": true})
 	b.navigate(srv.URL + "/?phone#/t/T")
 	waitJS("the phone roster", `document.querySelectorAll("#tstrip .mroster .mrow").length === 4 && !!document.querySelector("#tstrip .mgs")`)
-	if g := text(`#tstrip .mgs`); g != "shared guest · 3 agents · 6 GiB of 8 GiB reserved" {
+	if g := text(`#tstrip .mgs`); g != "shared guest · 3 agents · ~3 GiB of 8 GiB" {
 		t.Errorf("the phone's guest line: %q", g)
 	}
 	if w := b.evalInt(`document.documentElement.scrollWidth`); w > 390 {

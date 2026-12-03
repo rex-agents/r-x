@@ -323,7 +323,7 @@ func resolveSkills(p skillPolicy, host, repo []rix.SkillInfo) []string {
 // skillRow is one skill in the settings list.
 type skillRow struct {
 	rix.SkillInfo
-	Source   string   `json:"source"`              // "host" or "repo"
+	Source   string   `json:"source"`              // "host", "repo" or "rux" (a built-in workflow: /NAME expands it, nothing is copied)
 	On       bool     `json:"on"`                  // goes into this project's guests
 	AlwaysOn bool     `json:"always_on,omitempty"` // a repo skill: comes with the checkout
 	New      bool     `json:"new,omitempty"`       // appeared after a choose policy was saved
@@ -418,6 +418,11 @@ func (s *server) skillsViewFor(ctx context.Context, pid string) (*skillsView, er
 	}
 	v.Total = len(v.Skills)
 	v.On = len(on) + len(repo)
+	// rux's own workflows (builtin_skills.go), always there: rux expands /NAME in a message itself.
+	for _, n := range builtinSkills {
+		desc, _ := builtinSkillInfo(n)
+		v.Skills = append(v.Skills, skillRow{SkillInfo: rix.SkillInfo{Name: n, Description: desc, Roots: []string{}, Engines: []string{"claude-code", "codex", "harness"}}, Source: "rux", On: true, AlwaysOn: true})
+	}
 	if pid != "" {
 		v.Guests = s.skillGuests(pid)
 	}

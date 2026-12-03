@@ -116,12 +116,12 @@ func TestStartThreadAgentFields(t *testing.T) {
 		t.Errorf("reloaded: %+v", re.meta)
 	}
 
-	// Names are unique in the task, and some are reserved; shared placement isn't there yet.
+	// Names are unique in the task, and some are reserved; a guest to share is needed for a workspace in it.
 	for args, want := range map[string]string{
 		`{"prompt":"x","name":"impl-codex"}`:      "already has an agent named impl-codex",
 		`{"prompt":"x","name":"orchestrator"}`:    "reserved",
 		`{"prompt":"x","name":"Bad Name"}`:        "lowercase",
-		`{"prompt":"x","placement":"shared"}`:     "placement shared:",
+		`{"prompt":"x","placement":"shared"}`:     "workspace worktree:",
 		`{"prompt":"x","engine":"gemini-cli"}`:    `engine is "claude-code", "codex" or "harness"`,
 		`{"prompt":"x","account":"anthropic@no"}`: "no anthropic account named no",
 	} {
@@ -277,35 +277,29 @@ func TestReportResult(t *testing.T) {
 	if _, err := s.callManagerTool(task, "report_result", json.RawMessage(`{"summary":"x"}`)); err == nil || !strings.Contains(err.Error(), "another thread started") {
 		t.Errorf("a task reporting: %v", err)
 	}
-	for args, want := range map[string]string{`{"summary":" "}`: "summary is required", `{"summary":"x","status":"great"}`: `"ok", "failed" or "partial"`} {
-		if _, err := s.callManagerTool(a, "report_result", json.RawMessage(args)); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: %v", args, err)
-		}
+	if _, err := s.callManagerTool(a, "report_result", json.RawMessage(`{"summary":" "}`)); err == nil || !strings.Contains(err.Error(), "summary is required") {
+		t.Errorf("no summary: %v", err)
 	}
-	out := toolText(t)(s.callManagerTool(a, "report_result", json.RawMessage(`{"summary":"Summed exactly, rounded once.","status":"ok","tests":{"passed":41,"failed":0,"cmd":"go test ./cart/..."},"diff_stat":"+82 -7 in 2 files","risks":["invoices round per line"],"branch":"task/cart.impl-claude"}`)))
+	out := toolText(t)(s.callManagerTool(a, "report_result", json.RawMessage(`{"summary":"Summed exactly, rounded once.","status":"great, honestly","fields":{"tests":"41 passed","risks":"invoices round per line"},"branch":"task/cart.impl-claude"}`)))
 	if !strings.Contains(out, "Reported") {
 		t.Fatal(out)
 	}
 	r := a.view().Result
-	if r == nil || r.Summary != "Summed exactly, rounded once." || r.Tests == nil || r.Tests.Passed != 41 || r.Tests.Cmd != "go test ./cart/..." ||
-		r.DiffStat != "+82 -7 in 2 files" || len(r.Risks) != 1 || r.Branch != "task/cart.impl-claude" || r.Reported == "" {
+	if r == nil || r.Summary != "Summed exactly, rounded once." || r.Status != "great, honestly" || r.Fields.Get("tests") != "41 passed" ||
+		r.Branch != "task/cart.impl-claude" || r.Reported == "" {
 		t.Fatalf("result: %+v", r)
 	}
-	if re, _ := openThread(a.dir, nil); re.meta.Result == nil || re.meta.Result.Tests.Passed != 41 {
+	if re, _ := openThread(a.dir, nil); re.meta.Result == nil || re.meta.Result.Fields.Get("tests") != "41 passed" {
 		t.Errorf("not saved: %+v", re.meta.Result)
 	}
-	// A sentence works for tests too.
-	if tt := parseTests(json.RawMessage(`"all green"`)); tt == nil || tt.Text != "all green" {
-		t.Errorf("tests as text: %+v", tt)
-	}
-	if ro := s.rosterOf(task); ro.Agents[0].Result == nil || ro.Agents[0].Result.DiffStat != "+82 -7 in 2 files" {
+	if ro := s.rosterOf(task); ro.Agents[0].Result == nil || ro.Agents[0].Result.Fields.Get("risks") != "invoices round per line" {
 		t.Errorf("roster: %+v", ro.Agents[0])
 	}
 	tl, _ := s.timeline(task, "", "", 0, 100)
 	if !hasItem(tl, "result", "impl-claude") {
 		t.Errorf("timeline: %+v", tl)
 	}
-	if rt := toolText(t)(s.callManagerTool(task, "read_thread", json.RawMessage(`{"thread_id":"A"}`))); !strings.Contains(rt, "tests: 41 passed, 0 failed (go test ./cart/...)") || !strings.Contains(rt, "risk: invoices round per line") {
+	if rt := toolText(t)(s.callManagerTool(task, "read_thread", json.RawMessage(`{"thread_id":"A"}`))); !strings.Contains(rt, "tests: 41 passed") || !strings.Contains(rt, "risks: invoices round per line") {
 		t.Errorf("read_thread:\n%s", rt)
 	}
 	a.mu.Lock()
