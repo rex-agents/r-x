@@ -115,3 +115,12 @@ func (l *limitWriter) Write(p []byte) (int, error) {
 	l.done += int64(n)
 	return n, err
 }
+
+// SetReleaseKey replaces the key checksums.txt is checked against ("" skips the check) and
+// returns a function that restores it. For tests in other packages, whose fake releases
+// aren't signed.
+func SetReleaseKey(key string) (restore func()) {
+	old := releaseKey
+	releaseKey = key
+	return func() { releaseKey = old }
+}
