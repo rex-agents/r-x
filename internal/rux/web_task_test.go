@@ -419,6 +419,12 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 		document.querySelector("#toptools [aria-label='New thread']").offsetWidth === 0 &&
 		document.querySelector("#work-compose").offsetWidth > 0`)
 	p.notWiderThan(390)
+	p.wait("icon-only List toggle with hover text", `document.querySelector("#toptools [aria-label='List view'] svg").getBoundingClientRect().width > 0 &&
+		document.querySelector("#toptools [aria-label='List view']").title === "List view" &&
+		document.querySelector("#work-compose").title === "New thread" &&
+		document.querySelector("#work-controls").title === "Work view options"`)
+	p.b.eval(`requestAnimationFrame(() => requestAnimationFrame(() => { window.listControlsPainted = true; }))`, nil)
+	p.wait("the painted List controls", `window.listControlsPainted === true`)
 	p.shot("phone-work-options.png")
 	p.b.navigate(p.url + "/#/home/today?view=daily&layout=tree")
 	p.wait("the Tree header", `document.querySelector(".pack.treeview") && document.querySelector("#tree-heading").offsetWidth > 0 &&

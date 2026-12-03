@@ -1681,6 +1681,9 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   }
   body:has(.pack:is(.daily, .all-time)) #work-controls[aria-expanded="false"] ~ #toptools:not(:focus-within) { display: none; }
   body:has(.pack:is(.daily, .all-time)) #toptools [aria-label="New thread"] { display: none; }
+  body:has(.pack:is(.daily, .all-time)) #toptools .work-tool-icon { display: inline-flex; }
+  body:has(.pack:is(.daily, .all-time)) #toptools .work-tool-label { display: none; }
+  body:has(.pack:is(.daily, .all-time)) #toptools .work-icon-tool { align-items: center; justify-content: center; min-width: 32px; min-height: 36px; }
   body:has(.pack:is(.daily, .all-time)) .app-tabs a { display: flex; flex-direction: column; gap: 2px; min-height: 58px; min-width: 64px; }
   body:has(.pack:is(.daily, .all-time)) .app-tabs svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 }
@@ -1713,10 +1716,10 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   <a class="diskchip" id="topdisk" href="#/monitor" hidden></a>
   <div class="upd" id="topupd" hidden></div>
   <button type="button" class="palette-trigger">Search <kbd>⌘K</kbd></button>
-  <button type="button" id="work-controls" class="icon-btn" aria-label="Work view options" aria-controls="toptools" aria-expanded="false">
+  <button type="button" id="work-controls" class="icon-btn" title="Work view options" aria-label="Work view options" aria-controls="toptools" aria-expanded="false">
     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18"/></svg>
   </button>
-  <a id="work-compose" class="icon-btn" href="#/new" aria-label="New thread">
+  <a id="work-compose" class="icon-btn" href="#/new" title="New thread" aria-label="New thread">
     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6M11 13l1-4 7-7 3 3-7 7z"/></svg>
   </a>
   <div class="pack-tools" id="toptools"></div>
@@ -3091,7 +3094,7 @@ function showPack() {
           fopt("daily", "Daily", "today, then earlier days"), fopt("all", "All time", "every project and thread")) : null) : null,
       h("div", { class: "seg2", role: "group", "aria-label": "Layout" }, seg("list", "List"), seg("tree", "Tree")),
       h("a", { class: "work-icon-tool", "aria-label": "New thread", title: "New thread", href: "#/new/p/" + encodeURIComponent(packSel.project || "scratch") }, toolIcon("compose"), toolLabel("+ thread")),
-      h("a", { class: "work-icon-tool", "aria-label": "New project", title: "New project", href: "#/new-project" }, toolIcon("folder"), toolLabel("+ project")),
+      h("a", { class: "work-icon-tool", "aria-label": "New project", title: "New project", href: "#/new-project" }, toolIcon("folderAdd"), toolLabel("+ project")),
       h("label", {}, h("input", { type: "checkbox", checked: packArchived, onchange: (e) => { packArchived = e.target.checked; draw(); } }), " archived")].filter(Boolean));
 
     // What each node says.
@@ -3132,6 +3135,7 @@ function showPack() {
     root.classList.toggle("daily", isDaily);
     root.classList.toggle("all-time", mode === "list" && !isDaily);
     workTitle.textContent = isDaily ? "Today" : "All time";
+    compose.replaceChildren(workIcon(mode === "list" ? "folder" : "compose", 19));
     compose.href = "#/new" + (packSel.project != null ? "/p/" + encodeURIComponent(packSel.project || "scratch") : "");
     if (mode === "tree") drawTree(); else if (isDaily) drawDaily(); else drawList();
 
@@ -4124,6 +4128,7 @@ const WORK_ICON_PATHS = {
   calendar: "M4 3h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM2 7h12M5 2v3m6-3v3",
   compose: "M13 9.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h3.5M11.5 1.5 14.5 4.5 8.5 10.5H5.5V7.5z",
   folder: "M1.5 4.5a1 1 0 0 1 1-1h3.5l1.5 1.5h6a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z",
+  folderAdd: "M1.5 4.5a1 1 0 0 1 1-1h3.5l1.5 1.5h6a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1zM8 7v5m-2.5-2.5h5",
   lead: "M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3M3.6 3.6l2 2M10.4 10.4l2 2M3.6 12.4l2-2M10.4 5.6l2-2",
 };
 const workIcon = (name, size = 15) => ico(WORK_ICON_PATHS[name], size, { viewBox: "0 0 16 16", "stroke-width": 1.4 });
