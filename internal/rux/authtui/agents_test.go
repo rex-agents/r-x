@@ -513,3 +513,22 @@ func TestBossThreadsAreThreads(t *testing.T) {
 		t.Errorf("a task's agent's composer: %q", c.Placeholder)
 	}
 }
+
+// Another authority's thread takes messages on the pack leader, and is read-only on another
+// member, whose composer says where to act on it.
+func TestConvRemoteThread(t *testing.T) {
+	th := &authapi.ThreadSummary{ID: "T", Title: "fix it", Authority: "b"}
+	if c := buildConv(convSource{t: th, here: "a", leader: "a"}); c.ReadOnly {
+		t.Errorf("read-only on the leader: %+v", c)
+	}
+	if c := buildConv(convSource{t: th, here: "b", leader: "a"}); c.ReadOnly {
+		t.Errorf("read-only on its own authority: %+v", c)
+	}
+	c := buildConv(convSource{t: th, here: "c", leader: "a"})
+	if !c.ReadOnly || c.Attach || c.Placeholder != "runs on b · read-only here: act on it on b or on the pack leader, a" {
+		t.Errorf("on member c: read-only %v, placeholder %q", c.ReadOnly, c.Placeholder)
+	}
+	if c := buildConv(convSource{t: th, here: "c", leader: "b"}); c.Placeholder != "runs on b · read-only here: act on it on b" {
+		t.Errorf("when b leads, on c: %q", c.Placeholder)
+	}
+}

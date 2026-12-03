@@ -357,3 +357,43 @@ func TestRemoteToolTimeout(t *testing.T) {
 		t.Errorf("a call to an authority that doesn't answer: %v after %s", err, time.Since(start))
 	}
 }
+
+// The web app on the pack leader offers a member's thread's actions; on another member, the
+// thread is read-only, and says where to act on it.
+func TestWebLeaderActsOnMembersThread(t *testing.T) {
+	a, b, c := leaderPack(t)
+	connectedThread(t, b, "TB", "")
+	waitInPack(t, a, "TB", "b")
+	waitInPack(t, c, "TB", "b")
+	for _, x := range []struct {
+		via    *testAuthority
+		leader bool
+	}{{a, true}, {c, false}} {
+		p := openWebPage(t, x.via.app.Config.Handler, "/#/t/TB", 390, 844, true)
+		p.wait("b's thread opens on "+x.via.s.authName(), `!!document.querySelector("#hdr .menu .icon-btn") && document.body.innerText.includes("work TB")`)
+		if x.leader {
+			p.wait("the composer takes a message on the leader", `!document.querySelector(".locked")`)
+		} else {
+			p.wait("the composer is locked on member c, naming b and the leader", `(() => {
+				const el = document.querySelector(".locked");
+				return !!el && el.querySelector("[aria-placeholder]")?.getAttribute("aria-placeholder") === "read-only · act on b or a";
+			})()`)
+		}
+		p.b.eval(`document.querySelector("#hdr .menu .icon-btn").click()`, nil)
+		if x.leader {
+			p.wait("the leader's menu archives and removes the guest, but doesn't share", `(() => {
+				const pop = document.querySelector(".menu-pop"), names = [...(pop?.querySelectorAll("button") || [])].map(b => b.textContent);
+				return !!pop && names.includes("archive") && names.includes("remove guest") && !names.some(n => n.startsWith("share")) &&
+					pop.innerText.includes("acted on there, as the pack leader");
+			})()`)
+			p.shot("phone-leader-member-thread-menu.png")
+		} else {
+			p.wait("member c's menu only reads", `(() => {
+				const pop = document.querySelector(".menu-pop"), names = [...(pop?.querySelectorAll("button") || [])].map(b => b.textContent);
+				return !!pop && !names.length && pop.innerText.includes("read-only here: act on it on b or on the pack leader, a");
+			})()`)
+			p.shot("phone-member-thread-menu.png")
+		}
+		p.noErrors()
+	}
+}

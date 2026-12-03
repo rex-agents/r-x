@@ -2167,6 +2167,7 @@ async function pollPack() {
   if (packFeedOn) return;
   try { packState = await api("GET", "/api/pack"); packLive = true; } catch { packLive = false; }
   drawStrip();
+  dispatchEvent(new Event("rux:pack")); // an open thread checks where it's acted on
 }
 if (FIXTURE) fetch("fixture.json").then(r => r.json()).then(f => { projects = f.projects || []; packState = f.pack; if (f.persona) { persona = f.persona; applyPersona(); if (!persona.setup) showSetup(); } drawStrip(); renderList(); }).catch(() => {});
 else { pollPack(); setInterval(pollPack, 10000); }
@@ -2972,6 +2973,7 @@ function packApply(name, data) {
     if (a) { const i = (a.threads = a.threads || []).findIndex(t => t.id === data.id); if (i < 0) a.threads.push(data); else a.threads[i] = data; }
   } else if (name === "pack.clients") packState.clients = data || [];
   for (const t of name === "thread.status" ? [data] : name === "pack" ? allThreads(packState) : []) if ((t.agents || []).length && !t.kind) taskIds.add(t.id);
+  if (name === "pack") dispatchEvent(new Event("rux:pack"));
 }
 // Subscribe to the feed (or the fixture); onChange runs after every update. Returns a stop function.
 function packFeed(onChange, onLive) {
@@ -5613,7 +5615,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
     const ew = elsewhereOf(m), elsewhere = ew.acts ? "" : ew.where;
     if (!sub) comp.setDisabled(m.kind === "lead.past" ? "an earlier day's lead session is read-only · talk to today's lead"
       : elsewhere ? `this thread runs on ${elsewhere} · read it here, and open the app on ${elsewhere}${ew.leader && ew.leader !== elsewhere ? ` or on the pack leader, ${ew.leader},` : ""} to message or act on it` : "",
-      m.kind === "lead.past" ? "past day's lead · read-only" : `runs on ${elsewhere} · read-only here`);
+      m.kind === "lead.past" ? "past day's lead · read-only" : ew.leader && ew.leader !== elsewhere ? `read-only · act on ${elsewhere} or ${ew.leader}` : `runs on ${elsewhere} · read-only here`);
     if (m.kind === "lead" && !isGuest()) comp.setPlaceholder("reply…", `Chat with ${leadName()}…`);
     working.hidden = !!sub || m.status !== "running";
     if (caughtUp && !document.hidden && !unseen.size) markSeen(m.id, m.replied);
@@ -6317,7 +6319,12 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const leave = () => { if (!restored) return; clearTimeout(posT); clearTimeout(seenT); const p = posNow(); putView({ ...(p || {}), seen: savedSeen }, true); };
   const onVis = () => { if (document.visibilityState === "visible") { refresh(); if (es && es.readyState === 2) connect(); } else leave(); };
   document.addEventListener("visibilitychange", onVis);
-  cleanup = () => { leave(); clearTimeout(rvTimer); if (embeddedDetails) card.remove(); stopAgFeed(); if (ag) { side.remove(); agentRail?.stop(); $("#tstrip").hidden = true; $("#tstrip-in").replaceChildren(); } main.removeEventListener("scroll", savePos); closed = true; es?.close(); olderIO.disconnect(); panel?.stop(); newReply?.remove(); io.disconnect(); document.removeEventListener("visibilitychange", onVisSeen); document.removeEventListener("click", closeMenu); document.removeEventListener("visibilitychange", onVis); removeEventListener("dragover", onDragOver); removeEventListener("dragleave", onDragLeave); removeEventListener("drop", onDrop); document.body.classList.remove("dropping"); };
+  // Where it's acted on (here, or on its authority) can change with the pack: its leader, or
+  // the pack view arriving after the thread.
+  let actsKey = JSON.stringify(elsewhereOf(meta));
+  const onPack = () => { const k = JSON.stringify(elsewhereOf(meta)); if (meta && k !== actsKey) { actsKey = k; setMeta(meta); } };
+  addEventListener("rux:pack", onPack);
+  cleanup = () => { removeEventListener("rux:pack", onPack); leave(); clearTimeout(rvTimer); if (embeddedDetails) card.remove(); stopAgFeed(); if (ag) { side.remove(); agentRail?.stop(); $("#tstrip").hidden = true; $("#tstrip-in").replaceChildren(); } main.removeEventListener("scroll", savePos); closed = true; es?.close(); olderIO.disconnect(); panel?.stop(); newReply?.remove(); io.disconnect(); document.removeEventListener("visibilitychange", onVisSeen); document.removeEventListener("click", closeMenu); document.removeEventListener("visibilitychange", onVis); removeEventListener("dragover", onDragOver); removeEventListener("dragleave", onDragLeave); removeEventListener("drop", onDrop); document.body.classList.remove("dropping"); };
 }
 
 
