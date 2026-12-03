@@ -344,7 +344,7 @@ func (l *placementLog) add(p Placement) {
 	l.m[p.ID] = issuedPlacement{p: p, at: now}
 }
 
-// take returns and forgets the placement id if this leader made it for authority.
+// take returns and drops the placement id if this leader made it for authority.
 func (l *placementLog) take(id, authority string) (Placement, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

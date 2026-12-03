@@ -83,7 +83,7 @@ func (v *vaultPolicy) saveLocked() {
 	}
 }
 
-// reset forgets the policy (a new pack, or this authority left).
+// reset drops the policy (a new pack, or this authority left).
 func (v *vaultPolicy) reset() {
 	v.mu.Lock()
 	defer v.mu.Unlock()

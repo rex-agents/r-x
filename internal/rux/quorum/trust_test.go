@@ -66,7 +66,7 @@ func TestMembersCantTakeLeadership(t *testing.T) {
 	waitFor(t, "c leads", 15*time.Second, func() bool { return c.n.IsLeader() })
 }
 
-// A rogue leader's writes to the replicated policy don't change what the vault host serves,
+// A leader's writes to the replicated policy don't change what the vault host serves,
 // and it can't rewrite a member's credential or claim to be the vault host itself.
 func TestVaultHostOwnsThePolicy(t *testing.T) {
 	nodes := createPack(t, "a", "b")
@@ -102,19 +102,19 @@ func TestVaultHostOwnsThePolicy(t *testing.T) {
 	if err := b.n.applyLocal(command{Op: cmdRemoveMember, Name: "a"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.n.applyLocal(command{Op: cmdAddMember, Member: &Member{Name: "a", URL: a.srv.URL, TokenHash: hashToken("forged")}}); err != nil {
+	if err := b.n.applyLocal(command{Op: cmdAddMember, Member: &Member{Name: "a", URL: a.srv.URL, TokenHash: hashToken("other")}}); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "the forged entry replicated", 10*time.Second, func() bool { return a.n.Config().Members["a"].TokenHash == hashToken("forged") })
+	waitFor(t, "the other entry replicated", 10*time.Second, func() bool { return a.n.Config().Members["a"].TokenHash == hashToken("other") })
 	req, _ := http.NewRequest("POST", a.srv.URL+"/quorum/vault", strings.NewReader(`{"name":"MY_TOKEN"}`))
-	req.Header.Set("Authorization", "Bearer a:forged")
+	req.Header.Set("Authorization", "Bearer a:other")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("the vault host's own name with a forged credential: %d", resp.StatusCode)
+		t.Fatalf("the vault host's own name with a wrong credential: %d", resp.StatusCode)
 	}
 }
 
