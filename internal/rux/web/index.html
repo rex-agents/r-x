@@ -982,7 +982,7 @@ body[data-bar] .back::after { content: none; }
 .composer-card.locked .prompt .ph::before { color: var(--muted); font-style: italic; }
 .chat-composer-grip, .chat-attach-icon { display: none; }
 body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card:not(.locked) .chat-composer-grip {
-  display: grid; place-items: center; align-self: center; width: 56px; height: 16px; min-height: 16px; margin: -5px auto 0;
+  display: grid; place-items: center; align-self: center; width: 56px; height: 10px; min-height: 10px; margin: -5px auto 0;
 }
 .chat-composer-grip::before { content: ""; width: 36px; height: 4px; border-radius: 4px; background: var(--line3); }
 body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) {
@@ -994,6 +994,8 @@ body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .co
 body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) .prompt { grid-area: 2 / 2; overflow: hidden; min-width: 0; }
 body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) :is(.mpill, .sendup:disabled) { display: none; }
 body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card:not(.locked, [data-draft], :focus-within) .sendup.stop { grid-area: 2 / 3; }
+body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card:not(.locked):focus-within { padding-top: 10px; }
+body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card:not(.locked):focus-within .chat-composer-grip { display: none; }
 body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card:not(.locked):focus-within .prompt { min-height: 96px; }
 body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card .attach-btn { width: 40px; height: 40px; border: 0; border-radius: 50%; justify-content: center; padding: 0; background: var(--accent-bg); color: var(--accent); }
 body[data-view="thread"]:is([data-work-panel], :not([data-panel])) #app #ftr .composer-card .attach-btn :is(.mo, .de) { display: none; }

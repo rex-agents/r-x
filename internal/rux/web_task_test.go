@@ -685,6 +685,15 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 			!doc.querySelector(".rvwrap") && !document.querySelector("#work-thread-tools .rvbtn");
 	})()`)
 	p.shot("desktop-work-thread.png")
+	p.b.eval(`document.querySelector(".apanel-f").contentDocument.querySelector("#ftr .prompt").focus()`, nil)
+	p.wait("reply text starts near the top when focused", `(() => {
+		const doc = document.querySelector(".apanel-f").contentDocument;
+		const card = doc.querySelector("#ftr .composer-card"), prompt = card.querySelector(".prompt");
+		return card.matches(":focus-within") &&
+			prompt.getBoundingClientRect().top - card.getBoundingClientRect().top < 16;
+	})()`)
+	p.shot("desktop-thread-composer-focused.png")
+
 	p.b.navigate(p.url + "/#/home/p/acme%2Fshop?view=daily")
 	p.wait("project settings in the card beneath the single toolbar", `(() => {
 		const doc = document.querySelector(".apanel-f")?.contentDocument;
