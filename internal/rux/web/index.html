@@ -6001,21 +6001,25 @@ async function pwaRegister() {
 addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); pwa.installEvt = e; pwaChanged(); });
 addEventListener("appinstalled", () => { pwa.installEvt = null; pwa.installed = true; pwaChanged(); });
 
-// What this device shows, so the authority doesn't notify about the conversation on screen.
-// Opening a thread also makes its finished turns notify.
+// What this tab shows (the route, its project, whether it's the lead), so the authority doesn't
+// notify any of the user's devices about what's on screen. Opening a thread also makes its
+// finished turns notify.
 let viewBeat = 0;
+const viewTab = Math.random().toString(36).slice(2, 12);
 function pwaViewing() {
-  if (FIXTURE || PANEL) return;
+  if (FIXTURE || PANEL || isGuest()) return;
   const visible = document.visibilityState === "visible";
   const route = location.hash || "#/";
-  const m = route.match(/^#\/t\/([^/]+)$/);
-  const body = { endpoint: pwa.sub?.endpoint || "", route, thread: m ? decodeURIComponent(m[1]) : "", visible };
-  if (!body.endpoint && !body.thread) return;
+  const m = route.match(/^#\/t\/([^/]+)$/), tm = route.match(/^#\/t\/([^/]+)/), pm = route.match(/^#\/p\/([^/]+)/);
+  const t = tm ? threads.find(x => x.id === decodeURIComponent(tm[1])) : null;
+  const lead = route === "#/lead" || t?.kind === "lead";
+  const project = lead ? "" : pm ? decodeURIComponent(pm[1]) : t?.project || "";
+  const body = { view: viewTab, endpoint: pwa.sub?.endpoint || "", route, thread: m ? decodeURIComponent(m[1]) : "", project, lead, visible };
   const data = JSON.stringify(body);
   if (!visible && navigator.sendBeacon) navigator.sendBeacon("/api/push/viewing", new Blob([data], { type: "application/json" }));
   else fetch("/api/push/viewing", { method: "POST", headers: { "Content-Type": "application/json" }, body: data, keepalive: true }).catch(() => {});
   clearTimeout(viewBeat);
-  if (visible && body.endpoint) viewBeat = setTimeout(pwaViewing, 45e3);
+  if (visible) viewBeat = setTimeout(pwaViewing, 45e3);
 }
 document.addEventListener("visibilitychange", pwaViewing);
 addEventListener("hashchange", () => setTimeout(pwaViewing, 0));
@@ -6166,6 +6170,7 @@ else api("GET", "/api/me").then(m => { if (m?.role) ME = m; }).catch(() => {}).f
   loadTheme(); loadPersona();
   if (isGuest()) document.body.dataset.guest = "1"; else loadPrefs();
   route();
+  pwaViewing();
 });
 </script>
 </body>
