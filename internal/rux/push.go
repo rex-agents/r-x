@@ -84,8 +84,10 @@ type pushFile struct {
 }
 
 type pushView struct {
-	route string
-	until time.Time
+	route   string
+	project string // the project it shows: its page, one of its threads or agents, its manager
+	lead    bool   // it shows the lead
+	until   time.Time
 }
 
 type pushPending struct {
@@ -101,7 +103,7 @@ type pushHub struct {
 	keyErr  error
 	devices []*pushDevice
 	opened  map[string]time.Time
-	viewing map[string]pushView // device id → the route it shows
+	viewing map[string]pushView // a page (its tab, or its device) → what it shows; any fresh one holds back notes about it
 	pending map[string]*pushPending
 	lastErr map[string]string // thread → its latest rux_error text, for the "failed" note
 	client  *http.Client
@@ -412,9 +414,9 @@ func pushPriority(kind string) int {
 }
 
 // pushWanted says whether a device gets a note: the device's toggles and projects, a finished
-// turn only for agents the user talks to (or opened), and not while the device is showing that
-// very conversation.
-func pushWanted(d *pushDevice, n authapi.PushNote, opened bool, viewing string) bool {
+// turn only for agents the user talks to (or opened), and not while the user is looking at what
+// it's about on any of their devices (seen: pushSeen of a fresh, visible page).
+func pushWanted(d *pushDevice, n authapi.PushNote, opened bool, seen bool) bool {
 	switch n.Kind {
 	case authapi.PushInput:
 		if !d.Prefs.Input {
@@ -436,7 +438,68 @@ func pushWanted(d *pushDevice, n authapi.PushNote, opened bool, viewing string) 
 	if len(d.Prefs.Projects) > 0 && n.URL != "#/lead" && !slices.Contains(d.Prefs.Projects, n.Project) {
 		return false
 	}
-	return viewing == "" || viewing != n.URL
+	return !seen
+}
+
+// pushLeadNote: the note is the lead's (its turns, its questions).
+func pushLeadNote(n authapi.PushNote) bool {
+	return n.URL == "#/lead" || strings.HasPrefix(n.URL, "#/lead/")
+}
+
+// pushSeen says whether a page showing v shows what note n is about: the lead's notes while it
+// shows the lead; a project's (its threads, workers, manager, decisions, results) while it shows
+// any route of that project; anything else while it shows the note's own route.
+func pushSeen(v pushView, n authapi.PushNote) bool {
+	if pushLeadNote(n) {
+		return v.lead || v.route == n.URL
+	}
+	if n.Project != "" && v.project == n.Project {
+		return true
+	}
+	return v.route != "" && v.route == n.URL
+}
+
+// pushSeenLocked says whether any page has a fresh report of showing what n is about. Every
+// device is the authority's one user, so a laptop looking at a project quiets the phone too.
+// Hold h.mu.
+func (h *pushHub) pushSeenLocked(n authapi.PushNote, now time.Time) bool {
+	for _, v := range h.viewing {
+		if now.Before(v.until) && pushSeen(v, n) {
+			return true
+		}
+	}
+	return false
+}
+
+var (
+	pushThreadRoute  = regexp.MustCompile(`^#/t/([^/]+)`)
+	pushProjectRoute = regexp.MustCompile(`^#/p/([^/]+)`)
+)
+
+// pushViewOf is what a page showing route shows, from what the page said (project, lead: older
+// pages send neither) and what the route names: #/lead, #/p/ID[/…], or #/t/ID[/…] for a thread
+// here (its sub-agents' and review routes included).
+func (s *server) pushViewOf(route, project string, lead bool) pushView {
+	v := pushView{route: route, project: project, lead: lead || route == "#/lead" || strings.HasPrefix(route, "#/lead/")}
+	if m := pushProjectRoute.FindStringSubmatch(route); m != nil && v.project == "" {
+		v.project, _ = url.PathUnescape(m[1])
+	}
+	if m := pushThreadRoute.FindStringSubmatch(route); m != nil {
+		id, _ := url.PathUnescape(m[1])
+		if t := s.get(id); t != nil {
+			meta := t.view()
+			switch {
+			case meta.Kind == "lead":
+				v.lead = true
+			case v.project == "":
+				v.project = meta.Project
+			}
+		}
+	}
+	if v.lead {
+		v.project = "" // the lead's turns, not every project's
+	}
+	return v
 }
 
 // ---- watching threads ----
@@ -562,13 +625,10 @@ func (s *server) pushDeliver(n authapi.PushNote) []authapi.PushResult {
 	h := s.pushes()
 	h.mu.Lock()
 	var to []*pushDevice
+	_, opened := h.opened[n.Thread]
+	seen := h.pushSeenLocked(n, time.Now())
 	for _, d := range h.devices {
-		_, opened := h.opened[n.Thread]
-		view := h.viewing[d.ID]
-		if time.Now().After(view.until) {
-			view.route = ""
-		}
-		if pushWanted(d, n, opened, view.route) {
+		if pushWanted(d, n, opened, seen) {
 			to = append(to, d)
 		}
 	}
@@ -889,12 +949,17 @@ func (s *server) handlePushTest(w http.ResponseWriter, r *http.Request) {
 	writeJSONResp(w, 200, s.pushSend(n, to))
 }
 
-// handlePushViewing is the page telling the authority what it shows, so a device isn't told
-// about the conversation it's looking at. Opening a thread also makes its turns notify.
+// pushViewsMax bounds the pages the authority remembers at once.
+const pushViewsMax = 256
+
+// handlePushViewing is the page telling the authority what it shows, so the user isn't told
+// about what they're looking at (pushSeen). Opening a thread also makes its turns notify. A
+// page names itself by its tab ("view") or its push subscription ("endpoint"); one that sends
+// neither can't take its report back, so it isn't kept.
 func (s *server) handlePushViewing(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Endpoint, Route, Thread string
-		Visible                 bool
+		Endpoint, Route, Thread, Project, View string
+		Visible, Lead                          bool
 	}
 	if json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&req) != nil {
 		httpErr(w, 400, "bad JSON")
@@ -904,13 +969,30 @@ func (s *server) handlePushViewing(w http.ResponseWriter, r *http.Request) {
 	if req.Visible && req.Thread != "" {
 		h.markOpened(req.Thread)
 	}
-	if req.Endpoint != "" {
-		h.mu.Lock()
-		id := pushDeviceID(req.Endpoint)
+	key := ""
+	if req.View != "" {
+		key = "view:" + clipText(req.View, 64)
+	} else if req.Endpoint != "" {
+		key = pushDeviceID(req.Endpoint)
+	}
+	if key != "" {
+		var v pushView
 		if req.Visible && req.Route != "" {
-			h.viewing[id] = pushView{route: req.Route, until: time.Now().Add(pushViewingFresh)}
+			v = s.pushViewOf(req.Route, req.Project, req.Lead) // before h.mu: it reads the thread
+		}
+		now := time.Now()
+		h.mu.Lock()
+		for k, old := range h.viewing {
+			if now.After(old.until) {
+				delete(h.viewing, k)
+			}
+		}
+		_, known := h.viewing[key]
+		if req.Visible && req.Route != "" && (known || len(h.viewing) < pushViewsMax) {
+			v.until = now.Add(pushViewingFresh)
+			h.viewing[key] = v
 		} else {
-			delete(h.viewing, id)
+			delete(h.viewing, key)
 		}
 		h.mu.Unlock()
 	}

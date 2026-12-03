@@ -8,11 +8,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -337,28 +339,173 @@ func TestPushWanted(t *testing.T) {
 	in := authapi.PushNote{Kind: authapi.PushInput, URL: "#/t/W", Project: "p1"}
 	leadFin := authapi.PushNote{Kind: authapi.PushFinished, URL: "#/lead", Direct: true}
 	for _, c := range []struct {
-		name    string
-		d       *pushDevice
-		n       authapi.PushNote
-		opened  bool
-		viewing string
-		want    bool
+		name   string
+		d      *pushDevice
+		n      authapi.PushNote
+		opened bool
+		seen   bool
+		want   bool
 	}{
-		{"a direct agent finishes", all, fin, false, "", true},
-		{"a worker finishes: its manager hears, not the user", all, wfin, false, "", false},
-		{"a worker the user opened finishes", all, wfin, true, "", true},
-		{"a worker needs input", all, in, false, "", true},
-		{"finished is off", quiet, fin, false, "", false},
-		{"input is on", quiet, in, false, "", true},
-		{"another project", p1, fin, false, "", false},
-		{"the lead is in every project", p1, leadFin, false, "", true},
-		{"the device shows that conversation", all, fin, false, "#/t/T", false},
-		{"the device shows another one", all, fin, false, "#/t/X", true},
+		{"a direct agent finishes", all, fin, false, false, true},
+		{"a worker finishes: its manager hears, not the user", all, wfin, false, false, false},
+		{"a worker the user opened finishes", all, wfin, true, false, true},
+		{"a worker needs input", all, in, false, false, true},
+		{"finished is off", quiet, fin, false, false, false},
+		{"input is on", quiet, in, false, false, true},
+		{"another project", p1, fin, false, false, false},
+		{"the lead is in every project", p1, leadFin, false, false, true},
+		{"the user is looking at it", all, fin, false, true, false},
+		{"the user is looking at it: input waits too", all, in, false, true, false},
 	} {
-		if got := pushWanted(c.d, c.n, c.opened, c.viewing); got != c.want {
+		if got := pushWanted(c.d, c.n, c.opened, c.seen); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}
+}
+
+func TestPushSeen(t *testing.T) {
+	task := authapi.PushNote{Kind: authapi.PushFinished, URL: "#/t/T", Project: "p1", Thread: "T"}
+	worker := authapi.PushNote{Kind: authapi.PushInput, URL: "#/t/W", Project: "p1", Thread: "W"}
+	manager := authapi.PushNote{Kind: authapi.PushFinished, URL: "#/p/p1", Project: "p1", Thread: "M"}
+	decision := authapi.PushNote{Kind: authapi.PushInput, URL: "#/t/T/results", Project: "p1", Thread: "T"}
+	lead := authapi.PushNote{Kind: authapi.PushInput, URL: "#/lead", Thread: "L"}
+	scratch := authapi.PushNote{Kind: authapi.PushFinished, URL: "#/t/S", Thread: "S"}
+	onP1 := pushView{route: "#/p/p1", project: "p1"}
+	onOther := pushView{route: "#/t/X", project: "p1"}
+	onP2 := pushView{route: "#/t/Y", project: "p2"}
+	onLead := pushView{route: "#/t/L", lead: true}
+	for _, c := range []struct {
+		name string
+		v    pushView
+		n    authapi.PushNote
+		want bool
+	}{
+		{"the project page, a task in it", onP1, task, true},
+		{"the project page, its manager", onP1, manager, true},
+		{"another thread of the project, a worker in it", onOther, worker, true},
+		{"another thread of the project, a decision in it", onOther, decision, true},
+		{"another project", onP2, task, false},
+		{"another project, its manager", onP2, manager, false},
+		{"a project, the lead", onP1, lead, false},
+		{"the lead, the lead", onLead, lead, true},
+		{"the lead by its old route", pushView{route: "#/lead"}, lead, true},
+		{"the lead, a project", onLead, task, false},
+		{"a scratch thread on screen", pushView{route: "#/t/S"}, scratch, true},
+		{"another scratch thread", pushView{route: "#/t/S2"}, scratch, false},
+		{"an older page on that very route", pushView{route: "#/t/T"}, task, true},
+		{"an older page on another route", pushView{route: "#/t/X"}, task, false},
+	} {
+		if got := pushSeen(c.v, c.n); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// What the user looks at, on any of their devices, holds back the notes about it on all of them;
+// a hidden or stale page doesn't.
+func TestPushHeldWhileLooking(t *testing.T) {
+	s, srv := pushServer(t)
+	ps := newFakePushService(t)
+	phone, laptop := ps.device("phone"), ps.device("laptop")
+	for _, d := range []map[string]any{phone, laptop} {
+		if c := pcall(t, "POST", srv.URL+"/api/push/subscribe", d, nil); c != 200 {
+			t.Fatalf("subscribe: %d", c)
+		}
+	}
+	for _, m := range []*threadMeta{
+		{ID: "T", Title: "task", Project: "p1", Status: "running"},
+		{ID: "U", Title: "other task", Project: "p1", Status: "running"},
+		{ID: "L", Kind: "lead", Status: "running"},
+	} {
+		th, err := openThread(filepath.Join(s.dataDir, "threads", m.ID), m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.mu.Lock()
+		s.threads[m.ID] = th
+		s.mu.Unlock()
+	}
+	view := func(body map[string]any) {
+		t.Helper()
+		if c := pcall(t, "POST", srv.URL+"/api/push/viewing", body, nil); c != 204 {
+			t.Fatalf("viewing: %d", c)
+		}
+	}
+	hidden := func(body map[string]any) map[string]any {
+		b := maps.Clone(body)
+		b["visible"] = false
+		return b
+	}
+	// deliver says which devices a note reaches.
+	deliver := func(n authapi.PushNote) []string {
+		t.Helper()
+		var got []string
+		for _, r := range s.pushDeliver(n) {
+			got = append(got, r.Label)
+			ps.wait(t)
+		}
+		slices.Sort(got)
+		return got
+	}
+	both := []string{"laptop", "phone"}
+	task := authapi.PushNote{Kind: authapi.PushInput, URL: "#/t/T", Project: "p1", Thread: "T", Tag: "rux-T"}
+	worker := authapi.PushNote{Kind: authapi.PushError, URL: "#/t/W", Project: "p1", Thread: "W", Tag: "rux-W"}
+	manager := authapi.PushNote{Kind: authapi.PushFinished, URL: "#/p/p1", Project: "p1", Thread: "M", Tag: "rux-M", Direct: true}
+	other := authapi.PushNote{Kind: authapi.PushInput, URL: "#/t/Q", Project: "p2", Thread: "Q", Tag: "rux-Q"}
+	lead := authapi.PushNote{Kind: authapi.PushInput, URL: "#/lead", Thread: "L", Tag: "rux-L"}
+	check := func(what string, n authapi.PushNote, want []string) {
+		t.Helper()
+		if got := deliver(n); !slices.Equal(got, want) {
+			t.Errorf("%s: reached %v, want %v", what, got, want)
+		}
+	}
+
+	// Nothing on screen: everything notifies.
+	check("nothing on screen", task, both)
+
+	// The laptop shows another thread of p1 (a page that says which project): nothing about p1
+	// reaches either device, while another project's note still does.
+	onU := map[string]any{"view": "tab1", "endpoint": laptop["endpoint"], "route": "#/t/U", "thread": "U", "project": "p1", "visible": true}
+	view(onU)
+	check("same project, another thread: the task", task, nil)
+	check("same project, another thread: a worker", worker, nil)
+	check("same project, another thread: the manager", manager, nil)
+	check("same project: the lead", lead, both)
+	check("another project", other, both)
+	view(hidden(onU))
+	check("the laptop's tab went to the background", task, both)
+
+	// A page with no push subscription (a desktop browser) counts too, by its tab.
+	onP1 := map[string]any{"view": "tab2", "route": "#/p/p1/settings", "visible": true}
+	view(onP1)
+	check("the project page on an unsubscribed browser", task, nil)
+	view(hidden(onP1))
+
+	// An older page sends only a route (and its endpoint): the thread's project comes from the
+	// authority's own record.
+	old := map[string]any{"endpoint": phone["endpoint"], "route": "#/t/U", "thread": "U", "visible": true}
+	view(old)
+	check("an older page on another thread of p1", task, nil)
+	view(hidden(old))
+	check("the older page went to the background", task, both)
+
+	// The lead, by its thread route: the lead's notes wait, a project's don't.
+	onLead := map[string]any{"view": "tab3", "route": "#/t/L", "thread": "L", "visible": true}
+	view(onLead)
+	check("looking at the lead: the lead", lead, nil)
+	check("looking at the lead: a project", task, both)
+	view(hidden(onLead))
+	check("the lead went to the background", lead, both)
+
+	// A report older than pushViewingFresh is stale.
+	view(onU)
+	s.pushes().mu.Lock()
+	for k, v := range s.pushes().viewing {
+		v.until = time.Now().Add(-time.Second)
+		s.pushes().viewing[k] = v
+	}
+	s.pushes().mu.Unlock()
+	check("a stale report", task, both)
 }
 
 func TestPushDebounceKeepsTheMostImportant(t *testing.T) {
