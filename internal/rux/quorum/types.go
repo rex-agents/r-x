@@ -205,6 +205,18 @@ type Status struct {
 	AutoFailover bool     `json:"auto_failover"` // three or more members
 	SSHAgent     string   `json:"ssh_agent"`
 	Degraded     string   `json:"degraded,omitempty"`
+	// Slots is each authority as the pack view has it (the leader's): whether it's online, and
+	// the guest slots it reports, which is what placement goes by.
+	Slots []AuthoritySlots `json:"slots,omitempty"`
+}
+
+// AuthoritySlots is one authority's line in Status.Slots.
+type AuthoritySlots struct {
+	Name   string   `json:"name"`
+	Status string   `json:"status"` // online, stale or unreachable
+	Used   int      `json:"used"`
+	Max    int      `json:"max"`
+	Caps   []string `json:"caps,omitempty"` // nil: not reported
 }
 
 // DefaultAllow is the policy a member gets when it joins: the model providers' credentials

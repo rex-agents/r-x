@@ -211,9 +211,24 @@ func printQuorumStatus(st quorum.Status) {
 		}
 		fmt.Printf("    %-20s %s%s\n", m.Name, m.URL, mark)
 	}
+	if len(st.Slots) > 0 {
+		fmt.Println("  guest slots (what placement sees)")
+		for _, a := range st.Slots {
+			fmt.Printf("    %s\n", slotsLine(a))
+		}
+	}
 	if st.Degraded != "" {
 		fmt.Printf("  degraded    %s\n", st.Degraded)
 	}
+}
+
+// slotsLine is an authority's line under "guest slots" in rux quorum status.
+func slotsLine(a quorum.AuthoritySlots) string {
+	caps := "hasn't reported what it can run"
+	if a.Caps != nil {
+		caps = "runs " + capsText(a.Caps)
+	}
+	return fmt.Sprintf("%-20s %-11s %d/%d used, %s", a.Name, a.Status, a.Used, a.Max, caps)
 }
 
 // authorityName is the name from ~/.rux/authority.json, else the hostname.

@@ -88,4 +88,15 @@ func TestPlacementNamesMembersNotOnline(t *testing.T) {
 	if !errors.Is(err, ErrIncapable) || !strings.Contains(err.Error(), "not online, so not considered: "+down.name+" (") {
 		t.Fatalf("place with %s down: %v", down.name, err)
 	}
+	// rux quorum status shows each authority's slots and whether placement considers it.
+	seen := map[string]AuthoritySlots{}
+	for _, a := range l.n.Status().Slots {
+		seen[a.Name] = a
+	}
+	if a := seen[l.name]; len(seen) != 3 || a.Status != "online" || a.Max != 4 || a.Used != 0 {
+		t.Errorf("status slots: %+v", seen)
+	}
+	if seen[down.name].Status == "online" {
+		t.Errorf("%s shows online in status: %+v", down.name, seen[down.name])
+	}
 }
