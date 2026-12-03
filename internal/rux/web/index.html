@@ -1661,6 +1661,11 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 .thread-inspector-agents small { margin-left: auto; color: var(--muted); }
 
 #work-controls, #work-compose, #tree-heading { display: none; }
+@media (min-width: 1100px) {
+  body:has(.pack.treeview) #top > .strip { display: none; }
+  body:has(.pack.treeview) #tree-heading { display: grid; gap: 2px; color: var(--bright); }
+  #tree-summary { color: var(--muted); font-size: 11.5px; }
+}
 @media (max-width: 599px) {
   body:has(.pack:is(.daily, .all-time, .treeview)) #top { gap: 8px; }
   body:has(.pack:is(.daily, .all-time, .treeview)) #top > .palette-trigger,
@@ -3174,7 +3179,7 @@ function showPack() {
       preview.replaceChildren(...(taskAgents.length ? [
         h("header", {}, h("b", {}, task.title || task.id), task.guest ? h("small", {}, task.guest) : null),
         ...taskAgents.map(a => h("a", { href: agentHref(task.id, a.name) }, h("span", { class: "dot " + packDot(a.status), "aria-hidden": "true" }), a.name, h("small", {}, a.status))),
-        h("a", { class: "tree-preview-open", href: "#/t/" + encodeURIComponent(task.id) }, "Open thread", "↵"),
+        h("a", { class: "tree-preview-open", href: "#/t/" + encodeURIComponent(task.id) }, "Open thread", h("span", { "aria-hidden": "true" }, "↵")),
       ] : []));
       preview.hidden = true;
       at = k === "leader" ? { x: col(0) + cw / 2, y: ly + ch / 2 }
