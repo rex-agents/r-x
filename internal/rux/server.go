@@ -1628,10 +1628,11 @@ func (s *server) runnerCommand(t *threadMeta, runtime string) string {
 	// Download beside the binary and rename over it: other threads' runners in the same
 	// guest may be running it, and Linux refuses to overwrite a running executable.
 	// (A macos:xcode guest's simctl check is runnerPreflight's, before the runner starts.)
+	// The download is checked against the SHA-256s this command carries (runnerFetch).
 	return fmt.Sprintf(`set -e; %[1]smkdir -p "$HOME/.local/bin"; bin="$HOME/.local/bin/rux-runner"; `+
-		`curl -fsSL "http://$srv/dl/rux-runner?os=$(uname -s)&arch=$(uname -m)" -o "$bin.$$"; chmod +x "$bin.$$"; mv -f "$bin.$$" "$bin"; `+
+		`%[5]schmod +x "$bin.$$"; mv -f "$bin.$$" "$bin"; `+
 		`exec "$bin" runner --server "ws://$srv/runner" --thread %[2]s --token %[3]s%[4]s`,
-		s.runnerServerVar(runtime), t.ID, t.Token, extra)
+		s.runnerServerVar(runtime), t.ID, t.Token, extra, runnerFetch(s.runnerSums(runtime)))
 }
 
 func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
