@@ -188,7 +188,10 @@ func (c *Checker) fetch(ctx context.Context, cc checkCache) (rel *Release, etag 
 	for _, a := range body.Assets {
 		have[a.Name] = true
 	}
-	if !have["checksums.txt"] || !have[archiveName(body.TagName)] {
+	// A build that checks signatures waits for checksums.txt.sig too: every release after the
+	// first signed one has it. (rux update --version TAG --allow-unsigned still installs one
+	// without, past this check.)
+	if !have["checksums.txt"] || !have[archiveName(body.TagName)] || signed() && !have["checksums.txt.sig"] {
 		return nil, "", time.Time{}, nil
 	}
 	return &Release{Tag: body.TagName, URL: body.HTMLURL, Published: body.PublishedAt}, resp.Header.Get("ETag"), time.Time{}, nil

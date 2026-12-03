@@ -109,14 +109,19 @@ func archiveFor(tag, goos, goarch string) string {
 	return fmt.Sprintf("r-x_%s_%s_%s.tar.gz", strings.TrimPrefix(tag, "v"), goos, goarch)
 }
 
-// fetchArchive downloads a release archive into w after checking it against checksums.txt.
+// fetchArchive downloads a release archive into w after checking it against checksums.txt,
+// whose signature it checks first (checkManifest). The caller removes what w wrote when it
+// fails.
 func fetchArchive(tag, name string, w io.Writer) error {
-	var sums strings.Builder
+	sums := limitedBuffer{limit: maxManifest}
 	if err := download(fmt.Sprintf("%s/download/%s/checksums.txt", Releases, tag), &sums); err != nil {
+		return fmt.Errorf("The %s release's checksums.txt: %v", tag, err)
+	}
+	if err := checkManifest(tag, sums.buf); err != nil {
 		return err
 	}
 	expected := ""
-	for _, line := range strings.Split(sums.String(), "\n") {
+	for _, line := range strings.Split(string(sums.buf), "\n") {
 		if f := strings.Fields(line); len(f) == 2 && f[1] == name {
 			expected = strings.ToLower(f[0])
 		}
@@ -125,7 +130,7 @@ func fetchArchive(tag, name string, w io.Writer) error {
 		return fmt.Errorf("The %s release has no %s", tag, name)
 	}
 	hash := sha256.New()
-	if err := download(fmt.Sprintf("%s/download/%s/%s", Releases, tag, name), io.MultiWriter(w, hash)); err != nil {
+	if err := download(fmt.Sprintf("%s/download/%s/%s", Releases, tag, name), &limitWriter{w: io.MultiWriter(w, hash), max: maxArchive}); err != nil {
 		return err
 	}
 	if hex.EncodeToString(hash.Sum(nil)) != expected {
@@ -171,6 +176,9 @@ func download(url string, w io.Writer) error {
 		return err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return &notFoundError{url}
+	}
 	if resp.StatusCode != 200 {
 		return fmt.Errorf("%s answered %s", url, resp.Status)
 	}
