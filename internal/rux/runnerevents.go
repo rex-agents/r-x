@@ -307,7 +307,16 @@ func (t *thread) vetStoredLocked(line []byte) []byte {
 	if json.Unmarshal(line, &se) != nil || se.Src != "runner" {
 		return line
 	}
-	src, ev := t.vetRunnerEventLocked(se.Ev)
+	var src string
+	var ev json.RawMessage
+	var im struct{ Type, Text, Via string }
+	if json.Unmarshal(se.Ev, &im) == nil && im.Type == "rux_imported" {
+		// rux stores an unmatched rux_user this way; a runner can't send one (it's made inert
+		// on the way in), so keep it, with the same limits.
+		src, ev = "runner", ruxEv("rux_imported", "text", clipText(im.Text, 64<<10), "via", clipText(im.Via, 32))
+	} else {
+		src, ev = t.vetRunnerEventLocked(se.Ev)
+	}
 	if src == se.Src && string(ev) == string(se.Ev) {
 		return line
 	}

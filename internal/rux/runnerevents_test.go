@@ -135,7 +135,7 @@ func TestRunnerUserTurnMatchesQueued(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer again.logf.Close()
-	n := 0
+	n, nImported := 0, 0
 	for _, se := range storedEvents(again) {
 		switch evType(se.Ev) {
 		case "rux_user":
@@ -143,12 +143,22 @@ func TestRunnerUserTurnMatchesQueued(t *testing.T) {
 			if se.Src != "rux" || !strings.Contains(string(se.Ev), "what the user wrote") {
 				t.Errorf("reloaded user turn %s", se.Ev)
 			}
-		case "rux_asset":
-			t.Errorf("reloaded a runner's rux_asset: %s", se.Ev)
+		case "rux_imported":
+			nImported++
+			if se.Src != "runner" {
+				t.Errorf("reloaded imported turn %s stored as %q's", se.Ev, se.Src)
+			}
+		case "rux_asset", "rux_runner_event":
+			if !strings.Contains(string(se.Ev), "rux_asset") {
+				t.Errorf("reloaded %s", se.Ev)
+			}
 		}
 	}
 	if n != 1 {
 		t.Errorf("%d user turns after reload, want 1", n)
+	}
+	if nImported != 3 { // the two from before, and the older log's
+		t.Errorf("%d imported turns after reload, want 3", nImported)
 	}
 }
 
