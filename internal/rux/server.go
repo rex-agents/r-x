@@ -101,48 +101,48 @@ type server struct {
 }
 
 type threadMeta struct {
-	ID              string            `json:"id"`
-	Title           string            `json:"title"`
-	Project         string            `json:"project"`
-	Kind            string            `json:"kind,omitempty"`             // "" for a worker, "manager" for a project's manager, "lead" for the authority's lead
-	Parent          string            `json:"parent,omitempty"`           // the manager thread that started this one
-	ParentAuthority string            `json:"parent_authority,omitempty"` // where the parent runs; empty: here
+	ID              string `json:"id"`
+	Title           string `json:"title"`
+	Project         string `json:"project"`
+	Kind            string `json:"kind,omitempty"`             // "" for a worker, "manager" for a project's manager, "lead" for the authority's lead
+	Parent          string `json:"parent,omitempty"`           // the manager thread that started this one
+	ParentAuthority string `json:"parent_authority,omitempty"` // where the parent runs; empty: here
 	// RemoteAgents are the sub-agents this thread started on other authorities: thread id -> the
 	// authority that runs it. Only those may wake it, and its tools reach only those there.
 	RemoteAgents map[string]string `json:"remote_agents,omitempty"`
-	Depth           int               `json:"depth,omitempty"`            // how many threads started this one, directly or not
-	Archived        bool              `json:"archived,omitempty"`
-	Replied         time.Time         `json:"replied,omitempty"` // when claude last finished a turn
-	Repo            string            `json:"repo"`
-	Branch          string            `json:"branch"`
-	LocalDir        string            `json:"local_dir,omitempty"` // the project's directory on this host, copied into the guest by rox up --local
-	Checkout        string            `json:"checkout,omitempty"`  // the guest folder rox checked the repo out in, for a branch with .rox.json or .rox.sh; the runner works there
-	Model           string            `json:"model,omitempty"`     // claude --model; empty for the default
-	Effort          string            `json:"effort,omitempty"`    // claude --effort; empty for the default
-	Prompt          string            `json:"prompt"`
-	Status          string            `json:"status"` // provisioning, starting, running, idle, failed, destroying, destroyed
-	Guest           string            `json:"guest"`
-	Backend         string            `json:"backend"`
-	Runtime         string            `json:"runtime,omitempty"`      // rox up's backend: container, linux, macos, proxmox, proxmox-vm, fly or railway
-	GuestEngine     string            `json:"guest_engine,omitempty"` // rox up --engine for a container (container, docker or podman); empty: rox's default
-	GuestKind       string            `json:"guest_kind,omitempty"`   // the guest's kind (zone.go), once known: container:docker, macos, …; macos:xcode from the start
-	GuestImage      string            `json:"guest_image,omitempty"`  // rox up --image: the Xcode template a macos:xcode guest came from
-	ZoneFlag        string            `json:"zone_flag,omitempty"`    // why it runs outside its project's zone; computed, never stored
-	Zone            []string          `json:"zone,omitempty"`         // the zone a placed thread brought, which its sub-agents keep to where the project isn't
-	SharedGuest     bool              `json:"shared_guest,omitempty"` // runs in an existing guest that rux didn't start, and mustn't stop or remove
-	Created         time.Time         `json:"created"`
-	Updated         time.Time         `json:"updated"`
-	PromptSent      bool              `json:"prompt_sent"`
-	SetupFailed     bool              `json:"setup_failed,omitempty"` // the runner couldn't check out the repo, so claude hasn't run
-	Connected       bool              `json:"connected"`
-	Token           string            `json:"token,omitempty"`
-	Shared          []string          `json:"shared,omitempty"`   // Tailscale logins of friends who can watch it (members.go)
-	Vault           string            `json:"vault,omitempty"`    // which vault source serves this thread's model keys: "local" or "leader"
-	Engine          string            `json:"engine,omitempty"`   // "" or claude-code: claude -p; "harness": rux's own agent loop (anthropic/… or openai/… models) via the model proxy
-	Accounts        map[string]string `json:"accounts,omitempty"` // named model accounts, {proxy provider: account}, pinned at creation from the project (or the parent); unlisted: default
-	CPUs            int               `json:"cpus,omitempty"`     // the guest's rox up --cpus; 0: the default
-	Memory          string            `json:"memory,omitempty"`   // the guest's rox up --memory; "": the default
-	Day             string            `json:"day,omitempty"`      // a lead: the local day (YYYY-MM-DD) its session is for; days.go
+	Depth        int               `json:"depth,omitempty"` // how many threads started this one, directly or not
+	Archived     bool              `json:"archived,omitempty"`
+	Replied      time.Time         `json:"replied,omitempty"` // when claude last finished a turn
+	Repo         string            `json:"repo"`
+	Branch       string            `json:"branch"`
+	LocalDir     string            `json:"local_dir,omitempty"` // the project's directory on this host, copied into the guest by rox up --local
+	Checkout     string            `json:"checkout,omitempty"`  // the guest folder rox checked the repo out in, for a branch with .rox.json or .rox.sh; the runner works there
+	Model        string            `json:"model,omitempty"`     // claude --model; empty for the default
+	Effort       string            `json:"effort,omitempty"`    // claude --effort; empty for the default
+	Prompt       string            `json:"prompt"`
+	Status       string            `json:"status"` // provisioning, starting, running, idle, failed, destroying, destroyed
+	Guest        string            `json:"guest"`
+	Backend      string            `json:"backend"`
+	Runtime      string            `json:"runtime,omitempty"`      // rox up's backend: container, linux, macos, proxmox, proxmox-vm, fly or railway
+	GuestEngine  string            `json:"guest_engine,omitempty"` // rox up --engine for a container (container, docker or podman); empty: rox's default
+	GuestKind    string            `json:"guest_kind,omitempty"`   // the guest's kind (zone.go), once known: container:docker, macos, …; macos:xcode from the start
+	GuestImage   string            `json:"guest_image,omitempty"`  // rox up --image: the Xcode template a macos:xcode guest came from
+	ZoneFlag     string            `json:"zone_flag,omitempty"`    // why it runs outside its project's zone; computed, never stored
+	Zone         []string          `json:"zone,omitempty"`         // the zone a placed thread brought, which its sub-agents keep to where the project isn't
+	SharedGuest  bool              `json:"shared_guest,omitempty"` // runs in an existing guest that rux didn't start, and mustn't stop or remove
+	Created      time.Time         `json:"created"`
+	Updated      time.Time         `json:"updated"`
+	PromptSent   bool              `json:"prompt_sent"`
+	SetupFailed  bool              `json:"setup_failed,omitempty"` // the runner couldn't check out the repo, so claude hasn't run
+	Connected    bool              `json:"connected"`
+	Token        string            `json:"token,omitempty"`
+	Shared       []string          `json:"shared,omitempty"`   // Tailscale logins of friends who can watch it (members.go)
+	Vault        string            `json:"vault,omitempty"`    // which vault source serves this thread's model keys: "local" or "leader"
+	Engine       string            `json:"engine,omitempty"`   // "" or claude-code: claude -p; "harness": rux's own agent loop (anthropic/… or openai/… models) via the model proxy
+	Accounts     map[string]string `json:"accounts,omitempty"` // named model accounts, {proxy provider: account}, pinned at creation from the project (or the parent); unlisted: default
+	CPUs         int               `json:"cpus,omitempty"`     // the guest's rox up --cpus; 0: the default
+	Memory       string            `json:"memory,omitempty"`   // the guest's rox up --memory; "": the default
+	Day          string            `json:"day,omitempty"`      // a lead: the local day (YYYY-MM-DD) its session is for; days.go
 	// A task's agent (#53): its name in the task (unique there; used in rux:thread/TASK/NAME and @name),
 	// its role (free text: orchestrator, implementer, reviewer, …), what it may spend (stored and
 	// shown; not enforced yet) and the result it reported with report_result. A task is a thread with

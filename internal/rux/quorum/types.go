@@ -177,10 +177,10 @@ var AccountProviders = map[string]string{"ANTHROPIC_API_KEY": "anthropic", "CLAU
 
 // ClusterConfig is the small replicated state.
 type ClusterConfig struct {
-	Members         map[string]Member          `json:"members"`
-	Succession      []string                   `json:"succession"`
-	VaultHost       string                     `json:"vault_host"`
-	VaultHostURL    string                     `json:"vault_host_url,omitempty"`
+	Members      map[string]Member `json:"members"`
+	Succession   []string          `json:"succession"`
+	VaultHost    string            `json:"vault_host"`
+	VaultHostURL string            `json:"vault_host_url,omitempty"`
 	// PrevVaultHost is the vault host before the last move, and its address then.
 	PrevVaultHost    string `json:"prev_vault_host,omitempty"`
 	PrevVaultHostURL string `json:"prev_vault_host_url,omitempty"`

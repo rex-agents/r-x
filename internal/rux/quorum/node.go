@@ -77,9 +77,9 @@ type Node struct {
 	vault   *LeaderVault
 	vhost   *vaultHost
 	relays  sshRelays
-	vpol    *vaultPolicy  // the vault host's own policy (vaultpolicy.go)
-	issued  placementLog  // placements this leader made, until their executors confirm them
-	hostMu  sync.Mutex // serializes recovery and leave
+	vpol    *vaultPolicy // the vault host's own policy (vaultpolicy.go)
+	issued  placementLog // placements this leader made, until their executors confirm them
+	hostMu  sync.Mutex   // serializes recovery and leave
 }
 
 type raftStack struct {
