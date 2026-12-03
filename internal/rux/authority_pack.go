@@ -370,7 +370,7 @@ func (s *server) summarize(m threadMeta, cost threadCost, subs []authapi.SubAgen
 // summaryOf summarizes one thread.
 func (s *server) summaryOf(t *thread) authapi.ThreadSummary {
 	t.mu.Lock()
-	m, cost, self := t.meta, t.costsLocked(time.Now()), s.agentSummaryLocked(t)
+	m, cost, self, health := t.meta, t.costsLocked(time.Now()), s.agentSummaryLocked(t), t.healthLocked()
 	t.mu.Unlock()
 	var subs []authapi.SubAgentSummary
 	var agents []authapi.AgentSummary
@@ -388,7 +388,7 @@ func (s *server) summaryOf(t *thread) authapi.ThreadSummary {
 	}
 	s.mu.Unlock()
 	sum := s.summarize(m, cost, subs)
-	sum.Step, sum.Tokens, sum.Agents = self.Step, self.Tokens, sortAgents(agents)
+	sum.Step, sum.Tokens, sum.Agents, sum.Health = self.Step, self.Tokens, sortAgents(agents), health
 	s.addSpend(t, &sum, self)
 	return sum
 }
@@ -504,6 +504,7 @@ type threadView struct {
 	Agents    []authapi.AgentSummary    `json:"agents,omitempty"`   // a task's agents (task.go)
 	Step      string                    `json:"step,omitempty"`
 	Tokens    int64                     `json:"tokens,omitempty"`
+	Health    *authapi.ThreadHealth     `json:"health,omitempty"` // storage.go
 }
 
 func (s *server) viewOf(t *thread) threadView {
@@ -513,7 +514,7 @@ func (s *server) viewOf(t *thread) threadView {
 	m := t.view()
 	m.ZoneFlag = sum.ZoneFlag
 	return threadView{threadMeta: m, Authority: sum.Authority, Placement: sum.Placement, SubAgents: sum.SubAgents, Cost: sum.Cost, Provider: sum.Provider, Account: sum.Account,
-		Agents: sum.Agents, Step: sum.Step, Tokens: sum.Tokens}
+		Agents: sum.Agents, Step: sum.Step, Tokens: sum.Tokens, Health: sum.Health}
 }
 
 // subAgent serves a thread's sub-agent through one of the thread handlers: the sub-agent must

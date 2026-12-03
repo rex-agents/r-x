@@ -760,10 +760,12 @@ func diskMeter(h authapi.HostInfo) any {
 		return nil
 	}
 	sub := gb(h.DiskFree) + " free of " + gb(h.Disk)
-	switch diskTone(h.Disk, h.DiskFree) {
-	case "error":
+	switch {
+	case authapi.DiskLevel(h.Disk, h.DiskFree) == authapi.DiskCritical:
+		sub += " · nearly full: new guests and threads are refused"
+	case diskTone(h.Disk, h.DiskFree) == "error":
 		sub += " · nearly full: guests can't start"
-	case "warn":
+	case diskTone(h.Disk, h.DiskFree) == "warn":
 		sub += " · getting full"
 	}
 	return el("Meter", P{"label": "disk", "value": h.Disk - h.DiskFree, "max": h.Disk, "sub": sub})

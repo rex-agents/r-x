@@ -133,6 +133,14 @@ func (m *Model) banners() []string {
 	if m.err != "" && !m.havePack {
 		out = append(out, bad.Render("▲ "+m.err))
 	}
+	if n := authapi.DiskNotice(m.pack); n != "" {
+		out = append(out, bad.Render("▲ "+n))
+	}
+	if c := m.current(); c != nil {
+		if n := authapi.HealthNotice(c.th); n != "" {
+			out = append(out, warn.Render("▲ "+n))
+		}
+	}
 	// From the statuses the pack carries: the authorities check GitHub, the TUI never does.
 	if n := authapi.UpdateNotice(m.pack); n != "" {
 		out = append(out, lipgloss.NewStyle().Foreground(hAccent).Render("↑ "+n))
