@@ -1417,7 +1417,7 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 .palette-footer { min-height: 36px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11.5px; }
 .palette-footer span:last-child { margin-left: auto; }
 @media (max-width: 599px) {
-  .palette-footer .palette-keyboard, .palette-row-context { display: none; }
+  .palette-footer .palette-keyboard, .palette-row-context, .palette-row-status kbd { display: none; }
   .palette-results a { min-height: 44px; }
 }
 
@@ -2512,10 +2512,11 @@ function openPalette() {
     h("div", { class: "palette-input" }, ico(SEARCH_ICON, 18), input, h("button", { type: "button", "aria-label": "Close command palette", onclick: () => dialog.close() }, h("kbd", {}, "esc"))),
     list, h("footer", { class: "palette-footer" }, ...["↑↓ Navigate", "↩ Open", "⌘↩ Open in new window"].map(label => h("span", { class: "palette-keyboard" }, label)), h("span", {}, "Type > for commands")));
   const openThreads = threads.filter(t => !t.archived && t.status !== "destroyed");
+  const inWork = document.body.dataset.view === "pack";
   const sections = {
     Agents: openThreads.flatMap(t => (t.agents || []).filter(a => a.name).map(a => [a.name, agentHref(t.id, a.name), "›_", t.title || t.id, a.status])),
-    Commands: [["Today", "#/today", "◷"], ["Work", "#/", "≡"], ["Monitor", "#/monitor", "∿"], ["Settings", "#/settings", "⚙"],
-      ["New thread", "#/new", "+"], ["New project", "#/new-project", "▸"], ["Archive", "#/archive", "□"]],
+    Commands: [["Today", "#/today", "◷"], ["Work", "#/", "≡"], ["Monitor", "#/monitor", "∿", "", "", inWork ? "M" : ""], ["Settings", "#/settings", "⚙", "", "", inWork ? "," : ""],
+      ["New thread", "#/new", "+", "", "", "N"], ["New project", "#/new-project", "▸", "", "", "P"], ["Archive", "#/archive", "□"]],
     Projects: projects.filter(p => !p.archived).map(p => [p.name, "#/p/" + encodeURIComponent(p.id), "▸"]),
     Threads: openThreads.map(t => [t.title || t.id, "#/t/" + encodeURIComponent(t.id), "≡", t.project, t.status]),
   };
@@ -2536,10 +2537,10 @@ function openPalette() {
       if (commandOnly && group !== "Commands") continue;
       const matches = entries.filter(([label, , , context]) => terms.every(term => (label + " " + (context || "")).toLowerCase().includes(term))).slice(0, 8);
       if (!matches.length) continue;
-      rows.push(h("h2", {}, group), ...matches.map(([label, href, glyph, context, status]) =>
+      rows.push(h("h2", {}, group), ...matches.map(([label, href, glyph, context, status, shortcut]) =>
         h("a", { href, onclick: () => dialog.close() }, h("span", { class: "palette-row-icon", "aria-hidden": "true" }, glyph),
           h("span", { class: "palette-row-label" }, label), context ? h("span", { class: "palette-row-context" }, context) : null,
-          status ? h("span", { class: "palette-row-status" }, status) : null)));
+          status || shortcut ? h("span", { class: "palette-row-status" }, shortcut ? h("kbd", {}, shortcut) : status) : null)));
     }
     list.replaceChildren(...rows);
     if (!rows.length) list.append(h("div", { class: "empty", role: "status" }, "No matches"));

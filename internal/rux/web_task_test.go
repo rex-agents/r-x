@@ -443,6 +443,13 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.b.eval(`document.querySelector("#work-compose").click(), true`, new(bool))
 	p.wait("new thread composer", `!!document.querySelector(".composer-card")`)
 	p.noErrors()
+	p.b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": false})
+	p.b.navigate(p.url + "/#/home/today?view=daily")
+	p.wait("the desktop search bar", `document.querySelector(".pack.split .sidebar-search")?.offsetWidth > 0`)
+	p.b.eval(`document.querySelector(".sidebar-search").click()`, nil)
+	p.wait("the desktop shortcut hints", `document.querySelectorAll("#command-palette[open] .palette-row-status kbd").length === 4`)
+	p.shot("desktop-command-palette.png")
+	p.noErrors()
 }
 
 func TestWebPhoneMonitor(t *testing.T) {
