@@ -1680,6 +1680,7 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
     background: var(--raise); color: var(--accent); border-radius: 18px;
   }
   body:has(.pack:is(.daily, .all-time)) #work-controls[aria-expanded="false"] ~ #toptools:not(:focus-within) { display: none; }
+  body:has(.pack:is(.daily, .all-time)) #toptools [aria-label="New thread"] { display: none; }
   body:has(.pack:is(.daily, .all-time)) .app-tabs a { display: flex; flex-direction: column; gap: 2px; min-height: 58px; min-width: 64px; }
   body:has(.pack:is(.daily, .all-time)) .app-tabs svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 }

@@ -415,7 +415,9 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.shot("phone-work.png")
 	p.b.eval(`document.querySelector("#work-controls").click(), true`, new(bool))
 	p.wait("expanded Work options", `document.querySelector("#work-controls").getAttribute("aria-expanded") === "true" &&
-		document.querySelector("#toptools").offsetHeight > 0`)
+		document.querySelector("#toptools").offsetHeight > 0 &&
+		document.querySelector("#toptools [aria-label='New thread']").offsetWidth === 0 &&
+		document.querySelector("#work-compose").offsetWidth > 0`)
 	p.notWiderThan(390)
 	p.shot("phone-work-options.png")
 	p.b.navigate(p.url + "/#/home/today?view=daily&layout=tree")
