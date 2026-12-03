@@ -566,6 +566,12 @@ body[data-work-panel][data-view="thread"] #ftr .composer-card { border-radius: 2
 .earlier-project { display: flex; gap: 8px; align-items: center; padding: 6px 12px 3px 35px; color: var(--muted); font-size: 12px; }
 .daily-earlier .earlier-project-threads { margin-inline-start: 42px; border-inline-start: 1px solid var(--line3); }
 .pack.daily .daily-earlier .lrow-w.earlier-thread { padding-inline-start: 13px; }
+/* an archived thread in Earlier (Earlier today, or its own day): listed, muted */
+.pack.daily .daily-earlier .lrow-w.archived .ln, .pack.daily .daily-earlier .lrow-w.archived .lm { color: var(--muted); }
+.pack.daily .daily-earlier .lrow-w.archived .ln { font-style: italic; }
+/* Earlier today: a heading like a day's row, always open, nothing to select */
+.pack.daily .lrow-w.lday.earlier-today .lrow { cursor: default; }
+.pack.daily .lrow-w.lday.earlier-today .lrow:hover { background: transparent; }
 @media (min-width: 900px) {
   body:has(.pack.split) { --work-sidebar-width: clamp(210px, var(--saved-work-sidebar-width, 264px), 40vw); }
   body:has(.pack.split) #top { min-height: 55px; margin-left: var(--work-sidebar-width); background: var(--bg); gap: 8px 12px; flex-wrap: nowrap; }
@@ -1618,8 +1624,6 @@ body[data-work-panel] .pane > .basic-inspector:not([hidden]) { display: grid; po
 .daily-row-icon, .daily-row-count { display: none; }
 .work-tool-icon { display: none; }
 .daily-sidebar-footer { display: none; }
-.work-archived { display: flex; flex: none; align-items: center; gap: 8px; min-height: 34px; padding: 0 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; cursor: pointer; }
-.work-archived input { width: auto; margin: 0; accent-color: var(--accent); }
 .work-projects, .daily-earlier { display: contents; }
 .all-time-project-label { display: none; }
 @media (min-width: 900px) {
@@ -2955,7 +2959,7 @@ addEventListener("keydown", (e) => {
 // full client list). Wire types: internal/rux/authapi. `kind`, `guests` and `clients` are optional:
 // an older authority doesn't send them. `?fixture` renders web/fixture.json with no authority.
 const packDot = (s) => ({ up: "idle", running: "running", working: "running", idle: "idle", down: "failed", failed: "failed", joining: "starting", starting: "starting", provisioning: "provisioning", blocked: "provisioning", archived: "asleep", asleep: "asleep", destroyed: "failed" }[s] || "");
-let packSel = { project: null, host: null, kind: "leader", thread: null }, packArchived = false;
+let packSel = { project: null, host: null, kind: "leader", thread: null };
 const narrow = () => matchMedia("(max-width: 899px)").matches;
 const isWorking = (t) => t.status === "running" || t.status === "working";
 const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
@@ -3134,9 +3138,7 @@ function showPack() {
   const sidebarCollapse = h("button", { type: "button", class: "icon-btn", title: "Collapse sidebar", "aria-label": "Collapse sidebar",
     onclick: () => toggleSidebar(true) }, ico("M4 4h16v16H4zM10 4v16m6-5-3-3 3-3", 17));
   const sidebarBrand = h("div", { class: "work-sidebar-brand" }, sidebarViews, sidebarCollapse);
-  const archived = h("input", { type: "checkbox", checked: packArchived, onchange: e => { packArchived = e.target.checked; draw(); } });
-  const sidebar = h("div", { class: "pack-main" }, sidebarBrand, sidebarSearch, bannerBox, todayHead, body,
-    h("label", { class: "work-archived" }, archived, "Archived"), sidebarFooter);
+  const sidebar = h("div", { class: "pack-main" }, sidebarBrand, sidebarSearch, bannerBox, todayHead, body, sidebarFooter);
   sidebar.append(paneResizer(sidebar, { label: "Resize sidebar", edge: "right", property: "--saved-work-sidebar-width",
     key: "rux.workSidebarWidth", min: 210, ratio: 0.4, onDone: () => { if (layout() === "tree") draw(); } }));
   const root = h("div", { class: "pack" }, sidebar, panelBox);
@@ -3257,7 +3259,9 @@ function showPack() {
   const stop = packFeed(() => { const k = allThreads(packState).map(t => t.id + t.status).join(); if (k !== statusKey) { if (statusKey) daysAfter(); statusKey = k; } draw(); }, (v) => { live = v; });
   const layout = () => packView;
   const open = (kind, id) => { location.hash = kind === "leader" ? "#/lead" : kind === "project" ? "#/p/" + encodeURIComponent(id) : "#/t/" + encodeURIComponent(id); };
-  const visible = (t) => packArchived || (t.status !== "archived" && !t.archived);
+  // Archived threads aren't the tree's or the all-time list's: the daily list keeps them in Earlier
+  // (today's under Earlier today), and the archive page lists them all.
+  const visible = (t) => t.status !== "archived" && !t.archived;
   const selKey = () => packSel.kind === "leader" ? "leader" : packSel.kind === "project" ? "p:" + packSel.project : packSel.kind === "day" ? "d:" + packSel.day
     : "t:" + packSel.thread + (daily() && packSel.day ? "@" + packSel.day : "");
   let keyNav = false; // a move by key replaces the route rather than adding to history
@@ -3346,7 +3350,7 @@ function showPack() {
     body.querySelector('.pcard[aria-pressed="true"], .lrow[aria-pressed="true"]')?.focus({ preventScroll: true });
   }
   addEventListener("keydown", onKey);
-  // A click on a control (layout, archived, zoom) leaves focus on it, and enter would press it again
+  // A click on a control (layout, zoom) leaves focus on it, and enter would press it again
   // rather than open the selection: give focus back.
   const onClickCtl = (e) => { if (e.target.closest?.("#toptools, .tzoom")) setTimeout(() => { if (!typingIn(document.activeElement)) document.activeElement?.blur?.(); }, 0); };
   addEventListener("click", onClickCtl);
@@ -3655,8 +3659,13 @@ function showPack() {
         sec("Projects");
         const projectStart = rows.length;
         if (!td.projects.length) rows.push(h("div", { class: "dnone" }, "nothing yet today · n starts a thread, or ask " + leadName));
-        for (const dp of td.projects) {
-          const g = groups.find(x => x.id === dp.id), ts = td.threads.filter(t => t.project === dp.id && (packArchived || !t.archived));
+        const todayLive = td.threads.filter(t => !dayArchived(t));
+        // Today lists only live threads: a project whose threads today are all archived is in Earlier
+        // today, unless its manager worked today too.
+        const todayProjects = td.projects.filter(dp => dp.manager_active || todayLive.some(t => t.project === dp.id) || !td.threads.some(t => t.project === dp.id));
+        if (!todayProjects.length && td.projects.length) rows.push(h("div", { class: "dnone" }, "nothing open today · n starts a thread, or ask " + leadName));
+        for (const dp of todayProjects) {
+          const g = groups.find(x => x.id === dp.id), ts = todayLive.filter(t => t.project === dp.id);
           const ms = g?.manager?.status || dp.manager;
           const mdot = ms ? packDot(ms) : "idle";
           row("p:" + dp.id, { kind: "project", project: dp.id }, "l1", k === "project" && packSel.project === dp.id, mdot, dp.name,
@@ -3672,10 +3681,40 @@ function showPack() {
           }
           rows.push(h("div", { class: "lgap" }));
         }
-        if (td.projects.length) rows.push(h("div", { class: "work-projects" }, ...rows.splice(projectStart)));
+        if (todayProjects.length) rows.push(h("div", { class: "work-projects" }, ...rows.splice(projectStart)));
+        // A day's threads by project, indented under the project's name. Archived ones stay, muted.
+        const dayThreadRows = (d, threads, past) => {
+          const projects = new Map();
+          for (const t of threads) {
+            if (!projects.has(t.project)) projects.set(t.project, []);
+            projects.get(t.project).push(t);
+          }
+          for (const [project, threads] of projects) {
+            rows.push(h("div", { class: "earlier-project" }, workIcon("folder", 14), projOf(d, project)));
+            const projectStart = rows.length;
+            for (const t of threads) {
+              const s = liveStatus(t), arch = dayArchived(t);
+              row("t:" + t.id + "@" + d.date, { kind: "thread", project, thread: t.id, day: d.date, parentKey: past ? "d:" + d.date : undefined }, "l2 earlier-thread" + (arch ? " archived" : ""), k === "thread" && packSel.thread === t.id && packSel.day === d.date,
+                arch || goneStatus(s) ? "" : packDot(s), t.title, arch ? "archived" : dayStatus(s, past),
+                () => phone ? open("thread", t.id) : select("thread", project, t.id, d.date));
+            }
+            rows.push(h("div", { class: "earlier-project-threads" }, ...rows.splice(projectStart)));
+          }
+        };
+        const todayArchived = td.threads.filter(dayArchived);
         const earlier = ds.days.filter(d => d.date !== today && (d.threads.length || d.lead));
-        if (earlier.length) { sec("Earlier"); rows[rows.length - 1].classList.add("rule"); }
+        if (earlier.length || todayArchived.length) { sec("Earlier"); rows[rows.length - 1].classList.add("rule"); }
         const earlierStart = rows.length;
+        if (todayArchived.length) { // Earlier today: today's archived threads, always open
+          const n = todayArchived.length, names = [...new Set(todayArchived.map(t => shortProj(projOf(td, t.project))))];
+          rows.push(h("div", { class: "lrow-w lday earlier-today" },
+            h("div", { class: "lrow" }, h("span", { class: "ln" }, h("b", {}, "Earlier today")),
+              h("span", { class: "lm" }, `${plural(n, "archived thread")} · ${names.join(", ")}`),
+              h("span", { class: "daily-row-icon", "aria-hidden": "true" }, workIcon("calendar")),
+              h("span", { class: "daily-row-count", title: plural(n, "archived thread") }, n))));
+          dayThreadRows(td, todayArchived, false);
+          rows.push(h("div", { class: "lgap" }));
+        }
         for (const d of earlier) {
           const shut = !daysOpen.has(d.date), names = [...new Set(d.projects.map(p => shortProj(p.name)))];
           row("d:" + d.date, { kind: "day", day: d.date }, "lday", k === "day" && packSel.day === d.date, null, [h("b", {}, d.label), h("span", {}, d.short)],
@@ -3686,25 +3725,10 @@ function showPack() {
               h("span", { class: "dcaret", "aria-hidden": "true", onclick: (e) => { e.stopPropagation(); toggleDay(d.date); } }, ico(shut ? ICON_RIGHT : ICON_DOWN, 13))]);
           if (shut) continue;
           if (phone) rows.push(h("a", { class: "dnone", href: "#/day/" + d.date, style: "color:var(--accent)" }, "open " + d.label + " ›"));
-          const projects = new Map();
-          for (const t of d.threads) {
-            if (!projects.has(t.project)) projects.set(t.project, []);
-            projects.get(t.project).push(t);
-          }
-          for (const [project, threads] of projects) {
-            rows.push(h("div", { class: "earlier-project" }, workIcon("folder", 14), projOf(d, project)));
-            const projectStart = rows.length;
-            for (const t of threads) {
-              const s = liveStatus(t);
-              row("t:" + t.id + "@" + d.date, { kind: "thread", project, thread: t.id, day: d.date, parentKey: "d:" + d.date }, "l2 earlier-thread", k === "thread" && packSel.thread === t.id && packSel.day === d.date,
-                goneStatus(s) ? "" : packDot(s), t.title, dayStatus(s, true),
-                () => phone ? open("thread", t.id) : select("thread", project, t.id, d.date));
-            }
-            rows.push(h("div", { class: "earlier-project-threads" }, ...rows.splice(projectStart)));
-          }
+          dayThreadRows(d, d.threads, true);
           rows.push(h("div", { class: "lgap" }));
         }
-        if (earlier.length) rows.push(h("div", { class: "daily-earlier" }, ...rows.splice(earlierStart)));
+        if (earlier.length || todayArchived.length) rows.push(h("div", { class: "daily-earlier" }, ...rows.splice(earlierStart)));
       }
       at = null;
       plist.replaceChildren(...rows);
@@ -3767,6 +3791,8 @@ function dayArrived(d) {
 }
 const shortProj = (name) => String(name || "scratch").split("/").pop();
 const goneStatus = (s) => s === "destroyed" || s === "destroying" || s === "archived";
+// dayArchived says a day's thread is archived, by the day's list or by the pack's (which moves first).
+function dayArchived(t) { const x = allThreads(packState).find(y => y.id === t.id); return !!(t.archived || t.status === "archived" || x?.archived || x?.status === "archived"); }
 const dayStatus = (s, past) => past && (s === "destroyed" || s === "archived") ? "done" : s;
 const projOf = (d, id) => (d?.projects || []).find(p => p.id === id)?.name || projName(id);
 const leadName = () => persona?.name || "jarvis";

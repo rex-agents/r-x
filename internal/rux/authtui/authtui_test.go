@@ -543,16 +543,12 @@ func TestPackColumns(t *testing.T) {
 	if th.body != [3]string{"running", "mac · g-t1", "2 sub-agents"} {
 		t.Errorf("thread card %+v", th.body)
 	}
-	press(m, "up") // api: no manager, one live thread (the archived one is behind a)
+	press(m, "up") // api: no manager, one live thread (the archived one isn't the tree's)
 	if got := strings.Join(names(m.column(colThread)), ","); got != "rate limiter" {
 		t.Fatalf("api threads %s", got)
 	}
-	press(m, "a")
-	if got := strings.Join(names(m.column(colThread)), ","); got != "rate limiter,old thing" {
-		t.Fatalf("api threads with archived %s", got)
-	}
 	v := plain(m.View())
-	for _, want := range []string{"no manager yet", "enter starts one", "2 threads"} {
+	for _, want := range []string{"no manager yet", "enter starts one", "1 thread"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("view lacks %q\n%s", want, v)
 		}
@@ -827,11 +823,6 @@ func TestFeedEvents(t *testing.T) {
 	if !strings.Contains(plain(m.View()), "streamed reply") {
 		t.Error("event not shown")
 	}
-	// Archived toggle.
-	press(m, "tab", "a")
-	if !m.archived {
-		t.Error("archived off")
-	}
 }
 
 func TestStreamOverHTTP(t *testing.T) {
@@ -940,13 +931,11 @@ func TestArchivedFlag(t *testing.T) {
 			t.Error("archived thread shown")
 		}
 	}
-	press(m, "a")
-	found := false
+	press(m, "a") // no toggle: a does nothing to the tree
 	for _, n := range m.column(colThread) {
-		found = found || n.name == "add dark mode"
-	}
-	if !found {
-		t.Error("archived thread hidden with the toggle on")
+		if n.name == "add dark mode" {
+			t.Error("archived thread shown after a")
+		}
 	}
 }
 
