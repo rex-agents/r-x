@@ -1431,19 +1431,29 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 .mobile-today-head { display: none; }
 .tv { background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 22px 22px; }
 @media (max-width: 899px) {
-  .pack.daily .mobile-today-head { display: grid; gap: 8px; padding: 12px 16px 2px; }
+  .pack:is(.daily, .all-time) .mobile-today-head { display: grid; gap: 8px; padding: 12px 16px 2px; }
   .mobile-today-head h1 { color: var(--bright); font-size: 32px; line-height: 1.15; letter-spacing: -.02em; }
   .mobile-today-summary { color: var(--muted); font-size: 14px; margin-top: -6px; }
   .mobile-today-head button { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 12px; border-radius: 10px; }
   .mobile-today-head button svg { color: var(--muted); }
   .pack.daily .plist { padding-top: 12px; }
-  .pack.daily .lrow { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  .pack:is(.daily, .all-time) .lrow { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
   .pack.daily .lrow[aria-pressed="true"] { background: var(--accent-bg); }
   body[data-view="monitor"] .mon-dash { padding-bottom: 24px; }
 }
 .daily-lead-icon, .daily-lead-chevron, .daily-lead-mobile-meta { display: none; }
-.daily-projects, .daily-earlier { display: contents; }
+.work-projects, .daily-earlier { display: contents; }
+.all-time-project-label { display: none; }
 @media (max-width: 599px) {
+  .pack.all-time .plist { padding-inline: 16px; gap: 0; }
+  .pack.all-time .l0 .lrow { border-radius: 12px; min-height: 56px; }
+  .pack.all-time .all-time-project-label { display: flex; padding-left: 4px; text-transform: none; letter-spacing: normal; font-weight: 600; font-size: 13px; }
+  .pack.all-time .work-projects .lrow { border: 0; border-radius: 0; background: transparent; min-height: 48px; }
+  .pack.all-time .work-projects .lrow-w + .lrow-w { border-top: 1px solid var(--line); }
+  .pack.all-time .work-projects .l2 { padding-left: 22px; }
+  .pack.all-time .work-projects .l2::before { display: none; }
+  .pack.all-time .work-projects .lm { font-family: var(--sans); font-size: 13px; }
+  .pack.all-time .work-projects .lrow:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .pack.daily .plist { padding-inline: 16px; }
   .pack.daily .dsec { padding-left: 4px; text-transform: none; letter-spacing: normal; font-weight: 600; font-size: 13px; }
   .pack.daily .daily-date { display: none; }
@@ -1454,15 +1464,15 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   .daily-lead-icon { display: grid; place-items: center; grid-row: 1 / span 2; width: 36px; height: 36px; border-radius: 10px; background: var(--accent-bg); color: var(--accent); }
   .daily-lead-chevron { display: block; grid-column: 3; grid-row: 1 / span 2; color: var(--muted); }
   .daily-lead-mobile-meta { display: inline; font: 14px var(--sans); }
-  .daily-projects, .daily-earlier { display: block; flex: none; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
-  .pack.daily :is(.daily-projects, .daily-earlier) .lrow { border: 0; border-radius: 0; background: transparent; min-height: 48px; }
-  .pack.daily :is(.daily-projects, .daily-earlier) .lrow-w + .lrow-w { border-top: 1px solid var(--line); margin-top: 0; }
-  .pack.daily :is(.daily-projects, .daily-earlier) .lrow:hover { background: var(--raise); }
-  .pack.daily :is(.daily-projects, .daily-earlier) .lrow:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .pack.daily .daily-projects .l2, .pack.daily .daily-earlier .l2 { padding-left: 22px; }
-  .pack.daily :is(.daily-projects, .daily-earlier) .l2::before { display: none; }
-  .pack.daily :is(.daily-projects, .daily-earlier) .lm { font-family: var(--sans); font-size: 13px; }
-  .pack.daily .daily-projects .lgap, .pack.daily .daily-earlier .lgap, .pack.daily .dsec.rule::after { display: none; }
+  .work-projects, .daily-earlier { display: block; flex: none; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+  .pack.daily :is(.work-projects, .daily-earlier) .lrow { border: 0; border-radius: 0; background: transparent; min-height: 48px; }
+  .pack.daily :is(.work-projects, .daily-earlier) .lrow-w + .lrow-w { border-top: 1px solid var(--line); margin-top: 0; }
+  .pack.daily :is(.work-projects, .daily-earlier) .lrow:hover { background: var(--raise); }
+  .pack.daily :is(.work-projects, .daily-earlier) .lrow:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .pack.daily .work-projects .l2, .pack.daily .daily-earlier .l2 { padding-left: 22px; }
+  .pack.daily :is(.work-projects, .daily-earlier) .l2::before { display: none; }
+  .pack.daily :is(.work-projects, .daily-earlier) .lm { font-family: var(--sans); font-size: 13px; }
+  .pack.daily .work-projects .lgap, .pack.daily .daily-earlier .lgap, .pack.daily .dsec.rule::after { display: none; }
 }
 
 .result-content { display: grid; gap: 14px; min-width: 0; }
@@ -1602,14 +1612,14 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 
 #work-controls, #work-compose, #tree-heading { display: none; }
 @media (max-width: 599px) {
-  body:has(.pack:is(.daily, .treeview)) #top { gap: 8px; }
-  body:has(.pack:is(.daily, .treeview)) #top > .palette-trigger,
-  body:has(.pack:is(.daily, .treeview)) :is(#topmon, #topset) { display: none; }
-  body:has(.pack:is(.daily, .treeview)) :is(#work-controls, #work-compose) {
+  body:has(.pack:is(.daily, .all-time, .treeview)) #top { gap: 8px; }
+  body:has(.pack:is(.daily, .all-time, .treeview)) #top > .palette-trigger,
+  body:has(.pack:is(.daily, .all-time, .treeview)) :is(#topmon, #topset) { display: none; }
+  body:has(.pack:is(.daily, .all-time, .treeview)) :is(#work-controls, #work-compose) {
     display: inline-flex; min-width: 42px; min-height: 38px; justify-content: center;
     background: var(--raise); color: var(--accent); border-radius: 18px;
   }
-  body:has(.pack:is(.daily, .treeview)) #work-controls[aria-expanded="false"] ~ #toptools:not(:focus-within) { display: none; }
+  body:has(.pack:is(.daily, .all-time, .treeview)) #work-controls[aria-expanded="false"] ~ #toptools:not(:focus-within) { display: none; }
   body:has(.pack.treeview) #top > :is(.strip, .spacer) { display: none; }
   body:has(.pack.treeview) #tree-heading { display: grid; flex: 1; min-width: 0; gap: 2px; color: var(--bright); font-size: 14px; }
   #tree-heading b { font-weight: 600; }
@@ -2672,7 +2682,8 @@ function showPack() {
   const paneBox = h("div", { class: "dpane", hidden: true }); // daily: the today pane, or a past day's
   const panelBox = h("section", { class: "apanel", "aria-label": "Agent panel" }, panelHead, frame, panelEmpty, paneBox);
   const todaySummary = h("span", { class: "mobile-today-summary" });
-  const todayHead = h("div", { class: "mobile-today-head" }, h("h1", {}, "Today"), todaySummary,
+  const workTitle = h("h1");
+  const todayHead = h("div", { class: "mobile-today-head" }, workTitle, todaySummary,
     h("button", { type: "button", class: "palette-trigger", "aria-label": "Search threads, agents, commands", onclick: openPalette },
       ico("M16 16l5 5M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z", 16), "Threads, agents, commands"));
   const sidebarSearch = h("button", { type: "button", class: "palette-trigger sidebar-search", onclick: openPalette }, "Search or run a command ", h("kbd", {}, "⌘K"));
@@ -3010,6 +3021,8 @@ function showPack() {
     if (mode === "tree") $("#tree-summary").textContent = `${plural(groups.length, "project")} · ${all.filter(isWorking).length} of ${all.length} threads working`;
     root.classList.toggle("split", split());
     root.classList.toggle("daily", isDaily);
+    root.classList.toggle("all-time", mode === "list" && !isDaily);
+    workTitle.textContent = isDaily ? "Today" : "All time";
     compose.href = "#/new" + (packSel.project != null ? "/p/" + encodeURIComponent(packSel.project || "scratch") : "");
     if (mode === "tree") drawTree(); else if (isDaily) drawDaily(); else drawList();
 
@@ -3133,7 +3146,7 @@ function showPack() {
           }
           rows.push(h("div", { class: "lgap" }));
         }
-        if (td.projects.length) rows.push(h("div", { class: "daily-projects" }, ...rows.splice(projectStart)));
+        if (td.projects.length) rows.push(h("div", { class: "work-projects" }, ...rows.splice(projectStart)));
         const earlier = ds.days.filter(d => d.date !== today && (d.threads.length || d.lead));
         if (earlier.length) { sec("Earlier"); rows[rows.length - 1].classList.add("rule"); }
         const earlierStart = rows.length;
@@ -3163,6 +3176,7 @@ function showPack() {
 
     function drawList() {
       const rows = [], flat = model.flat, phone = narrow();
+      todaySummary.textContent = `${plural(groups.length, "project")} · ${all.filter(isWorking).length} of ${all.length} working`;
       const row = (nk, item, level, on, dotCls, name, meta, onclick, extra = []) => {
         flat.push({ key: nk, ...item });
         rows.push(h("div", { class: "lrow-w l" + level },
@@ -3183,6 +3197,7 @@ function showPack() {
             () => phone ? open("thread", t.id) : select("thread", g.id, t.id));
         for (const t of g.threads) { const nest = agentNest(t), at = nest && rows.findIndex(r => r.querySelector?.(`[data-k="t:${CSS.escape(t.id)}"]`)); if (nest && at >= 0) rows.splice(at + 1, 0, nest); }
       }
+      if (groups.length) rows.push(h("div", { class: "dsec all-time-project-label" }, "Projects"), h("div", { class: "work-projects" }, ...rows.splice(1)));
       at = null;
       plist.replaceChildren(...rows);
       if (body.firstChild !== plist) body.replaceChildren(plist);

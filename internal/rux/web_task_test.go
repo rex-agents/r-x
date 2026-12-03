@@ -428,6 +428,11 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.wait("Tree layout controls", `document.querySelector("#toptools").offsetHeight > 0`)
 	p.notWiderThan(390)
 	p.shot("phone-tree-options.png")
+	p.b.navigate(p.url + "/#/home/today?view=all")
+	p.wait("the all-time project card", `document.querySelector(".pack.all-time .work-projects .l1") &&
+		document.querySelector(".mobile-today-head h1").textContent === "All time"`)
+	p.notWiderThan(390)
+	p.shot("phone-all-time.png")
 	p.b.eval(`document.querySelector("#work-compose").click(), true`, new(bool))
 	p.wait("new thread composer", `!!document.querySelector(".composer-card")`)
 	p.noErrors()
