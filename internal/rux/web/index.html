@@ -1454,6 +1454,22 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   .res-docked:has(.result-detail[open]) { grid-template-columns: minmax(0, 3fr) minmax(270px, 2fr); align-items: start; }
   .res-docked .result-detail { position: sticky; top: 12px; margin: 0; width: 100%; max-height: min(68dvh, 760px); }
 }
+
+.sidebar-search { display: none; }
+@media (min-width: 1100px) {
+  body:has(.pack.split) #top > .palette-trigger { display: none; }
+  .pack.split .sidebar-search { display: block; margin: 10px 12px 0; }
+  .mon-dash .ui-grid:has(> [data-anchor="monitor:daily"]) { grid-template-columns: minmax(0, 8fr) minmax(0, 5fr) !important; }
+}
+@media (min-width: 900px) {
+  .native-settings .tgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+  .native-settings .tcard { padding: 6px; text-align: center; align-content: start; border-color: var(--line); }
+  .native-settings .tcard[aria-pressed="true"] { border-color: var(--accent); }
+  .theme-tokens { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; }
+  .theme-tokens .tok { grid-template-columns: 30px 56px minmax(0, 1fr) auto; gap: 7px; }
+  .theme-tokens .tok input[type=color] { width: 30px; height: 22px; }
+  .res-docked .result-detail { background: var(--panel); }
+}
 </style>
 </head>
 <body data-view="pack" data-mode="work">
@@ -2045,7 +2061,7 @@ function showSettings(keep) {
         over ? h("button", { onclick: () => put({ colors: { [tk.name]: "" } }) }, "reset") : h("span"));
     });
     tBox.replaceChildren(grid,
-      h("div", { class: "tpanel" }, h("div", { class: "tpanel-h" }, h("b", {}, "colors"), h("span", { class: "hint" }, "changes save as you pick; * differs from " + t.preset)), ...toks),
+      h("div", { class: "tpanel" }, h("div", { class: "tpanel-h" }, h("b", {}, "colors"), h("span", { class: "hint" }, "changes save as you pick; * differs from " + t.preset)), h("div", { class: "theme-tokens" }, ...toks)),
       h("div", { class: "actions" }, h("button", { class: "plain", onclick: async () => { try { applyTheme(await api("DELETE", "/api/theme")); drawTheme(); tMsg.className = "saved"; tMsg.textContent = "back to the default"; } catch (e) { tMsg.className = "err"; tMsg.textContent = e.message; } } }, "reset to the default theme"), tMsg));
   }
   drawTheme();
@@ -2475,7 +2491,8 @@ function showPack() {
   const panelBox = h("section", { class: "apanel", "aria-label": "Agent panel" }, panelHead, frame, panelEmpty, paneBox);
   const todayHead = h("div", { class: "mobile-today-head" }, h("h1", {}, "Today"),
     h("button", { type: "button", class: "palette-trigger", onclick: openPalette }, "Search threads, agents, commands"));
-  const root = h("div", { class: "pack" }, h("div", { class: "pack-main" }, bannerBox, todayHead, body), panelBox);
+  const sidebarSearch = h("button", { type: "button", class: "palette-trigger sidebar-search", onclick: openPalette }, "Search or run a command ", h("kbd", {}, "⌘K"));
+  const root = h("div", { class: "pack" }, h("div", { class: "pack-main" }, sidebarSearch, bannerBox, todayHead, body), panelBox);
   const splitMq = matchMedia("(min-width: 1100px)");
   const split = () => layout() === "list" && splitMq.matches;
   const daily = () => layout() === "list" && dailyOn();
@@ -5699,7 +5716,7 @@ function resultsView(task, { onAnswer } = {}) {
         h("div", { class: "result-list-head", "aria-hidden": "true" }, ...["Agent", "Status", "Time", "Cost"].map(label => h("span", {}, label))),
         ...cols.map(c => {
           const a = c.agent;
-          return h("button", { type: "button", "aria-pressed": String(a.name === selected), onclick: () => { selected = a.name; set(res, meta); } },
+          return h("button", { type: "button", "aria-pressed": String(a.name === selected), onclick: () => { selected = a.name; set(res, meta); content.querySelector('.result-list button[aria-pressed="true"]')?.focus({ preventScroll: true }); } },
             h("span", {}, h("b", {}, a.name), h("small", {}, [a.role, engName(a)].filter(Boolean).join(" · "))),
             h("span", {}, h("span", { class: "dot " + packDot(a.status) }), " ", a.result?.status || a.status),
             h("span", {}, fmtDur(c.elapsed_ms || 0)), h("span", {}, agentCost(a)));
@@ -5750,7 +5767,7 @@ function showTask(id, { results: wantResults = false } = {}) {
     empty.hidden = res || showAgents || items.length > 0;
     if (phone) rv.el.hidden = !showAgents;
     rview.el.hidden = !res;
-    colEl.style.maxWidth = res ? "1180px" : "";
+    colEl.style.maxWidth = res && !phone ? "none" : "";
     for (const b of seg.children) b.setAttribute("aria-pressed", b.dataset.view === (view || "timeline") ? "true" : "false");
     const want = "#/t/" + encodeURIComponent(id) + (res ? "/results" : "");
     if (location.hash !== want && decodeURIComponent(location.hash) !== decodeURIComponent(want)) history.replaceState(null, "", want);
