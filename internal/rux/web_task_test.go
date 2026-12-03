@@ -623,9 +623,12 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 		const sidebar = document.querySelector(".pack-main");
 		const inspector = document.querySelector(".apanel-f").contentDocument.querySelector(".task-inspector");
 		window.sizesBefore = [sidebar.offsetWidth, inspector.offsetWidth];
-		sidebar.querySelector(".pane-resizer").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
 		inspector.querySelector(".pane-resizer").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
 	})()`, nil)
+	handleX := p.b.evalInt(`Math.floor(document.querySelector(".pack-main .pane-resizer").getBoundingClientRect().left + 3)`)
+	p.b.call("Input.dispatchMouseEvent", map[string]any{"type": "mousePressed", "button": "left", "buttons": 1, "clickCount": 1, "x": handleX, "y": 380})
+	p.b.call("Input.dispatchMouseEvent", map[string]any{"type": "mouseMoved", "button": "left", "buttons": 1, "x": handleX + 24, "y": 380})
+	p.b.call("Input.dispatchMouseEvent", map[string]any{"type": "mouseReleased", "button": "left", "clickCount": 1, "x": handleX + 24, "y": 380})
 	p.wait("both panes resize", `document.querySelector(".pack-main").offsetWidth > window.sizesBefore[0] &&
 		document.querySelector(".apanel-f").contentDocument.querySelector(".task-inspector").offsetWidth > window.sizesBefore[1]`)
 	p.shot("desktop-work-resized-panes.png")
