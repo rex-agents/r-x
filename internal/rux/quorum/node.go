@@ -719,7 +719,7 @@ func (n *Node) Promote(ctx context.Context, name string) error {
 			return nil
 		}
 		if len(cfg.Members) >= 3 {
-			return n.raftNode().LeadershipTransferToServer(raft.ServerID(name), raft.ServerAddress(m.URL)).Error()
+			return n.transferLeadership(ctx, name, m.URL)
 		}
 		if err := n.call(ctx, m.URL, http.MethodPost, "/quorum/promote", nil, nil); err != nil {
 			return err
@@ -733,6 +733,33 @@ func (n *Node) Promote(ctx context.Context, name string) error {
 		return fmt.Errorf("the pack has no leader. Run rux quorum promote %s on %s", name, name)
 	}
 	return n.forceLeader(me)
+}
+
+// transferLeadership hands leadership to member name with raft's transfer. Raft gives a transfer
+// one election timeout to bring the member up to date and have it win, which a member a little
+// behind (a busy host) can miss, so it's tried a few times while this authority still leads.
+func (n *Node) transferLeadership(ctx context.Context, name, url string) error {
+	var err error
+	for try := 0; try < 4; try++ {
+		r := n.raftNode()
+		if r == nil {
+			return ErrNotInPack
+		}
+		if err = r.LeadershipTransferToServer(raft.ServerID(name), raft.ServerAddress(url)).Error(); err == nil {
+			return nil
+		}
+		if leader, _ := n.Leader(); leader == name {
+			return nil // it took over just after the transfer gave up
+		}
+		if !n.IsLeader() || ctx.Err() != nil {
+			break
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(time.Duration(try+1) * 100 * time.Millisecond):
+		}
+	}
+	return err
 }
 
 // raftRPCCheck vets the raft requests on a connection member from opened: each must name

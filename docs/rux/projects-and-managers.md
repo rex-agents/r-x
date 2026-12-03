@@ -30,8 +30,8 @@ started it: the thread records that (`started_by`, `worker: true` in `/api/threa
 the manager is told when it finishes a turn, can wait for it (`wait_agents`), read it, message it,
 interrupt it and remove it, all **by thread id**. `start_thread`'s reply links it as `rux:thread/ID`.
 Workers have no agent name or role, aren't in the manager's roster, rounds or results, and their spend
-isn't the manager's: each is a task of its own, with the project's default limit. The manager's details
-panel lists them under **Threads it started**, each opening its own page. Only a [task's
+isn't the manager's: each is a task of its own, with the project's default limit. They're in the sidebar under
+their project like any thread; the manager's details panel doesn't list them again. Only a [task's
 agents](lead-and-sub-agents.md#tasks-and-their-agents), which run in their task's guest (or one the task
 started for them) and report into its results, are agents.
 
