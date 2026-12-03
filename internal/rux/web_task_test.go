@@ -458,6 +458,16 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.b.eval(`document.querySelector(".sidebar-search").click()`, nil)
 	p.wait("the desktop shortcut hints", `document.querySelectorAll("#command-palette[open] .palette-row-status kbd").length === 4`)
 	p.shot("desktop-command-palette.png")
+	p.b.eval(`document.querySelector(".palette-input button").click()`, nil)
+	p.b.navigate(p.url + "/#/home/t/T?view=all&layout=tree")
+	p.wait("the selected task preview", `document.querySelectorAll(".tree-preview:not([hidden]) a").length === 4`)
+	p.b.eval(`document.querySelector(".tzoom [aria-label='Fit all']").click()`, nil)
+	p.wait("the fitted graph", `(() => { const graph = document.querySelector(".tw").getBoundingClientRect(); return graph.left >= 0 && graph.right <= innerWidth; })()`)
+	p.shot("desktop-tree-preview.png")
+	p.b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": true})
+	p.b.eval(`document.querySelector(".tzoom [aria-label='Fit all']").click()`, nil)
+	p.wait("the fitted phone graph", `(() => { const graph = document.querySelector(".tw").getBoundingClientRect(); return graph.left >= 0 && graph.right <= innerWidth; })()`)
+	p.shot("phone-tree-fit.png")
 	p.noErrors()
 }
 
