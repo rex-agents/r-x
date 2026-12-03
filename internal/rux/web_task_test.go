@@ -552,8 +552,8 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.wait("agent chat inside the Work sidebar", `(() => {
 		const frame = document.querySelector(".apanel-f"), doc = frame.contentDocument;
 		return location.hash.startsWith("#/home/") && frame.contentWindow.location.hash === "#/t/T/a/impl-codex" &&
-			doc.querySelector(".agmain .tx")?.innerText.includes("Money.SumExact") && doc.querySelector("#tstrip .achip[aria-current=true]");
-	})() !== null && document.querySelector(".apanel-f").contentWindow.location.hash === "#/t/T/a/impl-codex"`)
+			doc.querySelector(".agmain .tx")?.innerText.includes("Money.SumExact") && !!doc.querySelector("#tstrip .achip[aria-current=true]");
+	})()`)
 	p.shot("desktop-work-agent.png")
 	p.b.navigate(p.url + "/#/home/t/t1?view=all")
 	p.wait("a regular thread shares the desktop Work shell", `(() => {
