@@ -11,7 +11,9 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/rex-agents/r-x/internal/harness"
 )
@@ -101,12 +103,37 @@ func runRealCodex(t *testing.T, bin, proxy, home string, c *harness.Codex) (stri
 	os.MkdirAll(filepath.Join(home, ".codex"), 0o700)
 	c.Bypass = true
 	c.Config = codexProxyConfig(proxy)
+	var cmd *exec.Cmd
 	c.Command = func(a []string) *exec.Cmd {
-		cmd := exec.Command(bin, a...)
+		cmd = exec.Command(bin, a...)
 		cmd.Env, cmd.Dir = env, home
 		return cmd
 	}
-	return c.RunTurn(context.Background(), "say pong", &bridgeSink{emit: func(map[string]any) {}})
+	reply, err := c.RunTurn(context.Background(), "say pong", &bridgeSink{emit: func(map[string]any) {}})
+	if cmd != nil && cmd.Process != nil {
+		// RunTurn starts codex in its own process group; what it left running there (a plugin
+		// sync's git clone into home) goes before home is removed.
+		pgid := cmd.Process.Pid
+		t.Cleanup(func() { reapGroup(pgid) })
+	}
+	return reply, err
+}
+
+// codexHome is a HOME for the real codex. The test's cleanup removes it with retries, as codex
+// can still be writing there for a moment as it ends.
+func codexHome(t *testing.T) string {
+	t.Helper()
+	return dataTempDir(t)
+}
+
+// reapGroup kills process group pgid and waits, up to 10s, until it's gone.
+func reapGroup(pgid int) {
+	_ = syscall.Kill(-pgid, syscall.SIGKILL)
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if syscall.Kill(-pgid, 0) == syscall.ESRCH {
+			return
+		}
+	}
 }
 
 func codexBin(t *testing.T) string {
@@ -132,7 +159,7 @@ func TestRealCodexThroughTheProxy(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			proxy, up, atProxy := realCodexProxy(t, &fakeVault{cred: tc.cred})
-			c, home := &harness.Codex{}, t.TempDir()
+			c, home := &harness.Codex{}, codexHome(t)
 			reply, err := runRealCodex(t, bin, proxy, home, c)
 			if err != nil || reply != "pong" {
 				t.Fatalf("turn: %q %v", reply, err)
@@ -182,7 +209,7 @@ func TestRealCodexNoCredential(t *testing.T) {
 		env:     func(string) string { return "" },
 	}
 	proxy, up, _ := realCodexProxy(t, v)
-	_, err := runRealCodex(t, bin, proxy, t.TempDir(), &harness.Codex{})
+	_, err := runRealCodex(t, bin, proxy, codexHome(t), &harness.Codex{})
 	if err == nil || !strings.Contains(err.Error(), "rix secret set OPENAI_API_KEY") || !strings.Contains(err.Error(), "rix auth codex") {
 		t.Errorf("turn error %v, want the proxy's message", err)
 	}
