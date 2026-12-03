@@ -2187,6 +2187,7 @@ async function pollPack() {
   if (packFeedOn) return;
   try { packState = await api("GET", "/api/pack"); packLive = true; } catch { packLive = false; }
   drawStrip();
+  dispatchEvent(new Event("rux:pack")); // an open thread checks where it's acted on
 }
 if (FIXTURE) fetch("fixture.json").then(r => r.json()).then(f => { projects = f.projects || []; packState = f.pack; if (f.persona) { persona = f.persona; applyPersona(); if (!persona.setup) showSetup(); } drawStrip(); renderList(); }).catch(() => {});
 else { pollPack(); setInterval(pollPack, 10000); }
@@ -2992,6 +2993,7 @@ function packApply(name, data) {
     if (a) { const i = (a.threads = a.threads || []).findIndex(t => t.id === data.id); if (i < 0) a.threads.push(data); else a.threads[i] = data; }
   } else if (name === "pack.clients") packState.clients = data || [];
   for (const t of name === "thread.status" ? [data] : name === "pack" ? allThreads(packState) : []) if ((t.agents || []).length && !t.kind) taskIds.add(t.id);
+  if (name === "pack") dispatchEvent(new Event("rux:pack"));
 }
 // Subscribe to the feed (or the fixture); onChange runs after every update. Returns a stop function.
 function packFeed(onChange, onLive) {
@@ -5516,7 +5518,8 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       h("h3", {}, "Files" + (sharedFiles.length > files.length ? ` · ${sharedFiles.length}` : "")),
       ...files.map(f => h("a", { href: f.url, target: "_blank", rel: "noopener", title: f.caption || f.name }, f.name))) : null;
     const total = m.spend && taskAgents.length ? m.spend : null; // a task's own spend and its agents' together
-    const can = !isGuest() && !m.archived && m.status !== "destroyed" && m.kind !== "lead.past";
+    const ew = elsewhereOf(m);
+    const can = !isGuest() && !m.archived && m.status !== "destroyed" && m.kind !== "lead.past" && ew.acts;
     const act = (label, fn) => h("button", { type: "button", onclick: async (e) => {
       const b = e.currentTarget;
       b.disabled = true;
@@ -5527,7 +5530,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       m.status === "running" ? act("‖ interrupt", () => api("POST", `/api/threads/${id}/interrupt`)) : null,
       ["asleep", "sleeping"].includes(m.status) || (!m.connected && ["running", "idle"].includes(m.status) && m.guest && !m.shared_guest) ? act("wake", () => api("POST", `/api/threads/${id}/wake`)) : null,
       m.guest && !m.shared_guest && ["running", "idle", "failed", "asleep"].includes(m.status) ? act("restart guest", () => api("POST", `/api/threads/${id}/restart`)) : null,
-      h("button", { type: "button", onclick: () => openShare(id, meta?.title, refresh) }, (m.shared || []).length ? `share · ${m.shared.length}` : "share…"),
+      ew.where ? null : h("button", { type: "button", onclick: () => openShare(id, meta?.title, refresh) }, (m.shared || []).length ? `share · ${m.shared.length}` : "share…"),
       proj ? h("button", { type: "button", class: "danger", onclick: destroy }, "restart manager") : null,
     ].filter(Boolean) : [];
     card.replaceChildren(...[...(cardResize ? [cardResize] : []), agentLinks, workerLinks,
@@ -5650,11 +5653,12 @@ function showThread(id, proj = null, sub = null, opts = {}) {
     if (!ag && !proj) titleEl.textContent = sub ? (m.subagents || []).find(a => a.id === sub)?.name || "Sub-agent" : m.title;
     drawHead(m);
     drawHealth(m);
-    // A thread on another authority of the pack reads here; acting on it is done on that authority.
-    const here = (packState?.authorities || []).find(a => a.local)?.name, elsewhere = m.authority && here && m.authority !== here ? m.authority : "";
+    // A thread on another authority of the pack reads here; acting on it is done on that authority,
+    // or on the pack leader, which acts on any member's threads.
+    const ew = elsewhereOf(m), elsewhere = ew.acts ? "" : ew.where;
     if (!sub) comp.setDisabled(m.kind === "lead.past" ? "an earlier day's lead session is read-only · talk to today's lead"
-      : elsewhere ? `this thread runs on ${elsewhere} · read it here, and open the app on ${elsewhere} to message or act on it` : "",
-      m.kind === "lead.past" ? "past day's lead · read-only" : `runs on ${elsewhere} · read-only here`);
+      : elsewhere ? `this thread runs on ${elsewhere} · read it here, and open the app on ${elsewhere}${ew.leader && ew.leader !== elsewhere ? ` or on the pack leader, ${ew.leader},` : ""} to message or act on it` : "",
+      m.kind === "lead.past" ? "past day's lead · read-only" : ew.leader && ew.leader !== elsewhere ? `read-only · act on ${elsewhere} or ${ew.leader}` : `runs on ${elsewhere} · read-only here`);
     if (m.kind === "lead" && !isGuest()) comp.setPlaceholder("reply…", `Chat with ${leadName()}…`);
     working.hidden = !!sub || m.status !== "running";
     if (caughtUp && !document.hidden && !unseen.size) markSeen(m.id, m.replied);
@@ -5685,16 +5689,21 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   function toggleMenu() {
     const pop = $(".menu-pop", menu);
     if (pop) { pop.remove(); return; }
+    const ew = elsewhereOf(meta);
     menu.append(h("div", { class: "menu-pop", onclick: (e) => e.stopPropagation() },
       h("div", { class: "info" }, meta?.repo ? shortRepo(meta.repo) + (meta.branch ? "@" + meta.branch : "") : "blank workspace"),
       meta?.guest ? h("div", { class: "info" }, (proj ? "manager · " : "") + meta.guest) : null,
       meta?.cpus || meta?.memory ? h("div", { class: "info" }, guestSize(meta)) : null,
       proj && !isGuest() && narrow() ? h("button", { onclick: () => { closeMenu(); location.hash = "#/new/p/" + encodeURIComponent(proj.id); } }, "new thread") : null, // the header's + thread, on a phone
-      h("button", { onclick: () => { closeMenu(); openShare(id, meta?.title, refresh); } }, (meta?.shared || []).length ? `share · ${meta.shared.length}` : "share…"),
-      !proj && !meta?.archived ? h("button", { onclick: archive }, "archive") : null,
-      !proj && meta?.archived ? h("button", { onclick: () => setArchived(false) }, "unarchive") : null,
-      !proj && meta?.archived ? h("button", { class: "danger", onclick: deleteForever }, "delete forever") : null,
-      !meta?.archived && meta?.status !== "destroyed" ? h("button", { class: "danger", onclick: destroy }, proj ? "restart manager" : "remove guest") : null,
+      // On another authority's thread: the pack leader archives and removes its guest there;
+      // sharing and deleting for good stay on that authority. Another member only reads it.
+      ew.where ? h("div", { class: "info menu-elsewhere" }, ew.acts ? `runs on ${ew.where} · acted on there, as the pack leader`
+        : `runs on ${ew.where} · read-only here: act on it on ${ew.where}${ew.leader && ew.leader !== ew.where ? ` or on the pack leader, ${ew.leader}` : ""}`) : null,
+      ew.where ? null : h("button", { onclick: () => { closeMenu(); openShare(id, meta?.title, refresh); } }, (meta?.shared || []).length ? `share · ${meta.shared.length}` : "share…"),
+      ew.acts && !proj && !meta?.archived ? h("button", { onclick: archive }, "archive") : null,
+      ew.acts && !proj && meta?.archived ? h("button", { onclick: () => setArchived(false) }, "unarchive") : null,
+      !ew.where && !proj && meta?.archived ? h("button", { class: "danger", onclick: deleteForever }, "delete forever") : null,
+      ew.acts && !meta?.archived && meta?.status !== "destroyed" ? h("button", { class: "danger", onclick: destroy }, proj ? "restart manager" : "remove guest") : null,
       proj ? h("button", { class: "danger", onclick: archiveProject }, "archive project") : null));
   }
   const closeMenu = () => $(".menu-pop", menu)?.remove();
@@ -6354,7 +6363,12 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const leave = () => { if (!restored) return; clearTimeout(posT); clearTimeout(seenT); const p = posNow(); putView({ ...(p || {}), seen: savedSeen }, true); };
   const onVis = () => { if (document.visibilityState === "visible") { refresh(); if (es && es.readyState === 2) connect(); } else leave(); };
   document.addEventListener("visibilitychange", onVis);
-  cleanup = () => { leave(); clearTimeout(rvTimer); if (embeddedDetails) card.remove(); stopAgFeed(); if (ag) { side.remove(); agentRail?.stop(); $("#tstrip").hidden = true; $("#tstrip-in").replaceChildren(); } main.removeEventListener("scroll", savePos); closed = true; es?.close(); olderIO.disconnect(); panel?.stop(); newReply?.remove(); io.disconnect(); document.removeEventListener("visibilitychange", onVisSeen); document.removeEventListener("click", closeMenu); document.removeEventListener("visibilitychange", onVis); removeEventListener("dragover", onDragOver); removeEventListener("dragleave", onDragLeave); removeEventListener("drop", onDrop); document.body.classList.remove("dropping"); };
+  // Where it's acted on (here, or on its authority) can change with the pack: its leader, or
+  // the pack view arriving after the thread.
+  let actsKey = JSON.stringify(elsewhereOf(meta));
+  const onPack = () => { const k = JSON.stringify(elsewhereOf(meta)); if (meta && k !== actsKey) { actsKey = k; setMeta(meta); } };
+  addEventListener("rux:pack", onPack);
+  cleanup = () => { removeEventListener("rux:pack", onPack); leave(); clearTimeout(rvTimer); if (embeddedDetails) card.remove(); stopAgFeed(); if (ag) { side.remove(); agentRail?.stop(); $("#tstrip").hidden = true; $("#tstrip-in").replaceChildren(); } main.removeEventListener("scroll", savePos); closed = true; es?.close(); olderIO.disconnect(); panel?.stop(); newReply?.remove(); io.disconnect(); document.removeEventListener("visibilitychange", onVisSeen); document.removeEventListener("click", closeMenu); document.removeEventListener("visibilitychange", onVis); removeEventListener("dragover", onDragOver); removeEventListener("dragleave", onDragLeave); removeEventListener("drop", onDrop); document.body.classList.remove("dropping"); };
 }
 
 
@@ -6421,6 +6435,14 @@ function agentState(a) {
 // plainMd is a line of markdown as plain text, for one-line places.
 const plainMd = (s) => String(s || "").replace(/\*\*|__|`/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
 const agentsOf = (r) => r ? [r.orchestrator, ...(r.agents || [])] : [];
+// elsewhereOf: the authority a thread runs on when it isn't this one (where), the pack leader, and
+// whether this app acts on the thread (acts): it runs here, or this authority leads the pack, whose
+// actions on a member's thread that member carries out (docs/rux/quorum.md).
+function elsewhereOf(m) {
+  const here = (packState?.authorities || []).find(a => a.local)?.name, leader = packState?.leader || "";
+  const where = m?.authority && here && m.authority !== here ? m.authority : "";
+  return { where, leader, acts: !where || leader === here };
+}
 // isBoss: a project's manager or the lead. The threads they start are threads of their own (started_by,
 // worker), in the sidebar; only a task has agents.
 const isBoss = (t) => ["manager", "lead", "lead.past"].includes(t?.kind);

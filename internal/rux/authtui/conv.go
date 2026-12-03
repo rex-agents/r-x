@@ -42,6 +42,19 @@ type convSource struct {
 
 	brand string               // the authority's name
 	logo  func(float64) string // its mascot; nil for none
+
+	// here is the authority the TUI is attached to, and leader the pack's leader: a thread on
+	// another authority is read-only here unless here leads the pack (docs/rux/quorum.md).
+	here, leader string
+}
+
+// elsewhere is the authority t runs on when this TUI can only read it there: it isn't here, and
+// here isn't the pack leader, which acts on any member's threads.
+func (s convSource) elsewhere() string {
+	if s.t == nil || s.t.Authority == "" || s.here == "" || s.t.Authority == s.here || s.leader == s.here {
+		return ""
+	}
+	return s.t.Authority
 }
 
 // subOf is t's sub-agent id, or nil.
@@ -143,6 +156,14 @@ func buildConv(s convSource) chatview.Conv {
 		c.ReadOnly = true
 		c.Placeholder = "an earlier day's lead session · today's lead takes messages"
 		c.Left = stText.Render(cmpOr(s.brand, "lead")) + stDim.Render(" · an earlier day")
+	case s.elsewhere() != "": // another authority's thread, and this one doesn't lead the pack
+		where := s.elsewhere()
+		c.ReadOnly = true
+		c.Placeholder = "runs on " + where + " · read-only here: act on it on " + where
+		if s.leader != "" && s.leader != where {
+			c.Placeholder += " or on the pack leader, " + s.leader
+		}
+		c.Left = stText.Render(transcript.Truncate(cmpOr(t.Title, t.ID), 40)) + stDim.Render(" on "+where)
 	case lead:
 		c.Placeholder = "Talk to " + name
 		c.Left = stText.Render(cmpOr(s.brand, "lead"))
@@ -190,6 +211,12 @@ func (m *Model) convSource() convSource {
 		return s
 	}
 	s.t, s.sub = m.threadByID(m.convID), m.convSub
+	s.leader = m.pack.Leader
+	for _, a := range m.pack.Authorities {
+		if a.Local {
+			s.here = a.Name
+		}
+	}
 	if s.t != nil {
 		s.project, s.projName = s.t.Project, m.projectName(s.t.Project)
 	}
