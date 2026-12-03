@@ -614,6 +614,21 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": false})
 	p.wait("the selected task after widening", `location.hash.startsWith("#/home/t/T?") &&
 		!!document.querySelector(".apanel-f").contentDocument?.querySelector(".task-inspector-agent")`)
+	p.wait("the centered sidebar view switcher", `(() => {
+		const sidebar = document.querySelector(".pack-main").getBoundingClientRect();
+		const switcher = document.querySelector(".work-sidebar-brand .seg2").getBoundingClientRect();
+		return Math.abs((sidebar.left + sidebar.right) - (switcher.left + switcher.right)) < 2;
+	})()`)
+	p.b.eval(`(() => {
+		const sidebar = document.querySelector(".pack-main");
+		const inspector = document.querySelector(".apanel-f").contentDocument.querySelector(".task-inspector");
+		window.sizesBefore = [sidebar.offsetWidth, inspector.offsetWidth];
+		sidebar.querySelector(".pane-resizer").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+		inspector.querySelector(".pane-resizer").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+	})()`, nil)
+	p.wait("both panes resize", `document.querySelector(".pack-main").offsetWidth > window.sizesBefore[0] &&
+		document.querySelector(".apanel-f").contentDocument.querySelector(".task-inspector").offsetWidth > window.sizesBefore[1]`)
+	p.shot("desktop-work-resized-panes.png")
 	p.shot("desktop-work-task-wide.png")
 	p.b.eval(`document.querySelector(".apanel-f").contentDocument.querySelector(".task-inspector-agent[href$='/impl-codex']").click()`, nil)
 	p.wait("agent chat inside the Work sidebar", `(() => {
