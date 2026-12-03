@@ -241,7 +241,7 @@ func TestReportResultFreeForm(t *testing.T) {
 	os.MkdirAll(filepath.Join(ws, "out"), 0o755)
 	os.WriteFile(filepath.Join(ws, "out", "chart.png"), []byte("\x89PNG"), 0o644)
 	a.mu.Lock()
-	a.meta.Backend, a.meta.WorkDir, a.meta.Placement, a.meta.Workspace = "local", ws, "shared", authapi.WorkspaceNone
+	a.meta.Backend, a.meta.WorkDir, a.meta.Worktree, a.meta.Placement, a.meta.Workspace = "local", ws, ws, "shared", authapi.WorkspaceNone
 	a.mu.Unlock()
 	out := toolText(t)(s.callManagerTool(a, "report_result", json.RawMessage(`{"summary":"Postgres fits best.","status":"done",
 		"fields":{"answer":"Postgres","confidence":"high","sources":6,"verified":true,"options":["pg","sqlite"]},

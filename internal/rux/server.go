@@ -1976,11 +1976,11 @@ func (s *server) provisionLocal(t *thread) {
 	t.mu.Lock()
 	m := t.meta
 	t.mu.Unlock()
-	work := filepath.Join(t.dir, "work")
+	work := localWorkRoot(t, &m)
 	_, port, _ := net.SplitHostPort(s.advertise)
 	where := []string{"--dir", work, "--repo", m.Repo, "--branch", m.Branch}
 	if m.Worktree != "" && m.Placement == "shared" {
-		work, where = m.Worktree, sharedArgs(&m) // a task's agent in the task's guest: by its workspace
+		where = sharedArgs(&m) // a task's agent in the task's guest: by its workspace
 	} else if m.ReadOnly {
 		where = append(where, "--read-only")
 	} else if m.AgentBranch != "" {
