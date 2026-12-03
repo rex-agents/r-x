@@ -65,7 +65,7 @@ func TestSkillsSettingsInBrowser(t *testing.T) {
 	// Grouped by source, with the warnings inline.
 	var groups []string
 	b.eval(`[...document.querySelectorAll(".sk-group > .gh h2")].map(e => e.textContent)`, &groups)
-	if !slices.Equal(groups, []string{"from this machine", "from rux", "in the repo", "sync"}) {
+	if !slices.Equal(groups, []string{"from this machine", "Built-in skills", "in the repo", "sync"}) {
 		t.Errorf("groups %v", groups)
 	}
 	var text string
