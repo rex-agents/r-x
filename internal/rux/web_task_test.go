@@ -252,7 +252,7 @@ func TestWebTaskPage(t *testing.T) {
 	b.navigate(srv.URL + "/?phone#/t/T")
 	waitJS("the mobile thread inspector", `!!document.querySelector('[aria-label="Toggle thread inspector"]')`)
 	b.eval(`document.querySelector('[aria-label="Toggle thread inspector"]').click()`, nil)
-	waitJS("the phone roster", `document.querySelectorAll(".agent-sheet[open] .task-inspector-agent").length === 3`)
+	waitJS("the phone roster", `document.querySelectorAll(".agent-sheet[open] .mrow").length === 4`)
 	(&webPage{t: t, b: b}).shot("task-mobile-agents.png")
 	if w := b.evalInt(`document.documentElement.scrollWidth`); w > 390 {
 		var wide []string
@@ -260,7 +260,7 @@ func TestWebTaskPage(t *testing.T) {
 		t.Errorf("the phone page is %dpx wide", w)
 		t.Logf("too wide: %v", wide)
 	}
-	b.eval(`document.querySelector(".task-inspector-agent[href$='/impl-codex']").click()`, nil)
+	b.eval(`document.querySelector(".mrow[data-agent=impl-codex]").click()`, nil)
 	waitJS("the phone agent transcript", `location.hash === "#/t/T/a/impl-codex" && document.querySelector(".tx")?.innerText.includes("Money.SumExact")`)
 	(&webPage{t: t, b: b}).notWiderThan(390)
 	(&webPage{t: t, b: b}).shot("phone-agent-chat.png")

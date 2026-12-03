@@ -216,8 +216,8 @@ func TestWebSharedTask(t *testing.T) {
 	// The phone: the shared guest's line under the summary; nothing scrolls sideways.
 	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": true})
 	b.navigate(srv.URL + "/?phone#/t/T")
-	waitJS("the mobile Agents tab", `!!document.querySelector('#tstrip [data-view="agents"]')`)
-	b.eval(`document.querySelector('#tstrip [data-view="agents"]').click()`, nil)
+	waitJS("the mobile thread inspector", `!!document.querySelector('[aria-label="Toggle thread inspector"]')`)
+	b.eval(`document.querySelector('[aria-label="Toggle thread inspector"]').click()`, nil)
 	waitJS("the phone roster", `document.querySelectorAll("#main .mroster:not([hidden]) .mrow").length === 4 && !!document.querySelector("#main .mroster .mgs")`)
 	if g := text(`#main .mroster .mgs`); g != "shared guest · 3 agents · ~3 GiB of 8 GiB" {
 		t.Errorf("the phone's guest line: %q", g)

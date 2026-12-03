@@ -6507,7 +6507,7 @@ function showTask(id) {
       const host = [["Machine", roster?.guest?.name || meta.guest], ["CPUs", roster?.guest?.cpus || meta.cpus], ["Branch", meta.branch]].filter(([, value]) => value);
       const prs = [...new Map([pk, ...list.map(a => a.result)].filter(p => safeURL(p?.pr_url || "")).map(p => [p.pr_url, p])).values()];
       inspector.replaceChildren(...[
-        h("section", {}, h("h2", {}, "Agents", h("small", {}, workers.length + " · " + workers.filter(a => a.status === "running").length + " working")),
+        phone ? rv.el : h("section", {}, h("h2", {}, "Agents", h("small", {}, workers.length + " · " + workers.filter(a => a.status === "running").length + " working")),
           ...workers.map(a => h("a", { class: "task-inspector-agent", href: agentHref(id, a.name) },
             h("span", { class: "dot " + packDot(a.status), "aria-hidden": "true" }), a.name,
             h("small", {}, a.status === "running" ? agentElapsed(a) || "working" : a.status)))),
