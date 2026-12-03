@@ -62,7 +62,7 @@ h2.lbl, .lbl { font-size: 12px; font-weight: 500; letter-spacing: .08em; color: 
 .logo:hover { color: var(--bright); }
 .logo i { width: 4px; height: 16px; border-radius: 2px; background: var(--accent); }
 /* the top bar is the nav view's: everything else opens over it with only a back row */
-body[data-panel] #top, body[data-panel] #foot, body[data-panel] .pane-bar { display: none !important; } /* the panel's own bar names it */
+body[data-panel] #top, body[data-panel] .pane-bar { display: none !important; } /* the panel's own bar names it */
 body:not([data-view="pack"]) #top { display: none; }
 #top .pack-tools { padding: 0; border: 0; }
 @media (max-width: 899px) { #top .strip > *:not(:first-child) { display: none; } #top .pack-tools { order: 10; flex-basis: 100%; justify-content: flex-end; padding-top: 6px; } #top .topset { width: 30px; height: 30px; } }
@@ -71,12 +71,6 @@ body:not([data-view="pack"]) #top { display: none; }
 .strip > span { display: inline-flex; align-items: center; gap: 6px; }
 
 /* shared footer: key hints, on wide screens */
-#foot[hidden] { display: none; }
-#foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 20px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
-@media (max-width: 899px) { #foot { display: none; } }
-#foot b { font-weight: 400; color: var(--text); }
-#foot .hint { display: inline-flex; align-items: center; gap: 7px; }
-#foot #hints { display: flex; flex-wrap: wrap; gap: 8px 16px; }
 
 /* layout: one pane. WORK's home (#/) is the tree; a thread, project or form fills the pane, esc goes back */
 #app { flex: 1; min-height: 0; display: flex; }
@@ -86,7 +80,7 @@ aside { display: none !important; }
 @media (min-width: 900px) { body[data-nobar] .pane-bar { display: none; } }
 @media (max-width: 899px) {
   input, textarea { font-size: 16px; }
-  #foot #hints, .strip .wideonly { display: none; }
+  .strip .wideonly { display: none; }
   #top { gap: 4px 12px; padding-left: 14px; padding-right: 14px; }
   .mascot { display: none; }
 }
@@ -402,7 +396,7 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .fb-ref { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); padding: 4px 10px; } .fb-ref i { color: var(--text); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .guest-badge { font-size: 12px; color: var(--accent2); border: 1px solid var(--accent2); border-radius: 10px; padding: 1px 8px; }
 .guest-note { color: var(--muted); margin: 4px 0 12px; }
-body[data-guest] #top, body[data-guest] #foot { display: none !important; }
+body[data-guest] #top { display: none !important; }
 .share-wrap { position: fixed; inset: 0; z-index: 60; background: var(--scrim); display: grid; place-items: center; padding: 16px; }
 .share-box { width: 100%; max-width: 480px; background: var(--panel); border: 1px solid var(--line3); border-radius: 14px; padding: 16px; display: grid; gap: 10px; }
 .share-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .share-h b { color: var(--bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1722,7 +1716,6 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   <a href="#/monitor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>Monitor</a>
   <a href="#/settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg>Settings</a>
 </nav>
-<footer id="foot"><span id="crumb"></span><span class="spacer"></span><span id="hints"></span></footer>
 <script src="ui.js"></script>
 <script src="vendor/prosemirror.js"></script>
 <script>
@@ -1930,16 +1923,6 @@ async function pollPack() {
 if (FIXTURE) fetch("fixture.json").then(r => r.json()).then(f => { projects = f.projects || []; packState = f.pack; if (f.persona) { persona = f.persona; applyPersona(); if (!persona.setup) showSetup(); } drawStrip(); renderList(); }).catch(() => {});
 else { pollPack(); setInterval(pollPack, 10000); }
 drawStrip();
-// setFoot sets the footer: breadcrumb parts (the last one is the current place) and kbd hints.
-// setFoot sets the bottom bar's key hints (parts, the old breadcrumb, is unused: every view names
-// itself at the top). With no hints, and on phones, there's no bottom bar.
-function setFoot(parts, hints = []) {
-  $("#foot").hidden = !hints.length;
-  const crumb = parts[0] === "list" ? parts.filter(Boolean) : []; // the daily list names where you are: list › project › thread
-  $("#crumb").replaceChildren(...crumb.flatMap((p, i) => i ? [" › ", h("b", {}, p)] : [p]));
-  $("#hints").replaceChildren(...hints.map(([k, l]) => h("span", { class: "hint" }, h("kbd", {}, k), l)));
-}
-
 // ---------- sidebar list (always live) ----------
 let threads = [], projects = [], currentId = null, currentProject = null;
 // Unread: a thread replied (finished a turn) after you last looked at it.
@@ -2198,7 +2181,6 @@ addEventListener("storage", (e) => { if (e.key === "rux.wide") { applyWidth(); i
 // ---------- settings: the authority's name, mascot and theme ----------
 let settingsPage = "General";
 function showSettings(keep) {
-  setFoot(["settings"]);
   $("#hdr").replaceChildren(h("a", { class: "back", href: "#/", "aria-label": "Back" }, "‹"), h("span", { class: "title" }, "settings"));
   const col = h("div", { class: "col form" });
   const prev = keep && $("#main .col") ? $("#main").scrollTop : 0;
@@ -2364,7 +2346,6 @@ function showSettings(keep) {
 // ---------- sharing: friends who watch threads and leave feedback ----------
 // showShared is a friend's home: the threads shared with them.
 async function showShared() {
-  setFoot(["shared with you"]);
   $("#hdr").replaceChildren(h("span", { class: "title" }, `shared by ${ME.owner || "a friend"}`));
   const col = h("div", { class: "col" }, h("div", { class: "empty" }, "loading…"));
   $("#main").replaceChildren(col);
@@ -3000,7 +2981,6 @@ function showPack() {
   }
   homeLive = () => { lastMode = ""; draw(); };
   cleanup = () => { homeLive = null; onPrefs = () => {}; onDay = () => {}; pane?.stop(); stop(); clearInterval(tick); clearInterval(daysTick); clearTimeout(daysSoon); document.removeEventListener("click", onDocClick); toolBox.removeEventListener("closefilt", onCloseFilt); removeEventListener("keydown", onKey); removeEventListener("pointermove", onMove); removeEventListener("pointerup", onUp); removeEventListener("pointercancel", onUp); removeEventListener("resize", onResize); removeEventListener("click", onClickCtl); removeEventListener("message", onPanelMsg); };
-  setFoot(["…"], []);
 
   function draw() {
     if (!root.isConnected) return;
@@ -3100,14 +3080,6 @@ function showPack() {
     compose.href = "#/new" + (packSel.project != null ? "/p/" + encodeURIComponent(packSel.project || "scratch") : "");
     if (mode === "tree") drawTree(); else if (isDaily) drawDaily(); else drawList();
 
-    const cur = k === "thread" ? all.find(t => t.id === packSel.thread) : null;
-    if (isDaily) {
-      const dd = k === "day" ? daysState?.days.find(d => d.date === packSel.day) : null;
-      const crumb = k === "leader" ? [leadName] : k === "day" ? [dd ? `${dd.label} · ${dd.short}` : packSel.day] : k === "project" ? [projName(packSel.project)] : [projName(cur?.project), cur?.title || "thread"];
-      setFoot(["list", ...crumb], [["←↑↓→", "move"], ...(split() ? [["enter", "talk"], ["f", "full screen"]] : [["enter", "open"]]), ["esc", "back here"], ["y", "filter"], ["v", "tree"], ["n", "new thread"], ["p", "new project"], ["m", "monitor"]]);
-    } else
-    setFoot([k === "leader" ? p.leader || "leader" : k === "project" ? projName(packSel.project) : cur?.title || cur?.id || "thread"],
-      [["←↑↓→", "move"], ...(split() ? [["enter", "talk"], ["f", "full screen"]] : [["enter", "open"]]), ["esc", "back here"], ["v", mode === "tree" ? "list" : "tree"], ["z", treeFocused() ? "show all" : "focus"], ...(mode === "tree" ? [["+ −", "zoom"]] : []), ["n", "new thread"], ["p", "new project"], ["m", "monitor"], [",", "settings"]]);
     if (split()) updatePanel();
     lastSel = key; lastMode = mode;
     syncHome();
@@ -3953,7 +3925,6 @@ function showFullPane(make, title) {
   const tick = setInterval(() => loadDays().then(() => pane.update()), 15000);
   onDay = () => pane.update();
   cleanup = () => { pane.stop(); stopFeed(); clearInterval(tick); onDay = () => {}; };
-  setFoot([], [["esc", "back"]]);
 }
 function showToday() {
   showFullPane(() => todayPane({ full: true, onSent: (id) => { location.hash = "#/t/" + encodeURIComponent(id); }, onOpenDay: (d) => { location.hash = "#/day/" + d; }, onOpenThread: (id) => { location.hash = "#/t/" + encodeURIComponent(id); } }), "today");
@@ -4140,7 +4111,6 @@ function showNew(pid) {
   const proj = pid ? projects.find(p => p.id === pid) : null;
   $("#hdr").replaceChildren(h("a", { class: "back", href: proj ? "#/p/" + encodeURIComponent(pid) : "#/", "aria-label": "Back" }, "‹"), h("span", { class: "title" }, proj ? "new thread · " + proj.name : "new thread"));
   if (!proj) document.body.dataset.nobar = "1";
-  setFoot(["work", proj ? proj.name : "new thread", ...(proj ? ["new thread"] : [])], [["↑↓", "pick repo"], ["⌘↵", "run"]]);
   const saved = proj ? { repo: proj.repo ? shortRepo(proj.repo) : "", branch: proj.branch || "", model: proj.model || "", effort: proj.effort || "" } : JSON.parse(store.get("rux.new") || "{}");
   const state = { repo: saved.repo || "" };
   const picker = repoPicker(state, { blank: true, onChange: () => update() });
@@ -4212,7 +4182,6 @@ function showNew(pid) {
 function showNewProject() {
   $("#hdr").replaceChildren(h("a", { class: "back", href: "#/", "aria-label": "Back" }, "‹"), h("span", { class: "title" }, "new project"));
   document.body.dataset.nobar = "1";
-  setFoot(["work", "new project"], [["↑↓", "pick repo"]]);
   const state = { repo: "" };
   const go = h("button", { class: "run", type: "submit", disabled: true }, "create project");
   const picker = repoPicker(state, { blank: false, onChange: () => { go.disabled = !state.repo.trim(); } });
@@ -4275,7 +4244,6 @@ async function showProject(pid) {
   if (location.hash !== hash) return;
   if (p.manager) { showThread(p.manager, p); return; }
 
-  setFoot(["work", p.name], [["enter", "send"], ["esc", "leave composer"]]);
   // No manager yet: the first message starts one.
   $("#hdr").replaceChildren(h("a", { class: "back", href: "#/", "aria-label": "Back" }, "‹"), h("span", { class: "title" }, p.name),
     h("a", { class: "btn", href: "#/new/p/" + encodeURIComponent(pid) }, "+ thread"),
@@ -4305,7 +4273,6 @@ async function showLead() {
   if (!lead) { try { lead = leadOf(await api("GET", "/api/pack")); } catch {} }
   if (location.hash !== hash) return;
   if (lead) { location.replace("#/t/" + encodeURIComponent(lead.id)); return; }
-  setFoot(["lead"], [["enter", "send"], ["esc", "back"]]);
   $("#hdr").replaceChildren(h("a", { class: "back", href: "#/", "aria-label": "Back" }, "‹"), h("span", { class: "title" }, "lead"));
   $("#main").replaceChildren(h("div", { class: "col" }, h("div", { class: "intro" },
     h("div", {}, h("b", {}, "lead agent")),
@@ -4320,7 +4287,6 @@ async function showLead() {
 }
 
 function showArchive() {
-  setFoot(["work", "archive"]);
   $("#hdr").replaceChildren(h("a", { class: "back", href: "#/", "aria-label": "Back" }, "‹"), h("span", { class: "title" }, "archive"));
   const col = h("div", { class: "col" });
   $("#main").replaceChildren(col);
@@ -4485,7 +4451,6 @@ function skillsEditor(pid) {
 }
 
 function showProjectSettings(pid) {
-  setFoot(["work", projName(pid), "settings"]);
   const titleEl = h("span", { class: "title" }, "settings");
   $("#hdr").replaceChildren(h("a", { class: "back", href: "#/p/" + encodeURIComponent(pid), "aria-label": "Back" }, "‹"), titleEl);
   const col = h("div", { class: "col form" });
@@ -4646,7 +4611,7 @@ function showProjectSettings(pid) {
   (modelList ? Promise.resolve() : loadModels()).then(async () => {
     try {
       const p = await api("GET", `/api/projects/${encodeURIComponent(pid)}`);
-      titleEl.textContent = p.name + " · settings"; setFoot(["work", p.name, "settings"]);
+      titleEl.textContent = p.name + " · settings";
       repoLine.textContent = p.repo || "blank workspaces · no repo";
       dBranch.value = p.branch || "";
       dPick.set(p.model || "", p.effort || "");
@@ -4897,9 +4862,6 @@ function showThread(id, proj = null, sub = null, opts = {}) {
 
   details?.addEventListener("close", () => details.before(card));
   const titleEl = h("span", { class: "title" }, proj ? proj.name : "");
-  // the key hints: enter sends, except in a read-only conversation (a sub-agent, an earlier day's lead)
-  const keys = (locked) => locked ? [["esc", "back"]] : [["enter", "send"], ["esc", "leave composer"]];
-  setFoot(["work", proj ? proj.name : "thread"], keys(!!sub));
   const statusHolder = h("span", { style: "display:contents" }), projEl = h("span", { class: "tproj" });
   const phoneStatus = h("span", { class: "thread-phone-status" });
   let commit = ""; // the commit it last pushed, when the transcript says
@@ -5034,10 +4996,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
     meta = m;
     if (!["asleep", "sleeping"].includes(m.status)) woke = false;
     else if (first && !PANEL) wakeSoon();
-    if (ag) setFoot(["work", projName(m.project), "task", ag.name], [["enter", "send"], ["[ ]", "prev/next agent"], ["esc", "back to the task"]]);
-    else if (!proj) {
-      titleEl.textContent = m.title; setFoot(["work", projName(m.project), m.title], keys(!!sub || m.kind === "lead.past"));
-    }
+    if (!ag && !proj) titleEl.textContent = m.title;
     drawHead(m);
     drawHealth(m);
     // A thread on another authority of the pack reads here; acting on it is done on that authority.
@@ -6134,7 +6093,6 @@ function showTask(id, { results: wantResults = false } = {}) {
   else $(".thdr", $("#hdr")).insertBefore(seg, orchLink);
   $("#tstrip-in").replaceChildren(...(phone ? [mseg] : [sumRow, rv.el]));
   $("#tstrip").hidden = false;
-  setFoot(["work", "task"], [["enter", "send"], ["@name", "one agent"], ["esc", "back"]]);
 
   // The composer: to the orchestrator, or one agent (the "to" picker, or @name at the start).
   const toSel = h("select", { "aria-label": "send to", onchange: () => syncTo() });
@@ -6180,7 +6138,6 @@ function showTask(id, { results: wantResults = false } = {}) {
     const pk = resData ? resData.pr : meta.task_pr, needs = resData ? !!resData.decision : !!meta.decision;
     pillBox.replaceChildren(...[taskPill(roster), needs ? h("a", { class: "pill warn", "data-needs": "decision", href: "#/t/" + encodeURIComponent(id) + "/results", onclick: (e) => { e.preventDefault(); view = "results"; applyView(); } }, h("span", { class: "dot waiting" }), "needs your answer") : null,
       pk ? h("span", { class: "pill ok" }, "◆ " + pk.agent + (pk.pr ? " · PR #" + pk.pr : "")) : null, meta.branch ? h("span", { class: "pill shrink", title: "branch" }, ico(ICON_BRANCH, 13), h("span", { class: "pt" }, meta.branch)) : null].filter(Boolean));
-    setFoot(["work", projName(meta.project), meta.title], [["enter", "send"], ["@name", "one agent"], ["esc", "back"]]);
     const list = agentsOf(roster), sp = roster?.spend;
     const cost = sp ? sp.usd : list.reduce((n, a) => n + (a.cost || 0), 0), tok = sp ? sp.tokens : list.reduce((n, a) => n + (a.tokens || 0), 0);
     const workers = list.filter(a => a.name !== "orchestrator");
@@ -6467,7 +6424,6 @@ function showMonitor() {
   load();
   const tick = setInterval(load, 10000);
   cleanup = () => { stopped = true; clearInterval(tick); };
-  setFoot([], [["esc", "back"]]);
 }
 // ---------- agent links ----------
 // A parent agent points at a child's conversation with [text](rux:REF "quote") in its reply, or a
