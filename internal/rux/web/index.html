@@ -1474,9 +1474,14 @@ body[data-work-panel][data-task] #ftr { grid-area: 3 / 2 / 4 / 3; }
 body[data-work-panel] #hdr:has(.embedded-task-header) { min-height: 44px; padding: 0 16px; }
 .embedded-task-header .title, .embedded-task-header .tproj { display: none; }
 .embedded-task-header .seg2 { margin-left: auto; }
+body[data-work-panel] #hdr:has(.embedded-thread-header) { min-height: 40px; padding: 0 16px; }
+.embedded-thread-header .title, .embedded-thread-header .tproj { display: none; }
+.embedded-thread-header .menu { margin-left: auto; }
 @media (min-width: 700px) {
-  body[data-work-panel] #main > .thread-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(185px, 26%); gap: 18px; }
+  body[data-work-panel] { --work-inspector-width: max(185px, 26%); }
+  body[data-work-panel] #main > .thread-content { display: grid; grid-template-columns: minmax(0, 1fr) var(--work-inspector-width); gap: 18px; }
   body[data-work-panel] .thread-content > .scard2 { align-self: start; position: sticky; top: 12px; grid-template-columns: minmax(0, 1fr); row-gap: 4px; padding: 12px; }
+  body[data-work-panel]:has(.embedded-thread-header) #ftr-in { padding-right: calc(var(--work-inspector-width) + 18px); }
 }
 @media (max-width: 899px) {
   .thread-info { display: inline-flex; align-items: center; color: var(--accent); padding: 8px; font-size: 18px; }
@@ -5068,7 +5073,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const crumb = ag ? h("a", { class: "crumb", href: "#/t/" + encodeURIComponent(ag.task), title: "the task" }, taskCache.get(ag.task)?.orchestrator?.title || "task") : null;
   if (ag) titleEl.textContent = ag.name;
   const actions = ag ? h("div", { class: "agent-chat-actions" }, agentSwitch, agentDetails, menu) : menu;
-  $("#hdr").replaceChildren(h("div", { class: ag ? "thdr agent-chat-header" : details ? "thdr thread-phone-header" : "thdr" }, ...[back, crumb, crumb ? h("span", { class: "sep" }, "›") : null, titleEl, statusHolder, projEl, details || ag ? phoneStatus : null,
+  $("#hdr").replaceChildren(h("div", { class: ag ? "thdr agent-chat-header" : details ? "thdr thread-phone-header" : WORK_PANEL && !proj && !sub ? "thdr embedded-thread-header" : "thdr" }, ...[back, crumb, crumb ? h("span", { class: "sep" }, "›") : null, titleEl, statusHolder, projEl, details || ag ? phoneStatus : null,
     BAR ? h("button", { type: "button", class: "go", title: "full screen (f)", onclick: () => parent.postMessage({ rux: "panel-full" }, location.origin) }, ico(ICON_FULL, 13), " full screen") : null,
     proj && !isGuest() ? h("a", { class: "btn", href: "#/new/p/" + encodeURIComponent(proj.id) }, "+ thread") : null,
     canReview ? rvBtn : null, info,

@@ -548,6 +548,20 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.wait("the wide Work task layout", `innerWidth === 1440 && document.querySelector("#top").offsetHeight < 65 &&
 		!!document.querySelector(".apanel-f").contentDocument?.querySelector(".tl .lane")`)
 	p.shot("desktop-work-task-wide.png")
+	p.b.eval(`document.querySelector(".apanel-f").contentDocument.querySelector("#tstrip .acard[data-agent=impl-codex]").click()`, nil)
+	p.wait("agent chat inside the Work sidebar", `(() => {
+		const frame = document.querySelector(".apanel-f"), doc = frame.contentDocument;
+		return location.hash.startsWith("#/home/") && frame.contentWindow.location.hash === "#/t/T/a/impl-codex" &&
+			doc.querySelector(".agmain .tx")?.innerText.includes("Money.SumExact") && doc.querySelector("#tstrip .achip[aria-current=true]");
+	})() !== null && document.querySelector(".apanel-f").contentWindow.location.hash === "#/t/T/a/impl-codex"`)
+	p.shot("desktop-work-agent.png")
+	p.b.navigate(p.url + "/#/home/t/t1?view=all")
+	p.wait("a regular thread shares the desktop Work shell", `(() => {
+		const frame = document.querySelector(".apanel-f"), doc = frame?.contentDocument;
+		return !!document.querySelector(".pack.split") && !!doc?.querySelector(".embedded-thread-header") &&
+			!!doc.querySelector(".thread-content .scard2:not([hidden])") && !doc.body.hasAttribute("data-task");
+	})()`)
+	p.shot("desktop-work-thread.png")
 	p.noErrors()
 }
 
