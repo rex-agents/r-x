@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/rex-agents/r-x/internal/rox"
+	"github.com/rex-agents/r-x/internal/sim"
 )
 
 // iosSim is one run. Its fields are what tests replace.
@@ -196,16 +197,26 @@ func (r *iosSim) checkXcode() error {
 // ensureSimd makes sure this Mac's rox-simd answers, building and starting it the first time.
 func (r *iosSim) ensureSimd() error {
 	addr := cmpOr(r.env("RUX_SIMD_ADDR"), "127.0.0.1:7790")
-	up := func() bool {
-		c := http.Client{Timeout: 2 * time.Second}
-		resp, err := c.Get("http://" + addr + "/devices")
+	// get asks the helper for its devices, with this account's launch token or without one.
+	get := func(withToken bool) int {
+		req, _ := http.NewRequestWithContext(r.ctx, http.MethodGet, "http://"+addr+"/devices", nil)
+		if withToken {
+			tok, err := sim.ReadToken()
+			if err != nil {
+				return 0
+			}
+			sim.Authorize(req.Header, tok)
+		}
+		resp, err := (&http.Client{Timeout: 2 * time.Second}).Do(req)
 		if err != nil {
-			return false
+			return 0
 		}
 		resp.Body.Close()
-		return resp.StatusCode == 200
+		return resp.StatusCode
 	}
-	if up() {
+	up := func() bool { return get(true) == 200 }
+	// A helper that answers without the token predates launch tokens: rebuild it.
+	if up() && get(false) == http.StatusUnauthorized {
 		return nil
 	}
 	r.logf("== starting rox-simd, the simulator helper (it's built with Xcode the first time)")

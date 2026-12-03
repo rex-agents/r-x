@@ -119,6 +119,8 @@ type reviewHub struct {
 	// simulator device the ios-sim action made.
 	simdAddr     string
 	deleteDevice func(udid string) error
+	// guestSimToken reads the launch token of the rox-simd in a guest (for sim reviews).
+	guestSimToken func(ctx context.Context, guest string) (string, error)
 	// render makes a note's screenshot (review.Renderer.Render); nil when there's no browser,
 	// and shotsOff says why.
 	render   func(ctx context.Context, f review.Feedback, cookies []*http.Cookie) ([]byte, error)
@@ -141,6 +143,7 @@ func newReviewHub(s *server) (*reviewHub, error) {
 	h.serveLocal = rox.ServeLocal
 	h.simdAddr = net.JoinHostPort("127.0.0.1", strconv.Itoa(sim.DefaultPort))
 	h.deleteDevice = deleteSimDevice
+	h.guestSimToken = h.roxSimToken
 	h.dial = func(addr string) bool {
 		c, err := net.DialTimeout("tcp", addr, 500*time.Millisecond)
 		if err == nil {
@@ -794,7 +797,12 @@ func (h *reviewHub) checkSim(id, udid string) error {
 	if err != nil {
 		return err
 	}
+	tok, err := h.SimToken(ctx, id)
+	if err != nil {
+		return err
+	}
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, up.String()+"/devices", nil)
+	sim.Authorize(req.Header, tok)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("rox-simd doesn't answer on port %d in the guest (%v); run rux sim doctor", addrPort(up.Host), err)
@@ -1203,4 +1211,36 @@ func (s *server) handleReviewLinkRevoke(w http.ResponseWriter, r *http.Request) 
 	}
 	t.event(ruxEv("rux_review_link", "review", rec.ID, "link", l.ID, "name", l.Name, "state", "revoked"))
 	writeJSONResp(w, 200, map[string]bool{"ok": true})
+}
+
+// SimToken is a sim review's rox-simd launch token (review.SimTokens). It's read for each use,
+// since a restarted helper has a new one: this Mac's from its file for host-sim reviews, a
+// guest's through rox exec.
+func (h *reviewHub) SimToken(ctx context.Context, id string) (string, error) {
+	h.mu.Lock()
+	r := h.recLocked(id)
+	if r == nil || r.Stopped {
+		h.mu.Unlock()
+		return "", review.ErrNoReview
+	}
+	rec := *r
+	h.mu.Unlock()
+	switch {
+	case rec.Kind != review.KindSim:
+		return "", nil
+	case rec.Placement == placementHostSim:
+		return sim.ReadToken()
+	}
+	return h.guestSimToken(ctx, rec.Guest)
+}
+
+// roxSimToken reads ~/.rox-simd/token in a guest.
+func (h *reviewHub) roxSimToken(ctx context.Context, guest string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, cmpOr(h.s.roxBin, "rox"), "exec", guest, "--", "sh", "-c", `cat "$HOME/.rox-simd/token"`).Output()
+	if err != nil {
+		return "", fmt.Errorf("couldn't read rox-simd's launch token in the guest (%v); run rux sim doctor", err)
+	}
+	return sim.ParseToken(string(out))
 }

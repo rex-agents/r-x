@@ -222,7 +222,15 @@ func newIOSSimRig(t *testing.T) *iosSimRig {
 		}
 	}
 	os.MkdirAll(filepath.Join(rig.src, "Shop.xcodeproj"), 0o755)
+	// The helper wants this account's launch token, as rox-simd does.
+	tokenFile := filepath.Join(rig.fake, "simd-token")
+	os.WriteFile(tokenFile, []byte(testSimdToken+"\n"), 0o600)
+	t.Setenv("ROX_SIMD_TOKEN_FILE", tokenFile)
 	rig.simd = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+testSimdToken {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
 		io.WriteString(w, `{"devices":[]}`)
 	}))
 	t.Cleanup(rig.simd.Close)
@@ -450,6 +458,21 @@ func TestIOSSimFailures(t *testing.T) {
 			t.Fatalf("%v %q\n%s", err, res, out)
 		}
 	})
+	t.Run("rox-simd without launch tokens is rebuilt", func(t *testing.T) {
+		rig := newIOSSimRig(t)
+		rig.simd.Close()
+		older := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, `{"devices":[]}`) // answers with or without the token
+		}))
+		t.Cleanup(older.Close)
+		t.Setenv("RUX_SIMD_ADDR", strings.TrimPrefix(older.URL, "http://"))
+		installed := 0
+		rig.install = func() (string, error) { installed++; return "", nil }
+		rig.run()
+		if installed != 1 {
+			t.Fatalf("installed %d times, want 1", installed)
+		}
+	})
 	t.Run("rox-simd won't build", func(t *testing.T) {
 		rig := newIOSSimRig(t)
 		rig.simd.Close()
@@ -501,3 +524,5 @@ func TestIOSSimBuiltinListed(t *testing.T) {
 		t.Fatal("get found the folder")
 	}
 }
+
+const testSimdToken = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
