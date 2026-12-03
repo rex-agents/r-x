@@ -195,7 +195,7 @@ func TestWebTaskPage(t *testing.T) {
 	if _, err := s.callManagerTool(th["B"], "report_result", json.RawMessage(`{"summary":"SumExact keeps big.Rat until the end.","status":"done","fields":{"tests":"41 passed","diff":"+64 -12"}}`)); err != nil {
 		t.Fatal(err)
 	}
-	waitJS("the result", `document.querySelector(".tl").innerText.includes("reported its result") && document.querySelector('#tstrip .acard[data-agent="impl-codex"]').textContent.includes("+64 -12")`)
+	waitJS("the result", `document.querySelector(".tl").innerText.toLowerCase().includes("reported its result") && document.querySelector('#tstrip .acard[data-agent="impl-codex"]').textContent.includes("+64 -12")`)
 
 	// Complete a workflow, then use the roster to address one agent.
 	typePrompt := func(text string) {
@@ -250,9 +250,9 @@ func TestWebTaskPage(t *testing.T) {
 	// The phone: one line per agent.
 	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": true})
 	b.navigate(srv.URL + "/?phone#/t/T")
-	waitJS("the mobile Agents tab", `!!document.querySelector('#tstrip [data-view="agents"]')`)
-	b.eval(`document.querySelector('#tstrip [data-view="agents"]').click()`, nil)
-	waitJS("the phone roster", `document.querySelectorAll("#main .task-agents:not([hidden]) .mrow").length === 4 && !document.querySelector("#tstrip .acard")`)
+	waitJS("the mobile thread inspector", `!!document.querySelector('[aria-label="Toggle thread inspector"]')`)
+	b.eval(`document.querySelector('[aria-label="Toggle thread inspector"]').click()`, nil)
+	waitJS("the phone roster", `document.querySelectorAll(".agent-sheet[open] .task-inspector-agent").length === 3`)
 	(&webPage{t: t, b: b}).shot("task-mobile-agents.png")
 	if w := b.evalInt(`document.documentElement.scrollWidth`); w > 390 {
 		var wide []string
@@ -260,7 +260,7 @@ func TestWebTaskPage(t *testing.T) {
 		t.Errorf("the phone page is %dpx wide", w)
 		t.Logf("too wide: %v", wide)
 	}
-	b.eval(`document.querySelector(".mrow[data-agent=impl-codex]").click()`, nil)
+	b.eval(`document.querySelector(".task-inspector-agent[href$='/impl-codex']").click()`, nil)
 	waitJS("the phone agent transcript", `location.hash === "#/t/T/a/impl-codex" && document.querySelector(".tx")?.innerText.includes("Money.SumExact")`)
 	(&webPage{t: t, b: b}).notWiderThan(390)
 	(&webPage{t: t, b: b}).shot("phone-agent-chat.png")
@@ -558,7 +558,7 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 		return box.top === 0 && box.bottom === innerHeight && top.getBoundingClientRect().left === box.right &&
 			!sidebar.querySelector(".work-agent-sidebar").childElementCount && sidebar.querySelector(".pack-body").offsetWidth > 0 &&
 			document.querySelector("#work-context-title").textContent.includes("currency") &&
-			top.querySelector("#work-thread-tools [data-view=results]") &&
+			top.querySelector("#work-thread-tools [aria-label=\"Toggle thread inspector\"]") && !top.querySelector("#work-thread-tools .seg2") &&
 			frame.contentDocument.querySelector(".pane-bar").offsetHeight === 0;
 	})()`)
 	p.notWiderThan(1024)
@@ -573,17 +573,11 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 			inspector.getBoundingClientRect().left >= doc.querySelector("#ftr").getBoundingClientRect().right - 1;
 	})()`)
 	p.shot("desktop-work-task-wide.png")
-	p.b.eval(`document.querySelector("#work-thread-tools [data-view=results]").click()`, nil)
-	p.wait("Results from the shared topbar", `document.querySelector(".apanel-f").contentDocument.body.hasAttribute("data-results")`)
-	p.b.eval(`document.querySelector("#work-thread-tools [data-view=timeline]").click()`, nil)
-	p.wait("Timeline from the shared topbar", `!document.querySelector(".apanel-f").contentDocument.body.hasAttribute("data-results")`)
-	p.b.eval(`document.querySelector("#work-thread-tools [data-view=agents]").click()`, nil)
-	p.wait("the task's Agents tab", `document.querySelector(".apanel-f").contentDocument.querySelector(".task-agents:not([hidden]) .acard[data-agent=impl-codex]")?.offsetWidth > 0`)
-	p.b.eval(`document.querySelector(".apanel-f").contentDocument.querySelector(".task-agents .acard[data-agent=impl-codex]").click()`, nil)
+	p.b.eval(`document.querySelector(".apanel-f").contentDocument.querySelector(".task-inspector-agent[href$='/impl-codex']").click()`, nil)
 	p.wait("agent chat inside the Work sidebar", `(() => {
 		const frame = document.querySelector(".apanel-f"), doc = frame.contentDocument;
 		return location.hash.startsWith("#/home/t/T/a/impl-codex?") && frame.contentWindow.location.hash === "#/t/T/a/impl-codex" &&
-			doc.querySelector(".agmain .tx")?.innerText.includes("Money.SumExact") && !!document.querySelector(".work-agent-sidebar .acard[aria-current=true]");
+			doc.querySelector(".agmain .tx")?.innerText.includes("Money.SumExact") && document.querySelector(".pack-body").offsetWidth > 0 && doc.querySelector(".agent-inspector").offsetWidth > 0;
 	})()`)
 	p.shot("desktop-work-agent.png")
 	p.b.eval(`document.querySelector(".apanel-f").contentDocument.querySelector(".agent-chat-header .back").click()`, nil)
@@ -641,7 +635,7 @@ func TestWebResultsGeneric(t *testing.T) {
 		time.Sleep(20 * time.Minute)
 		return
 	}
-	p := openWebPage(t, s.userOnly(app), "/#/t/R", 1280, 900, false)
+	p := openWebPage(t, s.userOnly(app), "/#/t/R/results", 1280, 900, false)
 	p.wait("the results", `location.hash === "#/t/R/results" && document.querySelectorAll(".rtab thead th.rh").length === 3 && !document.querySelector(".res").hidden`)
 	p.wait("the selected desktop result", `document.querySelector(".result-list button[aria-pressed=true]")?.textContent.includes("scout-pg") && document.querySelector(".result-detail[open]")?.innerText.includes("Postgres fits")`)
 	p.b.eval(`[...document.querySelectorAll(".result-list button")].find(b => b.textContent.includes("scout-nats")).click()`, nil)

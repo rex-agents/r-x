@@ -1498,6 +1498,7 @@ body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: no
 .embedded-thread-header .title, .embedded-thread-header .tproj { display: none; }
 .embedded-thread-header .menu { margin-left: auto; }
 .task-inspector { display: none; }
+.agent-sheet .task-inspector { display: block; padding-block: 12px; }
 @media (min-width: 700px) {
   body[data-work-task-overview] #app > .pane:has(> .task-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr) clamp(174px, 27%, 318px); }
   .pane > .task-inspector:not([hidden]) { display: block; grid-area: 2 / 2 / 4 / 3; overflow: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 16px; }
@@ -1515,7 +1516,7 @@ body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: no
 .agent-inspector[hidden] { display: none; }
 @media (min-width: 900px) {
   body[data-task]:not([data-panel]) #app > .pane:has(> .agent-inspector:not([hidden])) { grid-template-columns: 280px minmax(0, 1fr) 280px; }
-  body[data-work-roster][data-task] #app > .pane:has(> .agent-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr) clamp(185px, 25%, 280px); }
+  body[data-work-task-overview][data-task] #app > .pane:has(> .agent-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr) clamp(185px, 25%, 280px); }
   .pane > .agent-inspector { grid-area: 2 / -2 / 4 / -1; overflow: auto; display: grid; align-content: start; gap: 12px; padding: 16px 14px; background: var(--panel); border-left: 1px solid var(--line); }
 }
 @media (max-width: 899px) {
@@ -5160,8 +5161,8 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const ag = opts.agentOf || null;
   const side = ag ? h("div", { class: "agside agent-inspector", role: "complementary", "aria-label": "agent" }) : null;
   const agentSheet = ag ? h("dialog", { class: "native-dialog agent-sheet", "aria-label": "Agent details" }) : null;
-  const agentDetails = ag ? h("button", { type: "button", class: "icon-btn agent-details-toggle", "aria-label": "Agent details", title: "Toggle agent details", "aria-expanded": String(wide.matches), onclick: () => {
-    if (wide.matches) { side.hidden = !side.hidden; agentDetails.setAttribute("aria-expanded", String(!side.hidden)); }
+  const agentDetails = ag ? h("button", { type: "button", class: "icon-btn agent-details-toggle", "aria-label": "Agent details", title: "Toggle agent details", "aria-expanded": String(WORK_PANEL || wide.matches), onclick: () => {
+    if (WORK_PANEL || wide.matches) { side.hidden = !side.hidden; agentDetails.setAttribute("aria-expanded", String(!side.hidden)); }
     else { side.hidden = false; agentSheet.append(side); agentSheet.showModal(); agentDetails.setAttribute("aria-expanded", "true"); }
   } }, ico("M4 4h16v16H4zM14 4v16", 18)) : null;
   const agentSwitch = ag ? h("div", { class: "seg2 agent-switch", role: "group", "aria-label": "Switch agent" },
@@ -5324,7 +5325,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const agentNow = () => agentsOf(agRoster).find(a => a.name === ag?.name);
   const chips = ag ? h("nav", { class: "chips", "aria-label": "the task's agents" }) : null;
   const agentRail = ag ? rosterView(ag.task, { current: ag.name, phone: false }) : null;
-  const useAgentRail = ag && (WORK_PANEL || wide.matches);
+  const useAgentRail = ag && !WORK_PANEL && wide.matches;
   let chipsKey = "";
   function drawChips() {
     if (useAgentRail) { agentRail.set(agRoster); return; }
@@ -5350,7 +5351,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
     const timeline = h("a", { class: "achip", href: "#/t/" + encodeURIComponent(ag.task) }, "Task timeline");
     const roster = useAgentRail ? [timeline, agentRail.el] : [chips];
     $("#tstrip-in").replaceChildren(...roster); $("#tstrip").hidden = false;
-    mountWorkRoster(...roster);
+    if (WORK_PANEL) document.body.dataset.workTaskOverview = "";
     if (agRoster) { drawChips(); drawSide(); }
     stopAgFeed = taskFeed(ag.task, (r) => { agRoster = r; drawChips(); drawSide(); }, null);
   }
@@ -6429,13 +6430,13 @@ function showTask(id, { results: wantResults = false } = {}) {
     tl.hidden = filt.hidden = res || showAgents;
     empty.hidden = res || showAgents || items.length > 0;
     if (agentPane) agentPane.hidden = !showAgents;
-    rview.el.hidden = !res;
-    pick.hidden = !phone || res || !resData?.decision;
+    rview.el.hidden = !res && !resData?.decision;
+    pick.hidden = true;
     colEl.style.maxWidth = res && !phone ? "none" : "";
     for (const b of seg.children) b.setAttribute("aria-pressed", b.dataset.view === (view || "timeline") ? "true" : "false");
     const want = "#/t/" + encodeURIComponent(id) + (res ? "/results" : "");
     if (location.hash !== want && decodeURIComponent(location.hash) !== decodeURIComponent(want)) history.replaceState(null, "", want);
-    if (res && resData) rview.set(resData, meta);
+    if (!rview.el.hidden && resData) rview.set(resData, meta);
   }
   let resT = null, resLoading = false;
   const loadResultsSoon = () => { clearTimeout(resT); resT = setTimeout(() => loadResults(), 300); };
@@ -6448,7 +6449,6 @@ function showTask(id, { results: wantResults = false } = {}) {
       const key = JSON.stringify(r);
       if (key !== JSON.stringify(resData)) {
         resData = r;
-        if (!view && (r.compare || r.decision)) view = "results"; // results are in, or a question waits: the results show themselves
         applyView();
         drawHead();
       }
@@ -6472,22 +6472,27 @@ function showTask(id, { results: wantResults = false } = {}) {
       h("button", { type: "button", onclick: () => { menu.open = false; stopAll.click(); } }, "Stop all"),
       h("button", { type: "button", onclick: () => { menu.open = false; editBudget(id, true, meta?.task_budget || roster?.spend?.limit || null); } }, "Set limit"))) : null;
   $("#hdr").replaceChildren(h("div", { class: WORK_PANEL ? "thdr embedded-task-header" : "thdr" }, back, titleEl, pillBox, projEl, orchLink, phoneSummary, menu));
-  const inspector = WORK_PANEL ? h("div", { class: "task-inspector", role: "complementary", "aria-label": "Thread inspector" }) : null;
+  const inspector = WORK_PANEL || phone ? h("div", { class: "task-inspector", role: "complementary", "aria-label": "Thread inspector" }) : null;
+  const taskSheet = phone ? h("dialog", { class: "native-dialog agent-sheet", "aria-label": "Thread details" },
+    h("header", { class: "sheet-heading" }, h("h2", {}, "Thread details"), h("button", { type: "button", class: "btn", onclick: () => taskSheet.close() }, "Done")), inspector) : null;
   const inspectorToggle = inspector ? h("button", { type: "button", class: "icon-btn", title: "Toggle thread inspector",
-    "aria-label": "Toggle thread inspector", "aria-pressed": "true", onclick: () => {
+    "aria-label": "Toggle thread inspector", "aria-pressed": phone ? null : "true", onclick: () => {
+      if (taskSheet) { taskSheet.showModal(); return; }
       inspector.hidden = !inspector.hidden;
       inspectorToggle.setAttribute("aria-pressed", String(!inspector.hidden));
     } }, ico("M4 4h16v16H4zM14 4v16", 18)) : null;
-  if (inspector) main.before(inspector);
+  if (taskSheet) { colEl.append(taskSheet); $(".thdr", $("#hdr")).append(inspectorToggle); }
+  else if (inspector) main.before(inspector);
   const rv = rosterView(id, { phone });
   const sumRow = h("div", { class: "task-sum" });
   const agentPane = phone || WORK_PANEL ? h("section", { class: "task-agents", hidden: true }, h("h2", {}, "Agents"), WORK_PANEL ? sumRow : null, rv.el) : null;
   if (agentPane) colEl.append(agentPane);
-  if (phone) mseg.append(seg);
-  else $(".thdr", $("#hdr")).insertBefore(seg, orchLink);
-  if (WORK_PANEL) mountWorkToolbar(seg, orchLink, inspectorToggle);
+  if (wantResults && phone) mseg.append(seg);
+  else if (wantResults) $(".thdr", $("#hdr")).insertBefore(seg, orchLink);
+  if (WORK_PANEL) mountWorkToolbar(inspectorToggle);
+  if (!wantResults) orchLink.hidden = true;
   $("#tstrip-in").replaceChildren(...(phone ? [mseg] : WORK_PANEL ? [] : [sumRow, rv.el]));
-  $("#tstrip").hidden = WORK_PANEL;
+  $("#tstrip").hidden = WORK_PANEL || (phone && !wantResults);
 
   // The composer: to the orchestrator, or one agent (the "to" picker, or @name at the start).
   const toSel = h("select", { "aria-label": "send to", onchange: () => syncTo() });
@@ -6502,7 +6507,7 @@ function showTask(id, { results: wantResults = false } = {}) {
     const sel = agentsOf(roster).find(a => a.name === toSel.value) || roster?.orchestrator;
     return { a: sel, text };
   };
-  const comp = composer({ placeholder: "reply to the orchestrator…", short: "reply…", picker: null,
+  const comp = composer({ placeholder: "reply to the thread…", short: "reply…", picker: null,
     project: () => meta?.project, agents: () => agentsOf(roster),
     onStop: () => api("POST", `/api/threads/${id}/agents/interrupt`, {}).catch(err => alert(err.message)),
     onSend: async (text, { files }) => {
@@ -6512,7 +6517,7 @@ function showTask(id, { results: wantResults = false } = {}) {
     } });
   function syncTo() {
     const a = agentsOf(roster).find(x => x.name === toSel.value);
-    comp.setPlaceholder(a && a.name !== "orchestrator" ? `message ${a.name}… (the orchestrator sees it)` : "reply to the orchestrator…", a && a.name !== "orchestrator" ? "to " + a.name + "…" : "reply…");
+    comp.setPlaceholder(a && a.name !== "orchestrator" ? `message ${a.name}… (the orchestrator sees it)` : "reply to the thread…", a && a.name !== "orchestrator" ? "to " + a.name + "…" : "reply…");
   }
   $("#ftr-in").replaceChildren(toRow, comp.el);
   $("#ftr").hidden = false;
@@ -6607,7 +6612,7 @@ function showTask(id, { results: wantResults = false } = {}) {
       if (it.kind !== "spawn") spawns = null;
       if (it.kind === "user") { close(); out.push(h("div", { class: "ubub" }, h("span", { class: "who" }, "you · " + tm(it.ts)), h("div", { class: "user" }, h("div", { class: "ub" }, it.text)))); return; }
       if (it.kind === "message") { close(); out.push(h("div", { class: "evt" }, h("span", {}, it.from || "you", " → ", h("a", { href: agentHref(id, it.to) }, it.to), ": ", h("span", { class: "dm" }, it.text)))); return; }
-      if (it.kind === "decision" || it.kind === "decision_answer" || it.kind === "pr") { close(); out.push(h("div", { class: "evt lpick" + (it.kind === "decision" ? " need" : ""), "data-kind": it.kind }, h("span", {}, h("span", { class: "rh" }, it.kind === "pr" ? "◆ " : it.kind === "decision" ? "● " : "✓ "), h("a", { href: "#/t/" + encodeURIComponent(id) + "/results", onclick: (e) => { e.preventDefault(); view = "results"; applyView(); } }, it.text)))); return; }
+      if (it.kind === "decision" || it.kind === "decision_answer" || it.kind === "pr") { close(); out.push(h("div", { class: "evt lpick" + (it.kind === "decision" ? " need" : ""), "data-kind": it.kind }, h("span", {}, h("span", { class: "rh" }, it.kind === "pr" ? "◆ " : it.kind === "decision" ? "● " : "✓ "), h("a", { href: "#/t/" + encodeURIComponent(id) + "/results", onclick: (e) => { e.preventDefault(); rview.el.scrollIntoView({ block: "nearest" }); } }, it.text)))); return; }
       if (it.kind === "budget") { close(); out.push(h("div", { class: "evt" }, h("span", {}, h("span", { class: "rh" }, "$ "), it.agent && it.agent !== "orchestrator" ? h("a", { href: agentHref(id, it.agent) }, it.agent) : null, it.agent && it.agent !== "orchestrator" ? ": " : "", it.text))); return; }
       if (it.kind === "end" && it.ok !== false) return; // a turn ending is no news; a stop or an error is
       const L = laneFor(it);
@@ -6631,8 +6636,13 @@ function showTask(id, { results: wantResults = false } = {}) {
         }
         case "result": {
           const r = byName(a.name).result;
-          L.body.append(h("div", { class: "lres" }, h("span", { class: "rh" }, "✓ reported its result" + (r?.status ? " · " + r.status : "")), h("div", {}, it.text),
-            r ? h("div", { class: "hint" }, [...fieldsOf(r).slice(0, 4).map(([k, v]) => k + ": " + fieldText(v)), r.branch || ""].filter(Boolean).join(" · ")) : null));
+          const details = [...fieldsOf(r).map(([k, v]) => k + ": " + fieldText(v)), r?.branch || ""].filter(Boolean);
+          const result = window.ruxUI?.render({ root: "result", elements: {
+            result: { type: "Card", props: { title: "Reported its result", subtitle: r?.status }, children: details.length ? ["summary", "details"] : ["summary"] },
+            summary: { type: "Text", props: { text: it.text || r?.summary || "" } },
+            details: { type: "Text", props: { text: details.join(" · "), tone: "muted" } },
+          } }, { locked: true });
+          L.body.append(h("div", { class: "lres" }, result || it.text));
           break;
         }
         case "end": L.body.append(h("div", { class: "done" }, it.text || "stopped")); break;
