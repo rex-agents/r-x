@@ -439,6 +439,7 @@ func (p *webPage) shot(name string) {
 
 func TestWebPhoneWorkNavigation(t *testing.T) {
 	s, _ := taskDemo(t)
+	s.vaultDefault = "leader"
 	app, _ := s.routes()
 	p := openWebPage(t, s.userOnly(app), "/#/home/today?view=daily", 390, 844, true)
 	p.wait("collapsed Work options", `!!document.querySelector(".pack.daily") &&
@@ -528,6 +529,15 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 			return document.querySelector(".sidebar-search")?.offsetWidth > 0 &&
 				!!frame?.contentDocument?.querySelector(%q) && !!frame.contentDocument.querySelector("button.back");
 		})()`, create.selector))
+		if create.action == "New thread" {
+			p.wait("the Codex label without a credential source", `document.querySelector(".apanel-f").contentDocument
+				.querySelector("select[aria-label='provider type'] option[value=codex]")?.textContent === "codex"`)
+			p.b.eval(`(() => {
+				const sel = document.querySelector(".apanel-f").contentDocument.querySelector("select[aria-label='provider type']");
+				sel.value = "codex";
+				sel.dispatchEvent(new Event("change", { bubbles: true }));
+			})()`, nil)
+		}
 		p.shot(create.shot)
 		p.b.eval(`document.querySelector(".apanel-f").contentDocument.querySelector("button.back").click()`, nil)
 		p.wait("return to the "+create.view+" selection", `!location.hash.includes("create=") && document.querySelector(".pack.split .sidebar-search")?.offsetWidth > 0`)
@@ -624,6 +634,10 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.b.eval(`document.querySelector(".apanel-f").contentDocument.querySelector(".project-card-settings").click()`, nil)
 	p.wait("project settings opens from the card", `document.querySelector(".apanel-f").contentWindow.location.hash === "#/p/acme%2Fshop/settings"`)
 	p.noErrors()
+	p.b.navigate(p.url + "/#/settings")
+	p.wait("the Codex credential source in Settings", `document.querySelector(".native-settings")?.innerText.includes("Credential source: pack vault host")`)
+	p.b.eval(`[...document.querySelectorAll(".psec")].find(p => p.textContent.includes("Credential source: pack vault host")).scrollIntoView({block: "center"})`, nil)
+	p.shot("desktop-codex-credentials.png")
 }
 
 func TestWebPhoneMonitor(t *testing.T) {
