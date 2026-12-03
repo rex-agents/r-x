@@ -573,6 +573,13 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 			inspector.querySelector(".task-stop-all")?.textContent === "Stop all" && !doc.querySelector("#ftr .to-row, #ftr select[aria-label=\"send to\"]") &&
 			inspector.getBoundingClientRect().left >= doc.querySelector("#ftr").getBoundingClientRect().right - 1;
 	})()`)
+	p.wait("centered desktop toolbar icons", `(() => {
+		const icons = [...document.querySelectorAll("#top :is(.work-icon-tool, .topset, .work-thread-tools .icon-btn) svg")]
+			.filter(icon => icon.getBoundingClientRect().width);
+		const boxes = icons.map(icon => icon.getBoundingClientRect());
+		return boxes.length >= 8 && boxes.every(box => box.width === 18 && box.height === 18 &&
+			Math.abs(box.top - boxes[0].top) < 1);
+	})()`)
 	p.shot("desktop-work-task-wide.png")
 	p.b.eval(`document.querySelector(".apanel-f").contentDocument.querySelector(".task-inspector-agent[href$='/impl-codex']").click()`, nil)
 	p.wait("agent chat inside the Work sidebar", `(() => {

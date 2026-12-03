@@ -1737,6 +1737,30 @@ body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: no
   body:has(.pack.split) #top > .palette-trigger { display: none; }
   .pack.split .sidebar-search { display: flex; align-items: center; gap: 8px; min-height: 32px; margin: 10px 12px 0; }
 }
+@media (min-width: 900px) {
+  body:has(.pack:is(.split, .treeview)) #top :is(.work-icon-tool, .topset, .work-thread-tools .icon-btn) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+    min-height: 34px;
+    padding: 0;
+    flex: none;
+  }
+  body:has(.pack:is(.split, .treeview)) #top #toptools .seg2 > .work-icon-tool { height: 32px; min-height: 32px; }
+  body:has(.pack:is(.split, .treeview)) #top #toptools .filt > button { height: 34px; }
+  body:has(.pack:is(.split, .treeview)) #top .work-tool-icon { display: flex; }
+  body:has(.pack:is(.split, .treeview)) #top :is(.work-icon-tool, .topset, .work-thread-tools .icon-btn, .filt > button) > svg,
+  body:has(.pack:is(.split, .treeview)) #top .work-tool-icon > svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+    flex: none;
+  }
+  body:has(.pack:is(.split, .treeview)) #top .filt .cv { display: flex; align-items: center; }
+}
 @media (min-width: 1100px) {
   body:has(.pack.treeview) #toptools .work-tool-icon { display: block; }
   body:has(.pack.treeview) #toptools .work-icon-tool { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 28px; border-radius: 7px; }
