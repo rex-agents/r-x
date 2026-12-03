@@ -468,6 +468,17 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.b.eval(`document.querySelector(".tzoom [aria-label='Fit all']").click()`, nil)
 	p.wait("the fitted phone graph", `(() => { const graph = document.querySelector(".tw").getBoundingClientRect(); return graph.left >= 0 && graph.right <= innerWidth; })()`)
 	p.shot("phone-tree-fit.png")
+	p.b.navigate(p.url + "/#/home/today?view=daily")
+	p.b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 768, "height": 900, "deviceScaleFactor": 1, "mobile": false})
+	p.wait("the mobile list at 768px", `document.querySelector(".pack.daily:not(.split) .work-projects")?.offsetWidth > 0 &&
+		document.querySelector("#work-controls").offsetWidth > 0 && getComputedStyle(document.querySelector("#toptools")).display === "none"`)
+	p.notWiderThan(768)
+	p.shot("today-768.png")
+	p.b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1024, "height": 900, "deviceScaleFactor": 1, "mobile": false})
+	p.wait("the desktop split list at 1024px", `document.querySelector(".pack.daily.split .apanel")?.offsetWidth > 0 &&
+		document.querySelector(".pack.split .sidebar-search").offsetWidth > 0 && document.querySelector("#work-controls").offsetWidth === 0`)
+	p.notWiderThan(1024)
+	p.shot("today-1024.png")
 	p.noErrors()
 }
 
