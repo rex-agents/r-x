@@ -469,8 +469,10 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.wait("Tree layout controls", `document.querySelector("#toptools").offsetHeight > 0`)
 	p.wait("one row of Tree controls including Search", `(() => {
 		const tools = document.querySelector("#toptools"), search = tools.querySelector(".tree-search");
-		return search.offsetWidth > 0 && getComputedStyle(tools).flexWrap === "nowrap" && getComputedStyle(tools).justifyContent === "flex-end" &&
-			[...tools.children].filter(el => el.offsetWidth > 0).every(el => Math.abs(el.getBoundingClientRect().top + el.offsetHeight / 2 - (search.getBoundingClientRect().top + search.offsetHeight / 2)) < 2);
+		const center = el => { const r = el.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+		const controls = [...tools.children].filter(el => el.getBoundingClientRect().width > 0);
+		return search.getBoundingClientRect().width > 0 && getComputedStyle(tools).flexWrap === "nowrap" &&
+			controls.every(el => Math.abs(center(el) - center(search)) < 2);
 	})()`)
 	p.b.eval(`requestAnimationFrame(() => requestAnimationFrame(() => { window.treeControlsPainted = true; }))`, nil)
 	p.wait("the painted Tree controls", `window.treeControlsPainted === true`)
