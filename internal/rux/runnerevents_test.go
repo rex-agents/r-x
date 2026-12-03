@@ -3,12 +3,16 @@ package rux
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/coder/websocket"
 )
@@ -216,5 +220,236 @@ func TestRemovedThreadTokenRefused(t *testing.T) {
 	s.handleUIPost(w, req)
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("POST /ui for a removed thread: %d", w.Code)
+	}
+}
+
+// queuedIDs is th's queued index, as a sorted list of ids.
+func queuedIDs(th *thread) []string {
+	th.mu.Lock()
+	defer th.mu.Unlock()
+	var ids []string
+	for id := range th.queued {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+// queuedFileIDs is the ids in th's queued.jsonl, in order.
+func queuedFileIDs(t *testing.T, th *thread) []string {
+	t.Helper()
+	b, err := os.ReadFile(th.queuedPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		var q queuedMsg
+		if json.Unmarshal([]byte(l), &q) == nil && q.ID != "" {
+			ids = append(ids, q.ID)
+		}
+	}
+	return ids
+}
+
+// A queued message leaves the index once the runner's rux_user for it is stored and the runner
+// has acked it, and doesn't come back from the log or queued.jsonl when the thread is reloaded.
+func TestQueuedDroppedOnceReported(t *testing.T) {
+	s, th, srv := testServer(t)
+	if _, err := s.enqueueUser(th, wireMsg{T: "user", ID: "m1", Text: "first"}, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.enqueueUser(th, wireMsg{T: "user", ID: "m2", Text: "second"}, true); err != nil {
+		t.Fatal(err)
+	}
+	fr := dialRunner(t, srv, true)
+	ctx := context.Background()
+	writeJSON(ctx, fr.c, wireMsg{T: "event", Seq: 1, Ev: json.RawMessage(`{"type":"rux_user","mid":"m1","text":"x"}`)})
+	waitOutbox(t, "the rux_user", func() bool {
+		th.mu.Lock()
+		defer th.mu.Unlock()
+		return th.queued["m1"].matched
+	})
+	if ids := queuedIDs(th); strings.Join(ids, " ") != "m1 m2 prompt" {
+		t.Fatalf("before the ack, queued = %v (m1 is still in the outbox)", ids)
+	}
+	writeJSON(ctx, fr.c, wireMsg{T: "ack", ID: "m1"})
+	waitOutbox(t, "m1 to leave the index", func() bool { return strings.Join(queuedIDs(th), " ") == "m2 prompt" })
+
+	// Acked first, reported after: dropped when the report is stored.
+	writeJSON(ctx, fr.c, wireMsg{T: "ack", ID: "m2"})
+	waitOutbox(t, "the ack", func() bool {
+		th.mu.Lock()
+		defer th.mu.Unlock()
+		return !th.inOutboxLocked("m2")
+	})
+	writeJSON(ctx, fr.c, wireMsg{T: "event", Seq: 2, Ev: json.RawMessage(`{"type":"rux_user","mid":"m2","text":"y"}`)})
+	waitOutbox(t, "m2 to leave the index", func() bool { return strings.Join(queuedIDs(th), " ") == "prompt" })
+	fr.c.Close(websocket.StatusNormalClosure, "")
+
+	th.mu.Lock()
+	th.logf.Close()
+	th.mu.Unlock()
+	again, err := openThread(th.dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.logf.Close()
+	if ids := queuedIDs(again); strings.Join(ids, " ") != "prompt" {
+		t.Errorf("after reload, queued = %v, want just the unreported prompt", ids)
+	}
+	if ids := queuedFileIDs(t, again); strings.Join(ids, " ") != "prompt" {
+		t.Errorf("queued.jsonl after reload = %v, want it compacted to the prompt", ids)
+	}
+	if _, err := os.Stat(again.queuedPath() + ".tmp"); err == nil {
+		t.Error("the compaction's temp file was left behind")
+	}
+	n := 0
+	for _, se := range storedEvents(again) {
+		if evType(se.Ev) == "rux_user" {
+			n++
+			if se.Src != "rux" {
+				t.Errorf("reloaded user turn %s stored as %q's", se.Ev, se.Src)
+			}
+		}
+	}
+	if n != 2 {
+		t.Errorf("%d user turns after reload, want 2", n)
+	}
+}
+
+// A message the runner reported but hadn't acked when its guest was lost is kept: queued again
+// after the reprovision with a recap in front, the new runner's report still shows its first
+// text, before and after a reload.
+func TestQueuedReportedBeforeReprovisionKeepsText(t *testing.T) {
+	_, th, _ := testServer(t)
+	th.mu.Lock()
+	th.queueLocked(wireMsg{T: "user", ID: "m3", Text: "hello"})
+	if src, _ := th.vetRunnerEventLocked(ruxEv("rux_user", "mid", "m3", "text", "hello")); src != "rux" {
+		t.Fatalf("src %q", src)
+	}
+	th.queuedMatchedLocked("m3")
+	th.prefixOutboxLocked("[recap]\n\n")
+	th.queuedAckedLocked("m3") // still in the outbox after the re-queue: kept
+	src, ev := th.vetRunnerEventLocked(ruxEv("rux_user", "mid", "m3", "text", "[recap]\n\nhello"))
+	if src != "rux" || strings.Contains(string(ev), "recap") {
+		t.Fatalf("after the reprovision: %s %s", src, ev)
+	}
+	th.appendLocked("rux", 1, ev)
+	th.logf.Close()
+	th.mu.Unlock()
+
+	again, err := openThread(th.dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.logf.Close()
+	again.mu.Lock()
+	defer again.mu.Unlock()
+	src, ev = again.vetRunnerEventLocked(ruxEv("rux_user", "mid", "m3", "text", "[recap]\n\nhello"))
+	if src != "rux" || strings.Contains(string(ev), "recap") || !strings.Contains(string(ev), "hello") {
+		t.Fatalf("after reload: %s %s", src, ev)
+	}
+}
+
+// Unmatched entries are kept for queuedMaxAge and up to the newest queuedKeep; messages still in
+// the outbox are kept whatever their age.
+func TestQueuedBound(t *testing.T) {
+	_, th, _ := testServer(t)
+	th.mu.Lock()
+	defer th.mu.Unlock()
+	now := time.Now()
+	old := now.Add(-queuedMaxAge - time.Hour).UnixMilli()
+	th.addQueuedLocked(queuedMsg{ID: "stale", Text: "s", At: old})
+	th.queueLocked(wireMsg{T: "user", ID: "waiting", Text: "w"})
+	q := th.queued["waiting"]
+	q.At = old
+	th.queued["waiting"] = q
+	for i := 0; i < queuedKeep+100; i++ {
+		th.addQueuedLocked(queuedMsg{ID: fmt.Sprintf("u%04d", i), Text: "t"})
+	}
+	th.pruneQueuedLocked(now)
+	if _, ok := th.queued["stale"]; ok {
+		t.Error("an entry past queuedMaxAge was kept")
+	}
+	if _, ok := th.queued["waiting"]; !ok {
+		t.Error("a message still in the outbox was dropped")
+	}
+	if _, ok := th.queued["prompt"]; !ok {
+		t.Error("the unacked prompt was dropped")
+	}
+	if got := len(th.queued); got != queuedKeep+2 { // the newest queuedKeep, the prompt and "waiting" in the outbox
+		t.Errorf("%d entries after pruning, want %d", got, queuedKeep+2)
+	}
+	if _, ok := th.queued["u0099"]; ok {
+		t.Error("an older entry was kept over a newer one")
+	}
+	if _, ok := th.queued[fmt.Sprintf("u%04d", queuedKeep+99)]; !ok {
+		t.Error("the newest entry was dropped")
+	}
+
+	// Queueing keeps the index near the bound without an explicit prune.
+	for i := 0; i < 2*queuedKeep; i++ {
+		th.queueLocked(wireMsg{T: "user", ID: fmt.Sprintf("n%04d", i), Text: "t"})
+		th.ackLocked(fmt.Sprintf("n%04d", i))
+	}
+	if got := len(th.queued); got > queuedKeep+queuedKeep/10+2 {
+		t.Errorf("%d entries after queueing %d, want at most about %d", got, 2*queuedKeep, queuedKeep)
+	}
+}
+
+// queued.jsonl is rewritten (through a temp file) when it grows past queuedCompactLines with
+// mostly entries no longer kept, and on load when it holds any.
+func TestQueuedCompaction(t *testing.T) {
+	_, th, _ := testServer(t)
+	th.mu.Lock()
+	for i := 0; i <= queuedCompactLines; i++ {
+		id := fmt.Sprintf("c%04d", i)
+		th.queueLocked(wireMsg{T: "user", ID: id, Text: "t"})
+		th.ackLocked(id)
+		th.queuedMatchedLocked(id)
+	}
+	lines, kept := th.queuedLines, len(th.queued)
+	th.mu.Unlock()
+	if lines > queuedCompactLines || lines > kept+1 {
+		t.Fatalf("queued.jsonl has %d lines for %d entries, want it compacted", lines, kept)
+	}
+	if ids := queuedFileIDs(t, th); len(ids) != lines {
+		t.Fatalf("queued.jsonl holds %d entries, want %d", len(ids), lines)
+	}
+
+	// On load: a file with lines for entries that have gone (and a torn last line).
+	th.mu.Lock()
+	th.queueLocked(wireMsg{T: "user", ID: "keep", Text: "kept"})
+	th.logf.Close()
+	th.mu.Unlock()
+	f, err := os.OpenFile(th.queuedPath(), os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := time.Now().Add(-queuedMaxAge - time.Hour).UnixMilli()
+	for i := 0; i < 50; i++ {
+		fmt.Fprintf(f, `{"id":"old%d","text":"t","at":%d}`+"\n", i, stale)
+	}
+	f.WriteString(`{"id":"torn`)
+	f.Close()
+	again, err := openThread(th.dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.logf.Close()
+	ids := queuedFileIDs(t, again)
+	if len(ids) == 0 || ids[len(ids)-1] != "keep" || strings.Contains(strings.Join(ids, " "), "old") {
+		t.Errorf("queued.jsonl after load = %v", ids)
+	}
+	again.mu.Lock()
+	n, lines := len(again.queued), again.queuedLines
+	q := again.queued["keep"]
+	again.mu.Unlock()
+	if lines != n || len(ids) != n {
+		t.Errorf("%d lines, %d in the file, %d entries", lines, len(ids), n)
+	}
+	if q.Text != "kept" {
+		t.Errorf("kept entry = %+v", q)
 	}
 }

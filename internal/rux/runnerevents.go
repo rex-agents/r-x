@@ -2,12 +2,15 @@ package rux
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -46,7 +49,20 @@ type queuedMsg struct {
 	Text   string           `json:"text"`
 	Images []string         `json:"images,omitempty"`
 	Files  []map[string]any `json:"files,omitempty"`
+	At     int64            `json:"at,omitempty"` // unix ms, when it was first queued
+
+	matched bool   // the runner's rux_user for it has been stored
+	n       uint64 // order added, for keeping the newest
 }
+
+// The queued index needs a message until the runner's rux_user for it is stored and the message
+// has left the outbox (until then a reprovision can send it again). Unmatched ones are kept a
+// while, in case the runner reports them late, within these bounds.
+const (
+	queuedKeep         = 500                // unmatched entries kept, newest first
+	queuedMaxAge       = 7 * 24 * time.Hour // and for no longer than this
+	queuedCompactLines = 1000               // queued.jsonl is rewritten past this many lines, if over half are stale
+)
 
 func (t *thread) queuedPath() string { return filepath.Join(t.dir, "queued.jsonl") }
 
@@ -61,25 +77,132 @@ func (t *thread) noteQueuedLocked(m wireMsg, persist bool) {
 		return
 	}
 	urls, others := attachmentRefs(m.Files)
-	q := queuedMsg{ID: m.ID, Text: m.Text, Images: urls, Files: others}
-	t.addQueuedLocked(q)
+	q := t.addQueuedLocked(queuedMsg{ID: m.ID, Text: m.Text, Images: urls, Files: others})
 	if persist && t.dir != "" {
 		if b, err := json.Marshal(q); err == nil {
 			if f, err := os.OpenFile(t.queuedPath(), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
-				f.Write(append(b, '\n'))
+				if _, err := f.Write(append(b, '\n')); err == nil {
+					t.queuedLines++
+				}
 				f.Close()
 			}
 		}
 	}
+	if len(t.queued) > queuedKeep+queuedKeep/10 {
+		t.pruneQueuedLocked(time.Now())
+	}
+	t.maybeCompactQueuedLocked()
 }
 
-func (t *thread) addQueuedLocked(q queuedMsg) {
+func (t *thread) addQueuedLocked(q queuedMsg) queuedMsg {
 	if t.queued == nil {
 		t.queued = map[string]queuedMsg{}
 	}
-	if _, ok := t.queued[q.ID]; !ok {
-		t.queued[q.ID] = q
+	if old, ok := t.queued[q.ID]; ok {
+		return old
 	}
+	if q.At == 0 {
+		q.At = time.Now().UnixMilli()
+	}
+	t.queuedSeq++
+	q.n = t.queuedSeq
+	t.queued[q.ID] = q
+	return q
+}
+
+// inOutboxLocked reports whether id is still waiting for the runner's ack. Hold t.mu.
+func (t *thread) inOutboxLocked(id string) bool {
+	for _, it := range t.outbox {
+		if it.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// queuedMatchedLocked notes that the runner's rux_user for id has been stored; the entry goes
+// once the message has also left the outbox. Hold t.mu.
+func (t *thread) queuedMatchedLocked(id string) {
+	q, ok := t.queued[id]
+	if !ok {
+		return
+	}
+	if !t.inOutboxLocked(id) {
+		delete(t.queued, id)
+		return
+	}
+	q.matched = true
+	t.queued[id] = q
+}
+
+// queuedAckedLocked drops id's entry when the runner acks it after its rux_user was stored.
+// Hold t.mu.
+func (t *thread) queuedAckedLocked(id string) {
+	if q, ok := t.queued[id]; ok && q.matched && !t.inOutboxLocked(id) {
+		delete(t.queued, id)
+	}
+}
+
+// pruneQueuedLocked drops matched entries, and unmatched ones past queuedMaxAge or beyond the
+// newest queuedKeep. A message still in the outbox is always kept. Hold t.mu.
+func (t *thread) pruneQueuedLocked(now time.Time) {
+	out := map[string]bool{}
+	for _, it := range t.outbox {
+		out[it.ID] = true
+	}
+	cutoff := now.Add(-queuedMaxAge).UnixMilli()
+	var rest []queuedMsg
+	for id, q := range t.queued {
+		switch {
+		case out[id]:
+		case q.matched || q.At < cutoff:
+			delete(t.queued, id)
+		default:
+			rest = append(rest, q)
+		}
+	}
+	if len(rest) > queuedKeep {
+		sort.Slice(rest, func(i, j int) bool { return rest[i].n > rest[j].n })
+		for _, q := range rest[queuedKeep:] {
+			delete(t.queued, q.ID)
+		}
+	}
+}
+
+// maybeCompactQueuedLocked rewrites queued.jsonl once it holds many more lines than entries.
+// Hold t.mu.
+func (t *thread) maybeCompactQueuedLocked() {
+	if t.queuedLines > queuedCompactLines && t.queuedLines > 2*len(t.queued) {
+		t.compactQueuedLocked()
+	}
+}
+
+// compactQueuedLocked rewrites queued.jsonl with just the entries kept, through a temp file and
+// a rename. Hold t.mu.
+func (t *thread) compactQueuedLocked() {
+	if t.dir == "" {
+		return
+	}
+	qs := make([]queuedMsg, 0, len(t.queued))
+	for _, q := range t.queued {
+		qs = append(qs, q)
+	}
+	sort.Slice(qs, func(i, j int) bool { return qs[i].n < qs[j].n })
+	tmp := t.queuedPath() + ".tmp"
+	w, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return
+	}
+	for _, q := range qs {
+		b, _ := json.Marshal(q)
+		w.Write(append(b, '\n'))
+	}
+	if w.Sync() == nil && w.Close() == nil && os.Rename(tmp, t.queuedPath()) == nil {
+		t.queuedLines = len(qs)
+		return
+	}
+	w.Close()
+	os.Remove(tmp)
 }
 
 // loadQueued reads queued.jsonl back. The first prompt (id "prompt") is the thread's own.
@@ -95,6 +218,7 @@ func (t *thread) loadQueued() {
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<20), wsReadLimit)
 	for sc.Scan() {
+		t.queuedLines++
 		var q queuedMsg
 		if json.Unmarshal(sc.Bytes(), &q) == nil && q.ID != "" {
 			t.addQueuedLocked(q)
@@ -102,10 +226,20 @@ func (t *thread) loadQueued() {
 	}
 }
 
-// noteQueuedEvent learns a queued message from rux's own rux_queued event (a log from before
-// queued.jsonl, or one whose file is gone).
-func (t *thread) noteQueuedEvent(src string, ev json.RawMessage) {
-	if src != "rux" || !strings.Contains(string(ev), `"rux_queued"`) {
+// finishLoadQueuedLocked bounds the index once the log and outbox are read, and compacts
+// queued.jsonl if it holds lines for entries no longer kept. Hold t.mu.
+func (t *thread) finishLoadQueuedLocked() {
+	t.pruneQueuedLocked(time.Now())
+	if t.queuedLines > len(t.queued) {
+		t.compactQueuedLocked()
+	}
+}
+
+// noteQueuedEvent learns from an event as the log is read back: a queued message from rux's
+// own rux_queued event (a log from before queued.jsonl, or one whose file is gone), and which
+// queued messages the runner has reported (a rux_user stored as rux's).
+func (t *thread) noteQueuedEvent(src string, ts int64, ev json.RawMessage) {
+	if src != "rux" || !bytes.Contains(ev, []byte(`"rux_`)) {
 		return
 	}
 	var q struct {
@@ -113,8 +247,17 @@ func (t *thread) noteQueuedEvent(src string, ev json.RawMessage) {
 		Images          []string
 		Files           []map[string]any
 	}
-	if json.Unmarshal(ev, &q) == nil && q.Type == "rux_queued" && q.Mid != "" {
-		t.addQueuedLocked(queuedMsg{ID: q.Mid, Text: q.Text, Images: q.Images, Files: q.Files})
+	if json.Unmarshal(ev, &q) != nil || q.Mid == "" {
+		return
+	}
+	switch q.Type {
+	case "rux_queued":
+		t.addQueuedLocked(queuedMsg{ID: q.Mid, Text: q.Text, Images: q.Images, Files: q.Files, At: ts})
+	case "rux_user":
+		if e, ok := t.queued[q.Mid]; ok {
+			e.matched = true // finishLoadQueuedLocked drops it unless it's still in the outbox
+			t.queued[q.Mid] = e
+		}
 	}
 }
 

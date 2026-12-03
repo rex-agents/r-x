@@ -220,7 +220,9 @@ type thread struct {
 	upgradeTried bool                 // runner upgrade attempted this server run
 	lastText     string               // the latest assistant text, for wake-ups and summaries
 	outbox       []outItem            // user messages the runner hasn't acked; see outbox.go
-	queued       map[string]queuedMsg // every user message queued for the runner, by id (runnerevents.go)
+	queued       map[string]queuedMsg // user messages queued for the runner and not yet reported back, by id (runnerevents.go)
+	queuedSeq    uint64               // order of the entries in queued
+	queuedLines  int                  // lines in queued.jsonl
 	outLog       *os.File
 	kick         chan struct{} // wakes the current connection to send the outbox
 
@@ -556,7 +558,7 @@ func openThread(dir string, meta *threadMeta) (*thread, error) {
 		}
 		var se storedEvent
 		if json.Unmarshal(line, &se) == nil {
-			t.noteQueuedEvent(se.Src, se.Ev)
+			t.noteQueuedEvent(se.Src, se.TS, se.Ev)
 			t.rseq = max(t.rseq, se.RSeq)
 			if se.Src == "rux" && bytes.Contains(se.Ev, []byte(`"rux_reprovision"`)) {
 				t.rseq = 0 // a new guest's runner counts from 1
@@ -579,6 +581,7 @@ func openThread(dir string, meta *threadMeta) (*thread, error) {
 	for _, it := range t.outbox {
 		t.noteQueuedLocked(it.Msg, true)
 	}
+	t.finishLoadQueuedLocked()
 	return t, err
 }
 
@@ -1433,6 +1436,7 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 				if !acks { // an older runner can't ack, so being written is all we know
 					t.mu.Lock()
 					t.ackLocked(it.ID)
+					t.queuedAckedLocked(it.ID)
 					t.mu.Unlock()
 				}
 			}
@@ -1475,6 +1479,7 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 		if m.T == "ack" {
 			t.mu.Lock()
 			t.ackLocked(m.ID)
+			t.queuedAckedLocked(m.ID)
 			t.mu.Unlock()
 			continue
 		}
@@ -1487,6 +1492,11 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 			t.rseq = m.Seq
 			src, ev := t.vetRunnerEventLocked(m.Ev) // only what a runner may say (runnerevents.go)
 			t.appendLocked(src, m.Seq, ev)
+			if src == "rux" { // a rux_user matched to what rux queued
+				var u struct{ Mid string }
+				json.Unmarshal(ev, &u)
+				t.queuedMatchedLocked(u.Mid)
+			}
 			t.statusFromEventLocked(ev)
 			parent, parentAuth, wake = t.meta.Parent, t.meta.ParentAuthority, t.wakeTextLocked(ev)
 		}
