@@ -200,20 +200,20 @@ func injectHead(body, tag []byte) []byte {
 // safeNext is a redirect target from a query: a path on this host, or "/". Browsers drop tabs and
 // newlines from URLs and read backslashes as slashes, so those are refused rather than judged.
 func safeNext(next string) string {
-	if next == "" {
-		return "/"
-	}
-	for _, r := range next {
-		if r == '\\' || unicode.IsControl(r) || unicode.IsSpace(r) || r == unicode.ReplacementChar {
-			return "/"
+	plain := func(s string) bool {
+		for _, r := range s {
+			if r == '\\' || unicode.IsControl(r) || unicode.IsSpace(r) || r == unicode.ReplacementChar {
+				return false
+			}
 		}
+		return true
 	}
-	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") {
+	if !plain(next) || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") {
 		return "/"
 	}
 	u, err := url.Parse(next)
 	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil || u.Opaque != "" ||
-		!strings.HasPrefix(u.Path, "/") || strings.HasPrefix(u.Path, "//") {
+		!plain(u.Path) || !strings.HasPrefix(u.Path, "/") || strings.HasPrefix(u.Path, "//") {
 		return "/"
 	}
 	return next
