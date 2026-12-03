@@ -102,10 +102,13 @@ func TestWebUpdateBadge(t *testing.T) {
 	b.navigate(leader.app.URL + "/#/monitor")
 	waitFor("the monitor tabs", `document.querySelectorAll(".monitor-nav button").length === 3`)
 	b.eval(`[...document.querySelectorAll(".monitor-nav button")].find(b => b.textContent === "Hosts").click()`, nil)
-	waitFor("the monitor's host cards", `document.body.innerText.includes("r-x v0.9.1 → v0.10.0")`)
+	waitFor("the monitor's host list", `document.querySelectorAll(".monitor-host-list button").length === 3`)
 	var mon string
-	b.eval(`document.body.innerText`, &mon)
-	for _, want := range []string{"r-x v0.9.0 → v0.10.0", "brew upgrade --cask rex-agents/tap/r-x", "rux update", "r-x v0.10.0 · up to date"} {
+	b.eval(`[...document.querySelectorAll(".monitor-host-list button")].map(button => {
+		button.click();
+		return document.querySelector(".mon-dash .ui-card[data-anchor^='host:']:not([hidden])").innerText;
+	}).join("\n")`, &mon)
+	for _, want := range []string{"r-x v0.9.1 → v0.10.0", "r-x v0.9.0 → v0.10.0", "brew upgrade --cask rex-agents/tap/r-x", "rux update", "r-x v0.10.0 · up to date"} {
 		if !strings.Contains(mon, want) {
 			t.Errorf("monitor lacks %q", want)
 		}

@@ -423,6 +423,11 @@ func TestWebResultsGeneric(t *testing.T) {
 	}
 	p := openWebPage(t, s.userOnly(app), "/#/t/R", 1280, 900, false)
 	p.wait("the results", `location.hash === "#/t/R/results" && document.querySelectorAll(".rtab thead th.rh").length === 3 && !document.querySelector(".res").hidden`)
+	p.wait("the selected desktop result", `document.querySelector(".result-list button[aria-pressed=true]")?.textContent.includes("scout-pg") && document.querySelector(".result-detail[open]")?.innerText.includes("Postgres fits")`)
+	p.b.eval(`[...document.querySelectorAll(".result-list button")].find(b => b.textContent.includes("scout-nats")).click()`, nil)
+	p.wait("the selected NATS result", `document.querySelector(".result-detail[open]")?.innerText.includes("JetStream works")`)
+	p.b.eval(`document.querySelector(".result-view-switch button").click()`, nil)
+	p.wait("the comparison table", `!!document.querySelector(".rwrap:not([hidden])")`)
 	var cols, keys []string
 	p.b.eval(`[...document.querySelectorAll(".rtab thead th.rh")].map(e => e.dataset.agent)`, &cols)
 	p.b.eval(`[...document.querySelectorAll(".rtab tbody tr")].map(e => e.dataset.key)`, &keys)
