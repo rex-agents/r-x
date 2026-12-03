@@ -348,6 +348,7 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .ddl select.sel { width: auto; field-sizing: content; color: inherit; font-size: 12.5px; font-weight: 500; padding-right: 2px; outline: 0 !important; }
 .ddl::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg) translate(-2px, -2px); margin-left: 2px; flex: none; }
 .ddl.model { color: var(--bright); }
+.provider-fixed { display: inline-flex; align-items: center; padding: 0 8px; font-size: 12.5px; color: var(--muted); }
 .run { margin-left: auto; display: inline-flex; align-items: center; gap: 10px; height: 38px; padding: 0 14px; border-radius: 8px; background: var(--accent); color: var(--ink); font-weight: 700; font-size: 13px; }
 .run kbd { background: none; color: inherit; padding: 0; opacity: .75; font-weight: 500; }
 .run:hover { filter: brightness(1.08); }
@@ -4149,7 +4150,7 @@ function modelSheet(mp) {
   function draw() {
     const s = mp.selects;
     sheet.replaceChildren(h("div", { class: "grab" }),
-      ...section("harness", s.provider, true, s.provider.disabled && mp.locked ? "a thread keeps its agent" : ""),
+      ...(mp.locked ? [h("h3", {}, "Harness"), h("div", { class: "provider-fixed" }, mp.short().provider)] : section("harness", s.provider, true)),
       ...section("model", s.model, false),
       ...(mp.hasEffort() ? section("effort", s.effort, true) : []));
   }
@@ -4331,7 +4332,9 @@ function pillModel(m, loading) {
 }
 function modelPicker({ provider, model, effort, allow = null, lock = false, onChange = () => {} }) {
   const provSel = h("select", { class: "sel", "aria-label": "provider type" }), modelSel = h("select", { class: "sel", "aria-label": "model" }), effortSel = h("select", { class: "sel", "aria-label": "effort" });
-  const provDdl = h("label", { class: "ddl", title: "provider type" }, provSel), modelDdl = h("label", { class: "ddl model" }, modelSel);
+  const provDdl = lock ? h("span", { class: "provider-fixed", title: "Harness is fixed for this thread" })
+    : h("label", { class: "ddl", title: "provider type" }, provSel);
+  const modelDdl = h("label", { class: "ddl model" }, modelSel);
   const effDdl = h("label", { class: "ddl", hidden: true }, h("span", { class: "hint" }, "effort"), effortSel);
   let cur = { provider: provider || providerOf(model), model: model || "", effort: effort || "" };
   const provs = () => {
@@ -4346,11 +4349,12 @@ function modelPicker({ provider, model, effort, allow = null, lock = false, onCh
     provSel.replaceChildren(...ps.map(x => h("option", { value: x.id, title: x.missing || "" },
       x.name.toLowerCase() + (pickerAuth(x) ? " · " + pickerAuth(x).toLowerCase() : x.missing ? " · not signed in" : ""))));
     provSel.value = p.id; provSel.disabled = lock || ps.length < 2;
-    provDdl.title = p.missing || (pickerAuth(p) ? p.name + " signs in with: " + pickerAuth(p) : "provider type");
+    if (lock) provDdl.textContent = p.name;
+    else provDdl.title = p.missing || (pickerAuth(p) ? p.name + " signs in with: " + pickerAuth(p) : "provider type");
     if (p.lazy && !p.models && !p.loading) {
       p.loading = true;
       api("GET", "/api/models?provider=" + encodeURIComponent(p.id)).then(r => { p.models = r.models || []; p.error = r.error; }).catch(e => { p.models = []; p.error = e.message; })
-        .finally(() => { p.loading = false; if (provSel.isConnected) fill(); });
+        .finally(() => { p.loading = false; if (provDdl.isConnected) fill(); });
     }
     const catalog = p.models || [];
     const inherited = catalog.find(m => m.value === "default" || (p.id === "codex" && m.value === "codex"));
@@ -4382,16 +4386,16 @@ function modelPicker({ provider, model, effort, allow = null, lock = false, onCh
     effortSel.replaceChildren(h("option", { value: "" }, "default"), ...efforts.map(e => h("option", { value: e }, e)));
     cur.effort = efforts.includes(cur.effort) ? cur.effort : "";
     effortSel.value = cur.effort;
-    shown = { model: pillModel(m, p.loading || providerList == null), effort: cur.effort ? EFFORT_NAMES[cur.effort] || cur.effort : "" };
+    shown = { provider: p.name, model: pillModel(m, p.loading || providerList == null), effort: cur.effort ? EFFORT_NAMES[cur.effort] || cur.effort : "" };
     watchers.forEach(f => f());
   }
-  let shown = { model: "", effort: "" };
+  let shown = { provider: "", model: "", effort: "" };
   const watchers = [];
   provSel.addEventListener("change", () => { cur = { provider: provSel.value, model: "", effort: "" }; fill(); onChange(); });
   modelSel.addEventListener("change", () => { cur.model = modelSel.value; fill(); onChange(); });
   effortSel.addEventListener("change", () => { cur.effort = effortSel.value; shown.effort = cur.effort ? EFFORT_NAMES[cur.effort] || cur.effort : ""; onChange(); watchers.forEach(f => f()); });
   fill();
-  if (providerList == null) loadModels().then(() => { if (provSel.isConnected) fill(); });
+  if (providerList == null) loadModels().then(() => { if (provDdl.isConnected) fill(); });
   return {
     els: [provDdl, modelDdl, effDdl],
     // for the phone's one pill and its sheet: the short names shown, the three selects, and a
