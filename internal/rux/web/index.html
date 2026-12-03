@@ -1316,6 +1316,34 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   }
   .app-tabs a { display: grid; place-items: center; min-height: 49px; padding: 0 8px; }
 }
+
+.push-note, .fb, .alink, .prcard { border-left: 1px solid var(--line3); }
+.hbar, #top { background: var(--panel); }
+.ubub .user, .composer-card { border: 1px solid var(--line); }
+.amsg .md, .ubub .user { font-size: 15px; line-height: 1.55; }
+.thread-info { display: none; }
+.native-dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line3); border-radius: 14px; padding: 16px; margin: auto; width: min(520px, calc(100% - 24px)); }
+.native-dialog::backdrop { background: var(--scrim); }
+.native-dialog .scard2 { margin: 8px 0 0; }
+@media (min-width: 900px) {
+  body[data-task]:not([data-panel]) #app > aside, body[data-view="monitor"] #app > aside { display: none !important; }
+  body[data-task]:not([data-panel]) #app > .pane {
+    display: grid; grid-template-columns: 280px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  body[data-task] .pane-bar { grid-area: 1 / 1 / 2 / -1; }
+  body[data-task] #tstrip { grid-area: 2 / 1 / 4 / 2; overflow: auto; border: 0; border-right: 1px solid var(--line); background: var(--panel); }
+  body[data-task] #tstrip-in { padding: 0 12px; }
+  body[data-task] #main { grid-area: 2 / 2 / 3 / 3; }
+  body[data-task] #ftr { grid-area: 3 / 2 / 4 / 3; }
+  #tstrip .roster { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 899px) {
+  .thread-info { display: inline-flex; align-items: center; color: var(--accent); padding: 8px; font-size: 18px; }
+  body:not([data-panel]) #main > .col > .scard2 { display: none; }
+  .native-dialog.thread-sheet { margin: auto 0 0; width: 100%; max-width: none; border-radius: 18px 18px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .mseg .seg2 { display: flex; width: 100%; }
+  .mseg .seg2 button { flex: 1; min-height: 34px; }
+}
 </style>
 </head>
 <body data-view="pack" data-mode="work">
@@ -4232,13 +4260,20 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const panel = proj ? threadsPanel(proj.id) : null;
   // The details card: project, status, guest, last activity, and the workspace once it's checked out.
   const card = h("div", { class: "scard2", hidden: true }), wsRow = h("div", { class: "wsrow", hidden: true });
+  const details = !proj && !sub && !ag && !PANEL ? h("dialog", { class: "native-dialog thread-sheet", "aria-label": "Thread info" }) : null;
+  const info = details ? h("button", { type: "button", class: "thread-info", "aria-label": "Thread info", onclick: () => {
+    details.append(card);
+    details.showModal();
+  } }, "ⓘ") : null;
+  if (details) details.append(h("button", { type: "button", class: "btn", onclick: () => details.close() }, "Done"));
   const txEmpty = h("div", { class: "tx-empty", hidden: true }, "nothing in this thread's transcript yet");
   // Opened from an agent link: the way back to the conversation it was in.
   const from = linkTrail[linkTrail.length - 1];
   const fromBar = from ? h("button", { type: "button", class: "linkback", onclick: () => linkBack() }, "‹ back to ", h("b", {}, from.title || "the conversation"), wide.matches ? h("kbd", {}, "esc") : null) : null;
   if (ag) main.replaceChildren(h("div", { class: "col agwrap" }, h("div", { class: "agmain" }, fromBar, txEmpty, tx, working, healthBar), side));
-  else main.replaceChildren(h("div", { class: "col" }, fromBar, panel?.el, proj || sub ? null : card, txEmpty, tx, working, healthBar));
+  else main.replaceChildren(h("div", { class: "col" }, fromBar, panel?.el, proj || sub ? null : card, details, txEmpty, tx, working, healthBar));
 
+  details?.addEventListener("close", () => details.before(card));
   const titleEl = h("span", { class: "title" }, proj ? proj.name : "");
   // the key hints: enter sends, except in a read-only conversation (a sub-agent, an earlier day's lead)
   const keys = (locked) => locked ? [["esc", "back"]] : [["enter", "send"], ["esc", "leave composer"]];
@@ -4256,7 +4291,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   $("#hdr").replaceChildren(h("div", { class: "thdr" }, ...[back, crumb, crumb ? h("span", { class: "sep" }, "›") : null, titleEl, statusHolder, projEl,
     BAR ? h("button", { type: "button", class: "go", title: "full screen (f)", onclick: () => parent.postMessage({ rux: "panel-full" }, location.origin) }, ico(ICON_FULL, 13), " full screen") : null,
     proj && !isGuest() ? h("a", { class: "btn", href: "#/new/p/" + encodeURIComponent(proj.id) }, "+ thread") : null,
-    canReview ? rvBtn : null,
+    canReview ? rvBtn : null, info,
     isGuest() ? h("span", { class: "guest-badge" }, "watching") : menu].filter(Boolean)));
   // The review queue (reviewPanel): the header button shows how many notes wait for you.
   let rvPanel = null, rvTimer = 0;
@@ -5349,6 +5384,7 @@ function showTask(id, { results: wantResults = false } = {}) {
   const filt = h("div", { class: "tfilter" });
   const empty = h("div", { class: "tx-empty", hidden: true }, "nothing in this task's timeline yet");
   // timeline | results: "" until the results say (they show themselves once two agents reported).
+  const phone = narrow();
   let view = wantResults ? "results" : "", resData = null;
   const rview = resultsView(id, {
     onAnswer: async (d, option, decline) => {
@@ -5356,12 +5392,14 @@ function showTask(id, { results: wantResults = false } = {}) {
       await loadResults();
     } });
   const segB = (v, label) => h("button", { type: "button", "data-view": v, onclick: () => { view = v; applyView(); } }, label);
-  const seg = h("span", { class: "seg2", role: "group", "aria-label": "view" }, segB("timeline", "timeline"), segB("results", "results"));
+  const seg = h("span", { class: "seg2", role: "group", "aria-label": "view" }, segB("timeline", "Timeline"), ...(phone ? [segB("agents", "Agents")] : []), segB("results", "Results"));
   const mseg = h("div", { class: "mseg" });
   function applyView() {
     const res = view === "results";
-    tl.hidden = filt.hidden = res;
-    empty.hidden = res || items.length > 0;
+    const showAgents = view === "agents";
+    tl.hidden = filt.hidden = res || showAgents;
+    empty.hidden = res || showAgents || items.length > 0;
+    if (phone) rv.el.hidden = !showAgents;
     rview.el.hidden = !res;
     colEl.style.maxWidth = res ? "1180px" : "";
     for (const b of seg.children) b.setAttribute("aria-pressed", b.dataset.view === (view || "timeline") ? "true" : "false");
@@ -5393,11 +5431,11 @@ function showTask(id, { results: wantResults = false } = {}) {
   const back = h("a", { class: "back", href: "#/", "aria-label": "Back", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, "‹");
   const orchLink = h("a", { class: "btn tlink", href: agentHref(id, "orchestrator"), title: "the orchestrator's own transcript" }, "transcript");
   $("#hdr").replaceChildren(h("div", { class: "thdr" }, back, titleEl, pillBox, projEl, orchLink));
-  const phone = narrow();
   const rv = rosterView(id, { phone });
+  if (phone) { rv.el.hidden = true; colEl.append(rv.el); }
   const sumRow = h("div", { class: "task-sum" });
   if (phone) mseg.append(seg);
-  $("#tstrip-in").replaceChildren(...(phone ? [rv.el, mseg] : [sumRow, rv.el]));
+  $("#tstrip-in").replaceChildren(...(phone ? [mseg] : [sumRow, rv.el]));
   $("#tstrip").hidden = false;
   setFoot(["work", "task"], [["enter", "send"], ["@name", "one agent"], ["esc", "back"]]);
 
@@ -5539,7 +5577,7 @@ function showTask(id, { results: wantResults = false } = {}) {
     close();
     const stick = main.scrollHeight - main.scrollTop - main.clientHeight < 80;
     tl.replaceChildren(...out);
-    empty.hidden = items.length > 0 || view === "results";
+    empty.hidden = items.length > 0 || view === "results" || view === "agents";
     if (stick) main.scrollTop = main.scrollHeight;
   }
   let loadT = null;
