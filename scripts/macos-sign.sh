@@ -29,6 +29,10 @@ fi
 bin=$1 id=$2 goos=$3 snapshot=${4:-false}
 [ "$goos" = darwin ] || exit 0
 
+if [ "${GITHUB_ACTIONS:-}" = true ] && [ -n "${RUNNER_TEMP:-}" ]; then
+	PATH="$PATH:$RUNNER_TEMP/rx-release-signer"
+fi
+
 if ! command -v rcodesign >/dev/null 2>&1; then
 	if [ "$snapshot" = true ]; then
 		echo "macos-sign: warning: rcodesign isn't on PATH; this snapshot's $bin keeps the linker's a.out signature" >&2
