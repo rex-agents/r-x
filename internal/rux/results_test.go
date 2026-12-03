@@ -332,7 +332,7 @@ func TestDecisionFlow(t *testing.T) {
 		t.Errorf("summary: %+v", sum.Decision)
 	}
 	m := task.view()
-	if n := pushNoteFor(&m, evJSON(lastEventOf(t, task, "rux_decision")), "", ""); n == nil || n.Kind != authapi.PushInput || n.URL != "#/t/T/results" || !strings.Contains(n.Body, "Which implementation") {
+	if n := pushNoteFor(&m, evJSON(lastEventOf(t, task, "rux_decision")), "", ""); n == nil || n.Kind != authapi.PushInput || n.URL != "#/t/T" || !strings.Contains(n.Body, "Which implementation") {
 		t.Errorf("note: %+v", n)
 	}
 	// A wrong id, or an option it doesn't have, doesn't answer it, and leaves it waiting.

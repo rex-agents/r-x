@@ -215,15 +215,8 @@ it for:
 Nothing in rux interprets the fields: a skill or the orchestrator's prompt says which to report (the
 [built-in skills](#built-in-skills) each list theirs). Calling it again replaces the result.
 
-The task's **results** (`#/t/TASK/results`; the **timeline | results** switch flips between it and the
-timeline, and it shows itself once two agents have reported or a question waits) are a table: **one column
-per agent** (name, engine · model, role, workspace), and rows for its summary and status, **every field any
-agent reported** (the union, in the order first reported; "—" where an agent didn't give it), its links,
-its files, **rux's own diff** for an agent with a branch (lines added and deleted and files, read from git
-against the task's base; **view** opens it in the app for a worktree agent, on GitHub otherwise), cost and
-time. On a phone the table scrolls sideways in its own box. `task_results` gives the orchestrator the same
-as text, and the TUI's `r` on the AGENTS block shows it as a compact table (agents as rows, the fields that
-fit as columns).
+Agent results appear in the parent thread as cards. The thread also shows the comparison when
+multiple agents report. `task_results` gives the orchestrator the same data as text.
 
 ### Decisions
 

@@ -630,13 +630,13 @@ func TestWebResultsGeneric(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Logf("demo on http://%s/#/t/R/results", addr)
+		t.Logf("demo on http://%s/#/t/R", addr)
 		go http.Serve(ln, app)
 		time.Sleep(20 * time.Minute)
 		return
 	}
-	p := openWebPage(t, s.userOnly(app), "/#/t/R/results", 1280, 900, false)
-	p.wait("the results", `location.hash === "#/t/R/results" && document.querySelectorAll(".rtab thead th.rh").length === 3 && !document.querySelector(".res").hidden`)
+	p := openWebPage(t, s.userOnly(app), "/#/t/R", 1280, 900, false)
+	p.wait("the results", `location.hash === "#/t/R" && document.querySelectorAll(".rtab thead th.rh").length === 3 && !document.querySelector(".res").hidden`)
 	p.wait("the selected desktop result", `document.querySelector(".result-list button[aria-pressed=true]")?.textContent.includes("scout-pg") && document.querySelector(".result-detail[open]")?.innerText.includes("Postgres fits")`)
 	p.b.eval(`[...document.querySelectorAll(".result-list button")].find(b => b.textContent.includes("scout-nats")).click()`, nil)
 	p.wait("the selected NATS result", `document.querySelector(".result-detail[open]")?.innerText.includes("JetStream works")`)
@@ -696,12 +696,10 @@ func TestWebResultsGeneric(t *testing.T) {
 		t.Fatal("answered by the thread")
 	}
 	// The timeline has the question.
-	p.b.eval(`document.querySelector('.seg2 button[data-view="timeline"]').click()`, nil)
 	p.wait("the timeline", `!document.querySelector(".tl").hidden && !!document.querySelector('.tl .lpick[data-kind="decision"]')`)
 	if tl := p.text(`.tl`); !strings.Contains(tl, "Which queue should billing use") || strings.Contains(tl, "you chose NATS") {
 		t.Errorf("timeline:\n%s", tl)
 	}
-	p.b.eval(`document.querySelector('.seg2 button[data-view="results"]').click()`, nil)
 	// Tap Postgres: answered, once; the orchestrator hears it; the card becomes the answer.
 	p.wait("the card", `!!document.querySelector('.pnote2.decide [data-option="pg"]')`)
 	p.b.eval(`document.querySelector('.pnote2.decide [data-option="pg"]').click()`, nil)
@@ -718,7 +716,7 @@ func TestWebResultsGeneric(t *testing.T) {
 	p.noErrors()
 
 	// The phone: agent results stack vertically and open in a full-screen detail.
-	ph := openWebPage(t, s.userOnly(app), "/?phone#/t/R/results", 390, 844, true)
+	ph := openWebPage(t, s.userOnly(app), "/?phone#/t/R", 390, 844, true)
 	if _, err := s.requestDecision(context.Background(), th["R"], decisionReq{Question: "Open a follow-up task for the vacuum question?", Options: []authapi.DecisionOption{{ID: "yes", Label: "Yes"}, {ID: "no", Label: "No"}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -730,15 +728,13 @@ func TestWebResultsGeneric(t *testing.T) {
 	ph.notWiderThan(390)
 	ph.b.eval(`document.querySelector(".result-stack").scrollIntoView({block:"start"})`, nil)
 	ph.shot("results-mobile.png")
-	ph.b.eval(`document.querySelector("#tstrip [data-view=timeline]").click()`, nil)
-	ph.wait("the phone's decision banner", `!!document.querySelector(".task-pick:not([hidden])")`)
 	ph.wait("the phone's agent filters", `document.querySelectorAll(".tfilter .agent-avatar").length === 4`)
 	ph.b.eval(`document.querySelector("#main").scrollTop = 0`, nil)
 	ph.shot("task-mobile.png")
 	ph.b.eval(`document.querySelector(".task-phone-menu summary").click()`, nil)
 	ph.wait("the phone's task actions", `document.querySelector(".task-phone-menu[open]")?.innerText.includes("Set limit")`)
 	ph.shot("task-mobile-actions.png")
-	ph.b.eval(`document.querySelector(".task-phone-menu summary").click(); document.querySelector(".task-pick button").click()`, nil)
+	ph.b.eval(`document.querySelector(".task-phone-menu summary").click()`, nil)
 	ph.b.eval(`document.querySelector(".result-open").click()`, nil)
 	ph.wait("the result detail", `document.querySelector("dialog.result-detail[open]")?.innerText.includes("Postgres fits")`)
 	ph.notWiderThan(390)
@@ -780,7 +776,7 @@ func TestWebDecisionOpenPR(t *testing.T) {
 	}
 	ask("Which becomes the PR?")
 	app, _ := s.routes()
-	p := openWebPage(t, s.userOnly(app), "/#/t/T/results", 1280, 900, false)
+	p := openWebPage(t, s.userOnly(app), "/#/t/T", 1280, 900, false)
 	p.wait("the card", `!!document.querySelector('.pnote2.decide [data-option="claude"]')`)
 	if c := p.text(`.pnote2.decide`); !strings.Contains(c, "opens a PR into the default branch from rux/T/impl-claude (impl-claude's commit aaaaaaa); never merged") {
 		t.Errorf("the card: %s", c)
@@ -805,7 +801,7 @@ func TestWebDecisionOpenPR(t *testing.T) {
 	}
 	// Declined: nothing changes.
 	ask("Switch to impl-codex's?")
-	p.b.navigate(p.url + "/#/t/T/results")
+	p.b.navigate(p.url + "/#/t/T")
 	p.wait("the second card", `!!document.querySelector(".pnote2.decide [data-decline]")`)
 	p.b.eval(`document.querySelector(".pnote2.decide [data-decline]").click()`, nil)
 	p.wait("declined", `!document.querySelector(".pnote2.decide") && document.querySelector(".pnote2[data-last]")?.innerText.includes("you declined")`)

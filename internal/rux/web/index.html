@@ -1350,7 +1350,6 @@ button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font
 .pnote2 .al-q { color: var(--muted); border-left: 2px solid var(--line3); padding-left: 10px; font-style: italic; }
 .pnote2.need { max-width: none; } .pnote2.need .al-k { color: var(--warn); }
 .pnote2.kept .al-k { color: var(--ok); }
-.mseg { display: flex; justify-content: flex-end; padding: 8px 0; }
 .task-phone-summary, .task-phone-menu { display: none; }
 .task-pick { display: grid; gap: 10px; margin: 12px 0; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--warn) 30%, var(--line)); border-radius: 12px; background: color-mix(in srgb, var(--warn) 10%, var(--bg)); }
 .task-pick button { min-height: 40px; border-radius: 10px; background: var(--accent); color: var(--ink); font-weight: 600; }
@@ -1365,9 +1364,6 @@ button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font
   .task-phone-menu summary::-webkit-details-marker { display: none; }
   .task-phone-menu > div { position: absolute; right: 0; z-index: 5; min-width: 150px; display: grid; padding: 5px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
   .task-phone-menu :is(a, button) { padding: 9px; text-align: left; white-space: nowrap; }
-  #tstrip .mseg .seg2 { padding: 2px; border: 0; border-radius: 9px; background: var(--raise); gap: 2px; }
-  #tstrip .mseg .seg2 button { min-width: 0; min-height: 32px; border-radius: 7px; font-size: 14px; }
-  #tstrip .mseg .seg2 button[aria-pressed="true"] { background: var(--panel); color: var(--bright); }
 }
 .pnote2.decide { border-color: color-mix(in srgb, var(--warn) 45%, var(--line3)); max-width: none; } .pnote2.decide .al-k { color: var(--warn); }
 .pnote2.decide .dopts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
@@ -1549,8 +1545,6 @@ body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: no
   body:not([data-panel]) #main > .col > .scard2 { display: none; }
   .native-dialog.thread-sheet { margin: auto 0 0; width: 100%; max-width: none; border-radius: 18px 18px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
   .native-dialog.agent-sheet { margin: auto 0 0; width: 100%; max-width: none; max-height: 80dvh; border-radius: 18px 18px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
-  .mseg .seg2 { display: flex; width: 100%; }
-  .mseg .seg2 button { flex: 1; min-height: 34px; }
 }
 
 .palette-trigger { padding: 5px 9px; text-align: left; border-radius: 7px; background: var(--raise); color: var(--text); }
@@ -1773,9 +1767,6 @@ body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: no
 .result-list small { display: block; color: var(--muted); overflow-wrap: anywhere; }
 .result-view-switch { display: flex; justify-content: flex-end; }
 @media (min-width: 900px) {
-  body[data-task][data-results] #app > .pane { grid-template-columns: minmax(0, 1fr); }
-  body[data-task][data-results] #tstrip { display: none; }
-  body[data-task][data-results] #main, body[data-task][data-results] #ftr { grid-column: 1; }
   .res-docked:has(.result-detail[open]) { grid-template-columns: minmax(0, 3fr) minmax(270px, 2fr); align-items: start; }
   .res-docked .result-detail { position: sticky; top: 12px; margin: 0; width: 100%; max-height: min(68dvh, 760px); }
 }
@@ -2694,7 +2685,6 @@ function route() {
   delete document.body.dataset.nobar;
   delete document.body.dataset.task;
   delete document.body.dataset.workTaskOverview;
-  delete document.body.dataset.results;
   if (location.hash === "#/pack") history.replaceState(null, "", "#/"); // PACK is WORK's home now
   const mode = location.hash === "#/monitor" ? "monitor" : "work";
   document.body.dataset.mode = mode;
@@ -2706,7 +2696,7 @@ function route() {
   });
   store.set("rux.mode", mode);
   if (mode === "work") lastWork = location.hash || "#/";
-  const m = location.hash.match(/^#\/t\/([^/]+)(?:\/s\/(.+?)|\/a\/([^/]+))?(\/review|\/results)?$/), pm = location.hash.match(/^#\/p\/([^/]+)(\/settings)?$/), nm = location.hash.match(/^#\/new\/p\/([^/]+)$/), dm = location.hash.match(/^#\/day\/(\d{4}-\d\d-\d\d)$/);
+  const m = location.hash.match(/^#\/t\/([^/]+)(?:\/s\/(.+?)|\/a\/([^/]+))?(\/review)?$/), pm = location.hash.match(/^#\/p\/([^/]+)(\/settings)?$/), nm = location.hash.match(/^#\/new\/p\/([^/]+)$/), dm = location.hash.match(/^#\/day\/(\d{4}-\d\d-\d\d)$/);
   currentId = m ? decodeURIComponent(m[1]) : null;
   currentProject = pm ? decodeURIComponent(pm[1]) : null;
   if (isGuest()) { // a friend: the threads shared with them, and nothing else
@@ -2729,7 +2719,7 @@ function route() {
   else if (dm) packSel = { ...packSel, kind: "day", day: dm[1], thread: null };
   else if (location.hash === "#/today") packSel = { ...packSel, kind: "leader", overview: true, thread: null, day: null };
   if (m && m[3]) { document.body.dataset.view = "thread"; showAgent(currentId, decodeURIComponent(m[3])); }
-  else if (m && !m[2] && (taskIds.has(currentId) || m[4] === "/results") && m[4] !== "/review") { document.body.dataset.view = "thread"; showTask(currentId, { results: m[4] === "/results" }); }
+  else if (m && !m[2] && taskIds.has(currentId) && m[4] !== "/review") { document.body.dataset.view = "thread"; showTask(currentId); }
   else if (m) { document.body.dataset.view = "thread"; showThread(currentId, null, m[2] ? decodeURIComponent(m[2]) : null, { review: m[4] === "/review" }); }
   else if (pm && pm[2]) { document.body.dataset.view = "project"; showProjectSettings(currentProject); }
   else if (pm) { document.body.dataset.view = "project"; showProject(currentProject); }
@@ -6398,7 +6388,7 @@ function resultsView(task, { onAnswer } = {}) {
   return { el, set };
 }
 
-function showTask(id, { results: wantResults = false } = {}) {
+function showTask(id) {
   prThread = id;
   if (WORK_PANEL) document.body.dataset.workTaskOverview = "";
   document.body.dataset.task = "";
@@ -6409,34 +6399,16 @@ function showTask(id, { results: wantResults = false } = {}) {
   const tl = h("div", { class: "tl", "aria-label": "timeline" });
   const filt = h("div", { class: "tfilter" });
   const empty = h("div", { class: "tx-empty", hidden: true }, "nothing in this task's timeline yet");
-  // timeline | results: "" until the results say (they show themselves once two agents reported).
   const phone = narrow() && !WORK_PANEL;
-  let view = wantResults ? "results" : "", resData = null;
+  let resData = null;
   const rview = resultsView(id, {
     onAnswer: async (d, option, decline) => {
       try { await api("POST", `/api/threads/${encodeURIComponent(id)}/decision`, decline ? { id: d.id, decline: true } : { id: d.id, option }); } catch (err) { alert(err.message); }
       await loadResults();
     } });
-  const segB = (v, label) => h("button", { type: "button", "data-view": v, onclick: () => { view = v; applyView(); } }, label);
-  const seg = h("span", { class: "seg2", role: "group", "aria-label": "view" }, segB("timeline", "Timeline"), ...(phone || WORK_PANEL ? [segB("agents", "Agents")] : []), segB("results", "Results"));
-  const mseg = h("div", { class: "mseg" });
-  const pick = h("div", { class: "task-pick", hidden: true },
-    h("strong", {}, "Your pick is needed."),
-    h("button", { type: "button", onclick: () => { view = "results"; applyView(); } }, "Compare results"));
-  function applyView() {
-    const res = view === "results";
-    const showAgents = view === "agents";
-    document.body.toggleAttribute("data-results", res);
-    tl.hidden = filt.hidden = res || showAgents;
-    empty.hidden = res || showAgents || items.length > 0;
-    if (agentPane) agentPane.hidden = !showAgents;
-    rview.el.hidden = !res && !resData?.decision;
-    pick.hidden = true;
-    colEl.style.maxWidth = res && !phone ? "none" : "";
-    for (const b of seg.children) b.setAttribute("aria-pressed", b.dataset.view === (view || "timeline") ? "true" : "false");
-    const want = "#/t/" + encodeURIComponent(id) + (res ? "/results" : "");
-    if (location.hash !== want && decodeURIComponent(location.hash) !== decodeURIComponent(want)) history.replaceState(null, "", want);
-    if (!rview.el.hidden && resData) rview.set(resData, meta);
+  function drawResults() {
+    rview.el.hidden = !resData || !(resData.compare || resData.decision || resData.last || resData.pr);
+    if (!rview.el.hidden) rview.set(resData, meta);
   }
   let resT = null, resLoading = false;
   const loadResultsSoon = () => { clearTimeout(resT); resT = setTimeout(() => loadResults(), 300); };
@@ -6449,29 +6421,26 @@ function showTask(id, { results: wantResults = false } = {}) {
       const key = JSON.stringify(r);
       if (key !== JSON.stringify(resData)) {
         resData = r;
-        applyView();
+        drawResults();
         drawHead();
       }
     } catch (err) { console.warn(err); }
     resLoading = false;
   }
-  const colEl = h("div", { class: "col" }, pick, filt, empty, tl, rview.el);
+  const colEl = h("div", { class: "col" }, filt, empty, tl, rview.el);
   main.replaceChildren(colEl);
   const titleEl = h("span", { class: "title" }, ""), pillBox = h("span", { style: "display:contents" }), projEl = h("span", { class: "tproj" });
   const back = h("a", { class: "back", href: "#/", "aria-label": phone ? "Back to Today" : "Back", onclick: (e) => {
     if (linkBack()) e.preventDefault();
     else if (WORK_PANEL) { e.preventDefault(); parent.postMessage({ rux: "panel-back" }, location.origin); }
   } }, phone ? [ico("M15 4l-8 8 8 8", 16), "Today"] : "‹");
-  const orchLink = h("a", { class: "btn tlink", href: agentHref(id, "orchestrator"), title: "the orchestrator's own transcript", onclick: e => {
-    if (WORK_PANEL && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); location.hash = agentHref(id, "orchestrator"); }
-  } }, "Transcript");
   const phoneSummary = h("span", { class: "task-phone-summary" });
   const menu = phone ? h("details", { class: "task-phone-menu" },
     h("summary", { "aria-label": "Task actions" }, ico("M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM7 12h.1m4.9 0h.1m4.9 0h.1", 22)),
-    h("div", {}, h("a", { href: orchLink.getAttribute("href") }, "Transcript"),
+    h("div", {},
       h("button", { type: "button", onclick: () => { menu.open = false; stopAll.click(); } }, "Stop all"),
       h("button", { type: "button", onclick: () => { menu.open = false; editBudget(id, true, meta?.task_budget || roster?.spend?.limit || null); } }, "Set limit"))) : null;
-  $("#hdr").replaceChildren(h("div", { class: WORK_PANEL ? "thdr embedded-task-header" : "thdr" }, back, titleEl, pillBox, projEl, orchLink, phoneSummary, menu));
+  $("#hdr").replaceChildren(h("div", { class: WORK_PANEL ? "thdr embedded-task-header" : "thdr" }, back, titleEl, pillBox, projEl, phoneSummary, menu));
   const inspector = WORK_PANEL || phone ? h("div", { class: "task-inspector", role: "complementary", "aria-label": "Thread inspector" }) : null;
   const taskSheet = phone ? h("dialog", { class: "native-dialog agent-sheet", "aria-label": "Thread details" },
     h("header", { class: "sheet-heading" }, h("h2", {}, "Thread details"), h("button", { type: "button", class: "btn", onclick: () => taskSheet.close() }, "Done")), inspector) : null;
@@ -6485,14 +6454,9 @@ function showTask(id, { results: wantResults = false } = {}) {
   else if (inspector) main.before(inspector);
   const rv = rosterView(id, { phone });
   const sumRow = h("div", { class: "task-sum" });
-  const agentPane = phone || WORK_PANEL ? h("section", { class: "task-agents", hidden: true }, h("h2", {}, "Agents"), WORK_PANEL ? sumRow : null, rv.el) : null;
-  if (agentPane) colEl.append(agentPane);
-  if (wantResults && phone) mseg.append(seg);
-  else if (wantResults) $(".thdr", $("#hdr")).insertBefore(seg, orchLink);
   if (WORK_PANEL) mountWorkToolbar(inspectorToggle);
-  if (!wantResults) orchLink.hidden = true;
-  $("#tstrip-in").replaceChildren(...(phone ? [mseg] : WORK_PANEL ? [] : [sumRow, rv.el]));
-  $("#tstrip").hidden = WORK_PANEL || (phone && !wantResults);
+  $("#tstrip-in").replaceChildren(...(phone || WORK_PANEL ? [] : [sumRow, rv.el]));
+  $("#tstrip").hidden = WORK_PANEL || phone;
 
   // The composer: to the orchestrator, or one agent (the "to" picker, or @name at the start).
   const toSel = h("select", { "aria-label": "send to", onchange: () => syncTo() });
@@ -6536,7 +6500,7 @@ function showTask(id, { results: wantResults = false } = {}) {
     titleEl.textContent = meta.title;
     projEl.textContent = projName(meta.project);
     const pk = resData ? resData.pr : meta.task_pr, needs = resData ? !!resData.decision : !!meta.decision;
-    pillBox.replaceChildren(...[taskPill(roster), needs ? h("a", { class: "pill warn", "data-needs": "decision", href: "#/t/" + encodeURIComponent(id) + "/results", onclick: (e) => { e.preventDefault(); view = "results"; applyView(); } }, h("span", { class: "dot waiting" }), "needs your answer") : null,
+    pillBox.replaceChildren(...[taskPill(roster), needs ? h("button", { type: "button", class: "pill warn", "data-needs": "decision", onclick: () => rview.el.scrollIntoView({ block: "nearest" }) }, h("span", { class: "dot waiting" }), "needs your answer") : null,
       pk ? h("span", { class: "pill ok" }, "◆ " + pk.agent + (pk.pr ? " · PR #" + pk.pr : "")) : null, meta.branch ? h("span", { class: "pill shrink", title: "branch" }, ico(ICON_BRANCH, 13), h("span", { class: "pt" }, meta.branch)) : null].filter(Boolean));
     const list = agentsOf(roster), sp = roster?.spend;
     const cost = sp ? sp.usd : list.reduce((n, a) => n + (a.cost || 0), 0), tok = sp ? sp.tokens : list.reduce((n, a) => n + (a.tokens || 0), 0);
@@ -6612,7 +6576,7 @@ function showTask(id, { results: wantResults = false } = {}) {
       if (it.kind !== "spawn") spawns = null;
       if (it.kind === "user") { close(); out.push(h("div", { class: "ubub" }, h("span", { class: "who" }, "you · " + tm(it.ts)), h("div", { class: "user" }, h("div", { class: "ub" }, it.text)))); return; }
       if (it.kind === "message") { close(); out.push(h("div", { class: "evt" }, h("span", {}, it.from || "you", " → ", h("a", { href: agentHref(id, it.to) }, it.to), ": ", h("span", { class: "dm" }, it.text)))); return; }
-      if (it.kind === "decision" || it.kind === "decision_answer" || it.kind === "pr") { close(); out.push(h("div", { class: "evt lpick" + (it.kind === "decision" ? " need" : ""), "data-kind": it.kind }, h("span", {}, h("span", { class: "rh" }, it.kind === "pr" ? "◆ " : it.kind === "decision" ? "● " : "✓ "), h("a", { href: "#/t/" + encodeURIComponent(id) + "/results", onclick: (e) => { e.preventDefault(); rview.el.scrollIntoView({ block: "nearest" }); } }, it.text)))); return; }
+      if (it.kind === "decision" || it.kind === "decision_answer" || it.kind === "pr") { close(); out.push(h("div", { class: "evt lpick" + (it.kind === "decision" ? " need" : ""), "data-kind": it.kind }, h("span", {}, h("span", { class: "rh" }, it.kind === "pr" ? "◆ " : it.kind === "decision" ? "● " : "✓ "), it.kind === "decision" ? h("button", { type: "button", class: "lnk", onclick: () => rview.el.scrollIntoView({ block: "nearest" }) }, it.text) : h("span", {}, it.text)))); return; }
       if (it.kind === "budget") { close(); out.push(h("div", { class: "evt" }, h("span", {}, h("span", { class: "rh" }, "$ "), it.agent && it.agent !== "orchestrator" ? h("a", { href: agentHref(id, it.agent) }, it.agent) : null, it.agent && it.agent !== "orchestrator" ? ": " : "", it.text))); return; }
       if (it.kind === "end" && it.ok !== false) return; // a turn ending is no news; a stop or an error is
       const L = laneFor(it);
@@ -6652,7 +6616,7 @@ function showTask(id, { results: wantResults = false } = {}) {
     close();
     const stick = main.scrollHeight - main.scrollTop - main.clientHeight < 80;
     tl.replaceChildren(...out);
-    empty.hidden = items.length > 0 || view === "results" || view === "agents";
+    empty.hidden = items.length > 0;
     if (stick) main.scrollTop = main.scrollHeight;
   }
   let loadT = null;
@@ -6683,7 +6647,7 @@ function showTask(id, { results: wantResults = false } = {}) {
   }
   if (roster) setRoster(roster);
   drawFilter();
-  refresh(); load(); loadResults(); applyView();
+  refresh(); load(); loadResults(); drawResults();
   const stopFeed = taskFeed(id, setRoster, () => { loadSoon(); loadResultsSoon(); });
   if (wide.matches && !PANEL) comp.focus();
   cleanup = () => { closed = true; inspector?.remove(); stopFeed(); rv.stop(); clearTimeout(loadT); clearTimeout(resT); $("#tstrip").hidden = true; $("#tstrip-in").replaceChildren(); };

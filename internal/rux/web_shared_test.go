@@ -194,7 +194,7 @@ func TestWebSharedTask(t *testing.T) {
 		}
 		s.noteWork(context.Background(), th[id])
 	}
-	b.navigate(srv.URL + "/#/t/T/results")
+	b.navigate(srv.URL + "/#/t/T")
 	waitJS("the results", `document.querySelectorAll(".rtab thead th.rh").length === 3 && !!document.querySelector('.rtab tr[data-key="diff"] button[data-diff="impl-codex"]')`)
 	if d := text(`.rtab tr[data-key="diff"] td[data-agent="impl-claude"]`); !strings.Contains(d, "+") || !strings.Contains(d, "2 files") {
 		t.Errorf("impl-claude's diff: %q", d)

@@ -343,7 +343,7 @@ func pushNoteFor(m *threadMeta, ev json.RawMessage, lastText, lastErr string) *a
 		}
 	case "rux_decision":
 		// The task's orchestrator asks the user to choose (request_decision).
-		n.Kind, n.Body, n.Direct, n.URL = authapi.PushInput, e.Text, true, n.URL+"/results"
+		n.Kind, n.Body, n.Direct = authapi.PushInput, e.Text, true
 	case "rux_status":
 		if e.Status != "failed" && e.Status != "lost" {
 			return nil
