@@ -1488,6 +1488,12 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   body[data-kb]:not([data-panel]) #app .composer-card { bottom: var(--kb); padding-bottom: 10px; }
   body:not([data-panel]) #app .composer-card .sendup:not(.stop) { background: var(--accent); }
 }
+
+.thread-inspector-agents { grid-column: 1 / -1; display: grid; gap: 2px; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.thread-inspector-agents h3 { font-size: 12px; font-weight: 600; color: var(--muted); margin: 0 0 4px; }
+.thread-inspector-agents a { display: flex; gap: 7px; align-items: center; padding: 4px 0; min-width: 0; }
+.thread-inspector-agents b { font-weight: 500; overflow-wrap: anywhere; }
+.thread-inspector-agents small { margin-left: auto; color: var(--muted); }
 </style>
 </head>
 <body data-view="pack" data-mode="work">
@@ -4656,9 +4662,17 @@ function showThread(id, proj = null, sub = null, opts = {}) {
     if (proj || sub || ag) return;
     const kv = (k, v, cls = "") => [h("span", {}, k), h("b", { class: cls }, v)];
     card.hidden = false;
-    card.replaceChildren(...kv("project", m.kind === "lead" || m.kind === "lead.past" ? "every project (lead)" : projName(m.project)), ...kv("status", st, pillCls(m)),
+    const taskAgents = (m.agents || []).filter(a => a.name);
+    const agentLinks = taskAgents.length ? h("section", { class: "thread-inspector-agents", "aria-label": "Agents" },
+      h("h3", {}, "Agents"), ...taskAgents.map(a => h("a", { href: agentHref(id, a.name) },
+        h("span", { class: "dot " + packDot(a.status) }), h("b", {}, a.name), h("small", {}, a.status)))) : null;
+    const taskPR = m.task_pr || m.pr;
+    const prLink = taskPR?.pr_url && safeURL(taskPR.pr_url);
+    card.replaceChildren(...(agentLinks ? [agentLinks] : []), ...kv("project", m.kind === "lead" || m.kind === "lead.past" ? "every project (lead)" : projName(m.project)), ...kv("status", st, pillCls(m)),
       ...kv("guest", m.guest || (m.backend === "local" ? "this host" : "none yet")), ...kv("last activity", ago(m.updated)),
+      ...(m.branch ? kv("branch", m.branch) : []),
       ...(m.account ? kv("account", accountLabel(m)) : []),
+      ...(prLink ? kv("pull request", h("a", { href: prLink, target: "_blank", rel: "noopener" }, taskPR.pr ? "#" + taskPR.pr : "Open pull request")) : []),
       wsRow);
   }
 
