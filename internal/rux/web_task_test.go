@@ -618,7 +618,12 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 		document.querySelector(".apanel").getBoundingClientRect().left === 0`)
 	p.shot("desktop-work-sidebar-collapsed.png")
 	p.b.eval(`document.querySelector("#work-sidebar-expand").click()`, nil)
-	p.wait("an expanded Work sidebar", `document.querySelector(".pack-main").offsetWidth > 0`)
+	p.wait("an expanded Work sidebar", `(() => {
+		const sidebar = document.querySelector(".pack-main").getBoundingClientRect();
+		const pane = document.querySelector(".apanel").getBoundingClientRect();
+		return sidebar.width >= 263 && Math.abs(pane.left - sidebar.right) < 1 &&
+			Math.abs(document.querySelector("#top").getBoundingClientRect().left - sidebar.right) < 1;
+	})()`)
 	p.wait("thread title status and metadata", `document.querySelector("#work-context-status.pill.ok:not([hidden])") &&
 		document.querySelector("#work-context-meta").textContent.includes("task/cart-rounding") &&
 		document.querySelector("#work-context-meta").textContent.includes("opus")`)
