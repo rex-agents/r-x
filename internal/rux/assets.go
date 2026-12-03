@@ -123,14 +123,11 @@ func (s *server) handleAssetGet(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", ctype)
 	h.Set("X-Content-Type-Options", "nosniff")
-	// Even an SVG opened directly can't run script or reach anything.
-	csp := "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'"
-	if ctype != "application/pdf" { // browsers' PDF viewers don't run in a sandboxed document
-		csp += "; sandbox"
-	}
-	h.Set("Content-Security-Policy", csp)
+	// Even an SVG opened directly can't run script or reach anything. Browsers' PDF viewers don't
+	// run in a sandboxed document, so a PDF is always a download.
+	h.Set("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox")
 	h.Set("Cache-Control", "private, max-age=31536000, immutable")
-	if !inline || r.URL.Query().Has("download") {
+	if !inline || ctype == "application/pdf" || r.URL.Query().Has("download") {
 		h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": file}))
 	}
 	f, err := os.Open(filepath.Join(t.assetsDir(), file))
