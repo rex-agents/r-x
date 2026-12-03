@@ -148,7 +148,7 @@ func quorumMain(args []string) error {
 		if err := admin.Do("POST", "/admin/vault-host", map[string]string{"member": rest[0]}, nil); err != nil {
 			return err
 		}
-		fmt.Printf("%s is the vault host now. It serves the pack's keys from its own rix, so make sure it has them (rix auth claude, rix secret set ...). The policy carried over.\n", rest[0])
+		fmt.Printf("%s is the vault host now. It serves the pack's keys from its own rix, so make sure it has them (rix auth claude, rix secret set ...). It takes the policy from the vault host it replaces, or the pack's copy if that one is gone.\n", rest[0])
 	case "policy":
 		if err := needRunning(); err != nil {
 			return err
@@ -198,7 +198,7 @@ func printQuorumStatus(st quorum.Status) {
 	fmt.Printf("  git keys    %s\n", st.SSHAgent)
 	fail := "automatic with three or more members"
 	if !st.AutoFailover {
-		fail = "manual: two members elect no one, run rux quorum promote HOST on the one to promote"
+		fail = "manual: two members elect no one, run rux quorum promote HOST on the leader, or on HOST when the leader is down"
 	}
 	fmt.Printf("  failover    %s\n", fail)
 	fmt.Println("  members")
