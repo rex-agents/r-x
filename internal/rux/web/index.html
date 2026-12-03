@@ -1499,9 +1499,28 @@ body[data-work-unified] #app .pane-bar { display: none !important; }
 body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: none !important; }
 .embedded-thread-header .title, .embedded-thread-header .tproj { display: none; }
 .embedded-thread-header .menu { margin-left: auto; }
-body[data-work-panel] .agent-chat-header :is(.crumb, .sep) { display: none; }
+.agent-inspector[hidden] { display: none; }
 @media (min-width: 900px) {
-  body[data-work-panel]:has(.agwrap > .agside:not([hidden])) #ftr-in { padding-right: 304px; }
+  body[data-task]:not([data-panel]) #app > .pane:has(> .agent-inspector:not([hidden])) { grid-template-columns: 280px minmax(0, 1fr) 280px; }
+  body[data-work-roster][data-task] #app > .pane:has(> .agent-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr) clamp(185px, 25%, 280px); }
+  .pane > .agent-inspector { grid-area: 2 / -2 / 4 / -1; overflow: auto; display: grid; align-content: start; gap: 12px; padding: 16px 14px; background: var(--panel); border-left: 1px solid var(--line); }
+}
+@media (max-width: 899px) {
+  .pane > .agent-inspector { display: none; }
+}
+#hdr:has(.agent-chat-header) { min-height: 52px; max-width: none; padding-inline: 16px; }
+.agent-chat-header .agent-identity { display: grid; gap: 2px; min-width: 0; }
+.agent-identity-line { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.agent-identity .title { flex: initial; }
+.agent-identity .crumb, .agent-identity .title, .agent-branch { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-branch { font: 11px var(--mono); color: var(--muted); }
+.agent-chat-header .agent-chat-actions { margin-left: auto; }
+.agent-stop { color: var(--red); white-space: nowrap; }
+.work-agent-sidebar .acard[aria-current="true"] { background: var(--accent-bg); }
+@media (max-width: 899px) {
+  #hdr .agent-chat-header .agent-identity { grid-area: 1 / 2 / span 2; }
+  #hdr .agent-chat-header .agent-identity :is(.title, .thread-phone-status) { display: block; }
+  .agent-identity :is(.agent-branch, .pill), .agent-stop span { display: none; }
 }
 @media (min-width: 700px) {
   body[data-work-panel] { --work-inspector-width: max(185px, 26%); }
@@ -5115,15 +5134,15 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   prThread = id;
   // An agent of a task (#/t/TASK/a/NAME): its transcript, the task's agents as chips, a side panel.
   const ag = opts.agentOf || null;
-  const side = ag ? h("div", { class: "agside", role: "complementary", "aria-label": "agent" }) : null;
+  const side = ag ? h("div", { class: "agside agent-inspector", role: "complementary", "aria-label": "agent" }) : null;
   const agentSheet = ag ? h("dialog", { class: "native-dialog agent-sheet", "aria-label": "Agent details" }) : null;
-  const agentDetails = ag ? h("button", { type: "button", class: "icon-btn agent-details-toggle", "aria-label": "Agent details", "aria-expanded": String(wide.matches), onclick: () => {
+  const agentDetails = ag ? h("button", { type: "button", class: "icon-btn agent-details-toggle", "aria-label": "Agent details", title: "Toggle agent details", "aria-expanded": String(wide.matches), onclick: () => {
     if (wide.matches) { side.hidden = !side.hidden; agentDetails.setAttribute("aria-expanded", String(!side.hidden)); }
     else { side.hidden = false; agentSheet.append(side); agentSheet.showModal(); agentDetails.setAttribute("aria-expanded", "true"); }
   } }, ico("M4 4h16v16H4zM14 4v16", 18)) : null;
   const agentSwitch = ag ? h("div", { class: "seg2 agent-switch", role: "group", "aria-label": "Switch agent" },
     ...[[-1, "Previous agent", "M6 15l6-6 6 6"], [1, "Next agent", "M6 9l6 6 6-6"]].map(([offset, label, icon]) =>
-      h("button", { type: "button", "aria-label": label, onclick: () => switchTaskAgent(ag.task, ag.name, offset) }, ico(icon, 15)))) : null;
+      h("button", { type: "button", "aria-label": label, title: label, onclick: () => switchTaskAgent(ag.task, ag.name, offset) }, ico(icon, 15)))) : null;
   const evBase = `/api/threads/${id}` + (sub ? `/subagents/${sub}` : "");
   let meta = null, es = null, lastId = 0, closed = false, caughtUp = false;
   const main = $("#main");
@@ -5148,8 +5167,9 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const subContext = sub ? h("div", { class: "subagent-context" }, "Read-only sub-agent transcript", h("a", { href: parentHref }, "Open parent thread")) : null;
   if (ag) {
     agentSheet.append(h("header", { class: "sheet-heading" }, h("h2", {}, "Agent details"), h("button", { type: "button", class: "btn", onclick: () => agentSheet.close() }, "Done")));
-    const agentLayout = h("div", { class: "col agwrap" }, h("div", { class: "agmain" }, fromBar, txEmpty, tx, working, healthBar), side, agentSheet);
-    agentSheet.addEventListener("close", () => { agentSheet.before(side); agentDetails.setAttribute("aria-expanded", String(wide.matches)); });
+    const agentLayout = h("div", { class: "col agwrap" }, h("div", { class: "agmain" }, fromBar, txEmpty, tx, working, healthBar), agentSheet);
+    agentSheet.addEventListener("close", () => { main.before(side); agentDetails.setAttribute("aria-expanded", String(wide.matches)); });
+    main.before(side);
     main.replaceChildren(agentLayout);
   }
   else main.replaceChildren(h("div", { class: "col" + (!proj && !sub ? " thread-content" : "") },
@@ -5161,7 +5181,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const statusHolder = h("span", ag ? { class: "agent-header-meta" } : { style: "display:contents" }), projEl = h("span", { class: "tproj" });
   const phoneStatus = h("span", { class: "thread-phone-status" });
   let commit = ""; // the commit it last pushed, when the transcript says
-  const menu = h("div", { class: "menu" }, h("button", { class: "icon-btn", "aria-label": "More", onclick: (e) => { e.stopPropagation(); toggleMenu(); } }, ico(["M5 12h.01", "M12 12h.01", "M19 12h.01"], 18, { "stroke-width": 3 })));
+  const menu = h("div", { class: "menu" }, h("button", { class: "icon-btn", "aria-label": "More", title: "More actions", onclick: (e) => { e.stopPropagation(); toggleMenu(); } }, ico(["M5 12h.01", "M12 12h.01", "M19 12h.01"], 18, { "stroke-width": 3 })));
   const canReview = !proj && !sub && !isGuest(); // the queue is the owner's; friends leave feedback instead
   const rvBtn = h("button", { type: "button", class: "btn rvbtn", hidden: true, title: "reviewers' notes on the agent's dev server", onclick: () => openReviews() }, "review", h("span", { class: "n", hidden: true }));
   const back = ag ? h("a", { class: "back", href: "#/t/" + encodeURIComponent(ag.task), "aria-label": "Back to the task", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, "‹")
@@ -5170,13 +5190,17 @@ function showThread(id, proj = null, sub = null, opts = {}) {
     : h("a", { class: "back", href: "#/", "aria-label": "Back", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, details && narrow() ? "‹ Today" : "‹");
   const crumb = ag ? h("a", { class: "crumb", href: "#/t/" + encodeURIComponent(ag.task), title: "the task" }, taskCache.get(ag.task)?.orchestrator?.title || "task") : null;
   if (ag) titleEl.textContent = ag.name;
-  const actions = ag ? h("div", { class: "agent-chat-actions" }, agentSwitch, agentDetails, menu) : menu;
-  $("#hdr").replaceChildren(h("div", { class: ag ? "thdr agent-chat-header" : details ? "thdr thread-phone-header" : WORK_PANEL && !proj && !sub ? "thdr embedded-thread-header" : "thdr" }, ...[back, crumb, crumb ? h("span", { class: "sep" }, "›") : null, titleEl, statusHolder, projEl, details || ag ? phoneStatus : null,
+  const agentBranch = ag ? h("span", { class: "agent-branch" }) : null;
+  const stopAgent = ag ? h("button", { type: "button", class: "btn agent-stop", title: "Stop agent", "aria-label": "Stop agent", hidden: true, onclick: interrupt },
+    ico("M6 6h12v12H6z", 13), h("span", {}, " Stop agent")) : null;
+  const identity = ag ? h("div", { class: "agent-identity" }, h("div", { class: "agent-identity-line" }, crumb, h("span", { class: "sep" }, "›"), titleEl, statusHolder), agentBranch, phoneStatus) : null;
+  const actions = ag ? h("div", { class: "agent-chat-actions" }, agentSwitch, stopAgent, agentDetails, menu) : menu;
+  $("#hdr").replaceChildren(h("div", { class: ag ? "thdr agent-chat-header" : details ? "thdr thread-phone-header" : WORK_PANEL && !proj && !sub ? "thdr embedded-thread-header" : "thdr" }, ...[back, ...(ag ? [identity] : [titleEl, statusHolder, projEl, details ? phoneStatus : null]),
     BAR ? h("button", { type: "button", class: "go", title: "full screen (f)", onclick: () => parent.postMessage({ rux: "panel-full" }, location.origin) }, ico(ICON_FULL, 13), " full screen") : null,
     proj && !isGuest() ? h("a", { class: "btn", href: "#/new/p/" + encodeURIComponent(proj.id) }, "+ thread") : null,
     canReview ? rvBtn : null, info,
     isGuest() ? h("span", { class: "guest-badge" }, "watching") : sub ? null : actions].filter(Boolean)));
-  if (WORK_PANEL && !sub) mountWorkToolbar(rvBtn, actions);
+  if (WORK_PANEL && !sub && !ag) mountWorkToolbar(rvBtn, actions);
   // The review queue (reviewPanel): the header button shows how many notes wait for you.
   let rvPanel = null, rvTimer = 0;
   async function refreshReviews() {
@@ -5200,7 +5224,13 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       m.branch ? h("span", { class: "pill shrink", title: "branch" + (commit ? " · last pushed commit" : "") }, ico(ICON_BRANCH, 13), h("span", { class: "pt" }, m.branch + (commit ? " · " + commit : ""))) : null,
       m.account ? h("span", { class: "pill acct shrink", title: "model account (pinned when the thread started)" }, h("span", { class: "pt" }, accountLabel(m))) : null].filter(Boolean));
     projEl.textContent = proj ? "" : m.kind === "lead" || m.kind === "lead.past" ? "lead · " + (m.day || "") : projName(m.project);
-    if (ag) { const a = agentNow(); if (a) statusHolder.prepend(engBadge(a)); drawSide(); }
+    if (ag) {
+      statusHolder.replaceChildren(statusHolder.firstElementChild);
+      agentBranch.textContent = m.branch || "";
+      agentBranch.title = m.branch || "";
+      stopAgent.hidden = isGuest() || m.status !== "running";
+      drawSide();
+    }
     if (proj || sub || ag) return;
     const kv = (k, v, cls = "") => [h("span", {}, k), h("b", { class: cls }, v)];
     card.hidden = false;
@@ -5269,8 +5299,11 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   let agRoster = ag?.roster || null, stopAgFeed = () => {};
   const agentNow = () => agentsOf(agRoster).find(a => a.name === ag?.name);
   const chips = ag ? h("nav", { class: "chips", "aria-label": "the task's agents" }) : null;
+  const agentRail = ag ? rosterView(ag.task, { current: ag.name, phone: false }) : null;
+  const useAgentRail = ag && (WORK_PANEL || wide.matches);
   let chipsKey = "";
   function drawChips() {
+    if (useAgentRail) { agentRail.set(agRoster); return; }
     const list = agentsOf(agRoster), k = JSON.stringify(list.map(a => [a.name, a.status, a.step, a.needs_input, a.engine]));
     if (k === chipsKey) return;
     chipsKey = k;
@@ -5284,8 +5317,10 @@ function showThread(id, proj = null, sub = null, opts = {}) {
     if (side && a) side.replaceChildren(...agentSide(a, ag.task, meta, agRoster).filter(Boolean));
   }
   if (ag) {
-    $("#tstrip-in").replaceChildren(chips); $("#tstrip").hidden = false;
-    mountWorkRoster(chips);
+    const timeline = h("a", { class: "achip", href: "#/t/" + encodeURIComponent(ag.task) }, "Task timeline");
+    const roster = useAgentRail ? [timeline, agentRail.el] : [chips];
+    $("#tstrip-in").replaceChildren(...roster); $("#tstrip").hidden = false;
+    mountWorkRoster(...roster);
     if (agRoster) { drawChips(); drawSide(); }
     stopAgFeed = taskFeed(ag.task, (r) => { agRoster = r; drawChips(); drawSide(); }, null);
   }
@@ -5998,7 +6033,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const leave = () => { if (!restored) return; clearTimeout(posT); clearTimeout(seenT); const p = posNow(); putView({ ...(p || {}), seen: savedSeen }, true); };
   const onVis = () => { if (document.visibilityState === "visible") { refresh(); if (es && es.readyState === 2) connect(); } else leave(); };
   document.addEventListener("visibilitychange", onVis);
-  cleanup = () => { leave(); stopAgFeed(); if (ag) { $("#tstrip").hidden = true; $("#tstrip-in").replaceChildren(); } main.removeEventListener("scroll", savePos); closed = true; es?.close(); olderIO.disconnect(); panel?.stop(); newReply?.remove(); io.disconnect(); document.removeEventListener("visibilitychange", onVisSeen); document.removeEventListener("click", closeMenu); document.removeEventListener("visibilitychange", onVis); removeEventListener("dragover", onDragOver); removeEventListener("dragleave", onDragLeave); removeEventListener("drop", onDrop); document.body.classList.remove("dropping"); };
+  cleanup = () => { leave(); stopAgFeed(); if (ag) { side.remove(); agentRail.stop(); $("#tstrip").hidden = true; $("#tstrip-in").replaceChildren(); } main.removeEventListener("scroll", savePos); closed = true; es?.close(); olderIO.disconnect(); panel?.stop(); newReply?.remove(); io.disconnect(); document.removeEventListener("visibilitychange", onVisSeen); document.removeEventListener("click", closeMenu); document.removeEventListener("visibilitychange", onVis); removeEventListener("dragover", onDragOver); removeEventListener("dragleave", onDragLeave); removeEventListener("drop", onDrop); document.body.classList.remove("dropping"); };
 }
 
 

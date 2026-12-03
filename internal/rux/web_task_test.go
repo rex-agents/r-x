@@ -225,9 +225,9 @@ func TestWebTaskPage(t *testing.T) {
 		t.Errorf("impl-codex got %q", lastOutboxText(th["B"]))
 	}
 
-	// Drill-down: a card opens the agent; its chips and side panel; esc goes back to the task.
+	// Drill-down: a card opens the agent; its roster and side panel; esc goes back to the task.
 	b.eval(`document.querySelector('#tstrip .acard[data-agent="impl-codex"]').click()`, nil)
-	waitJS("the agent's page", `location.hash === "#/t/T/a/impl-codex" && document.querySelectorAll("#tstrip .achip").length === 5 && !!document.querySelector(".agside .akv") && document.querySelector(".agside").offsetWidth > 200`)
+	waitJS("the agent's page", `location.hash === "#/t/T/a/impl-codex" && document.querySelectorAll("#tstrip .acard").length === 4 && !!document.querySelector(".agside .akv") && document.querySelector(".agside").offsetWidth > 200`)
 	waitJS("its transcript", `document.querySelector(".tx").innerText.includes("Money.SumExact")`)
 	side := strings.Join(strs(`[document.querySelector(".agside").innerText]`), "")
 	for _, want := range []string{"implementer", "codex", "gpt-5.5", "client-x", "SumExact keeps big.Rat", "41 passed"} {
@@ -235,8 +235,8 @@ func TestWebTaskPage(t *testing.T) {
 			t.Errorf("side panel lacks %q:\n%s", want, side)
 		}
 	}
-	if cur := strs(`[...document.querySelectorAll('#tstrip .achip[aria-current="true"]')].map(e => e.textContent)`); len(cur) != 1 || !strings.HasPrefix(cur[0], "impl-codex") {
-		t.Errorf("current chip: %v", cur)
+	if cur := strs(`[...document.querySelectorAll('#tstrip .acard[aria-current="true"]')].map(e => e.querySelector(".a1 b").textContent)`); len(cur) != 1 || !strings.HasPrefix(cur[0], "impl-codex") {
+		t.Errorf("current agent: %v", cur)
 	}
 	(&webPage{t: t, b: b}).shot("desktop-agent-chat.png")
 	b.eval(`document.querySelector(".agent-details-toggle").click()`, nil)
@@ -575,7 +575,7 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.wait("agent chat inside the Work sidebar", `(() => {
 		const frame = document.querySelector(".apanel-f"), doc = frame.contentDocument;
 		return location.hash.startsWith("#/home/") && frame.contentWindow.location.hash === "#/t/T/a/impl-codex" &&
-			doc.querySelector(".agmain .tx")?.innerText.includes("Money.SumExact") && !!document.querySelector(".work-agent-sidebar .achip[aria-current=true]");
+			doc.querySelector(".agmain .tx")?.innerText.includes("Money.SumExact") && !!document.querySelector(".work-agent-sidebar .acard[aria-current=true]");
 	})()`)
 	p.shot("desktop-work-agent.png")
 	p.b.eval(`document.querySelector(".work-sidebar-return").click()`, nil)
