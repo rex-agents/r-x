@@ -630,12 +630,31 @@ func (m *Model) agentNode(task *authapi.ThreadSummary, ag authapi.AgentSummary) 
 		th: m.agentThread(task, ag), ag: &ag, body: [3]string{agentState(ag, false), engineLabel(ag.Engine, ag.Model), task.Title}}
 }
 
-// kidsLine is a thread card's last line: a task's agents, or its sub-agents.
+// kidsLine is a thread card's last line: a task's agents, or its sub-agents; for the lead or a
+// manager, the threads it started (threads of their own, never its agents).
 func kidsLine(t *authapi.ThreadSummary) string {
+	if isBoss(t) {
+		return plural(len(startedThreads(t)), "thread") + " started"
+	}
 	if len(t.Agents) > 0 {
 		return taskMeta(t)
 	}
 	return plural(len(t.SubAgents), "sub-agent")
+}
+
+// isBoss: the lead (today's or an earlier day's) or a project's manager. The threads it starts
+// are threads of their own in their projects, not its agents or sub-agents.
+func isBoss(t *authapi.ThreadSummary) bool {
+	return t != nil && (t.Kind == "lead" || t.Kind == "manager" || t.Kind == authapi.LeadPastKind)
+}
+
+// startedThreads are the threads the lead or a manager started (an older authority lists them as
+// its sub-agents).
+func startedThreads(t *authapi.ThreadSummary) []authapi.SubAgentSummary {
+	if t.StartedThreads != nil {
+		return t.StartedThreads
+	}
+	return t.SubAgents
 }
 
 // taskMeta is a task's line in a list: "task · 3 agents · 2 working · $2.84".

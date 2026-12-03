@@ -201,6 +201,9 @@ func (m *Model) column(c int) []node {
 			return nil
 		}
 		var out []node
+		if isBoss(t.th) {
+			return nil // the lead's or a manager's threads are threads, under their projects: not its sub-agents
+		}
 		if len(t.th.Agents) > 0 { // a task: its agents, each a thread of its own
 			for _, ag := range t.th.Agents {
 				out = append(out, m.agentNode(t.th, ag))
@@ -298,7 +301,7 @@ func (m *Model) projectNode(g *projectGroup) node {
 	switch {
 	case g.mgr != nil:
 		n.status = g.mgr.Status
-		n.body = [3]string{"manager " + g.mgr.Status, fmt.Sprintf("%d/%d workers working", n.working, n.workers), cost}
+		n.body = [3]string{"manager " + g.mgr.Status, fmt.Sprintf("%d/%d of its threads working", n.working, n.workers), cost}
 	case n.scratch:
 		for _, t := range g.threads {
 			if isWorking(t.Status) {

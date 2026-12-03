@@ -152,7 +152,7 @@ func buildConv(s convSource) chatview.Conv {
 	case t != nil && len(t.Agents) > 0: // a task: its orchestrator, or one agent with @name
 		c.Placeholder = "Message the orchestrator · @name text messages one agent"
 		c.Left = stDim.Render("to ") + stAccent.Render("orchestrator") + stFaint.Render("  (@name: one agent)")
-	case t != nil && t.Name != "" && t.Parent != "": // a task's agent
+	case t != nil && t.Name != "" && t.Parent != "" && !t.Worker: // a task's agent (a manager's or the lead's thread is no agent)
 		c.Placeholder = "Message " + t.Name + " · it reads it when its step ends"
 		c.Left = stDim.Render("to ") + fg(engineColor(engineKind(t.Engine, t.Model))).Render(t.Name)
 	default:

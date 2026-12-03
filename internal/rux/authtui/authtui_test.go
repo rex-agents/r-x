@@ -525,7 +525,7 @@ func TestPackColumns(t *testing.T) {
 	}
 	ps := m.column(colProject)
 	web := ps[1]
-	if web.th == nil || web.th.ID != "m-web" || web.body[0] != "manager running" || web.body[1] != "2/3 workers working" || web.cost != 2.26 && web.cost < 2.25 {
+	if web.th == nil || web.th.ID != "m-web" || web.body[0] != "manager running" || web.body[1] != "2/3 of its threads working" || web.cost != 2.26 && web.cost < 2.25 {
 		t.Errorf("web card %+v", web)
 	}
 	if !ps[0].noMgr || ps[0].body[0] != "no manager yet" || ps[0].th != nil {
