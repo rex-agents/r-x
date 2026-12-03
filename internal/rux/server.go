@@ -180,8 +180,8 @@ type threadMeta struct {
 	ReadOnly     bool   `json:"read_only,omitempty"`
 	// CheckedOut: a read-only agent's runner has made its checkout, so it gets no more GitHub
 	// credentials (handleGitCredential).
-	CheckedOut bool `json:"checked_out,omitempty"`
-	WorkDir      string `json:"work_dir,omitempty"`
+	CheckedOut bool   `json:"checked_out,omitempty"`
+	WorkDir    string `json:"work_dir,omitempty"`
 	// View is where you are in it, for every device: viewstate.go.
 	View *viewState `json:"view,omitempty"`
 	// SkillPolicy is the skills policy a placed thread brought from the authority whose project it
