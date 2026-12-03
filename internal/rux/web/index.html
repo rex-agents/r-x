@@ -1465,6 +1465,7 @@ body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: no
 .task-inspector h2 small { font-size: inherit; font-weight: 400; }
 .task-inspector .task-inspector-agent { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 5px; border-radius: 6px; color: var(--text); }
 .task-inspector-agent:hover { background: var(--accent-bg); }
+.task-inspector .task-stop-all { margin-top: 8px; }
 .task-inspector-agent small { margin-left: auto; color: var(--muted); }
 .task-inspector dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 12px; margin: 0; font-size: 12px; }
 .task-inspector dt { color: var(--muted); }
@@ -6378,7 +6379,6 @@ function showTask(id) {
   const menu = phone ? h("details", { class: "task-phone-menu" },
     h("summary", { "aria-label": "Task actions" }, ico("M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM7 12h.1m4.9 0h.1m4.9 0h.1", 22)),
     h("div", {},
-      h("button", { type: "button", onclick: () => { menu.open = false; stopAll.click(); } }, "Stop all"),
       h("button", { type: "button", onclick: () => { menu.open = false; editBudget(id, true, meta?.task_budget || roster?.spend?.limit || null); } }, "Set limit"))) : null;
   $("#hdr").replaceChildren(h("div", { class: WORK_PANEL ? "thdr embedded-task-header" : "thdr" }, back, titleEl, pillBox, projEl, phoneSummary, menu));
   const inspector = WORK_PANEL || phone ? h("div", { class: "task-inspector", role: "complementary", "aria-label": "Thread inspector" }) : null;
@@ -6398,32 +6398,24 @@ function showTask(id) {
   $("#tstrip-in").replaceChildren(...(phone || WORK_PANEL ? [] : [sumRow, rv.el]));
   $("#tstrip").hidden = WORK_PANEL || phone;
 
-  // The composer: to the orchestrator, or one agent (the "to" picker, or @name at the start).
-  const toSel = h("select", { "aria-label": "send to", onchange: () => syncTo() });
-  const stopAll = h("button", { type: "button", title: "interrupt the orchestrator and every agent", onclick: async () => {
+  // Replies go to the thread unless they start with an agent mention.
+  const stopAll = h("button", { type: "button", class: "btn sm quiet task-stop-all", title: "interrupt the orchestrator and every agent", onclick: async () => {
     try { await api("POST", `/api/threads/${id}/agents/interrupt`, {}); } catch (err) { alert(err.message); }
-  } }, "■ stop all");
-  const toRow = h("div", { class: "to-row" }, h("span", {}, "to"), toSel, h("span", { class: "hint" }, "· @name sends to one agent"), h("span", { class: "spacer" }), stopAll);
+  } }, "Stop all");
   const target = (text) => {
     const m = text.match(/^@([a-z0-9][a-z0-9._-]*)\s+([\s\S]+)$/);
     const named = m && agentsOf(roster).find(a => a.name === m[1]);
     if (named) return { a: named, text: m[2] };
-    const sel = agentsOf(roster).find(a => a.name === toSel.value) || roster?.orchestrator;
-    return { a: sel, text };
+    return { a: roster?.orchestrator, text };
   };
   const comp = composer({ placeholder: "reply to the thread…", short: "reply…", picker: null,
     project: () => meta?.project, agents: () => agentsOf(roster),
-    onStop: () => api("POST", `/api/threads/${id}/agents/interrupt`, {}).catch(err => alert(err.message)),
     onSend: async (text, { files }) => {
       const t = target(text);
       await api("POST", `/api/threads/${encodeURIComponent(t.a?.id || id)}/messages`, { text: t.text, files });
       if (t.a && t.a.id !== id) loadSoon();
     } });
-  function syncTo() {
-    const a = agentsOf(roster).find(x => x.name === toSel.value);
-    comp.setPlaceholder(a && a.name !== "orchestrator" ? `message ${a.name}… (the orchestrator sees it)` : "reply to the thread…", a && a.name !== "orchestrator" ? "to " + a.name + "…" : "reply…");
-  }
-  $("#ftr-in").replaceChildren(toRow, comp.el);
+  $("#ftr-in").replaceChildren(comp.el);
   $("#ftr").hidden = false;
 
   function drawFilter() {
@@ -6449,10 +6441,10 @@ function showTask(id) {
       const host = [["Machine", roster?.guest?.name || meta.guest], ["CPUs", roster?.guest?.cpus || meta.cpus], ["Branch", meta.branch]].filter(([, value]) => value);
       const prs = [...new Map([pk, ...list.map(a => a.result)].filter(p => safeURL(p?.pr_url || "")).map(p => [p.pr_url, p])).values()];
       inspector.replaceChildren(...[
-        phone ? rv.el : h("section", {}, h("h2", {}, "Agents", h("small", {}, workers.length + " · " + workers.filter(a => a.status === "running").length + " working")),
-          ...workers.map(a => h("a", { class: "task-inspector-agent", href: agentHref(id, a.name) },
+        h("section", {}, h("h2", {}, "Agents", h("small", {}, workers.length + " · " + workers.filter(a => a.status === "running").length + " working")),
+          ...(phone ? [rv.el] : workers.map(a => h("a", { class: "task-inspector-agent", href: agentHref(id, a.name) },
             h("span", { class: "dot " + packDot(a.status), "aria-hidden": "true" }), a.name,
-            h("small", {}, a.status === "running" ? agentElapsed(a) || "working" : a.status)))),
+            h("small", {}, a.status === "running" ? agentElapsed(a) || "working" : a.status)))), stopAll),
         host.length ? h("section", {}, h("h2", {}, "Host"), h("dl", {}, ...host.flatMap(([label, value]) => [h("dt", {}, label), h("dd", {}, value)]))) : null,
         prs.length ? h("section", {}, h("h2", {}, "Pull requests"), ...prs.map(p => h("a", { class: "task-inspector-pr",
           href: safeURL(p.pr_url), target: "_blank", rel: "noopener" }, p.pr ? "#" + p.pr : "Open pull request"))) : null,
@@ -6467,21 +6459,14 @@ function showTask(id) {
     sumRow.replaceChildren(...[h("span", {}, plural(list.length - 1, "agent"), " · ", h("b", {}, list.slice(1).filter(a => a.status === "running").length + " working")),
       h("span", { class: "spacer" }), h("span", { title: metered ? "estimated at list prices from the tokens the model proxy metered" + (sp?.covered ? `; ${fmtUSD(sp.covered)} of it is covered by a plan` : "") : "as the engines reported" },
         h("b", {}, fmtUSD(cost)), metered ? " est." : "", tok ? " · " + fmtTok(tok) : ""),
-      h("span", {}, h("b", {}, agentElapsed(roster?.orchestrator || meta)), " elapsed"), limEl, guestShareChip(roster?.guest)].filter(x => x != null)); // null children would print "null"
+      h("span", {}, h("b", {}, agentElapsed(roster?.orchestrator || meta)), " elapsed"), limEl, guestShareChip(roster?.guest), inspector ? null : stopAll].filter(x => x != null)); // null children would print "null"
   }
   function setRoster(r) {
     const names = agentsOf(roster).map(a => a.name).join();
     roster = r;
     rv?.set(r);
-    if (agentsOf(r).map(a => a.name).join() !== names) {
-      drawFilter();
-      const keep = toSel.value || "orchestrator";
-      toSel.replaceChildren(...agentsOf(r).map(a => h("option", { value: a.name }, a.name === "orchestrator" ? "orchestrator" : "@" + a.name)));
-      toSel.value = agentsOf(r).some(a => a.name === keep) ? keep : "orchestrator";
-      syncTo();
-    }
+    if (agentsOf(r).map(a => a.name).join() !== names) drawFilter();
     drawHead();
-    comp.setStop(agentsOf(r).some(a => a.status === "running"));
     if (items.length) drawTL(); // the running marks follow the agents' status
     loadResultsSoon(); // a result came in, or an agent's status changed
   }

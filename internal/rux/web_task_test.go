@@ -570,6 +570,7 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 		const doc = document.querySelector(".apanel-f").contentDocument;
 		const inspector = doc.querySelector(".task-inspector");
 		return inspector?.offsetWidth > 0 && inspector.querySelectorAll(".task-inspector-agent").length === 3 &&
+			inspector.querySelector(".task-stop-all")?.textContent === "Stop all" && !doc.querySelector("#ftr .to-row, #ftr select[aria-label=\"send to\"]") &&
 			inspector.getBoundingClientRect().left >= doc.querySelector("#ftr").getBoundingClientRect().right - 1;
 	})()`)
 	p.shot("desktop-work-task-wide.png")
