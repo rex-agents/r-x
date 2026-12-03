@@ -431,6 +431,8 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 		return search.offsetWidth > 0 && getComputedStyle(tools).flexWrap === "nowrap" &&
 			[...tools.children].filter(el => el.offsetWidth > 0).every(el => Math.abs(el.getBoundingClientRect().top + el.offsetHeight / 2 - (search.getBoundingClientRect().top + search.offsetHeight / 2)) < 2);
 	})()`)
+	p.b.eval(`requestAnimationFrame(() => requestAnimationFrame(() => { window.treeControlsPainted = true; }))`, nil)
+	p.wait("the painted Tree controls", `window.treeControlsPainted === true`)
 	p.notWiderThan(390)
 	p.shot("phone-tree-options.png")
 	p.b.navigate(p.url + "/#/home/today?view=all")
