@@ -62,6 +62,8 @@ type server struct {
 	nameMu       sync.RWMutex
 	mon          monitorHist                                                                     // the monitor's samples, spend and usage (monitor.go)
 	themeMu      sync.Mutex                                                                      // serializes theme changes (theme.go)
+	mascotMu     sync.Mutex                                                                      // guards mascotAt
+	mascotAt     time.Time                                                                       // when an agent last had a mascot drawn (authority_persona.go)
 	prefsMu      sync.Mutex                                                                      // serializes display-preference changes (prefs.go)
 	skills       skillsCache                                                                     // skill listings (skills.go)
 	skillsHome   string                                                                          // tests: a home-shaped folder to list skills from instead of this machine's

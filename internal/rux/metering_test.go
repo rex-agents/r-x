@@ -442,3 +442,50 @@ func postJSON(t *testing.T, u, body string, v any) {
 	}
 	json.NewDecoder(resp.Body).Decode(v)
 }
+
+// A mascot an agent asks for is a model call on the authority's account: it's metered to the
+// agent's thread, and agents get one drawing per guestMascotEvery.
+func TestGuestMascotMeteredAndLimited(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		b, _ := json.Marshal(map[string]any{"model": mascotModel, "stop_reason": "end_turn",
+			"content": []map[string]string{{"type": "text", "text": fakeMask()}},
+			"usage":   map[string]int{"input_tokens": 1000, "output_tokens": 2000}})
+		w.Write(b)
+	}))
+	t.Cleanup(up.Close)
+	t.Setenv("RUX_ANTHROPIC_URL", up.URL)
+	s, task, _ := meterServer(t, up.URL, &fakeVault{cred: Credential{Kind: "api_key", Value: "sk-real"}}, harnessConfig{})
+	mux := http.NewServeMux()
+	mux.HandleFunc("/settings/{path...}", s.handleGuestSettings)
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	task.mu.Lock()
+	id, tok := task.meta.ID, task.meta.Token
+	task.mu.Unlock()
+	post := func() int {
+		req, _ := http.NewRequest("POST", srv.URL+"/settings/persona/mascot?thread="+id, strings.NewReader(`{"prompt":"a robot"}`))
+		req.Header.Set("Authorization", "Bearer "+tok)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if code := post(); code != 200 {
+		t.Fatalf("first mascot: %d", code)
+	}
+	if u := usageOf(task); u.Requests != 1 || u.Tokens.Output != 2000 || u.USD <= 0 {
+		t.Errorf("mascot not metered to the thread: %+v", u)
+	}
+	if code := post(); code != 429 {
+		t.Errorf("second mascot within the limit: %d", code)
+	}
+	s.mascotMu.Lock()
+	s.mascotAt = time.Now().Add(-guestMascotEvery - time.Second)
+	s.mascotMu.Unlock()
+	if code := post(); code != 200 {
+		t.Errorf("mascot after the wait: %d", code)
+	}
+}

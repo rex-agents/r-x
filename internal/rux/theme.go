@@ -1,6 +1,7 @@
 package rux
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -105,7 +106,8 @@ var guestSettings = map[string]bool{
 }
 
 func (s *server) handleGuestSettings(w http.ResponseWriter, r *http.Request) {
-	if s.guestThread(w, r) == nil {
+	th := s.guestThread(w, r)
+	if th == nil {
 		return
 	}
 	path := "/api/" + r.PathValue("path")
@@ -136,7 +138,11 @@ func (s *server) handleGuestSettings(w http.ResponseWriter, r *http.Request) {
 	default: // /api/persona/mascot
 		switch r.Method {
 		case "POST":
-			s.handleMascotGenerate(w, r)
+			// A model call: metered to the thread, and limited (guestMascotAllowed).
+			if !s.guestMascotAllowed(w, th) {
+				return
+			}
+			s.handleMascotGenerate(w, r.WithContext(context.WithValue(r.Context(), meteredThreadKey{}, th)))
 		case "PUT":
 			s.handleMascotSave(w, r)
 		default:
