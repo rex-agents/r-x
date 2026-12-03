@@ -146,8 +146,10 @@ func TestWebTaskBudgets(t *testing.T) {
 
 	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": true})
 	b.navigate(srv.URL + "/?phone#/t/T")
-	waitJS("the phone roster", `document.querySelectorAll("#tstrip .mroster .mrow").length === 4`)
-	if row := text(`document.querySelector('#tstrip .mrow[data-agent="impl-codex"]').innerText`); !strings.Contains(row, "87%") {
+	waitJS("the mobile Agents tab", `!!document.querySelector('#tstrip [data-view="agents"]')`)
+	b.eval(`document.querySelector('#tstrip [data-view="agents"]').click()`, nil)
+	waitJS("the phone roster", `document.querySelectorAll("#main .mroster:not([hidden]) .mrow").length === 4`)
+	if row := text(`document.querySelector('#main .mrow[data-agent="impl-codex"]').innerText`); !strings.Contains(row, "87%") {
 		t.Errorf("phone row: %s", row)
 	}
 	if w := b.evalInt(`document.documentElement.scrollWidth`); w > 390 {
