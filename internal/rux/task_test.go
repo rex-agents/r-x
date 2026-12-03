@@ -84,6 +84,7 @@ func TestStartThreadAgentFields(t *testing.T) {
 	s.mu.Lock()
 	p := s.ensureProjectLocked("https://github.com/acme/shop.git")
 	p.Model = "opus"
+	p.Accounts = map[string]string{"openai": "client-x"} // the accounts its agents may use
 	s.mu.Unlock()
 	task, err := s.createThread(createReq{Project: p.ID, Prompt: "fix the cart rounding", Title: "Fix rounding"})
 	if err != nil {
@@ -123,7 +124,9 @@ func TestStartThreadAgentFields(t *testing.T) {
 		`{"prompt":"x","name":"Bad Name"}`:        "lowercase",
 		`{"prompt":"x","placement":"shared"}`:     "placement shared:",
 		`{"prompt":"x","engine":"gemini-cli"}`:    `engine is "claude-code", "codex" or "harness"`,
-		`{"prompt":"x","account":"anthropic@no"}`: "no anthropic account named no",
+		`{"prompt":"x","account":"anthropic@no"}`: "anthropic accounts default only",
+		`{"prompt":"x","account":"work"}`:         "anthropic accounts default only",
+		`{"prompt":"x","account":"openai@nope"}`:  "openai accounts default, client-x only",
 	} {
 		if _, err := s.callManagerTool(task, "start_thread", json.RawMessage(args)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", args, err, want)

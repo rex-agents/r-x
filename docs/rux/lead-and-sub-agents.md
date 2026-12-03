@@ -105,7 +105,8 @@ Each agent has:
 - a **name** (`impl-claude`, `critic`; lower case, unique in the task, picked for it if the orchestrator
   doesn't), and a **role** (`implementer`, `reviewer`, …), free text shown on its card;
 - the **engine, model and account** it runs: the task's unless `start_thread` sets them, so one task can
-  run Claude Code, Codex and the harness side by side, each on its own [account](models.md);
+  run Claude Code, Codex and the harness side by side, each on its own [account](models.md) (the
+  project's account for that provider, or the default: `start_thread` can't pick another);
 - a **budget** (dollars and/or tokens, enforced; minutes and turns, shown): the model proxy meters every
   agent's calls, tells you at 80% and refuses its calls at 100% until you raise it. The task can have a
   limit of its own, for all its agents together (see [spend and budgets](spend.md));
