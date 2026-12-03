@@ -57,6 +57,9 @@ type server struct {
 	pickLocks  sync.Map
 	pickRemote func(repo string) string
 	tools      *toolHost
+	// Shared files (assets.go): the quotas (0: the defaults) and the authority-wide total.
+	filesPerThread, filesTotal int64
+	files                      fileQuota
 
 	name         string // this authority's name, from authority.json; "" before the first-run setup
 	nameMu       sync.RWMutex
@@ -272,6 +275,8 @@ func defineServeFlags(flags *flag.FlagSet, s *server) serveFlags {
 	o.quorumListen = flags.String("quorum-listen", "0.0.0.0:7710", "listen address for other authorities in a pack")
 	o.quorumURL = flags.String("quorum-url", "", "where other authorities reach the quorum listener (default: the tailnet address, port 7710)")
 	o.vault = flags.String("vault", "", `default vault source for model keys: "local" (this host's rix) or "leader" (default: authority.json, else local)`)
+	sizeFlag(flags, &s.filesPerThread, "files-per-thread", "the most a thread's shared files (rux share, rux screenshot, attachments, reported results) may take together, such as 2G", defaultFilesPerThread)
+	sizeFlag(flags, &s.filesTotal, "files-total", "the most all threads' shared files may take together, such as 50G", defaultFilesTotal)
 	o.review = defineReviewFlags(flags)
 	return o
 }
@@ -1290,7 +1295,7 @@ func (s *server) handleMessage(w http.ResponseWriter, r *http.Request) {
 	for _, f := range files {
 		u, err := s.storeAssetBytes(t, f.Data, f.Name)
 		if err != nil {
-			httpErr(w, 500, err.Error())
+			httpErr(w, assetErrCode(err), err.Error())
 			return
 		}
 		f.URL = u

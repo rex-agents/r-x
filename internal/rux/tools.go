@@ -917,9 +917,8 @@ func (s *server) storeAssetBytes(t *thread, data []byte, name string) (string, e
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	entries, _ := os.ReadDir(t.assetsDir())
-	file := fmt.Sprintf("%03d-%s", len(entries), safeAssetName(name))
-	if err := os.Rename(f.Name(), filepath.Join(t.assetsDir(), file)); err != nil {
+	file, err := s.placeAsset(t, f.Name(), safeAssetName(name), int64(len(data)))
+	if err != nil {
 		return "", err
 	}
 	return "/api/threads/" + url.PathEscape(t.meta.ID) + "/assets/" + url.PathEscape(file), nil
@@ -955,9 +954,8 @@ func (s *server) storeAsset(t *thread, src, name, caption string, quiet bool) (s
 	name = safeAssetName(name)
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	entries, _ := os.ReadDir(t.assetsDir())
-	file := fmt.Sprintf("%03d-%s", len(entries), name)
-	if err := os.Rename(f.Name(), filepath.Join(t.assetsDir(), file)); err != nil {
+	file, err := s.placeAsset(t, f.Name(), name, n)
+	if err != nil {
 		return "", err
 	}
 	ctype, inline := assetType(file)
