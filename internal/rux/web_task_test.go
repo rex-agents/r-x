@@ -675,10 +675,16 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 		return sidebar.width >= 263 && Math.abs(pane.left - sidebar.right) < 1 &&
 			Math.abs(document.querySelector("#top").getBoundingClientRect().left - sidebar.right) < 1;
 	})()`)
-	p.wait("the centered sidebar view switcher", `(() => {
-		const sidebar = document.querySelector(".pack-main").getBoundingClientRect();
-		const switcher = document.querySelector(".work-sidebar-brand .seg2").getBoundingClientRect();
-		return Math.abs((sidebar.left + sidebar.right) - (switcher.left + switcher.right)) < 2;
+	p.wait("the left-aligned view switcher has centered icons", `(() => {
+		const header = document.querySelector(".work-sidebar-brand");
+		const switcher = header.querySelector(".seg2");
+		const inset = switcher.getBoundingClientRect().left - header.getBoundingClientRect().left;
+		return Math.abs(inset - parseFloat(getComputedStyle(header).paddingLeft)) < 1 &&
+			[...switcher.querySelectorAll("button")].every(button => {
+				const b = button.getBoundingClientRect(), icon = button.querySelector("svg").getBoundingClientRect();
+				return Math.abs((b.left + b.right) - (icon.left + icon.right)) < 1 &&
+					Math.abs((b.top + b.bottom) - (icon.top + icon.bottom)) < 1;
+			});
 	})()`)
 	p.b.eval(`(() => {
 		const sidebar = document.querySelector(".pack-main");
