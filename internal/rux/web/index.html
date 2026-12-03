@@ -1420,9 +1420,12 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 .mon-dash .ui-stat, .settings-section .field { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; }
 .mon-dash .ui-stat .v { font-weight: 600; }
 @media (max-width: 899px) {
-  .native-settings { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .settings-nav { position: static; display: flex; flex-wrap: wrap; }
-  .settings-search, .settings-no-match { flex-basis: 100%; }
+  #main .native-settings { grid-template-columns: minmax(0, 1fr); gap: 20px; padding-top: 16px; }
+  .settings-nav { position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; padding: 12px; border-radius: 12px; }
+  .settings-nav button { min-height: 44px; padding-inline: 8px; }
+  .settings-nav-icon { flex: none; }
+  .settings-search, .settings-no-match { grid-column: 1 / -1; }
+  .settings-search input { height: 38px; }
 }
 
 .mobile-today-head { display: none; }
