@@ -208,6 +208,8 @@ the theme, and switches the tree rendering (`focused` or `all`): `↑` `↓` to 
 
 The TUI keeps no state of its own and reads nothing from `~/.rux`: it is only a client of the authority's HTTP API, the same one the web app uses.
 
+Agents write much of what the API returns (titles, messages, results, decisions), so the TUI cleans every string in the authority's answers and events before it draws them: terminal control sequences (CSI, OSC, DCS, APC, PM and SOS, with their terminators), C0 controls other than newline and tab, DEL and C1 controls are dropped, and the text around them shows as it is (emoji and wide characters included). The TUI's own colors and markdown styling are added afterwards. `rux agent`, `rux thread` and the other commands that print the authority's text clean it the same way.
+
 | What | API |
 | --- | --- |
 | The pack, and live updates | `GET /api/pack`, SSE `GET /api/pack/stream` (`pack`, `pack.delta`, `pack.clients`, `thread.status`, `agent.status`, `thread.event`) |

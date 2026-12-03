@@ -15,6 +15,7 @@ import (
 
 	"github.com/rex-agents/r-x/internal/rux/authapi"
 	"github.com/rex-agents/r-x/internal/rux/authtui"
+	"github.com/rex-agents/r-x/internal/termtext"
 )
 
 // rux agent REF's other ways to open an agent (the lead, a project's manager, a thread or a
@@ -209,6 +210,7 @@ func printAgents(agents []openAgent, asJSON bool) {
 }
 
 func trunc(s string, n int) string {
+	s = termtext.Clean(s)
 	if r := []rune(s); len(r) > n {
 		return string(r[:n-1]) + "…"
 	}
@@ -304,7 +306,8 @@ func openNative(c *authtui.Client, pack authapi.Pack, id string, force bool) int
 		c.NativeRelease(id)
 		fail("%v", err)
 	}
-	fmt.Fprintf(os.Stderr, "\x1b[2mrux · %s session %s · %s\x1b[0m\n", h.Harness, cmpOr(h.Session, "(new)"), strings.Join(argv, " "))
+	// The line is the runner's words: cleaned of control sequences, inside rux's own dim style.
+	fmt.Fprintf(os.Stderr, "\x1b[2mrux · %s\x1b[0m\n", termtext.Clean(h.Harness+" session "+cmpOr(h.Session, "(new)")+" · "+strings.Join(argv, " ")))
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	signal.Ignore(os.Interrupt) // ctrl+c belongs to the harness

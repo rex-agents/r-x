@@ -18,6 +18,7 @@ import (
 
 	"github.com/rex-agents/r-x/internal/harness"
 	"github.com/rex-agents/r-x/internal/rux/authapi"
+	"github.com/rex-agents/r-x/internal/termtext"
 )
 
 // The look: quiet greys, with the Rex icon's orange, pink and violet for accents.
@@ -108,8 +109,10 @@ func (t *Renderer) markdown(s string, width int) string {
 	if out, ok := t.cache[s]; ok {
 		return out
 	}
-	out := s
-	if r, err := t.md.Render(s); err == nil {
+	// Agents write the text: it's cleaned of terminal control sequences before glamour styles it.
+	text := termtext.Clean(s)
+	out := text
+	if r, err := t.md.Render(text); err == nil {
 		out = strings.Trim(r, "\n")
 	}
 	t.cache[s] = out
