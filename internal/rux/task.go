@@ -263,6 +263,8 @@ type taskRoster struct {
 	Guest *guestShare `json:"guest,omitempty"`
 	// Spend is the task's total (the orchestrator and every agent, on any authority) against its limit.
 	Spend *authapi.TaskSpend `json:"spend,omitempty"`
+	// Rounds are its agents in rounds (rounds.go); each agent's Round says which.
+	Rounds []taskRound `json:"rounds"`
 }
 
 func (s *server) rosterOf(task *thread) taskRoster {
@@ -278,6 +280,7 @@ func (s *server) rosterOf(task *thread) taskRoster {
 		r.Agents = append(r.Agents, a)
 	}
 	r.Agents = append(r.Agents, s.remoteAgents(context.Background(), task.meta.ID)...)
+	r.Rounds = s.labelRounds(task, r.Agents)
 	for _, a := range r.Agents {
 		if a.Workspace != "" && a.Workspace != authapi.WorkspaceOwnGuest && a.Status != "archived" && a.Status != "destroyed" {
 			g := s.guestShareOf(task)
@@ -587,6 +590,10 @@ type tlEntry struct {
 	Agent    string `json:"agent"`              // "orchestrator" or the agent's name
 	ThreadID string `json:"thread"`             // the thread whose log it's in
 	First    int64  `json:"first_ts,omitempty"` // steps: when the run began
+	// Round is the round of agents it belongs to (rounds.go): an agent's items, the orchestrator's
+	// spawns of and messages to it, and a question or PR after a round started; 0 for the rest of
+	// the orchestrator's conversation.
+	Round int `json:"round,omitempty"`
 	tlItem
 }
 
@@ -723,18 +730,23 @@ func (t *thread) digestEvent(se storedEvent) {
 // "milestones" (the default) folds each run of one agent's steps into one "steps" item. agent
 // keeps one agent's items ("orchestrator" for the task's own). It returns at most limit items,
 // the latest ones before before (unix ms; 0 for now), and whether there are earlier ones.
-func (s *server) timeline(task *thread, mode, agent string, before int64, limit int) ([]tlEntry, bool) {
+func (s *server) timeline(task *thread, mode, agent string, round int, before int64, limit int) ([]tlEntry, []taskRound, bool) {
 	type src struct {
 		name string
 		t    *thread
 	}
 	srcs := []src{{orchestratorName, task}}
+	var kids []authapi.AgentSummary
 	for _, c := range s.childrenOf(task) {
 		c.mu.Lock()
 		n := cmpOr(c.meta.Name, c.meta.ID)
+		kids = append(kids, authapi.AgentSummary{ID: c.meta.ID, Name: n, Created: c.meta.Created.UTC().Format(time.RFC3339Nano)})
 		c.mu.Unlock()
 		srcs = append(srcs, src{n, c})
 	}
+	kids = append(kids, s.remoteAgents(context.Background(), task.meta.ID)...)
+	rounds := s.roundsOf(task, kids)
+	rx := indexRounds(rounds)
 	var all []tlEntry
 	for i, sr := range srcs {
 		if agent != "" && agent != sr.name {
@@ -753,7 +765,19 @@ func (s *server) timeline(task *thread, mode, agent string, before int64, limit 
 			if before > 0 && it.TS >= before {
 				continue
 			}
-			all = append(all, tlEntry{Agent: sr.name, ThreadID: id, tlItem: it})
+			e := tlEntry{Agent: sr.name, ThreadID: id, tlItem: it}
+			switch {
+			case i > 0:
+				e.Round = rx.of(id, sr.name)
+			case it.Kind == "spawn" || it.Kind == "message":
+				e.Round = rx.of(it.AgentID, it.To)
+			case it.Kind == "decision" || it.Kind == "decision_answer" || it.Kind == "pr":
+				e.Round = latestRound(rounds, it.TS)
+			}
+			if round > 0 && e.Round != round {
+				continue
+			}
+			all = append(all, e)
 		}
 	}
 	sort.SliceStable(all, func(i, j int) bool { return all[i].TS < all[j].TS })
@@ -790,11 +814,12 @@ func (s *server) timeline(task *thread, mode, agent string, before int64, limit 
 	if limit > 0 && len(all) > limit {
 		all, more = all[len(all)-limit:], true
 	}
-	return all, more
+	return all, rounds, more
 }
 
-// handleTimeline is GET /api/threads/{id}/timeline?mode=milestones|steps&agent=NAME&before=MS&limit=N:
-// the task's combined timeline, {"items": [...], "more": bool}.
+// handleTimeline is GET /api/threads/{id}/timeline?mode=milestones|steps&agent=NAME&round=N&before=MS&limit=N:
+// the task's combined timeline, {"items": [...], "more": bool, "rounds": [...]}. round keeps one
+// round's items (rounds.go); rounds are all of the task's.
 func (s *server) handleTimeline(w http.ResponseWriter, r *http.Request) {
 	t := s.get(r.PathValue("id"))
 	if t == nil {
@@ -807,11 +832,15 @@ func (s *server) handleTimeline(w http.ResponseWriter, r *http.Request) {
 	if err != nil || limit <= 0 {
 		limit = 300
 	}
-	items, more := s.timeline(t, q.Get("mode"), q.Get("agent"), before, min(limit, 2000))
+	round, _ := strconv.Atoi(q.Get("round"))
+	items, rounds, more := s.timeline(t, q.Get("mode"), q.Get("agent"), round, before, min(limit, 2000))
 	if items == nil {
 		items = []tlEntry{}
 	}
-	writeJSONResp(w, 200, map[string]any{"items": items, "more": more})
+	if rounds == nil {
+		rounds = []taskRound{}
+	}
+	writeJSONResp(w, 200, map[string]any{"items": items, "more": more, "rounds": rounds})
 }
 
 // ---- direct messages ----

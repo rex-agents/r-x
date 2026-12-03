@@ -302,6 +302,9 @@ type AgentSummary struct {
 	Work *AgentWork `json:"work,omitempty"`
 	// Usage is its model use as the proxy metered it; nil when nothing went through the proxy.
 	Usage *Usage `json:"usage,omitempty"`
+	// Round is the round of agents it was started in, from 1 (rounds.go in rux has the rule); 0
+	// when not known.
+	Round int `json:"round,omitempty"`
 }
 
 // ThreadSummary is a thread as shown in the pack view.

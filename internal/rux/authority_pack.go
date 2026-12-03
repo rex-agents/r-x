@@ -378,6 +378,7 @@ func (s *server) threadSummaries() []authapi.ThreadSummary {
 	for n, i := range order {
 		out[n] = s.summarize(metas[i], costs[i], children[metas[i].ID])
 		out[n].Step, out[n].Tokens, out[n].Agents = ags[i].Step, ags[i].Tokens, sortAgents(agents[metas[i].ID])
+		s.labelRounds(ts[i], out[n].Agents)
 		s.addSpend(ts[i], &out[n], ags[i])
 	}
 	return out
@@ -553,6 +554,7 @@ func (s *server) viewOf(t *thread) threadView {
 	sum := s.summaryOf(t)
 	sum.SubAgents = append(sum.SubAgents, s.remoteChildren(context.Background())[sum.ID]...)
 	sum.Agents = sortAgents(append(sum.Agents, s.remoteAgents(context.Background(), sum.ID)...))
+	s.labelRounds(t, sum.Agents)
 	m := t.view()
 	m.ZoneFlag = sum.ZoneFlag
 	return threadView{threadMeta: m, Authority: sum.Authority, Placement: sum.Placement, SubAgents: sum.SubAgents, Cost: sum.Cost, Provider: sum.Provider, Account: sum.Account,

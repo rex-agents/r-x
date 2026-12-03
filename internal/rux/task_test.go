@@ -158,7 +158,7 @@ func TestStartThreadAgentFields(t *testing.T) {
 		t.Errorf("summaryOf: %+v", one.Agents)
 	}
 	// The task's log notes each start.
-	if tl, _ := s.timeline(task, "", "", 0, 100); !hasItem(tl, "spawn", "impl-codex") || !hasItem(tl, "spawn", "reviewer") {
+	if tl, _, _ := s.timeline(task, "", "", 0, 0, 100); !hasItem(tl, "spawn", "impl-codex") || !hasItem(tl, "spawn", "reviewer") {
 		t.Errorf("timeline: %+v", tl)
 	}
 	list := toolText(t)(s.callManagerTool(task, "list_threads", nil))
@@ -195,7 +195,7 @@ func TestManagerWorkersHaveNoNames(t *testing.T) {
 	if k := s.childrenOf(mgr); len(k) != 1 || k[0].view().Name != "" {
 		t.Fatalf("manager's worker: %+v", k)
 	}
-	if tl, _ := s.timeline(mgr, "", "", 0, 50); hasItem(tl, "spawn", "") {
+	if tl, _, _ := s.timeline(mgr, "", "", 0, 0, 50); hasItem(tl, "spawn", "") {
 		t.Errorf("a manager's log has spawn notes: %+v", tl)
 	}
 }
@@ -298,7 +298,7 @@ func TestReportResult(t *testing.T) {
 	if ro := s.rosterOf(task); ro.Agents[0].Result == nil || ro.Agents[0].Result.Fields.Get("risks") != "invoices round per line" {
 		t.Errorf("roster: %+v", ro.Agents[0])
 	}
-	tl, _ := s.timeline(task, "", "", 0, 100)
+	tl, _, _ := s.timeline(task, "", "", 0, 0, 100)
 	if !hasItem(tl, "result", "impl-claude") {
 		t.Errorf("timeline: %+v", tl)
 	}
@@ -341,7 +341,7 @@ func TestDirectMessageToAgent(t *testing.T) {
 	if !strings.Contains(last, `"type":"rux_agent"`) || !strings.Contains(last, `"op":"message"`) || !strings.Contains(last, `"to":"impl-codex"`) || !strings.Contains(last, "Also cover JPY") {
 		t.Errorf("task's note: %s", last)
 	}
-	tl, _ := s.timeline(task, "", "", 0, 100)
+	tl, _, _ := s.timeline(task, "", "", 0, 0, 100)
 	if !hasItem(tl, "message", "impl-codex") {
 		t.Errorf("timeline: %+v", tl)
 	}
@@ -444,7 +444,7 @@ func TestTimeline(t *testing.T) {
 		}
 	}
 	emit(task, `{"type":"rux_user","text":"[rux] worker A (\"impl\") finished a turn"}`)
-	tl, more := s.timeline(task, "milestones", "", 0, 100)
+	tl, _, more := s.timeline(task, "milestones", "", 0, 0, 100)
 	var kinds []string
 	for _, e := range tl {
 		kinds = append(kinds, e.Agent+":"+e.Kind)
@@ -456,14 +456,14 @@ func TestTimeline(t *testing.T) {
 	if st.N != 3 || st.Tool != "Bash" || st.Arg != "go test ./cart/..." || st.OK != nil || st.First == 0 || st.ThreadID != "A" {
 		t.Errorf("steps: %+v", st)
 	}
-	steps, _ := s.timeline(task, "steps", "impl-claude", 0, 100)
+	steps, _, _ := s.timeline(task, "steps", "impl-claude", 0, 0, 100)
 	if len(steps) != 3 || steps[0].Kind != "step" || steps[0].OK == nil || !*steps[0].OK || steps[2].OK != nil {
 		t.Errorf("every step: %+v", steps)
 	}
-	if last2, more := s.timeline(task, "steps", "", 0, 2); len(last2) != 2 || !more {
+	if last2, _, more := s.timeline(task, "steps", "", 0, 0, 2); len(last2) != 2 || !more {
 		t.Errorf("limit: %d %v", len(last2), more)
 	}
-	if orch, _ := s.timeline(task, "", orchestratorName, 0, 100); len(orch) != 2 {
+	if orch, _, _ := s.timeline(task, "", orchestratorName, 0, 0, 100); len(orch) != 2 {
 		t.Errorf("orchestrator only: %+v", orch)
 	}
 
