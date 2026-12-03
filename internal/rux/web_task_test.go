@@ -625,11 +625,9 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.wait("the details toggle is the final Work toolbar action", `document.querySelector("#work-thread-tools").lastElementChild.matches(".work-details-toggle[aria-expanded=true]")`)
 	p.b.eval(`requestAnimationFrame(() => requestAnimationFrame(() => { window.openDetailsPainted = true; }))`, nil)
 	p.wait("painted open inspector", `window.openDetailsPainted`)
-	p.wait("Archived directly above the sidebar footer", `document.querySelector(".work-archived").nextElementSibling.matches(".daily-sidebar-footer") &&
-		!document.querySelector("#toptools input[type=checkbox]")`)
-	p.b.eval(`document.querySelector(".work-archived input").click()`, nil)
-	p.wait("the sidebar toggle stays checked after redraw", `document.querySelector(".work-archived input").checked`)
-	p.b.eval(`document.querySelector(".work-archived input").click()`, nil)
+	p.wait("no Archived toggle: the body sits right above the sidebar footer", `!document.querySelector(".work-archived") &&
+		document.querySelector(".pack-main .pack-body").nextElementSibling.matches(".daily-sidebar-footer") &&
+		!document.querySelector(".pack-main input[type=checkbox], #toptools input[type=checkbox]")`)
 	p.shot("desktop-details-open.png")
 	p.b.eval(`document.querySelector("#top .work-details-toggle").click()`, nil)
 	p.wait("the thread inspector collapses and the chat fills its column", `(() => {
