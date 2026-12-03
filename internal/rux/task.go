@@ -388,6 +388,11 @@ func (s *server) publishRoster(t *thread, parent string) {
 	if !s.hub.active() {
 		return
 	}
+	if p := s.get(parent); p != nil {
+		one := []authapi.AgentSummary{a}
+		s.labelRounds(p, one) // its spawn in the task's log says which round
+		a = one[0]
+	}
 	s.hub.publish(authapi.PackEvent{Type: authapi.EventAgentStatus, Data: authapi.AgentStatus{Task: parent, Authority: s.authName(), Agent: a}})
 	if p := s.get(parent); p != nil && statusChanged {
 		s.hub.publish(authapi.PackEvent{Type: authapi.EventThreadStatus, Data: s.summaryOf(p)})

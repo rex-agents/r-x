@@ -162,6 +162,9 @@ func (m *Model) openTask() *authapi.ThreadSummary {
 func (m *Model) applyAgentStatus(s authapi.AgentStatus) {
 	if task := m.threadByID(s.Task); task != nil {
 		if i := agentIndex(task, s.Agent.ID); i >= 0 {
+			if s.Agent.Round == 0 { // an event that didn't say keeps the round the summary gave
+				s.Agent.Round = task.Agents[i].Round
+			}
 			task.Agents[i] = s.Agent
 		} else {
 			task.Agents = append(task.Agents, s.Agent)
@@ -184,6 +187,9 @@ type rosterRow struct {
 	needs                                               bool
 	bud                                                 string  // the share of its budget used, "72%"; "" without one
 	pct                                                 float64 // the same, as a number
+	round                                               int     // the round of agents it started in (rux's rounds.go); 0 unknown
+	usd                                                 float64 // its cost, for its round's total
+	reported                                            bool
 }
 
 // rosterRows are the task's orchestrator and agents, as the block shows them.
@@ -205,7 +211,8 @@ func agentRow(a authapi.AgentSummary, now time.Time, orch bool) rosterRow {
 		cost = "–"
 	}
 	r := rosterRow{id: a.ID, name: a.Name, status: a.Status, kind: k, eng: engineLabel(a.Engine, a.Model),
-		state: agentState(a, orch), cost: cost, tok: tokens(a.Tokens), time: elapsed(a, now), needs: a.NeedsInput}
+		state: agentState(a, orch), cost: cost, tok: tokens(a.Tokens), time: elapsed(a, now), needs: a.NeedsInput,
+		round: a.Round, usd: a.Cost, reported: a.Result != nil}
 	if b := a.Budget; b != nil && (b.USD > 0 || b.Tokens > 0) {
 		r.pct = budgetShare(a)
 		r.bud = fmt.Sprintf("%.0f%%", r.pct)
@@ -286,7 +293,12 @@ func agentState(a authapi.AgentSummary, orch bool) string {
 	case isWorking(a.Status):
 		return "working"
 	case a.Result != nil:
-		return "reported " + cmpOr(a.Result.Status, "ok")
+		// Its result, in order with its round: the status, then the summary's first line.
+		st := "reported " + cmpOr(a.Result.Status, "ok")
+		if sum, _, _ := strings.Cut(strings.TrimSpace(a.Result.Summary), "\n"); sum != "" && !orch {
+			st += ": " + strings.NewReplacer("**", "", "`", "").Replace(sum)
+		}
+		return st
 	case a.Status == "idle" && orch:
 		return "‖ waiting"
 	}
@@ -424,6 +436,9 @@ func drawRoster(rows []rosterRow, w, sel int, keys bool, spend *authapi.TaskSpen
 		stFaint.Render(right("cost", rcCost)+right("tok", rcTok)+budHead+right("time", rcTime))
 	out := []string{" " + head}
 	for i, r := range rows {
+		if i > 0 && r.round > 0 && r.round != rows[i-1].round {
+			out = append(out, " "+ansi.Truncate(roundHeader(rows[i:], r.round), inner, "…"))
+		}
 		mark := "  "
 		if i == sel {
 			st := stFaint
@@ -463,6 +478,46 @@ func drawRoster(rows []rosterRow, w, sel int, keys bool, spend *authapi.TaskSpen
 		out = append(out, " "+ansi.Truncate(tl, inner, "…"))
 	}
 	return append(out, " "+stFaint.Render(strings.Repeat("─", fixed+engW+stateW)))
+}
+
+// roundHeader is the line over a round's agents (from rows, which start with them): "ROUND 2 ·
+// 2 agents · 1 working · $0.31". A round is the agents the orchestrator started together, as
+// rux's rounds.go has it.
+func roundHeader(rows []rosterRow, n int) string {
+	agents, working, reported, failed, usd := 0, 0, 0, 0, 0.0
+	for _, r := range rows {
+		if r.round != n {
+			break
+		}
+		agents++
+		usd += r.usd
+		switch {
+		case isWorking(r.status) || r.status == "provisioning" || r.status == "starting":
+			working++
+		case r.status == "failed" || r.status == "lost":
+			failed++
+		}
+		if r.reported {
+			reported++
+		}
+	}
+	parts := []string{fmt.Sprintf("%d agent%s", agents, map[bool]string{true: "s"}[agents != 1])}
+	if working > 0 {
+		parts = append(parts, fmt.Sprintf("%d working", working))
+	}
+	if reported > 0 {
+		parts = append(parts, fmt.Sprintf("%d reported", reported))
+	}
+	if failed > 0 {
+		parts = append(parts, fmt.Sprintf("%d failed", failed))
+	}
+	if working == 0 && reported == 0 && failed == 0 {
+		parts = append(parts, "done")
+	}
+	if usd > 0 {
+		parts = append(parts, fmt.Sprintf("$%.2f", usd))
+	}
+	return stFaint.Render(fmt.Sprintf("─ ROUND %d · ", n)) + stDim.Render(strings.Join(parts, " · "))
 }
 
 // agentWhere says where an agent works: "shared guest · wt/impl-a" (a worktree in its task's
