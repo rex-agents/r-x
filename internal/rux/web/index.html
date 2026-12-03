@@ -5299,7 +5299,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   function setMeta(m) {
     const first = !meta;
     // A thread with agents is a task: its page is the roster and the combined timeline.
-    if (!proj && !sub && !ag && !opts.noTask && !m.kind && (m.agents || []).length && !isGuest() ) {
+    if (!proj && !sub && !ag && !opts.noTask && !opts.review && !m.kind && (m.agents || []).length && !isGuest()) {
       taskIds.add(id);
       if (!openTaskInWork()) { cleanup(); cleanup = () => {}; showTask(id); }
       return;
