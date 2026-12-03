@@ -1923,7 +1923,7 @@ let ME = { role: "owner" };
 const isGuest = () => ME.role === "guest";
 if (PANEL) document.body.dataset.panel = "";
 if (WORK_PANEL) document.body.dataset.workPanel = "";
-// ?panel&bar: the daily list's panel, where a thread draws its own header (back, title, status, branch, full screen).
+// ?panel&bar: the daily list's panel, where a thread draws its own header (back, title, status, branch).
 const BAR = PANEL && new URLSearchParams(location.search).has("bar");
 if (BAR) document.body.dataset.bar = "";
 addEventListener("message", (e) => {
@@ -2683,12 +2683,9 @@ function applyHome(r) {
     project: r.kind === "project" ? r.project : r.kind === "thread" ? undefined : packSel.project };
   if (r.kind === "thread" && r.day && !daysOpen.has(r.day)) { daysOpen.add(r.day); saveOpen(); }
 }
-// Desktop task links open in Work so the active Daily or All time list stays visible.
-function openTaskInWork() {
-  if (PANEL || isGuest() || !wide.matches) return false;
-  history.replaceState(null, "", "#/home" + location.hash.slice(1) + "?view=" + (dailyOn() ? "daily" : "all"));
-  route();
-  return true;
+const threadRoute = /^#\/t\/([^/]+)(?:\/s\/([^/]+)|\/a\/([^/]+))?(\/review)?$/;
+function workViewQuery() {
+  return "?view=" + (dailyOn() ? "daily" : "all") + (packView === "tree" ? "&layout=tree" : "");
 }
 
 let responsiveWork = null;
@@ -2716,6 +2713,8 @@ function creationHref(from, { kind, project } = {}) {
 }
 function route() {
   if (wide.matches && !PANEL && !isGuest()) {
+    const thread = location.hash.match(threadRoute);
+    if (thread) history.replaceState(null, "", "#/home" + thread[0].replace(/\/review$/, "").slice(1) + workViewQuery());
     const create = creationRoute(location.hash);
     if (create) {
       const from = lastWorkHome || "#/home/today?view=" + (dailyOn() ? "daily" : "all") +
@@ -2756,7 +2755,7 @@ function route() {
   });
   store.set("rux.mode", mode);
   if (mode === "work") lastWork = location.hash || "#/";
-  const m = location.hash.match(/^#\/t\/([^/]+)(?:\/s\/(.+?)|\/a\/([^/]+))?(\/review)?$/), pm = location.hash.match(/^#\/p\/([^/]+)(\/settings)?$/), nm = location.hash.match(/^#\/new\/p\/([^/]+)$/), dm = location.hash.match(/^#\/day\/(\d{4}-\d\d-\d\d)$/);
+  const m = location.hash.match(threadRoute), pm = location.hash.match(/^#\/p\/([^/]+)(\/settings)?$/), nm = location.hash.match(/^#\/new\/p\/([^/]+)$/), dm = location.hash.match(/^#\/day\/(\d{4}-\d\d-\d\d)$/);
   currentId = m ? decodeURIComponent(m[1]) : null;
   currentProject = pm ? decodeURIComponent(pm[1]) : null;
   if (isGuest()) { // a friend: the threads shared with them, and nothing else
@@ -2764,7 +2763,6 @@ function route() {
     else { document.body.dataset.view = "project"; if (location.hash && location.hash !== "#/") history.replaceState(null, "", "#/"); showShared(); }
     return;
   }
-  if (m && !m[2] && !m[4] && (m[3] || taskIds.has(currentId)) && openTaskInWork()) return;
   renderList();
   $("#sb-set")?.classList.toggle("sel", location.hash === "#/settings");
   $("#topset")?.classList.toggle("sel", location.hash === "#/settings");
@@ -2880,7 +2878,7 @@ wide.addEventListener("change", () => {
     history.replaceState(null, "", responsiveWork.desktop);
     responsiveWork = null;
     route();
-  } else if (!wide.matches && mobileWorkRoute(homeRoute(location.hash))) route();
+  } else if (wide.matches ? threadRoute.test(location.hash) : mobileWorkRoute(homeRoute(location.hash))) route();
 });
 addEventListener("hashchange", () => requestAnimationFrame(syncBar)); // a bar that left takes its room with it
 // Global keys: esc goes back to the nav view; there, n starts a thread, p a project, m opens the monitor
@@ -5510,7 +5508,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
     // A thread with agents is a task: its page is the roster and the combined timeline.
     if (!proj && !sub && !ag && !opts.noTask && !opts.review && !m.kind && (m.agents || []).length && !isGuest()) {
       taskIds.add(id);
-      if (!openTaskInWork()) { cleanup(); cleanup = () => {}; showTask(id); }
+      cleanup(); cleanup = () => {}; showTask(id);
       return;
     }
     meta = m;

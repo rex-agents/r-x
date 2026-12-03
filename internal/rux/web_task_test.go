@@ -710,10 +710,10 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.b.eval(`document.querySelector(".apanel-f").contentDocument.querySelector(".agent-chat-header .back").click()`, nil)
 	p.wait("the Daily list restored on the task timeline", `document.querySelector(".pack.daily .pack-body")?.offsetWidth > 0 &&
 		document.querySelector(".apanel-f").contentDocument.querySelector(".task-inspector") !== null`)
-	p.b.navigate(p.url + "/#/home/t/t1?view=all")
+	p.b.navigate(p.url + "/#/t/t1")
 	p.wait("a regular thread shares the desktop Work shell", `(() => {
 		const frame = document.querySelector(".apanel-f"), doc = frame?.contentDocument;
-		return document.querySelector(".pack.all-time.split .pack-body")?.offsetWidth > 0 &&
+		return location.hash.startsWith("#/home/t/t1?") && document.querySelector(".pack.split .pack-body")?.offsetWidth > 0 &&
 			!!doc?.querySelector(".embedded-thread-header") &&
 			!!doc.querySelector(".pane > .basic-inspector:not([hidden])") && !doc.body.hasAttribute("data-task") &&
 			doc.querySelector(".pane-bar").offsetHeight === 0 && !!document.querySelector("#work-thread-tools [aria-label=More]");
