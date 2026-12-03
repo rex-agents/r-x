@@ -18,6 +18,11 @@ files are stored in `~/.rux/threads/ID/assets/` and shown inline in the thread:
 - `rux share FILE... [--caption TEXT]`: any file up to 25 MB. Images and videos show inline, and
   anything else is a download.
 
+Each shared file gets a name of its own (`NNN-name`), so two shares never replace each other. A
+thread's shared files (shares, screenshots, attachments and reported results) may take 1 GB
+together, and all threads' 20 GB; `rux serve --files-per-thread` and `--files-total` change that.
+A file over either is refused, and the error says which limit and how full it is.
+
 Images Claude opens with its Read tool also show up in the thread.
 
 ## Attaching files to a message

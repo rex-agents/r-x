@@ -37,7 +37,13 @@ phone (PWA) ──HTTPS (tailscale serve)──▶ rux serve        (Mac: web ap
   told too) and claude doesn't start in an empty directory. The next message tries the clone again,
   into a fresh directory beside the workspace; a directory that already has files is never replaced.
   A thread with no repo still starts in a new empty git repo.
-- Threads are stored in `~/.rux/threads/ID/` (`meta.json` and `events.jsonl`).
+- Threads are stored in `~/.rux/threads/ID/` (`meta.json` and `events.jsonl`). The authority keeps
+  only a thread's latest events in memory (up to 4000, and 16 MB of them); the apps' earlier pages,
+  and anything else that reaches back further, are read from `events.jsonl`. At startup each log is
+  read once for its totals (cost, tokens, activity), and only its latest events are kept.
+- One event is at most 4 MB. A bigger one (a long tool output, a large image a tool read) is stored
+  cut down: its longest strings are shortened and its images replaced by a note saying how much was
+  left out. Files and screenshots a guest shares aren't events and have their own limits.
 - A thread starts from a repo (picked from your GitHub list, `owner/name`, or an HTTPS URL) or from a
   blank workspace (an empty git repo, for starting something new).
 - A thread's guest is stopped when it has been idle (`--sleep-after`) and started again by the next message.
@@ -242,6 +248,8 @@ Open the `https://<machine>.<tailnet>.ts.net` URL on your phone, then Share → 
 | `--claude BIN` | `claude` | only to list the models Claude Code offers |
 | `--memory` | `4G` | guest memory |
 | `--sleep-after DURATION` | `15m` | stop an idle thread's guest, and start it again on the next message; `0` keeps guests running |
+| `--files-per-thread SIZE` | `1G` | the most one thread's [shared files](screenshots-and-files.md#screenshots-and-files) may take together |
+| `--files-total SIZE` | `20G` | the most all threads' shared files may take together |
 | `--runner-bin PATH` | | the Linux `rux` served to guests |
 | `--github` | on | GitHub access for guests and the repo picker |
 | `--model-proxy` | on | serve `/proxy/NAME` for every [configured provider](credentials.md#the-model-proxy) (`anthropic`, `openai`, the other built-ins, `harness.json`'s) on the runner listener, and give guests those instead of model keys |

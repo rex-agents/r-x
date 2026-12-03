@@ -34,6 +34,7 @@ An action is a folder `~/.rux/actions/NAME/` with a `tool.json` and a script. `e
   - `RUX_RESULT`: a short summary written here goes back to the agent.
   - `RUX_STATE`: a folder that persists between runs.
 - Output streams into the thread. A run that's waiting for approval or takes longer than `--wait` (seconds; default 90) reports back to the agent as a `[rux]` message when it ends.
+- A finished run's status stays available for 6 hours, for the latest 200 finished runs, and until the authority restarts.
 - Actions run as you. Anything that runs code from a guest, like a build, must go through `rux sandbox DIR -- CMD`. That's a macOS sandbox with no network, no Apple Events or system services, and nothing in your home folder readable or writable except DIR.
 
 ## itch-publish
