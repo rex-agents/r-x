@@ -238,31 +238,6 @@ type TaskSpend struct {
 	Covered float64 `json:"covered,omitempty"`
 }
 
-// AgentTests is how an agent's tests went, as it reported them with report_result.
-type AgentTests struct {
-	Passed int    `json:"passed,omitempty"`
-	Failed int    `json:"failed,omitempty"`
-	Cmd    string `json:"cmd,omitempty"`
-	Text   string `json:"text,omitempty"` // a free-form report, when the agent gave one instead of counts
-	// Failing names the tests that failed, when the agent listed them.
-	Failing []string `json:"failing,omitempty"`
-}
-
-// AgentResult is what an agent reported with report_result: the structured end of its work.
-type AgentResult struct {
-	Summary  string      `json:"summary"`
-	Status   string      `json:"status,omitempty"` // ok, failed or partial
-	Tests    *AgentTests `json:"tests,omitempty"`
-	DiffStat string      `json:"diff_stat,omitempty"`
-	Risks    []string    `json:"risks,omitempty"`
-	Branch   string      `json:"branch,omitempty"`
-	// Files are the files the change touches (git diff --name-only), when the agent listed them.
-	Files []string `json:"files,omitempty"`
-	// Review is a reviewer's verdict on the other agents' results (results.go).
-	Review   *AgentReview `json:"review,omitempty"`
-	Reported string       `json:"reported"` // RFC 3339
-}
-
 // AgentSummary is one agent of a task: a thread the task started, with its name and role. A task
 // is a thread with agents; the task's own agent, the orchestrator, isn't listed (it is the thread).
 type AgentSummary struct {
@@ -291,19 +266,20 @@ type AgentSummary struct {
 	Authority string       `json:"authority,omitempty"`
 	Budget    *Budget      `json:"budget,omitempty"`
 	Result    *AgentResult `json:"result,omitempty"`
-	// Where it works (#53 phase 3): Placement "shared" is in its task's guest, in a git worktree
-	// of the task's checkout (Worktree, from the task's branch Base); "own" is a guest of its own.
-	// ReadOnly agents (reviewers) can't write there or push.
-	Placement string `json:"placement,omitempty"`
+	// Where it works (start_thread's workspace and access): Workspace is worktree (its own git
+	// worktree and branch of the task's checkout, in the task's guest), shared (the task's checkout
+	// itself), none (an empty folder in the task's guest) or own-guest (a guest of its own); Access
+	// is write or read. Worktree is the folder it works in, in the task's guest; Base the task's
+	// branch it started from.
+	Workspace string `json:"workspace,omitempty"`
+	Access    string `json:"access,omitempty"`
 	Worktree  string `json:"worktree,omitempty"`
 	Base      string `json:"base,omitempty"`
-	ReadOnly  bool   `json:"read_only,omitempty"`
 	// WorkBranch is the branch rux made for it (its worktree's, or the one its own guest checked
-	// out): a pick's PR comes from there, never from the branch its report names.
+	// out): an open_pr action's PR comes from there, never from the branch its report names.
 	WorkBranch string `json:"work_branch,omitempty"`
-	// Evidence is what rux worked out itself about its work (pick.go): its commit, its diff's
-	// size from git and, when rux ran them, its tests.
-	Evidence *PickEvidence `json:"evidence,omitempty"`
+	// Work is what rux worked out itself about its work: its commit and its diff's size from git.
+	Work *AgentWork `json:"work,omitempty"`
 	// Usage is its model use as the proxy metered it; nil when nothing went through the proxy.
 	Usage *Usage `json:"usage,omitempty"`
 }
@@ -347,7 +323,8 @@ type ThreadSummary struct {
 	CostToday float64 `json:"cost_today,omitempty"`
 	CostWeek  float64 `json:"cost_week,omitempty"`
 	// Name and Role are set on a task's agent (a thread started with start_thread's name and role):
-	// "impl-codex", "implementer". Agents are listed on the task's Agents too.
+	// "scout-1", "researcher". The role is a label only: it changes nothing. Agents are listed on
+	// the task's Agents too.
 	Name   string         `json:"name,omitempty"`
 	Role   string         `json:"role,omitempty"`
 	Budget *Budget        `json:"budget,omitempty"`
@@ -361,10 +338,10 @@ type ThreadSummary struct {
 	// total against that limit or the project's default, on a task with agents or a limit.
 	TaskBudget *Budget    `json:"task_budget,omitempty"`
 	Spend      *TaskSpend `json:"spend,omitempty"`
-	// Pick is the agent whose work a task kept after a fan-out (results.go); nil until one is picked.
-	Pick *TaskPick `json:"pick,omitempty"`
-	// NeedsPick: a task's fan-out is in, and the user hasn't picked (auto-pick didn't).
-	NeedsPick bool `json:"needs_pick,omitempty"`
+	// Decision is the question a task's orchestrator asked the user (request_decision) that's
+	// waiting for an answer; PR the PR an open_pr action opened for the task.
+	Decision *Decision `json:"decision,omitempty"`
+	PR       *TaskPR   `json:"pr,omitempty"`
 }
 
 // Event types carried by PackEvent.
