@@ -1351,8 +1351,6 @@ button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font
 .pnote2.need { max-width: none; } .pnote2.need .al-k { color: var(--warn); }
 .pnote2.kept .al-k { color: var(--ok); }
 .task-phone-summary, .task-phone-menu { display: none; }
-.task-pick { display: grid; gap: 10px; margin: 12px 0; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--warn) 30%, var(--line)); border-radius: 12px; background: color-mix(in srgb, var(--warn) 10%, var(--bg)); }
-.task-pick button { min-height: 40px; border-radius: 10px; background: var(--accent); color: var(--ink); font-weight: 600; }
 @media (max-width: 599px) {
   body[data-task] #hdr .thdr:not(.agent-chat-header) { display: grid; grid-template-columns: 64px minmax(0, 1fr) 64px; gap: 2px 8px; padding: 5px 0; }
   body[data-task] #hdr .thdr:not(.agent-chat-header) .title { grid-area: 1 / 2; min-width: 0; text-align: center; font-size: 15px; }
@@ -6407,7 +6405,7 @@ function showTask(id) {
       await loadResults();
     } });
   function drawResults() {
-    rview.el.hidden = !resData || !(resData.compare || resData.decision || resData.last || resData.pr);
+    rview.el.hidden = !resData || !(resData.compare || resData.decision || resData.last_decision || resData.pr);
     if (!rview.el.hidden) rview.set(resData, meta);
   }
   let resT = null, resLoading = false;
