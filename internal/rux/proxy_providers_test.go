@@ -27,6 +27,8 @@ func TestMain(m *testing.M) {
 	}
 	// rux update's tests install fake release binaries, which aren't signed: skip the macOS check.
 	selfupdate.SetSignatureCheck(func(string) error { return nil })
+	// The host disk's thresholds (hostdisk.go) shouldn't depend on the machine running the tests.
+	hostDiskSpace = func() (uint64, uint64) { return 1 << 40, 1 << 39 }
 	dir, err := os.MkdirTemp("", "rux-test-harness")
 	if err == nil {
 		os.Setenv("RUX_HARNESS_CONFIG", filepath.Join(dir, "none.json"))

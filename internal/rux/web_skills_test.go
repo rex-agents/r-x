@@ -113,6 +113,8 @@ func TestSkillsSettingsInBrowser(t *testing.T) {
 		return p != nil && slices.Equal(p.Enabled, []string{"go-testing", "infra-deploy", "pdf-forms"})
 	})
 
+	// The page has the save back (it reloads the list then), so the next changes aren't undone by it.
+	b.waitTrue("the page to finish saving", `document.querySelector("form.new .saved")?.textContent === "saved"`)
 	// All on, then back to following the authority's default.
 	b.eval(`[...document.querySelectorAll(".sk-tools .seg2 button")].find(e => e.textContent.startsWith("all on")).click(), 0`, new(int))
 	b.waitTrue("all on", `document.querySelectorAll('.sk[data-source="host"] .sk-switch[aria-checked="true"]').length === 3`)

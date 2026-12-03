@@ -240,11 +240,34 @@ func (s *server) handleWake(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 404, "no such thread")
 		return
 	}
-	if !s.wakeIfAsleep(t) {
-		httpErr(w, 409, "this thread isn't asleep")
+	if s.wakeIfAsleep(t) {
+		writeJSONResp(w, 202, map[string]bool{"ok": true})
 		return
 	}
-	writeJSONResp(w, 202, map[string]bool{"ok": true})
+	// Any thread whose runner is away: lost gets a new guest; running or idle with no runner
+	// (a stale status) has its guest started again, whatever rox says of it (watchdog.go).
+	m := t.view()
+	switch {
+	case m.Status == "lost" && !m.SharedGuest && m.Backend == "rox":
+		if err := s.diskAllowsWork(); err != nil {
+			httpErr(w, 507, err.Error())
+			return
+		}
+		go s.reprovision(t)
+	case t.disconnected() && staleStatus(m.Status) && m.Backend == "rox" && m.Guest != "" && !m.SharedGuest:
+		go s.reconcileNow(t, true)
+	default:
+		httpErr(w, 409, "this thread isn't asleep, and its runner is connected or it has no guest rux can start ("+m.Status+")")
+		return
+	}
+	writeJSONResp(w, 202, map[string]bool{"ok": true, "waking": true})
+}
+
+// disconnected reports whether t's runner is away.
+func (t *thread) disconnected() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.send == nil
 }
 
 // loadAgentEnv is the start of every script that relaunches a runner through `sh -c`.

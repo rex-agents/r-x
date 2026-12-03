@@ -63,12 +63,17 @@ type runner struct {
 	announced    map[string]bool // ids with a rux_user event already
 	gitEnv       []string        // extra environment for git and claude
 
-	mu        sync.Mutex
-	seq       int64
-	lines     [][]byte // lines[i] is the encoded wire event with seq i+1
-	logf      *os.File
-	out       chan []byte // live queue of the current connection; nil if none
-	outCancel context.CancelFunc
+	mu      sync.Mutex
+	seq     int64
+	lines   [][]byte // lines[i] is the encoded wire event with seq i+1
+	logf    *os.File
+	pending [][]byte    // lines the event log hasn't taken yet (a failed write), oldest first
+	out     chan []byte // live queue of the current connection; nil if none
+
+	hmu        sync.Mutex
+	werr       map[string]string // writes failing in the guest, by file (runner_health.go)
+	healthKick chan struct{}     // a write started or stopped failing: report it now
+	outCancel  context.CancelFunc
 
 	sessionID string
 	started   atomic.Bool // claude has persisted the session, so use --resume
@@ -141,7 +146,7 @@ func runRunner(args []string) {
 			runnerLock = lf
 		}
 	}
-	r.ready, r.retry, r.inNotify = make(chan struct{}), make(chan struct{}, 1), make(chan struct{}, 1)
+	r.ready, r.retry, r.inNotify, r.healthKick = make(chan struct{}), make(chan struct{}, 1), make(chan struct{}, 1), make(chan struct{}, 1)
 	if err := r.load(); err != nil {
 		log.Fatal(err)
 	}
@@ -191,12 +196,9 @@ func (r *runner) load() error {
 	if err != nil {
 		return err
 	}
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 1<<20), wsReadLimit)
-	for sc.Scan() {
-		r.lines = append(r.lines, append([]byte(nil), sc.Bytes()...))
-	}
-	if err := sc.Err(); err != nil {
+	// A half-written last line (a full disk, a crash) is dropped: the server has the event if it
+	// was sent, and its sync numbers new events after it.
+	if r.lines, err = readLogLines(f); err != nil {
 		return fmt.Errorf("reading events: %w", err)
 	}
 	r.seq = int64(len(r.lines))
@@ -219,7 +221,7 @@ func (r *runner) emit(ev []byte) {
 	r.seq++
 	line, _ := json.Marshal(wireMsg{T: "event", Seq: r.seq, Ev: ev})
 	r.lines = append(r.lines, line)
-	r.logf.Write(append(line, '\n'))
+	r.writeLogLocked(line)
 	if r.out != nil {
 		select {
 		case r.out <- line:
@@ -228,6 +230,25 @@ func (r *runner) emit(ev []byte) {
 			r.out, r.outCancel = nil, nil
 		}
 	}
+}
+
+// writeLogLocked appends a line to the event log after any still waiting. A failed write keeps
+// them, in order, for the next event, and is reported to the server. Hold r.mu.
+func (r *runner) writeLogLocked(line []byte) {
+	if r.logf == nil {
+		return
+	}
+	r.pending = append(r.pending, line)
+	for len(r.pending) > 0 {
+		if err := appendLine(r.logf, r.pending[0], false); err != nil {
+			r.noteWrite("the event log", err)
+			return
+		}
+		r.pending[0] = nil
+		r.pending = r.pending[1:]
+	}
+	r.pending = nil
+	r.noteWrite("the event log", nil)
 }
 
 func (r *runner) connectOnce(ctx context.Context) (bool, error) {
@@ -269,7 +290,7 @@ func (r *runner) connectOnce(ctx context.Context) (bool, error) {
 		for r.seq < sync.Have {
 			r.seq++
 			r.lines = append(r.lines, nil) // never replayed: the server has it
-			r.logf.Write([]byte("{}\n"))
+			r.writeLogLocked([]byte("{}"))
 		}
 	}
 	have := min(max(sync.Have, 0), r.seq)
@@ -279,6 +300,7 @@ func (r *runner) connectOnce(ctx context.Context) (bool, error) {
 	log.Printf("runner: connected; replaying %d events", len(backlog))
 
 	errc := make(chan error, 4)
+	go r.heartbeat(cctx, c) // the guest's disk (runner_health.go)
 	go func() {
 		for _, l := range backlog {
 			if len(l) <= 2 { // a gap left by lost state
@@ -332,8 +354,13 @@ func (r *runner) connectOnce(ctx context.Context) (bool, error) {
 func (r *runner) handle(m wireMsg, reply func(wireMsg)) {
 	switch m.T {
 	case "user":
-		if r.accept(m) {
+		switch err := r.accept(m); {
+		case err == nil:
 			reply(wireMsg{T: "ack", ID: m.ID})
+		case errors.Is(err, errNoAck):
+		default:
+			// Say why, so the server shows it and sends the message again later.
+			reply(wireMsg{T: "nack", ID: m.ID, Text: err.Error()})
 		}
 	case "native":
 		go r.handoff(m.ID, m.Info["force"] == "1")

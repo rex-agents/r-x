@@ -1095,6 +1095,13 @@ body[data-bar] .tx { padding-top: 24px; gap: 18px; }
 .rv-card b { color: var(--bright); } .rv-card .spacer { flex: 1; }
 .rv-card a, .rv-card button { font: inherit; font-size: 13px; color: var(--accent); background: transparent; border: 1px solid var(--line3); border-radius: 7px; padding: 4px 10px; cursor: pointer; text-decoration: none; }
 .thdr .rvbtn .n { background: var(--accent); color: var(--ink); border-radius: 999px; padding: 0 6px; margin-left: 4px; font-size: 11px; font-weight: 700; }
+/* a host's disk running out: a chip in the top bar (drawDisk) */
+.diskchip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--warn); border: 1px solid var(--warn); background: var(--warn-bg); border-radius: 999px; padding: 2px 10px; white-space: nowrap; text-decoration: none; }
+.diskchip.critical { color: var(--err); border-color: var(--err); font-weight: 600; }
+/* a thread's storage or delivery problem, above the composer (drawHealth) */
+.healthbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--warn); background: var(--warn-bg); border: 1px solid var(--warn); border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; }
+.healthbar span { flex: 1; min-width: 200px; overflow-wrap: anywhere; }
+.healthbar button { font-size: 12px; }
 /* r-x update: a chip in the top bar when an authority in the pack has one, and its panel */
 .upd { position: relative; }
 .upd-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--accent); border: 1px solid var(--accent-dim); background: var(--accent-bg); border-radius: 999px; padding: 2px 10px 2px 8px; white-space: nowrap; }
@@ -1292,6 +1299,7 @@ button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font
 <header id="top">
   <div class="strip" id="strip"></div>
   <span class="spacer"></span>
+  <a class="diskchip" id="topdisk" href="#/monitor" hidden></a>
   <div class="upd" id="topupd" hidden></div>
   <div class="pack-tools" id="toptools"></div>
   <a class="topset" id="topmon" href="#/monitor" aria-label="Monitor" title="monitor (m)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></a>
@@ -1444,7 +1452,7 @@ function drawStrip() {
     h("span", { class: "brandmark" }, h("i"), "rux"),
     sp("", h("span", { class: "dot " + (!p ? "" : !packLive ? "failed" : p.degraded ? "provisioning" : "ok"), "aria-hidden": "true" }), h("b", {}, state)),
     p && !p.vault_ok ? sp("", h("span", { class: "dot failed", "aria-hidden": "true" }), "vault ", h("b", {}, "unreachable")) : null].filter(Boolean)); // the rest is in the monitor
-  drawUpdate();
+  drawUpdate(); drawDisk();
   const lc = $("#leadcard");
   lc.hidden = !p;
   if (p) lc.replaceChildren(h("span", { class: "dot " + (!packLive ? "failed" : p.degraded ? "provisioning" : "ok"), "aria-hidden": "true" }),
@@ -1486,6 +1494,27 @@ function drawUpdate() {
         h("button", { type: "button", onclick: () => { store.set("rux.update.dismissed", JSON.stringify([...new Set([...gone, ...shown.map(u => u.latest)])])); updOpen = false; drawUpdate(); } }, "dismiss"))));
   }
   box.replaceChildren(...kids);
+}
+// A host's disk: under 5 GB or 5% free is a warning, under 1 GB critical, when the authority
+// refuses new guests and threads (authapi.DiskLevel). The chip names the fullest one.
+function diskLevel(total, free) {
+  if (!total) return "";
+  if (free < 2 ** 30) return "critical";
+  if (free < 5 * 2 ** 30 || free * 20 < total) return "warn";
+  return "";
+}
+function drawDisk() {
+  const box = $("#topdisk");
+  const low = (packState?.authorities || []).filter(a => a.status !== "down" && a.host?.disk)
+    .map(a => ({ name: a.name, free: a.host.disk_free || 0, level: diskLevel(a.host.disk, a.host.disk_free || 0) }))
+    .filter(a => a.level).sort((a, b) => a.free - b.free);
+  box.hidden = !low.length;
+  if (!low.length) { box.replaceChildren(); return; }
+  const a = low[0], gb = (a.free / 2 ** 30).toFixed(1) + " GB";
+  box.className = "diskchip " + a.level;
+  box.title = a.level === "critical" ? `${a.name}: ${gb} free. New guests and threads are refused until there's more space; messages still go through.`
+    : `${a.name}: ${gb} free. Guests' disks turn read-only when it fills up.`;
+  box.replaceChildren(a.level === "critical" ? "disk full" : "disk low", h("b", {}, " " + gb), low.length > 1 || (packState?.authorities || []).length > 1 ? " · " + a.name : "");
 }
 document.addEventListener("click", () => { if (updOpen) { updOpen = false; drawUpdate(); } });
 addEventListener("hashchange", () => { if (updOpen) { updOpen = false; drawUpdate(); } }); // it belongs to the view it was opened on
@@ -4171,6 +4200,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const main = $("#main");
   const tx = h("div", { class: "tx" });
   const working = h("div", { class: "working", hidden: true }, "working", h("span", { class: "cursor" }));
+  const healthBar = h("div", { class: "healthbar", role: "status", hidden: true });
   const panel = proj ? threadsPanel(proj.id) : null;
   // The details card: project, status, guest, last activity, and the workspace once it's checked out.
   const card = h("div", { class: "scard2", hidden: true }), wsRow = h("div", { class: "wsrow", hidden: true });
@@ -4178,8 +4208,8 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   // Opened from an agent link: the way back to the conversation it was in.
   const from = linkTrail[linkTrail.length - 1];
   const fromBar = from ? h("button", { type: "button", class: "linkback", onclick: () => linkBack() }, "‹ back to ", h("b", {}, from.title || "the conversation"), wide.matches ? h("kbd", {}, "esc") : null) : null;
-  if (ag) main.replaceChildren(h("div", { class: "col agwrap" }, h("div", { class: "agmain" }, fromBar, txEmpty, tx, working), side));
-  else main.replaceChildren(h("div", { class: "col" }, fromBar, panel?.el, proj || sub ? null : card, txEmpty, tx, working));
+  if (ag) main.replaceChildren(h("div", { class: "col agwrap" }, h("div", { class: "agmain" }, fromBar, txEmpty, tx, working, healthBar), side));
+  else main.replaceChildren(h("div", { class: "col" }, fromBar, panel?.el, proj || sub ? null : card, txEmpty, tx, working, healthBar));
 
   const titleEl = h("span", { class: "title" }, proj ? proj.name : "");
   // the key hints: enter sends, except in a read-only conversation (a sub-agent, an earlier day's lead)
@@ -4313,6 +4343,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       titleEl.textContent = m.title; setFoot(["work", projName(m.project), m.title], keys(!!sub || m.kind === "lead.past"));
     }
     drawHead(m);
+    drawHealth(m);
     // A thread on another authority of the pack reads here; acting on it is done on that authority.
     const here = (packState?.authorities || []).find(a => a.local)?.name, elsewhere = m.authority && here && m.authority !== here ? m.authority : "";
     if (!sub) comp.setDisabled(m.kind === "lead.past" ? "an earlier day's lead session is read-only · talk to today's lead"
@@ -4323,6 +4354,26 @@ function showThread(id, proj = null, sub = null, opts = {}) {
     if (caughtUp && !document.hidden && !unseen.size) markSeen(m.id, m.replied);
     comp.setStop(m.status === "running");
     syncSettings();
+  }
+  // What keeps the thread from working (its health, from the authority): its files can't be
+  // written, its guest's disk is read-only or full, messages aren't delivered, or it says it's
+  // running with no runner connected. With a way out where there is one.
+  function drawHealth(m) {
+    const hl = m.health || {}, bits = [];
+    if (hl.storage) bits.push("storage degraded: " + hl.storage + ". Its events are kept in memory and saved once writes work.");
+    if (hl.runner) bits.push(hl.runner + ".");
+    if (hl.undelivered) bits.push(hl.undelivered === 1 ? "a message hasn't been delivered yet." : `${hl.undelivered} messages haven't been delivered yet.`);
+    const stale = !m.connected && ["running", "idle"].includes(m.status) && m.guest && !m.shared_guest;
+    if (stale && !bits.length) bits.push("its runner isn't connected.");
+    healthBar.hidden = sub || isGuest() || !bits.length;
+    if (healthBar.hidden) { healthBar.replaceChildren(); return; }
+    const act = (label, path) => h("button", { type: "button", class: "btn", onclick: async (e) => {
+      e.target.disabled = true;
+      try { await api("POST", `/api/threads/${id}/${path}`); refresh(); } catch (err) { alert(err.message); e.target.disabled = false; }
+    } }, label);
+    healthBar.replaceChildren(...[h("span", {}, bits.join(" ")),
+      (hl.runner || hl.undelivered) && m.guest && !m.shared_guest && m.connected ? act("restart guest", "restart") : null,
+      stale ? act("wake", "wake") : null].filter(Boolean));
   }
   async function interrupt() { try { await api("POST", `/api/threads/${id}/interrupt`); } catch (err) { alert(err.message); } }
   function toggleMenu() {
@@ -4955,12 +5006,17 @@ function showThread(id, proj = null, sub = null, opts = {}) {
     es = new EventSource(`${evBase}/events?slim=1&after=${lastId}`);
     es.onmessage = (e) => {
       const se = JSON.parse(e.data);
-      if (se.id <= lastId) return;
+      if (se.id <= lastId) {
+        // An id seen already: the authority lost events it hadn't saved (a full disk) and
+        // numbers from where its log ends. Load the thread again rather than skip what's new.
+        if (caughtUp && !closed) { closed = true; es.close(); route(); }
+        return;
+      }
       lastId = se.id;
       const ev = se.ev || {};
       curEv = se.id; curTs = se.ts;
       render(ev, se.src);
-      if (se.src === "rux" && (ev.type === "rux_status" || ev.type === "rux_runner_connected" || ev.type === "rux_runner_disconnected" || ev.type === "rux_guest")) refresh();
+      if (se.src === "rux" && (ev.type === "rux_status" || ev.type === "rux_runner_connected" || ev.type === "rux_runner_disconnected" || ev.type === "rux_guest" || ev.type === "rux_health")) refresh();
     };
     es.addEventListener("caughtup", () => {
       if (caughtUp) return;

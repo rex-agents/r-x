@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // A thread's outbox holds the user messages (the first prompt, what the user types, and
@@ -51,10 +52,9 @@ func (t *thread) writeRecLocked(rec outRec) error {
 	if err != nil {
 		return err
 	}
-	if _, err := t.outLog.Write(append(b, '\n')); err != nil {
-		return err
-	}
-	return t.outLog.Sync()
+	err = appendLine(t.outLog, b, true)
+	t.noteStorage("outbox.jsonl", err)
+	return err
 }
 
 // queueLocked stores m until the runner acks it, and wakes the connection that sends it.
@@ -91,6 +91,7 @@ func (t *thread) ackLocked(id string) {
 			continue
 		}
 		t.outbox = append(t.outbox[:i:i], t.outbox[i+1:]...)
+		t.forgetSentLocked(id) // delivery.go
 		if err := t.writeRecLocked(outRec{Op: "ack", ID: id}); err != nil {
 			log.Printf("thread %s: saving ack: %v", t.meta.ID, err) // a resend is harmless
 		}
@@ -169,10 +170,14 @@ func (s *server) enqueueUser(t *thread, m wireMsg, anyState bool) (waking bool, 
 		return false, errGuestGone
 	}
 	asleep := t.send == nil && asleepStatus(t.meta.Status)
-	if t.send == nil && !asleep && !lost && !anyState {
+	// Running or idle with no runner: a stale status (watchdog.go). It's queued, and rox is
+	// asked about the guest now, which starts it again if it stopped or vanished.
+	stale := t.send == nil && t.watchableLocked(s.backend, 0)
+	if t.send == nil && !asleep && !lost && !anyState && !stale {
 		t.mu.Unlock()
 		return false, errNoRunner
 	}
+	forceWake := stale && (t.store.away.IsZero() || time.Since(t.store.away) >= watchdogAfter)
 	if m.ID == "" {
 		m.ID = newUUID()
 	}
@@ -190,6 +195,10 @@ func (s *server) enqueueUser(t *thread, m wireMsg, anyState bool) (waking bool, 
 	}
 	if lost {
 		s.reprovision(t)
+		return true, nil
+	}
+	if stale {
+		go s.reconcileNow(t, forceWake)
 		return true, nil
 	}
 	if asleep || anyState {

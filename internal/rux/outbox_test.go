@@ -248,10 +248,10 @@ func newTestRunner(t *testing.T, repo, dir string) *runner {
 
 func TestRunnerAcceptDedupeAndRestart(t *testing.T) {
 	r := newTestRunner(t, "", filepath.Join(t.TempDir(), "w"))
-	if !r.accept(wireMsg{T: "user", ID: "m1", Text: "one"}) || !r.accept(wireMsg{T: "user", ID: "m1", Text: "one"}) {
+	if r.accept(wireMsg{T: "user", ID: "m1", Text: "one"}) != nil || r.accept(wireMsg{T: "user", ID: "m1", Text: "one"}) != nil {
 		t.Fatal("accept should ack, including a repeat")
 	}
-	if r.accept(wireMsg{T: "user", Text: "no id"}) {
+	if r.accept(wireMsg{T: "user", Text: "no id"}) == nil {
 		t.Error("a message with no id can't be acked")
 	}
 	for i := 0; i < 200; i++ { // never blocks, however many arrive before the workspace is ready
@@ -270,7 +270,7 @@ func TestRunnerAcceptDedupeAndRestart(t *testing.T) {
 	if len(r2.inQ) != 201 || r2.inQ[0].msg.ID != "m1" {
 		t.Fatalf("restored %d messages, first %q", len(r2.inQ), r2.inQ[0].msg.ID)
 	}
-	if !r2.accept(wireMsg{T: "user", ID: "m1", Text: "one"}) || len(r2.inQ) != 201 {
+	if r2.accept(wireMsg{T: "user", ID: "m1", Text: "one"}) != nil || len(r2.inQ) != 201 {
 		t.Fatal("a resend of a queued message must not queue it again")
 	}
 	// Delivered messages are in the events as rux_user with their id, so they stay seen.
@@ -454,7 +454,7 @@ func TestOutboxTornTailAndPromptWindow(t *testing.T) {
 // runs them once, and doesn't ack them.
 func TestRunnerLegacyServerMessage(t *testing.T) {
 	r := newTestRunner(t, "", filepath.Join(t.TempDir(), "w"))
-	if r.accept(wireMsg{T: "user", Text: "old style"}) {
+	if r.accept(wireMsg{T: "user", Text: "old style"}) == nil {
 		t.Error("no id, so nothing to ack")
 	}
 	if len(r.inQ) != 1 || r.inQ[0].msg.Text != "old style" {

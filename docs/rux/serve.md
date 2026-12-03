@@ -58,6 +58,27 @@ phone (PWA) ──HTTPS (tailscale serve)──▶ rux serve        (Mac: web ap
   images), and only the app itself may frame it. Links and image sources from events and UI specs
   must be http(s), a path on the authority, or (images) `data:image/…`; anything else isn't a link.
 - A removed thread's token no longer connects a runner or posts UI.
+- <a id="storage-and-delivery"></a>**Storage and delivery.** Every write to a thread's files is checked: `meta.json`,
+  `usage.json` and the runner's inbox go through a synced temporary file and a rename; `events.jsonl`, `outbox.jsonl` and
+  the runner's event log are appended to with checked writes, and a short write is cut back off. A failed write (a full
+  or read-only disk) marks the thread's storage degraded (`health.storage` in its summary, a banner in the apps) until
+  writes work again: events that couldn't be written wait in memory and are written in order before the next, and
+  `meta.json` is saved again. Loading a log drops a half-written last line. Event ids stay unique: ids lost before
+  they reached the disk become `rux_gap` placeholders (which the apps skip), and the web app reloads a thread if the
+  stream ever sends an id it has seen.
+- The runner nacks a message it can't store (`{"t":"nack","id","text"}`), and the server sends unacked messages again
+  every 30 seconds on a live connection; after 5 sends the thread shows `health.undelivered`. The runner reports its
+  guest's disk (`{"t":"health","info":{"free","total","read_only","error"}}`) when it connects, every minute and when a
+  write starts or stops failing; a read-only disk, a failing write or under 1 GB free shows as `health.runner`, with
+  **restart guest** (`POST /api/threads/{id}/restart`: `rox stop`, then `rox start` and the runner).
+- A thread that says `running` or `idle` with no runner connected (its `meta.json` couldn't be saved when the guest
+  stopped, say) isn't stuck: at startup, and every 2 minutes for threads whose runner has been away that long, the
+  authority asks `rox ls` about the guest. Stopped makes the thread `asleep`, gone makes it `lost`, running leaves it.
+  A message or `POST /api/threads/{id}/wake` for such a thread asks at once and starts the guest again; `/wake` takes
+  any thread whose runner is away.
+- The host's disk (`host.disk` and `host.disk_free`): under 5 GB or 5% free is a warning (a banner in the apps, a push,
+  the monitor); under 1 GB new threads and new guests are refused with HTTP 507. Messages to running threads still go
+  through. See [a full disk](troubleshooting.md#a-full-disk).
 - A thread starts from a repo (picked from your GitHub list, `owner/name`, or an HTTPS URL) or from a
   blank workspace (an empty git repo, for starting something new).
 - A thread's guest is stopped when it has been idle (`--sleep-after`) and started again by the next message.

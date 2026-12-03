@@ -98,6 +98,26 @@ type HostInfo struct {
 	Update *UpdateStatus `json:"update,omitempty"`
 }
 
+// Host disk levels (DiskLevel): under 5 GB or 5% free is a warning; under 1 GB is critical,
+// and the authority refuses new guests and threads until there's more space.
+const (
+	DiskWarn     = "warn"
+	DiskCritical = "critical"
+)
+
+// DiskLevel is "", DiskWarn or DiskCritical for a volume of total bytes with free bytes free.
+func DiskLevel(total, free uint64) string {
+	switch {
+	case total == 0:
+		return ""
+	case free < 1<<30:
+		return DiskCritical
+	case free < 5<<30 || free*20 < total:
+		return DiskWarn
+	}
+	return ""
+}
+
 // UpdateStatus is GET /api/update, and HostInfo.Update: the r-x release an authority runs
 // (rux, rox, rix and rox-rex ship together), the latest one, and how to update to it.
 type UpdateStatus struct {
@@ -334,6 +354,9 @@ type ThreadSummary struct {
 	Agents []AgentSummary `json:"agents,omitempty"` // a task's agents, oldest first: the threads it started
 	// Usage is its model use as the proxy metered it (as AgentSummary.Usage).
 	Usage *Usage `json:"usage,omitempty"`
+	// Health is set when something keeps the thread from working normally: its files can't be
+	// written, its guest's disk is read-only or nearly full, or messages aren't being delivered.
+	Health *ThreadHealth `json:"health,omitempty"`
 	// TaskBudget is the limit set on this task (its orchestrator and agents together); Spend its
 	// total against that limit or the project's default, on a task with agents or a limit.
 	TaskBudget *Budget    `json:"task_budget,omitempty"`
@@ -342,6 +365,20 @@ type ThreadSummary struct {
 	// waiting for an answer; PR the PR an open_pr action opened for the task.
 	Decision *Decision `json:"decision,omitempty"`
 	PR       *TaskPR   `json:"pr,omitempty"`
+}
+
+// ThreadHealth is what's wrong with a thread's storage or delivery; see ThreadSummary.Health.
+type ThreadHealth struct {
+	// Storage: a write to the thread's files on the authority failed (a full or read-only disk);
+	// the error. Events wait in memory and are written once writes work.
+	Storage string `json:"storage,omitempty"`
+	// Runner: what the thread's runner reported about its guest: a read-only disk, a message it
+	// couldn't store, low free space. RunnerFree is the guest's free space in bytes.
+	Runner         string `json:"runner,omitempty"`
+	RunnerFree     uint64 `json:"runner_free,omitempty"`
+	RunnerReadOnly bool   `json:"runner_read_only,omitempty"`
+	// Undelivered counts queued messages the runner hasn't taken after several sends.
+	Undelivered int `json:"undelivered,omitempty"`
 }
 
 // Event types carried by PackEvent.
