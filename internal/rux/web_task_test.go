@@ -264,6 +264,16 @@ func TestWebTaskPage(t *testing.T) {
 	waitJS("the phone agent transcript", `location.hash === "#/t/T/a/impl-codex" && document.querySelector(".tx")?.innerText.includes("Money.SumExact")`)
 	(&webPage{t: t, b: b}).notWiderThan(390)
 	(&webPage{t: t, b: b}).shot("phone-agent-chat.png")
+	waitJS("the compact reply row", `getComputedStyle(document.querySelector("#ftr .composer-card")).display === "grid" &&
+		document.querySelector("#ftr .mpill").offsetWidth === 0`)
+	b.eval(`document.querySelector("#ftr .chat-composer-grip").click()`, nil)
+	waitJS("the expanded reply composer", `document.querySelector("#ftr .prompt").offsetHeight >= 96 &&
+		document.querySelector("#ftr .mpill").offsetWidth > 0`)
+	b.eval(`requestAnimationFrame(() => requestAnimationFrame(() => { window.composerPainted = true; }))`, nil)
+	waitJS("the painted expanded composer", `window.composerPainted === true`)
+	(&webPage{t: t, b: b}).shot("phone-agent-composer-expanded.png")
+	b.eval(`document.activeElement.blur()`, nil)
+	waitJS("the empty composer collapses on blur", `getComputedStyle(document.querySelector("#ftr .composer-card")).display === "grid"`)
 	b.eval(`document.querySelector(".agent-details-toggle").click()`, nil)
 	waitJS("the phone inspector", `document.querySelector("dialog.agent-sheet[open] .agside")?.offsetHeight > 0 &&
 		document.querySelector("dialog.agent-sheet[open] .agside").innerText.includes("implementer") &&
