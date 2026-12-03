@@ -1515,12 +1515,14 @@ body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: no
 .agent-identity .crumb, .agent-identity .title, .agent-branch { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-branch { font: 11px var(--mono); color: var(--muted); }
 .agent-chat-header .agent-chat-actions { margin-left: auto; }
-.agent-stop { color: var(--red); white-space: nowrap; }
+.agent-chat-actions .agent-stop { color: var(--err); white-space: nowrap; border-color: transparent; }
+.agent-inspector .akv { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 3px 6px 14px; }
+.agent-inspector .akv h3 { text-transform: none; letter-spacing: normal; }
 .work-agent-sidebar .acard[aria-current="true"] { background: var(--accent-bg); }
 @media (max-width: 899px) {
   #hdr .agent-chat-header .agent-identity { grid-area: 1 / 2 / span 2; }
   #hdr .agent-chat-header .agent-identity :is(.title, .thread-phone-status) { display: block; }
-  .agent-identity :is(.agent-branch, .pill), .agent-stop span { display: none; }
+  .agent-identity :is(.agent-branch, .pill), .agent-chat-actions :is(.agent-switch, .agent-stop) { display: none; }
 }
 @media (min-width: 700px) {
   body[data-work-panel] { --work-inspector-width: max(185px, 26%); }
@@ -5196,7 +5198,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const identity = ag ? h("div", { class: "agent-identity" }, h("div", { class: "agent-identity-line" }, crumb, h("span", { class: "sep" }, "›"), titleEl, statusHolder), agentBranch, phoneStatus) : null;
   const actions = ag ? h("div", { class: "agent-chat-actions" }, agentSwitch, stopAgent, agentDetails, menu) : menu;
   $("#hdr").replaceChildren(h("div", { class: ag ? "thdr agent-chat-header" : details ? "thdr thread-phone-header" : WORK_PANEL && !proj && !sub ? "thdr embedded-thread-header" : "thdr" }, ...[back, ...(ag ? [identity] : [titleEl, statusHolder, projEl, details ? phoneStatus : null]),
-    BAR ? h("button", { type: "button", class: "go", title: "full screen (f)", onclick: () => parent.postMessage({ rux: "panel-full" }, location.origin) }, ico(ICON_FULL, 13), " full screen") : null,
+    BAR && !(ag && WORK_PANEL) ? h("button", { type: "button", class: "go", title: "full screen (f)", onclick: () => parent.postMessage({ rux: "panel-full" }, location.origin) }, ico(ICON_FULL, 13), " full screen") : null,
     proj && !isGuest() ? h("a", { class: "btn", href: "#/new/p/" + encodeURIComponent(proj.id) }, "+ thread") : null,
     canReview ? rvBtn : null, info,
     isGuest() ? h("span", { class: "guest-badge" }, "watching") : sub ? null : actions].filter(Boolean)));
