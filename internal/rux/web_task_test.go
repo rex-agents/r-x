@@ -98,6 +98,8 @@ func TestWebTaskPage(t *testing.T) {
 	appendAt(child, time.Now(), `{"type":"assistant","message":{"content":[{"type":"text","text":"The rounding regression passes."}]}}`)
 	app, _ := s.routes()
 	if addr := os.Getenv("RUX_TASK_DEMO"); addr != "" { // a long-running demo, for screenshots
+		earlier := time.Now().Add(-48 * time.Hour)
+		taskThread(t, s, threadMeta{ID: "earlier-shop", Project: "acme/shop", Title: "Confirm inventory totals", Status: "idle", Created: earlier, Updated: earlier})
 		ln, err := net.Listen("tcp", addr)
 		if err != nil {
 			t.Fatal(err)
