@@ -226,14 +226,15 @@ func TestPackEndToEnd(t *testing.T) {
 			return len(page.Events) > 0
 		})
 	}
-	// Acting on it goes to its own authority: through another one it's refused, there and on
-	// b's quorum listener, whichever member asks.
+	// Acting on it goes to its own authority, or the pack leader (authority_leader_test.go):
+	// through another member it's refused, there and on b's quorum listener's read-only proxy,
+	// whichever member asks.
 	for _, path := range []string{"/archive", "/messages", "/destroy", "/budget"} {
-		resp, _ := http.Post(a.app.URL+"/api/threads/"+idB+path, "application/json", strings.NewReader(`{"text":"hi"}`))
+		resp, _ := http.Post(c.app.URL+"/api/threads/"+idB+path, "application/json", strings.NewReader(`{"text":"hi"}`))
 		body, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
-		if resp.StatusCode != 403 || !strings.Contains(string(body), "authority b") {
-			t.Errorf("%s through the leader: %d %s", path, resp.StatusCode, body)
+		if resp.StatusCode != 403 || !strings.Contains(string(body), "authority b") || !strings.Contains(string(body), "pack leader a") {
+			t.Errorf("%s through member c: %d %s", path, resp.StatusCode, body)
 		}
 	}
 	for _, path := range []string{"/api/threads/" + idB + "/messages", "/api/threads/" + idB + "/archive", "/api/guests/x/down"} {

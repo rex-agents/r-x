@@ -496,6 +496,12 @@ func (s *server) callManagerToolCtx(ctx context.Context, mgr *thread, name strin
 		if owner := s.remoteChild(context.Background(), mgr, a.ThreadID); owner != "" {
 			return s.callRemoteTool(owner, mgr, name, raw, a.ThreadID) // a sub-agent on another authority
 		}
+		if owner, err := s.remoteInScope(mgr, a.ThreadID); owner != "" || err != nil {
+			if err != nil {
+				return nil, err
+			}
+			return s.callLeaderTool(owner, mgr, name, raw, a.ThreadID) // the pack leader's manager or lead
+		}
 	}
 	switch name {
 	case "list_threads":

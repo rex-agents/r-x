@@ -65,6 +65,7 @@ type server struct {
 
 	name         string // this authority's name, from authority.json; "" before the first-run setup
 	nameMu       sync.RWMutex
+	actsMu       sync.Mutex // the audit of the pack leader's actions on threads here (authority_quorum.go)
 	mon          monitorHist                                                                     // the monitor's samples, spend and usage (monitor.go)
 	themeMu      sync.Mutex                                                                      // serializes theme changes (theme.go)
 	mascotMu     sync.Mutex                                                                      // guards mascotAt
