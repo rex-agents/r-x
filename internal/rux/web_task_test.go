@@ -913,6 +913,10 @@ func TestWebResultsGeneric(t *testing.T) {
 	// The round's result cards, after its timeline; Details in a dialog; Compare fields for the table.
 	p.wait("the result cards in the round", `[...document.querySelectorAll('.round[data-round="1"] .round-body > .res .rcard')].map(e => e.dataset.agent).join() === "scout-pg,scout-nats,scout-sqs" &&
 		document.querySelector('.round[data-round="1"] .round-body').lastElementChild.matches(".res")`)
+	// One question card, in its round: none left behind, hidden, in the view of what has no round.
+	if n := p.b.evalInt(`document.querySelectorAll(".pnote2.decide").length`); n != 1 || p.b.evalInt(`document.querySelectorAll('.round-body .pnote2.decide').length`) != 1 {
+		t.Errorf("%d decision cards, want one, in the round", n)
+	}
 	p.b.eval(`document.querySelector('.rcard[data-agent="scout-nats"] .result-open').click()`, nil)
 	p.wait("the NATS result's details", `document.querySelector("dialog.result-detail[open]")?.innerText.includes("JetStream works")`)
 	p.b.eval(`document.querySelector("dialog.result-detail[open] header button").click()`, nil)
