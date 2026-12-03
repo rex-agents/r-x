@@ -102,7 +102,12 @@ func (s *server) wake(managerID, text string) {
 	}
 	m.mu.Lock()
 	if m.meta.Status == "destroyed" || m.meta.Status == "destroying" {
+		kind, project := m.meta.Kind, m.meta.Project
 		m.mu.Unlock()
+		// A replaced manager's workers belong to the project's current manager: tell that one.
+		if cur := s.managerFor(project); kind == "manager" && project != "" && cur != nil && cur != m {
+			s.wake(cur.meta.ID, text)
+		}
 		return
 	}
 	m.mu.Unlock()
@@ -125,6 +130,63 @@ func (s *server) managerFor(projectID string) *thread {
 		}
 	}
 	return best
+}
+
+// adoptWorkers gives a project's current manager the live workers of the managers it replaced:
+// a project has one manager, and a worker whose manager's guest is gone would otherwise report
+// to nobody (and be shown under a manager that no longer runs). Only this authority's workers of
+// this authority's managers move; archived and removed workers keep their history.
+func (s *server) adoptWorkers(projectID string) {
+	if projectID == "" {
+		return
+	}
+	cur := s.managerFor(projectID)
+	if cur == nil {
+		return
+	}
+	me := s.authName()
+	gone := map[string]bool{} // the project's earlier managers here, by id
+	var workers []*thread
+	for _, t := range s.allThreads() {
+		t.mu.Lock()
+		m := t.meta
+		t.mu.Unlock()
+		if m.Project != projectID || t == cur {
+			continue
+		}
+		if m.Kind == "manager" {
+			gone[m.ID] = true // managerFor picked cur over it: destroyed, or an older one
+			continue
+		}
+		if m.Kind == "" && m.Parent != "" && (m.ParentAuthority == "" || m.ParentAuthority == me) &&
+			!m.Archived && m.Status != "destroyed" && m.Status != "destroying" {
+			workers = append(workers, t)
+		}
+	}
+	for _, t := range workers {
+		t.mu.Lock()
+		if gone[t.meta.Parent] {
+			log.Printf("manager %s: adopting worker %s from replaced manager %s", cur.meta.ID, t.meta.ID, t.meta.Parent)
+			t.meta.Parent = cur.meta.ID
+			t.saveMeta()
+		}
+		t.mu.Unlock()
+	}
+}
+
+// adoptAllWorkers runs adoptWorkers for every project with a manager, at startup.
+func (s *server) adoptAllWorkers() {
+	ps := map[string]bool{}
+	for _, t := range s.allThreads() {
+		t.mu.Lock()
+		if t.meta.Kind == "manager" && t.meta.Project != "" {
+			ps[t.meta.Project] = true
+		}
+		t.mu.Unlock()
+	}
+	for p := range ps {
+		s.adoptWorkers(p)
+	}
 }
 
 // handleManagerMessage is how the user talks to a project's manager. The

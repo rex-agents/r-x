@@ -28,7 +28,7 @@ Days are the **authority's local days**: the time zone `rux serve` runs in, or `
 The sidebar shows:
 
 - **TODAY**: the lead, "today's lead", with its session state and how many threads are working.
-- **TODAY'S PROJECTS**: each project with threads today, with its manager's status, its thread count and today's threads under it.
+- **TODAY'S PROJECTS**: each project with threads today (or whose manager worked today), with its manager's status, its thread count and today's threads under it. The project's row stands for its manager: a project has one manager, which is never listed as a thread, and a replaced manager's live workers move to the new one (they show as the project's threads).
 - **EARLIER**: one row per earlier day with threads ("yesterday", "thursday", "last thursday", "nov 12"…), with its thread count and the projects it touched. A row unfolds into that day's threads with their project and status (a removed thread reads "done").
 
 ## The lead, every day

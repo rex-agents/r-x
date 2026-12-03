@@ -80,7 +80,7 @@ The list has a filter, shown at its top right as `daily ▾` or `all time ▾`. 
 The daily list comes from `GET /api/days` and has three parts:
 
 - **TODAY**: the authority's name with a *today's lead* tag, and under it *fresh session* (or the lead's status, once today's first message has started it) and how many threads are working out of the total. Every local day starts a fresh lead session; an earlier day's is kept, read-only.
-- **TODAY'S PROJECTS**: only the projects that have threads today, each with its manager's status and its count, and today's threads nested under it (the title, then *status · guest · age*).
+- **TODAY'S PROJECTS**: only the projects that have threads today (or whose manager worked today), each with its manager's status and its count, and today's threads nested under it (the title, then *status · guest · age*). The project's row is its manager; managers are never rows of their own.
 - **EARLIER**: one row per earlier day with threads, newest first: its label (*yesterday*, *thursday*, *last thursday*, *nov 12*) and date, and *N threads · project short names*. `enter` or `→` expands it to that day's threads (*project · status*, where a destroyed thread reads *done*), `←` folds it.
 
 `↑` `↓` walk the rows. On a terminal 140 columns or wider the selection drives the pane docked on the right:

@@ -247,7 +247,7 @@ func buildDays(in []dayThreadInput, leads map[string]*authapi.DayLead, projects 
 			get(date).Lead = &ld
 		}
 	}
-	addDayManagers(in, days, today, loc)
+	managed := managerDays(in, today, loc)
 	out := authapi.Days{TZ: zoneName(loc), Today: today}
 	for _, d := range days {
 		sort.SliceStable(d.Threads, func(i, j int) bool {
@@ -260,8 +260,8 @@ func buildDays(in []dayThreadInput, leads map[string]*authapi.DayLead, projects 
 		for _, t := range d.Threads {
 			count[t.Project]++
 		}
-		for _, mg := range d.Managers { // a project whose manager alone was active that day
-			count[mg.Project] += 0
+		for pid := range managed[d.Date] { // a project whose manager alone was active that day
+			count[pid] += 0
 		}
 		for id, n := range count {
 			p, ok := projects[id]
@@ -272,6 +272,7 @@ func buildDays(in []dayThreadInput, leads map[string]*authapi.DayLead, projects 
 				p.Name = cmpOr(id, "scratch")
 			}
 			p.Threads = n
+			p.ManagerActive = managed[d.Date][id]
 			d.Projects = append(d.Projects, p)
 		}
 		sort.Slice(d.Projects, func(i, j int) bool {
@@ -292,65 +293,26 @@ func goneThread(s authapi.ThreadSummary) bool {
 	return s.Archived || s.Status == "archived" || s.Status == "destroyed" || s.Status == "destroying"
 }
 
-// addDayManagers puts the managers to show on the days there are (see authapi.Day.Managers). A
-// project's current manager is its newest one that isn't gone; it shows on the days it was active.
-// The others (dead, or replaced by a newer one) stay hidden, unless they still have live worker
-// threads: then they show on the days they were active and today, so those threads stay reachable.
-// A manager alone doesn't make a day.
-func addDayManagers(in []dayThreadInput, days map[string]*authapi.Day, today string, loc *time.Location) {
-	live := map[string]int{}    // a manager's live workers, by its id
-	current := map[string]int{} // a project's current manager, by index into in
-	for i, x := range in {
+// managerDays are the projects whose managers were active on each day, by date. Managers aren't
+// a day's threads: a project's row stands for its manager, so a day where only the manager worked
+// still lists the project. A manager that's gone (destroyed or archived) doesn't count: its live
+// workers belong to the project's current manager (adoptWorkers) and show as the project's threads.
+func managerDays(in []dayThreadInput, today string, loc *time.Location) map[string]map[string]bool {
+	out := map[string]map[string]bool{}
+	for _, x := range in {
 		s := x.sum
-		if s.Kind == "manager" {
-			if goneThread(s) || s.Project == "" {
-				continue
-			}
-			j, ok := current[s.Project]
-			if !ok || x.created.After(in[j].created) || (x.created.Equal(in[j].created) && s.ID > in[j].sum.ID) {
-				current[s.Project] = i
-			}
-		} else if s.Parent != "" && !goneThread(s) {
-			live[s.Parent]++
-		}
-	}
-	for i, x := range in {
-		s := x.sum
-		if s.Kind != "manager" {
+		if s.Kind != "manager" || s.Project == "" || goneThread(s) {
 			continue
 		}
-		j, ok := current[s.Project]
-		cur := ok && j == i
-		if !cur && live[s.ID] == 0 {
-			continue // dead or replaced, with nothing left to reach through it
-		}
-		mg := authapi.DayManager{ID: s.ID, Project: s.Project, Status: s.Status, Authority: s.Authority, Current: cur, Live: live[s.ID]}
-		on := map[string]bool{}
-		for date, last := range activeDays(x.created, x.updated, x.acts, loc) {
+		for date := range activeDays(x.created, x.updated, x.acts, loc) {
 			date = min(date, today)
-			if d := days[date]; d != nil && !on[date] {
-				on[date] = true
-				m := mg
-				m.Last = rfc3339(last)
-				d.Managers = append(d.Managers, m)
+			if out[date] == nil {
+				out[date] = map[string]bool{}
 			}
-		}
-		if !cur && !on[today] {
-			days[today].Managers = append(days[today].Managers, mg)
+			out[date][s.Project] = true
 		}
 	}
-	for _, d := range days {
-		sort.SliceStable(d.Managers, func(a, b int) bool {
-			x, y := d.Managers[a], d.Managers[b]
-			if x.Project != y.Project {
-				return x.Project < y.Project
-			}
-			if x.Current != y.Current {
-				return x.Current
-			}
-			return x.ID < y.ID
-		})
-	}
+	return out
 }
 
 func rfc3339(t time.Time) string {
