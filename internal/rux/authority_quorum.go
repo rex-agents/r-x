@@ -471,7 +471,7 @@ type quorumPack struct {
 func (p *quorumPack) Pack(ctx context.Context) (authapi.Pack, error) {
 	pk, err := p.PackAdapter.Pack(ctx)
 	p.mergeClients(&pk)
-	linkSubagents(&pk)
+	linkSubagents(&pk, p.s.claimedChild)
 	return pk, err
 }
 
@@ -574,7 +574,7 @@ func (p *quorumPack) Subscribe(ctx context.Context) (<-chan authapi.PackEvent, e
 				}
 				if pk, isPack := e.Data.(authapi.Pack); isPack {
 					p.mergeClients(&pk)
-					linkSubagents(&pk)
+					linkSubagents(&pk, p.s.claimedChild)
 					e.Data = pk
 				}
 				send(e)
@@ -813,8 +813,9 @@ func (s *server) callRemoteTool(owner string, parent *thread, name string, raw j
 
 // ---- sub-agents across the pack ----
 
-// linkSubagents adds each sub-agent to its parent's subagents, wherever either runs.
-func linkSubagents(p *authapi.Pack) {
+// linkSubagents adds each sub-agent to its parent's subagents, wherever either runs. keep, when
+// set, vets a sub-agent another authority reports for a parent.
+func linkSubagents(p *authapi.Pack, keep func(parentAuthority, parent, child, childAuthority string) bool) {
 	type key struct{ authority, id string }
 	kids := map[key][]authapi.SubAgentSummary{}
 	agents := map[key][]authapi.AgentSummary{}
@@ -822,6 +823,9 @@ func linkSubagents(p *authapi.Pack) {
 		for _, t := range a.Threads {
 			if t.Parent != "" {
 				k := key{cmpOr(t.ParentAuthority, a.Name), t.Parent}
+				if keep != nil && k.authority != a.Name && !keep(k.authority, t.Parent, t.ID, a.Name) {
+					continue
+				}
 				kids[k] = append(kids[k], authapi.SubAgentSummary{ID: t.ID, Name: t.Title, Status: t.Status, Guest: t.Guest, Authority: a.Name})
 				agents[k] = append(agents[k], agentFromSummary(t, a.Name))
 			}
@@ -892,4 +896,14 @@ func (s *server) remoteChild(ctx context.Context, parent *thread, id string) (ow
 		}
 	}
 	return ""
+}
+
+// claimedChild vets a sub-agent that authority childAuthority reports for a parent: one of this
+// authority's threads only lists it if it started it there. Other authorities' parents are
+// theirs to vouch for.
+func (s *server) claimedChild(parentAuthority, parent, child, childAuthority string) bool {
+	if parentAuthority != s.authName() {
+		return true
+	}
+	return s.remoteAgentOn(s.get(parent), child, childAuthority)
 }

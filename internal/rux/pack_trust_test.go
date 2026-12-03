@@ -118,3 +118,17 @@ func TestQuorumProxyRoutes(t *testing.T) {
 		t.Errorf("a write went on to another authority: %d", w.Code)
 	}
 }
+
+// A sub-agent another authority reports for one of this authority's threads is listed only if
+// the thread started it there.
+func TestLinkSubagentsVetsClaims(t *testing.T) {
+	p := authapi.Pack{Authorities: []authapi.AuthorityInfo{
+		{Name: "a", Threads: []authapi.ThreadSummary{{ID: "t1"}}},
+		{Name: "b", Threads: []authapi.ThreadSummary{{ID: "k1", Parent: "t1", ParentAuthority: "a"}, {ID: "k2", Parent: "t1", ParentAuthority: "a"}}},
+	}}
+	linkSubagents(&p, func(pa, parent, child, ca string) bool { return pa == "a" && parent == "t1" && child == "k1" && ca == "b" })
+	got := p.Authorities[0].Threads[0].SubAgents
+	if len(got) != 1 || got[0].ID != "k1" {
+		t.Fatalf("subagents: %+v", got)
+	}
+}
