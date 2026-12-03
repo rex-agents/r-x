@@ -78,7 +78,7 @@ A device is dropped when its push service answers 404 or 410 (the subscription i
 | Request | Does |
 | --- | --- |
 | `GET /api/push/key` | `{"public_key"}`: the applicationServerKey |
-| `POST /api/push/subscribe` | `PushSubscription.toJSON()` plus `label`, `user_agent`, `prefs`: register (or update) this device |
+| `POST /api/push/subscribe` | `PushSubscription.toJSON()` plus `label`, `user_agent`, `prefs`: register (or update) this device. The endpoint must be an `https` URL on port 443 of a browser push service (FCM, Mozilla autopush, Apple web push or WNS); anything else is 400 |
 | `DELETE /api/push/subscribe` | `{"endpoint"}`: unregister it |
 | `GET /api/push/devices[?endpoint=E]` | the devices (never their endpoints or keys); `this` marks E's |
 | `PATCH /api/push/devices/{id}` | `{"label"?, "prefs"?: {"input","finished","errors","projects"}}` |

@@ -126,13 +126,35 @@ The API (types in `authapi`): `GET /api/persona` returns `{"name","host_name","s
 on failure); `PUT /api/persona/mascot` keeps a previewed mascot; `DELETE /api/persona/mascot` resets.
 The TUI and the web app run the same setup through these calls.
 
+### Who may drive the web app
+
+The web app (the owner's and the [friend app](sharing.md) alike) checks every request before it reaches a
+handler:
+
+- **Same origin only for changes.** A request other than GET, HEAD or OPTIONS made by a browser must come
+  from the app's own pages: its `Sec-Fetch-Site` must be `same-origin` (or `none`), or, from a browser that
+  doesn't send that, its `Origin` must be the host and port it was sent to. Anything else gets 403, a page on
+  another port of the same `*.ts.net` name (a [review host](review.md), say) included. Requests without
+  those headers (the rux CLI and TUI, `curl`) aren't from a browser and pass, over the socket or loopback.
+- **JSON bodies.** Such a request with a body must have `Content-Type: application/json` (415 otherwise).
+- **Known host names.** The `Host` must be an IP address, `localhost`, a single-label name, a `*.ts.net`
+  name or one listed with `--allow-host` (421 otherwise), so a browser can't be pointed at the app under
+  someone else's DNS name. Add your own name with `--allow-host` if you front rux with something other than
+  `tailscale serve`.
+- **Headers.** Responses carry `X-Frame-Options: SAMEORIGIN` and `Content-Security-Policy: frame-ancestors
+  'self'` (only the app itself frames the app, for its agent panel), `X-Content-Type-Options: nosniff` and
+  `Referrer-Policy: same-origin`.
+
+The web app has no websockets of its own; the runner listener's is for guests and needs a thread token.
+
 ### Projects from a local directory
 
 `POST /api/projects {"dir": PATH}` makes a project from a git checkout on this machine, and
 `GET /api/fs/dirs?path=P&hidden=1` lists the folders under P (default `$HOME`; each has `name`, `path` and
 `git`; at most 500; dot-folders only with `hidden=1`; nothing outside the home directory, and symlinks that
 lead out of it are skipped). Both are **loopback-only**: they work over `~/.rux/authority.sock` or a direct
-connection from 127.0.0.1 or ::1, and answer 403 to anything that arrives through `tailscale serve` (its proxy
+connection from 127.0.0.1 or ::1 that isn't from a browser (no `Origin` or `Sec-Fetch-*` headers: a page open in a
+browser on this machine isn't necessarily yours), and answer 403 to anything that arrives through `tailscale serve` (its proxy
 headers give it away; the check doesn't depend on `--allow-user`), from the tailnet, or from another
 authority. A reverse proxy of your own on the same machine that sets no forwarding header would look local, so
 don't put one in front of rux. [Adding a project](projects-and-managers.md#adding-a-project) says what the
@@ -155,7 +177,7 @@ manager, with the same MCP tools a lead or manager thread has. Threads authentic
 - `DELETE /api/local/sessions` with the token ends it. `rux claude` and `rux codex` do this when the CLI exits.
 
 All three are **local-only**, with the same check as `/api/fs/dirs`: over `~/.rux/authority.sock` or straight
-from loopback, and 403 for anything through `tailscale serve` or another proxy that sets forwarding headers,
+from loopback without browser headers, and 403 for anything through `tailscale serve` or another proxy that sets forwarding headers,
 from the tailnet, or from another authority (the pack proxy only forwards `/api/threads/…` and
 `/api/guests/…`). Requiring a local caller for the MCP calls too, not just for minting, means a token that
 leaks can't be used from elsewhere. Tokens are 256-bit random, kept only in memory (an authority restart ends
@@ -232,6 +254,7 @@ Open the `https://<machine>.<tailnet>.ts.net` URL on your phone, then Share → 
 | --- | --- | --- |
 | `--listen` | `127.0.0.1:7700` | the web app's address |
 | `--allow-user LOGIN` | | only this Tailscale login through `tailscale serve` (recommended) |
+| `--allow-host NAMES` | | comma-separated extra host names the web app is served at; IP addresses, `localhost`, single-label and `*.ts.net` names always work (see [who may drive the web app](#who-may-drive-the-web-app)) |
 | `--runner-listen` | `0.0.0.0:7701` | where guests' runners connect |
 | `--advertise HOST:PORT` | per runtime; see below | the address every local guest dials to reach the runner listener |
 | `--guest-cidrs` | the container network's subnet and this host's vmnet networks | networks allowed to reach the runner listener, replacing the defaults (loopback always allowed) |

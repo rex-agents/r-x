@@ -157,7 +157,10 @@ the guest.
 That listener proxies to the same app and injects a small marker script instead of the overlay. It drives
 the browser over the DevTools protocol, waits for the marker (up to 3 seconds for a single-page app's
 element to appear), and captures the viewport. Two render at a time, each with a fresh profile that is then
-deleted. The Chromium sandbox stays on unless rux runs as root on Linux.
+deleted. The Chromium sandbox stays on unless rux runs as root on Linux. The page is the agent's app, so the browser
+reaches nothing on the authority's machine but that listener: all its traffic, loopback's included, goes
+through a small proxy of rux's that connects only to the listener or to public addresses (not loopback,
+private, link-local or tailnet ones), resolving names itself. QUIC and non-proxied WebRTC are off.
 
 **It's a fresh load of the page.** The browser sends the reviewer's cookies for the app, so a logged-in page
 or a cart looks as it did for them. It doesn't have their `localStorage`, open menus or form input, so a note
@@ -241,8 +244,13 @@ wakes its guest, and sees a "waking the app" page that reloads by itself.
 
 The proxy:
 
-- gives the app its own `Host: localhost:PORT` and `Origin`, so dev servers' host and origin checks and HMR
+- gives the app its own `Host: localhost:PORT`, and its own `Origin` on requests from the review host's own
+  pages (same host and port), so dev servers' host and origin checks and HMR
   WebSockets work;
+- refuses (403) a request from any other page that changes something (anything but GET, HEAD and OPTIONS)
+  or opens a WebSocket: its `Sec-Fetch-Site` isn't `same-origin`, or its `Origin` isn't the review host's
+  own, a page on another port of the same name included. Other requests keep their `Origin` as it is, for
+  the app to judge;
 - points the app's absolute `http://localhost:PORT/…` links and redirects back at the review host;
 - asks for uncompressed HTML and adds the overlay's `<script>` before `</body>`; compressed pages pass through
   untouched;
