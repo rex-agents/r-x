@@ -406,9 +406,11 @@ the tailnet address). Without `~/.rux/quorum.json` it's a pack of one. `rux quor
 - A `GET` of a thread on another authority (the thread, events, events/page, assets, images, sub-agent
   events, and a task's agents, diffs, results, usage and timeline) is proxied over the quorum link
   (`/quorum/proxy/`, member credentials) to the owning authority, so any authority's API reads the whole pack.
-  Requests that act on a thread or guest (messages, interrupt, answers, pick, budget, share, archive, destroy,
-  guest actions) go to the authority that runs it: through another one they get 403 naming it. See
-  [quorum](quorum.md#threads-on-other-authorities).
+  Requests that act on a thread (messages, interrupt, wake, sleep, restart, answers, decisions, budget,
+  settings, archive, destroy) go to the authority that runs it, or through the pack leader, which forwards
+  them to that authority (`/quorum/act/`, the leader's credential and term), where they're carried out and
+  audited. Through another member they get 403 naming the owner and the leader. Sharing, guest actions and
+  deleting for good are done only on the owner. See [quorum](quorum.md#threads-on-other-authorities).
 - Model keys come from the `leader` vault source (the vault host, over the quorum link, with the policy
   and audit of `rux quorum policy`) unless the thread, `--vault` or `authority.json` says `local`. The
   audit names every thread that uses a key: a cached use is reported to the vault host once per thread per 10 minutes.
