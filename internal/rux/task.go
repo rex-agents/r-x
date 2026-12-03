@@ -222,7 +222,7 @@ func (s *server) agentSummaryLocked(t *thread) authapi.AgentSummary {
 		ID: m.ID, Name: m.Name, Role: m.Role, Title: m.Title, Status: status, NeedsInput: t.needsInputLocked(),
 		Engine: m.Engine, Model: m.Model, Provider: s.threadProvider(m), Account: s.threadAccount(m),
 		Tokens: t.tokens, Cost: t.cost, Turns: t.turns, Guest: m.Guest, Branch: m.Branch,
-		Authority: s.authName(), Budget: m.Budget, Result: m.Result, Created: m.Created.UTC().Format(time.RFC3339),
+		Authority: s.authName(), Budget: m.Budget, Result: m.Result, Created: m.Created.UTC().Format("2006-01-02T15:04:05.000Z07:00"),
 		Placement: m.Placement, Worktree: m.Worktree, Base: m.WorktreeBase, ReadOnly: m.ReadOnly,
 		WorkBranch: workBranchOf(*m), Evidence: m.Evidence,
 	}
@@ -1037,9 +1037,18 @@ func parseTests(raw json.RawMessage) *authapi.AgentTests {
 	return &t
 }
 
-// sortAgents orders a task's agents oldest first.
+// sortAgents orders a task's agents oldest first. Created is RFC 3339, to the millisecond for this
+// authority's agents (two can start in the same second; browsers parse milliseconds) and maybe to the second for others', so it's
+// compared as a time, not as text; the id breaks exact ties.
 func sortAgents(a []authapi.AgentSummary) []authapi.AgentSummary {
-	sort.SliceStable(a, func(i, j int) bool { return a[i].Created < a[j].Created })
+	at := func(s string) time.Time { t, _ := time.Parse(time.RFC3339Nano, s); return t }
+	sort.SliceStable(a, func(i, j int) bool {
+		ti, tj := at(a[i].Created), at(a[j].Created)
+		if !ti.Equal(tj) {
+			return ti.Before(tj)
+		}
+		return a[i].ID < a[j].ID
+	})
 	return a
 }
 
