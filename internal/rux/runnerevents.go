@@ -264,6 +264,17 @@ func (t *thread) noteQueuedEvent(src string, ts int64, ev json.RawMessage) {
 // vetRunnerEventLocked is what rux stores for an event a runner sent: the source to store it
 // under and the event. Hold t.mu.
 func (t *thread) vetRunnerEventLocked(ev json.RawMessage) (string, json.RawMessage) {
+	return vetRunnerEvent(ev, t.queuedLookupLocked, t.validRunnerDirLocked)
+}
+
+func (t *thread) queuedLookupLocked(mid string) (queuedMsg, bool) {
+	q, ok := t.queued[mid]
+	return q, ok
+}
+
+// vetRunnerEvent is vetRunnerEventLocked's rule, given the queued message under a mid (none:
+// nil) and whether a dir is one the runner may say it works in.
+func vetRunnerEvent(ev json.RawMessage, queued func(mid string) (queuedMsg, bool), validDir func(string) bool) (string, json.RawMessage) {
 	var e struct {
 		Type string `json:"type"`
 	}
@@ -282,7 +293,7 @@ func (t *thread) vetRunnerEventLocked(ev json.RawMessage) (string, json.RawMessa
 			Mid, Text, Via string
 		}
 		json.Unmarshal(ev, &u)
-		if q, ok := t.queued[u.Mid]; ok && u.Mid != "" {
+		if q, ok := lookupQueued(queued, u.Mid); ok {
 			return "rux", ruxEv("rux_user", "text", q.Text, "images", q.Images, "files", q.Files, "mid", q.ID)
 		}
 		return "runner", ruxEv("rux_imported", "text", clipText(u.Text, 64<<10), "via", clipText(u.Via, 32))
@@ -292,7 +303,7 @@ func (t *thread) vetRunnerEventLocked(ev json.RawMessage) (string, json.RawMessa
 		if !validWorkBranch(c.Branch) && c.Branch != "HEAD" {
 			c.Branch = ""
 		}
-		if !t.validRunnerDirLocked(c.Dir) {
+		if !validDir(c.Dir) {
 			c.Dir = ""
 		}
 		return "runner", ruxEv("rux_checkout", "branch", c.Branch, "dir", c.Dir)
@@ -303,6 +314,11 @@ func (t *thread) vetRunnerEventLocked(ev json.RawMessage) (string, json.RawMessa
 // vetStoredLocked re-checks a stored runner event read back from a thread's log, so one stored
 // before these checks (or by an older rux) is shown as it would be stored now.
 func (t *thread) vetStoredLocked(line []byte) []byte {
+	return vetStoredLine(line, t.queuedLookupLocked, t.validRunnerDirLocked)
+}
+
+// vetStoredLine is vetStoredLocked's rule, with vetRunnerEvent's arguments.
+func vetStoredLine(line []byte, queued func(mid string) (queuedMsg, bool), validDir func(string) bool) []byte {
 	var se storedEvent
 	if json.Unmarshal(line, &se) != nil || se.Src != "runner" {
 		return line
@@ -315,7 +331,7 @@ func (t *thread) vetStoredLocked(line []byte) []byte {
 		// on the way in), so keep it, with the same limits.
 		src, ev = "runner", ruxEv("rux_imported", "text", clipText(im.Text, 64<<10), "via", clipText(im.Via, 32))
 	} else {
-		src, ev = t.vetRunnerEventLocked(se.Ev)
+		src, ev = vetRunnerEvent(se.Ev, queued, validDir)
 	}
 	if src == se.Src && string(ev) == string(se.Ev) {
 		return line
@@ -327,26 +343,45 @@ func (t *thread) vetStoredLocked(line []byte) []byte {
 	return line
 }
 
+func lookupQueued(queued func(string) (queuedMsg, bool), mid string) (queuedMsg, bool) {
+	if queued == nil || mid == "" {
+		return queuedMsg{}, false
+	}
+	return queued(mid)
+}
+
 var homeRootRe = regexp.MustCompile(`^/(root|home/[^/]+|Users/[^/]+)/[^/]`)
 
 // validRunnerDirLocked reports whether dir is a place t's runner may say it works in: the dir
 // rux gave it when rux chose one (a task agent's worktree, the local backend's checkout, the dir
 // rox checked out), else an absolute, clean path in the guest user's home. Hold t.mu.
 func (t *thread) validRunnerDirLocked(dir string) bool {
+	return t.runnerDirsLocked().valid(dir)
+}
+
+// runnerDirs is what validRunnerDirLocked needs of a thread, copied so it can be used without
+// t.mu.
+type runnerDirs struct{ worktree, backend, checkout, work string }
+
+// runnerDirsLocked captures t's runner dirs. Hold t.mu.
+func (t *thread) runnerDirsLocked() runnerDirs {
+	return runnerDirs{t.meta.Worktree, t.meta.Backend, t.meta.Checkout, filepath.Join(t.dir, "work")}
+}
+
+func (d runnerDirs) valid(dir string) bool {
 	if dir == "" || len(dir) > 1024 || strings.IndexFunc(dir, unicode.IsControl) >= 0 {
 		return false
 	}
 	if !strings.HasPrefix(dir, "/") || path.Clean(dir) != dir {
 		return false
 	}
-	m := &t.meta
 	switch {
-	case m.Worktree != "":
-		return dir == path.Clean(m.Worktree)
-	case m.Backend == "local":
-		return dir == filepath.Join(t.dir, "work")
-	case m.Checkout != "" && strings.HasPrefix(m.Checkout, "/"):
-		return dir == path.Clean(m.Checkout)
+	case d.worktree != "":
+		return dir == path.Clean(d.worktree)
+	case d.backend == "local":
+		return dir == d.work
+	case d.checkout != "" && strings.HasPrefix(d.checkout, "/"):
+		return dir == path.Clean(d.checkout)
 	}
 	return homeRootRe.MatchString(dir)
 }

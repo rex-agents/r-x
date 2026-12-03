@@ -168,14 +168,15 @@ func (t *thread) trimEventsLocked() {
 // diskReaderLocked captures what a read of events.jsonl needs, so the read itself can happen
 // without t.mu. Hold t.mu.
 func (t *thread) diskReaderLocked() eventReader {
-	return eventReader{path: t.eventsPath(), marks: t.evMarks, limit: t.evBase}
+	return eventReader{path: t.eventsPath(), marks: t.evMarks, limit: t.evBase, dirs: t.runnerDirsLocked()}
 }
 
 // eventReader reads events back from a thread's events.jsonl.
 type eventReader struct {
 	path  string
-	marks []evMark // ascending ids
-	limit int64    // no id above this is read (they're in memory, and maybe not in the file)
+	marks []evMark   // ascending ids
+	limit int64      // no id above this is read (they're in memory, and maybe not in the file)
+	dirs  runnerDirs // for checking a runner's rux_checkout, as loading does
 }
 
 // scan calls fn with every event the reader may read (those no longer in memory), oldest
@@ -223,7 +224,7 @@ func (r eventReader) each(from, to int64, fn func(id int64, line []byte) bool) e
 			if id > to {
 				return nil
 			}
-			if id >= from && !fn(id, line) {
+			if id >= from && !fn(id, r.asLoaded(id, line)) {
 				return nil
 			}
 		}
@@ -234,6 +235,28 @@ func (r eventReader) each(from, to int64, fn func(id int64, line []byte) bool) e
 			return err
 		}
 	}
+}
+
+// asLoaded is a line read back from events.jsonl as loading would have kept it: with the id it
+// was numbered with (placeEventLocked) and a runner's rux_ event checked (vetStoredLocked).
+// Messages queued long ago aren't in the queued index any more, so a runner's rux_user here,
+// which only a log from before these checks has, shows as text the guest reported.
+func (r eventReader) asLoaded(id int64, line []byte) []byte {
+	if bytes.Contains(line, []byte(`"src":"runner"`)) && bytes.Contains(line, []byte(`"rux_`)) {
+		line = vetStoredLine(line, nil, r.dirs.valid)
+	}
+	if got, ok := lineID(line); ok && got == id {
+		return line
+	}
+	var se storedEvent
+	if json.Unmarshal(line, &se) != nil {
+		return line
+	}
+	se.ID = id
+	if b, err := json.Marshal(se); err == nil {
+		return b
+	}
+	return line
 }
 
 // diskEventID numbers a line read back from events.jsonl, given the id before it: the line's
