@@ -217,9 +217,9 @@ type thread struct {
 	onEvent  func(line []byte) // set by server.attach; called with t.mu held
 	onStatus func()            // likewise, on a status change
 
-	upgradeTried bool      // runner upgrade attempted this server run
-	lastText     string    // the latest assistant text, for wake-ups and summaries
-	outbox       []outItem // user messages the runner hasn't acked; see outbox.go
+	upgradeTried bool                 // runner upgrade attempted this server run
+	lastText     string               // the latest assistant text, for wake-ups and summaries
+	outbox       []outItem            // user messages the runner hasn't acked; see outbox.go
 	queued       map[string]queuedMsg // every user message queued for the runner, by id (runnerevents.go)
 	outLog       *os.File
 	kick         chan struct{} // wakes the current connection to send the outbox
@@ -2011,8 +2011,8 @@ func (s *server) stopLocal(t *thread) {
 func (s *server) routes() (app, guest *http.ServeMux) {
 	app = http.NewServeMux()
 	static, _ := fs.Sub(webFS, "web")
-	app.Handle("GET /", http.FileServerFS(static))
-	s.friendApp = s.guestApp(http.FileServerFS(static))
+	app.Handle("GET /", withCSP(http.FileServerFS(static)))
+	s.friendApp = s.guestApp(withCSP(http.FileServerFS(static)))
 	app.HandleFunc("GET /api/me", s.handleMe)
 	app.HandleFunc("GET /api/members", s.handleMembers)
 	app.HandleFunc("POST /api/members", s.handleMemberAdd)

@@ -173,6 +173,7 @@ select.ui-input { appearance: none; -webkit-appearance: none; color: var(--text)
       if (k === "class") el.className = v;
       else if (k === "style") el.style.cssText = v;
       else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+      else if (/^(href|src|action|formaction|poster|xlink:href)$/i.test(k) && /^(javascript|vbscript|data:text)/i.test(String(v).replace(/[\u0000- \u007f]/g, ""))) continue; // never a script URL
       else el.setAttribute(k, v === true ? "" : v);
     }
     for (const c of kids.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
@@ -187,7 +188,7 @@ select.ui-input { appearance: none; -webkit-appearance: none; color: var(--text)
   const str = (v) => v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
   const num = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
   const fmtNum = (n) => Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(1) + "M" : Math.abs(n) >= 1e4 ? (n / 1e3).toFixed(1) + "k" : Number.isInteger(n) ? String(n) : n.toFixed(Math.abs(n) < 1 ? 2 : 1);
-  const safeHref = (u) => typeof u === "string" && (/^#\//.test(u) || /^https?:\/\//.test(u) || /^\/api\/threads\//.test(u)) ? u : null;
+  const safeHref = (u) => typeof u === "string" && !/[\u0000-\u001f\u007f]/.test(u) && (/^#\//.test(u) || /^https?:\/\//i.test(u) || /^\/api\/threads\//.test(u)) ? u : null;
   const toTime = (v) => typeof v === "number" ? v : Date.parse(v);
   const fmtTime = (ms, span) => { const d = new Date(ms); return span > 2 * 86400e3 ? d.toLocaleDateString([], { month: "short", day: "numeric" }) : d.toLocaleTimeString([], span < 600e3 ? { minute: "2-digit", second: "2-digit" } : { hour: "2-digit", minute: "2-digit" }); };
   function fullscreen(el, btn) {
@@ -439,6 +440,13 @@ select.ui-input { appearance: none; -webkit-appearance: none; color: var(--text)
       Image: (p) => {
         const src = typeof p.src === "string" && (/^\/api\/threads\//.test(p.src) || /^data:image\//.test(p.src) || /^https:\/\//.test(p.src)) ? p.src : null;
         if (!src) return h("div", { class: "ui-err" }, "image src must be a shared file URL");
+        if (/^https:/.test(src)) { // another site's image isn't loaded by itself (it would see who's reading): a link to open it
+          let host = "another site";
+          try { host = new URL(src).host; } catch {}
+          return h("figure", { style: "margin:0;display:grid;gap:4px" },
+            h("a", { class: "ui-card", href: src, target: "_blank", rel: "noopener noreferrer" }, "image from " + host + " · open ↗"),
+            p.caption ? h("figcaption", { class: "tone-muted", style: "font-size:12px" }, str(p.caption)) : null);
+        }
         const img = h("img", { src, alt: str(p.alt || p.caption || ""), loading: "lazy", style: "max-width:100%;max-height:60vh;border:1px solid var(--line);border-radius:4px;cursor:zoom-in;display:block" });
         img.addEventListener("click", () => (opts.openImage || window.openImage)?.(src));
         return h("figure", { style: "margin:0;display:grid;gap:4px" }, img, p.caption ? h("figcaption", { class: "tone-muted", style: "font-size:12px" }, str(p.caption)) : null);

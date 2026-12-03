@@ -824,6 +824,9 @@ body[data-bar] .back::after { content: none; }
 .ubub .user .ub { max-height: 15.5em; overflow: hidden; }
 .ubub.full .user .ub { max-height: none; }
 .ubub .more { margin-top: 10px; color: var(--accent); font-size: 13px; }
+.ubub.imported { justify-self: start; } .ubub.imported .who { justify-self: start; font-style: italic; }
+.ubub.imported .user { background: transparent; border: 1px dashed var(--line); color: var(--muted); white-space: pre-wrap; }
+.ubub.imported .user .ub { max-height: none; }
 .fold { justify-self: start; padding: 4px 14px; border: 1px solid var(--line3); border-radius: 14px; font-size: 13px; }
 .fold::before { content: ""; display: inline-block; border-left: 5px solid currentColor; border-top: 4px solid transparent; border-bottom: 4px solid transparent; margin-right: 9px; vertical-align: 0; transition: transform .15s; }
 .work.opened > .fold::before { content: ""; transform: rotate(90deg); }
@@ -1346,12 +1349,33 @@ addEventListener("message", (e) => {
 // The home keeps its route in step with the panel: a sub-agent opened here shows in its URL.
 if (PANEL) addEventListener("hashchange", () => parent.postMessage({ rux: "panel-at", hash: location.hash }, location.origin));
 const $ = (s, el = document) => el.querySelector(s);
+// safeURL is u if it's a link the app may put in an href or src: http(s), a path on this origin
+// ("/…", not "//…" or "/\…"), an in-app route ("#/…"), or a blob:; data:image/… too when img
+// is set (an img src). Anything else is null. Every URL that comes from events, UI specs or the
+// server goes through it.
+function safeURL(u, img = false) {
+  if (typeof u !== "string" || !u || /[\u0000-\u001f\u007f]/.test(u)) return null;
+  if (/^#\//.test(u)) return u;
+  if (u[0] === "/") return /^\/[\/\\]/.test(u) ? null : u;
+  if (/^https?:\/\//i.test(u) || /^blob:/i.test(u)) return u;
+  if (img && /^data:image\/(png|jpe?g|gif|webp|avif);/i.test(u)) return u;
+  return null;
+}
+// The rux_ events a runner (the guest) sends about itself, as the authority keeps them
+// (runnerevents.go); any other rux_ event is drawn only when rux stored it (src "rux").
+const RUNNER_RUX = new Set(["rux_imported", "rux_delivered", "rux_interrupt", "rux_claude_start", "rux_stdout", "rux_stderr", "rux_exit",
+  "rux_setup", "rux_preparing", "rux_error", "rux_setup_failed", "rux_ready", "rux_checkout", "rux_native", "rux_native_held"]);
+const URL_ATTRS = new Set(["href", "src", "action", "formaction", "xlink:href", "poster"]);
 function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (k === "class") el.className = v;
     else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
-    else if (v != null && v !== false) el.setAttribute(k, v === true ? "" : v);
+    else if (v != null && v !== false) {
+      // A backstop for safeURL: never a script URL, whatever built it.
+      if (URL_ATTRS.has(k.toLowerCase()) && /^(javascript|vbscript|data:text)/i.test(String(v).replace(/[\u0000- \u007f]/g, ""))) continue;
+      el.setAttribute(k, v === true ? "" : v);
+    }
   }
   for (const c of kids.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
   return el;
@@ -1468,7 +1492,7 @@ function drawUpdate() {
           h("span", { class: "ver" }, u.current, " → ", h("em", {}, u.latest))),
         h("div", { class: "upd-cmd" }, h("code", {}, u.command), h("button", { type: "button", onclick: copy(u.command) }, "copy")),
         h("div", { class: "how" }, u.method === "homebrew" ? "installed with Homebrew" : "installed from a release archive"))),
-      h("div", { class: "upd-foot" }, notes ? h("a", { href: notes, target: "_blank", rel: "noopener" }, "release notes ↗") : null,
+      h("div", { class: "upd-foot" }, safeURL(notes) ? h("a", { href: safeURL(notes), target: "_blank", rel: "noopener" }, "release notes ↗") : null,
         h("button", { type: "button", onclick: () => { store.set("rux.update.dismissed", JSON.stringify([...new Set([...gone, ...shown.map(u => u.latest)])])); updOpen = false; drawUpdate(); } }, "dismiss"))));
   }
   box.replaceChildren(...kids);
@@ -3978,14 +4002,15 @@ function fileChip({ name = "file", mime = "", size = 0 }, href) {
   return href ? h("a", { class: "fchip", href, target: "_blank", rel: "noopener", title: name }, ...body) : h("span", { class: "fchip", title: name }, ...body);
 }
 // fileChips: a message's attached files that aren't images, as chips that open (or download) them.
-const fileChips = (files) => (files || []).length ? h("div", { class: "files" }, ...files.map(f => fileChip(f, f.url))) : null;
+const fileChips = (files) => (files || []).length ? h("div", { class: "files" }, ...files.map(f => fileChip(f, safeURL(f.url)))) : null;
 
 // ---------- image viewer ----------
 function openImage(src, name) {
-  const img = h("img", { src, alt: name || "" });
+  src = safeURL(src, true) || "";
+  const img = h("img", { src: src || null, alt: name || "" });
   const box = h("div", { class: "lightbox" },
     h("div", { class: "lb-bar" },
-      src.startsWith("data:") ? null : h("a", { href: src + (src.includes("?") ? "&" : "?") + "download", onclick: (e) => e.stopPropagation() }, "save"),
+      !safeURL(src) || /^(data|blob):/i.test(src) ? null : h("a", { href: safeURL(src) + (src.includes("?") ? "&" : "?") + "download", onclick: (e) => e.stopPropagation() }, "save"),
       h("button", { onclick: () => close() }, "close")),
     img);
   // Tap the image to toggle actual size (scroll around); tap outside, or Esc, to close.
@@ -4046,8 +4071,8 @@ function reviewPanel(tid, onChange) {
         where ? h("div", { class: "rv-where" }, where) : null,
         n.element?.text ? h("div", { class: "rv-where" }, "“" + n.element.text.slice(0, 120) + "”") : null,
         react ? h("div", { class: "rv-react", title: "from the page's React development build" }, react) : null,
-        n.shot ? h("a", { class: "rv-shot", href: n.shot, target: "_blank", rel: "noopener", title: n.sim ? "the screen as the reviewer saw it, with their mark in red" : "the page as the reviewer saw it, with their mark in red" },
-          h("img", { src: n.shot, loading: "lazy", alt: "screenshot of the note" }))
+        safeURL(n.shot) ? h("a", { class: "rv-shot", href: safeURL(n.shot), target: "_blank", rel: "noopener", title: n.sim ? "the screen as the reviewer saw it, with their mark in red" : "the page as the reviewer saw it, with their mark in red" },
+          h("img", { src: safeURL(n.shot, true), loading: "lazy", alt: "screenshot of the note" }))
           : n.shot_note ? h("div", { class: "rv-shotnote" }, n.shot_note === "rendering" ? "making a screenshot…" : n.shot_note) : null),
       h("div", { class: "rv-acts" },
         open ? h("button", { type: "button", onclick: () => setStatus(n, "dismissed") }, "dismiss") : null,
@@ -4083,7 +4108,7 @@ function reviewPanel(tid, onChange) {
         h("b", {}, rv.title || rv.id),
         h("span", { class: "rv-ago" }, rv.stopped ? "stopped" : "round " + (rv.round + 1) + (rv.kind === "sim" ? " · 📱 " + (rv.device_name || "iOS simulator") : " · port " + rv.port) + (rv.placement === "host" ? " on this host" : "")),
         h("span", { class: "spacer" }),
-        !rv.stopped && rv.url ? h("a", { class: "rv-open", href: rv.url, target: "_blank", rel: "noopener" }, "open ↗") : null,
+        !rv.stopped && safeURL(rv.url) ? h("a", { class: "rv-open", href: safeURL(rv.url), target: "_blank", rel: "noopener" }, "open ↗") : null,
         !rv.stopped ? h("button", { type: "button", onclick: () => { sharing = rv.id; shared = null; draw(); } }, "share…") : null,
         !rv.stopped ? h("button", { type: "button", class: "danger", onclick: () => { if (confirm("Stop this review? Its links stop working.")) act(() => api("DELETE", `/api/threads/${tid}/reviews/${rv.id}`)); } }, "stop") : null),
       !rv.stopped && !rv.url && rv.url_error ? h("div", { class: "err-line" }, rv.url_error) : null,
@@ -4652,8 +4677,17 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const textOf = (c) => typeof c === "string" ? c : Array.isArray(c) ? c.map(p => p.type === "text" ? p.text : "[" + p.type + "]").join("\n") : JSON.stringify(c, null, 2);
   const clip = (s, n = 20000) => s.length > n ? s.slice(0, n) + `\n… ${s.length - n} more characters` : s;
 
-  function render(ev) {
+  // src is who stored the event: "rux", or "runner" (the guest). rux's own events (rux_…) are
+  // drawn only from rux; a runner's are its agent's stream and the few about itself.
+  function render(ev, src) {
+    if (typeof ev.type !== "string" || (ev.type.startsWith("rux_") && src !== "rux" && !RUNNER_RUX.has(ev.type))) return;
     switch (ev.type) {
+      case "rux_imported": { // a turn the guest reported that rux didn't queue (typed in a native session): its text, not yours
+        owed = 0;
+        const ub = h("div", { class: "ub" }, ev.text || "");
+        startTurn(h("div", { class: "ubub imported" }, h("span", { class: "who" }, ev.via === "native" ? "typed in the native session" : "reported by the guest", stamp(curTs)), h("div", { class: "user" }, ub)));
+        break;
+      }
       case "rux_setup":
         if (ws && !ws.mark.textContent) { ws.line(ev.text); break; }
         if (!setup) { setup = logStep("guest", "#"); setup.argEl.textContent = "setting up…"; }
@@ -4715,13 +4749,15 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       }
       case "rux_asset": {
         if (ev.quiet) break;
-        const cap = h("div", { class: "cap" }, ev.caption || ev.name, h("a", { href: ev.url + "?download" }, fmtSize(ev.size || 0) + " ↓"));
+        const url = safeURL(ev.url); // a shared file: a path on this origin
+        const cap = h("div", { class: "cap" }, ev.caption || ev.name, url ? h("a", { href: url + (url.includes("?") ? "&" : "?") + "download" }, fmtSize(ev.size || 0) + " ↓") : null);
         let body;
-        if (ev.inline && ev.mime?.startsWith("image/")) {
-          body = h("img", { src: ev.url, alt: ev.caption || ev.name, loading: "lazy", onclick: () => openImage(ev.url, ev.name) });
+        if (!url) body = h("span", { class: "file" }, "▤ " + (ev.name || "file"));
+        else if (ev.inline && ev.mime?.startsWith("image/")) {
+          body = h("img", { src: url, alt: ev.caption || ev.name, loading: "lazy", onclick: () => openImage(url, ev.name) });
           body.addEventListener("load", () => { if (caughtUp && atBottom()) main.scrollTop = main.scrollHeight; });
-        } else if (ev.inline && ev.mime?.startsWith("video/")) body = h("video", { src: ev.url, controls: true, playsinline: true, preload: "metadata" });
-        else body = h("a", { class: "file", href: ev.url, target: "_blank", rel: "noopener" }, "▤ " + ev.name);
+        } else if (ev.inline && ev.mime?.startsWith("video/")) body = h("video", { src: url, controls: true, playsinline: true, preload: "metadata" });
+        else body = h("a", { class: "file", href: url, target: "_blank", rel: "noopener" }, "▤ " + ev.name);
         add(h("div", { class: "asset" }, cap, body));
         break;
       }
@@ -4747,7 +4783,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
         else add(h("div", { class: "rv-card" }, h("span", {}, "🔎"), h("b", {}, ev.title || "review"),
           h("span", { class: "rv-ago" }, ev.state === "again" ? `round ${(ev.round || 0) + 1} · the agent made changes` : ev.kind === "sim" ? `📱 ${ev.device_name || "iOS simulator"}` : `the agent's dev server, port ${ev.port}`),
           h("span", { class: "spacer" }),
-          ev.url && !isGuest() ? h("a", { href: ev.url, target: "_blank", rel: "noopener" }, "open ↗") : null,
+          safeURL(ev.url) && !isGuest() ? h("a", { href: safeURL(ev.url), target: "_blank", rel: "noopener" }, "open ↗") : null,
           isGuest() ? null : h("button", { type: "button", onclick: () => openReviews() }, "notes & sharing")));
         rvSoon(); break;
       }
@@ -4767,7 +4803,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       case "rux_queued":
         if (!ev.mid || announced.has(ev.mid) || queued.has(ev.mid)) break;
         { const el = h("div", { class: "user queued" }, h("div", {}, ev.text || "",
-            (ev.images || []).length ? h("div", { class: "imgs" }, ...ev.images.map(u => h("img", { src: u, loading: "lazy" }))) : null, fileChips(ev.files),
+            (ev.images || []).length ? h("div", { class: "imgs" }, ...ev.images.map(u => safeURL(u, true)).filter(Boolean).map(u => h("img", { src: u, loading: "lazy" }))) : null, fileChips(ev.files),
             h("div", { class: "qnote" }, "sent · waiting for the agent")));
           queued.set(ev.mid, el); renderInto.append(el);
           if (caughtUp && atBottom()) main.scrollTop = main.scrollHeight; }
@@ -4790,7 +4826,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
             : step("worker", ev.text.slice(6, 120), [h("pre", {}, ev.text.slice(6))], "#");
           s.el.classList.add("wake"); startTurn(s.el);
         } else {
-          const imgs = (ev.images || []).length ? h("div", { class: "imgs" }, ...ev.images.map(u => h("img", { src: u, loading: "lazy", onclick: () => openImage(u) }))) : null, files = fileChips(ev.files);
+          const imgs = (ev.images || []).length ? h("div", { class: "imgs" }, ...ev.images.map(u => safeURL(u, true)).filter(Boolean).map(u => h("img", { src: u, loading: "lazy", onclick: () => openImage(u) }))) : null, files = fileChips(ev.files);
           const prs = prCards(ev.text);
           startTurn(ev.text?.trim() || imgs || files ? userBubble(ev.text || null, imgs || files || prs ? [imgs || files ? h("div", { class: "atts" }, imgs, files) : null, prs] : null) : h("div", { hidden: true }));
         }
@@ -4838,7 +4874,8 @@ function showThread(id, proj = null, sub = null, opts = {}) {
           setMark(s.mark, !p.is_error);
           const parts = Array.isArray(p.content) ? p.content : [];
           for (const c of parts) if (c.type === "image" && (c.source?.type === "base64" || c.source?.type === "url") && /^image\/(png|jpeg|gif|webp)$/.test(c.source.media_type || "")) {
-            const src = c.source.type === "url" ? c.source.url : `data:${c.source.media_type};base64,${c.source.data}`;
+            const src = safeURL(c.source.type === "url" ? c.source.url : `data:${c.source.media_type};base64,${c.source.data}`, true);
+            if (!src) continue;
             s.det.append(h("img", { src, loading: "lazy", onclick: () => openImage(src) }));
             s.el.classList.add("open"); // an image Claude looked at is worth showing
           }
@@ -4887,7 +4924,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       renderInto = box;
       let n = 0;
       for (const se of pg.events) {
-        lastId = se.id; curEv = se.id; curTs = se.ts; render(se.ev || {});
+        lastId = se.id; curEv = se.id; curTs = se.ts; render(se.ev || {}, se.src);
         if (++n % 40 === 0) { await new Promise(r => setTimeout(r)); if (closed) return; }
       }
       renderInto = tx; tx.append(box);
@@ -4906,7 +4943,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       owed = 0;
       const box = h("div", { class: "older" });
       renderInto = box; setup = stderr = ws = null;
-      for (const se of pg.events) { curEv = se.id; curTs = se.ts; render(se.ev || {}); }
+      for (const se of pg.events) { curEv = se.id; curTs = se.ts; render(se.ev || {}, se.src); }
       while (turns.length) endTurn(null);
       turns.push(...saved.turns); renderInto = tx;
       ({ owed, setup, stderr, ws, curModel, curEv, curTs } = saved);
@@ -4929,8 +4966,8 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       lastId = se.id;
       const ev = se.ev || {};
       curEv = se.id; curTs = se.ts;
-      render(ev);
-      if (ev.type === "rux_status" || ev.type === "rux_runner_connected" || ev.type === "rux_runner_disconnected" || ev.type === "rux_guest") refresh();
+      render(ev, se.src);
+      if (se.src === "rux" && (ev.type === "rux_status" || ev.type === "rux_runner_connected" || ev.type === "rux_runner_disconnected" || ev.type === "rux_guest")) refresh();
     };
     es.addEventListener("caughtup", () => {
       if (caughtUp) return;
@@ -5194,7 +5231,7 @@ function resultsView(task, { onPick, onCombine, onApproval } = {}) {
     if (pick) {
       out.push(h("div", { class: "pnote2 kept", "data-pick": pick.agent },
         h("div", { class: "al-h" }, h("span", { class: "al-k" }, "◆ picked"), h("span", { class: "al-t" }, pick.agent + (pick.branch ? " · " + pick.branch : "")),
-          pick.pr_url ? h("a", { class: "btn sm", href: pick.pr_url, target: "_blank", rel: "noopener" }, prLabel(pick) + " ↗") : null, h("span", { class: "pill" }, "not merged")),
+          pick.pr_url ? h("a", { class: "btn sm", href: safeURL(pick.pr_url), target: "_blank", rel: "noopener" }, prLabel(pick) + " ↗") : null, h("span", { class: "pill" }, "not merged")),
         h("div", { class: "al-q" }, [pick.by === "auto" ? "auto-picked on rux's own evidence" : pick.asked ? "you confirmed it (" + (pick.asked === "auto" ? "auto-pick" : "the orchestrator") + " asked)" : "you picked it",
           pick.reason ? ": " + pick.reason : "", pick.commit ? " · commit " + short(pick.commit) : "", pick.merged ? ` · ${pick.from} on ${pick.branch}, built from the base (${pick.merged})` : "", pick.error ? " · " + pick.error : "", (pick.stopped || []).length ? " · stopped " + pick.stopped.join(", ") : "",
           pick.previous ? ` · switched from ${pick.previous}` : "", ". Merging is yours; pick another to switch."].join(""))));
@@ -5251,10 +5288,10 @@ function resultsView(task, { onPick, onCombine, onApproval } = {}) {
           h("div", {}, engBadge(a))),
         ...rows,
         r ? h("div", { class: "cb" }, md(r.summary || "")) : null,
-        h("div", { class: "cf" }, pickBtn, picked && pick.pr_url ? h("a", { class: "btn sm quiet", href: pick.pr_url, target: "_blank", rel: "noopener" }, prLabel(pick) + " ↗") : null,
+        h("div", { class: "cf" }, pickBtn, picked && pick.pr_url ? h("a", { class: "btn sm quiet", href: safeURL(pick.pr_url), target: "_blank", rel: "noopener" }, prLabel(pick) + " ↗") : null,
           h("a", { class: "btn sm quiet", href: agentHref(task, a.name) }, "transcript"),
           a.placement === "shared" && !a.read_only ? h("button", { type: "button", class: "btn sm quiet", "data-diff": a.name, title: "its worktree branch's diff, read in the task's guest", onclick: () => showDiff(task, a.name) }, "diff")
-            : c.diff_url ? h("a", { class: "btn sm quiet", href: c.diff_url, target: "_blank", rel: "noopener", title: "the branch's diff on GitHub" }, "diff ↗") : null)));
+            : c.diff_url ? h("a", { class: "btn sm quiet", href: safeURL(c.diff_url), target: "_blank", rel: "noopener", title: "the branch's diff on GitHub" }, "diff ↗") : null)));
     }
     if (take.length) {
       const who = (pick && cols.find(c => c.agent.name === pick.agent)) || rec || cols[0];
@@ -5799,7 +5836,7 @@ const PR_ICON = ["M6 3v12", "M6 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "M6 7a2 2 0 1 
 let prSeen = null; // IntersectionObserver: a card back in view refreshes
 function prCard(repo, number, text = "") {
   const url = `https://github.com/${repo}/pull/${number}`;
-  const el = h("a", { class: "prcard", href: url, target: "_blank", rel: "noopener noreferrer", "data-pr": prKey(repo, number) });
+  const el = h("a", { class: "prcard", href: safeURL(url), target: "_blank", rel: "noopener noreferrer", "data-pr": prKey(repo, number) });
   el._repo = repo; el._n = number;
   el.addEventListener("click", (e) => e.stopPropagation());
   drawPR(el);
