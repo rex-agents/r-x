@@ -3526,7 +3526,7 @@ function showPack() {
       const create = packSel.create === "#/new-project" ? "&create=project"
         : packSel.create ? "&create=thread&project=" + packSel.create.slice("#/new/p/".length) : "";
       const want = "#/home/" + path + "?view=" + (dailyOn() ? "daily" : "all") + (mode === "tree" ? "&layout=tree" : "") + create;
-      if (!homeRoute(location.hash)) return;
+      if (!homeRoute(location.hash) || (location.hash || "#/") !== lastWork) return;
       lastWorkHome = want;
       if (location.hash === want) return;
       history[how === "push" && location.hash && location.hash !== "#/" ? "pushState" : "replaceState"](null, "", want);

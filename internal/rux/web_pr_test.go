@@ -35,7 +35,7 @@ func TestWebPRCards(t *testing.T) {
 
 	b := startChrome(t)
 	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1100, "height": 1500, "deviceScaleFactor": 1, "mobile": false})
-	b.navigate(srv.URL + "/#/t/t1")
+	b.navigate(srv.URL + "/?panel&bar&work-panel#/t/t1")
 	const cards = `[...document.querySelectorAll(".tx .prcard")]`
 	var got []string
 	want := []string{"o/r#1 pr-open", "o/r#5 pr-open", "o/r#1 pr-open", "o/r#2 pr-draft", "o/r#3 pr-merged", "o/r#4 pr-closed", "o/r#5 pr-open", "o/private#9 plain", "o/r#3 pr-merged"}
