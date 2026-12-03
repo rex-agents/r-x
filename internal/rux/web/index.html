@@ -1459,6 +1459,7 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 }
 .daily-lead-icon, .daily-lead-chevron, .daily-lead-mobile-meta { display: none; }
 .daily-row-icon, .daily-row-count { display: none; }
+.daily-sidebar-footer { display: none; }
 .work-projects, .daily-earlier { display: contents; }
 .all-time-project-label { display: none; }
 @media (min-width: 1100px) {
@@ -1479,6 +1480,11 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
   .pack.split.daily .daily-lead-icon { color: var(--accent); }
   .pack.split.daily .l1 .dot { order: 2; }
   .pack.split.daily .daily-row-count { display: inline; color: var(--muted); font-size: 11px; white-space: nowrap; }
+  .pack.split.daily .daily-sidebar-footer { display: flex; flex: none; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+  .daily-sidebar-footer a { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-left: auto; border-radius: 6px; }
+  .daily-sidebar-footer a:hover { background: var(--raise); }
+  .pack.split.daily .today { padding-top: 36px; }
+  .pack.split.daily .today .tm { width: 180px; }
 }
 @media (max-width: 599px) {
   .pack.all-time .plist { padding-inline: 16px; gap: 0; }
@@ -2744,7 +2750,11 @@ function showPack() {
     h("button", { type: "button", class: "palette-trigger", "aria-label": "Search threads, agents, commands", onclick: openPalette },
       ico(SEARCH_ICON, 16), "Threads, agents, commands"));
   const sidebarSearch = h("button", { type: "button", class: "palette-trigger sidebar-search", onclick: openPalette }, ico(SEARCH_ICON, 15), h("span", {}, "Search or run a command"), h("kbd", {}, "⌘K"));
-  const root = h("div", { class: "pack" }, h("div", { class: "pack-main" }, sidebarSearch, bannerBox, todayHead, body), panelBox);
+  const sidebarStatus = h("span");
+  const sidebarDot = h("span", { class: "dot", "aria-hidden": "true" });
+  const sidebarFooter = h("div", { class: "daily-sidebar-footer" }, sidebarDot, sidebarStatus,
+    h("a", { href: "#/settings", "aria-label": "Settings" }, ico("M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2m10-10 2-2", 16)));
+  const root = h("div", { class: "pack" }, h("div", { class: "pack-main" }, sidebarSearch, bannerBox, todayHead, body, sidebarFooter), panelBox);
   const splitMq = matchMedia("(min-width: 1100px)");
   const split = () => layout() === "list" && splitMq.matches;
   const daily = () => layout() === "list" && dailyOn();
@@ -3172,6 +3182,8 @@ function showPack() {
       const td = ds?.days?.[0], today = ds?.today;
       const lead = todaysLead();
       const working = all.filter(isWorking).length;
+      sidebarDot.className = "dot " + leaderDot;
+      sidebarStatus.textContent = `${p.degraded ? "Disconnected" : "Live"} · ${working} of ${all.length} working`;
       todaySummary.textContent = [td?.short, `${working} of ${all.length} working`].filter(Boolean).join(" · ");
       rows.push(h("div", { class: "dsec daily-date" }, h("b", {}, "Today"), h("span", {}, td?.short || "")));
       const leadStatus = !lead ? "fresh session" : lead.status === "running" ? "working" : lead.status === "idle" ? "session ready" : lead.status;
