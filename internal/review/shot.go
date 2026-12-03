@@ -75,6 +75,7 @@ type Renderer struct {
 
 	once  sync.Once
 	base  string
+	proxy string // the browser's proxy (shotnet.go)
 	err   error
 	mu    sync.Mutex
 	jobs  map[string]*shotJob
@@ -106,6 +107,11 @@ func (r *Renderer) start() error {
 			return
 		}
 		r.base = "http://" + ln.Addr().String()
+		// The browser reaches nothing local but this listener (shotnet.go).
+		if r.proxy, r.err = newShotProxy(ln.Addr().String()).start(); r.err != nil {
+			ln.Close()
+			return
+		}
 		go http.Serve(ln, &Host{Mode: Render, Reviews: r.Reviews, render: r})
 	})
 	return r.err
@@ -179,8 +185,11 @@ func (r *Renderer) chromium(ctx context.Context, pageURL string, vp Viewport, ua
 	defer os.RemoveAll(dir)
 	args := []string{"--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + filepath.Join(dir, "profile"),
 		"--no-first-run", "--no-default-browser-check", "--disable-gpu", "--disable-dev-shm-usage", "--hide-scrollbars",
-		"--mute-audio", "--disable-extensions", "--disable-background-networking", "--disable-sync", "--password-store=basic",
-		"about:blank"}
+		"--mute-audio", "--disable-extensions", "--disable-background-networking", "--disable-sync", "--password-store=basic"}
+	if r.proxy == "" {
+		return nil, errors.New("screenshots need the renderer's proxy")
+	}
+	args = append(append(args, chromiumProxyArgs(r.proxy)...), "about:blank")
 	if runtime.GOOS == "linux" && os.Geteuid() == 0 {
 		// Chromium won't start its sandbox as root. The page is the agent's app, which the
 		// developer opens in their own browser anyway, but outside root the sandbox stays on.
