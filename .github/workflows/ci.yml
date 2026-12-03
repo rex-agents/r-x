@@ -39,18 +39,38 @@ jobs:
         with:
           version: "~> v2"
           args: check
+      # Signs checksums.txt with the release key, as a tag would. Pull requests from forks get no
+      # secrets, so their snapshots skip signing rather than fail in signsum.
+      - name: Choose whether to sign
+        id: sign
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -n "$RELEASE_SIGNING_KEY" ]; then
+            echo "skip=before" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::RELEASE_SIGNING_KEY isn't available to this run, so the snapshot's checksums.txt isn't signed."
+            echo "skip=before,sign" >> "$GITHUB_OUTPUT"
+          fi
       - uses: goreleaser/goreleaser-action@v6
         with:
           version: "~> v2"
-          args: release --snapshot --clean --skip=before
+          args: release --snapshot --clean --skip=${{ steps.sign.outputs.skip }}
         env:
           HOMEBREW_TAP_KEY: ""
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+      - name: Verify the checksums signature
+        if: steps.sign.outputs.skip == 'before'
+        run: |
+          key=$(sed -n 's/^const ReleaseKey = "\(.*\)"$/\1/p' internal/selfupdate/releasekey.go)
+          [ -z "$key" ] || go run ./tools/signsum verify dist/checksums.txt "$key"
       - uses: actions/upload-artifact@v4
         with:
           name: r-x-snapshot
           path: |
             dist/*.tar.gz
             dist/checksums.txt
+            dist/checksums.txt.sig
           retention-days: 7
 
   integration:
