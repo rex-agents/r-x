@@ -365,6 +365,7 @@ func runServe(args []string) {
 	if err := s.loadThreads(); err != nil {
 		log.Fatal(err)
 	}
+	s.adoptAllWorkers() // workers an older rux left with a replaced manager
 	if err := s.loadProjects(); err != nil {
 		log.Fatal(err)
 	}
@@ -1102,6 +1103,9 @@ func (s *server) createThread(req createReq) (*thread, error) {
 	s.threads[id] = t
 	s.mu.Unlock()
 	s.attach(t)
+	if meta.Kind == "manager" {
+		s.adoptWorkers(meta.Project) // the new manager takes over the replaced one's workers
+	}
 	t.mu.Lock()
 	t.queuePromptLocked() // the first message waits for the runner, however long the guest takes
 	t.mu.Unlock()

@@ -477,7 +477,7 @@ func TestDailyDump(t *testing.T) {
 	m = bootWith(t, dailyManagersFixture)
 	selectRow(t, m, "day:2026-11-27")
 	press(m, "enter")
-	shot("6. managers: today's current and replaced-with-a-live-thread; yesterday's expanded", m)
+	shot("6. one manager per project: a replaced manager's live worker is the project's thread; yesterday expanded", m)
 	if err := os.WriteFile(p, []byte(b.String()), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -583,31 +583,41 @@ func TestDailyArchivedCounts(t *testing.T) {
 	}
 }
 
-// dailyManagersFixture gives today a current manager (r-x) and a replaced one whose worker is
-// still live (chrisdmacrae.com), and yesterday its project's manager.
+// dailyManagersFixture is the user's report: r-x has its manager, plus a replaced one (m-rux-old)
+// whose worker is still live today, and inreachxr's manager worked today with no threads of its
+// own that day (only that earlier manager's live worker, t-inr-live), and yesterday too.
 func dailyManagersFixture() (authapi.Pack, authapi.Days) {
 	pack, days := dailyFixture()
 	ts := &pack.Authorities[0].Threads
 	*ts = append(*ts,
-		authapi.ThreadSummary{ID: "m-inr", Project: pInreach, Title: "inreach · manager", Status: "idle", Authority: "mac", Kind: "manager", Updated: at(26 * time.Hour)},
-		authapi.ThreadSummary{ID: "t-live", Project: pSite, Title: "Dark mode", Status: "running", Authority: "mac", Parent: "m-site", Updated: at(time.Minute)})
+		authapi.ThreadSummary{ID: "m-rux-old", Project: pRux, Title: "r-x · manager", Status: "destroyed", Authority: "mac", Kind: "manager", Updated: at(30 * time.Hour)},
+		authapi.ThreadSummary{ID: "t-live", Project: pRux, Title: "Dark mode", Status: "running", Authority: "mac", Parent: "m-rux-old", Updated: at(time.Minute)},
+		authapi.ThreadSummary{ID: "m-inr", Project: pInreach, Title: "inreach · manager", Status: "asleep", Authority: "mac", Kind: "manager", Updated: at(time.Hour)})
 	today, yday := &days.Days[0], &days.Days[1]
-	today.Threads = append(today.Threads, authapi.DayThread{ID: "t-live", Title: "Dark mode", Project: pSite, Status: "running", Parent: "m-site", Last: at(time.Minute)})
-	today.Managers = []authapi.DayManager{
-		{ID: "m-site", Project: pSite, Status: "destroyed", Live: 1},
-		{ID: "m-rux", Project: pRux, Status: "idle", Current: true, Last: at(time.Hour)},
+	today.Threads = append(today.Threads, authapi.DayThread{ID: "t-live", Title: "Dark mode", Project: pRux, Status: "running", Parent: "m-rux-old", Last: at(time.Minute)})
+	for i := range today.Projects {
+		if today.Projects[i].ID == pRux {
+			today.Projects[i].Threads++
+			today.Projects[i].ManagerActive = true
+		}
 	}
-	yday.Managers = []authapi.DayManager{{ID: "m-inr", Project: pInreach, Status: "idle", Current: true, Last: at(26 * time.Hour)}}
+	today.Projects = append(today.Projects, authapi.DayProject{ID: pInreach, Name: pInreach, Manager: "asleep", ManagerActive: true})
+	yday.Projects[0].ManagerActive = true
 	return pack, days
 }
 
-// Each day lists the managers active on it under their projects; a dead or replaced manager
-// that still has live threads shows with them under it.
+// A project's managers are never rows: the project row stands for its manager (enter opens it),
+// a replaced manager's live worker is one of the project's threads, and a project whose manager
+// alone worked that day still shows, with no threads.
 func TestDailyManagers(t *testing.T) {
 	m := bootWith(t, dailyManagersFixture)
 	l := leftCol(m)
-	order := []string{pSite, "◆ chrisdmacrae/chrisdmacrae.com · earlier manager", "earlier manager · destroyed · 1 live thread",
-		"│   │ ● Dark mode", "Green accent color", pRux, "◆ rex-agents/r-x · manager", "manager · idle · 1h", "Tree rendering setting"}
+	for _, bad := range []string{"◆", "earlier manager", "· manager", "live thread"} {
+		if strings.Contains(l, bad) {
+			t.Fatalf("the list has a manager row (%q):\n%s", bad, l)
+		}
+	}
+	order := []string{pRux, "manager idle · 4 threads", "Tree rendering setting", "│ ● Dark mode", pInreach, "manager asleep · 0 threads"}
 	at := 0
 	for _, s := range order {
 		i := strings.Index(l[at:], s)
@@ -619,38 +629,25 @@ func TestDailyManagers(t *testing.T) {
 	if strings.Count(l, "Dark mode") != 1 {
 		t.Fatalf("the replaced manager's thread is listed twice:\n%s", l)
 	}
-	// A manager row opens its own conversation.
-	selectRow(t, m, "m:2026-11-28:m-site")
-	if m.convID != "m-site" {
-		t.Fatalf("the panel is on %q", m.convID)
+	for _, r := range m.dayRows() {
+		if r.kind == rowThread && r.th.ID == "t-live" && r.proj.ID != pRux {
+			t.Fatalf("t-live is under %q", r.proj.ID)
+		}
 	}
-	if !strings.Contains(plain(m.View()), "daily › chrisdmacrae/chrisdmacrae.com › earlier manager") {
-		t.Errorf("the crumb:\n%s", plain(m.View()))
+	// The project row opens the project's manager.
+	selectRow(t, m, "proj:"+pInreach)
+	if n := m.dayNode(); n == nil || n.kind != colProject {
+		t.Fatalf("the project row's node: %+v", n)
 	}
 
-	// An earlier day: its manager under its project, once expanded; left folds back to the day.
-	if strings.Contains(leftCol(m), "up360inc/inreachxr · manager") {
-		t.Fatal("yesterday's manager shows before it's expanded")
-	}
+	// An earlier day: the project, with no manager row, in the list and the past pane.
 	selectRow(t, m, "day:2026-11-27")
 	press(m, "enter")
 	l = leftCol(m)
-	if i, j := strings.Index(l, "▭ up360inc/inreachxr"), strings.Index(l, "◆ up360inc/inreachxr · manager"); i < 0 || j < i || !strings.Contains(l, "manager · idle") {
-		t.Fatalf("yesterday's manager:\n%s", l)
+	if !strings.Contains(l, "▭ up360inc/inreachxr") || strings.Contains(l, "◆") {
+		t.Fatalf("yesterday:\n%s", l)
 	}
-	press(m, "down")
-	if m.day.key != "m:2026-11-27:m-inr" || m.convID != "m-inr" {
-		t.Fatalf("down from yesterday: %q, panel %q", m.day.key, m.convID)
-	}
-	if v := plain(m.View()); !strings.Contains(v, "daily › yesterday · fri, nov 27 › up360inc/inreachxr › manager") {
-		t.Errorf("the crumb:\n%s", v)
-	}
-	press(m, "left")
-	if m.day.key != "day:2026-11-27" || m.day.open["2026-11-27"] {
-		t.Fatalf("left: %q open %v", m.day.key, m.day.open)
-	}
-	// The past pane lists it in its project's box.
-	if v := plain(m.View()); !strings.Contains(v, "◆ manager") {
-		t.Errorf("the past pane has no manager:\n%s", v)
+	if v := plain(m.View()); strings.Contains(v, "◆") || strings.Contains(v, "earlier manager") {
+		t.Errorf("the past pane lists a manager:\n%s", v)
 	}
 }
