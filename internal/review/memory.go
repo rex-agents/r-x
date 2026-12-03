@@ -12,13 +12,14 @@ type Memory struct {
 	reviews  map[string]Review
 	upstream map[string]*url.URL
 	notes    map[string][]Feedback
+	tokens   map[string]string
 	// OnNote, when set, is called with each stored note.
 	OnNote func(Feedback)
 }
 
 // NewMemory returns an empty Memory.
 func NewMemory() *Memory {
-	return &Memory{reviews: map[string]Review{}, upstream: map[string]*url.URL{}, notes: map[string][]Feedback{}}
+	return &Memory{reviews: map[string]Review{}, upstream: map[string]*url.URL{}, notes: map[string][]Feedback{}, tokens: map[string]string{}}
 }
 
 // Add starts a review of the app at upstream.
@@ -27,6 +28,20 @@ func (m *Memory) Add(rv Review, upstream *url.URL) {
 	defer m.mu.Unlock()
 	m.reviews[rv.ID] = rv
 	m.upstream[rv.ID] = upstream
+}
+
+// SetSimToken sets the launch token the host sends to a sim review's helper.
+func (m *Memory) SetSimToken(id, token string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.tokens[id] = token
+}
+
+// SimToken is the launch token set with SetSimToken, or "".
+func (m *Memory) SimToken(_ context.Context, id string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.tokens[id], nil
 }
 
 // SetStatus changes a note's status, as the developer's queue would.

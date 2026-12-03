@@ -82,6 +82,13 @@ type Reviews interface {
 	Notes(id string) ([]Feedback, error)
 }
 
+// SimTokens is implemented by a Reviews whose sim reviews' helper (rox-simd) needs its launch
+// token. The host adds it to its own requests to the helper; reviewers' browsers never get it.
+type SimTokens interface {
+	// SimToken is the helper's current launch token, or "" when it needs none.
+	SimToken(ctx context.Context, id string) (string, error)
+}
+
 // Host serves reviews on one listener.
 type Host struct {
 	Mode    Mode
