@@ -4,9 +4,12 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSecretScrubberEncodings(t *testing.T) {
@@ -67,5 +70,45 @@ func TestSandboxEnvDropsListedSecrets(t *testing.T) {
 		if !slices.Contains(env, kept) {
 			t.Errorf("%s missing: %v", kept, env)
 		}
+	}
+}
+
+// An action run: its secrets are in its environment, RUX_SECRET_NAMES lists those rux sandbox
+// drops (not the ones sandbox_secrets keeps), and its output and summary are scrubbed, also a
+// secret printed across two lines.
+func TestActionRunSecretsEnvAndScrubbing(t *testing.T) {
+	s, _ := resourceServer(t)
+	t.Cleanup(func() { settle(t, s) })
+	s.vaults = map[string]VaultSource{"local": &fakeVault{secrets: map[string]string{"API_KEY": "k3y-0123456789", "SIGN_KEY": "s1gn-abcdefghij"}}}
+	s.mu.Lock()
+	p := s.ensureProjectLocked("https://github.com/acme/app.git")
+	s.mu.Unlock()
+	th, err := s.createThread(createReq{Project: p.ID, Prompt: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := dataTempDir(t)
+	s.tools = newToolHost(dir)
+	script := `echo "names=$RUX_SECRET_NAMES"; echo "raw $API_KEY"; printf '%s' "$SIGN_KEY" | base64; ` +
+		`echo "half k3y-01234"; echo "56789 end"; echo "done $API_KEY" > "$RUX_RESULT"`
+	spec := &toolSpec{Name: "t", Approval: "none", Secrets: []string{"API_KEY", "SIGN_KEY"}, SandboxSecrets: []string{"SIGN_KEY"},
+		Run: script, Dir: dir, timeout: time.Minute}
+	run := &toolRun{ID: "r1", Tool: "t", Thread: th.view().ID, notify: make(chan struct{}), state: "starting"}
+	work := filepath.Join(dir, "runs", "r1")
+	os.MkdirAll(work, 0o700)
+	s.execRun(run, spec, p, th, work, map[string]string{}, &runRequest{})
+	run.mu.Lock()
+	out, summary := strings.Join(run.lines, "\n"), run.summary
+	run.mu.Unlock()
+	if !strings.Contains(out, "names=API_KEY") || strings.Contains(out, "names=API_KEY,SIGN_KEY") {
+		t.Errorf("RUX_SECRET_NAMES: %s", out)
+	}
+	for _, leak := range []string{"k3y-0123456789", base64.StdEncoding.EncodeToString([]byte("s1gn-abcdefghij")), "k3y-01234", "56789 end"} {
+		if strings.Contains(out, leak) {
+			t.Errorf("output has %q:\n%s", leak, out)
+		}
+	}
+	if !strings.Contains(out, " end") || strings.Contains(summary, "k3y") || !strings.Contains(summary, "done") {
+		t.Errorf("output %q summary %q", out, summary)
 	}
 }
