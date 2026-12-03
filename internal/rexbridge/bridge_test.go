@@ -174,3 +174,9 @@ func TestStablePathKeepsLinks(t *testing.T) {
 		t.Errorf("StablePath(%s) = %s", link, got)
 	}
 }
+
+func TestExtraActionsAreCounted(t *testing.T) {
+	if ExtraActions("rox") != 1 || ExtraActions("rix") != 0 {
+		t.Errorf("extra actions: rox %d, rix %d", ExtraActions("rox"), ExtraActions("rix"))
+	}
+}

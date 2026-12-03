@@ -1,6 +1,6 @@
 # Rex extensions audit: rox-rex and rux
 
-Date: 2026-12-03, on main at 5e85a88. Suggestions only; nothing here has been changed.
+Date: 2026-12-03, on main at 5e85a88. The fixes are on fix/rex-actions; see [After the fixes](#after-the-fixes-branch-fix-rex-actions) for the re-run.
 
 There are two passes. **Part 1 (feasibility)** ran every action the way a user does. **Part 2** (further down) is the earlier static audit: what to keep, change, remove or add.
 
@@ -212,6 +212,43 @@ Verdict: **works** (no change) · **small fix** (works as designed after an S ch
 ### Can't work in Rex?
 
 No action is infeasible in Rex. Every failure has a cause in the bridge, and a fix in it or in a rux flag declaration. The removals proposed above are for value, not feasibility (see Part 2). The picker steps (`no_client` without an app attached) are the one gap left: they need a run in the Rex app.
+
+## After the fixes (branch fix/rex-actions)
+
+The same run was repeated after the fixes, in a fresh environment with the new binaries: `rex do -s SESSION -b BLOCK --origin palette ACTION …` for every action, from a block in the `demo` checkout, against one real docker guest. Each split was captured. No app was attached, so confirmations and pickers answer `no_client`. Those actions were given their arguments, and the ones that ask first were also run with `--origin cli`, which doesn't ask, to check what they do.
+
+Fourteen actions were removed (listed below) and one was added (`rox_open_port`): 95 − 14 + 1 = 82.
+
+| Outcome | Before (95) | After (82: rox 31, rix 19, rux 32) |
+| --- | --- | --- |
+| Works, output visible | 33 | 82 |
+| Works silently | 21 | 0 |
+| Does nothing | 24 | 0 |
+| Errors | 17 | 0 |
+| Hangs | 0 | 0 |
+
+"Works" includes six actions that stop with a clear message because the test machine lacks the tool they need: no `vi` (`rox_config`, `rix_config`), Tailscale (`rox_serve_add`, `rox_funnel_add`), systemd (`rox_service_install`), or a tailnet address (`rox_add_remote_host`). It also includes `rox_add`, whose test repository has no `main`. Each counted as "works (env)" before too.
+
+What changed for the user:
+
+- **Rux: List Threads** opens a split with the thread table. Every quick command does the same from the palette or a key. From `rex do` it still returns the output, falling back to stderr when stdout is empty, so `rox_funnel_ls` and `rix_key_ls` no longer return `null`.
+- Splits start in the pane's directory (from the block's foreground process). `rox_cp f.txt` and `rox_up --clone-here` work without `cwd_dir`.
+- With no session (a plain shell, or a key in a fresh app), an action opens a new session instead of failing with `session_id is required`.
+- **Rox: Down**, **Rox: Funnel Add**, **Rix: Secret Rm**, **Rix: Secret Import** and **Rux: Archive a Thread** ask first.
+- Thread actions (`usage`, `budget`, `archive`) pick from the threads, not the guests. Choice pickers' **Default** has an id. `rux_theme_use` offers the presets.
+- Switches that default to on can be turned off (`review=false` becomes `--review=false`). `rux_claude`/`rux_codex` take `lead`, `project` and `model`. `rux_project_zone|accounts` take `clear`. `rux_authority_logs` follows. `rux_authority_start` no longer offers `--foreground`, which never returned.
+- The hidden `rox add-remote-host` keeps its action, **Rox: Add a Guest to the Rex App**.
+- Modules run rox, rix and rux by their `PATH` links, not the versioned Homebrew files behind them. `rux update` rewrites both modules.
+- New: **Rox: Open a Guest Port in the Browser** (`rox_open_port`) tunnels a port and opens it in the app's browser. From `rex do` it returns the URL. In this run the tunnel and URL worked; opening the browser needs the app.
+
+Removed:
+
+- `rux_open_subagent` (`rux_open` lists sub-agents).
+- `rux_authority_tree`, `rux_authority_view`, `rux_authority_push_devices|revoke|contact`.
+- `rux_version`, `rux_theme`, `rux_theme_presets`.
+- `rox_skill_install`, `rox_self_update`, `rix_self_update`, `rix_migrate`, `rix_git_agent_sock`.
+
+Not checked here: the app's own rendering of a split and its pickers, and `client.url.open` (headless runs have no client to deliver it to).
 
 # Part 2: Static audit (first pass)
 

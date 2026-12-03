@@ -65,7 +65,7 @@ func InstallBridge(version string, reload bool) error {
 	for _, a := range actions {
 		counts[a.Program]++
 	}
-	ui.Done("Wrote %d rox and %d rix actions to %s", counts["rox"], counts["rix"], ui.Code(rexbridge.ModulePath(rexModule)))
+	ui.Done("Wrote %d rox and %d rix actions to %s", counts["rox"]+rexbridge.ExtraActions("rox"), counts["rix"]+rexbridge.ExtraActions("rix"), ui.Code(rexbridge.ModulePath(rexModule)))
 	if programs[0].Bin == "" {
 		ui.Warn("rox isn't on PATH, so its actions fail until it is. Rerun rox-rex install after installing it")
 	}

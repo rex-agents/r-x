@@ -750,3 +750,8 @@ rex.action{
 }
 `,
 }
+
+// ExtraActions is how many hand-written actions program has beyond its commands'.
+func ExtraActions(program string) int {
+	return strings.Count(extraActions[program], "\nrex.action{")
+}
