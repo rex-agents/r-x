@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -225,13 +226,37 @@ func TestPackEndToEnd(t *testing.T) {
 			return len(page.Events) > 0
 		})
 	}
-	// Messages and archive reach the owner too.
-	resp, _ := http.Post(a.app.URL+"/api/threads/"+idB+"/archive", "application/json", strings.NewReader(`{}`))
-	if resp.StatusCode/100 != 2 {
-		t.Errorf("archive through the leader: %d", resp.StatusCode)
+	// Acting on it goes to its own authority: through another one it's refused, there and on
+	// b's quorum listener, whichever member asks.
+	for _, path := range []string{"/archive", "/messages", "/destroy", "/budget"} {
+		resp, _ := http.Post(a.app.URL+"/api/threads/"+idB+path, "application/json", strings.NewReader(`{"text":"hi"}`))
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != 403 || !strings.Contains(string(body), "authority b") {
+			t.Errorf("%s through the leader: %d %s", path, resp.StatusCode, body)
+		}
 	}
-	resp.Body.Close()
-	waitUntil(t, "b's thread archived on b", 5*time.Second, func() bool { return b.s.get(idB).view().Archived })
+	for _, path := range []string{"/api/threads/" + idB + "/messages", "/api/threads/" + idB + "/archive", "/api/guests/x/down"} {
+		req, _ := http.NewRequest("POST", b.qURL+"/quorum/proxy"+path, strings.NewReader(`{"text":"hi"}`))
+		for k, v := range c.s.node.AuthHeader() {
+			req.Header[k] = v
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != 403 {
+			t.Errorf("a member's %s on b's quorum listener: %d", path, resp.StatusCode)
+		}
+	}
+	if b.s.get(idB).view().Archived {
+		t.Fatal("a member archived b's thread")
+	}
+	// A wake-up from an authority that runs no sub-agent of the thread is refused.
+	if err := c.s.quorumCall(ctx, "b", "/quorum/wake", map[string]string{"thread": idB, "text": "hi"}, nil); err == nil {
+		t.Error("c woke b's thread, which has no sub-agent on c")
+	}
 
 	// vault: leader. b's proxy asks the vault host for the key, and the audit names the thread.
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

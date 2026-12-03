@@ -343,6 +343,12 @@ func (s *server) ownerOf(ctx context.Context, id string) string {
 }
 
 func (s *server) proxyTo(owner string, w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		// The owning authority serves other members its threads to read, not to act on: a
+		// member's request can't carry its owner's say-so.
+		httpErr(w, 403, fmt.Sprintf("this runs on authority %s, which other authorities of the pack can read but not act on. Open rux on %s to do that", owner, owner))
+		return
+	}
 	base, ok := s.node.MemberURL(owner)
 	if !ok {
 		httpErr(w, 502, "no route to authority "+owner)
@@ -351,12 +357,6 @@ func (s *server) proxyTo(owner string, w http.ResponseWriter, r *http.Request) {
 	target, err := url.Parse(base)
 	if err != nil {
 		httpErr(w, 502, "bad URL for authority "+owner)
-		return
-	}
-	if r.Method != http.MethodGet {
-		// The owning authority serves other members its threads to read, not to act on: a
-		// member's request can't carry its owner's say-so.
-		httpErr(w, 403, fmt.Sprintf("this runs on authority %s, which other authorities of the pack can read but not act on. Open rux on %s to do that", owner, owner))
 		return
 	}
 	rp := &httputil.ReverseProxy{
