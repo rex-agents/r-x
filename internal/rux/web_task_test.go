@@ -612,18 +612,6 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.wait("the desktop sidebar view and footer controls", `document.querySelectorAll(".work-sidebar-brand .seg2 button").length === 3 &&
 		document.querySelectorAll(".daily-sidebar-footer a").length === 3 &&
 		!document.querySelector("#top [aria-label='Open full screen']")`)
-	p.b.eval(`document.querySelector("[aria-label='Collapse sidebar']").click()`, nil)
-	p.wait("a collapsed Work sidebar", `!document.querySelector(".pack-main").offsetWidth &&
-		document.querySelector("#work-sidebar-expand").offsetWidth > 0 &&
-		document.querySelector(".apanel").getBoundingClientRect().left === 0`)
-	p.shot("desktop-work-sidebar-collapsed.png")
-	p.b.eval(`document.querySelector("#work-sidebar-expand").click()`, nil)
-	p.wait("an expanded Work sidebar", `(() => {
-		const sidebar = document.querySelector(".pack-main").getBoundingClientRect();
-		const pane = document.querySelector(".apanel").getBoundingClientRect();
-		return sidebar.width >= 263 && Math.abs(pane.left - sidebar.right) < 1 &&
-			Math.abs(document.querySelector("#top").getBoundingClientRect().left - sidebar.right) < 1;
-	})()`)
 	p.wait("thread title status and metadata", `document.querySelector("#work-context-status.pill.ok:not([hidden])") &&
 		document.querySelector("#work-context-meta").textContent.includes("task/cart-rounding") &&
 		document.querySelector("#work-context-meta").textContent.includes("opus")`)
@@ -651,6 +639,18 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.wait("the inspector remains collapsed after returning to desktop", `document.querySelector(".work-details-toggle")?.getAttribute("aria-expanded") === "false"`)
 	p.b.eval(`document.querySelector(".work-details-toggle").click()`, nil)
 	p.wait("details expanded again", `document.querySelector(".apanel-f").contentDocument.querySelector(".task-inspector").offsetWidth > 170`)
+	p.b.eval(`document.querySelector("[aria-label='Collapse sidebar']").click()`, nil)
+	p.wait("a collapsed Work sidebar", `!document.querySelector(".pack-main").offsetWidth &&
+		document.querySelector("#work-sidebar-expand").offsetWidth > 0 &&
+		document.querySelector(".apanel").getBoundingClientRect().left === 0`)
+	p.shot("desktop-work-sidebar-collapsed.png")
+	p.b.eval(`document.querySelector("#work-sidebar-expand").click()`, nil)
+	p.wait("an expanded Work sidebar", `(() => {
+		const sidebar = document.querySelector(".pack-main").getBoundingClientRect();
+		const pane = document.querySelector(".apanel").getBoundingClientRect();
+		return sidebar.width >= 263 && Math.abs(pane.left - sidebar.right) < 1 &&
+			Math.abs(document.querySelector("#top").getBoundingClientRect().left - sidebar.right) < 1;
+	})()`)
 	p.wait("the centered sidebar view switcher", `(() => {
 		const sidebar = document.querySelector(".pack-main").getBoundingClientRect();
 		const switcher = document.querySelector(".work-sidebar-brand .seg2").getBoundingClientRect();
