@@ -1399,6 +1399,14 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 @media (max-width: 899px) {
   .native-dialog.result-detail { max-width: none; max-height: none; width: 100%; height: 100%; border-radius: 0; border: 0; padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); }
 }
+
+.composer-card { position: relative; }
+.composer-card:focus-within { z-index: 2; }
+.composer-completion { position: absolute; bottom: calc(100% + 6px); left: 0; width: min(100%, 490px); max-height: min(28dvh, 216px); overflow: auto; overscroll-behavior: contain; z-index: 3; padding: 4px; border: 1px solid var(--line3); border-radius: 9px; background: var(--panel); box-shadow: 0 8px 24px #0005; }
+.composer-completion [role="option"] { display: grid; gap: 2px; padding: 6px 9px; border-radius: 5px; cursor: pointer; }
+.composer-completion [role="option"]:hover, .composer-completion [aria-selected="true"] { background: var(--accent-bg); }
+.composer-completion b { font: 500 12px var(--mono); color: var(--bright); }
+.composer-completion span { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
 </head>
 <body data-view="pack" data-mode="work">
@@ -3202,9 +3210,13 @@ function mdEditor(o) {
     decorations: (state) => emptyDoc(state.doc) ? PM.DecorationSet.create(state.doc, [PM.Decoration.node(0, state.doc.firstChild.nodeSize, { class: "ph", "data-placeholder": o.placeholder() })]) : null,
     handlePaste, clipboardTextParser: (text, $at, plain) => clipboardText(text, $at, plain),
     handleDrop: (view, e) => o.onDrop(e),
-    // esc is the app's (blur, then back; the agent panel's own): ProseMirror would swallow it
-    handleDOMEvents: { keydown: (view, e) => e.key === "Escape" },
-    dispatchTransaction(tr) { view.updateState(view.state.apply(tr)); if (tr.docChanged) o.onChange(); },
+    // Give completion the first chance at Enter and Tab, before the editor keymaps.
+    handleDOMEvents: { keydown: (view, e) => o.onKey?.(e) || e.key === "Escape" },
+    dispatchTransaction(tr) {
+      view.updateState(view.state.apply(tr));
+      if (tr.docChanged) o.onChange();
+      if (tr.docChanged || tr.selectionSet) o.onUpdate?.();
+    },
   });
   return {
     view, dom: view.dom,
@@ -3234,6 +3246,90 @@ function mdEditor(o) {
 //   o.onSend(text, {files, provider, engine, model, effort}): rejects to keep the text
 //   o.onStop: with stop mode on (setStop) and nothing typed, the button stops the agent
 // setDisabled(reason, short) locks it with the reason as its placeholder (a read-only conversation).
+let completionId = 0;
+function composerCompletion({ project, agents, editor, enabled }) {
+  const menu = h("div", { id: "composer-completion-" + ++completionId, class: "composer-completion", role: "listbox", hidden: true });
+  let matches = [], selected = 0, active = null, dismissed = "", catalog = null;
+  function token() {
+    const ed = editor(), { selection } = ed.view.state, { $from } = selection;
+    if (!enabled() || !ed.view.hasFocus() || ed.view.composing || !selection.empty ||
+        $from.start() !== 1 || $from.parent.type.name !== "paragraph" || $from.marks().length) return null;
+    const text = $from.parent.textContent, before = text.slice(0, $from.parentOffset);
+    const match = /^([/@])([a-z0-9_.-]*)$/i.exec(before);
+    if (!match) return null;
+    return { text: before, prefix: match[1], query: match[2].toLowerCase(),
+      to: $from.pos + (text.slice($from.parentOffset).match(/^[a-z0-9_.-]*/i)?.[0].length || 0) };
+  }
+  function close() {
+    active = null;
+    menu.hidden = true;
+    const dom = editor().dom;
+    dom.removeAttribute("aria-controls");
+    dom.removeAttribute("aria-activedescendant");
+    dom.removeAttribute("aria-autocomplete");
+  }
+  function pick(i) {
+    const item = matches[i], current = token();
+    if (!item || !active || current?.text !== active.text) return;
+    const ed = editor(), suffix = ed.view.state.doc.textBetween(current.to, current.to + 1);
+    close();
+    ed.view.dispatch(ed.view.state.tr.insertText(current.prefix + item.name + (/^\s$/.test(suffix) ? "" : " "), 1, current.to).scrollIntoView());
+    ed.view.focus();
+  }
+  function select(i) {
+    selected = (i + matches.length) % matches.length;
+    [...menu.children].forEach((row, n) => row.setAttribute("aria-selected", String(n === selected)));
+    const row = menu.children[selected];
+    editor().dom.setAttribute("aria-activedescendant", row.id);
+    row.scrollIntoView({ block: "nearest" });
+  }
+  function update() {
+    const next = token();
+    if (!next || next.text !== dismissed) dismissed = "";
+    if (!next || dismissed || (next.prefix === "@" && !agents)) { close(); return; }
+    if (next.prefix === "/") {
+      const pid = project() || "";
+      if (!catalog || catalog.pid !== pid || Date.now() > catalog.until) {
+        const pending = catalog = { pid, until: Infinity, items: [] };
+        api("GET", "/api/skills" + (pid ? "?project=" + encodeURIComponent(pid) : "")).then(r => {
+          pending.items = (r.skills || []).filter(r => r.on && !r.error && !r.too_large);
+        }).catch(() => {}).finally(() => {
+          pending.until = Date.now() + 30000;
+          if (catalog === pending && menu.isConnected) update();
+        });
+      }
+    }
+    const items = next.prefix === "/" ? catalog.items : agents();
+    const unique = new Map();
+    for (const item of items) {
+      if (/^[a-z0-9][a-z0-9_.-]*$/i.test(item.name) && item.name.toLowerCase().startsWith(next.query)) unique.set(item.name, item);
+    }
+    matches = [...unique.values()].sort((a, b) => a.name.localeCompare(b.name)).slice(0, 20);
+    if (!matches.length) { close(); return; }
+    const same = active?.text === next.text;
+    active = next;
+    menu.replaceChildren(...matches.map((item, i) => h("div", {
+      id: menu.id + "-" + i, role: "option", onmousedown: e => e.preventDefault(), onclick: () => pick(i),
+    }, h("b", {}, next.prefix + item.name), item.description || item.role ? h("span", {}, item.description || item.role) : null)));
+    menu.setAttribute("aria-label", next.prefix === "/" ? "Skills" : "Agents");
+    menu.hidden = false;
+    editor().dom.setAttribute("aria-controls", menu.id);
+    editor().dom.setAttribute("aria-autocomplete", "list");
+    select(same ? Math.min(selected, matches.length - 1) : 0);
+  }
+  function key(e) {
+    if (!active || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false;
+    if (!["ArrowDown", "ArrowUp", "Tab", "Enter", "Escape"].includes(e.key)) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === "Escape") { dismissed = active.text; close(); }
+    else if (e.key === "Enter" || e.key === "Tab") pick(selected);
+    else select(selected + (e.key === "ArrowDown" ? 1 : -1));
+    return true;
+  }
+  return { menu, update, close, key };
+}
+
 function composer(o) {
   let { placeholder = "", short = "", size = "normal", picker = {}, attach = true, extra = [], label = "send", onSend, onStop = null } = o;
   const mp = picker ? modelPicker(picker) : null;
@@ -3242,13 +3338,22 @@ function composer(o) {
   const fileIn = h("input", { type: "file", multiple: true, hidden: true });
   let busy = false, prepping = false, stopMode = false, reason = "", reasonShort = "", shown = placeholder;
   const filesIn = (dt) => [...(dt?.files?.length ? dt.files : [...(dt?.items || [])].filter(it => it.kind === "file").map(it => it.getAsFile()).filter(Boolean))];
+  const completion = isGuest() ? null : composerCompletion({
+    project: o.project || (() => ""), agents: o.agents, editor: () => ed, enabled: () => !reason,
+  });
   const ed = mdEditor({ cls: "prompt " + size, label: placeholder.replace(/…$/, "") || "message", placeholder: () => shown, editable: () => !reason,
+    onUpdate: completion?.update, onKey: completion?.key,
     onChange: () => sync(), onSubmit: () => go(), newlineSends: () => finePointer && !barMode(),
     // files pasted or dropped attach (where the message can carry them), and never land in the text;
     // a paste with text keeps the text unless it has an image (a copied file's name, a spreadsheet's cells)
     onPaste: (e) => { const fs = filesIn(e.clipboardData); if (!attach || !fs.length || (e.clipboardData.getData("text/plain") && !fs.some(f => f.type.startsWith("image/")))) return false; addFiles(fs); return true; },
     onDrop: (e) => { const fs = filesIn(e.dataTransfer); if (!fs.length) return false; addFiles(fs); return true; } });
   const input = ed.dom;
+  if (completion) {
+    input.addEventListener("blur", completion.close);
+    input.addEventListener("focus", completion.update);
+    input.addEventListener("compositionend", () => requestAnimationFrame(completion.update));
+  }
   const btn = h("button", { type: "button", class: "sendup" + (size === "big" ? "" : " sm"), disabled: true, onclick: () => stopNow() ? onStop() : go() });
   const has = () => !!ed.text() || attached.length > 0;
   const stopNow = () => stopMode && onStop && !has() && !reason;
@@ -3315,7 +3420,7 @@ function composer(o) {
   const drawPill = () => { const s = mp.short(); pillM.textContent = s.model; pillE.textContent = s.effort; pillE.hidden = !s.effort; pill.setAttribute("aria-label", "model: " + s.model + (s.effort ? ", effort: " + s.effort : "")); };
   if (mp) { mp.watch(drawPill); drawPill(); }
   const lockIco = h("span", { class: "lockico", "aria-hidden": "true" }, ico(ICON_LOCK, 16));
-  const el = h("div", { class: "composer-card " + size }, input, strip, fileIn, h("div", { class: "crow" }, clip, extras, picks, pill, lockIco, btn));
+  const el = h("div", { class: "composer-card " + size }, input, completion?.menu, strip, fileIn, h("div", { class: "crow" }, clip, extras, picks, pill, lockIco, btn));
   barRO.observe(el);
   setMode(); sync();
   return {
@@ -3329,7 +3434,7 @@ function composer(o) {
     // moveExtras(home) puts the extra chips in home on a phone, and back in the card on a computer
     moveExtras(home) { const put = () => (barMode() ? home : extras).append(...extra); put(); wide.addEventListener("change", put); },
     setDisabled(why = "", whyShort = "") {
-      reason = why; reasonShort = whyShort; setMode();
+      reason = why; reasonShort = whyShort; if (why) completion?.close(); setMode();
       el.classList.toggle("locked", !!why); picks.hidden = !!why; pill.hidden = !mp || !!why; if (clip) clip.hidden = !!why; sync();
     },
   };
@@ -3675,7 +3780,7 @@ function showNew(pid) {
   // The task: the shared composer, with the repo and branch chips and run in place of send. A new
   // thread's first message has no attachments, so it has no attach.
   const comp = composer({ placeholder: "describe the task, paste an issue, or ask a question…", short: "describe the task…", size: "big", label: "run", attach: false,
-    picker: { provider: saved.provider, model: saved.model, effort: saved.effort }, extra: [repoChip, branchChip], onSend: (text) => run(text) });
+    project: () => pid, picker: { provider: saved.provider, model: saved.model, effort: saved.effort }, extra: [repoChip, branchChip], onSend: (text) => run(text) });
   const prompt = comp.input, mp = comp.mp;
   prompt.id = "task";
   // The guest's size: empty uses the project's defaults, else rox's (4G for a container).
@@ -4487,6 +4592,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const comp = isGuest() ? composer({ placeholder: `feedback for ${ME.owner || "the owner"}…`, short: "leave feedback…", picker: null, attach: false, label: "send",
       onSend: async (text) => { await api("POST", `/api/threads/${id}/feedback`, { text, ref: fbRef?.ev || 0 }); setRef(null); } })
     : composer({ placeholder: ag && ag.name !== "orchestrator" ? `message ${ag.name}… (the orchestrator sees it)` : proj ? "message the manager…" : "reply…", short: ag && ag.name !== "orchestrator" ? `to ${ag.name}…` : "", picker: { lock: true, onChange: () => saveSettings() },
+    project: () => proj?.id || meta?.project,
     onStop: () => interrupt(),
     onSend: (text, { files }) => api("POST", `/api/threads/${id}/messages`, { text, files }) });
   const input = comp.input, mp = comp.mp;
@@ -5618,6 +5724,7 @@ function showTask(id, { results: wantResults = false } = {}) {
     return { a: sel, text };
   };
   const comp = composer({ placeholder: "reply to the orchestrator…", short: "reply…", picker: null,
+    project: () => meta?.project, agents: () => agentsOf(roster),
     onStop: () => api("POST", `/api/threads/${id}/agents/interrupt`, {}).catch(err => alert(err.message)),
     onSend: async (text, { files }) => {
       const t = target(text);

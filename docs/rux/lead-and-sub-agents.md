@@ -310,3 +310,6 @@ managers do its job, and their workers are ordinary threads you can see from any
 `rux --model ...` are unknown commands now, `rux agent` refuses its old flags and prompt words, and `rux view` is a deprecated alias of
 `rux agent`. `rux headless`, the harness's agent loop run inside a thread's guest (the `harness` engine, see
 [serve](serve.md)), stays.
+
+
+In the web composer, type `/` at the start of a message for available skills and workflows. In a task, type `@` at the start to choose an agent from its roster. Use Up and Down to move through the menu, Tab or Enter to insert a suggestion, and Escape to dismiss the menu.

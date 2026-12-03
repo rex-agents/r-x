@@ -195,8 +195,24 @@ func TestWebTaskPage(t *testing.T) {
 	}
 	waitJS("the result", `document.querySelector(".tl").innerText.includes("reported its result") && document.querySelector('#tstrip .acard[data-agent="impl-codex"]').textContent.includes("+64 -12")`)
 
-	// @name sends to one agent; the orchestrator gets a note, not a message.
-	b.eval(`(() => { const ed = document.querySelector("#ftr .ProseMirror"); ed.focus(); document.execCommand("insertText", false, "@impl-codex use banker's rounding"); })()`, nil)
+	// Complete a workflow, then use the roster to address one agent.
+	typePrompt := func(text string) {
+		b.eval(fmt.Sprintf(`(() => { const ed = document.querySelector("#ftr .ProseMirror"); ed.focus(); document.execCommand("insertText", false, %q); })()`, text), nil)
+	}
+	keyPrompt := func(key string) {
+		b.eval(fmt.Sprintf(`document.querySelector("#ftr .ProseMirror").dispatchEvent(new KeyboardEvent("keydown", {key: %q, bubbles: true, cancelable: true}))`, key), nil)
+	}
+	typePrompt("/rese")
+	waitJS("the workflow suggestion", `document.querySelector('.composer-completion:not([hidden]) [aria-selected="true"]')?.textContent.startsWith("/research")`)
+	keyPrompt("Tab")
+	waitJS("the completed workflow", `document.querySelector("#ftr .ProseMirror").textContent === "/research "`)
+	b.eval(`(() => { const range = document.createRange(); range.selectNodeContents(document.querySelector("#ftr .ProseMirror")); const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range); })()`, nil)
+	typePrompt("@impl-")
+	waitJS("two matching agents", `document.querySelectorAll('.composer-completion:not([hidden]) [role="option"]').length === 2`)
+	keyPrompt("ArrowDown")
+	keyPrompt("Tab")
+	waitJS("the completed mention", `document.querySelector("#ftr .ProseMirror").textContent === "@impl-codex "`)
+	typePrompt("use banker's rounding")
 	waitJS("the send button", `!document.querySelector("#ftr .sendup").disabled`)
 	b.eval(`document.querySelector("#ftr .sendup").click()`, nil)
 	waitJS("the note", `document.querySelector(".tl").innerText.includes("impl-codex: use banker's rounding")`)
