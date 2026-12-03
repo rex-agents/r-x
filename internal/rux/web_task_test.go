@@ -547,6 +547,13 @@ func TestWebResultsGeneric(t *testing.T) {
 		t.Errorf("the table fits a phone at %dpx: its own scroller isn't exercised", w)
 	}
 	ph.shot("results-mobile.png")
+	ph.b.eval(`document.querySelector("#tstrip [data-view=timeline]").click()`, nil)
+	ph.wait("the phone's decision banner", `!!document.querySelector(".task-pick:not([hidden])")`)
+	ph.shot("task-mobile.png")
+	ph.b.eval(`document.querySelector(".task-phone-menu summary").click()`, nil)
+	ph.wait("the phone's task actions", `document.querySelector(".task-phone-menu[open]")?.innerText.includes("Set limit")`)
+	ph.shot("task-mobile-actions.png")
+	ph.b.eval(`document.querySelector(".task-phone-menu summary").click(); document.querySelector(".task-pick button").click()`, nil)
 	ph.b.eval(`document.querySelector(".result-open").click()`, nil)
 	ph.wait("the result detail", `document.querySelector("dialog.result-detail[open]")?.innerText.includes("Postgres fits")`)
 	ph.notWiderThan(390)
