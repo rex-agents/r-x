@@ -14,7 +14,7 @@ package rux
 //     agent and only when something a roster shows changed (the #29 rule: never per frame);
 //   - the combined timeline: the task's and its agents' events, digested into milestones once
 //     (cached per thread) and merged by time on request;
-//   - wait_agents and report_result, the fan-in and the structured result;
+//   - wait_agents and report_result, the fan-in and the free-form result;
 //   - direct messages: the user can message one agent; the task's log gets a note of it
 //     ("you → impl-codex: …"), and the orchestrator hears of it with the agent's next news.
 
@@ -223,8 +223,10 @@ func (s *server) agentSummaryLocked(t *thread) authapi.AgentSummary {
 		Engine: m.Engine, Model: m.Model, Provider: s.threadProvider(m), Account: s.threadAccount(m),
 		Tokens: t.tokens, Cost: t.cost, Turns: t.turns, Guest: m.Guest, Branch: m.Branch,
 		Authority: s.authName(), Budget: m.Budget, Result: m.Result, Created: m.Created.UTC().Format("2006-01-02T15:04:05.000Z07:00"),
-		Placement: m.Placement, Worktree: m.Worktree, Base: m.WorktreeBase, ReadOnly: m.ReadOnly,
-		WorkBranch: workBranchOf(*m), Evidence: m.Evidence,
+			Workspace: workspaceOf(m), Worktree: m.Worktree, Base: m.WorktreeBase, WorkBranch: workBranchOf(*m), Work: m.Work,
+	}
+	if a.Workspace != "" {
+		a.Access = accessOf(m)
 	}
 	if s.agentOf(m.Model) == "codex" && m.Engine != "harness" {
 		a.Engine = "codex"
@@ -243,8 +245,12 @@ func (s *server) agentSummaryLocked(t *thread) authapi.AgentSummary {
 
 // rosterKeyLocked is what a roster shows of t, to tell whether it changed. t.mu is held.
 func (s *server) rosterKeyLocked(t *thread) string {
-	return fmt.Sprintf("%s|%v|%s|%d|%.4f|%d|%v|%t|%d|%d|%v|%v|%d", t.meta.Status, t.meta.Archived, t.step, t.tokens, t.cost, t.turns, t.meta.Result != nil, t.needsInputLocked(),
-		t.usage.Requests, t.usage.Tokens.Total(), t.meta.Budget, t.meta.TaskBudget, t.usage.Notified)
+	work := ""
+	if w := t.meta.Work; w != nil {
+		work = w.Commit + w.Error
+	}
+	return fmt.Sprintf("%s|%v|%s|%d|%.4f|%d|%v|%t|%d|%d|%v|%v|%d|%s", t.meta.Status, t.meta.Archived, t.step, t.tokens, t.cost, t.turns, t.meta.Result != nil, t.needsInputLocked(),
+		t.usage.Requests, t.usage.Tokens.Total(), t.meta.Budget, t.meta.TaskBudget, t.usage.Notified, work)
 }
 
 // taskRoster is GET /api/threads/{id}/agents and the task stream's "roster" event: the task's
@@ -273,7 +279,7 @@ func (s *server) rosterOf(task *thread) taskRoster {
 	}
 	r.Agents = append(r.Agents, s.remoteAgents(context.Background(), task.meta.ID)...)
 	for _, a := range r.Agents {
-		if a.Placement == "shared" && a.Status != "archived" && a.Status != "destroyed" {
+		if a.Workspace != "" && a.Workspace != authapi.WorkspaceOwnGuest && a.Status != "archived" && a.Status != "destroyed" {
 			g := s.guestShareOf(task)
 			r.Guest = &g
 			break
@@ -683,11 +689,15 @@ func (t *thread) digestEvent(se storedEvent) {
 			add(tlItem{Kind: "message", To: e.To, AgentID: e.ID, From: cmpOr(e.From, "you"), Text: clipText(e.Text, 2000)})
 		}
 	case "rux_result":
-		add(tlItem{Kind: "result", Text: clipText(e.Summary, 1500)})
-	case "rux_pick":
-		add(tlItem{Kind: "pick", To: e.Agent, AgentID: e.ID, Text: clipText(e.Text, 500)})
-	case "rux_pick_needed":
-		add(tlItem{Kind: "pick_needed", Text: clipText(e.Text, 500)})
+		if se.Src == "rux" {
+			add(tlItem{Kind: "result", Text: clipText(e.Summary, 1500)})
+		}
+	case "rux_decision", "rux_decision_answer", "rux_pr":
+		// Only rux writes these; a runner's forged one is no decision.
+		if se.Src == "rux" {
+			kind := map[string]string{"rux_decision": "decision", "rux_decision_answer": "decision_answer", "rux_pr": "pr"}[e.Type]
+			add(tlItem{Kind: kind, To: e.Agent, AgentID: e.ID, Text: clipText(e.Text, 600)})
+		}
 	case "rux_budget":
 		add(tlItem{Kind: "budget", Text: clipText(e.Text, 500)})
 	}
@@ -973,13 +983,9 @@ func (s *server) waitAgents(ctx context.Context, task *thread, names []string, a
 	case anyOne && len(states) > 1:
 		head = fmt.Sprintf("An agent is done or waiting (%s).", time.Since(start).Round(time.Second))
 	}
-	after := ""
-	if !timedOut {
-		after = s.afterFanIn(ctx, task) // the fan-out may be in: auto-pick, or ask the user (results.go)
-	}
 	b, _ := json.MarshalIndent(states, "", " ")
 	return head + " States: done (ended its turn), needs_input (asked something), failed, asleep, removed, working.\n" + string(b) +
-		"\nread_thread has an agent's full transcript; link one for the user as [name](rux:thread/" + task.meta.ID + "/NAME)." + after, nil
+		"\nread_thread has an agent's full transcript; link one for the user as [name](rux:thread/" + task.meta.ID + "/NAME). task_results shows the results side by side.", nil
 }
 
 // reportResult records an agent's result on itself, and a note of it in its task's log.
@@ -988,16 +994,7 @@ func (s *server) reportResult(t *thread, res authapi.AgentResult) error {
 	if res.Summary == "" {
 		return errors.New("summary is required")
 	}
-	if res.Status != "" && res.Status != "ok" && res.Status != "failed" && res.Status != "partial" {
-		return errors.New(`status is "ok", "failed" or "partial"`)
-	}
 	res.Summary = clipText(res.Summary, 4000)
-	if res.Tests != nil {
-		res.Tests.Failing = clipList(res.Tests.Failing, 50, 200)
-	}
-	if len(res.Risks) > 20 {
-		res.Risks = res.Risks[:20]
-	}
 	res.Reported = time.Now().UTC().Format(time.RFC3339)
 	t.mu.Lock()
 	t.meta.Result, t.resultNew = &res, true
@@ -1015,26 +1012,6 @@ func (s *server) reportResult(t *thread, res authapi.AgentResult) error {
 		p.event(ruxEv("rux_agent", "op", "result", "name", name, "id", id, "text", res.Summary))
 	}
 	return nil
-}
-
-// parseTests takes report_result's tests: {"passed","failed","cmd"} or a sentence.
-func parseTests(raw json.RawMessage) *authapi.AgentTests {
-	if len(raw) == 0 || string(raw) == "null" {
-		return nil
-	}
-	var txt string
-	if json.Unmarshal(raw, &txt) == nil {
-		if txt = strings.TrimSpace(txt); txt == "" {
-			return nil
-		}
-		return &authapi.AgentTests{Text: clipText(txt, 2000)}
-	}
-	var t authapi.AgentTests
-	if json.Unmarshal(raw, &t) != nil {
-		return &authapi.AgentTests{Text: clipText(string(raw), 2000)}
-	}
-	t.Cmd, t.Text = clipText(t.Cmd, 300), clipText(t.Text, 2000)
-	return &t
 }
 
 // sortAgents orders a task's agents oldest first. Created is RFC 3339, to the millisecond for this
@@ -1111,21 +1088,6 @@ func budgetText(b *authapi.Budget) string {
 		parts = append(parts, strconv.Itoa(b.Turns)+" turns")
 	}
 	return cmpOr(strings.Join(parts, " · "), "none")
-}
-
-// testsText is a reported test outcome: "41 passed, 0 failed (go test ./...)".
-func testsText(t *authapi.AgentTests) string {
-	s := t.Text
-	if t.Passed > 0 || t.Failed > 0 || s == "" {
-		s = fmt.Sprintf("%d passed, %d failed", t.Passed, t.Failed)
-		if t.Text != "" {
-			s += "; " + t.Text
-		}
-	}
-	if t.Cmd != "" {
-		s += " (" + t.Cmd + ")"
-	}
-	return s
 }
 
 // engineName is what a thread runs on, as start_thread's engine: claude-code, codex or harness.

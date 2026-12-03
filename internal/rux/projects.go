@@ -45,13 +45,11 @@ type project struct {
 	Tools        []string                     `json:"tools,omitempty"`
 	ToolsAllowed []string                     `json:"tools_allowed,omitempty"`
 	ToolSettings map[string]map[string]string `json:"tool_settings,omitempty"`
-	// Auto-pick (#53, results.go): after a fan-out, keep a clear winner's work without asking. Off by
-	// default; AutoPickMaxLines is the largest diff it keeps (0: authapi.DefaultPickMaxLines).
-	AutoPick         bool `json:"auto_pick,omitempty"`
-	AutoPickMaxLines int  `json:"auto_pick_max_lines,omitempty"`
-	// AutoPickReviewer: the user lets a reviewer's "clearly better" decide an auto-pick; off, a
-	// reviewer's verdict is advisory (pick.go).
-	AutoPickReviewer bool `json:"auto_pick_reviewer,omitempty"`
+	// AgentWorkspaceDefault is where a task's agents work when start_thread doesn't say
+	// (worktree.go): auto (the default: a worktree in the task's guest when it has one to share,
+	// else a guest of its own), worktree, shared or own-guest. The auto-pick settings of earlier
+	// builds (auto_pick, auto_pick_max_lines, auto_pick_reviewer) are gone and ignored.
+	AgentWorkspaceDefault string `json:"agent_workspace_default,omitempty"`
 	// TaskBudget is the default limit of a task in the project (a top-level thread and its agents
 	// together), in estimated dollars and/or tokens (metering.go); a task's own limit wins.
 	TaskBudget *authapi.Budget `json:"task_budget,omitempty"`
@@ -306,9 +304,7 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 		ToolSettings                       map[string]map[string]string `json:"tool_settings"`
 		Zone                               *[]string                    `json:"zone"`     // [] clears it
 		Accounts                           *map[string]string           `json:"accounts"` // replaces the whole choice; {} or "default" values: the defaults
-		AutoPick                           *bool                        `json:"auto_pick"`
-		AutoPickMaxLines                   *int                         `json:"auto_pick_max_lines"`
-		AutoPickReviewer                   *bool                        `json:"auto_pick_reviewer"`
+		AgentWorkspaceDefault              *string                      `json:"agent_workspace_default"` // "" or auto, worktree, shared, own-guest
 		TaskBudget                         *authapi.Budget              `json:"task_budget"` // {} clears it
 		Skills                             json.RawMessage              `json:"skills"`      // {mode, enabled}, or null to follow the authority's default
 	}
@@ -398,19 +394,18 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 	if req.Accounts != nil {
 		next.Accounts = accounts
 	}
-	if req.AutoPick != nil {
-		next.AutoPick = *req.AutoPick
-	}
-	if req.AutoPickReviewer != nil {
-		next.AutoPickReviewer = *req.AutoPickReviewer
-	}
-	if req.AutoPickMaxLines != nil {
-		if *req.AutoPickMaxLines < 0 || *req.AutoPickMaxLines > 100000 {
+	if req.AgentWorkspaceDefault != nil {
+		v := strings.TrimSpace(*req.AgentWorkspaceDefault)
+		switch v {
+		case "auto":
+			v = ""
+		case "", authapi.WorkspaceWorktree, authapi.WorkspaceShared, authapi.WorkspaceOwnGuest:
+		default:
 			s.mu.Unlock()
-			httpErr(w, 400, "auto_pick_max_lines is 0 (the default, 400) to 100000")
+			httpErr(w, 400, `agent_workspace_default is "auto", "worktree", "shared" or "own-guest"`)
 			return
 		}
-		next.AutoPickMaxLines = *req.AutoPickMaxLines
+		next.AgentWorkspaceDefault = v
 	}
 	if req.TaskBudget != nil {
 		b := authapi.Budget{USD: req.TaskBudget.USD, Tokens: req.TaskBudget.Tokens}

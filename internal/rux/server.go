@@ -151,26 +151,31 @@ type threadMeta struct {
 	// TaskBudget is this thread's limit as a task: its own spend and its agents' together
 	// (metering.go). nil: its project's default, if any.
 	TaskBudget *authapi.Budget `json:"task_budget,omitempty"`
-	// On a task: the agent it kept after a fan-out, and the results it last asked the user (or
-	// auto-picked) about, so a fan-out asks once (results.go).
-	Pick      *authapi.TaskPick `json:"pick,omitempty"`
-	PickAsked string            `json:"pick_asked,omitempty"`
-	// Picking, on a task (pick.go): what its picks are pinned to (the repo, the base and its
-	// commit, from when its first agent started), the pick waiting for the user's confirmation,
-	// and the pick under way (persisted, so one cut short shows).
-	PickPin      *taskPin              `json:"pick_pin,omitempty"`
-	PickApproval *authapi.PickApproval `json:"pick_approval,omitempty"`
-	PickBusy     *pickBusy             `json:"pick_busy,omitempty"`
+	// On a task (decision.go): the question waiting for the user (request_decision), how the last
+	// one was answered, and the PR an open_pr action opened. LegacyPick is a pick saved before
+	// decisions replaced picks: it loads as the task's PR.
+	Decision     *authapi.Decision        `json:"decision,omitempty"`
+	LastDecision *authapi.DecisionOutcome `json:"last_decision,omitempty"`
+	PR           *authapi.TaskPR          `json:"task_pr,omitempty"`
+	LegacyPick   *authapi.TaskPR          `json:"pick,omitempty"`
+	// What a task's PRs are pinned to (the repo, the base and its commit, from when its first agent
+	// started), and the open_pr under way (persisted, so one cut short shows).
+	PickPin  *taskPin  `json:"pick_pin,omitempty"`
+	PickBusy *pickBusy `json:"pick_busy,omitempty"`
 	// On an agent: the branch rux made for it (its worktree's, or the one its own guest checks
-	// out), which a pick's PR comes from; and what rux worked out itself about its work.
-	AgentBranch string                `json:"agent_branch,omitempty"`
-	Evidence    *authapi.PickEvidence `json:"evidence,omitempty"`
-	// Phase 3 (#53; worktree.go): where a task's agent works. Placement is "shared" (in its task's
-	// guest, with a runner of its own, in a git worktree of the task's checkout) or "own" (a guest of
-	// its own, as any worker); "" for threads that aren't agents. Worktree is the shared agent's
-	// worktree in the guest, WorktreeOf the task's checkout it belongs to and WorktreeBase the task's
-	// branch it started from. ReadOnly agents (reviewers, by default) get a detached worktree they
-	// can't write to or push from. WorkDir is where a thread's runner works, as it reported.
+	// out), which an open_pr's PR comes from; and what rux worked out itself about its work.
+	AgentBranch string             `json:"agent_branch,omitempty"`
+	Work        *authapi.AgentWork `json:"work,omitempty"`
+	// Where a task's agent works (worktree.go). Workspace is start_thread's: worktree, shared,
+	// none or own-guest ("" for threads that aren't agents, and agents from before workspaces,
+	// which are worktree or own-guest by Placement). Placement is "shared" for an agent in its
+	// task's guest (any workspace but own-guest: a runner, process and transcript of its own
+	// there) or "own" (a guest of its own, as any worker). Worktree is the folder a shared agent
+	// works in (its worktree, the task's checkout, or an empty folder), WorktreeOf the task's
+	// checkout and WorktreeBase the task's branch it started from. ReadOnly is access read: its
+	// editing tools are off and pushes refused (and a worktree or clone of its own is made
+	// unwritable). WorkDir is where a thread's runner works, as it reported.
+	Workspace    string `json:"workspace,omitempty"`
 	Placement    string `json:"placement,omitempty"`
 	Worktree     string `json:"worktree,omitempty"`
 	WorktreeOf   string `json:"worktree_of,omitempty"`
@@ -540,6 +545,12 @@ func openThread(dir string, meta *threadMeta) (*thread, error) {
 		if err := json.Unmarshal(b, &t.meta); err != nil {
 			return nil, err
 		}
+		if t.meta.LegacyPick != nil { // a pick from before decisions: the task's PR now
+			if t.meta.PR == nil {
+				t.meta.PR = t.meta.LegacyPick
+			}
+			t.meta.LegacyPick = nil
+		}
 	}
 	f, err := os.OpenFile(filepath.Join(dir, "events.jsonl"), os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o600)
 	if err != nil {
@@ -777,13 +788,15 @@ type createReq struct {
 	Name   string          `json:"name,omitempty"`
 	Role   string          `json:"role,omitempty"`
 	Budget *authapi.Budget `json:"budget,omitempty"`
-	// ReadOnly: the agent mustn't write (a reviewer). Share: it runs in its task's guest, in a
+	// ReadOnly: access read (start_thread's access). Share: it runs in its task's guest, in a
 	// worktree (worktree.go); only start_thread sets it, for this authority.
 	ReadOnly bool        `json:"read_only,omitempty"`
 	Share    *agentShare `json:"-"`
 	// WorkBranch is the branch a task's agent with a guest of its own works on: rux makes it
-	// (pick.go's agentWorkBranch) and the runner checks it out. Only start_thread sets it.
+	// (decision.go's agentWorkBranch) and the runner checks it out. Only start_thread sets it.
 	WorkBranch string `json:"work_branch,omitempty"`
+	// Workspace is a task agent's start_thread workspace: worktree, shared, none or own-guest.
+	Workspace string `json:"workspace,omitempty"`
 	// TaskBudget is the new thread's limit as a task (its agents included); unset: the project's default.
 	TaskBudget *authapi.Budget `json:"task_budget,omitempty"`
 }
@@ -809,7 +822,7 @@ func (s *server) handleCreate(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 400, "bad JSON")
 		return
 	}
-	req.Kind, req.Parent, req.ParentAuthority, req.Depth, req.WorkBranch = "", "", "", 0, ""
+	req.Kind, req.Parent, req.ParentAuthority, req.Depth, req.WorkBranch, req.Workspace = "", "", "", 0, "", ""
 	req.Accounts = nil // the project's: there's no per-thread choice of account
 	req.Skills = nil
 	view, err := s.createPlaced(r.Context(), req)
@@ -996,10 +1009,16 @@ func (s *server) createThread(req createReq) (*thread, error) {
 	if req.Parent != "" && req.Name != "" && !req.ReadOnly && validWorkBranch(req.WorkBranch) {
 		meta.AgentBranch = req.WorkBranch // its own guest's: the runner checks it out
 	}
+	if req.Parent != "" && req.Name != "" && req.Workspace != "" {
+		meta.Workspace = req.Workspace
+	}
 	if sh := req.Share; sh != nil {
 		meta.Placement, meta.Worktree, meta.WorktreeOf, meta.WorktreeBase = "shared", sh.Worktree, sh.Of, sh.Base
-		meta.Branch, meta.Memory, meta.CPUs = sh.Branch, "", 0 // the worktree's branch; the guest is the task's
+		meta.Branch, meta.Memory, meta.CPUs = cmpOr(sh.Branch, sh.Base), "", 0 // its own branch, or the task's; the guest is the task's
 		meta.AgentBranch = sh.Branch
+		if sh.Mode == authapi.WorkspaceNone {
+			meta.Branch = ""
+		}
 	}
 	if local {
 		meta.Backend = "local"
@@ -2038,7 +2057,7 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("GET /api/threads/{id}/agents/{name}/diff", s.handleAgentDiff)
 	app.HandleFunc("GET /api/threads/{id}/timeline", s.handleTimeline)
 	app.HandleFunc("GET /api/threads/{id}/results", s.handleResults)
-	app.HandleFunc("POST /api/threads/{id}/pick", s.handlePick)
+	app.HandleFunc("POST /api/threads/{id}/decision", s.handleDecision)
 	app.HandleFunc("POST /api/threads/{id}/native", s.handleNative)
 	app.HandleFunc("POST /api/threads/{id}/native/release", s.handleNativeRelease)
 	app.HandleFunc("POST /api/threads/{id}/sleep", s.handleSleep)
