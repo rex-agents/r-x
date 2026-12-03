@@ -1244,7 +1244,7 @@ button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font
 .rtab { border-collapse: collapse; width: 100%; font-size: 12.5px; }
 .rtab th, .rtab td { padding: 7px 12px; border-bottom: 1px solid var(--line2); vertical-align: top; text-align: left; min-width: 150px; overflow-wrap: anywhere; }
 .rtab tr:last-child th, .rtab tr:last-child td { border-bottom: 0; }
-.rtab th.rk { position: sticky; left: 0; z-index: 1; background: var(--panel); color: var(--muted); font-weight: 400; min-width: 90px; width: 110px; border-right: 1px solid var(--line2); }
+.rtab th.rk { position: sticky; left: 0; z-index: 1; background: var(--panel); color: var(--muted); font-weight: 400; min-width: 110px; width: 130px; border-right: 1px solid var(--line2); overflow-wrap: break-word; }
 .rtab thead th { border-bottom: 1px solid var(--line3); }
 .rtab th.rh { border-top: 3px solid var(--e); font-weight: 400; }
 .rtab th.rh .a1 { display: flex; align-items: center; gap: 8px; } .rtab th.rh .a1 a { color: var(--bright); font-weight: 600; text-decoration: none; }
@@ -1276,7 +1276,7 @@ button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font
 .lpick { font-size: 12.5px; color: var(--text); } .lpick .rh { color: var(--ok); }
 .lpick.need .rh { color: var(--warn); }
 @media (max-width: 899px) {
-  .rtab th, .rtab td { min-width: 130px; padding: 6px 10px; } .rtab th.rk { min-width: 76px; width: 80px; }
+  .rtab th, .rtab td { min-width: 130px; padding: 6px 10px; } .rtab th.rk { min-width: 96px; width: 100px; }
   .agwrap { grid-template-columns: minmax(0, 1fr); } .agwrap .agside { display: none; }
   .chips { flex-wrap: nowrap; overflow-x: auto; padding: 8px 0; }
   .tfilter { display: none; }
@@ -5005,9 +5005,11 @@ function agentState(a) {
   if (a.status === "failed" || a.status === "lost") return ["st-bad", "✗ ", a.status];
   if (a.status === "destroyed" || a.status === "archived" || a.status === "destroying") return ["st-done", "", "removed"];
   if (a.status === "asleep" || a.status === "sleeping") return ["st-done", "", "asleep"];
-  if (a.result) return ["st-ok", "✓ ", "reported: " + a.result.summary];
+  if (a.result) return ["st-ok", "✓ ", "reported: " + plainMd(a.result.summary)];
   return ["st-done", "", "idle · turn done"];
 }
+// plainMd is a line of markdown as plain text, for one-line places.
+const plainMd = (s) => String(s || "").replace(/\*\*|__|`/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
 const agentsOf = (r) => r ? [r.orchestrator, ...(r.agents || [])] : [];
 const agentHref = (task, name) => "#/t/" + encodeURIComponent(task) + "/a/" + encodeURIComponent(name);
 // rosterKey is what a card shows, without the elapsed time (which ticks in place).
