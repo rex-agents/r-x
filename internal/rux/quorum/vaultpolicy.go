@@ -150,7 +150,13 @@ func (v *vaultPolicy) syncLocked(ctx context.Context) {
 	case s.Lost:
 		// It had the role and lost it without handing it over: it goes on with its own policy.
 	case cfg.PrevVaultHost == "" || cfg.PrevVaultHost == me || cfg.PrevVaultHostURL == "":
-		adopt(replicated())
+		// The pack's creator, or a vault host that kept its policy only in the replicated
+		// config (rux before the policy file): it starts from that copy, once. From then on
+		// it answers from its own file.
+		p, tokens := replicated()
+		adopt(p, tokens)
+		n.logf("quorum: this authority is the vault host and had no policy file; it starts from the pack's copy of the policy (%d member entries), kept from now on in %s",
+			len(p.Members), vaultPolicyPath(n.cfg.Dir))
 	default:
 		var h vaultHandover
 		cctx, cancel := context.WithTimeout(ctx, 10*time.Second)

@@ -97,6 +97,8 @@ rux quorum policy deny laptop github
 
 Edit the policy on the vault host. The vault host answers from its own policy, kept in `~/.rux/quorum-vault-policy.json` (mode 0600), which only `rux quorum policy` on the vault host changes. The replicated config carries a copy, which `rux quorum policy` shows on the other members and which a new vault host starts from when the old one is gone. Whatever else is written there doesn't change what the vault host serves. An entry belongs to the member's credential: a member that leaves and joins again under the same name starts from the defaults, like any new member.
 
+**Upgrading from an earlier rux** (one that kept the policy only in the replicated config): nothing to do. The first time the vault host starts without `~/.rux/quorum-vault-policy.json`, it takes the pack's copy of the policy as its own, once, and logs `this authority is the vault host and had no policy file; it starts from the pack's copy of the policy (N member entries)`. Members keep what they were allowed. From then on the vault host answers from its file only. Other members never create one.
+
 Names are `github`, `claude`, `codex`, the credential names `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and `OPENAI_API_KEY`, any secret from `rix secret set NAME` (and `NAME@ACCOUNT` from `rix secret set NAME --account ACCOUNT`), and `ssh-agent` for the Git key relay (`ssh-agent:GUEST` for one guest). `*` allows everything.
 
 **Named model accounts.** A thread pinned to a [named account](../rix/accounts.md) asks the vault host for

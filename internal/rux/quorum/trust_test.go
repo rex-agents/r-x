@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -231,5 +232,48 @@ func TestRaftRequestsBoundToMember(t *testing.T) {
 	bad := enc(rpcRequestVote, &raft.RequestVoteRequest{RPCHeader: hdr("c"), Term: 9}, nil)
 	if out, err := read(append(append([]byte(nil), first...), bad...)); !errors.Is(err, errRPCIdentity) || !bytes.Equal(out, first) {
 		t.Fatalf("a request naming another server: %v (%d bytes passed, want %d)", err, len(out), len(first))
+	}
+}
+
+// A vault host upgraded from a rux that kept the policy only in the replicated config starts
+// from that copy, once, and keeps it in its own file from then on.
+func TestVaultHostStartsFromThePacksPolicyOnce(t *testing.T) {
+	nodes := createPack(t, "a", "b")
+	a, b := nodes[0], nodes[1]
+	a.vault.mu.Lock()
+	a.vault.vals["MY_TOKEN"] = "x"
+	a.vault.mu.Unlock()
+	ctx := context.Background()
+	// The policy as an earlier rux left it: in the replicated config only.
+	p := a.n.Config().Policy
+	if p.Members == nil {
+		p.Members = map[string]MemberPolicy{}
+	}
+	p.Members["b"] = MemberPolicy{Allow: append(append([]string(nil), DefaultAllow...), "MY_TOKEN")}
+	if err := a.n.applyLocal(command{Op: cmdPolicy, Policy: &p}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "b sees the policy", 10*time.Second, func() bool { return b.n.Config().Policy.Allows("b", "MY_TOKEN") })
+	a.stop()
+	if err := os.Remove(vaultPolicyPath(a.dir)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	a2 := restart(t, a)
+	waitFor(t, "a back", 15*time.Second, func() bool { return a2.n.InPack() })
+	b.n.Vault().Invalidate()
+	var got Secret
+	waitFor(t, "b reads MY_TOKEN from the upgraded vault host", 15*time.Second, func() bool {
+		s, err := b.n.Vault().Get(ctx, "t", "MY_TOKEN")
+		got = s
+		return err == nil
+	})
+	if got.Value != "x" {
+		t.Fatalf("got %q", got.Value)
+	}
+	if _, err := os.Stat(vaultPolicyPath(a2.dir)); err != nil {
+		t.Fatalf("the vault host didn't keep the policy in its own file: %v", err)
+	}
+	if !a2.n.Policy().Allows("b", "MY_TOKEN") {
+		t.Fatalf("the vault host's own policy lost b's entry: %+v", a2.n.Policy())
 	}
 }
