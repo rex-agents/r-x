@@ -287,6 +287,12 @@ func (s *server) handleGitCredential(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "GitHub access is off (rux serve --github=false)", 404)
 		return
 	}
+	// A read-only agent can't push: it gets the token only to clone, and not at all when it
+	// works in a worktree of its task's checkout.
+	if meta.ReadOnly && (meta.Worktree != "" || meta.CheckedOut) {
+		http.Error(w, "a read-only agent gets no GitHub credential once its checkout is made", 403)
+		return
+	}
 	// The thread's vault: the vault host's token for a thread on the leader vault, never this
 	// host's instead.
 	token, ident, err := s.gh.credential(r.Context(), s.vaultFor(&meta), meta.ID)

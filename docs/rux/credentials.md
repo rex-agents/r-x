@@ -198,6 +198,13 @@ This is for [`rux serve`](serve.md) threads:
 - That token can reach everything the account can, so treat a guest like your own shell, or give rix
   a fine-grained token limited to the repositories agents work on. `rux serve --github=false` turns
   GitHub access off.
+- Read-only agents (`access: read`, reviewers by default) can't push: `rux git-credential` answers them
+  only until their checkout is made (403 afterwards), and never when they work in a worktree of their
+  task's checkout. A reviewer in a guest of its own on a private repo can't fetch new commits after
+  that.
+- What guards your main branch against a guest that misbehaves is GitHub itself: turn on branch
+  protection (or a ruleset) for `main` that requires a pull request, so no token a guest holds can
+  push to it directly. rux's own rule that agents push branches only is a convention, not a control.
 - Guests get no SSH keys: rux starts them with `rox up --no-git-agent`, and SSH remotes are rewritten
   to HTTPS.
 - If the branch has a `.rox.json` or `.rox.sh`, the authority reads it with the same token: a shallow

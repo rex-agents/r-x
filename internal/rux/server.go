@@ -178,6 +178,9 @@ type threadMeta struct {
 	WorktreeOf   string `json:"worktree_of,omitempty"`
 	WorktreeBase string `json:"worktree_base,omitempty"`
 	ReadOnly     bool   `json:"read_only,omitempty"`
+	// CheckedOut: a read-only agent's runner has made its checkout, so it gets no more GitHub
+	// credentials (handleGitCredential).
+	CheckedOut bool `json:"checked_out,omitempty"`
 	WorkDir      string `json:"work_dir,omitempty"`
 	// View is where you are in it, for every device: viewstate.go.
 	View *viewState `json:"view,omitempty"`
@@ -1512,6 +1515,10 @@ func (t *thread) statusFromEventLocked(ev json.RawMessage) {
 		if json.Unmarshal(ev, &c) == nil && (c.Branch != "" && t.meta.Branch != c.Branch || c.Dir != "" && t.meta.WorkDir != c.Dir) {
 			t.meta.Branch = cmpOr(c.Branch, t.meta.Branch)
 			t.meta.WorkDir = cmpOr(c.Dir, t.meta.WorkDir) // a task's checkout, which its shared agents' worktrees belong to
+			t.saveMeta()
+		}
+		if t.meta.ReadOnly && !t.meta.CheckedOut {
+			t.meta.CheckedOut = true
 			t.saveMeta()
 		}
 	case "rux_ready":

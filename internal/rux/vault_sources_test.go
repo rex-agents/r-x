@@ -318,3 +318,54 @@ func TestActionSecretNames(t *testing.T) {
 		}
 	}
 }
+
+// A read-only agent gets the GitHub token to clone, and none once its checkout is made or when it
+// works in a worktree of its task's checkout.
+func TestReadOnlyAgentGitCredential(t *testing.T) {
+	fakeGitHubAPI(t)
+	a, b, _, _ := vaultPack(t)
+	allow(t, a, b, "github")
+	code, th := a.createThread(t, `{"prompt":"review","placement":{"authority":"b"}}`)
+	if code != 201 {
+		t.Fatalf("create on b: %d %v", code, th)
+	}
+	id := th["id"].(string)
+	tt := b.s.get(id)
+	settled(t, tt)
+	cred := func() int {
+		req, _ := http.NewRequest("GET", b.guest.URL+"/git-credential?thread="+id, nil)
+		tt.mu.Lock()
+		req.Header.Set("Authorization", "Bearer "+tt.meta.Token)
+		tt.mu.Unlock()
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	tt.mu.Lock()
+	tt.meta.ReadOnly = true
+	tt.mu.Unlock()
+	if c := cred(); c != 200 {
+		t.Fatalf("before its checkout: %d", c)
+	}
+	tt.mu.Lock()
+	tt.statusFromEventLocked(ruxEv("rux_checkout", "branch", "main", "dir", "/w"))
+	tt.mu.Unlock()
+	if c := cred(); c != 403 {
+		t.Errorf("after its checkout: %d", c)
+	}
+	tt.mu.Lock()
+	tt.meta.CheckedOut, tt.meta.Worktree = false, "/w/.rux/wt/rev"
+	tt.mu.Unlock()
+	if c := cred(); c != 403 {
+		t.Errorf("in a worktree: %d", c)
+	}
+	tt.mu.Lock()
+	tt.meta.ReadOnly, tt.meta.Worktree = false, ""
+	tt.mu.Unlock()
+	if c := cred(); c != 200 {
+		t.Errorf("a writer: %d", c)
+	}
+}
