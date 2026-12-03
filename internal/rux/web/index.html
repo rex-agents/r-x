@@ -3002,6 +3002,7 @@ function showPack() {
     const shut = (g) => treeFocused() && (k === "leader" || g.id !== packSel.project);
     const openBranch = (g) => { if (packCollapsed.delete(g.id)) store.set("rux.collapsed", JSON.stringify([...packCollapsed])); select("project", g.id); };
     model = { groups, sel, flat: [], ly: 0 };
+    if (mode !== lastMode) controls.setAttribute("aria-expanded", "false");
     root.classList.toggle("treeview", mode === "tree");
     if (mode === "tree") $("#tree-summary").textContent = `${plural(groups.length, "project")} · ${all.filter(isWorking).length} of ${all.length} threads working`;
     root.classList.toggle("split", split());

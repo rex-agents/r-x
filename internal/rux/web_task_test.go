@@ -420,10 +420,11 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.shot("phone-work-options.png")
 	p.b.navigate(p.url + "/#/home/today?view=daily&layout=tree")
 	p.wait("the Tree header", `document.querySelector(".pack.treeview") && document.querySelector("#tree-heading").offsetWidth > 0 &&
-		document.querySelector("#tree-summary").textContent.includes("threads working")`)
+		document.querySelector("#tree-summary").textContent.includes("threads working") &&
+		getComputedStyle(document.querySelector("#toptools")).display === "none"`)
 	p.notWiderThan(390)
 	p.shot("phone-tree.png")
-	p.b.eval(`document.querySelector("#work-controls[aria-expanded=false]")?.click(), true`, new(bool))
+	p.b.eval(`document.querySelector("#work-controls").click(), true`, new(bool))
 	p.wait("Tree layout controls", `document.querySelector("#toptools").offsetHeight > 0`)
 	p.notWiderThan(390)
 	p.shot("phone-tree-options.png")
