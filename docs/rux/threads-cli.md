@@ -68,7 +68,7 @@ rux thread budget THREAD [--usd N] [--tokens N] [--task] [--json]
 - **`ls`** prints a table: id, title, project, status, where it runs (authority/guest) and when it
   was last updated, newest first. Managers and the lead show as `[manager]` and `[lead]`; a thread
   running outside its project's [zone](projects-and-managers.md#zoning-a-project) has a `⚑`.
-  `--all` includes archived threads; `--json` prints them as `GET /api/threads` returns them.
+  `--all` includes archived threads; `--json` prints them as `GET /api/threads` returns them. Text is printed without terminal control sequences: see [the authority TUI](authority-tui.md#one-api-two-clients).
 - **`open`** opens the thread's conversation, as `rux agent THREAD` does. `THREAD/SUB` opens one of
   its sub-agents.
 - **`start`** starts a worker thread (`POST /api/threads`) and prints its id, so scripts can use it:
