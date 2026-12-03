@@ -384,7 +384,7 @@ func (s *server) threadSummaries() []authapi.ThreadSummary {
 	for n, i := range order {
 		out[n] = s.summarize(metas[i], costs[i], children[metas[i].ID])
 		out[n].Step, out[n].Tokens, out[n].Agents = ags[i].Step, ags[i].Tokens, sortAgents(agents[metas[i].ID])
-		out[n].Worker = workers[metas[i].ID]
+		out[n].Worker = workers[metas[i].ID] || s.isWorker(&metas[i]) // its starter may be on another authority
 		s.labelRounds(ts[i], out[n].Agents)
 		s.addSpend(ts[i], &out[n], ags[i])
 	}
