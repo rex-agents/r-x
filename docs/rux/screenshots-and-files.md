@@ -16,7 +16,8 @@ files are stored in `~/.rux/threads/ID/assets/` and shown inline in the thread:
 - `rux screenshot URL [--mobile] [--height N] [--caption TEXT]`: headless Chromium (installed with
   `sudo apt-get` on first use), then shared.
 - `rux share FILE... [--caption TEXT]`: any file up to 25 MB. Images and videos show inline, and
-  anything else is a download.
+  anything else (PDFs too) is a download. Shared files are served sandboxed, so one opened directly
+  (an SVG, say) can't run script.
 
 Images Claude opens with its Read tool also show up in the thread.
 

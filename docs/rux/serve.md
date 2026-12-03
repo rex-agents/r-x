@@ -37,7 +37,27 @@ phone (PWA) ──HTTPS (tailscale serve)──▶ rux serve        (Mac: web ap
   told too) and claude doesn't start in an empty directory. The next message tries the clone again,
   into a fresh directory beside the workspace; a directory that already has files is never replaced.
   A thread with no repo still starts in a new empty git repo.
-- Threads are stored in `~/.rux/threads/ID/` (`meta.json` and `events.jsonl`).
+- Threads are stored in `~/.rux/threads/ID/` (`meta.json`, `events.jsonl`, and `queued.jsonl`, the
+  messages queued for the runner, which its `rux_user` events are matched to).
+- What a runner may add to a thread's log is limited: its agent's stream (Claude Code's stream-json,
+  or the codex bridge's) and the events about itself (`rux_user`, `rux_delivered`, `rux_setup`,
+  `rux_preparing`, `rux_checkout`, `rux_ready`, `rux_setup_failed`, `rux_error`, `rux_interrupt`,
+  `rux_claude_start`, `rux_stdout`, `rux_stderr`, `rux_exit`, `rux_native`, `rux_native_held`). Any
+  other `rux_` event from a runner is stored as an inert `rux_runner_event` that only names its type.
+  A runner's `rux_user` is shown from the message the server queued under that `mid` (stored with
+  `src` `rux`); one whose `mid` the server didn't queue, such as a turn typed in a native session and
+  imported on handback, is stored as `rux_imported` and shown as text the guest reported, not as
+  yours. A `rux_checkout` keeps its branch only if it's a valid branch name, and its dir only if it's
+  the dir rux gave the runner (a task agent's worktree, the local backend's checkout, rox's checkout)
+  or else a clean absolute path in the guest user's home. A log written by an older rux is read back
+  the same way, so turns it can't match (a manager's wake-ups from before v0.13.0, messages from
+  before v0.10.0) show as reported text. The web app draws `rux_` events only from `rux`, apart from
+  the runner's own.
+- The web app is served with a Content-Security-Policy: only its own scripts run (`index.html`'s inline
+  script by its hash), images, media and requests stay on the authority (plus `data:` and `blob:`
+  images), and only the app itself may frame it. Links and image sources from events and UI specs
+  must be http(s), a path on the authority, or (images) `data:image/…`; anything else isn't a link.
+- A removed thread's token no longer connects a runner or posts UI.
 - A thread starts from a repo (picked from your GitHub list, `owner/name`, or an HTTPS URL) or from a
   blank workspace (an empty git repo, for starting something new).
 - A thread's guest is stopped when it has been idle (`--sleep-after`) and started again by the next message.

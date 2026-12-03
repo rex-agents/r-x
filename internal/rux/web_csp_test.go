@@ -116,12 +116,21 @@ func TestWebEventProvenance(t *testing.T) {
 			break
 		}
 	}
-	var viol []string
-	b.eval(`window.__cspv`, &viol)
-	for _, v := range viol {
-		if !strings.Contains(v, "fonts.g") { // the web font, where there's no network
-			t.Errorf("policy violation: %s", v)
+	checkViolations := func(where string) {
+		var viol []string
+		b.eval(`window.__cspv`, &viol)
+		for _, v := range viol {
+			if !strings.Contains(v, "fonts.g") { // the web font, where there's no network
+				t.Errorf("%s: policy violation: %s", where, v)
+			}
 		}
+	}
+	checkViolations("the thread")
+	for _, page := range []string{"/#/", "/#/settings", "/#/monitor", "/?panel#/t/t1"} {
+		b.navigate("about:blank")
+		b.navigate(srv.URL + page)
+		time.Sleep(time.Second)
+		checkViolations(page)
 	}
 	if resp, err := http.Get(srv.URL + "/"); err == nil {
 		resp.Body.Close()
