@@ -3470,7 +3470,7 @@ function showPack() {
     toolBox.replaceChildren(...[
       !wide.matches && mode === "tree" ? h("button", { type: "button", class: "tree-search work-icon-tool", "aria-label": "Search", title: "Search", onclick: openPalette }, ico(SEARCH_ICON, 16)) : null,
       wide.matches ? null : h("div", { class: "seg2", role: "group", "aria-label": "Work view" }, ...viewOptions()),
-      h("a", { class: "work-icon-tool", "aria-label": "New thread", title: "New thread", href: "#/new/p/" + encodeURIComponent(createProject) }, toolIcon(mode === "list" ? "folder" : "compose"), mode === "tree" ? toolLabel("+ thread") : null),
+      h("a", { class: "work-icon-tool", "aria-label": "New thread", title: "New thread", href: "#/new/p/" + encodeURIComponent(createProject) }, toolIcon("compose"), mode === "tree" ? toolLabel("+ thread") : null),
       wide.matches ? null : h("a", { class: "work-icon-tool", "aria-label": "New project", title: "New project", href: "#/new-project" }, toolIcon("folderAdd"), toolLabel("+ project"))].filter(Boolean));
 
     // What each node says.
@@ -3512,7 +3512,7 @@ function showPack() {
     root.classList.toggle("daily", isDaily);
     root.classList.toggle("all-time", mode === "list" && !isDaily);
     workTitle.textContent = isDaily ? "Today" : "All time";
-    compose.replaceChildren(workIcon(mode === "list" ? "folder" : "compose", 19));
+    compose.replaceChildren(workIcon("compose", 19));
     compose.href = "#/new" + (packSel.project != null ? "/p/" + encodeURIComponent(packSel.project || "scratch") : "");
     if (mode === "tree") { if (wide.matches) drawList(); if (!packSel.create || !wide.matches) drawTree(); } else if (isDaily) drawDaily(); else drawList();
 
