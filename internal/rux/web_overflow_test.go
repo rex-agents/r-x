@@ -246,6 +246,12 @@ func TestWebNoSidewaysScroll(t *testing.T) {
 			check(what)
 			b.eval(`document.querySelector(".mpick, .composer-card, .col.form h2").scrollIntoView({block: "center"}), true`, new(bool))
 			shot(fmt.Sprintf("%s-%d", pg.name, sz.w))
+			if pg.name == "settings" && !sz.mobile {
+				b.eval(`const search = document.querySelector(".settings-search input"); search.value = "mascot"; search.dispatchEvent(new Event("input"))`, nil)
+				b.waitTrue("the matching Settings section", `[...document.querySelectorAll(".settings-nav button:not([hidden])")].map(b => b.textContent).join() === "Appearance"`)
+				b.eval(`document.querySelector(".settings-nav button:not([hidden])").click()`, nil)
+				shot("settings-search-desktop")
+			}
 			if pg.open != "" && (sz.mobile || pg.name == "project-settings") {
 				var opened bool
 				if b.eval(pg.open, &opened); !opened {
