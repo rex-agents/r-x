@@ -49,13 +49,54 @@ func (c candidate) size() string {
 	return fmt.Sprintf("%s has %d CPUs and %.1fG of memory", c.Name, c.Host.CPUs, float64(c.Host.Mem)/(1<<30))
 }
 
+// offHostKinds are the kinds of guest that run on another machine (Fly.io, Railway, a Proxmox
+// node) or are no guest at all (host): they take none of the authority's slots or room.
+var offHostKinds = []string{"fly", "railway", "proxmox", "proxmox-vm", "host"}
+
+// offHost reports whether every kind the request may use that this authority can run takes none
+// of its room: an authority that only drives Proxmox, say. Its slots and size don't limit the
+// request then. One that hasn't reported its capabilities, or a request with no kinds, is taken
+// to run the guest here.
+func (c candidate) offHost(req PlaceRequest) bool {
+	if len(req.Kinds) == 0 || c.Host.Caps == nil {
+		return false
+	}
+	for _, k := range req.Kinds {
+		if slices.Contains(c.Host.Caps, k) && !slices.Contains(offHostKinds, k) {
+			return false
+		}
+	}
+	return true
+}
+
+// capsText is what a candidate can run, for an error.
+func (c candidate) capsText() string {
+	switch {
+	case c.Host.Caps == nil:
+		return c.Name + " hasn't reported what it can run"
+	case len(c.Host.Caps) == 0:
+		return c.Name + " can run nothing"
+	}
+	return c.Name + " can run " + strings.Join(c.Host.Caps, ", ")
+}
+
+// slotsText is a candidate's slots, for an error.
+func (c candidate) slotsText(req PlaceRequest) string {
+	s := fmt.Sprintf("%s has %d of %d guest slots used", c.Name, c.Host.GuestsUsed, c.Host.GuestsMax)
+	if need := c.slotsNeeded(req); need > 1 {
+		s += fmt.Sprintf(" and the guest needs %d", need)
+	}
+	return s
+}
+
 // schedule picks the authority. A request with Kinds only goes to an authority that can run one
 // of them; one that hasn't reported its capabilities (an older rux, or before its first check) is
 // skipped for a zoned project, and assumed able for an unzoned one, whose thread it refuses itself
 // if it can't. A request with CPUs or Mem only goes to a host at least that big; a host that
-// doesn't report its size is taken to be big enough. Pinned wins if it passes both; otherwise,
+// doesn't report its size is taken to be big enough. Neither size nor slots limit an authority
+// that would run the request off-host (offHost). Pinned wins if it passes both; otherwise,
 // among the hosts that pass, the most free guest slots, then the lowest load, then the requester
-// (locality), then the name.
+// (locality), then the name. An error names every authority and why it can't take the request.
 func schedule(cands []candidate, req PlaceRequest) (candidate, error) {
 	if req.Pinned != "" {
 		for _, c := range cands {
@@ -68,7 +109,7 @@ func schedule(cands []candidate, req PlaceRequest) (candidate, error) {
 					return candidate{}, fmt.Errorf("%w: %s can run %s, and this thread needs one of %s",
 						ErrIncapable, c.Name, strings.Join(c.Host.Caps, ", "), strings.Join(req.Kinds, ", "))
 				}
-				if !c.fits(req) {
+				if !c.offHost(req) && !c.fits(req) {
 					return candidate{}, fmt.Errorf("%w: %s", ErrTooSmall, c.size())
 				}
 				return c, nil
@@ -76,39 +117,48 @@ func schedule(cands []candidate, req PlaceRequest) (candidate, error) {
 		}
 		return candidate{}, ErrUnknownAuthority
 	}
+	if len(cands) == 0 {
+		return candidate{}, ErrNoneOnline
+	}
+	var why []string // why each authority dropped out
 	if len(req.Kinds) > 0 {
 		var able []candidate
 		for _, c := range cands {
 			if c.canRun(req.Kinds, req.Zoned) {
 				able = append(able, c)
+			} else {
+				why = append(why, c.capsText())
 			}
 		}
 		if len(able) == 0 {
-			return candidate{}, fmt.Errorf("%w: it needs one of %s", ErrIncapable, strings.Join(req.Kinds, ", "))
+			return candidate{}, fmt.Errorf("%w: it needs one of %s; %s", ErrIncapable, strings.Join(req.Kinds, ", "), strings.Join(why, "; "))
 		}
 		cands = able
 	}
 	var big []candidate
+	var sizes []string
 	for _, c := range cands {
-		if c.fits(req) {
+		if c.offHost(req) || c.fits(req) {
 			big = append(big, c)
-		}
-	}
-	if len(big) == 0 && len(cands) > 0 {
-		var sizes []string
-		for _, c := range cands {
+		} else {
 			sizes = append(sizes, c.size())
 		}
+	}
+	if len(big) == 0 { // naming the capable hosts: what's too small is the request for them
 		return candidate{}, fmt.Errorf("%w: %s", ErrTooSmall, strings.Join(sizes, "; "))
 	}
+	why = append(why, sizes...)
 	var ok []candidate
 	for _, c := range big {
-		if c.Host.GuestsMax <= 0 || c.free() >= c.slotsNeeded(req) {
+		if c.offHost(req) || c.Host.GuestsMax <= 0 || c.free() >= c.slotsNeeded(req) {
 			ok = append(ok, c)
+		} else {
+			why = append(why, c.slotsText(req))
 		}
 	}
 	if len(ok) == 0 {
-		return candidate{}, ErrNoCapacity
+		sort.Strings(why)
+		return candidate{}, fmt.Errorf("%w: %s", ErrNoCapacity, strings.Join(why, "; "))
 	}
 	sort.SliceStable(ok, func(i, j int) bool {
 		a, b := ok[i], ok[j]
@@ -137,9 +187,12 @@ func (n *Node) placeAsLeader(req PlaceRequest) (Placement, error) {
 	cfg := n.fsm.get()
 	snap := n.pack.Snapshot()
 	var cands []candidate
+	var away []string // the members that aren't online, and why
 	for _, a := range snap.Authorities {
 		if a.Status == "online" {
 			cands = append(cands, candidate{a.Name, cfg.Members[a.Name].URL, a.Host})
+		} else {
+			away = append(away, n.pack.awayText(a.Name, a.Status))
 		}
 	}
 	if m, ok := cfg.Members[req.Pinned]; ok && req.Pinned != "" {
@@ -155,7 +208,13 @@ func (n *Node) placeAsLeader(req PlaceRequest) (Placement, error) {
 		return Placement{}, ErrUnknownAuthority
 	}
 	c, err := schedule(cands, req)
-	if err != nil {
+	switch {
+	case err == nil:
+	case errors.Is(err, ErrNoneOnline) && len(away) > 0:
+		return Placement{}, fmt.Errorf("%w: %s", ErrNoneOnline, strings.Join(away, ", "))
+	case len(away) > 0 && req.Pinned == "":
+		return Placement{}, fmt.Errorf("%w; not online, so not considered: %s", err, strings.Join(away, ", "))
+	default:
 		return Placement{}, err
 	}
 	term := n.Term()
@@ -202,7 +261,7 @@ func (n *Node) Place(ctx context.Context, req PlaceRequest) (Placement, error) {
 }
 
 func retryable(err error) bool {
-	if errors.Is(err, ErrNoCapacity) || errors.Is(err, ErrIncapable) || errors.Is(err, ErrTooSmall) || errors.Is(err, ErrUnknownAuthority) || errors.Is(err, ErrNotInPack) {
+	if errors.Is(err, ErrNoCapacity) || errors.Is(err, ErrNoneOnline) || errors.Is(err, ErrIncapable) || errors.Is(err, ErrTooSmall) || errors.Is(err, ErrUnknownAuthority) || errors.Is(err, ErrNotInPack) {
 		return false
 	}
 	return true // no leader, leader changed, network errors, errNotReady

@@ -300,7 +300,7 @@ func placementError(err error) error {
 		code = 409
 	case errors.Is(err, quorum.ErrTooSmall):
 		code = 400
-	case errors.Is(err, quorum.ErrNoCapacity), errors.Is(err, quorum.ErrNoLeader):
+	case errors.Is(err, quorum.ErrNoCapacity), errors.Is(err, quorum.ErrNoneOnline), errors.Is(err, quorum.ErrNoLeader):
 		code = 503
 	}
 	return &reqError{code, err.Error()}

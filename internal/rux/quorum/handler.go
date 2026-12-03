@@ -1,6 +1,7 @@
 package quorum
 
 import (
+	"fmt"
 	"net/http"
 )
 
@@ -41,8 +42,18 @@ func (n *Node) Handler() http.Handler {
 	}))
 	mux.HandleFunc("POST /quorum/report", leader(func(w http.ResponseWriter, r *http.Request, from string) {
 		var rep Report
-		if err := readJSON(r, &rep); err != nil || rep.Authority != from {
-			http.Error(w, "bad report", http.StatusBadRequest)
+		if err := readJSON(r, &rep); err != nil {
+			why := "it couldn't be read: " + err.Error()
+			n.pack.reject(from, why)
+			n.logf("quorum: report from %s: %s", from, why)
+			http.Error(w, "bad report: "+why, http.StatusBadRequest)
+			return
+		}
+		if rep.Authority != from {
+			why := fmt.Sprintf("it was for %q, not %q", rep.Authority, from)
+			n.pack.reject(from, why)
+			n.logf("quorum: report from %s: %s", from, why)
+			http.Error(w, "bad report: "+why, http.StatusBadRequest)
 			return
 		}
 		n.pack.ingest(rep)

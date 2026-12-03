@@ -23,6 +23,7 @@ var codeErrors = map[string]error{
 	"not_leader":        ErrNotLeader,
 	"stale_term":        ErrStaleTerm,
 	"no_capacity":       ErrNoCapacity,
+	"none_online":       ErrNoneOnline,
 	"incapable":         ErrIncapable,
 	"unknown_authority": ErrUnknownAuthority,
 	"too_small":         ErrTooSmall,
@@ -59,7 +60,7 @@ func statusFor(code string) int {
 		return http.StatusNotFound
 	case "bad_code":
 		return http.StatusUnauthorized
-	case "no_capacity", "no_leader":
+	case "no_capacity", "none_online", "no_leader":
 		return http.StatusServiceUnavailable
 	}
 	return http.StatusInternalServerError

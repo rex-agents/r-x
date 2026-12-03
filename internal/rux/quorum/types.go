@@ -23,6 +23,7 @@ var (
 	ErrNotLeader        = errors.New("this authority isn't the pack leader")
 	ErrStaleTerm        = errors.New("placement is from an older leader term")
 	ErrNoCapacity       = errors.New("no authority in the pack has a free guest slot")
+	ErrNoneOnline       = errors.New("no authority in the pack is online")
 	ErrIncapable        = errors.New("no authority in the pack can run the guest types this thread may use")
 	ErrUnknownAuthority = errors.New("no such authority in the pack")
 	ErrTooSmall         = errors.New("no authority in the pack has the CPUs and memory asked for")
