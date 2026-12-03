@@ -643,7 +643,20 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.wait("mobile details sheet", `document.querySelector(".agent-sheet[open] .task-inspector")?.offsetWidth > 0`)
 	p.shot("phone-details-sheet.png")
 	p.b.eval(`document.querySelector(".agent-sheet[open]").close()`, nil)
+	p.wait("the mobile reply floats with rounded bottom corners", `(() => {
+		const card = document.querySelector("#ftr .composer-card"), box = card.getBoundingClientRect();
+		return box.left >= 8 && innerWidth - box.right >= 8 && innerHeight - box.bottom >= 7 &&
+			parseFloat(getComputedStyle(card).borderBottomLeftRadius) >= 20;
+	})()`)
 	p.shot("phone-resized-task.png")
+	p.b.eval(`document.querySelector("#ftr .prompt").focus()`, nil)
+	p.wait("the focused mobile reply stays inset", `(() => {
+		const card = document.querySelector("#ftr .composer-card"), box = card.getBoundingClientRect();
+		return card.matches(":focus-within") && box.left >= 8 && innerWidth - box.right >= 8 &&
+			parseFloat(getComputedStyle(card).borderBottomRightRadius) >= 20;
+	})()`)
+	p.shot("phone-floating-composer-focused.png")
+
 	p.b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": false})
 	p.wait("the selected task after widening", `location.hash.startsWith("#/home/t/T?") &&
 		!!document.querySelector(".apanel-f").contentDocument?.querySelector(".task-inspector-agent")`)
