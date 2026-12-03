@@ -3833,8 +3833,8 @@ function todayPane(o = {}) {
       h("span", { class: "dchip" }, h("span", { class: "dot " + (working ? "ok" : "") }), working + " working now"));
     const recent = todayT[0]?.project ?? prev?.threads?.[0]?.project;
     const recentName = recent != null ? projOf(td?.threads?.length ? td : prev, recent) : null;
-    sugg.replaceChildren(...["what's running right now?", "clean up destroyed threads", "summarize today's work"].map(s => h("button", { type: "button", onclick: () => comp.send(s) }, s)),
-      recentName ? h("button", { type: "button", title: "starts the prompt; say what the thread should do", onclick: () => comp.set(`start a thread in ${recentName}: `) }, `start a thread in ${recentName}`) : null);
+    sugg.replaceChildren(...["what's running right now?", "clean up destroyed threads", "summarize today's work"].map(s => h("button", { type: "button", onclick: () => comp.send(s) }, s)));
+    if (recentName) sugg.append(h("button", { type: "button", title: "starts the prompt; say what the thread should do", onclick: () => comp.set(`start a thread in ${recentName}: `) }, `start a thread in ${recentName}`));
     if (prev) {
       const names = [...new Set(prev.projects.map(p => shortProj(p.name)))].join(", ");
       ybox.replaceChildren(h("div", { class: "ycard" },
@@ -3853,7 +3853,8 @@ function todayPane(o = {}) {
     sofar.replaceChildren(...(todayT.length ? [h("span", { class: "lbl" }, "today so far"),
       h("div", { class: "sgrid" }, ...cards.map(t => { const s = liveStatus(t); return h("button", { type: "button", class: "scard", onclick: () => o.onOpenThread?.(t.id, td.date) },
         h("b", {}, t.title), h("span", { class: "p" }, projOf(td, t.project)), h("span", { class: "s" }, h("span", { class: "dot " + packDot(s) }), `${s} · ${ago(t.last)}`)); })),
-      todayT.length > cards.length ? h("div", { class: "smore" }, `+ ${todayT.length - cards.length} more in the sidebar`) : null] : []));
+    ] : []));
+    if (todayT.length > cards.length) sofar.append(h("div", { class: "smore" }, `+ ${todayT.length - cards.length} more in the sidebar`));
   }
   update();
   return { el, update, focus: () => comp.input.focus(), stop() {} };

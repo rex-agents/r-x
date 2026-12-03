@@ -449,6 +449,12 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.wait("the compact desktop Today rows", `document.querySelector(".pack.split.daily .l0 .lrow")?.offsetHeight === 30 &&
 		document.querySelector(".pack.split.daily .l1 .daily-row-icon")?.offsetWidth > 0`)
 	p.shot("desktop-today.png")
+	p.wait("the Today activity card", `!!document.querySelector(".sofar .scard")`)
+	if got := p.text(".sofar"); strings.HasSuffix(strings.TrimSpace(got), "null") {
+		t.Fatalf("Today activity ends with a placeholder: %q", got)
+	}
+	p.b.eval(`document.querySelector(".sofar").scrollIntoView({block: "end"})`, nil)
+	p.shot("desktop-today-activity.png")
 	p.b.eval(`document.querySelector(".sidebar-search").click()`, nil)
 	p.wait("the desktop shortcut hints", `document.querySelectorAll("#command-palette[open] .palette-row-status kbd").length === 4`)
 	p.shot("desktop-command-palette.png")
