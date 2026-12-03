@@ -449,7 +449,7 @@ func TestZoneChangeFlagsThreads(t *testing.T) {
 	var v projectView
 	json.Unmarshal(w.Body.Bytes(), &v)
 	want := "runs on linux, outside zone container:podman"
-	if len(v.Flagged) != 1 || v.Flagged[0].ID != th.meta.ID || v.Flagged[0].Flag != want {
+	if len(v.Flagged) != 1 || v.Flagged[0].ID != th.view().ID || v.Flagged[0].Flag != want {
 		t.Errorf("PATCH response flags: %s", w.Body)
 	}
 	if f := s.viewOf(th).ZoneFlag; f != want {
@@ -462,7 +462,10 @@ func TestZoneChangeFlagsThreads(t *testing.T) {
 	if st := th.view().Status; st == "destroying" || st == "destroyed" {
 		t.Errorf("a zone change stopped the thread: %s", st)
 	}
-	if b, _ := json.Marshal(th.meta); strings.Contains(string(b), "zone_flag") {
+	th.mu.Lock()
+	stored := th.meta
+	th.mu.Unlock()
+	if b, _ := json.Marshal(stored); strings.Contains(string(b), "zone_flag") {
 		t.Error("the flag was stored in the thread's record")
 	}
 	// Back inside the zone, the flag goes.
