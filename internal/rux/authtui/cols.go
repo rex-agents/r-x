@@ -201,6 +201,9 @@ func (m *Model) column(c int) []node {
 			return nil
 		}
 		var out []node
+		if isBoss(t.th) {
+			return nil // the lead's or a manager's threads are threads, under their projects: not its sub-agents
+		}
 		if len(t.th.Agents) > 0 { // a task: its agents, each a thread of its own
 			for _, ag := range t.th.Agents {
 				out = append(out, m.agentNode(t.th, ag))

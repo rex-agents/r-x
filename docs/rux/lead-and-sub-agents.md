@@ -20,7 +20,7 @@ and the web app, and draws the conversation the way the authority TUI does.
 | `rux agent PROJECT` | the project's manager: a project id, name, repo or unique id prefix |
 | `rux agent THREAD` | a thread: its id, a unique id prefix, or its title |
 | `rux agent TASK/NAME` | one of a [task](#tasks-and-their-agents)'s agents, by name (it's a thread of its own, so you can talk to it) |
-| `rux agent THREAD/SUB` | a sub-agent of a thread (by id, id prefix or name), read-only |
+| `rux agent THREAD/SUB` | a sub-agent of a thread (by id, id prefix or name), read-only. For a manager or the lead, `MANAGER/NAME` (an older link) opens that thread itself |
 | `rux agent SUB` | a sub-agent by its id alone, read-only |
 
 An exact thread id wins over a project of the same id; then projects, then threads by prefix or title, then
@@ -30,8 +30,8 @@ opens the same conversation (see [`rux thread`](threads-cli.md)).
 `rux agent` starts the local authority first if it isn't running (`RUX_AUTHORITY_URL` attaches to another). If
 the lead or the manager doesn't exist yet, the conversation opens empty, with the authority's mascot, and
 your first message starts it (`POST /api/lead`, `POST /api/projects/{id}/manager`). The lead starts a fresh session every local day; earlier days' sessions stay, read-only (see [the daily view](daily-view.md)).) Either way the lead and
-managers start sub-agents for the work as threads of their own, in guests the authority places (see
-[projects and managers](projects-and-managers.md)).
+managers start workers for the work: threads of their own in the project, in guests the authority places,
+never their sub-agents (see [projects and managers](projects-and-managers.md)).
 
 ## The window
 
@@ -96,8 +96,15 @@ A **task** is a thread that runs other agents: each **agent** is a thread of its
 parent. The task's own agent is the **orchestrator**; it runs on the thread's default engine, starts agents
 with `start_thread`, waits for them with `wait_agents`, reads what they report with `report_result` and
 `task_results`, and asks you with `request_decision` (see [serve](serve.md#tasks-and-the-mcp-tools)). A
-thread becomes a task the moment it starts its first agent; a project's manager or the lead starting work
-still starts plain workers, as before.
+thread becomes a task the moment it starts its first agent. A project's manager or the lead never has
+agents: what it starts are threads of their own in the project (workers), linked as `rux:thread/ID`, which
+it waits for, reads and messages by thread id; they aren't in a roster, a round or results.
+
+**What "agent" means.** An agent is something that runs inside a thread's own work: a sub-agent the
+engine spawns in its own process (Claude Code's Task tool, folded under the step that started it), or a
+task's agent, which runs in the task's guest (a worktree, its checkout, an empty folder) or a guest the
+task started for it, and reports into the task's results. A thread a manager or the lead starts is not
+an agent of anyone: it's a thread.
 
 rux doesn't decide what the agents are for. Implementers and a reviewer, a research fan-out, parallel
 parts of one change, a review loop: the orchestrator sets that up from the prompt, often by following a

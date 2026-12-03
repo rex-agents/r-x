@@ -89,6 +89,27 @@ func resolveThreadRef(ref string, ts []threadView) (t threadView, sub string, er
 	if t, err = resolveThread(tref, ts); err != nil || !hasSub {
 		return t, "", err
 	}
+	if bossKind(t.Kind) {
+		// A manager's or the lead's threads are threads of their own, not its sub-agents: an old
+		// link to one as THREAD/NAME opens that thread.
+		var started []threadView
+		for _, x := range ts {
+			if x.Parent == t.ID && x.ID != t.ID {
+				if x.Name != "" && x.Name == sref {
+					return x, "", nil
+				}
+				started = append(started, x)
+			}
+		}
+		w, err := resolveThread(sref, started)
+		if err != nil {
+			if re, ok := err.(*refError); ok {
+				re.kind = "thread started by " + t.ID
+			}
+			return t, "", err
+		}
+		return w, "", nil
+	}
 	// A sub-agent is a thread too: one this authority runs is in ts with its own title.
 	var subs []threadView
 	for _, s := range t.SubAgents {

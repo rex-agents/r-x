@@ -5453,13 +5453,17 @@ function showThread(id, proj = null, sub = null, opts = {}) {
     const links = (label, list, more = 0) => list.length ? h("section", { class: "thread-inspector-agents", "aria-label": label },
       h("h3", {}, label), ...list, more > 0 ? h("div", { class: "more" }, `+ ${more} more`) : null) : null;
     card.hidden = false;
-    const taskAgents = (m.agents || []).filter(a => a.name), named = new Set(taskAgents.map(a => a.id));
+    // A task's agents (threads it started in its guest, by name). A manager's or the lead's threads
+    // are never agents: they're listed below as threads, each linking to its own page.
+    const boss = isBoss(m);
+    const taskAgents = boss ? [] : (m.agents || []).filter(a => a.name), named = new Set(taskAgents.map(a => a.id));
     const agentLinks = links("Agents", taskAgents.map(a => h("a", { href: agentHref(id, a.name) },
       h("span", { class: "dot " + packDot(a.status) }), h("b", {}, a.name), h("small", {}, a.status))));
-    // The threads it started (a manager's workers, a thread's sub-agents), working ones first.
-    const started = (m.subagents || []).filter(w => !named.has(w.id)).map(w => ({ ...w, ...(threads.find(t => t.id === w.id) || {}), status: w.status }))
+    // The threads it started (a manager's or the lead's threads; a task's agents with no name), working ones first.
+    const startedList = boss ? (m.started_threads || m.subagents || []) : (m.subagents || []);
+    const started = startedList.filter(w => !named.has(w.id)).map(w => ({ ...w, ...(threads.find(t => t.id === w.id) || {}), status: w.status }))
       .filter(w => !w.archived).sort((a, b) => (b.status === "running") - (a.status === "running"));
-    const workerLinks = links(proj ? "Workers" : "Sub-agents", started.slice(0, 8).map(w => h("a", { href: "#/t/" + encodeURIComponent(w.id), title: w.authority && w.authority !== m.authority ? "on " + w.authority : "" },
+    const workerLinks = links(boss ? "Threads it started" : "Sub-agents", started.slice(0, 8).map(w => h("a", { href: "#/t/" + encodeURIComponent(w.id), title: w.authority && w.authority !== m.authority ? "on " + w.authority : "" },
       h("span", { class: "dot " + packDot(w.status) }), h("b", {}, w.title || w.name || w.id), h("small", {}, statusText(w)))), started.length - 8);
     const taskPR = m.task_pr || m.pr;
     const prLink = taskPR?.pr_url && safeURL(taskPR.pr_url);
@@ -5468,7 +5472,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
     const filesBox = files.length ? h("section", { class: "thread-inspector-files", "aria-label": "Files" },
       h("h3", {}, "Files" + (sharedFiles.length > files.length ? ` · ${sharedFiles.length}` : "")),
       ...files.map(f => h("a", { href: f.url, target: "_blank", rel: "noopener", title: f.caption || f.name }, f.name))) : null;
-    const total = m.spend && (m.agents || []).length ? m.spend : null; // its own spend and its workers' together
+    const total = m.spend && taskAgents.length ? m.spend : null; // a task's own spend and its agents' together
     const can = !isGuest() && !m.archived && m.status !== "destroyed" && m.kind !== "lead.past";
     const act = (label, fn) => h("button", { type: "button", onclick: async (e) => {
       const b = e.currentTarget;
@@ -5497,7 +5501,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       ...(prLink ? kv("pull request", h("a", { href: prLink, target: "_blank", rel: "noopener" }, taskPR.pr ? "#" + taskPR.pr : "Open pull request")) : []),
       wsRow,
       agentSpend(m, id, { turns: false }),
-      total ? h("div", { class: "akv" }, h("h3", {}, "with its " + (proj ? "workers" : "agents")), ...kv("cost", fmtUSD(total.usd)), ...kv("tokens", fmtTok(total.tokens)),
+      total ? h("div", { class: "akv" }, h("h3", {}, "with its agents"), ...kv("cost", fmtUSD(total.usd)), ...kv("tokens", fmtTok(total.tokens)),
         ...(total.limit ? [...kv("limit", budgetText(total.limit) + " · " + Math.round(total.pct || 0) + "% used" + (total.blocked ? " · reached" : "")), budgetBar(total.pct || 0, `${Math.round(total.pct || 0)}% of the limit`)] : [])) : null,
       filesBox,
       acts.length ? h("div", { class: "agacts", role: "group", "aria-label": Noun + " actions" }, ...acts) : null,
@@ -6373,6 +6377,9 @@ function agentState(a) {
 // plainMd is a line of markdown as plain text, for one-line places.
 const plainMd = (s) => String(s || "").replace(/\*\*|__|`/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
 const agentsOf = (r) => r ? [r.orchestrator, ...(r.agents || [])] : [];
+// isBoss: a project's manager or the lead. The threads they start are threads of their own (started_by,
+// worker), listed in started_threads; only a task has agents.
+const isBoss = (t) => ["manager", "lead", "lead.past"].includes(t?.kind);
 const agentHref = (task, name) => "#/t/" + encodeURIComponent(task) + "/a/" + encodeURIComponent(name);
 function switchTaskAgent(task, name, offset) {
   const agents = agentsOf(taskCache.get(task)), index = agents.findIndex(a => a.name === name);
@@ -6985,7 +6992,13 @@ async function showAgent(task, name) {
   if (!find()) { try { r = await api("GET", `/api/threads/${encodeURIComponent(task)}/agents`); taskCache.set(task, r); } catch {} }
   const a = find();
   if (location.hash !== agentHref(task, name) && decodeURIComponent(location.hash) !== decodeURIComponent(agentHref(task, name))) return; // gone elsewhere meanwhile
-  if (!a) { $("#main").replaceChildren(h("div", { class: "col" }, h("div", { class: "tx-empty" }, `no agent ${name} in this task`))); return; }
+  if (!a) {
+    // A manager's or the lead's threads are threads of their own, never its agents: an old
+    // MANAGER/a/NAME link opens the thread's own page.
+    const w = threads.find(t => (t.started_by || t.parent) === task && (t.id === name || t.name === name));
+    if (w) { location.replace("#/t/" + encodeURIComponent(w.id)); return; }
+    $("#main").replaceChildren(h("div", { class: "col" }, h("div", { class: "tx-empty" }, `no agent ${name} in this task`))); return;
+  }
   showThread(a.id, null, null, { agentOf: { task, name, roster: r } });
 }
 // agentSide is the side panel of an agent's page: who it is, where it runs, what it spent, its result.
@@ -7165,6 +7178,10 @@ function fixtureLink(ref) {
   if (kind === "project") { const m = liveManager(ts.filter(t => t.project === a), packState); return m ? { ref, state: "ok", kind: "manager", thread: m.id, title: projName(a) + " manager", project: a, project_name: projName(a), status: m.status, updated: m.updated } : { ref, state: "missing" }; }
   const t = ts.find(t => t.id === a);
   if (!t) return { ref, state: "missing" };
+  if (b && isBoss(t)) { // a manager's or the lead's thread: a thread of its own, not a sub-agent
+    const w = ts.find(x => (x.started_by || x.parent) === t.id && (x.id === b || x.name === b));
+    return w ? fixtureLink("thread/" + w.id) : { ref, state: "missing" };
+  }
   const s = b && (t.subagents || []).find(x => x.id === b || x.name === b);
   return { ref, state: t.archived || t.status === "archived" ? "archived" : "ok", kind: s ? "sub-agent" : t.kind === "manager" ? "manager" : "worker", thread: t.id, sub: s?.id || "",
     title: s ? s.name : t.title, project: t.project, project_name: projName(t.project), status: s ? s.status : t.status, updated: t.updated };
@@ -7208,9 +7225,9 @@ function drawLink(el) {
   const meta = [l?.project_name || l?.project, l?.title && l.title !== title ? l.title : "", !dead && l?.updated ? ago(l.updated) + " ago" : "", l?.state === "missing" ? el._ref : ""].filter(Boolean).join(" · ");
   el.classList.toggle("dead", dead);
   el.setAttribute("aria-disabled", dead || !known ? "true" : "false");
-  el.title = dead ? (l.state === "missing" ? "nothing matches " + el._ref : "archived") : "open " + kind + "'s conversation";
+  el.title = dead ? (l.state === "missing" ? "nothing matches " + el._ref : "archived") : "open " + (kind === "worker" ? "thread" : kind) + "'s conversation";
   el.replaceChildren(...[
-    h("div", { class: "al-h" }, h("span", { class: "al-k" }, ico(LINK_KIND[kind] || LINK_KIND.worker, 13), kind), h("b", { class: "al-t" }, title), pill),
+    h("div", { class: "al-h" }, h("span", { class: "al-k" }, ico(LINK_KIND[kind] || LINK_KIND.worker, 13), kind === "worker" ? "thread" : kind), h("b", { class: "al-t" }, title), pill),
     el._quote ? h("div", { class: "al-q" }, el._quote) : null,
     h("div", { class: "al-f" }, h("span", { class: "al-m" }, meta), dead ? null : h("span", { class: "al-o" }, known && !linkTarget(l) ? "not started" : "open ›"))].filter(Boolean));
 }

@@ -467,6 +467,49 @@ func TestPackEndToEnd(t *testing.T) {
 		t.Error("remove_thread should archive the sub-agent on its own authority")
 	}
 
+	// A manager's thread on another authority is a thread of its own, not the manager's agent: b
+	// marks it a worker, and a lists it in the manager's started_threads, not its agents.
+	mgrA := a.s.get(idA)
+	mgrA.mu.Lock()
+	mgrA.meta.Kind = "manager"
+	mgrA.mu.Unlock()
+	text, isErr := mcp(tokA, "start_thread", map[string]any{"prompt": "worker work", "title": "remote worker", "authority": "b", "name": "impl"})
+	var wk *thread
+	waitUntil(t, "the manager's thread on b", 5*time.Second, func() bool {
+		b.s.mu.Lock()
+		defer b.s.mu.Unlock()
+		for _, x := range b.s.threads {
+			if x.meta.Parent == idA && x.meta.Title == "remote worker" {
+				wk = x
+			}
+		}
+		return wk != nil
+	})
+	if isErr || !strings.Contains(text, "Started thread "+wk.meta.ID) || !strings.Contains(text, "(rux:thread/"+wk.meta.ID+")") {
+		t.Errorf("start_thread from a manager onto b: %v %q", isErr, text)
+	}
+	if m := wk.view(); !m.Worker || m.Name != "" {
+		t.Errorf("b's copy of the manager's thread: worker %v name %q", m.Worker, m.Name)
+	}
+	waitUntil(t, "the remote thread in the manager's started_threads", 10*time.Second, func() bool {
+		v := a.s.viewOf(mgrA)
+		found := false
+		for _, st := range v.StartedThreads {
+			found = found || st.ID == wk.meta.ID
+		}
+		return found && len(v.Agents) == 0
+	})
+	for _, x := range b.pack(t).Authorities {
+		for _, th := range x.Threads {
+			if th.ID == wk.meta.ID && (!th.Worker || th.StartedBy != idA || th.StartedByAuthority != "a") {
+				t.Errorf("pack summary of the manager's thread: %+v", th)
+			}
+		}
+	}
+	mgrA.mu.Lock()
+	mgrA.meta.Kind = ""
+	mgrA.mu.Unlock()
+
 	// Fencing: a placement from the leader's term is good now and stale after a failover.
 	p, err := a.s.node.Place(ctx, quorum.PlaceRequest{Pinned: "b"})
 	if err != nil || p.Term == 0 {

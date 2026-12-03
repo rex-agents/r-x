@@ -811,10 +811,11 @@ func managerDemo(t *testing.T) *server {
 	mgr := mk(threadMeta{ID: "M", Kind: "manager", Title: "acme/shop", Branch: "main", Model: "opus", Effort: "high", Guest: "rux-mgr-acme",
 		Runtime: "container", CPUs: 4, Memory: "8G", Status: "idle", Created: now.Add(-time.Hour), Accounts: map[string]string{"anthropic": "work"},
 		Budget: &authapi.Budget{USD: 5}})
-	mk(threadMeta{ID: "W1", Title: "Fix the checkout totals", Parent: "M", Model: "opus", Status: "running", Created: now.Add(-30 * time.Minute)})
-	mk(threadMeta{ID: "W2", Title: "Update the price fixtures", Parent: "M", Model: "opus", Status: "idle", Created: now.Add(-20 * time.Minute)})
+	mk(threadMeta{ID: "W1", Title: "Fix the checkout totals", Parent: "M", Worker: true, Model: "opus", Status: "running", Created: now.Add(-30 * time.Minute)})
+	// W2 is a thread an older build's manager started with an agent name: still a thread, not an agent.
+	mk(threadMeta{ID: "W2", Title: "Update the price fixtures", Parent: "M", Name: "fixtures", Model: "opus", Status: "idle", Created: now.Add(-20 * time.Minute)})
 	appendAt(mgr, now.Add(-50*time.Minute), `{"type":"rux_user","text":"Fix the totals and update the fixtures."}`)
-	appendAt(mgr, now.Add(-49*time.Minute), `{"type":"assistant","message":{"content":[{"type":"text","text":"I've started two workers: one on the totals, one on the fixtures."}]}}`)
+	appendAt(mgr, now.Add(-49*time.Minute), `{"type":"assistant","message":{"content":[{"type":"text","text":"I've started two threads: [the totals](rux:thread/W1) and [the fixtures](rux:thread/M/fixtures)."}]}}`)
 	appendAt(mgr, now.Add(-48*time.Minute), `{"type":"result","subtype":"success","duration_ms":60000,"total_cost_usd":0.37,"usage":{"input_tokens":12000,"output_tokens":3000}}`)
 	for _, ev := range []string{
 		`{"type":"rux_asset","name":"plan.md","url":"/api/threads/M/assets/plan.md","mime":"text/markdown","size":2048,"caption":"the plan"}`,
@@ -843,12 +844,19 @@ func TestWebManagerDetails(t *testing.T) {
 		const text = card.innerText;
 		return ["acme/shop · manager", "opus · effort high", "claude-code", "work", "rux-mgr-acme", "container", "4 CPUs · 8G", "main",
 			"1 message waiting", "plan.md", "restart manager", "No reviews yet"].every(s => text.includes(s)) &&
-			card.querySelectorAll("section[aria-label=Workers] a").length === 2 &&
-			card.querySelector("section[aria-label=Workers] a").textContent.includes("Fix the checkout totals") &&
+			[...card.querySelectorAll("section[aria-label='Threads it started'] a")].map(a => a.getAttribute("href")).join() === "#/t/W1,#/t/W2" &&
+			card.querySelector("section[aria-label='Threads it started'] a").textContent.includes("Fix the checkout totals") &&
+			!card.querySelector("section[aria-label=Agents], section[aria-label=Workers], section[aria-label=Sub-agents], a[href*='/a/'], a[href*='/s/']") &&
+			!text.includes("with its") &&
 			!!card.querySelector(".akv") && card.querySelector(".akv").innerText.includes("budget") &&
 			card.getBoundingClientRect().left >= doc.querySelector("#main").getBoundingClientRect().right - 1;
 	})()`)
 	p.wait("the details toggle is the final Work toolbar action", `document.querySelector("#work-thread-tools").lastElementChild.matches(".work-details-toggle[aria-expanded=true][aria-label='Collapse manager details']")`)
+	p.wait("the manager's links to its threads are thread cards", `(() => {
+		const doc = document.querySelector(".apanel-f")?.contentDocument, cards = [...(doc?.querySelectorAll("#main .alink") || [])];
+		return cards.length === 2 && cards.every(c => c.querySelector(".al-k")?.textContent === "thread" && c.getAttribute("aria-disabled") === "false") &&
+			cards[1].innerText.includes("Update the price fixtures");
+	})()`)
 	p.noErrors()
 	p.shot("desktop-manager-details.png")
 	p.b.eval(`document.querySelector("#top .work-details-toggle").click()`, nil)
@@ -874,7 +882,7 @@ func TestWebManagerDetails(t *testing.T) {
 	p.wait("the manager's details sheet", `(() => {
 		const sheet = document.querySelector(".thread-sheet[open]");
 		return sheet?.querySelector("h2")?.textContent === "Manager details" && sheet.querySelector(".scard2")?.offsetWidth > 0 &&
-			sheet.querySelectorAll("section[aria-label=Workers] a").length === 2 && sheet.getBoundingClientRect().bottom <= innerHeight + 1;
+			sheet.querySelectorAll("section[aria-label='Threads it started'] a[href^='#/t/W']").length === 2 && sheet.getBoundingClientRect().bottom <= innerHeight + 1;
 	})()`)
 	p.shot("phone-manager-details.png")
 	p.b.eval(`document.querySelector(".thread-sheet[open]").scrollTop = 99999`, nil)
