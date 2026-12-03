@@ -532,6 +532,7 @@ a.fchip:hover { border-color: var(--accent-dim); }
 .work-context, .work-sidebar-brand { display: none; }
 .work-thread-tools { display: none; }
 .work-agent-sidebar { display: none; }
+.work-sidebar-return { display: none; }
 .work-open-full { display: none !important; }
 @media (min-width: 900px) {
   body:has(.pack.split) { --work-sidebar-width: 264px; }
@@ -545,6 +546,8 @@ a.fchip:hover { border-color: var(--accent-dim); }
   body:has(.pack.split) .apanel { margin-left: var(--work-sidebar-width); }
   .pack.split .work-sidebar-brand { display: flex; align-items: center; min-height: 44px; padding: 0 14px; }
   .pack.split .work-agent-sidebar:not(:empty) { display: grid; align-content: start; flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 12px; }
+  .pack.split .pack-main:has(.work-agent-sidebar:not(:empty)) .work-sidebar-return { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: var(--muted); }
+  .work-sidebar-return:hover { color: var(--bright); }
   .pack.split .pack-main:has(.work-agent-sidebar:not(:empty)) > :is(.pack-body, .sidebar-search, .daily-sidebar-footer) { display: none; }
   .work-agent-sidebar .roster, .work-agent-sidebar .chips { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .work-agent-sidebar .acard, .work-agent-sidebar .achip { width: 100%; max-width: none; border-color: transparent; background: transparent; }
@@ -2919,7 +2922,7 @@ function showPack() {
     h("a", { href: "#/settings", title: "Settings", "aria-label": "Settings" }, ico("M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2m10-10 2-2", 16)));
   const sidebarBrand = h("div", { class: "work-sidebar-brand" }, h("a", { href: "#/", class: "logo", title: "Back to Work list", "aria-label": "Back to Work list", onclick: e => {
     if (agentSidebar.childElementCount) { e.preventDefault(); select("leader"); }
-  } }, h("i"), "rux"));
+  } }, h("i"), "rux"), h("button", { type: "button", class: "work-sidebar-return", onclick: () => select("leader") }, ico("M15 6l-6 6 6 6", 14), "All threads"));
   const agentSidebar = h("div", { class: "work-agent-sidebar", "aria-label": "Task agents", onclick: e => {
     const link = e.target.closest("a[href^='#/t/']");
     if (!link || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;

@@ -562,7 +562,7 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 			doc.querySelector(".agmain .tx")?.innerText.includes("Money.SumExact") && !!document.querySelector(".work-agent-sidebar .achip[aria-current=true]");
 	})()`)
 	p.shot("desktop-work-agent.png")
-	p.b.eval(`document.querySelector(".work-sidebar-brand a").click()`, nil)
+	p.b.eval(`document.querySelector(".work-sidebar-return").click()`, nil)
 	p.wait("the Daily list restored after an agent chat", `document.querySelector(".pack.daily .pack-body")?.offsetWidth > 0 &&
 		document.querySelector(".work-agent-sidebar").childElementCount === 0`)
 	p.b.navigate(p.url + "/#/home/t/t1?view=all")
