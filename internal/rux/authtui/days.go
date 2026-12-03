@@ -41,29 +41,35 @@ func (c *Client) Day(date string) (authapi.Day, error) {
 
 // The daily list's rows.
 const (
-	rowHead       = iota // a section title, not selectable
-	rowNote              // a dim line ("nothing yet today"), not selectable
-	rowLead              // today's lead
-	rowProject           // one of today's projects
-	rowThread            // one of today's threads
-	rowDay               // an earlier day
-	rowPastThread        // a thread of an expanded earlier day
-	rowAgent             // one of a today's task's agents, nested under it
+	rowHead        = iota // a section title, not selectable
+	rowNote               // a dim line ("nothing yet today"), not selectable
+	rowLead               // today's lead
+	rowProject            // one of today's projects
+	rowThread             // one of today's threads
+	rowDay                // an earlier day
+	rowPastThread         // a thread of an expanded earlier day
+	rowAgent              // one of a today's task's agents, nested under it
+	rowManager            // a project manager active that day (any day), under its project
+	rowPastProject        // a project of an expanded earlier day, over its managers and threads; not selectable
 )
 
 type dayRow struct {
-	kind int
-	key  string
-	text string // a title's or note's text
-	day  *authapi.Day
-	proj authapi.DayProject
-	th   authapi.DayThread
-	gap  bool // a blank line above it
-	ag   authapi.AgentSummary
-	last bool // the task's last agent
+	kind  int
+	key   string
+	text  string // a title's or note's text
+	day   *authapi.Day
+	proj  authapi.DayProject
+	th    authapi.DayThread
+	gap   bool // a blank line above it
+	ag    authapi.AgentSummary
+	last  bool // the task's last agent
+	mg    authapi.DayManager
+	under bool // a thread drawn under its (dead or replaced) manager
 }
 
-func (r dayRow) selectable() bool { return r.kind != rowHead && r.kind != rowNote }
+func (r dayRow) selectable() bool {
+	return r.kind != rowHead && r.kind != rowNote && r.kind != rowPastProject
+}
 
 // Who has the keys while the daily view is docked.
 const (
@@ -286,6 +292,75 @@ func (m *Model) dayThreads(d *authapi.Day, pid string, all bool) []authapi.DayTh
 	return out
 }
 
+// dayArchived is how many of d's threads in project pid ("all" for every one) are archived: the
+// count a day's and a project's rows show, whether or not a lists them.
+func (m *Model) dayArchived(d *authapi.Day, pid string, all bool) int {
+	n := 0
+	agents := m.agentSet()
+	for _, t := range d.Threads {
+		if (all || t.Project == pid) && (t.Archived || t.Status == "archived") && !agents[t.ID] {
+			n++
+		}
+	}
+	return n
+}
+
+// dayManagers are d's managers in project pid (the authority picked them: see authapi.Day.Managers).
+func dayManagers(d *authapi.Day, pid string) []authapi.DayManager {
+	var out []authapi.DayManager
+	for _, mg := range d.Managers {
+		if mg.Project == pid {
+			out = append(out, mg)
+		}
+	}
+	return out
+}
+
+// projectRows are a project's rows on day d, under its project row: its managers, each dead or
+// replaced one with its threads under it (they're why it shows), then the project's other
+// threads. today says they're today's rows (a task's agents nest under it), else an earlier day's.
+func (m *Model) projectRows(d *authapi.Day, p authapi.DayProject, today bool) []dayRow {
+	ths := m.dayThreads(d, p.ID, false)
+	thRow := func(th authapi.DayThread, under bool) []dayRow {
+		if !today {
+			return []dayRow{{kind: rowPastThread, key: "pt:" + d.Date + ":" + th.ID, day: d, th: th, proj: p, under: under}}
+		}
+		out := []dayRow{{kind: rowThread, key: "t:" + th.ID, day: d, th: th, proj: p, under: under}}
+		if task := m.threadByID(th.ID); task != nil {
+			for i, ag := range task.Agents {
+				out = append(out, dayRow{kind: rowAgent, key: "a:" + ag.ID, day: d, th: th, proj: p, ag: ag, last: i == len(task.Agents)-1})
+			}
+		}
+		return out
+	}
+	var rows []dayRow
+	done := map[string]bool{}
+	for _, mg := range dayManagers(d, p.ID) {
+		rows = append(rows, dayRow{kind: rowManager, key: "m:" + d.Date + ":" + mg.ID, day: d, proj: p, mg: mg})
+		if mg.Current {
+			continue
+		}
+		for _, th := range ths {
+			if th.Parent == mg.ID && !done[th.ID] {
+				done[th.ID] = true
+				rows = append(rows, thRow(th, true)...)
+			}
+		}
+	}
+	for _, th := range ths {
+		if !done[th.ID] {
+			rows = append(rows, thRow(th, false)...)
+		}
+	}
+	return rows
+}
+
+// dayShows says project p has something to show on day d: a thread that shows, an archived one
+// to count, or a manager.
+func (m *Model) dayShows(d *authapi.Day, p authapi.DayProject) bool {
+	return len(m.dayThreads(d, p.ID, false)) > 0 || m.dayArchived(d, p.ID, false) > 0 || len(dayManagers(d, p.ID)) > 0
+}
+
 func (m *Model) dayRows() []dayRow {
 	t := m.today()
 	if t == nil {
@@ -295,20 +370,12 @@ func (m *Model) dayRows() []dayRow {
 		{kind: rowHead, key: "h:projects", text: "TODAY'S PROJECTS", gap: true}}
 	some := false
 	for _, p := range t.Projects {
-		ths := m.dayThreads(t, p.ID, false)
-		if len(ths) == 0 {
+		if !m.dayShows(t, p) {
 			continue
 		}
 		some = true
 		rows = append(rows, dayRow{kind: rowProject, key: "proj:" + p.ID, day: t, proj: p, gap: true})
-		for _, th := range ths {
-			rows = append(rows, dayRow{kind: rowThread, key: "t:" + th.ID, day: t, th: th, proj: p})
-			if task := m.threadByID(th.ID); task != nil {
-				for i, ag := range task.Agents {
-					rows = append(rows, dayRow{kind: rowAgent, key: "a:" + ag.ID, day: t, th: th, proj: p, ag: ag, last: i == len(task.Agents)-1})
-				}
-			}
-		}
+		rows = append(rows, m.projectRows(t, p, true)...)
 	}
 	if !some {
 		rows = append(rows, dayRow{kind: rowNote, key: "n:today", text: "nothing yet today · n starts a thread", gap: true})
@@ -320,8 +387,13 @@ func (m *Model) dayRows() []dayRow {
 			if !m.day.open[d.Date] {
 				continue
 			}
-			for _, th := range m.dayThreads(d, "", true) {
-				rows = append(rows, dayRow{kind: rowPastThread, key: "pt:" + d.Date + ":" + th.ID, day: d, th: th})
+			// As the web app's: the day's threads by project, each project's managers first.
+			for _, p := range d.Projects {
+				if !m.dayShows(d, p) {
+					continue
+				}
+				rows = append(rows, dayRow{kind: rowPastProject, key: "pp:" + d.Date + ":" + p.ID, day: d, proj: p})
+				rows = append(rows, m.projectRows(d, p, false)...)
 			}
 		}
 	}
@@ -338,13 +410,23 @@ func (m *Model) daySel() *dayRow {
 	return nil
 }
 
-// fixDaySel keeps the selection on a row that's there: a thread of a day folded away selects
+// cutAny is strings.CutPrefix with the first of prefixes s has.
+func cutAny(s string, prefixes ...string) (string, bool) {
+	for _, p := range prefixes {
+		if rest, ok := strings.CutPrefix(s, p); ok {
+			return rest, true
+		}
+	}
+	return s, false
+}
+
+// fixDaySel keeps the selection on a row that's there: a thread or manager of a day folded away selects
 // the day; anything else gone selects the lead.
 func (m *Model) fixDaySel() {
 	if m.day.days == nil || m.daySel() != nil {
 		return
 	}
-	if rest, ok := strings.CutPrefix(m.day.key, "pt:"); ok {
+	if rest, ok := cutAny(m.day.key, "pt:", "m:"); ok {
 		if date, _, ok := strings.Cut(rest, ":"); ok {
 			m.day.key = "day:" + date
 			if m.daySel() != nil {
@@ -410,8 +492,18 @@ func (m *Model) dayNode() *node {
 			n := m.agentNode(task, r.ag)
 			return &n
 		}
+	case rowManager: // the manager's own conversation, a dead or replaced one's too
+		return &node{kind: colThread, key: r.mg.ID, project: r.mg.Project, name: m.managerName(r), status: r.mg.Status, th: m.threadByID(r.mg.ID)}
 	}
 	return nil
+}
+
+// managerName names a manager row: "manager", or "earlier manager" for a dead or replaced one.
+func (m *Model) managerName(r *dayRow) string {
+	if r.mg.Current {
+		return m.dayProjName(r.proj) + " · manager"
+	}
+	return m.dayProjName(r.proj) + " · earlier manager"
 }
 
 // dayProject is the project the selection is in, if any.
@@ -425,6 +517,8 @@ func (m *Model) dayProject() (string, bool) {
 		return r.proj.ID, true
 	case rowThread, rowPastThread, rowAgent:
 		return r.th.Project, true
+	case rowManager:
+		return r.mg.Project, true
 	}
 	return "", false
 }
@@ -567,7 +661,7 @@ func (m *Model) dailyKey(s string) (bool, tea.Cmd) {
 		switch {
 		case r != nil && r.kind == rowDay:
 			delete(m.day.open, r.day.Date)
-		case r != nil && r.kind == rowPastThread:
+		case r != nil && (r.kind == rowPastThread || (r.kind == rowManager && r.day != m.today())):
 			delete(m.day.open, r.day.Date)
 			m.selectDayRow("day:" + r.day.Date)
 			return true, m.daySelected()
@@ -617,6 +711,11 @@ func (m *Model) dailyKey(s string) (bool, tea.Cmd) {
 		case rowThread, rowPastThread:
 			if m.threadByID(r.th.ID) == nil {
 				m.flash = "that thread is no longer on the authority"
+				return true, nil
+			}
+		case rowManager:
+			if m.threadByID(r.mg.ID) == nil {
+				m.flash = "that manager is no longer on the authority"
 				return true, nil
 			}
 		}

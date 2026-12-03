@@ -145,14 +145,36 @@ func (m *Model) dayLines(r dayRow, sel bool, w int) []string {
 			dayLine(sel, w, none, sg("  "+m.leadStatus()+work, stDim)),
 		}
 	case rowProject:
-		n := len(m.dayThreads(r.day, r.proj.ID, false))
 		mgr := "no manager"
 		if r.proj.Manager != "" {
 			mgr = "manager " + r.proj.Manager
 		}
 		return []string{
 			dayLine(sel, w, none, sg("●", fg(statusColor(cmpOr(r.proj.Manager, "none")))), sg(" ", plainSt), sg(m.dayProjName(r.proj), nameSt)),
-			dayLine(sel, w, none, sg("  "+mgr+" · "+plural(n, "thread"), stDim)),
+			dayLine(sel, w, none, sg("  "+mgr+" · "+m.threadCount(r.day, r.proj.ID, false), stDim)),
+		}
+	case rowPastProject:
+		return []string{dayLine(false, w, none, sg("  ▭ ", stFaint), sg(m.dayProjName(r.proj), stDim),
+			sg(" "+m.threadCount(r.day, r.proj.ID, false), stFaint))}
+	case rowManager:
+		ts := stText
+		if sel {
+			ts = nameSt
+		}
+		what := "manager"
+		if !r.mg.Current {
+			what = "earlier manager"
+		}
+		meta := filled(what, r.mg.Status)
+		if r.mg.Live > 0 {
+			meta = append(meta, plural(r.mg.Live, "live thread"))
+		}
+		if a := age(m.opts.Now(), r.mg.Last); a != "" && r.day == m.today() {
+			meta = append(meta, a)
+		}
+		return []string{
+			dayLine(sel, w, none, sg("  │ ", stFaint), sg("◆", fg(statusColor(r.mg.Status))), sg(" ", plainSt), sg(m.managerName(&r), ts)),
+			dayLine(sel, w, none, sg("  │   ", stFaint), sg(strings.Join(meta, " · "), stDim)),
 		}
 	case rowAgent:
 		return []string{m.agentLine(sel, w, "  │   ", r.ag, r.last)}
@@ -165,9 +187,10 @@ func (m *Model) dayLines(r dayRow, sel bool, w int) []string {
 		if sel {
 			ts = nameSt
 		}
+		in := treeIn(r.under)
 		return []string{
-			dayLine(sel, w, none, sg("  │ ", stFaint), sg("●", fg(statusColor(r.th.Status))), sg(" ", plainSt), sg(cmpOr(r.th.Title, r.th.ID), ts)),
-			dayLine(sel, w, none, sg("  │   ", stFaint), sg(meta, stDim)),
+			dayLine(sel, w, none, sg(in+"  │ ", stFaint), sg("●", fg(statusColor(r.th.Status))), sg(" ", plainSt), sg(cmpOr(r.th.Title, r.th.ID), ts)),
+			dayLine(sel, w, none, sg(in+"  │   ", stFaint), sg(meta, stDim)),
 		}
 	case rowDay:
 		arrow := "▸ "
@@ -178,7 +201,7 @@ func (m *Model) dayLines(r dayRow, sel bool, w int) []string {
 		for _, p := range r.day.Projects {
 			names = append(names, shortName(m.dayProjName(p)))
 		}
-		meta := plural(len(m.dayThreads(r.day, "", true)), "thread")
+		meta := m.threadCount(r.day, "", true)
 		if len(names) > 0 {
 			meta += " · " + strings.Join(names, ", ")
 		}
@@ -192,12 +215,34 @@ func (m *Model) dayLines(r dayRow, sel bool, w int) []string {
 		if sel {
 			ts = nameSt
 		}
+		in := treeIn(r.under)
 		return []string{
-			dayLine(sel, w, none, sg("  │ ", stFaint), sg("●", fg(statusColor(st))), sg(" ", plainSt), sg(cmpOr(r.th.Title, r.th.ID), ts)),
-			dayLine(sel, w, none, sg("  │   ", stFaint), sg(m.dayProjectName(r.day, r.th.Project)+" · "+st, stDim)),
+			dayLine(sel, w, none, sg(in+"  │ ", stFaint), sg("●", fg(statusColor(st))), sg(" ", plainSt), sg(cmpOr(r.th.Title, r.th.ID), ts)),
+			dayLine(sel, w, none, sg(in+"  │   ", stFaint), sg(st, stDim)),
 		}
 	}
 	return nil
+}
+
+// treeIn is the extra indent of a thread drawn under its manager.
+func treeIn(under bool) string {
+	if under {
+		return "  │ "
+	}
+	return ""
+}
+
+// threadCount is a day's (or a project's on it) "3 threads · 2 archived": the threads that show,
+// and the archived ones, counted whether a shows them or not.
+func (m *Model) threadCount(d *authapi.Day, pid string, all bool) string {
+	n, a := len(m.dayThreads(d, pid, all)), m.dayArchived(d, pid, all)
+	switch {
+	case a == 0:
+		return plural(n, "thread")
+	case n == 0: // only archived threads, hidden
+		return fmt.Sprintf("%d archived", a)
+	}
+	return plural(n, "thread") + fmt.Sprintf(" · %d archived", a)
 }
 
 // ---- the filter's indicator and its choice ----
@@ -268,11 +313,11 @@ func (m *Model) dailyPane(h, w int) []string {
 		return m.todayPane(h, w)
 	case rowDay:
 		return m.pastPane(h, w)
-	case rowAgent: // the agent's bar is over its conversation
+	case rowAgent, rowManager: // the agent's bar is over its conversation; a manager's is its own
 		if m.dockTarget() != "" {
 			return m.threadView(h)
 		}
-		return center(stDim.Render("this agent is no longer on the authority"), w, h)
+		return center(stDim.Render(map[bool]string{true: "this manager", false: "this agent"}[r.kind == rowManager]+" is no longer on the authority"), w, h)
 	case rowThread, rowPastThread:
 		card := m.threadCard(r, w)
 		if m.dockTarget() != "" && h > len(card)+4 {
@@ -489,7 +534,7 @@ func (m *Model) dayCard(d *authapi.Day, w int) []string {
 	for _, p := range d.Projects {
 		names = append(names, shortName(m.dayProjName(p)))
 	}
-	head := stBold.Render(strings.ToUpper(d.Label)) + " " + stDim.Render(strings.Join(filled(d.Short, plural(len(ths), "thread"), strings.Join(names, ", ")), " · "))
+	head := stBold.Render(strings.ToUpper(d.Label)) + " " + stDim.Render(strings.Join(filled(d.Short, m.threadCount(d, "", true), strings.Join(names, ", ")), " · "))
 	body := []string{spread(head, m.action(paneToday, itemOpenDay, "open the day ›"), w-4), ""}
 	const most = 5
 	for i, th := range ths {
@@ -557,17 +602,26 @@ func (m *Model) pastPane(h, w int) []string {
 	block(box(cw, hFaint, stAccent.Render("›")+" "+stBold.Render(strings.ToUpper(name)+"'S RECAP"), recap))
 
 	for _, p := range d.Projects {
-		pts := m.dayThreads(d, p.ID, false)
-		if len(pts) == 0 {
+		if !m.dayShows(d, p) {
 			continue
 		}
 		var rows []string
-		for _, th := range pts {
+		for _, mg := range dayManagers(d, p.ID) {
+			what := map[bool]string{true: "manager", false: "earlier manager"}[mg.Current]
+			if mg.Live > 0 {
+				what += " · " + plural(mg.Live, "live thread")
+			}
+			rows = append(rows, spread(fg(statusColor(mg.Status)).Render("◆")+" "+stText.Render(what), stDim.Render(mg.Status), cw-4))
+		}
+		for _, th := range m.dayThreads(d, p.ID, false) {
 			st := pastStatus(th.Status)
 			rows = append(rows, spread(dot(st)+" "+stText.Render(cmpOr(th.Title, th.ID)), stDim.Render(st), cw-4))
 		}
+		if len(rows) == 0 {
+			rows = append(rows, stDim.Render("only archived threads · a shows them"))
+		}
 		body = append(body, "")
-		block(box(cw, hFaint, stBold.Render("▭ "+m.dayProjName(p))+" "+stDim.Render(plural(len(pts), "thread")), rows))
+		block(box(cw, hFaint, stBold.Render("▭ "+m.dayProjName(p))+" "+stDim.Render(m.threadCount(d, p.ID, false)), rows))
 	}
 	body = append(body, "")
 	block([]string{m.action(panePast, itemBring, "↳ bring this into today")})
@@ -656,6 +710,11 @@ func (m *Model) dailyCrumb() string {
 			parts = append(parts, m.brand())
 		case rowProject:
 			parts = append(parts, m.dayProjName(r.proj))
+		case rowManager:
+			if r.day != m.today() {
+				parts = append(parts, r.day.Label+" · "+r.day.Short)
+			}
+			parts = append(parts, m.dayProjName(r.proj), map[bool]string{true: "manager", false: "earlier manager"}[r.mg.Current])
 		case rowThread:
 			parts = append(parts, m.dayProjectName(r.day, r.th.Project), cmpOr(r.th.Title, r.th.ID))
 		case rowAgent:
@@ -701,5 +760,5 @@ func (m *Model) dailyChips() []string {
 			}
 		}
 	}
-	return append(chips, chip("y", m.filterLabel()), chip("v", "tree"), chip("n", "new thread"), chip("p", "new project"), chip("m", "monitor"), chip(",", "settings"), chip("q", "quit"))
+	return append(chips, chip("a", map[bool]string{true: "hide archived", false: "archived"}[m.archived]), chip("y", m.filterLabel()), chip("v", "tree"), chip("n", "new thread"), chip("p", "new project"), chip("m", "monitor"), chip(",", "settings"), chip("q", "quit"))
 }
