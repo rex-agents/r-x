@@ -35,15 +35,66 @@ func TestGuestsUsedSkipsGoneGuests(t *testing.T) {
 	if listed != 1 {
 		t.Errorf("rox ls ran %d times, want once", listed)
 	}
-
-	// Without a failed thread, rox ls isn't needed.
-	delete(s.threads, "failed-gone")
-	delete(s.threads, "failed-live")
-	listed = 0
-	if n := s.guestsUsed(); n != 2 || listed != 0 {
-		t.Errorf("guests used = %d (rox ls %d times), want 2 and none", n, listed)
-	}
 	_ = th
+}
+
+// Slots are what's running: a thread holds one when rox ls lists its guest as running, or while
+// it starts or wakes it. Idle and asleep threads whose guest is stopped, removed or never came
+// back hold none; running rox guests no thread uses hold one; a shared guest counts once.
+func TestGuestsUsedCountsRunningGuests(t *testing.T) {
+	s, _, _ := testServer(t) // t1: idle, rox, guest rv-x-0123456789ab
+	add := func(id, status, guest string, m ...string) {
+		t.Helper()
+		meta := &threadMeta{ID: id, Token: id, Status: status, Backend: "rox", Guest: guest}
+		if len(m) > 0 {
+			meta.Memory = m[0]
+		}
+		x, err := openThread(filepath.Join(s.dataDir, "threads", id), meta)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.threads[id] = x
+	}
+	add("asleep", "asleep", "rv-asleep")           // guest stopped
+	add("idle-stopped", "idle", "rv-idle-stopped") // stopped outside rux
+	add("idle-removed", "idle", "rv-removed")      // removed outside rux
+	add("failed-stopped", "failed", "rv-failed")   // its guest never came back
+	add("starting", "starting", "rv-starting")     // not listed yet
+	add("waking", "waking", "rv-waking", "8G")     // listed stopped, starting now: two slots
+	add("task", "idle", "rv-task")                 // a task and its agent share a guest
+	add("agent", "running", "rv-task")
+	guests := []roxGuest{
+		{Name: "rv-x-0123456789ab", Phase: "ready", Backend: "container"},
+		{Name: "rv-asleep", Phase: "stopped", Backend: "container"},
+		{Name: "rv-idle-stopped", Phase: "stopped", Backend: "container"},
+		{Name: "rv-failed", Phase: "failed", Backend: "container"},
+		{Name: "rv-waking", Phase: "stopped", Backend: "container"},
+		{Name: "rv-task", Phase: "ready", Backend: "container"},
+		{Name: "spare", Phase: "ready", Backend: "container"},           // no thread: one slot
+		{Name: "spare-stopped", Phase: "stopped", Backend: "container"}, // none
+		{Name: "on-fly", Phase: "ready", Backend: "fly"},                // another machine's
+		{Name: "on-pve", Phase: "ready", Backend: "proxmox"},
+	}
+	s.guestLister = func() []roxGuest { return guests }
+	// t1, starting, waking (2), rv-task once, spare
+	if n := s.guestsUsed(); n != 6 {
+		t.Errorf("slots used = %d, want 6", n)
+	}
+
+	// Asleep threads whose guests are stopped hold nothing; waking one takes its slot back.
+	s.threads = map[string]*thread{}
+	add("a1", "asleep", "rv-a1")
+	add("a2", "asleep", "rv-a2")
+	guests = []roxGuest{{Name: "rv-a1", Phase: "stopped"}, {Name: "rv-a2", Phase: "stopped"}}
+	if n := s.guestsUsed(); n != 0 {
+		t.Errorf("slots used with every thread asleep = %d, want 0", n)
+	}
+	s.threads["a1"].mu.Lock()
+	s.threads["a1"].meta.Status = "waking"
+	s.threads["a1"].mu.Unlock()
+	if n := s.guestsUsed(); n != 1 {
+		t.Errorf("slots used while one wakes = %d, want 1", n)
+	}
 }
 
 // Removing a thread whose guest is already gone finishes the removal instead of failing, so
@@ -71,6 +122,7 @@ func TestGuestSlotsByMemory(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.threads["t2"] = x
+	s.guestLister = func() []roxGuest { return []roxGuest{{Name: "rv-x-0123456789ab"}, {Name: "rv-2"}} }
 	if n := s.guestsUsed(); n != 5 { // 3 + 2
 		t.Errorf("slots used = %d, want 5", n)
 	}
@@ -92,6 +144,9 @@ func TestRemoteGuestsUseNoSlots(t *testing.T) {
 			t.Fatal(err)
 		}
 		s.threads[id] = x
+	}
+	s.guestLister = func() []roxGuest {
+		return []roxGuest{{Name: "rv-x-0123456789ab"}, {Name: "rv-r0", Backend: "fly"}, {Name: "rv-r2", Backend: "proxmox"}}
 	}
 	if n := s.guestsUsed(); n != 1 {
 		t.Errorf("slots used = %d, want 1 (remote guests use none)", n)

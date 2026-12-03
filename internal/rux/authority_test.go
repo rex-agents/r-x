@@ -311,6 +311,7 @@ func TestPackShape(t *testing.T) {
 	s, th, _ := testServer(t)
 	s.name = "mac"
 	s.selfURL = "http://127.0.0.1:7700"
+	s.guestLister = func() []roxGuest { return []roxGuest{{Name: "rv-x-0123456789ab", Phase: "ready", Backend: "container"}} }
 	s.attach(th)
 	child, err := openThread(filepath.Join(s.dataDir, "threads", "t2"), &threadMeta{ID: "t2", Parent: "t1", Title: "worker", Status: "running", Token: "x", Backend: "local"})
 	if err != nil {
