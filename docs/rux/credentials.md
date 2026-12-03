@@ -199,8 +199,10 @@ This is for [`rux serve`](serve.md) threads:
   a fine-grained token limited to the repositories agents work on. `rux serve --github=false` turns
   GitHub access off.
 - Read-only agents (`access: read`, reviewers by default) can't push: `rux git-credential` answers them
-  only until their checkout is made (403 afterwards), and never when they work in a worktree of their
-  task's checkout. A reviewer in a guest of its own on a private repo can't fetch new commits after
+  only for their clone, in a window the authority keeps itself. It opens when the runner first connects
+  or first asks, and closes after 2 minutes or 3 answers (the commit identity, the clone, a retry), or
+  earlier when the runner reports its checkout; then it's 403 for good. They never get one when they work
+  in a worktree of their task's checkout. A reviewer in a guest of its own on a private repo can't fetch new commits after
   that.
 - What guards your main branch against a guest that misbehaves is GitHub itself: turn on branch
   protection (or a ruleset) for `main` that requires a pull request, so no token a guest holds can

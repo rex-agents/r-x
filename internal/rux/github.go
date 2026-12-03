@@ -289,8 +289,8 @@ func (s *server) handleGitCredential(w http.ResponseWriter, r *http.Request) {
 	}
 	// A read-only agent can't push: it gets the token only to clone, and not at all when it
 	// works in a worktree of its task's checkout.
-	if meta.ReadOnly && (meta.Worktree != "" || meta.CheckedOut) {
-		http.Error(w, "a read-only agent gets no GitHub credential once its checkout is made", 403)
+	if meta.ReadOnly && !t.readOnlyGitAllowed() {
+		http.Error(w, "a read-only agent gets a GitHub credential only for its clone, which is past", 403)
 		return
 	}
 	// The thread's vault: the vault host's token for a thread on the leader vault, never this
@@ -307,4 +307,36 @@ func (s *server) handleGitCredential(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSONResp(w, 200, map[string]any{"username": "x-access-token", "password": token,
 		"name": name, "email": email, "login": ident.Login})
+}
+
+// readOnlyGitWindow and readOnlyGitAnswers bound a read-only agent's GitHub credentials: its
+// runner asks once for the commit identity and git asks once for the clone, which starts as the
+// runner does; one more allows a retry.
+var (
+	readOnlyGitWindow  = 2 * time.Minute
+	readOnlyGitAnswers = 3
+)
+
+// readOnlyGitAllowed reports whether a read-only agent may have a GitHub credential now, and
+// counts the answer when it may. The window is the authority's own: it opens when the runner
+// first connects or first asks, whichever comes first, and closes after readOnlyGitWindow or
+// readOnlyGitAnswers answers, for good. A worktree agent never gets one, and a reported
+// checkout closes the window early.
+func (t *thread) readOnlyGitAllowed() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	m := &t.meta
+	if m.Worktree != "" || m.CheckedOut {
+		return false
+	}
+	now := time.Now()
+	if m.GitOpened.IsZero() {
+		m.GitOpened = now
+	}
+	if now.Sub(m.GitOpened) > readOnlyGitWindow || m.GitAnswers >= readOnlyGitAnswers {
+		return false
+	}
+	m.GitAnswers++
+	t.saveMeta()
+	return true
 }

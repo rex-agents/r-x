@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
 	"github.com/rex-agents/r-x/internal/rux/quorum"
 )
 
@@ -322,28 +323,7 @@ func TestActionSecretNames(t *testing.T) {
 // A read-only agent gets the GitHub token to clone, and none once its checkout is made or when it
 // works in a worktree of its task's checkout.
 func TestReadOnlyAgentGitCredential(t *testing.T) {
-	fakeGitHubAPI(t)
-	a, b, _, _ := vaultPack(t)
-	allow(t, a, b, "github")
-	code, th := a.createThread(t, `{"prompt":"review","placement":{"authority":"b"}}`)
-	if code != 201 {
-		t.Fatalf("create on b: %d %v", code, th)
-	}
-	id := th["id"].(string)
-	tt := b.s.get(id)
-	settled(t, tt)
-	cred := func() int {
-		req, _ := http.NewRequest("GET", b.guest.URL+"/git-credential?thread="+id, nil)
-		tt.mu.Lock()
-		req.Header.Set("Authorization", "Bearer "+tt.meta.Token)
-		tt.mu.Unlock()
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		resp.Body.Close()
-		return resp.StatusCode
-	}
+	_, tt, cred := readOnlyCredFixture(t)
 	tt.mu.Lock()
 	tt.meta.ReadOnly = true
 	tt.mu.Unlock()
@@ -367,5 +347,88 @@ func TestReadOnlyAgentGitCredential(t *testing.T) {
 	tt.mu.Unlock()
 	if c := cred(); c != 200 {
 		t.Errorf("a writer: %d", c)
+	}
+}
+
+// readOnlyCredFixture is a thread on b and a call to its git credential endpoint.
+func readOnlyCredFixture(t *testing.T) (*testAuthority, *thread, func() int) {
+	t.Helper()
+	fakeGitHubAPI(t)
+	a, b, _, _ := vaultPack(t)
+	allow(t, a, b, "github")
+	code, th := a.createThread(t, `{"prompt":"review","placement":{"authority":"b"}}`)
+	if code != 201 {
+		t.Fatalf("create on b: %d %v", code, th)
+	}
+	id := th["id"].(string)
+	tt := b.s.get(id)
+	settled(t, tt)
+	cred := func() int {
+		req, _ := http.NewRequest("GET", b.guest.URL+"/git-credential?thread="+id, nil)
+		tt.mu.Lock()
+		req.Header.Set("Authorization", "Bearer "+tt.meta.Token)
+		tt.mu.Unlock()
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	return b, tt, cred
+}
+
+// The read-only credential window is the authority's: a runner that connects and never reports
+// its checkout still loses the token when the window passes or after a few answers.
+func TestReadOnlyAgentGitCredentialWithoutCheckoutEvent(t *testing.T) {
+	b, tt, cred := readOnlyCredFixture(t)
+	tt.mu.Lock()
+	tt.meta.ReadOnly = true
+	id, tok := tt.meta.ID, tt.meta.Token
+	tt.mu.Unlock()
+
+	// The runner connects (and says nothing more): the window opens.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	u := "ws" + strings.TrimPrefix(b.guest.URL, "http") + "/runner?thread=" + id + "&token=" + tok
+	c, _, err := websocket.Dial(ctx, u, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close(websocket.StatusNormalClosure, "")
+	if err := writeJSON(ctx, c, wireMsg{T: "hello", Info: map[string]string{"version": "x"}}); err != nil {
+		t.Fatal(err)
+	}
+	var sync wireMsg
+	if err := readJSON(ctx, c, &sync); err != nil || sync.T != "sync" {
+		t.Fatalf("sync: %v %+v", err, sync)
+	}
+	tt.mu.Lock()
+	opened := tt.meta.GitOpened
+	tt.mu.Unlock()
+	if opened.IsZero() {
+		t.Fatal("connecting didn't open the read-only credential window")
+	}
+
+	// Within the window: the identity and the clone, then a retry; no more.
+	for i := 0; i < readOnlyGitAnswers; i++ {
+		if code := cred(); code != 200 {
+			t.Fatalf("answer %d in the window: %d", i+1, code)
+		}
+	}
+	if code := cred(); code != 403 {
+		t.Errorf("answer past the count: %d", code)
+	}
+
+	// Past the window, with answers left: refused all the same, never having sent rux_checkout.
+	tt.mu.Lock()
+	tt.meta.GitAnswers, tt.meta.GitOpened = 0, time.Now().Add(-readOnlyGitWindow-time.Second)
+	checkedOut := tt.meta.CheckedOut
+	tt.mu.Unlock()
+	if checkedOut {
+		t.Fatal("the runner reported no checkout")
+	}
+	if code := cred(); code != 403 {
+		t.Errorf("past the window: %d", code)
 	}
 }

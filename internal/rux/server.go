@@ -178,10 +178,14 @@ type threadMeta struct {
 	WorktreeOf   string `json:"worktree_of,omitempty"`
 	WorktreeBase string `json:"worktree_base,omitempty"`
 	ReadOnly     bool   `json:"read_only,omitempty"`
-	// CheckedOut: a read-only agent's runner has made its checkout, so it gets no more GitHub
-	// credentials (handleGitCredential).
-	CheckedOut bool   `json:"checked_out,omitempty"`
-	WorkDir    string `json:"work_dir,omitempty"`
+	// A read-only agent gets GitHub credentials only for its clone (handleGitCredential): from
+	// GitOpened, when its runner first connected or first asked (whichever came first, as the
+	// authority saw it), for readOnlyGitWindow, at most readOnlyGitAnswers times, and never after
+	// CheckedOut (its runner reported its checkout).
+	CheckedOut bool      `json:"checked_out,omitempty"`
+	GitOpened  time.Time `json:"git_opened,omitzero"`
+	GitAnswers int       `json:"git_answers,omitempty"`
+	WorkDir    string    `json:"work_dir,omitempty"`
 	// View is where you are in it, for every device: viewstate.go.
 	View *viewState `json:"view,omitempty"`
 	// SkillPolicy is the skills policy a placed thread brought from the authority whose project it
@@ -1370,6 +1374,9 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 	t.kick = make(chan struct{}, 1)
 	kick := t.kick
 	t.meta.Connected = true
+	if t.meta.ReadOnly && t.meta.GitOpened.IsZero() {
+		t.meta.GitOpened = time.Now() // the read-only credential window (handleGitCredential)
+	}
 	have := t.rseq
 	t.appendLocked("rux", 0, ruxEv("rux_runner_connected", "hostname", hello.Info["hostname"], "dir", hello.Info["dir"], "session_id", hello.Info["session_id"]))
 	switch t.meta.Status {
