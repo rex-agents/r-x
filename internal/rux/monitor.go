@@ -585,6 +585,9 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 			if t, ok := threads[g.Thread]; ok {
 				sub = clipText(cmpOr(t.Title, t.ID), 40)
 			}
+			if n := len(g.Agents); n > 0 {
+				sub += fmt.Sprintf(" +%d", n)
+			}
 			id := "g:" + a.Name + "/" + g.Name
 			nodes = append(nodes, P{"id": id, "label": g.Name, "sub": sub, "status": gst, "col": 2})
 			edges = append(edges, P{"from": "h:" + a.Name, "to": id, "live": g.Phase == "running", "dashed": g.Phase != "running"})
@@ -695,6 +698,10 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 			if t, ok := threads[g.Thread]; ok {
 				thread = clipText(cmpOr(t.Title, t.ID), 50)
 			}
+			if n := len(g.Agents); n > 0 {
+				// A task's agents share it (#53 phase 3): CPU, memory and disk are theirs together.
+				thread += fmt.Sprintf(" · shared by %d agent", n) + map[bool]string{true: "s"}[n > 1]
+			}
 			var ports []string
 			for _, e := range g.Exposed {
 				ports = append(ports, e.Access+" "+e.Ports())
@@ -753,10 +760,12 @@ func diskMeter(h authapi.HostInfo) any {
 		return nil
 	}
 	sub := gb(h.DiskFree) + " free of " + gb(h.Disk)
-	switch diskTone(h.Disk, h.DiskFree) {
-	case "error":
+	switch {
+	case authapi.DiskLevel(h.Disk, h.DiskFree) == authapi.DiskCritical:
+		sub += " · nearly full: new guests and threads are refused"
+	case diskTone(h.Disk, h.DiskFree) == "error":
 		sub += " · nearly full: guests can't start"
-	case "warn":
+	case diskTone(h.Disk, h.DiskFree) == "warn":
 		sub += " · getting full"
 	}
 	return el("Meter", P{"label": "disk", "value": h.Disk - h.DiskFree, "max": h.Disk, "sub": sub})

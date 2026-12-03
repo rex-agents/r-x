@@ -21,14 +21,49 @@ so list everything you want. Items:
 
 | Item | Copies | From (this machine) | To (guest `~`) |
 | --- | --- | --- | --- |
-| `skills` | each skill folder holding a `SKILL.md` (not `.git`; links are followed). A skill named `rox` is skipped | Claude: `~/.claude/skills`; Codex: `~/.codex/skills` and `~/.agents/skills` | `.claude/skills`, `.codex/skills`, `.agents/skills` |
+| `skills` | each skill folder holding a `SKILL.md`, under the [skill sync rules](#skill-sync-hardening) (not `.git`; no links out of the folder; no credential-looking files; 10 MB at most). A skill named `rox` is skipped | Claude: `~/.claude/skills`; Codex: `~/.codex/skills` and `~/.agents/skills` | `.claude/skills`, `.codex/skills`, `.agents/skills` |
 | `instructions` | `CLAUDE.md` / `AGENTS.md` | `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` | same paths |
 | `mcp` | remote MCP servers only (Claude: `type` `http`/`sse` with a `url`; Codex: a `url` and no `command`) | `mcpServers` in `~/.claude.json`; `mcp_servers` in `~/.codex/config.toml` | `.claude.json`, `.codex/config.toml` |
 | `settings` | settings, minus host-bound keys | `~/.claude/settings.json`; `~/.codex/config.toml` | `.claude/settings.json`, `.codex/config.toml` |
 
-`CLAUDE_CONFIG_DIR` and `CODEX_HOME` relocate the source folders. `--mcp NAMES` (a comma list) replaces `mcp`
+`CLAUDE_CONFIG_DIR` and `CODEX_HOME` relocate the source folders. A skill reaches the agent whose folder it's in: one in
+`~/.claude/skills` reaches Claude Code only, one in `~/.codex/skills` or `~/.agents/skills` Codex only (put it in both, or
+link it, for both). rux's harness loads no skills yet. `--mcp NAMES` (a comma list) replaces `mcp`
 and copies only those servers; a named server that is missing or runs a local program is skipped with a warning
 (install such servers in the guest image).
+
+## Which skills: per guest
+
+By default a guest gets every skill. A launch can narrow that, and rix remembers the choice for the guest's later
+syncs (`rix apply`):
+
+```sh
+rox up --skills go-testing,release-notes     # only these skills (by folder name)
+rox up --skills none                         # no skills
+rix apply NAME --skills go-testing           # change a running guest's choice, and sync
+rix apply NAME --setup-only                  # sync agent setup only: no credentials, no Git identity
+rix sync show --json                         # every skill here, with what of it is left out
+```
+
+`--skills-from DIR` (on `rox up` and `rix apply`) reads skills from `DIR`, laid out like a home
+(`DIR/.claude/skills`, …), instead of this machine's folders: rux uses it to hand a guest in a pack the vault
+host's skills. [rux](../rux/projects-and-managers.md#skills) chooses the list per project.
+
+## Skill sync hardening
+
+Every skill is read under the same rules, for a sync, for `rix sync show` and for rux's skills list:
+
+- **Links.** A link inside a skill is copied only when it points at a file inside the skill's own folder. A link that
+  leaves the folder, or points at a folder, is left out and reported. (The skill folder itself may be a link, as
+  skill managers install them: its target is the folder.)
+- **Files that look like credentials are never copied**, and each is reported ("secret found"), while the rest of
+  the skill is: by name, `.env` and `.env.*` (not `.env.example`, `.sample`, `.template`, `.dist`), `*.pem`, `*.key`,
+  `*.p12`, `*.pfx`, `*.keystore`, `*.jks`, `*.ppk`, `*.asc`, `*.gpg`, SSH keys (`id_rsa`, `id_ed25519`, …),
+  `credentials*`, `.netrc`, `.pgpass`, `.npmrc`, `.pypirc`, `.git-credentials`, `secret(s)`, `token`; by content
+  (the first MB of each file), private key blocks, AWS access keys and `AWS_SECRET_ACCESS_KEY` values, and
+  Anthropic, OpenAI and GitHub tokens. Placeholders such as `…EXAMPLE` or `sk-...` don't count.
+- **Size.** A skill over 10 MB or 2,000 files isn't copied at all.
+- `.git` folders, sockets and devices are skipped.
 
 ## What stays behind
 

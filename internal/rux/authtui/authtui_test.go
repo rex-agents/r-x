@@ -97,7 +97,7 @@ func fixture() authapi.Pack {
 		}}
 }
 
-func newFake(t *testing.T) *fake {
+func newFake(t testing.TB) *fake {
 	f := &fake{pack: fixture(), sse: make(chan string, 16)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/pack", func(w http.ResponseWriter, r *http.Request) {
@@ -256,6 +256,28 @@ func newFake(t *testing.T) *fake {
 		f.mu.Lock()
 		f.stopped = append(f.stopped, r.PathValue("id"))
 		f.mu.Unlock()
+	})
+	mux.HandleFunc("POST /api/threads/{id}/agents/interrupt", func(w http.ResponseWriter, r *http.Request) {
+		var b struct{ Names []string }
+		json.NewDecoder(r.Body).Decode(&b)
+		f.mu.Lock()
+		f.stopped = append(f.stopped, r.PathValue("id")+"/agents:"+strings.Join(b.Names, ","))
+		f.mu.Unlock()
+	})
+	mux.HandleFunc("POST /api/threads/{id}/decision", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			ID, Option string
+			Decline    bool
+		}
+		json.NewDecoder(r.Body).Decode(&b)
+		f.mu.Lock()
+		f.stopped = append(f.stopped, fmt.Sprintf("%s/decision:%s:%s:%v", r.PathValue("id"), b.ID, b.Option, b.Decline))
+		f.mu.Unlock()
+		if b.Decline {
+			fmt.Fprintf(w, `{"id":%q,"question":"q","declined":true}`, b.ID)
+			return
+		}
+		fmt.Fprintf(w, `{"id":%q,"question":"q","option":%q,"label":"impl-codex's","action":"open_pr","result":"PR #12 from rux/t-task/impl-codex (not merged)"}`, b.ID, b.Option)
 	})
 	mux.HandleFunc("GET /api/monitor", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"at":1,"spec":{"root":"s","elements":{"s":{"type":"Stack","children":["a","b"]},"a":{"type":"Stat","props":{"label":"hosts up","value":"2/2"}},"b":{"type":"Meter","props":{"label":"5-hour","value":23,"max":100}}}}}`))

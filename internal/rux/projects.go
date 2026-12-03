@@ -3,14 +3,18 @@ package rux
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/rex-agents/r-x/internal/rux/authapi"
 )
 
 // A project groups threads, usually one per repo. It holds the defaults for
@@ -41,8 +45,19 @@ type project struct {
 	Tools        []string                     `json:"tools,omitempty"`
 	ToolsAllowed []string                     `json:"tools_allowed,omitempty"`
 	ToolSettings map[string]map[string]string `json:"tool_settings,omitempty"`
-	Created      time.Time                    `json:"created"`
-	Updated      time.Time                    `json:"updated"`
+	// AgentWorkspaceDefault is where a task's agents work when start_thread doesn't say
+	// (worktree.go): auto (the default: a worktree in the task's guest when it has one to share,
+	// else a guest of its own), worktree, shared or own-guest. The auto-pick settings of earlier
+	// builds (auto_pick, auto_pick_max_lines, auto_pick_reviewer) are gone and ignored.
+	AgentWorkspaceDefault string `json:"agent_workspace_default,omitempty"`
+	// TaskBudget is the default limit of a task in the project (a top-level thread and its agents
+	// together), in estimated dollars and/or tokens (metering.go); a task's own limit wins.
+	TaskBudget *authapi.Budget `json:"task_budget,omitempty"`
+	// Skills is which of the machine's skills its guests get; nil follows the authority's default
+	// (skills.go).
+	Skills  *skillPolicy `json:"skills,omitempty"`
+	Created time.Time    `json:"created"`
+	Updated time.Time    `json:"updated"`
 }
 
 type projectView struct {
@@ -287,12 +302,24 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 		Tools                              *[]string
 		ToolsAllowed                       *[]string                    `json:"tools_allowed"`
 		ToolSettings                       map[string]map[string]string `json:"tool_settings"`
-		Zone                               *[]string                    `json:"zone"`     // [] clears it
-		Accounts                           *map[string]string           `json:"accounts"` // replaces the whole choice; {} or "default" values: the defaults
+		Zone                               *[]string                    `json:"zone"`                    // [] clears it
+		Accounts                           *map[string]string           `json:"accounts"`                // replaces the whole choice; {} or "default" values: the defaults
+		AgentWorkspaceDefault              *string                      `json:"agent_workspace_default"` // "" or auto, worktree, shared, own-guest
+		TaskBudget                         *authapi.Budget              `json:"task_budget"`             // {} clears it
+		Skills                             json.RawMessage              `json:"skills"`                  // {mode, enabled}, or null to follow the authority's default
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		httpErr(w, 400, "bad JSON")
 		return
+	}
+	var skills *skillPolicy
+	if len(req.Skills) > 0 {
+		// Checked before the lock too: it lists the skills there are now, so later ones show as new.
+		var err error
+		if skills, err = s.parseProjectSkills(r.Context(), req.Skills); err != nil {
+			httpErr(w, 400, err.Error())
+			return
+		}
 	}
 	var accounts map[string]string
 	if req.Accounts != nil {
@@ -367,6 +394,34 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 	if req.Accounts != nil {
 		next.Accounts = accounts
 	}
+	if req.AgentWorkspaceDefault != nil {
+		v := strings.TrimSpace(*req.AgentWorkspaceDefault)
+		switch v {
+		case "auto":
+			v = ""
+		case "", authapi.WorkspaceWorktree, authapi.WorkspaceShared, authapi.WorkspaceOwnGuest:
+		default:
+			s.mu.Unlock()
+			httpErr(w, 400, `agent_workspace_default is "auto", "worktree", "shared" or "own-guest"`)
+			return
+		}
+		next.AgentWorkspaceDefault = v
+	}
+	if req.TaskBudget != nil {
+		b := authapi.Budget{USD: req.TaskBudget.USD, Tokens: req.TaskBudget.Tokens}
+		if b.USD < 0 || b.Tokens < 0 || b.USD > 1e6 || math.IsNaN(b.USD) {
+			s.mu.Unlock()
+			httpErr(w, 400, "task_budget: usd is 0 to 1,000,000 and tokens 0 or more (0 clears it)")
+			return
+		}
+		next.TaskBudget = &b
+		if !hasLimit(&b) {
+			next.TaskBudget = nil
+		}
+	}
+	if len(req.Skills) > 0 {
+		next.Skills = skills
+	}
 	if req.Zone != nil {
 		zone, err := projectZoneFor(&next, *req.Zone)
 		if err != nil {
@@ -383,6 +438,7 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	notesChanged := next.Notes != p.Notes
 	zoneChanged := !slices.Equal(next.Zone, p.Zone)
+	skillsChanged := !reflect.DeepEqual(next.Skills, p.Skills)
 	next.Updated = time.Now()
 	*p = next
 	s.saveProjectLocked(p)
@@ -402,6 +458,9 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 			}
 			t.mu.Unlock()
 		}
+	}
+	if skillsChanged {
+		s.skillsChanged(next.ID) // its guests get the new list between turns
 	}
 	if zoneChanged {
 		for _, t := range ts {

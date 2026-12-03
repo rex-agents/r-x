@@ -90,7 +90,9 @@ func (t *thread) recapLocked() string {
 		}
 		switch e.Type {
 		case "rux_user":
-			if strings.TrimSpace(e.Text) != "" {
+			// Only the messages rux queued: a runner's report of one is stored as rux's when
+			// it matches (runnerevents.go), and anything else from a runner isn't a user turn.
+			if se.Src == "rux" && strings.TrimSpace(e.Text) != "" {
 				turns = append(turns, "USER: "+clipText(strings.TrimSpace(e.Text), 2000))
 			}
 		case "assistant":
@@ -141,6 +143,11 @@ func (t *thread) prefixOutboxLocked(recap string) {
 func (s *server) reprovision(t *thread) {
 	t.mu.Lock()
 	if t.meta.Status != "lost" || t.meta.SharedGuest || t.meta.Backend != "rox" {
+		t.mu.Unlock()
+		return
+	}
+	if err := s.diskAllowsWork(); err != nil { // no new guest on a nearly full disk (hostdisk.go)
+		t.appendLocked("rux", 0, ruxEv("rux_error", "text", "not starting a new guest: "+err.Error()+". Send another message to try again."))
 		t.mu.Unlock()
 		return
 	}

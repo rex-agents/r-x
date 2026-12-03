@@ -160,6 +160,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.flash = "send failed: " + msg.err.Error()
 		}
+	case decidedMsg:
+		m.flash = decidedText(msg)
+		m.repaint()
 	case spinner.TickMsg:
 		c := m.chat.Tick(msg)
 		if m.setup != nil {
@@ -297,6 +300,7 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "v":
 		m.packList = !m.packList
 		m.dockFocus = false
+		m.focus = min(m.focus, colThread) // the tree has no agent cards: their task's
 	case "z":
 		return m, m.toggleTree()
 	case "f":
@@ -423,7 +427,15 @@ func (m *Model) openConv(id, sub string) tea.Cmd {
 	m.layoutConversation()
 	m.refreshConversation()
 	cmd := m.chat.Focus()
-	if sub != "" {
+	if m.roster.keys = sub == "" && m.taskOf(id) != nil; m.roster.keys { // a task or an agent: its block has the keys
+		m.roster.sel = 0
+		if task := m.taskOf(id); task.ID != id {
+			m.roster.sel = agentIndex(task, id) + 1
+		}
+		cmd = nil
+		m.repaint()
+	}
+	if sub != "" || m.roster.keys {
 		m.chat.Blur()
 	}
 	if sub == "" {
@@ -452,6 +464,9 @@ func (m *Model) convKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if k.String() == "tab" {
 		m.closeConv()
 		return m, nil
+	}
+	if ok, cmd := m.agentKey(k); ok {
+		return m, cmd
 	}
 	if k.String() == "ctrl+t" && m.convID != "" && m.convSub == "" { // this agent in its own harness, outside the TUI
 		return m, m.openAgentPane(m.convID, true)

@@ -30,6 +30,7 @@ var (
 	ErrVaultDenied      = errors.New("the vault host's policy doesn't allow this secret")
 	ErrSecretMissing    = errors.New("the vault host doesn't have this secret")
 	ErrBadCode          = errors.New("that join code is wrong or has expired")
+	ErrNotPlaced        = errors.New("the pack leader didn't make this placement")
 )
 
 // HostInfo describes a machine, as its authority reports it.
@@ -125,6 +126,10 @@ type Placement struct {
 	Term      uint64          `json:"term"`
 	Requester string          `json:"requester,omitempty"`
 	Payload   json.RawMessage `json:"payload,omitempty"`
+	// Remote is set on a placement another authority brought over /quorum/execute, once it has
+	// been checked with the leader. Its payload is the other authority's, so the executor
+	// keeps it to what that authority may ask for.
+	Remote bool `json:"-"`
 }
 
 // Member is one authority in the replicated config.
@@ -172,9 +177,15 @@ var AccountProviders = map[string]string{"ANTHROPIC_API_KEY": "anthropic", "CLAU
 
 // ClusterConfig is the small replicated state.
 type ClusterConfig struct {
-	Members         map[string]Member          `json:"members"`
-	Succession      []string                   `json:"succession"`
-	VaultHost       string                     `json:"vault_host"`
+	Members      map[string]Member `json:"members"`
+	Succession   []string          `json:"succession"`
+	VaultHost    string            `json:"vault_host"`
+	VaultHostURL string            `json:"vault_host_url,omitempty"`
+	// PrevVaultHost is the vault host before the last move, and its address then.
+	PrevVaultHost    string `json:"prev_vault_host,omitempty"`
+	PrevVaultHostURL string `json:"prev_vault_host_url,omitempty"`
+	// Policy is a copy of the vault host's policy, for every member to read and for a new vault
+	// host to start from when the old one is gone. The vault host answers from its own.
 	Policy          Policy                     `json:"policy"`
 	ProjectDefaults map[string]json.RawMessage `json:"project_defaults,omitempty"`
 }

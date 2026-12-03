@@ -89,7 +89,7 @@ func TestMessageToLostThreadReprovisions(t *testing.T) {
 	log := fakeRoxGone(t, s)
 	th.mu.Lock()
 	th.outbox = nil
-	th.appendLocked("runner", 1, ruxEv("rux_user", "text", "first question"))
+	th.appendLocked("rux", 1, ruxEv("rux_user", "text", "first question", "mid", "q1")) // a queued message, as rux stores it
 	th.appendLocked("runner", 2, []byte(`{"type":"assistant","message":{"content":[{"type":"text","text":"first answer"}]}}`))
 	th.meta.Status = "lost"
 	th.mu.Unlock()

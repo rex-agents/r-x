@@ -25,6 +25,7 @@ const agentChatUsage = `usage: rux agent [REF]
   rux agent lead            the authority's lead agent
   rux agent PROJECT         a project's manager (project id or name)
   rux agent THREAD          a thread (id or title)
+  rux agent TASK/NAME       one of a task's agents (a thread of its own)
   rux agent THREAD/SUB      a sub-agent of a thread, read-only (or the sub-agent's id alone)
 
   rux agent REF --native    the agent's own harness (Claude Code, Codex) on its session, in its guest;
@@ -170,6 +171,16 @@ func resolveAgentRef(ref, wd string, ts []threadView, ps []projectView) (authtui
 	case strings.EqualFold(ref, "lead"):
 		return authtui.Target{Lead: true}, nil
 	case strings.Contains(ref, "/"):
+		// TASK/NAME is one of a task's agents (a thread of its own, so not read-only).
+		if task, name, _ := strings.Cut(ref, "/"); task != "" {
+			if t, err := resolveThread(task, ts); err == nil {
+				for _, a := range t.Agents {
+					if a.Name == name || a.ID == name {
+						return authtui.Target{Thread: a.ID}, nil
+					}
+				}
+			}
+		}
 		t, sub, err := resolveThreadRef(ref, ts)
 		if err != nil {
 			return authtui.Target{}, err

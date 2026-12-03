@@ -64,7 +64,9 @@ rux theme --json                   # GET /api/theme
 `rux theme` works on the authority's host and from inside a thread's guest, so you can ask any
 agent to "make it look like a terminal from the 80s" and it can. Inside a guest, `rux theme`,
 `rux authority rename` and `rux authority mascot` go through the runner listener's `/settings/…`
-with the thread's own token, which reaches only these settings (see below). Thread agents are told
+with the thread's own token, which reaches only these settings (see below). A mascot drawn from a
+guest is a model call on the authority's account: it counts in that thread's [spend](spend.md) (and its
+budget), and agents can have one drawn once every 10 minutes (the app isn't limited). Thread agents are told
 about the commands and to use them only when you ask.
 
 ## Name and mascot

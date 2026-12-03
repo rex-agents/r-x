@@ -18,9 +18,8 @@ import (
 // atZone pins the day clock to now in loc for the test.
 func atZone(t *testing.T, loc *time.Location, now time.Time) {
 	t.Helper()
-	oldNow, oldZone := dayNow, testZone
-	dayNow, testZone = func() time.Time { return now }, loc
-	t.Cleanup(func() { dayNow, testZone = oldNow, oldZone })
+	old := testDay.Swap(&dayPin{now: now, loc: loc})
+	t.Cleanup(func() { testDay.Store(old) })
 }
 
 func mustZone(t *testing.T, name string) *time.Location {

@@ -224,6 +224,11 @@ func (m *chatModel) repaint() {
 	c.Links = m.links.lookup(&m.pack)
 	c.PRs = m.links.prLookup()
 	c.Notice = authapi.UpdateNotice(m.pack) // the pack's cached statuses: no network here
+	if n := authapi.HealthNotice(packThread(m.pack, m.thread)); n != "" {
+		c.Notice = "▲ " + n // what keeps this conversation from working comes first
+	} else if n := authapi.DiskNotice(m.pack); n != "" {
+		c.Notice = "▲ " + n
+	}
 	m.chat.EscBack = len(m.linkBack) > 0
 	m.chat.Set(c)
 }

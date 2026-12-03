@@ -21,6 +21,9 @@ import (
 // slimEvent is a stored event (storedEvent JSON) as the web app wants it: base is the thread's
 // URL (/api/threads/ID, or …/subagents/SUB) for image links. keep is false for events it skips.
 func slimEvent(line json.RawMessage, base string) (out json.RawMessage, keep bool) {
+	if bytes.Contains(line, []byte(`"type":"rux_gap"`)) {
+		return nil, false // a placeholder for an event lost to a failed write (storage.go)
+	}
 	// Cheap checks first: most events need nothing.
 	big := bytes.Contains(line, []byte(`"tool_use_result"`)) || bytes.Contains(line, []byte(`"base64"`))
 	sys := bytes.Contains(line, []byte(`"type":"system"`))
@@ -132,8 +135,8 @@ func (s *server) handleEventImage(w http.ResponseWriter, r *http.Request) {
 	n, err2 := strconv.Atoi(r.PathValue("n"))
 	t.mu.Lock()
 	var line json.RawMessage
-	if err1 == nil && ev >= 1 && ev <= int64(len(t.events)) {
-		line = t.events[ev-1]
+	if err1 == nil {
+		line = t.eventLocked(ev)
 	}
 	t.mu.Unlock()
 	imgs := eventImages(line)

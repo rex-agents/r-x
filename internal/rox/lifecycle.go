@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/rex-agents/r-x/internal/contract"
+	"github.com/rex-agents/r-x/internal/rix"
 	"github.com/rex-agents/r-x/internal/sys"
 	"github.com/rex-agents/r-x/internal/ui"
 )
@@ -37,6 +38,11 @@ type UpOptions struct {
 	NoAgents      bool
 	Agents        string
 	Accounts      []string // rox up --account AGENT=NAME: named rix accounts for the agents' sign-in
+	// Skills is rox up --skills: the only skills rix copies in (SkillsSet when the flag was given),
+	// and SkillsFrom --skills-from: a folder laid out like a home that rix reads skills from.
+	Skills        string
+	SkillsSet     bool
+	SkillsFrom    string
 	GitKeys       []string
 	GitKnownHosts string
 	OpenShell     bool
@@ -53,6 +59,11 @@ func (o *UpOptions) launch(url string) *contract.Launch {
 		l.Credentials = &no
 	}
 	l.Accounts, _ = ParseAccountFlag(o.Accounts)
+	if o.SkillsSet {
+		list, _ := rix.ParseSkillList(o.Skills)
+		l.Skills = &list
+	}
+	l.SkillsFrom = o.SkillsFrom
 	return l
 }
 
@@ -81,6 +92,10 @@ func remoteOptions(o *UpOptions) []string {
 	}
 	for _, a := range o.Accounts {
 		out = append(out, "--account="+a)
+	}
+	if o.SkillsSet {
+		// The other host's rix chooses from its own skills: --skills-from names a folder here.
+		out = append(out, "--skills="+o.Skills)
 	}
 	for flag, on := range map[string]bool{"no-hook": o.NoHook, "no-prebuild": o.NoPrebuild, "rebuild": o.Rebuild,
 		"no-tailscale": o.NoTailscale, "no-agents": o.NoAgents, "no-git-agent": o.NoGitAgent,

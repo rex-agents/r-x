@@ -41,6 +41,15 @@ type runner struct {
 	modelKind                string // for the harness engine: the API its provider speaks (anthropic or openai), as the authority says
 	engine                   string // "" or claude-code runs claude -p; "harness" runs rux headless (the harness) in its place
 	httpBase                 string // the server's runner listener, e.g. http://192.168.65.1:7701
+	// A task's shared agent (#53 phase 3) works in a git worktree of its task's checkout
+	// (worktreeOf), made from worktreeBase on its branch; a read-only one gets a detached worktree
+	// it can't write to or push from (worktree_runner.go).
+	worktreeOf, worktreeBase string
+	// workBranch is the branch rux made for a task's agent with a guest of its own: checked out
+	// (made from the clone's HEAD) when the workspace is first prepared.
+	workBranch string
+	readOnly   bool
+	sharedDir  bool // r.dir is another thread's (the task's checkout): never lock or re-branch it
 
 	ready        chan struct{} // closed once the workspace is cloned or created
 	retry        chan struct{} // a message arrived; set up the workspace again if it failed
@@ -54,12 +63,17 @@ type runner struct {
 	announced    map[string]bool // ids with a rux_user event already
 	gitEnv       []string        // extra environment for git and claude
 
-	mu        sync.Mutex
-	seq       int64
-	lines     [][]byte // lines[i] is the encoded wire event with seq i+1
-	logf      *os.File
-	out       chan []byte // live queue of the current connection; nil if none
-	outCancel context.CancelFunc
+	mu      sync.Mutex
+	seq     int64
+	lines   [][]byte // lines[i] is the encoded wire event with seq i+1
+	logf    *os.File
+	pending [][]byte    // lines the event log hasn't taken yet (a failed write), oldest first
+	out     chan []byte // live queue of the current connection; nil if none
+
+	hmu        sync.Mutex
+	werr       map[string]string // writes failing in the guest, by file (runner_health.go)
+	healthKick chan struct{}     // a write started or stopped failing: report it now
+	outCancel  context.CancelFunc
 
 	sessionID string
 	started   atomic.Bool // claude has persisted the session, so use --resume
@@ -82,7 +96,8 @@ func runRunner(args []string) {
 	r := &runner{}
 	fs.StringVar(&r.serverURL, "server", "", "server WebSocket URL, e.g. ws://192.168.64.1:7701/runner")
 	fs.StringVar(&r.thread, "thread", "", "thread ID")
-	fs.StringVar(&r.token, "token", "", "thread token")
+	fs.StringVar(&r.token, "token", "", "thread token (prefer --token-file or $RUX_THREAD_TOKEN: a command line is visible to every process in the guest)")
+	tokenFile := fs.String("token-file", "", "a file holding the thread token (mode 0600), which rux writes before it starts the runner")
 	fs.StringVar(&r.dir, "dir", "", "working directory for claude (default $ROX_PROJECT_DIR, else cwd)")
 	fs.StringVar(&r.claudeBin, "claude", "claude", "claude binary")
 	fs.StringVar(&r.model, "model", "", "claude --model")
@@ -93,8 +108,23 @@ func runRunner(args []string) {
 	fs.StringVar(&r.branch, "branch", "", "branch to clone (default: the remote's default)")
 	fs.StringVar(&r.role, "role", "", `"manager" to run a project's manager (rux MCP tools for its workers), "lead" for the authority's lead`)
 	fs.StringVar(&r.engine, "engine", "", `"harness" runs rux's own agent loop instead of claude -p (model: anthropic/… or openai/…)`)
+	fs.StringVar(&r.worktreeOf, "worktree-of", "", "a task's checkout: --dir is a git worktree of it, made the first time (a task's shared agent)")
+	fs.StringVar(&r.worktreeBase, "worktree-base", "", "the branch the worktree starts from (default: the checkout's HEAD)")
+	fs.StringVar(&r.workBranch, "work-branch", "", "a task's agent: the branch to work on, made from the checkout's HEAD the first time")
+	fs.BoolVar(&r.readOnly, "read-only", false, "a read-access agent: it can't push, Claude Code gets no editing tools, and (unless --shared-dir) its files can't be written")
+	fs.BoolVar(&r.sharedDir, "shared-dir", false, "the --dir is its task's checkout, shared: it's left as it is (no locking, no branch of its own)")
 	fs.StringVar(&r.modelProxy, "model-proxy", "", "the authority's base URL, e.g. http://192.168.65.1:7701: claude and codex use its /proxy/... with the thread token instead of model keys")
 	fs.Parse(args)
+	if r.token == "" && *tokenFile != "" {
+		b, err := os.ReadFile(*tokenFile)
+		if err != nil {
+			log.Fatalf("runner: reading --token-file: %v", err)
+		}
+		r.token = strings.TrimSpace(string(b))
+	}
+	if r.token == "" {
+		r.token = os.Getenv("RUX_THREAD_TOKEN")
+	}
 	if r.serverURL == "" || r.thread == "" || r.token == "" {
 		log.Fatal("runner: --server, --thread and --token are required")
 	}
@@ -112,6 +142,9 @@ func runRunner(args []string) {
 	if r.stateDir == "" {
 		r.stateDir = filepath.Join(home, ".rux", r.thread)
 	}
+	if r.readOnly {
+		r.allowedTools = readOnlyTools(r.allowedTools)
+	}
 	// One runner per thread: when a guest starts again, rux relaunches the runner, and the
 	// guest's Rex may restore the old one too. Go opens files close-on-exec, so an upgrade's
 	// re-exec releases the lock for the new binary.
@@ -124,7 +157,7 @@ func runRunner(args []string) {
 			runnerLock = lf
 		}
 	}
-	r.ready, r.retry, r.inNotify = make(chan struct{}), make(chan struct{}, 1), make(chan struct{}, 1)
+	r.ready, r.retry, r.inNotify, r.healthKick = make(chan struct{}), make(chan struct{}, 1), make(chan struct{}, 1), make(chan struct{}, 1)
 	if err := r.load(); err != nil {
 		log.Fatal(err)
 	}
@@ -174,12 +207,9 @@ func (r *runner) load() error {
 	if err != nil {
 		return err
 	}
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 1<<20), wsReadLimit)
-	for sc.Scan() {
-		r.lines = append(r.lines, append([]byte(nil), sc.Bytes()...))
-	}
-	if err := sc.Err(); err != nil {
+	// A half-written last line (a full disk, a crash) is dropped: the server has the event if it
+	// was sent, and its sync numbers new events after it.
+	if r.lines, err = readLogLines(f); err != nil {
 		return fmt.Errorf("reading events: %w", err)
 	}
 	r.seq = int64(len(r.lines))
@@ -197,12 +227,13 @@ func (r *runner) saveSession() {
 
 // emit records an event and forwards it to the server if connected.
 func (r *runner) emit(ev []byte) {
+	ev = capEvent(ev, maxEventBytes) // the authority stores events up to this size (eventcap.go)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.seq++
 	line, _ := json.Marshal(wireMsg{T: "event", Seq: r.seq, Ev: ev})
 	r.lines = append(r.lines, line)
-	r.logf.Write(append(line, '\n'))
+	r.writeLogLocked(line)
 	if r.out != nil {
 		select {
 		case r.out <- line:
@@ -211,6 +242,25 @@ func (r *runner) emit(ev []byte) {
 			r.out, r.outCancel = nil, nil
 		}
 	}
+}
+
+// writeLogLocked appends a line to the event log after any still waiting. A failed write keeps
+// them, in order, for the next event, and is reported to the server. Hold r.mu.
+func (r *runner) writeLogLocked(line []byte) {
+	if r.logf == nil {
+		return
+	}
+	r.pending = append(r.pending, line)
+	for len(r.pending) > 0 {
+		if err := appendLine(r.logf, r.pending[0], false); err != nil {
+			r.noteWrite("the event log", err)
+			return
+		}
+		r.pending[0] = nil
+		r.pending = r.pending[1:]
+	}
+	r.pending = nil
+	r.noteWrite("the event log", nil)
 }
 
 func (r *runner) connectOnce(ctx context.Context) (bool, error) {
@@ -252,7 +302,7 @@ func (r *runner) connectOnce(ctx context.Context) (bool, error) {
 		for r.seq < sync.Have {
 			r.seq++
 			r.lines = append(r.lines, nil) // never replayed: the server has it
-			r.logf.Write([]byte("{}\n"))
+			r.writeLogLocked([]byte("{}"))
 		}
 	}
 	have := min(max(sync.Have, 0), r.seq)
@@ -262,6 +312,7 @@ func (r *runner) connectOnce(ctx context.Context) (bool, error) {
 	log.Printf("runner: connected; replaying %d events", len(backlog))
 
 	errc := make(chan error, 4)
+	go r.heartbeat(cctx, c) // the guest's disk (runner_health.go)
 	go func() {
 		for _, l := range backlog {
 			if len(l) <= 2 { // a gap left by lost state
@@ -315,8 +366,13 @@ func (r *runner) connectOnce(ctx context.Context) (bool, error) {
 func (r *runner) handle(m wireMsg, reply func(wireMsg)) {
 	switch m.T {
 	case "user":
-		if r.accept(m) {
+		switch err := r.accept(m); {
+		case err == nil:
 			reply(wireMsg{T: "ack", ID: m.ID})
+		case errors.Is(err, errNoAck):
+		default:
+			// Say why, so the server shows it and sends the message again later.
+			reply(wireMsg{T: "nack", ID: m.ID, Text: err.Error()})
 		}
 	case "native":
 		go r.handoff(m.ID, m.Info["force"] == "1")
@@ -588,6 +644,9 @@ func (r *runner) setupGitEnv() {
 		return
 	}
 	cfg := [][2]string{{"credential.https://github.com.helper", "!" + shQuote(exe) + " git-credential"}}
+	if r.readOnly {
+		cfg = append(cfg, [2]string{"core.hooksPath", r.noPushHooks()}) // its pushes fail
+	}
 	if c, err := fetchCredential(u.String(), r.token); err == nil {
 		cfg = append(cfg, [2]string{"user.name", c.Name}, [2]string{"user.email", c.Email})
 	} else {
@@ -627,7 +686,14 @@ func (r *runner) prepare() bool {
 	r.emit(ruxEv("rux_preparing"))
 	if _, err := os.Stat(filepath.Join(r.dir, ".git")); err != nil {
 		var err error
-		if r.repo != "" {
+		if r.worktreeOf != "" {
+			if err = r.addWorktree(); err != nil {
+				msg := "making the worktree " + r.dir + " of " + r.worktreeOf + ": " + err.Error()
+				r.emit(ruxEv("rux_error", "text", msg))
+				r.emit(ruxEv("rux_setup_failed", "text", msg))
+				return false
+			}
+		} else if r.repo != "" {
 			err = r.clone()
 		} else {
 			err = os.MkdirAll(r.dir, 0o755)
@@ -649,12 +715,35 @@ func (r *runner) prepare() bool {
 			return true
 		}
 	}
+	if r.workBranch != "" && !r.readOnly && r.worktreeOf == "" && !r.sharedDir {
+		if err := r.checkoutWorkBranch(); err != nil {
+			r.emit(ruxEv("rux_error", "text", "checking out the branch "+r.workBranch+": "+err.Error()))
+		}
+	}
+	if r.readOnly && !r.sharedDir {
+		r.lockReadOnly()
+	}
 	out, _ := exec.Command("git", "-C", r.dir, "symbolic-ref", "--short", "HEAD").Output()
 	r.emit(ruxEv("rux_checkout", "branch", strings.TrimSpace(string(out)), "dir", r.dir))
 	os.WriteFile(marker, nil, 0o600)
 	r.emit(ruxEv("rux_ready"))
 	close(r.ready)
 	return true
+}
+
+// checkoutWorkBranch puts r.dir on r.workBranch: made from HEAD unless it's there already.
+func (r *runner) checkoutWorkBranch() error {
+	if _, err := os.Stat(filepath.Join(r.dir, ".git")); err != nil {
+		return nil // not a git checkout: nothing to put on a branch
+	}
+	cur, _ := exec.Command("git", "-C", r.dir, "symbolic-ref", "--short", "-q", "HEAD").Output()
+	if strings.TrimSpace(string(cur)) == r.workBranch {
+		return nil
+	}
+	if exec.Command("git", "-C", r.dir, "show-ref", "--verify", "--quiet", "refs/heads/"+r.workBranch).Run() == nil {
+		return r.git(r.dir, "checkout", "--quiet", r.workBranch)
+	}
+	return r.git(r.dir, "checkout", "--quiet", "-b", r.workBranch)
 }
 
 // clone checks the repo out beside r.dir and moves it into place, so a failed or interrupted

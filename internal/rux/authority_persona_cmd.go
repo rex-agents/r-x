@@ -14,6 +14,7 @@ import (
 
 	"github.com/rex-agents/r-x/internal/rux/authapi"
 	"github.com/rex-agents/r-x/internal/rux/transcript"
+	"github.com/rex-agents/r-x/internal/termtext"
 )
 
 // callAuthority sends one API request to the local authority and decodes the answer. A failure
@@ -52,12 +53,14 @@ func callAuthority(method, path string, in, out any) error {
 	}
 	defer resp.Body.Close()
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	// The answer's strings are cleaned of terminal control sequences before anything prints them.
+	data = termtext.CleanJSON(data)
 	if resp.StatusCode/100 != 2 {
 		var e struct{ Error string }
 		if json.Unmarshal(data, &e) == nil && e.Error != "" {
 			return fmt.Errorf("%s", e.Error)
 		}
-		return fmt.Errorf("%s: %s", resp.Status, strings.TrimSpace(string(data)))
+		return fmt.Errorf("%s", termtext.Clean(resp.Status+": "+strings.TrimSpace(string(data))))
 	}
 	if out == nil {
 		return nil

@@ -97,6 +97,14 @@ func TestHandoffHoldsMessagesUntilTheHarnessLetsGo(t *testing.T) {
 			t.Errorf("args lack %s: %s", want, args)
 		}
 	}
+	if strings.Contains(args, "Bearer") {
+		t.Errorf("the thread token is in claude's arguments: %s", args)
+	}
+	if b, err := os.ReadFile(filepath.Join(r.stateDir, "mcp.json")); err != nil || !strings.Contains(string(b), "Bearer tok") {
+		t.Errorf("mcp.json: %s %v", b, err)
+	} else if st, _ := os.Stat(filepath.Join(r.stateDir, "mcp.json")); st.Mode().Perm() != 0o600 {
+		t.Errorf("mcp.json mode %v", st.Mode())
+	}
 	if strings.Contains(args, "-p ") || strings.Contains(args, "stream-json") {
 		t.Errorf("the native harness is headless: %s", args)
 	}

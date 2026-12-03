@@ -211,6 +211,7 @@ main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; min-height:
 .field.mpick .ddl { min-width: 0; max-width: 100%; }
 .field.mpick .ddl select.sel { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .field { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); padding: 10px 2px; }
+#set-workspace-box, #set-budget-box { flex-direction: column; align-items: flex-start; gap: 6px; } #set-workspace-box > *, #set-budget-box > * { max-width: 100%; } #set-workspace-box label::after, #set-budget-box label::after { content: none; } #set-workspace-box select { width: auto; }
 .field label { color: var(--muted); flex: none; font-size: 13px; }
 .field label::after { content: ":"; }
 .field:focus-within { border-color: var(--accent); }
@@ -235,6 +236,56 @@ select.sel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px
 .tool-item .tbuilt { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
 .tool-item label.ck { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); white-space: nowrap; flex: none; }
 .tool-item label.ck input { flex: none; width: auto; margin: 0; accent-color: var(--accent); }
+/* skills settings (skillsEditor) */
+.sk-jump { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--muted); margin: 2px 0 6px; }
+.sk-jump button { padding: 2px 10px; border-radius: 12px; border: 1px solid var(--line3); color: var(--muted); }
+.sk-jump button[aria-pressed="true"], .sk-jump button:hover { border-color: var(--accent); color: var(--accent); }
+.sk-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.sk-head .hint { text-transform: none; letter-spacing: 0; }
+.sk-intro { line-height: 1.7; max-width: 760px; margin: 4px 0 8px; }
+.sk-intro code { color: var(--accent); }
+.sk-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 6px 0 4px; }
+.sk-tools .spacer { flex: 1; }
+.sk-search { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); }
+.sk-search input { width: 170px; font-size: 12.5px; }
+.sk-follow { font-size: 12px; color: var(--muted); margin: 2px 0 0; }
+.sk-follow button { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.sk-group { margin-top: 18px; }
+.sk-group > .gh { display: flex; align-items: baseline; gap: 10px; padding: 0 4px 6px; flex-wrap: wrap; }
+.sk-group > .gh .hint { flex: 1; min-width: 0; }
+.sk-group > .gh .btn { font-size: 12px; padding: 2px 10px; border: 1px solid var(--line3); border-radius: 6px; color: var(--text); }
+.sk-list { border-radius: 10px; background: var(--panel); border: 1px solid var(--line); overflow: hidden; }
+.sk { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; padding: 10px 12px; border-bottom: 1px solid var(--line2); align-items: center; }
+.sk:last-child { border-bottom: 0; }
+.sk .n { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0; }
+.sk .n b { color: var(--bright); font-weight: 600; }
+.sk.off .n b { color: var(--muted); font-weight: 400; }
+.sk .d { grid-column: 1; color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.sk .m { grid-column: 1; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 11.5px; color: var(--faint); }
+.sk .tg { grid-column: 2; grid-row: 1 / span 4; }
+.sk .warnline { grid-column: 1; color: var(--warn); font-size: 12px; overflow-wrap: anywhere; }
+.sk .warnline code { color: inherit; }
+.sk-cap { border: 1px solid var(--line3); border-radius: 6px; padding: 1px 6px; font-size: 11.5px; color: var(--text); background: var(--panel); white-space: nowrap; }
+.sk-cap.off { color: var(--faint); border-style: dashed; text-decoration: line-through; }
+.sk-src { font-size: 11px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--line3); color: var(--text); }
+.sk-src.repo { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.sk-tag { font-size: 11px; padding: 0 8px; border-radius: 10px; }
+.sk-tag.bad { background: color-mix(in srgb, var(--err) 16%, transparent); color: var(--err); }
+.sk-tag.warn { background: var(--warn-bg); color: var(--warn); }
+.sk-tag.new { background: var(--accent-bg); color: var(--accent); border: 1px solid var(--accent-dim); }
+.sk-switch { width: 38px; height: 22px; border-radius: 11px; background: var(--line3); position: relative; display: inline-block; transition: background .15s; flex: none; }
+.sk-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--bright); transition: left .15s; }
+.sk-switch[aria-checked="true"] { background: var(--accent); }
+.sk-switch[aria-checked="true"]::after { left: 19px; background: var(--ink); }
+.sk-switch:disabled { opacity: .45; cursor: default; }
+.sk-sync { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; margin-top: 10px; }
+.sk-sync .g { display: flex; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: var(--panel); font-size: 12.5px; min-width: 0; }
+.sk-sync .g div { display: grid; min-width: 0; }
+.sk-sync .g b { color: var(--bright); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-sync .g small { color: var(--muted); font-size: 11.5px; }
+.sk-sync .dot.waiting { background: var(--warn); }
+.sk-when { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+.sk-when b { color: var(--bright); font-weight: 400; }
 .zone-set { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .zone-set label.ck { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: var(--panel); white-space: nowrap; }
 .zone-set label.ck input { flex: none; width: auto; margin: 0; accent-color: var(--accent); }
@@ -773,6 +824,9 @@ body[data-bar] .back::after { content: none; }
 .ubub .user .ub { max-height: 15.5em; overflow: hidden; }
 .ubub.full .user .ub { max-height: none; }
 .ubub .more { margin-top: 10px; color: var(--accent); font-size: 13px; }
+.ubub.imported { justify-self: start; } .ubub.imported .who { justify-self: start; font-style: italic; }
+.ubub.imported .user { background: transparent; border: 1px dashed var(--line); color: var(--muted); white-space: pre-wrap; }
+.ubub.imported .user .ub { max-height: none; }
 .fold { justify-self: start; padding: 4px 14px; border: 1px solid var(--line3); border-radius: 14px; font-size: 13px; }
 .fold::before { content: ""; display: inline-block; border-left: 5px solid currentColor; border-top: 4px solid transparent; border-bottom: 4px solid transparent; margin-right: 9px; vertical-align: 0; transition: transform .15s; }
 .work.opened > .fold::before { content: ""; transform: rotate(90deg); }
@@ -912,6 +966,7 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
 .sendup.stop { background: none; color: var(--err); border: 1px solid var(--err); }
 body[data-bar] #ftr { padding: 16px 0 18px; }
 body[data-bar] .col { max-width: 1180px; padding: 0 40px; }
+body[data-task] .col { max-width: 1240px; }
 .go, .pickup, .bring, .apanel-h button { display: inline-flex; align-items: center; gap: 7px; }
 .pickup, .bring { gap: 9px; }
 .dcaret { display: inline-flex; align-items: center; }
@@ -969,6 +1024,10 @@ body[data-bar] .tx { padding-top: 24px; gap: 18px; }
   body:not([data-panel]) #ftr { padding: 0; border: 0; }
   body:not([data-panel]) .dp-f { padding: 0; border: 0; }
   body[data-cbar]:not([data-panel]) #main { padding-bottom: var(--cbar-h); }
+  /* A task's "to" row rides just above the floating composer. */
+  body:not([data-panel]) #ftr .to-row { position: fixed; z-index: 29; left: 0; right: 0; bottom: 0; padding: 4px 20px calc(var(--cbar-h) - 8px); background: var(--bg); }
+  body:not([data-panel]) #ftr .to-row .hint { display: none; }
+  body[data-task][data-cbar]:not([data-panel]) #main { padding-bottom: calc(var(--cbar-h) + 30px); }
   .msheet-wrap { display: block; position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .45); }
   .msheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 75vh; overflow-y: auto; background: var(--raise); border-top: 1px solid var(--line3); border-radius: 20px 20px 0 0;
     padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); box-shadow: 0 -8px 30px rgba(0, 0, 0, .4); }
@@ -1036,6 +1095,13 @@ body[data-bar] .tx { padding-top: 24px; gap: 18px; }
 .rv-card b { color: var(--bright); } .rv-card .spacer { flex: 1; }
 .rv-card a, .rv-card button { font: inherit; font-size: 13px; color: var(--accent); background: transparent; border: 1px solid var(--line3); border-radius: 7px; padding: 4px 10px; cursor: pointer; text-decoration: none; }
 .thdr .rvbtn .n { background: var(--accent); color: var(--ink); border-radius: 999px; padding: 0 6px; margin-left: 4px; font-size: 11px; font-weight: 700; }
+/* a host's disk running out: a chip in the top bar (drawDisk) */
+.diskchip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--warn); border: 1px solid var(--warn); background: var(--warn-bg); border-radius: 999px; padding: 2px 10px; white-space: nowrap; text-decoration: none; }
+.diskchip.critical { color: var(--err); border-color: var(--err); font-weight: 600; }
+/* a thread's storage or delivery problem, above the composer (drawHealth) */
+.healthbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--warn); background: var(--warn-bg); border: 1px solid var(--warn); border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; }
+.healthbar span { flex: 1; min-width: 200px; overflow-wrap: anywhere; }
+.healthbar button { font-size: 12px; }
 /* r-x update: a chip in the top bar when an authority in the pack has one, and its panel */
 .upd { position: relative; }
 .upd-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--accent); border: 1px solid var(--accent-dim); background: var(--accent-bg); border-radius: 999px; padding: 2px 10px 2px 8px; white-space: nowrap; }
@@ -1066,12 +1132,174 @@ body[data-bar] .tx { padding-top: 24px; gap: 18px; }
   .rvpanel { width: 100%; max-height: 88vh; border-radius: 18px 18px 0 0; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
   .rv-note { grid-template-columns: 22px 1fr; } .rv-acts { grid-column: 2; }
 }
+/* ---------- tasks: a thread with agents (#53) ----------
+   The roster under the header, the combined timeline, the drill-down into one agent. One hue per
+   engine: Claude Code, Codex, the rux harness; the orchestrator takes the accent. */
+:root { --e-claude: #e8a46b; --e-codex: #7fb4ff; --e-harness: #a78bfa; }
+html[data-light] { --e-claude: #b3561a; --e-codex: #1f5fbf; --e-harness: #6d4bd8; }
+#tstrip { flex: none; border-bottom: 1px solid var(--line); }
+.e-claude { --e: var(--e-claude); } .e-codex { --e: var(--e-codex); } .e-harness { --e: var(--e-harness); } .e-lead { --e: var(--accent); }
+.eng { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; line-height: 1.5; padding: 0 8px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--e) 55%, transparent); color: var(--e); background: color-mix(in srgb, var(--e) 9%, transparent); white-space: nowrap; flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.eng i { width: 7px; height: 7px; border-radius: 2px; background: var(--e); flex: none; }
+.arole { font-size: 11px; color: var(--muted); border: 1px solid var(--line3); border-radius: 4px; padding: 0 5px; flex: none; }
+.task-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 10px 0 2px; font-size: 12px; color: var(--muted); }
+.task-sum b { color: var(--bright); font-weight: 500; }
+.task-sum .spacer { flex: 1; }
+.roster { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; padding: 10px 0 14px; }
+.acard { display: grid; gap: 6px; padding: 10px 12px; border-radius: 6px; border: 1px solid var(--line3); background: var(--panel); text-align: left; min-width: 0; color: var(--text); align-content: start; }
+.acard:hover { border-color: var(--muted); color: var(--text); }
+.acard[aria-current="true"] { border-color: var(--accent); }
+.acard .a1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.acard .a1 b { color: var(--bright); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.acard .a2 { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; min-width: 0; }
+.acard .a3 { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.acard .a3 .sg { color: var(--faint); }
+.acard .a4 { display: flex; gap: 10px; white-space: nowrap; overflow: hidden; font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.acard .a4 b { color: var(--muted); font-weight: 400; }
+.acard .a2 .wt { color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 100%; font-size: 11.5px; }
+.task-sum .gshare { display: inline-flex; gap: 6px; align-items: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-sum .gshare .meter { width: 54px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; flex: none; }
+.task-sum .gshare .meter b { display: block; height: 100%; background: var(--accent); }
+.task-sum .gshare.full .meter b { background: var(--warn); }
+.mroster .mgs { font-size: 11.5px; color: var(--faint); padding: 0 2px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dlg-diff { position: fixed; inset: 0; z-index: 60; background: color-mix(in srgb, var(--bg) 70%, transparent); display: flex; align-items: stretch; justify-content: center; padding: 4vh 3vw; }
+.dlg-diff .dd { background: var(--panel); border: 1px solid var(--line3); border-radius: 12px; width: min(1100px, 100%); display: grid; grid-template-rows: auto auto minmax(0, 1fr); min-height: 0; overflow: hidden; }
+.dlg-diff .dh { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 13px; flex-wrap: wrap; }
+.dlg-diff .dh b { color: var(--bright); } .dlg-diff .dh .spacer { flex: 1; }
+.dlg-diff .dstat { margin: 0; padding: 8px 14px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line2); white-space: pre-wrap; max-height: 22vh; overflow: auto; }
+.dlg-diff .dpatch { margin: 0; padding: 8px 0; font: 12px/1.5 var(--mono, ui-monospace, monospace); overflow: auto; min-height: 0; }
+.dlg-diff .dpatch span { display: block; padding: 0 14px; white-space: pre; }
+.dlg-diff .dpatch .a { color: var(--ok); background: color-mix(in srgb, var(--ok) 8%, transparent); }
+.dlg-diff .dpatch .d { color: var(--err); background: color-mix(in srgb, var(--err) 8%, transparent); }
+.dlg-diff .dpatch .hk { color: var(--accent); } .dlg-diff .dpatch .fh { color: var(--bright); font-weight: 600; padding-top: 8px; }
+@media (max-width: 700px) { .dlg-diff { padding: 0; } .dlg-diff .dd { border-radius: 0; } }
+.acard .a4 .est { color: var(--faint); font-size: 10.5px; } .acard .a4 .over, .mrow .bp.over, .task-sum .tlim.over b { color: var(--err); } .mrow .bp.warn { color: var(--warn); }
+/* budget meters (metering.go): green, amber from 80%, red at 100% where the proxy refuses calls */
+.bbar { height: 4px; border-radius: 2px; background: var(--line3); overflow: hidden; min-width: 40px; }
+.bbar b { display: block; height: 100%; border-radius: 2px; background: var(--ok); }
+.bbar.warn b { background: var(--warn); } .bbar.over b { background: var(--err); }
+.akv .bbar { grid-column: 1 / -1; margin: 1px 0 3px; }
+.task-sum .tlim { display: inline-flex; align-items: center; gap: 6px; } .task-sum .tlim .bbar { width: 72px; }
+button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; } button.lnk:hover { text-decoration: underline; }
+.st-wait { color: var(--warn); } .st-bad { color: var(--err); } .st-done { color: var(--muted); } .st-ok { color: var(--ok); }
+.tfilter { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--muted); padding: 18px 0 4px; }
+.tfilter .spacer { flex: 1; }
+.tfilter button { padding: 1px 10px; border-radius: 12px; border: 1px solid var(--line3); color: var(--muted); }
+.tfilter button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.tl { display: grid; gap: 14px; padding: 12px 0 24px; }
+.lane { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; }
+.lane .gut { display: flex; justify-content: center; position: relative; }
+.lane .gut::before { content: ""; position: absolute; top: 0; bottom: -14px; width: 2px; background: color-mix(in srgb, var(--e) 45%, transparent); border-radius: 1px; }
+.lane .gut i { position: relative; margin-top: 2px; width: 22px; height: 22px; border-radius: 6px; font-style: normal; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; background: var(--bg); border: 1.5px solid var(--e); color: var(--e); }
+.lane .lbody { min-width: 0; display: grid; gap: 6px; }
+.lane .who { font-size: 12px; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.lane .who b { color: var(--e); font-weight: 600; }
+.lane .who .t { color: var(--faint); margin-left: auto; font-variant-numeric: tabular-nums; }
+.lane .bubble { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 8px 14px; font-size: 13.5px; line-height: 1.7; overflow-wrap: anywhere; }
+.lane .bubble > :first-child { margin-top: 0; } .lane .bubble > :last-child { margin-bottom: 0; }
+.lane .lstep { display: flex; gap: 8px; align-items: baseline; font-size: 13px; color: var(--muted); min-width: 0; }
+.lane .lstep .sg { color: var(--faint); flex: none; }
+.lane .lstep .nm { color: var(--text); flex: none; }
+.lane .lstep .ar { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lane .lstep .mk { flex: none; font-size: 12px; }
+.lane .lstep .n { flex: none; color: var(--faint); font-size: 12px; }
+.lane .open { font-size: 12px; color: var(--accent); justify-self: start; }
+.lane .lres { border: 1px solid color-mix(in srgb, var(--ok) 40%, var(--line)); border-radius: 10px; padding: 8px 14px; font-size: 13px; display: grid; gap: 4px; }
+.lane .lres .rh { font-size: 12px; color: var(--ok); }
+.lane .err-line { font-size: 13px; }
+.evt { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 10px; text-align: center; }
+.evt::before, .evt::after { content: ""; flex: 1; min-width: 16px; height: 1px; background: var(--line); }
+.evt .dm { color: var(--text); }
+.tl .ubub { margin: 4px 0; }
+.tl-more { justify-self: center; font-size: 12px; color: var(--accent); }
+.to-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); padding: 0 4px 8px; flex-wrap: wrap; }
+.to-row select { font: inherit; color: var(--bright); background: var(--raise); border: 1px solid var(--line3); border-radius: 6px; padding: 1px 6px; }
+.to-row .spacer { flex: 1; }
+.to-row button { color: var(--muted); } .to-row button:hover { color: var(--err); }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 0; align-items: center; }
+.achip { display: inline-flex; align-items: center; gap: 7px; padding: 2px 10px; border-radius: 14px; border: 1px solid var(--line3); font-size: 12px; color: var(--text); white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.achip i { width: 7px; height: 7px; border-radius: 2px; background: var(--e, var(--accent)); flex: none; }
+.achip[aria-current="true"] { border-color: var(--e, var(--accent)); color: var(--bright); background: color-mix(in srgb, var(--e, var(--accent)) 10%, transparent); }
+.achip small { color: var(--faint); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+.thdr .crumb { color: var(--muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
+.thdr .crumb:hover { color: var(--bright); }
+.thdr .crumb + .sep { color: var(--faint); flex: none; }
+.agwrap { display: grid; grid-template-columns: minmax(0, 1fr) 280px; column-gap: 24px; max-width: 1240px; }
+.agwrap .agside { padding: 20px 0; display: grid; gap: 12px; align-content: start; position: sticky; top: 0; align-self: start; }
+.akv { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 12px 14px; display: grid; grid-template-columns: 92px minmax(0, 1fr); row-gap: 5px; font-size: 12px; }
+.akv > span { color: var(--muted); } .akv > b { font-weight: 400; color: var(--bright); overflow-wrap: anywhere; }
+.akv h3 { grid-column: 1 / -1; font-size: 11.5px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+.akv .full { grid-column: 1 / -1; color: var(--text); overflow-wrap: anywhere; }
+.agacts { display: flex; gap: 8px; flex-wrap: wrap; }
+.agacts button { padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line3); font-size: 12px; }
+.agacts button.danger { color: var(--err); border-color: color-mix(in srgb, var(--err) 55%, transparent); }
+.mroster { padding: 6px 0 8px; display: grid; gap: 4px; }
+.mroster .msum { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); padding: 2px 0; width: 100%; text-align: left; }
+.mroster .msum b { color: var(--bright); font-weight: 500; }
+.mroster .msum .spacer { flex: 1; }
+.mrow { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 10px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line2); font-size: 12.5px; color: var(--text); }
+.mrow .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mrow .nm b { color: var(--bright); font-weight: 600; } .mrow .nm span { color: var(--muted); }
+.mrow .r { font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ptask { display: block; padding: 0 0 4px 42px; }
+.ptask a { display: grid; grid-template-columns: 14px 10px 8px minmax(0, max-content) minmax(0, 1fr); gap: 7px; align-items: center; font-size: 12px; color: var(--muted); padding: 1px 0; min-width: 0; }
+.ptask a:hover { color: var(--bright); }
+.ptask .tr { color: var(--faint); }
+.ptask .sq { width: 8px; height: 8px; border-radius: 2px; background: var(--e); }
+.ptask b { color: var(--text); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ptask .st { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The compare view (results of a fan-out; #53 phase 2): the reviewers' verdicts, a column per agent, a pick. */
+.res { display: grid; gap: 14px; padding: 14px 0 28px; }
+.rwrap { overflow-x: auto; border: 1px solid var(--line3); border-radius: 6px; background: var(--panel); }
+.rtab { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+.rtab th, .rtab td { padding: 7px 12px; border-bottom: 1px solid var(--line2); vertical-align: top; text-align: left; min-width: 150px; overflow-wrap: anywhere; }
+.rtab tr:last-child th, .rtab tr:last-child td { border-bottom: 0; }
+.rtab th.rk { position: sticky; left: 0; z-index: 1; background: var(--panel); color: var(--muted); font-weight: 400; min-width: 110px; width: 130px; border-right: 1px solid var(--line2); overflow-wrap: break-word; }
+.rtab thead th { border-bottom: 1px solid var(--line3); }
+.rtab th.rh { font-weight: 400; }
+.rtab th.rh .a1 { display: flex; align-items: center; gap: 8px; } .rtab th.rh .a1 a { color: var(--bright); font-weight: 600; text-decoration: none; }
+.rtab th.rh .a2 { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 4px; font-size: 11.5px; color: var(--muted); }
+.rtab .cb { line-height: 1.6; } .rtab .cb p { margin: 0 0 4px; } .rtab .rst { display: inline-block; font-size: 11px; color: var(--accent2); margin-right: 6px; }
+.rtab .g { color: var(--ok); } .rtab .r { color: var(--err); } .rtab .w { color: var(--warn); }
+.rtab .lst { display: grid; gap: 2px; } .rtab .lnk { font-size: 11.5px; }
+.rtab tr.rsum td { min-width: 200px; }
+.acard .afl { display: flex; gap: 10px; white-space: nowrap; overflow: hidden; font-size: 11.5px; color: var(--muted); }
+.acard .afl span { overflow: hidden; text-overflow: ellipsis; min-width: 0; } .acard .afl i { font-style: normal; color: var(--faint); }
+.mroster .mgs.warn { color: var(--warn); }
+.diffstat .a { color: var(--ok); } .diffstat .d { color: var(--err); }
+.btn.quiet { border-color: var(--line3); color: var(--text); }
+.pnote2 { display: grid; gap: 6px; max-width: 640px; padding: 11px 16px 10px; border: 1px solid var(--line3); border-radius: 6px; background: var(--panel); font-size: 13px; line-height: 1.45; }
+.pnote2 .al-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pnote2 .al-k { color: var(--accent2); font-size: 12px; }
+.pnote2 .al-t { flex: 1 1 220px; font-weight: 600; color: var(--bright); min-width: 0; overflow-wrap: anywhere; }
+.pnote2 .al-q { color: var(--muted); border-left: 2px solid var(--line3); padding-left: 10px; font-style: italic; }
+.pnote2.need { max-width: none; } .pnote2.need .al-k { color: var(--warn); }
+.pnote2.kept .al-k { color: var(--ok); }
+.mseg { display: flex; justify-content: flex-end; padding: 0 0 8px; }
+.pnote2.decide { border-color: color-mix(in srgb, var(--warn) 45%, var(--line3)); max-width: none; } .pnote2.decide .al-k { color: var(--warn); }
+.pnote2.decide .dopts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.pnote2.decide .dopt { display: grid; gap: 4px; text-align: left; padding: 9px 12px; border: 1px solid var(--line3); border-radius: 4px; background: var(--bg); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
+.pnote2.decide .dopt:hover:not(:disabled) { border-color: var(--accent); } .pnote2.decide .dopt.sug { border-color: var(--accent); }
+.pnote2.decide .dopt .dl { display: flex; gap: 8px; align-items: center; } .pnote2.decide .dopt b { color: var(--bright); }
+.pnote2.decide .dopt .dd { color: var(--muted); } .pnote2.decide .dopt .does { color: var(--faint); font-size: 11.5px; }
+.pnote2.decide .cbtns { display: flex; gap: 8px; flex-wrap: wrap; }
+.lpick { font-size: 12.5px; color: var(--text); } .lpick .rh { color: var(--ok); }
+.lpick.need .rh { color: var(--warn); }
+@media (max-width: 899px) {
+  .rtab th, .rtab td { min-width: 130px; padding: 6px 10px; } .rtab th.rk { min-width: 96px; width: 100px; }
+  .agwrap { grid-template-columns: minmax(0, 1fr); } .agwrap .agside { display: none; }
+  .chips { flex-wrap: nowrap; overflow-x: auto; padding: 8px 0; }
+  .tfilter { display: none; }
+  .ptask { padding-left: 30px; }
+  .thdr .tlink { display: none; }
+}
 </style>
 </head>
 <body data-view="pack" data-mode="work">
 <header id="top">
   <div class="strip" id="strip"></div>
   <span class="spacer"></span>
+  <a class="diskchip" id="topdisk" href="#/monitor" hidden></a>
   <div class="upd" id="topupd" hidden></div>
   <div class="pack-tools" id="toptools"></div>
   <a class="topset" id="topmon" href="#/monitor" aria-label="Monitor" title="monitor (m)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></a>
@@ -1080,6 +1308,7 @@ body[data-bar] .tx { padding-top: 24px; gap: 18px; }
 <div id="app">
   <section class="pane">
     <div class="hbar pane-bar"><div class="col bar-in" id="hdr"></div></div>
+    <div id="tstrip" hidden><div class="col" id="tstrip-in"></div></div>
     <main id="main"></main>
     <footer id="ftr" hidden><div class="col" id="ftr-in"></div></footer>
   </section>
@@ -1118,12 +1347,33 @@ addEventListener("message", (e) => {
 // The home keeps its route in step with the panel: a sub-agent opened here shows in its URL.
 if (PANEL) addEventListener("hashchange", () => parent.postMessage({ rux: "panel-at", hash: location.hash }, location.origin));
 const $ = (s, el = document) => el.querySelector(s);
+// safeURL is u if it's a link the app may put in an href or src: http(s), a path on this origin
+// ("/…", not "//…" or "/\…"), an in-app route ("#/…"), or a blob:; data:image/… too when img
+// is set (an img src). Anything else is null. Every URL that comes from events, UI specs or the
+// server goes through it.
+function safeURL(u, img = false) {
+  if (typeof u !== "string" || !u || /[\u0000-\u001f\u007f]/.test(u)) return null;
+  if (/^#\//.test(u)) return u;
+  if (u[0] === "/") return /^\/[\/\\]/.test(u) ? null : u;
+  if (/^https?:\/\//i.test(u) || /^blob:/i.test(u)) return u;
+  if (img && /^data:image\/(png|jpe?g|gif|webp|avif|svg\+xml);/i.test(u)) return u; // an img never runs an SVG's script
+  return null;
+}
+// The rux_ events a runner (the guest) sends about itself, as the authority keeps them
+// (runnerevents.go); any other rux_ event is drawn only when rux stored it (src "rux").
+const RUNNER_RUX = new Set(["rux_imported", "rux_delivered", "rux_interrupt", "rux_claude_start", "rux_stdout", "rux_stderr", "rux_exit",
+  "rux_setup", "rux_preparing", "rux_error", "rux_setup_failed", "rux_ready", "rux_checkout", "rux_native", "rux_native_held"]);
+const URL_ATTRS = new Set(["href", "src", "action", "formaction", "xlink:href", "poster"]);
 function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (k === "class") el.className = v;
     else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
-    else if (v != null && v !== false) el.setAttribute(k, v === true ? "" : v);
+    else if (v != null && v !== false) {
+      // A backstop for safeURL: never a script URL, whatever built it.
+      if (URL_ATTRS.has(k.toLowerCase()) && /^(javascript|vbscript|data:text)/i.test(String(v).replace(/[\u0000- \u007f]/g, ""))) continue;
+      el.setAttribute(k, v === true ? "" : v);
+    }
   }
   for (const c of kids.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
   return el;
@@ -1202,7 +1452,7 @@ function drawStrip() {
     h("span", { class: "brandmark" }, h("i"), "rux"),
     sp("", h("span", { class: "dot " + (!p ? "" : !packLive ? "failed" : p.degraded ? "provisioning" : "ok"), "aria-hidden": "true" }), h("b", {}, state)),
     p && !p.vault_ok ? sp("", h("span", { class: "dot failed", "aria-hidden": "true" }), "vault ", h("b", {}, "unreachable")) : null].filter(Boolean)); // the rest is in the monitor
-  drawUpdate();
+  drawUpdate(); drawDisk();
   const lc = $("#leadcard");
   lc.hidden = !p;
   if (p) lc.replaceChildren(h("span", { class: "dot " + (!packLive ? "failed" : p.degraded ? "provisioning" : "ok"), "aria-hidden": "true" }),
@@ -1240,10 +1490,31 @@ function drawUpdate() {
           h("span", { class: "ver" }, u.current, " → ", h("em", {}, u.latest))),
         h("div", { class: "upd-cmd" }, h("code", {}, u.command), h("button", { type: "button", onclick: copy(u.command) }, "copy")),
         h("div", { class: "how" }, u.method === "homebrew" ? "installed with Homebrew" : "installed from a release archive"))),
-      h("div", { class: "upd-foot" }, notes ? h("a", { href: notes, target: "_blank", rel: "noopener" }, "release notes ↗") : null,
+      h("div", { class: "upd-foot" }, safeURL(notes) ? h("a", { href: safeURL(notes), target: "_blank", rel: "noopener" }, "release notes ↗") : null,
         h("button", { type: "button", onclick: () => { store.set("rux.update.dismissed", JSON.stringify([...new Set([...gone, ...shown.map(u => u.latest)])])); updOpen = false; drawUpdate(); } }, "dismiss"))));
   }
   box.replaceChildren(...kids);
+}
+// A host's disk: under 5 GB or 5% free is a warning, under 1 GB critical, when the authority
+// refuses new guests and threads (authapi.DiskLevel). The chip names the fullest one.
+function diskLevel(total, free) {
+  if (!total) return "";
+  if (free < 2 ** 30) return "critical";
+  if (free < 5 * 2 ** 30 || free * 20 < total) return "warn";
+  return "";
+}
+function drawDisk() {
+  const box = $("#topdisk");
+  const low = (packState?.authorities || []).filter(a => a.status !== "down" && a.host?.disk)
+    .map(a => ({ name: a.name, free: a.host.disk_free || 0, level: diskLevel(a.host.disk, a.host.disk_free || 0) }))
+    .filter(a => a.level).sort((a, b) => a.free - b.free);
+  box.hidden = !low.length;
+  if (!low.length) { box.replaceChildren(); return; }
+  const a = low[0], gb = (a.free / 2 ** 30).toFixed(1) + " GB";
+  box.className = "diskchip " + a.level;
+  box.title = a.level === "critical" ? `${a.name}: ${gb} free. New guests and threads are refused until there's more space; messages still go through.`
+    : `${a.name}: ${gb} free. Guests' disks turn read-only when it fills up.`;
+  box.replaceChildren(a.level === "critical" ? "disk full" : "disk low", h("b", {}, " " + gb), low.length > 1 || (packState?.authorities || []).length > 1 ? " · " + a.name : "");
 }
 document.addEventListener("click", () => { if (updOpen) { updOpen = false; drawUpdate(); } });
 addEventListener("hashchange", () => { if (updOpen) { updOpen = false; drawUpdate(); } }); // it belongs to the view it was opened on
@@ -1468,6 +1739,7 @@ function applyTheme(t, preview) {
   if (t.default && !preview) THEME_VARS.forEach(n => st.removeProperty(n));
   else for (const [k, v] of Object.entries(themeVars(t.resolved))) st.setProperty(k, v);
   st.colorScheme = light ? "light" : "dark";
+  document.documentElement.toggleAttribute("data-light", light); // the engine hues have a light set
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t.default && !preview ? "#313438" : t.resolved.bg);
 }
 async function loadTheme() {
@@ -1630,6 +1902,7 @@ function showSettings(keep) {
         } }, v === "all" ? "all time" : v)))),
       h("div", { class: "hint", style: "margin-top:6px" }, "daily: today's lead, today's projects and threads, and earlier days one row each. all time: every project and thread. The filter at the top right of the list (y) picks it too; ",
         h("code", {}, "rux authority view all"), " from a terminal.")),
+    skillsDefaultSection(),
     friendsSection(),
     h("section", { class: "psec" }, h("h2", {}, "Display"),
       h("div", { class: "field" }, h("label", {}, "width"),
@@ -1765,12 +2038,13 @@ function route() {
   linkNav = false;
   $("#ftr").hidden = true;
   delete document.body.dataset.nobar;
+  delete document.body.dataset.task;
   if (location.hash === "#/pack") history.replaceState(null, "", "#/"); // PACK is WORK's home now
   const mode = location.hash === "#/monitor" ? "monitor" : "work";
   document.body.dataset.mode = mode;
   store.set("rux.mode", mode);
   if (mode === "work") lastWork = location.hash || "#/";
-  const m = location.hash.match(/^#\/t\/([^/]+)(?:\/s\/(.+?))?(\/review)?$/), pm = location.hash.match(/^#\/p\/([^/]+)(\/settings)?$/), nm = location.hash.match(/^#\/new\/p\/([^/]+)$/), dm = location.hash.match(/^#\/day\/(\d{4}-\d\d-\d\d)$/);
+  const m = location.hash.match(/^#\/t\/([^/]+)(?:\/s\/(.+?)|\/a\/([^/]+))?(\/review|\/results)?$/), pm = location.hash.match(/^#\/p\/([^/]+)(\/settings)?$/), nm = location.hash.match(/^#\/new\/p\/([^/]+)$/), dm = location.hash.match(/^#\/day\/(\d{4}-\d\d-\d\d)$/);
   currentId = m ? decodeURIComponent(m[1]) : null;
   currentProject = pm ? decodeURIComponent(pm[1]) : null;
   if (isGuest()) { // a friend: the threads shared with them, and nothing else
@@ -1792,7 +2066,9 @@ function route() {
   else if (pm) packSel = { ...packSel, kind: "project", project: currentProject, thread: null };
   else if (dm) packSel = { ...packSel, kind: "day", day: dm[1], thread: null };
   else if (location.hash === "#/today") packSel = { ...packSel, kind: "leader", overview: true, thread: null, day: null };
-  if (m) { document.body.dataset.view = "thread"; showThread(currentId, null, m[2] ? decodeURIComponent(m[2]) : null, { review: !!m[3] }); }
+  if (m && m[3]) { document.body.dataset.view = "thread"; showAgent(currentId, decodeURIComponent(m[3])); }
+  else if (m && !m[2] && (taskIds.has(currentId) || m[4] === "/results") && m[4] !== "/review") { document.body.dataset.view = "thread"; showTask(currentId, { results: m[4] === "/results" }); }
+  else if (m) { document.body.dataset.view = "thread"; showThread(currentId, null, m[2] ? decodeURIComponent(m[2]) : null, { review: m[4] === "/review" }); }
   else if (pm && pm[2]) { document.body.dataset.view = "project"; showProjectSettings(currentProject); }
   else if (pm) { document.body.dataset.view = "project"; showProject(currentProject); }
   else if (nm) { document.body.dataset.view = "new"; showNew(decodeURIComponent(nm[1])); }
@@ -1818,7 +2094,17 @@ addEventListener("keydown", (e) => {
     if (linkTrail.length && !typingIn(t)) { e.preventDefault(); linkBack(); return; } // back along an agent link
     if (PANEL) { if (typingIn(t)) t.blur(); e.preventDefault(); parent.postMessage({ rux: "panel-esc" }, location.origin); return; }
     if (typingIn(t)) { t.blur(); e.preventDefault(); return; } // a way out of an autofocused composer; a second esc leaves
+    const am = location.hash.match(/^#\/t\/([^/]+)\/a\//); // an agent of a task: back to the task
+    if (am) { e.preventDefault(); location.hash = "#/t/" + am[1]; return; }
     if (document.body.dataset.view !== "pack") { e.preventDefault(); location.hash = "#/"; }
+    return;
+  }
+  // [ and ]: the task's previous and next agent, inside one.
+  const am = (e.key === "[" || e.key === "]") && !t?.closest?.("input, textarea, select, [contenteditable]") && location.hash.match(/^#\/t\/([^/]+)\/a\/([^/]+)$/);
+  if (am) {
+    const list = agentsOf(taskCache.get(decodeURIComponent(am[1]))), i = list.findIndex(a => a.name === decodeURIComponent(am[2]));
+    const next = list[(i + (e.key === "]" ? 1 : -1) + list.length) % list.length];
+    if (next && i >= 0) { e.preventDefault(); location.hash = agentHref(decodeURIComponent(am[1]), next.name); }
     return;
   }
   if (t?.closest?.("input, textarea, select, [contenteditable]") || e.shiftKey || PANEL) return;
@@ -1851,6 +2137,7 @@ function packApply(name, data) {
     const a = packState.authorities.find(x => x.name === data.authority);
     if (a) { const i = (a.threads = a.threads || []).findIndex(t => t.id === data.id); if (i < 0) a.threads.push(data); else a.threads[i] = data; }
   } else if (name === "pack.clients") packState.clients = data || [];
+  for (const t of name === "thread.status" ? [data] : name === "pack" ? allThreads(packState) : []) if ((t.agents || []).length && !t.kind) taskIds.add(t.id);
 }
 // Subscribe to the feed (or the fixture); onChange runs after every update. Returns a stop function.
 function packFeed(onChange, onLive) {
@@ -2241,7 +2528,16 @@ function showPack() {
     };
     const threadLines = (t) => [`${t.status} · ${t.guest || (t.placement?.local ? "local" : t.authority)}${t.cpus || t.memory ? " · " + guestSize(t) : ""}`, (t.parent ? "worker" : "by hand") + (t.updated ? " · " + ago(t.updated) : "")];
     // A thread outside its project's zone (or on a host that lost its guest type) is flagged: it takes the second line.
-    const threadNodeLines = (t) => { const [a, b] = threadLines(t); return [["", a], t.zone_flag ? ["warn", "⚠ " + t.zone_flag] : ["", b]]; };
+    const threadNodeLines = (t) => { const [a, b] = threadLines(t); return [["", a], t.zone_flag ? ["warn", "⚠ " + t.zone_flag] : (t.agents || []).length ? ["", taskLine(t)] : ["", b]]; };
+    // A task (a thread with agents) is one row; its agents nest under it, each opening its own page.
+    const taskLine = (t) => `task · ${plural(t.agents.length, "agent")} · ${t.agents.filter(a => a.status === "running").length} working`;
+    const agentNest = (t) => {
+      const ag = (all.find(x => x.id === t.id) || t).agents || [];
+      if (!ag.length || t.kind) return null;
+      return h("div", { class: "ptask", role: "list", "aria-label": "agents of " + (t.title || t.id) }, ...ag.map((a, i) => h("a", { class: engClass(a), href: agentHref(t.id, a.name), role: "listitem" },
+        h("span", { class: "tr" }, i === ag.length - 1 ? "└" : "├"), h("span", { class: "sq" }), h("span", { class: "dot " + packDot(a.status) }), h("b", {}, a.name),
+        h("span", { class: "st" }, [a.needs_input ? "needs input" : a.status === "running" ? "working" : agentState(a)[2], agentElapsed(a)].filter(Boolean).join(" · ")))));
+    };
     const leadName = persona?.name || p.leader || "lead"; // the leader node is the lead agent: it goes by the authority's name
     const leaderDot = p.degraded ? "provisioning" : packDot(leader ? leader.status : "down");
     const projDot = (g) => g.manager ? packDot(g.manager.status) : "idle";
@@ -2363,8 +2659,10 @@ function showPack() {
           for (const t of ts) {
             const s = liveStatus(t), live = all.find(x => x.id === t.id);
             row("t:" + t.id + "@" + today, { kind: "thread", project: dp.id, thread: t.id, day: today, parentKey: "p:" + dp.id }, "l2", k === "thread" && packSel.thread === t.id && packSel.day === today, packDot(s), t.title,
-              [live?.zone_flag ? h("span", { class: "zflag", title: live.zone_flag }, "⚠ " + live.zone_flag + " · ") : "", [s, t.guest, ago(live?.updated || t.last)].filter(Boolean).join(" · ")],
+              [live?.zone_flag ? h("span", { class: "zflag", title: live.zone_flag }, "⚠ " + live.zone_flag + " · ") : "", [s, (live?.agents || []).length ? taskLine(live) : t.guest, ago(live?.updated || t.last)].filter(Boolean).join(" · ")],
               () => phone ? open("thread", t.id) : select("thread", dp.id, t.id, today));
+            const nest = live && agentNest(live);
+            if (nest) rows.push(nest);
           }
           rows.push(h("div", { class: "lgap" }));
         }
@@ -2413,6 +2711,7 @@ function showPack() {
         for (const t of g.threads)
           row("t:" + t.id, { kind: "thread", project: g.id, thread: t.id }, 2, k === "thread" && t.id === packSel.thread, packDot(t.status), t.title || t.id, [t.zone_flag ? h("span", { class: "zflag", title: t.zone_flag }, "⚠ " + t.zone_flag + " · ") : "", threadLines(t)[0] + (t.updated ? " · " + ago(t.updated) : "")],
             () => phone ? open("thread", t.id) : select("thread", g.id, t.id));
+        for (const t of g.threads) { const nest = agentNest(t), at = nest && rows.findIndex(r => r.querySelector?.(`[data-k="t:${CSS.escape(t.id)}"]`)); if (nest && at >= 0) rows.splice(at + 1, 0, nest); }
       }
       at = null;
       plist.replaceChildren(...rows);
@@ -3378,6 +3677,138 @@ function showArchive() {
   loadList().then(() => { if (location.hash === "#/archive") draw(); });
 }
 
+// skillsDefaultSection is the authority settings' Skills: the default list projects follow.
+function skillsDefaultSection() {
+  const sk = skillsEditor("");
+  const msg = h("span", { class: "saved" });
+  const btn = h("button", { class: "start", type: "button", onclick: async () => {
+    const p = sk.payload();
+    if (p === undefined) { msg.className = "saved"; msg.textContent = "nothing changed"; return; }
+    try { await api("PUT", "/api/skills/default", p); await sk.saved(); msg.className = "saved"; msg.textContent = "saved"; } catch (e) { msg.className = "err"; msg.textContent = e.message; }
+  } }, "save");
+  return h("section", { class: "psec", id: "set-skills" }, h("h2", { class: "sk-head" }, "Skills", sk.count),
+    h("div", { class: "hint" }, "The default list: projects that haven't chosen their own skills get it, and a project that starts choosing starts from what it gets now. ",
+      h("code", {}, "rux authority skills"), " from a terminal."),
+    sk.el, h("div", { class: "actions", style: "margin-top:14px" }, btn, msg,
+      h("span", { class: "hint" }, "applies to new guests now, and to running guests between turns")));
+}
+
+// skillsEditor is the skills section of a project's settings (pid) or, with pid "", the authority's
+// default list. It loads GET /api/skills; payload() is what the save sends (undefined: unchanged).
+function skillsEditor(pid) {
+  const forProject = !!pid;
+  const box = h("div", { class: "sk-box" }, h("div", { class: "pnote" }, "loading skills…"));
+  const count = h("span", { class: "hint" });
+  let v = null, mode = "all", enabled = new Set(), following = "authority", dirty = false, filter = "";
+  const ENGINES = ["claude-code", "codex", "harness"];
+  const hostRows = () => v.skills.filter(r => r.source === "host");
+  const repoRows = () => v.skills.filter(r => r.source === "repo");
+  const ruxRows = () => v.skills.filter(r => r.source === "rux");
+  const isOn = (r) => r.source === "repo" || r.source === "rux" || (!r.too_large && !r.error && !(r.clash || []).length && (mode === "all" || enabled.has(r.name)));
+  const recount = () => { const on = v.skills.filter(r => r.source !== "rux").filter(isOn).length; count.textContent = forProject ? `${on} of ${v.skills.length - ruxRows().length} go into this project's guests` : `${on} of ${v.skills.length - ruxRows().length} on by default`; };
+  const setMode = (m) => {
+    if (m === "choose" && mode !== "choose") enabled = new Set(hostRows().filter(isOn).map(r => r.name)); // start from what goes in now
+    mode = m; following = "project"; dirty = true; draw();
+  };
+  const toggle = (r) => {
+    if (mode !== "choose") setMode("choose");
+    enabled.has(r.name) ? enabled.delete(r.name) : enabled.add(r.name);
+    following = "project"; dirty = true; draw();
+  };
+  const ago2 = (t) => t && !String(t).startsWith("0001") ? agoT(t) : "";
+  function row(r) {
+    const on = isOn(r);
+    const roots = r.source === "repo" ? [h("span", { class: "sk-src repo" }, "repo")] : r.source === "rux" ? [h("span", { class: "sk-src repo" }, "rux")] : (r.roots || []).map(x => h("span", { class: "sk-src" }, "~/" + x));
+    const tags = [];
+    if (r.new) tags.push(h("span", { class: "sk-tag new" }, "new"));
+    const secrets = (r.skipped || []).filter(k => k.why === "secret"), links = (r.skipped || []).filter(k => k.why === "link");
+    if (secrets.length) tags.push(h("span", { class: "sk-tag bad" }, "secret found"));
+    if ((r.clash || []).length) tags.push(h("span", { class: "sk-tag warn" }, "same name"));
+    if (r.too_large) tags.push(h("span", { class: "sk-tag bad" }, "too large"));
+    const warns = [];
+    for (const k of secrets) warns.push(h("div", { class: "warnline" }, "! ", h("code", {}, `${r.name}/${k.path}`), ` looks like ${k.what}. It's never copied; the rest of the skill is.`));
+    for (const k of links) warns.push(h("div", { class: "warnline" }, "! ", h("code", {}, `${r.name}/${k.path}`), " links out of the skill's folder, so it's never copied."));
+    if ((r.clash || []).length && r.source === "repo") warns.push(h("div", { class: "warnline" }, `! Also on ${v.from}. The repo's copy wins inside this project, so yours isn't copied into its guests.`));
+    if ((r.clash || []).length && r.source === "host") warns.push(h("div", { class: "warnline" }, "! The repo has its own " + r.name + ", which wins inside this project, so this one isn't copied into its guests."));
+    if (r.too_large) warns.push(h("div", { class: "warnline" }, `! Over ${v.max_mb} MB or 2,000 files, so it's never copied.`));
+    if (r.error) warns.push(h("div", { class: "warnline" }, "! can't read it: " + r.error));
+    const eng = ENGINES.map(e => {
+      const ok = (r.engines || []).includes(e);
+      const why = e === "harness" ? "rux's harness doesn't load skills yet" : ok ? "" : `${e} doesn't read ${(r.roots || []).join(", ")}`;
+      return h("span", { class: "sk-cap" + (ok ? "" : " off"), title: why }, e);
+    });
+    const notes = [];
+    if (r.files) notes.push(`${r.files} file${r.files === 1 ? "" : "s"}`, fmtSize(r.size || 0));
+    if ((r.runs_code || []).length) notes.push("runs " + r.runs_code.join(", "));
+    const tg = r.source === "repo" || r.source === "rux" ? h("span", { class: "tg hint" }, "always on")
+      : h("button", { type: "button", class: "tg sk-switch", role: "switch", "aria-checked": on ? "true" : "false", "aria-label": r.name,
+        disabled: !!(r.too_large || r.error || (r.clash || []).length), title: (r.clash || []).length ? "the repo's copy wins in this project" : "", onclick: () => toggle(r) });
+    return h("div", { class: "sk" + (on ? "" : " off"), "data-skill": r.name, "data-source": r.source },
+      h("div", { class: "n" }, h("b", {}, r.name), ...roots, ...tags),
+      r.description ? h("div", { class: "d" }, r.description) : null,
+      ...warns,
+      r.source === "rux" ? h("div", { class: "m" }, h("span", {}, "type /" + r.name + " in a thread")) : h("div", { class: "m" }, ...eng, notes.length ? h("span", {}, "· " + notes.join(" · ")) : null),
+      tg);
+  }
+  function group(title, hint, rows, extra) {
+    const shown = rows.filter(r => !filter || (r.name + " " + (r.description || "")).toLowerCase().includes(filter));
+    return h("div", { class: "sk-group" }, h("div", { class: "gh" }, h("h2", { class: "lbl" }, title), h("span", { class: "hint" }, hint), extra || null),
+      shown.length ? h("div", { class: "sk-list" }, ...shown.map(row)) : h("div", { class: "pnote" }, rows.length ? "none match the filter" : "none"));
+  }
+  const search = h("input", { placeholder: "filter skills", "aria-label": "filter skills", autocapitalize: "off", autocorrect: "off", spellcheck: "false" });
+  search.addEventListener("input", () => { filter = search.value.trim().toLowerCase(); draw(); });
+  function draw() {
+    recount();
+    const seg = (m, label) => h("button", { type: "button", "aria-pressed": mode === m ? "true" : "false", onclick: () => setMode(m) }, label);
+    const parts = [
+      h("p", { class: "hint sk-intro" }, "Skills are folders an agent loads on demand (a ", h("code", {}, "SKILL.md"), " plus scripts). The ones switched on are copied into every new guest" + (forProject ? " of this project; the ones in the repo come with the checkout." : " of a project that follows this default.") + " Skills can run code, so only switch on what you'd let " + (forProject ? "this project's" : "your") + " agents run."),
+      h("div", { class: "sk-tools" }, h("div", { class: "seg2", role: "group", "aria-label": "skills mode" }, seg("all", "all on (as today)"), seg("choose", forProject ? "choose for this project" : "choose")),
+        h("span", { class: "spacer" }), h("label", { class: "sk-search" }, "⌕ ", search)),
+    ];
+    if (forProject) parts.push(h("div", { class: "sk-follow" }, following === "authority"
+      ? `follows the authority's default (${v.default.mode === "choose" ? "chosen skills" : "all on"}); changing it here makes it this project's own`
+      : ["this project's own choice · ", h("button", { type: "button", onclick: () => { following = "authority"; mode = v.default.mode; enabled = new Set(v.default.enabled || []); dirty = true; draw(); } }, "use the authority's default")]));
+    const where = v.vault === "leader" ? "from the vault host" : "from this machine";
+    const rescan = h("button", { type: "button", class: "btn", onclick: async () => { rescan.disabled = true; try { await load("POST", `/api/skills/rescan?project=${encodeURIComponent(pid)}`); } catch (e) { alert(e.message); } } }, "rescan");
+    parts.push(group(where, `~/.claude/skills · ~/.codex/skills · ~/.agents/skills on ${v.from}`, hostRows(), rescan));
+    if (v.host_error) parts.push(h("div", { class: "pnote zone-warn" }, `couldn't list the skills on ${v.from}: ${v.host_error}`));
+    if (ruxRows().length) parts.push(group("from rux", "built in: workflows on rux's multi-agent tools, in every guest", ruxRows()));
+    if (forProject) {
+      parts.push(group("in the repo", `${v.repo || "the checkout"} · .claude/skills, .agents/skills — come with the checkout`, repoRows()));
+      if (v.repo_error) parts.push(h("div", { class: "pnote" }, "couldn't read the repo's skills: " + v.repo_error));
+      const state = (g) => {
+        const n = `${g.skills} skill${g.skills === 1 ? "" : "s"}`;
+        switch (g.state) {
+          case "syncing": return ["waiting", "syncing now"];
+          case "waiting": return ["waiting", "change waiting · busy, syncs after the turn"];
+          case "asleep": return ["asleep", g.pending ? "asleep · syncs on wake" : `asleep · ${n}`];
+          case "starting": return ["starting", "starting · " + n];
+          case "failed": return ["bad", "sync failed: " + (g.error || "?")];
+          default: return ["ok", `${n} · synced ${ago2(g.at) || "at start"}`];
+        }
+      };
+      const cards = (v.guests || []).map(g => { const [cls, text] = state(g); return h("div", { class: "g", title: g.title || "" }, h("span", { class: "dot " + cls }), h("div", {}, h("b", {}, g.guest), h("small", {}, text + (g.remote ? " · remote" : "")))); });
+      parts.push(h("div", { class: "sk-group" }, h("div", { class: "gh" }, h("h2", { class: "lbl" }, "sync"), h("span", { class: "hint" }, "")),
+        h("div", { class: "sk-when" }, "when: ", h("b", {}, "on guest start, and to running guests between turns")),
+        cards.length ? h("div", { class: "sk-sync" }, ...cards) : h("div", { class: "pnote" }, "no running guests in this project"),
+        h("div", { class: "push-note ok", style: "margin-top:12px" }, "Skills change between turns, never during one: a guest that's busy syncs when its turn ends, and one that's asleep when it wakes. When an engine picks a new skill up (next turn or next session) is up to the engine. ",
+          h("b", {}, `rux project skills ${pid}`), " lists what the project's guests get.")));
+    }
+    box.replaceChildren(...parts);
+  }
+  async function load(method = "GET", path) {
+    v = await api(method, path || `/api/skills?project=${encodeURIComponent(pid)}`);
+    if (!dirty) { mode = v.policy.mode || "all"; enabled = new Set(v.policy.enabled || []); following = v.following; }
+    draw();
+  }
+  load().catch(err => box.replaceChildren(h("div", { class: "pnote" }, "skills: " + err.message)));
+  return {
+    el: box, count,
+    payload: () => !dirty || !v ? undefined : (forProject && following === "authority" ? null : { mode, enabled: [...enabled].sort() }),
+    saved: () => { dirty = false; return load(); },
+  };
+}
+
 function showProjectSettings(pid) {
   setFoot(["work", projName(pid), "settings"]);
   const titleEl = h("span", { class: "title" }, "settings");
@@ -3449,7 +3880,7 @@ function showProjectSettings(pid) {
     zoneNote();
   };
   // Model accounts: a picker per provider that has a named account in rix. Hidden until one exists.
-  const acctHead = h("h2", { style: "margin-top:28px", hidden: true }, "model accounts");
+  const acctHead = h("h2", { id: "set-accounts", style: "margin-top:28px", hidden: true }, "model accounts");
   const acctBox = h("div", { class: "acct-set", hidden: true });
   let acctSel = null; // { provider: <select> } once drawn
   const ACCT_NAMES = { anthropic: "Claude (anthropic)", openai: "OpenAI / Codex" };
@@ -3470,26 +3901,51 @@ function showProjectSettings(pid) {
     }), h("div", { class: "pnote", style: "grid-column: 1 / -1" }, "new threads pin these when they start; running threads keep theirs · add accounts with rix auth claude --account NAME or rix secret set KEY --account NAME"));
     acctHead.hidden = acctBox.hidden = false;
   }
+  // Where a task's agents work by default (start_thread's workspace when the orchestrator gives none).
+  const wsSel = h("select", { id: "set-workspace", "aria-label": "agents' default workspace" },
+    ...[["", "auto: a worktree each in the task's guest"], ["worktree", "worktree: a worktree each, in the task's guest"], ["shared", "shared: the task's checkout itself"], ["own-guest", "own guest: a guest per agent"]].map(([v, l]) => h("option", { value: v }, l)));
+  // The default task limit (metering.go): what a task and its agents may spend together.
+  const tbUSD = h("input", { type: "number", min: "0", step: "any", placeholder: "none", style: "width:7em", "aria-label": "task limit in dollars" });
+  const tbTok = h("input", { type: "text", placeholder: "none", style: "width:7em", "aria-label": "task limit in tokens, such as 5M" });
+  const tbBox = h("div", { class: "field", id: "set-budget-box" },
+    h("div", { style: "display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--muted);flex-wrap:wrap" }, "each task may spend $", tbUSD, "and/or", tbTok, "tokens"),
+    h("div", { class: "pnote" }, "a task is a thread and the agents it starts. Dollars are estimated at list prices from the tokens the model proxy meters (covered by the plan on a Claude subscription or ChatGPT sign-in). At 80% you're told; at 100% the task's model calls are refused until you raise it on the task's page. A task's own limit wins; agents can have their own budgets too."));
+  const tokVal = (s) => { const m = String(s || "").trim().toLowerCase().match(/^([0-9]*\.?[0-9]+)\s*([km]?)/); return m ? Math.round(Number(m[1]) * ({ k: 1e3, m: 1e6 }[m[2]] || 1)) : 0; };
+  const wsBox = h("div", { class: "field", id: "set-workspace-box" },
+    h("div", { style: "display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--muted);flex-wrap:wrap" }, "a task's agents work in", wsSel),
+    h("div", { class: "pnote" }, "the orchestrator can still ask for another per agent (workspace worktree, shared, none or own-guest). Agents in the task's guest share its CPU, memory and disk: when their rough needs pass its memory rux warns, and nothing is refused for it. A missing agent CLI is installed into the guest when needed."));
+  const sk = skillsEditor(pid);
+  // Section chips jump down the page, as in the settings mockup.
+  const secH = (id, label, style) => h("h2", { id: "set-" + id, class: id === "skills" ? "sk-head" : "", style: style || "" }, label, id === "skills" ? sk.count : null);
+  const jump = h("div", { class: "sk-jump", role: "navigation", "aria-label": "settings sections" }, ...[["defaults", "defaults"], ["zone", "zone"], ["accounts", "model accounts"], ["agents", "agents"], ["spend", "spend"], ["skills", "skills"], ["notes", "notes"], ["actions", "actions"]].map(([id, label]) =>
+    h("button", { type: "button", "data-jump": id, onclick: () => { const el = document.getElementById("set-" + id); if (el && !el.hidden) el.scrollIntoView({ block: "start", behavior: "smooth" }); } }, label)));
   const form = h("form", { class: "new" },
     repoLine,
-    h("h2", {}, "defaults for new threads"),
+    jump,
+    secH("defaults", "defaults for new threads"),
     h("div", { class: "fields three" },
       h("div", {}, h("div", { class: "field" }, h("label", {}, "branch"), dBranch)),
       h("div", { class: "span2" }, h("div", { class: "field mpick" }, h("label", {}, "model"), ...dPick.els))),
     h("div", { class: "fields three", style: "margin-top:12px" },
       h("div", {}, h("div", { class: "field", title: "rox up --cpus for each new thread's guest" }, h("label", {}, "guest cpus"), dCPUs)),
       h("div", {}, h("div", { class: "field", title: "rox up --memory for each new thread's guest, such as 8G or 512M" }, h("label", {}, "guest memory"), dMem))),
-    h("h2", { style: "margin-top:28px" }, "zone"),
+    secH("zone", "zone", "margin-top:28px"),
     h("div", { class: "zone-set" }, ...zoneBoxes.map(b => b.lab)),
     zoneHint,
     hostWarn,
     acctHead,
     acctBox,
-    h("h2", { style: "margin-top:28px" }, "notes"),
+    secH("agents", "agents", "margin-top:28px"),
+    wsBox,
+    secH("spend", "spend", "margin-top:28px"),
+    tbBox,
+    secH("skills", "skills", "margin-top:28px"),
+    sk.el,
+    secH("notes", "notes", "margin-top:28px"),
     notes,
-    h("h2", { style: "margin-top:28px" }, "actions"),
+    secH("actions", "actions", "margin-top:28px"),
     toolsBox,
-    h("div", { class: "actions" }, save, saved,
+    h("div", { class: "actions" }, save, saved, h("span", { class: "hint" }, "skills apply to new guests now, and to running guests between turns"),
       pid !== "scratch" ? h("span", { class: "spacer" }) : null,
       pid !== "scratch" ? h("button", { class: "btn", type: "button", style: "border-color:var(--err);color:var(--err)", onclick: async () => {
         if (!confirm("Archive this project? It's hidden from the sidebar and its manager's guest is removed.")) return;
@@ -3500,8 +3956,12 @@ function showProjectSettings(pid) {
     save.disabled = true;
     try {
       await api("PATCH", `/api/projects/${encodeURIComponent(pid)}`, { branch: dBranch.value, model: dPick.get().model, effort: dPick.get().effort, cpus: dCPUs.value ? parseInt(dCPUs.value, 10) : 0, memory: dMem.value.trim(), notes: notes.value, zone: zoneBoxes.filter(b => b.cb.checked).map(b => b.k),
+        agent_workspace_default: wsSel.value,
+        task_budget: { usd: Math.max(0, Number(tbUSD.value) || 0), tokens: tokVal(tbTok.value) },
         ...(toolState ? { tools: [...toolState.on], tools_allowed: [...toolState.allowed], tool_settings: toolState.settings } : {}),
-        ...(acctSel ? { accounts: Object.fromEntries(Object.entries(acctSel).filter(([, s]) => s.value).map(([pv, s]) => [pv, s.value])) } : {}) });
+        ...(acctSel ? { accounts: Object.fromEntries(Object.entries(acctSel).filter(([, s]) => s.value).map(([pv, s]) => [pv, s.value])) } : {}),
+        ...(sk.payload() !== undefined ? { skills: sk.payload() } : {}) });
+      sk.saved();
       saved.textContent = "saved"; setTimeout(() => saved.textContent = "", 2000);
       loadList();
     } catch (err) { alert(err.message); }
@@ -3518,6 +3978,8 @@ function showProjectSettings(pid) {
       dCPUs.value = p.cpus ? String(p.cpus) : ""; dMem.value = p.memory || "";
       notes.value = p.notes || ""; autogrow(notes);
       setZone(p.zone);
+      wsSel.value = p.agent_workspace_default || "";
+      tbUSD.value = p.task_budget?.usd ? String(p.task_budget.usd) : ""; tbTok.value = p.task_budget?.tokens ? fmtTok(p.task_budget.tokens).replace(" tok", "") : "";
       api("GET", "/api/accounts").then(list => drawAccounts(list, p)).catch(() => {});
       api("GET", "/api/tools").then(list => drawTools(list, p)).catch(err => toolsBox.replaceChildren(h("div", { class: "pnote" }, err.message)));
     } catch (err) { col.replaceChildren(h("div", { class: "empty" }, err.message)); }
@@ -3558,14 +4020,15 @@ function fileChip({ name = "file", mime = "", size = 0 }, href) {
   return href ? h("a", { class: "fchip", href, target: "_blank", rel: "noopener", title: name }, ...body) : h("span", { class: "fchip", title: name }, ...body);
 }
 // fileChips: a message's attached files that aren't images, as chips that open (or download) them.
-const fileChips = (files) => (files || []).length ? h("div", { class: "files" }, ...files.map(f => fileChip(f, f.url))) : null;
+const fileChips = (files) => (files || []).length ? h("div", { class: "files" }, ...files.map(f => fileChip(f, safeURL(f.url)))) : null;
 
 // ---------- image viewer ----------
 function openImage(src, name) {
-  const img = h("img", { src, alt: name || "" });
+  src = safeURL(src, true) || "";
+  const img = h("img", { src: src || null, alt: name || "" });
   const box = h("div", { class: "lightbox" },
     h("div", { class: "lb-bar" },
-      src.startsWith("data:") ? null : h("a", { href: src + (src.includes("?") ? "&" : "?") + "download", onclick: (e) => e.stopPropagation() }, "save"),
+      !safeURL(src) || /^(data|blob):/i.test(src) ? null : h("a", { href: safeURL(src) + (src.includes("?") ? "&" : "?") + "download", onclick: (e) => e.stopPropagation() }, "save"),
       h("button", { onclick: () => close() }, "close")),
     img);
   // Tap the image to toggle actual size (scroll around); tap outside, or Esc, to close.
@@ -3626,8 +4089,8 @@ function reviewPanel(tid, onChange) {
         where ? h("div", { class: "rv-where" }, where) : null,
         n.element?.text ? h("div", { class: "rv-where" }, "“" + n.element.text.slice(0, 120) + "”") : null,
         react ? h("div", { class: "rv-react", title: "from the page's React development build" }, react) : null,
-        n.shot ? h("a", { class: "rv-shot", href: n.shot, target: "_blank", rel: "noopener", title: n.sim ? "the screen as the reviewer saw it, with their mark in red" : "the page as the reviewer saw it, with their mark in red" },
-          h("img", { src: n.shot, loading: "lazy", alt: "screenshot of the note" }))
+        safeURL(n.shot) ? h("a", { class: "rv-shot", href: safeURL(n.shot), target: "_blank", rel: "noopener", title: n.sim ? "the screen as the reviewer saw it, with their mark in red" : "the page as the reviewer saw it, with their mark in red" },
+          h("img", { src: safeURL(n.shot, true), loading: "lazy", alt: "screenshot of the note" }))
           : n.shot_note ? h("div", { class: "rv-shotnote" }, n.shot_note === "rendering" ? "making a screenshot…" : n.shot_note) : null),
       h("div", { class: "rv-acts" },
         open ? h("button", { type: "button", onclick: () => setStatus(n, "dismissed") }, "dismiss") : null,
@@ -3663,7 +4126,7 @@ function reviewPanel(tid, onChange) {
         h("b", {}, rv.title || rv.id),
         h("span", { class: "rv-ago" }, rv.stopped ? "stopped" : "round " + (rv.round + 1) + (rv.kind === "sim" ? " · 📱 " + (rv.device_name || "iOS simulator") : " · port " + rv.port) + (rv.placement === "host" ? " on this host" : "")),
         h("span", { class: "spacer" }),
-        !rv.stopped && rv.url ? h("a", { class: "rv-open", href: rv.url, target: "_blank", rel: "noopener" }, "open ↗") : null,
+        !rv.stopped && safeURL(rv.url) ? h("a", { class: "rv-open", href: safeURL(rv.url), target: "_blank", rel: "noopener" }, "open ↗") : null,
         !rv.stopped ? h("button", { type: "button", onclick: () => { sharing = rv.id; shared = null; draw(); } }, "share…") : null,
         !rv.stopped ? h("button", { type: "button", class: "danger", onclick: () => { if (confirm("Stop this review? Its links stop working.")) act(() => api("DELETE", `/api/threads/${tid}/reviews/${rv.id}`)); } }, "stop") : null),
       !rv.stopped && !rv.url && rv.url_error ? h("div", { class: "err-line" }, rv.url_error) : null,
@@ -3729,11 +4192,15 @@ function reviewPanel(tid, onChange) {
 // manager's conversation, under the project's open threads.
 function showThread(id, proj = null, sub = null, opts = {}) {
   prThread = id;
+  // An agent of a task (#/t/TASK/a/NAME): its transcript, the task's agents as chips, a side panel.
+  const ag = opts.agentOf || null;
+  const side = ag ? h("div", { class: "agside", role: "complementary", "aria-label": "agent" }) : null;
   const evBase = `/api/threads/${id}` + (sub ? `/subagents/${sub}` : "");
   let meta = null, es = null, lastId = 0, closed = false, caughtUp = false;
   const main = $("#main");
   const tx = h("div", { class: "tx" });
   const working = h("div", { class: "working", hidden: true }, "working", h("span", { class: "cursor" }));
+  const healthBar = h("div", { class: "healthbar", role: "status", hidden: true });
   const panel = proj ? threadsPanel(proj.id) : null;
   // The details card: project, status, guest, last activity, and the workspace once it's checked out.
   const card = h("div", { class: "scard2", hidden: true }), wsRow = h("div", { class: "wsrow", hidden: true });
@@ -3741,7 +4208,8 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   // Opened from an agent link: the way back to the conversation it was in.
   const from = linkTrail[linkTrail.length - 1];
   const fromBar = from ? h("button", { type: "button", class: "linkback", onclick: () => linkBack() }, "‹ back to ", h("b", {}, from.title || "the conversation"), wide.matches ? h("kbd", {}, "esc") : null) : null;
-  main.replaceChildren(h("div", { class: "col" }, fromBar, panel?.el, proj || sub ? null : card, txEmpty, tx, working));
+  if (ag) main.replaceChildren(h("div", { class: "col agwrap" }, h("div", { class: "agmain" }, fromBar, txEmpty, tx, working, healthBar), side));
+  else main.replaceChildren(h("div", { class: "col" }, fromBar, panel?.el, proj || sub ? null : card, txEmpty, tx, working, healthBar));
 
   const titleEl = h("span", { class: "title" }, proj ? proj.name : "");
   // the key hints: enter sends, except in a read-only conversation (a sub-agent, an earlier day's lead)
@@ -3752,9 +4220,12 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const menu = h("div", { class: "menu" }, h("button", { class: "icon-btn", "aria-label": "More", onclick: (e) => { e.stopPropagation(); toggleMenu(); } }, ico(["M5 12h.01", "M12 12h.01", "M19 12h.01"], 18, { "stroke-width": 3 })));
   const canReview = !proj && !sub && !isGuest(); // the queue is the owner's; friends leave feedback instead
   const rvBtn = h("button", { type: "button", class: "btn rvbtn", hidden: true, title: "reviewers' notes on the agent's dev server", onclick: () => openReviews() }, "review", h("span", { class: "n", hidden: true }));
-  const back = BAR ? h("button", { type: "button", class: "back", "aria-label": "Back", onclick: () => { if (!linkBack()) parent.postMessage({ rux: "panel-back" }, location.origin); } }, "‹")
+  const back = ag ? h("a", { class: "back", href: "#/t/" + encodeURIComponent(ag.task), "aria-label": "Back to the task", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, "‹")
+    : BAR ? h("button", { type: "button", class: "back", "aria-label": "Back", onclick: () => { if (!linkBack()) parent.postMessage({ rux: "panel-back" }, location.origin); } }, "‹")
     : h("a", { class: "back", href: "#/", "aria-label": "Back", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, "‹");
-  $("#hdr").replaceChildren(h("div", { class: "thdr" }, ...[back, titleEl, statusHolder, projEl,
+  const crumb = ag ? h("a", { class: "crumb", href: "#/t/" + encodeURIComponent(ag.task), title: "the task" }, taskCache.get(ag.task)?.orchestrator?.title || "task") : null;
+  if (ag) titleEl.textContent = ag.name;
+  $("#hdr").replaceChildren(h("div", { class: "thdr" }, ...[back, crumb, crumb ? h("span", { class: "sep" }, "›") : null, titleEl, statusHolder, projEl,
     BAR ? h("button", { type: "button", class: "go", title: "full screen (f)", onclick: () => parent.postMessage({ rux: "panel-full" }, location.origin) }, ico(ICON_FULL, 13), " full screen") : null,
     proj && !isGuest() ? h("a", { class: "btn", href: "#/new/p/" + encodeURIComponent(proj.id) }, "+ thread") : null,
     canReview ? rvBtn : null,
@@ -3781,7 +4252,8 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       m.branch ? h("span", { class: "pill shrink", title: "branch" + (commit ? " · last pushed commit" : "") }, ico(ICON_BRANCH, 13), h("span", { class: "pt" }, m.branch + (commit ? " · " + commit : ""))) : null,
       m.account ? h("span", { class: "pill acct shrink", title: "model account (pinned when the thread started)" }, h("span", { class: "pt" }, accountLabel(m))) : null].filter(Boolean));
     projEl.textContent = proj ? "" : m.kind === "lead" || m.kind === "lead.past" ? "lead · " + (m.day || "") : projName(m.project);
-    if (proj || sub) return;
+    if (ag) { const a = agentNow(); if (a) statusHolder.prepend(engBadge(a)); drawSide(); }
+    if (proj || sub || ag) return;
     const kv = (k, v, cls = "") => [h("span", {}, k), h("b", { class: cls }, v)];
     card.hidden = false;
     card.replaceChildren(...kv("project", m.kind === "lead" || m.kind === "lead.past" ? "every project (lead)" : projName(m.project)), ...kv("status", st, pillCls(m)),
@@ -3810,7 +4282,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   }
   const comp = isGuest() ? composer({ placeholder: `feedback for ${ME.owner || "the owner"}…`, short: "leave feedback…", picker: null, attach: false, label: "send",
       onSend: async (text) => { await api("POST", `/api/threads/${id}/feedback`, { text, ref: fbRef?.ev || 0 }); setRef(null); } })
-    : composer({ placeholder: proj ? "message the manager…" : "reply…", picker: { lock: true, onChange: () => saveSettings() },
+    : composer({ placeholder: ag && ag.name !== "orchestrator" ? `message ${ag.name}… (the orchestrator sees it)` : proj ? "message the manager…" : "reply…", short: ag && ag.name !== "orchestrator" ? `to ${ag.name}…` : "", picker: { lock: true, onChange: () => saveSettings() },
     onStop: () => interrupt(),
     onSend: (text, { files }) => api("POST", `/api/threads/${id}/messages`, { text, files }) });
   const input = comp.input, mp = comp.mp;
@@ -3830,26 +4302,78 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const onDragLeave = (e) => { if (!e.relatedTarget) document.body.classList.remove("dropping"); };
   const onDrop = (e) => { if (e.dataTransfer?.files?.length && !e.defaultPrevented) { e.preventDefault(); comp.addFiles(e.dataTransfer.files); } document.body.classList.remove("dropping"); }; // a drop on the composer attached them already
   addEventListener("dragover", onDragOver); addEventListener("dragleave", onDragLeave); addEventListener("drop", onDrop);
-  $("#ftr-in").replaceChildren(...(isGuest() ? [refChip] : []), comp.el);
+  const toRow = ag && !isGuest() ? h("div", { class: "to-row" }, h("span", {}, "to"), h("b", {}, ag.name), h("span", { class: "hint" }, ag.name === "orchestrator" ? "· the task's own agent" : "· queued until its step ends; the orchestrator sees it in the timeline")) : null;
+  $("#ftr-in").replaceChildren(...[...(isGuest() ? [refChip] : []), toRow, comp.el].filter(Boolean)); // toRow is null outside a task agent: replaceChildren would print "null"
   $("#ftr").hidden = false;
   // Read-only conversations keep the box, locked, saying why.
   if (sub) comp.setDisabled("a sub-agent's conversation is read-only · message its thread instead", "a sub-agent is read-only");
 
+  // The task's agents as chips, and this one's side panel: drawn on roster changes only.
+  let agRoster = ag?.roster || null, stopAgFeed = () => {};
+  const agentNow = () => agentsOf(agRoster).find(a => a.name === ag?.name);
+  const chips = ag ? h("nav", { class: "chips", "aria-label": "the task's agents" }) : null;
+  let chipsKey = "";
+  function drawChips() {
+    const list = agentsOf(agRoster), k = JSON.stringify(list.map(a => [a.name, a.status, a.step, a.needs_input, a.engine]));
+    if (k === chipsKey) return;
+    chipsKey = k;
+    window.__rosterRenders++;
+    chips.replaceChildren(h("a", { class: "achip", href: "#/t/" + encodeURIComponent(ag.task) }, "all · timeline"),
+      ...list.map(a => h("a", { class: "achip " + engClass(a), href: agentHref(ag.task, a.name), "aria-current": a.name === ag.name ? "true" : "false" }, h("i"), a.name,
+        h("small", {}, a.needs_input ? "needs input" : a.status === "running" ? (a.step || "working").split(" ")[0] : a.status === "idle" ? (a.result ? "reported" : "idle") : a.status))));
+  }
+  function drawSide() {
+    const a = agentNow();
+    if (side && a) side.replaceChildren(...agentSide(a, ag.task, meta, agRoster).filter(Boolean));
+  }
+  if (ag) {
+    $("#tstrip-in").replaceChildren(chips); $("#tstrip").hidden = false;
+    if (agRoster) { drawChips(); drawSide(); }
+    stopAgFeed = taskFeed(ag.task, (r) => { agRoster = r; drawChips(); drawSide(); }, null);
+  }
   function setMeta(m) {
     const first = !meta;
+    // A thread with agents is a task: its page is the roster and the combined timeline.
+    if (!proj && !sub && !ag && !opts.noTask && !m.kind && (m.agents || []).length && !isGuest() && !PANEL) { taskIds.add(id); cleanup(); cleanup = () => {}; showTask(id); return; }
     meta = m;
     if (!["asleep", "sleeping"].includes(m.status)) woke = false;
     else if (first && !PANEL) wakeSoon();
-    if (!proj) {
+    if (ag) setFoot(["work", projName(m.project), "task", ag.name], [["enter", "send"], ["[ ]", "prev/next agent"], ["esc", "back to the task"]]);
+    else if (!proj) {
       titleEl.textContent = m.title; setFoot(["work", projName(m.project), m.title], keys(!!sub || m.kind === "lead.past"));
     }
     drawHead(m);
-    if (!sub) comp.setDisabled(m.kind === "lead.past" ? "an earlier day's lead session is read-only · talk to today's lead" : "", "past day's lead · read-only");
+    drawHealth(m);
+    // A thread on another authority of the pack reads here; acting on it is done on that authority.
+    const here = (packState?.authorities || []).find(a => a.local)?.name, elsewhere = m.authority && here && m.authority !== here ? m.authority : "";
+    if (!sub) comp.setDisabled(m.kind === "lead.past" ? "an earlier day's lead session is read-only · talk to today's lead"
+      : elsewhere ? `this thread runs on ${elsewhere} · read it here, and open rux on ${elsewhere} to message or act on it` : "",
+      m.kind === "lead.past" ? "past day's lead · read-only" : `runs on ${elsewhere} · read-only here`);
     if (m.kind === "lead" && !isGuest()) comp.setPlaceholder("reply…", `Chat with ${leadName()}…`);
     working.hidden = m.status !== "running";
     if (caughtUp && !document.hidden && !unseen.size) markSeen(m.id, m.replied);
     comp.setStop(m.status === "running");
     syncSettings();
+  }
+  // What keeps the thread from working (its health, from the authority): its files can't be
+  // written, its guest's disk is read-only or full, messages aren't delivered, or it says it's
+  // running with no runner connected. With a way out where there is one.
+  function drawHealth(m) {
+    const hl = m.health || {}, bits = [];
+    if (hl.storage) bits.push("storage degraded: " + hl.storage + ". Its events are kept in memory and saved once writes work.");
+    if (hl.runner) bits.push(hl.runner + ".");
+    if (hl.undelivered) bits.push(hl.undelivered === 1 ? "a message hasn't been delivered yet." : `${hl.undelivered} messages haven't been delivered yet.`);
+    const stale = !m.connected && ["running", "idle"].includes(m.status) && m.guest && !m.shared_guest;
+    if (stale && !bits.length) bits.push("its runner isn't connected.");
+    healthBar.hidden = sub || isGuest() || !bits.length;
+    if (healthBar.hidden) { healthBar.replaceChildren(); return; }
+    const act = (label, path) => h("button", { type: "button", class: "btn", onclick: async (e) => {
+      e.target.disabled = true;
+      try { await api("POST", `/api/threads/${id}/${path}`); refresh(); } catch (err) { alert(err.message); e.target.disabled = false; }
+    } }, label);
+    healthBar.replaceChildren(...[h("span", {}, bits.join(" ")),
+      (hl.runner || hl.undelivered) && m.guest && !m.shared_guest && m.connected ? act("restart guest", "restart") : null,
+      stale ? act("wake", "wake") : null].filter(Boolean));
   }
   async function interrupt() { try { await api("POST", `/api/threads/${id}/interrupt`); } catch (err) { alert(err.message); } }
   function toggleMenu() {
@@ -4197,8 +4721,19 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const textOf = (c) => typeof c === "string" ? c : Array.isArray(c) ? c.map(p => p.type === "text" ? p.text : "[" + p.type + "]").join("\n") : JSON.stringify(c, null, 2);
   const clip = (s, n = 20000) => s.length > n ? s.slice(0, n) + `\n… ${s.length - n} more characters` : s;
 
-  function render(ev) {
+  // src is who stored the event: "rux", or "runner" (the guest). rux's own events (rux_…) are
+  // drawn only from rux; a runner's are its agent's stream and the few about itself.
+  function render(ev, src) {
+    if (typeof ev.type !== "string" || (ev.type.startsWith("rux_") && src !== "rux" && !RUNNER_RUX.has(ev.type))) return;
+    // An event over the size cap, replaced by a stand-in (eventcap.go): say so, as plain text.
+    if (typeof ev.truncated === "number" && typeof ev.text === "string") add(h("div", { class: "done" }, ev.text));
     switch (ev.type) {
+      case "rux_imported": { // a turn the guest reported that rux didn't queue (typed in a native session): its text, not yours
+        owed = 0;
+        const ub = h("div", { class: "ub" }, ev.text || "");
+        startTurn(h("div", { class: "ubub imported" }, h("span", { class: "who" }, ev.via === "native" ? "typed in the native session" : "reported by the guest", stamp(curTs)), h("div", { class: "user" }, ub)));
+        break;
+      }
       case "rux_setup":
         if (ws && !ws.mark.textContent) { ws.line(ev.text); break; }
         if (!setup) { setup = logStep("guest", "#"); setup.argEl.textContent = "setting up…"; }
@@ -4260,13 +4795,15 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       }
       case "rux_asset": {
         if (ev.quiet) break;
-        const cap = h("div", { class: "cap" }, ev.caption || ev.name, h("a", { href: ev.url + "?download" }, fmtSize(ev.size || 0) + " ↓"));
+        const isImg = ev.inline && ev.mime?.startsWith("image/"), url = safeURL(ev.url, isImg); // a shared file: a path on this origin
+        const cap = h("div", { class: "cap" }, ev.caption || ev.name, url && !/^data:/i.test(url) ? h("a", { href: url + (url.includes("?") ? "&" : "?") + "download" }, fmtSize(ev.size || 0) + " ↓") : null);
         let body;
-        if (ev.inline && ev.mime?.startsWith("image/")) {
-          body = h("img", { src: ev.url, alt: ev.caption || ev.name, loading: "lazy", onclick: () => openImage(ev.url, ev.name) });
+        if (!url) body = h("span", { class: "file" }, "▤ " + (ev.name || "file"));
+        else if (isImg) {
+          body = h("img", { src: url, alt: ev.caption || ev.name, loading: "lazy", onclick: () => openImage(url, ev.name) });
           body.addEventListener("load", () => { if (caughtUp && atBottom()) main.scrollTop = main.scrollHeight; });
-        } else if (ev.inline && ev.mime?.startsWith("video/")) body = h("video", { src: ev.url, controls: true, playsinline: true, preload: "metadata" });
-        else body = h("a", { class: "file", href: ev.url, target: "_blank", rel: "noopener" }, "▤ " + ev.name);
+        } else if (ev.inline && ev.mime?.startsWith("video/")) body = h("video", { src: url, controls: true, playsinline: true, preload: "metadata" });
+        else body = h("a", { class: "file", href: url, target: "_blank", rel: "noopener" }, "▤ " + ev.name);
         add(h("div", { class: "asset" }, cap, body));
         break;
       }
@@ -4292,7 +4829,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
         else add(h("div", { class: "rv-card" }, h("span", {}, "🔎"), h("b", {}, ev.title || "review"),
           h("span", { class: "rv-ago" }, ev.state === "again" ? `round ${(ev.round || 0) + 1} · the agent made changes` : ev.kind === "sim" ? `📱 ${ev.device_name || "iOS simulator"}` : `the agent's dev server, port ${ev.port}`),
           h("span", { class: "spacer" }),
-          ev.url && !isGuest() ? h("a", { href: ev.url, target: "_blank", rel: "noopener" }, "open ↗") : null,
+          safeURL(ev.url) && !isGuest() ? h("a", { href: safeURL(ev.url), target: "_blank", rel: "noopener" }, "open ↗") : null,
           isGuest() ? null : h("button", { type: "button", onclick: () => openReviews() }, "notes & sharing")));
         rvSoon(); break;
       }
@@ -4312,7 +4849,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       case "rux_queued":
         if (!ev.mid || announced.has(ev.mid) || queued.has(ev.mid)) break;
         { const el = h("div", { class: "user queued" }, h("div", {}, ev.text || "",
-            (ev.images || []).length ? h("div", { class: "imgs" }, ...ev.images.map(u => h("img", { src: u, loading: "lazy" }))) : null, fileChips(ev.files),
+            (ev.images || []).length ? h("div", { class: "imgs" }, ...ev.images.map(u => safeURL(u, true)).filter(Boolean).map(u => h("img", { src: u, loading: "lazy" }))) : null, fileChips(ev.files),
             h("div", { class: "qnote" }, "sent · waiting for the agent")));
           queued.set(ev.mid, el); renderInto.append(el);
           if (caughtUp && atBottom()) main.scrollTop = main.scrollHeight; }
@@ -4335,7 +4872,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
             : step("worker", ev.text.slice(6, 120), [h("pre", {}, ev.text.slice(6))], "#");
           s.el.classList.add("wake"); startTurn(s.el);
         } else {
-          const imgs = (ev.images || []).length ? h("div", { class: "imgs" }, ...ev.images.map(u => h("img", { src: u, loading: "lazy", onclick: () => openImage(u) }))) : null, files = fileChips(ev.files);
+          const imgs = (ev.images || []).length ? h("div", { class: "imgs" }, ...ev.images.map(u => safeURL(u, true)).filter(Boolean).map(u => h("img", { src: u, loading: "lazy", onclick: () => openImage(u) }))) : null, files = fileChips(ev.files);
           const prs = prCards(ev.text);
           startTurn(ev.text?.trim() || imgs || files ? userBubble(ev.text || null, imgs || files || prs ? [imgs || files ? h("div", { class: "atts" }, imgs, files) : null, prs] : null) : h("div", { hidden: true }));
         }
@@ -4351,6 +4888,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       }
       case "rux_feedback_sent": { const c = fbCards.get(ev.fid); if (c) { c.sent = true; drawFb(ev.fid); } break; }
       case "rux_interrupt": add(h("div", { class: "done" }, "stopped")); break;
+      case "rux_budget": add(h("div", { class: "done" + (ev.level >= 100 && !ev.raised ? " err-line" : "") }, "budget · " + ev.text)); break;
       case "rux_guest_lost": add(h("div", { class: "done" }, "guest gone · the next message starts a new one")); break;
       case "rux_asleep": add(h("div", { class: "done" }, "asleep · the guest is stopped until the next message")); break;
       case "rux_wake": add(h("div", { class: "done" }, "waking up · starting the guest")); break;
@@ -4382,7 +4920,8 @@ function showThread(id, proj = null, sub = null, opts = {}) {
           setMark(s.mark, !p.is_error);
           const parts = Array.isArray(p.content) ? p.content : [];
           for (const c of parts) if (c.type === "image" && (c.source?.type === "base64" || c.source?.type === "url") && /^image\/(png|jpeg|gif|webp)$/.test(c.source.media_type || "")) {
-            const src = c.source.type === "url" ? c.source.url : `data:${c.source.media_type};base64,${c.source.data}`;
+            const src = safeURL(c.source.type === "url" ? c.source.url : `data:${c.source.media_type};base64,${c.source.data}`, true);
+            if (!src) continue;
             s.det.append(h("img", { src, loading: "lazy", onclick: () => openImage(src) }));
             s.el.classList.add("open"); // an image Claude looked at is worth showing
           }
@@ -4431,7 +4970,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       renderInto = box;
       let n = 0;
       for (const se of pg.events) {
-        lastId = se.id; curEv = se.id; curTs = se.ts; render(se.ev || {});
+        lastId = se.id; curEv = se.id; curTs = se.ts; render(se.ev || {}, se.src);
         if (++n % 40 === 0) { await new Promise(r => setTimeout(r)); if (closed) return; }
       }
       renderInto = tx; tx.append(box);
@@ -4450,7 +4989,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       owed = 0;
       const box = h("div", { class: "older" });
       renderInto = box; setup = stderr = ws = null;
-      for (const se of pg.events) { curEv = se.id; curTs = se.ts; render(se.ev || {}); }
+      for (const se of pg.events) { curEv = se.id; curTs = se.ts; render(se.ev || {}, se.src); }
       while (turns.length) endTurn(null);
       turns.push(...saved.turns); renderInto = tx;
       ({ owed, setup, stderr, ws, curModel, curEv, curTs } = saved);
@@ -4469,12 +5008,17 @@ function showThread(id, proj = null, sub = null, opts = {}) {
     es = new EventSource(`${evBase}/events?slim=1&after=${lastId}`);
     es.onmessage = (e) => {
       const se = JSON.parse(e.data);
-      if (se.id <= lastId) return;
+      if (se.id <= lastId) {
+        // An id seen already: the authority lost events it hadn't saved (a full disk) and
+        // numbers from where its log ends. Load the thread again rather than skip what's new.
+        if (caughtUp && !closed) { closed = true; es.close(); route(); }
+        return;
+      }
       lastId = se.id;
       const ev = se.ev || {};
       curEv = se.id; curTs = se.ts;
-      render(ev);
-      if (ev.type === "rux_status" || ev.type === "rux_runner_connected" || ev.type === "rux_runner_disconnected" || ev.type === "rux_guest") refresh();
+      render(ev, se.src);
+      if (se.src === "rux" && (ev.type === "rux_status" || ev.type === "rux_runner_connected" || ev.type === "rux_runner_disconnected" || ev.type === "rux_guest" || ev.type === "rux_health")) refresh();
     };
     es.addEventListener("caughtup", () => {
       if (caughtUp) return;
@@ -4500,9 +5044,584 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const leave = () => { if (!restored) return; clearTimeout(posT); clearTimeout(seenT); const p = posNow(); putView({ ...(p || {}), seen: savedSeen }, true); };
   const onVis = () => { if (document.visibilityState === "visible") { refresh(); if (es && es.readyState === 2) connect(); } else leave(); };
   document.addEventListener("visibilitychange", onVis);
-  cleanup = () => { leave(); main.removeEventListener("scroll", savePos); closed = true; es?.close(); olderIO.disconnect(); panel?.stop(); newReply?.remove(); io.disconnect(); document.removeEventListener("visibilitychange", onVisSeen); document.removeEventListener("click", closeMenu); document.removeEventListener("visibilitychange", onVis); removeEventListener("dragover", onDragOver); removeEventListener("dragleave", onDragLeave); removeEventListener("drop", onDrop); document.body.classList.remove("dropping"); };
+  cleanup = () => { leave(); stopAgFeed(); if (ag) { $("#tstrip").hidden = true; $("#tstrip-in").replaceChildren(); } main.removeEventListener("scroll", savePos); closed = true; es?.close(); olderIO.disconnect(); panel?.stop(); newReply?.remove(); io.disconnect(); document.removeEventListener("visibilitychange", onVisSeen); document.removeEventListener("click", closeMenu); document.removeEventListener("visibilitychange", onVis); removeEventListener("dragover", onDragOver); removeEventListener("dragleave", onDragLeave); removeEventListener("drop", onDrop); document.body.classList.remove("dropping"); };
 }
 
+
+// ---------- tasks (#53) ----------
+// A task is a thread with agents: threads it started with start_thread, each with a name and a role.
+// Its page (#/t/ID) shows a roster of the agents (cards; one line each on a phone) and the combined
+// timeline (GET /api/threads/ID/timeline), and the composer can message one agent (@name, or "to").
+// Opening an agent is a route, #/t/ID/a/NAME: its own transcript, with the roster folded to chips;
+// esc goes back. Both listen to GET /api/threads/ID/agents/stream, which sends "roster" only when an
+// agent's status, step, tokens, cost or result changed, and "timeline" when there are new events.
+// The roster is never drawn on a timer or a spinner frame (the lesson of #29): a card is rebuilt
+// only when what it shows changed, and the elapsed times tick in place.
+const taskIds = new Set(); // threads known to be tasks, so #/t/ID opens the task page at once
+const taskCache = new Map(); // task id → its last roster
+const engClass = (a) => a.name === "orchestrator" && a.role === "orchestrator" ? "e-lead" : a.engine === "codex" ? "e-codex" : a.engine === "harness" ? "e-harness" : "e-claude";
+const engName = (a) => a.engine === "codex" ? "codex" : a.engine === "harness" ? "harness" : "claude-code";
+const agentModel = (a) => { const m = a.model || ""; return a.engine === "codex" ? m.replace(/^codex\/?/, "") || "default" : a.engine === "harness" ? m : shortModel(m.replace(/^claude-code\/?/, "")) || "default"; };
+const engBadge = (a, full = true) => h("span", { class: "eng " + engClass(a).replace("e-lead", "e-claude") }, h("i"), full ? engName(a) + " · " + agentModel(a) : agentModel(a));
+const laneMark = (a) => a.name === "orchestrator" ? "O" : a.engine === "codex" ? "X" : a.engine === "harness" ? "H" : "C";
+const fmtTok = (n) => !n ? "" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M tok" : n >= 1000 ? Math.round(n / 1000) + "k tok" : n + " tok";
+const fmtDur = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? s + "s" : s < 3600 ? Math.round(s / 60) + "m" : s < 86400 ? (s / 3600).toFixed(s < 36000 ? 1 : 0).replace(/\.0$/, "") + "h" : Math.round(s / 86400) + "d"; };
+const agentActive = (a) => ["running", "provisioning", "starting", "waking"].includes(a.status);
+const agentElapsed = (a) => a.created ? fmtDur((agentActive(a) || !a.replied ? Date.now() : new Date(a.replied)) - new Date(a.created)) : "";
+// What an agent's cost reads: the model proxy's estimate when it metered the agent (every engine);
+// else what the engine reported, which only Claude Code does.
+const fmtUSD = (v) => v > 0 && v < 0.01 ? "<$0.01" : "$" + (v || 0).toFixed(2);
+const agentCost = (a) => a.usage ? fmtUSD(a.cost) : a.engine === "codex" || a.engine === "harness" ? (a.cost ? "$" + a.cost.toFixed(2) : "—") : "$" + (a.cost || 0).toFixed(2);
+// Plans (metering.go): an API key's estimate is billed; a subscription's or ChatGPT sign-in's is covered.
+const planCovered = (u) => !!u && (u.plan === "subscription" || u.plan === "chatgpt");
+const planLabel = (u) => ({ api: "API key · billed", subscription: "Claude subscription · covered by plan", chatgpt: "ChatGPT sign-in · covered by plan", none: "no key" })[u?.plan] || "";
+const hasBudget = (b) => !!b && (b.usd > 0 || b.tokens > 0);
+const budgetText = (b) => [b.usd ? "$" + b.usd : "", b.tokens ? fmtTok(b.tokens) : ""].filter(Boolean).join(" / ");
+// agentBudgetPct is the share of an agent's budget used: the proxy's figure, else from cost and tokens.
+const agentBudgetPct = (a) => !hasBudget(a.budget) ? 0 : a.usage?.budget_pct ?? Math.max(a.budget.usd ? (a.cost || 0) * 100 / a.budget.usd : 0, a.budget.tokens ? (a.tokens || 0) * 100 / a.budget.tokens : 0);
+// budgetBar is a spend meter: green, amber from 80%, red at 100% (the proxy refuses calls there).
+function budgetBar(pct, label) {
+  const cls = pct >= 100 ? " over" : pct >= 80 ? " warn" : "";
+  return h("div", { class: "bbar" + cls, role: "meter", "aria-label": label, title: label, "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(pct)) },
+    h("b", { style: `width:${Math.min(100, Math.max(pct, pct > 0 ? 2 : 0)).toFixed(1)}%` }));
+}
+// editBudget asks for a new budget (an agent's) or limit (a task's): "$5", "5", or "2M tok"; 0 removes it.
+async function editBudget(id, isTask, cur) {
+  const what = isTask ? "the task's limit (all its agents together)" : "this agent's budget";
+  const v = prompt(`New ${what}: dollars (estimated at list prices), such as 5, or tokens, such as 2M tok. 0 removes it.`, cur?.usd ? String(cur.usd) : cur?.tokens ? fmtTok(cur.tokens) : "");
+  if (v === null) return;
+  const m = v.trim().toLowerCase().match(/^\$?\s*([0-9]*\.?[0-9]+)\s*([km]?)\s*(tok|tokens)?$/);
+  if (!m) { alert("give dollars, such as 5, or tokens, such as 2M tok"); return; }
+  const n = Number(m[1]) * ({ k: 1e3, m: 1e6 }[m[2]] || 1), body = { task: isTask };
+  if (m[3] || m[2]) body.tokens = Math.round(n); else body.usd = n;
+  try { await api("POST", `/api/threads/${encodeURIComponent(id)}/budget`, body); } catch (err) { alert(err.message); }
+}
+// agentState is the card's third line: what it's doing, or what it waits for.
+function agentState(a) {
+  if (a.needs_input) return ["st-wait", "‖ ", "needs your input"];
+  if (a.status === "running") return ["", "● ", a.step || "working"];
+  if (["provisioning", "starting", "waking"].includes(a.status)) return ["st-wait", "◌ ", a.workspace && a.workspace !== "own-guest" ? "starting in the task's guest" : "starting its guest"];
+  if (a.status === "failed" || a.status === "lost") return ["st-bad", "✗ ", a.status];
+  if (a.status === "destroyed" || a.status === "archived" || a.status === "destroying") return ["st-done", "", "removed"];
+  if (a.status === "asleep" || a.status === "sleeping") return ["st-done", "", "asleep"];
+  if (a.result) return ["st-ok", "✓ ", "reported: " + plainMd(a.result.summary)];
+  return ["st-done", "", "idle · turn done"];
+}
+// plainMd is a line of markdown as plain text, for one-line places.
+const plainMd = (s) => String(s || "").replace(/\*\*|__|`/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
+const agentsOf = (r) => r ? [r.orchestrator, ...(r.agents || [])] : [];
+const agentHref = (task, name) => "#/t/" + encodeURIComponent(task) + "/a/" + encodeURIComponent(name);
+// rosterKey is what a card shows, without the elapsed time (which ticks in place).
+const rosterKey = (a) => JSON.stringify([a.name, a.role, a.status, a.needs_input, a.engine, a.model, a.account, a.step, a.tokens, a.cost, a.result?.summary, a.budget, a.created, a.replied, a.workspace, a.access, a.worktree, a.result?.fields, a.usage?.plan, a.usage?.blocked, Math.round(agentBudgetPct(a))]);
+// Where an agent works: its workspace (a worktree of the task's checkout, the checkout itself, an
+// empty folder, all in the task's guest; or a guest of its own) and its access.
+const homeDir = (p) => (p || "").replace(/^\/(?:home|Users)\/[^/]+\//, "~/").replace(/^\/root\//, "~/");
+const wtShort = (p) => { const m = (p || "").match(/\.rux\/wt\/[^/]+$/); return m ? m[0].slice(5) : homeDir(p); };
+const WS_LABEL = { worktree: "worktree", shared: "the task's checkout", none: "no checkout", "own-guest": "own guest" };
+function whereTag(a) {
+  if (a.name === "orchestrator" || !a.workspace) return null;
+  const ro = a.access === "read";
+  const label = a.workspace === "worktree" ? wtShort(a.worktree) : WS_LABEL[a.workspace] || a.workspace;
+  const title = a.workspace === "own-guest" ? "its own guest" + (a.guest ? " " + a.guest : "") : a.workspace === "none" ? "an empty folder in the task's guest, " + homeDir(a.worktree)
+    : a.workspace === "shared" ? "the task's checkout itself, " + homeDir(a.worktree) : "worktree " + homeDir(a.worktree) + (a.work_branch ? " on " + a.work_branch : "");
+  return h("span", { class: "wt", "data-ws": a.workspace, title: (ro ? "read access · " : "") + title }, (ro ? "read · " : "") + label);
+}
+// A result's fields, in the order the agent gave them, as text.
+const fieldText = (v) => v === true ? "yes" : v === false ? "no" : v == null ? "" : String(v);
+const fieldsOf = (r) => Object.entries(r?.fields || {});
+const gibOf = (b) => { const g = (b || 0) / (1 << 30); return (Math.round(g * 10) / 10) + " GiB"; };
+const guestShareText = (g) => g.warning ? "⚠ " + g.warning : `shared guest ${g.name || "on this host"} · ${plural(g.writers + g.readers, "agent")} · they may need about ${gibOf(g.need)} of its ${gibOf(g.memory)} · they share its CPU, memory and disk`;
+function guestShareChip(g) {
+  if (!g) return null;
+  const pct = Math.min(100, Math.round(100 * (g.need || 0) / Math.max(1, g.memory || 1)));
+  return h("span", { class: "gshare" + (g.warning ? " full" : ""), title: guestShareText(g), "data-guest": g.name || "", "data-warn": g.warning ? "1" : "" }, g.warning ? "⚠ " : "", "shared guest ", h("b", {}, g.name || "host"),
+    h("span", { class: "meter", "aria-hidden": "true" }, h("b", { style: `width:${pct}%` })), `~${gibOf(g.need)} of ${gibOf(g.memory)}`);
+}
+// showDiff opens a shared agent's diff, read from its worktree branch in the task's guest.
+async function showDiff(task, name) {
+  const close = () => { box.remove(); removeEventListener("keydown", onKey, true); };
+  const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); close(); } };
+  const head = h("div", { class: "dh" }, h("b", {}, name), h("span", { class: "hint" }, "loading the diff…"), h("span", { class: "spacer" }), h("button", { type: "button", class: "btn sm quiet", onclick: close }, "close"));
+  const dd = h("div", { class: "dd", role: "dialog", "aria-label": name + "'s diff" }, head);
+  const box = h("div", { class: "dlg-diff", onclick: (e) => { if (e.target === box) close(); } }, dd);
+  document.body.append(box);
+  addEventListener("keydown", onKey, true);
+  try {
+    const d = await api("GET", `/api/threads/${encodeURIComponent(task)}/agents/${encodeURIComponent(name)}/diff`);
+    head.children[1].textContent = `${d.branch} vs ${d.base}` + (d.truncated ? " · cut at 400 KB" : "");
+    const lines = (d.patch || "").split("\n").map(l => h("span", { class: l.startsWith("diff --git") ? "fh" : l.startsWith("@@") ? "hk" : l.startsWith("+") && !l.startsWith("+++") ? "a" : l.startsWith("-") && !l.startsWith("---") ? "d" : "" }, l || " "));
+    dd.append(h("pre", { class: "dstat" }, (d.stat || "no changes on its branch yet") + (d.uncommitted ? "\n\nuncommitted in its worktree:\n" + d.uncommitted : "")), h("pre", { class: "dpatch" }, ...lines));
+  } catch (err) { head.children[1].textContent = err.message; }
+}
+window.__rosterRenders = 0; // the headless test checks that only status changes draw cards
+
+// taskFeed follows a task's roster and timeline. onRoster gets each new roster; onTimeline a nudge.
+function taskFeed(task, onRoster, onTimeline) {
+  let es = null, closed = false;
+  const open = () => {
+    if (closed) return;
+    es = new EventSource(`/api/threads/${encodeURIComponent(task)}/agents/stream`);
+    es.addEventListener("roster", (e) => { try { const r = JSON.parse(e.data); taskCache.set(task, r); if ((r.agents || []).length) taskIds.add(task); onRoster(r); } catch {} });
+    es.addEventListener("timeline", () => onTimeline?.());
+    es.onerror = () => { if (es.readyState === 2) setTimeout(open, 3000); };
+  };
+  open();
+  return () => { closed = true; es?.close(); };
+}
+
+// rosterView draws the cards (or, on a phone, one line per agent); set(r) redraws only what changed.
+function rosterView(task, { current = "", phone = narrow() } = {}) {
+  const el = h("div", { class: phone ? "mroster" : "roster", role: "list", "aria-label": "agents" });
+  const cards = new Map(); // name → { key, el }
+  let folded = phone && store.get("rux.mroster") === "1", sum = null, last = null, gline = null;
+  const card = (a) => {
+    window.__rosterRenders++;
+    const [cls, sg, txt] = agentState(a), href = agentHref(task, a.name);
+    if (phone) return h("a", { class: "mrow " + engClass(a), href, role: "listitem", "data-agent": a.name },
+      h("span", { class: "dot " + packDot(a.status) }), h("span", { class: "nm" }, h("b", {}, a.name), " ", h("span", { class: cls }, txt)),
+      h("span", { class: "r" }, a.name === "orchestrator" ? agentModel(a) : [agentCost(a), ...(hasBudget(a.budget) ? [h("span", { class: "bp" + (agentBudgetPct(a) >= 100 ? " over" : agentBudgetPct(a) >= 80 ? " warn" : "") }, Math.round(agentBudgetPct(a)) + "%")] : []),
+        h("span", { class: "el" }, agentElapsed(a))].flatMap((x, i) => i ? [" · ", x] : [x])));
+    const pct = agentBudgetPct(a), est = a.usage ? (planCovered(a.usage) ? "est. · plan" : "est.") : "";
+    return h("a", { class: "acard " + engClass(a), href, role: "listitem", "data-agent": a.name, "aria-current": a.name === current ? "true" : "false" },
+      h("div", { class: "a1" }, h("span", { class: "dot " + packDot(a.status) }), h("b", {}, a.name), a.role ? h("span", { class: "arole" }, a.role) : null),
+      h("div", { class: "a2" }, engBadge(a), a.account ? h("span", {}, a.provider ? a.provider + "@" + a.account : a.account) : null, whereTag(a)),
+      h("div", { class: "a3 " + cls, title: a.result?.summary || a.step || "" }, h("span", { class: "sg" }, sg), txt),
+      hasBudget(a.budget) ? budgetBar(pct, `${Math.round(pct)}% of its ${budgetText(a.budget)} budget` + (a.usage?.blocked ? ": reached, model calls refused" : "")) : null,
+      h("div", { class: "a4" }, h("span", { title: planLabel(a.usage) || "as its engine reported" }, h("b", {}, agentCost(a)), est ? h("span", { class: "est" }, " " + est) : null), a.tokens ? h("span", {}, fmtTok(a.tokens)) : null, h("span", { class: "el" }, agentElapsed(a)),
+        hasBudget(a.budget) ? h("span", { class: pct >= 100 ? "over" : "" }, "of " + budgetText(a.budget)) : null),
+      fieldsOf(a.result).length ? h("div", { class: "afl" }, ...fieldsOf(a.result).slice(0, 3).map(([k, v]) => h("span", { title: k + ": " + fieldText(v) }, h("i", {}, k), " ", fieldText(v)))) : null);
+  };
+  function drawSum(list) {
+    if (!phone) return;
+    const working = list.slice(1).filter(a => a.status === "running").length, cost = last?.spend ? last.spend.usd : list.reduce((n, a) => n + (a.cost || 0), 0);
+    const nsum = h("button", { type: "button", class: "msum", "aria-expanded": folded ? "false" : "true", onclick: () => { folded = !folded; store.set("rux.mroster", folded ? "1" : "0"); set(last, true); } },
+      h("span", {}, `${plural(list.length - 1, "agent")} · ${working} working`), h("span", { class: "spacer" }), h("b", {}, "$" + cost.toFixed(2)), h("span", { class: "el0" }, agentElapsed(list[0])), h("span", {}, folded ? "▾" : "▴"));
+    if (sum) sum.replaceWith(nsum); else el.prepend(nsum);
+    sum = nsum;
+    // The task's agents share its guest: say so, with what they reserve of it.
+    const g = last?.guest, ng = g ? h("div", { class: "mgs" + (g.warning ? " warn" : ""), "data-guest": g.name || "", title: guestShareText(g) }, `${g.warning ? "⚠ " : ""}shared guest · ${plural(g.writers + g.readers, "agent")} · ~${gibOf(g.need)} of ${gibOf(g.memory)}`) : null;
+    if (gline) gline.remove();
+    if (ng) sum.after(ng);
+    gline = ng;
+  }
+  function set(r, force) {
+    last = r;
+    const list = agentsOf(r), seen = new Set();
+    drawSum(list);
+    let prev = gline || sum;
+    for (const a of list) {
+      seen.add(a.name);
+      const k = rosterKey(a) + (a.name === current);
+      let c = cards.get(a.name);
+      if (!c || c.key !== k || force) {
+        const nel = card(a);
+        if (c) c.el.replaceWith(nel);
+        c = { key: k, el: nel, a };
+        cards.set(a.name, c);
+      }
+      c.a = a;
+      c.el.hidden = folded;
+      if (prev ? prev.nextSibling !== c.el : el.firstChild !== c.el) prev ? prev.after(c.el) : el.prepend(c.el);
+      prev = c.el;
+    }
+    for (const [n, c] of cards) if (!seen.has(n)) { c.el.remove(); cards.delete(n); }
+  }
+  // The elapsed times move on once a minute, in place: no card is redrawn for it.
+  const tick = setInterval(() => { for (const c of cards.values()) { const e = c.el.querySelector(".el"); if (e) e.textContent = agentElapsed(c.a); } }, 30000);
+  return { el, set, stop: () => clearInterval(tick) };
+}
+
+// taskHead is the header of a task or of one of its agents: the title (with the agent after it), the
+// agents pill and the branch.
+function taskPill(r) {
+  const list = r?.agents || [], working = list.filter(a => a.status === "running").length;
+  return h("span", { class: "pill " + (working ? "ok" : "") }, h("span", { class: "dot " + (working ? "running" : "idle") }), `${plural(list.length, "agent")} · ${working} working`);
+}
+
+// ---------- results and decisions ----------
+// GET /api/threads/{id}/results puts the agents' report_result side by side: a column per agent, a
+// row per field any of them reported (in the order they were first given), then links, files,
+// rux's own diff for an agent with a branch, cost and time. Nothing in it knows what the agents
+// were for. The orchestrator asks the user with request_decision: its card answers with POST
+// …/decision {id, option} or {id, decline}; an option's action (open a PR, stop agents) runs only
+// then, once. rux never merges.
+const short = (sha) => (sha || "").slice(0, 7);
+const prLabel = (p) => p.pr ? "PR #" + p.pr : "";
+const diffCell = (c) => {
+  const d = c.diff;
+  if (!d?.known) return h("span", { class: "hint" }, "—");
+  return h("span", { class: "diffstat", title: "from git, against the task's base" }, h("span", { class: "a" }, "+" + d.added), " ", h("span", { class: "d" }, "−" + d.deleted), d.files ? ` · ${plural(d.files, "file")}` : "");
+};
+const linkHref = (u) => safeURL(/^rux:thread\//.test(u) ? "#/t/" + u.slice(11).split("/").map(encodeURIComponent).join("/a/") : u);
+
+// decisionCard is the orchestrator's question. Only a tap here answers it.
+function decisionCard(d, { onAnswer, busy }) {
+  return h("div", { class: "pnote2 decide", "data-decision": d.id },
+    h("div", { class: "al-h" }, h("span", { class: "al-k" }, "● the orchestrator asks"), h("span", { class: "al-t" }, d.question)),
+    h("div", { class: "dopts" }, ...(d.options || []).map(o => h("button", { type: "button", class: "dopt" + (o.id === d.default ? " sug" : ""), "data-option": o.id, disabled: !!busy,
+      onclick: () => onAnswer?.(d, o.id, false) },
+      h("span", { class: "dl" }, h("b", {}, busy === o.id ? "…" : o.label), o.id === d.default ? h("span", { class: "pill ok" }, "suggested") : null),
+      o.detail ? h("span", { class: "dd" }, o.detail) : null,
+      o.does ? h("span", { class: "does" }, "↳ " + o.does) : null))),
+    h("div", { class: "cbtns" }, h("button", { type: "button", class: "btn sm quiet", "data-decline": d.id, disabled: !!busy, onclick: () => onAnswer?.(d, "", true) }, busy === "decline" ? "declining…" : "Decline")),
+    h("div", { class: "al-q" }, "Nothing happens until you choose. An option that opens a PR is checked again when you tap it: if the agent's work moved since, it's refused. rux never merges."));
+}
+
+function resultsView(task, { onAnswer } = {}) {
+  const el = h("div", { class: "res", "aria-label": "results" });
+  let busy = "";
+  function set(res, meta) {
+    const cols = res.columns || [], keys = res.keys || [], pr = res.pr, last = res.last_decision;
+    const out = [];
+    if (res.decision) out.push(decisionCard(res.decision, { busy,
+      onAnswer: async (d, opt, decline) => { busy = decline ? "decline" : opt; set(res, meta); await onAnswer?.(d, opt, decline); busy = ""; } }));
+    else if (last) out.push(h("div", { class: "pnote2" + (last.error ? " need" : ""), "data-last": last.id },
+      h("div", { class: "al-h" }, h("span", { class: "al-k" }, last.declined ? "✗ you declined" : "✓ you answered"), h("span", { class: "al-t" }, last.question)),
+      h("div", { class: "al-q" }, [last.declined ? "" : last.label, last.result ? " · " + last.result : "", last.error ? " · " + (last.action || "it") + " failed: " + last.error : ""].join("").replace(/^ · /, ""))));
+    if (pr) out.push(h("div", { class: "pnote2 kept", "data-pr": pr.agent },
+      h("div", { class: "al-h" }, h("span", { class: "al-k" }, "◆ the task's PR"), h("span", { class: "al-t" }, pr.agent + "'s work" + (pr.branch ? " · " + pr.branch : "")),
+        pr.pr_url ? h("a", { class: "btn sm", href: safeURL(pr.pr_url), target: "_blank", rel: "noopener" }, prLabel(pr) + " ↗") : null, h("span", { class: "pill" }, "not merged")),
+      h("div", { class: "al-q" }, [pr.commit ? "commit " + short(pr.commit) : "", pr.merged ? `${pr.from} on ${pr.branch}, built from the base (${pr.merged})` : "", pr.previous ? "replaces " + pr.previous + "'s" : "", pr.error || "", "merging is yours"].filter(Boolean).join(" · "))));
+    if (!cols.length) { out.push(h("div", { class: "tx-empty" }, "no agent has reported a result yet")); el.replaceChildren(...out); return; }
+    // The table: agents across, fields down.
+    const head = h("tr", {}, h("th", { class: "rk" }, ""), ...cols.map(c => {
+      const a = c.agent;
+      return h("th", { class: "rh " + engClass(a), "data-agent": a.name, scope: "col" },
+        h("div", { class: "a1" }, h("span", { class: "dot " + packDot(a.status) }), h("a", { href: agentHref(task, a.name) }, a.name), c.pr ? h("span", { class: "pill ok" }, "PR") : null),
+        h("div", { class: "a2" }, engBadge(a), a.role ? h("span", { class: "arole" }, a.role) : null, whereTag(a)));
+    }));
+    const rows = [];
+    const row = (k, cls, cell) => rows.push(h("tr", { class: cls || "", "data-key": k }, h("th", { class: "rk", scope: "row" }, k), ...cols.map(c => h("td", { "data-agent": c.agent.name }, cell(c)))));
+    row("summary", "rsum", c => c.working ? h("span", { class: "w" }, "● still working") : h("div", { class: "cb" }, c.agent.result.status ? h("span", { class: "rst" }, c.agent.result.status) : null, md(c.agent.result.summary || "")));
+    for (const k of keys) row(k, "rf", c => {
+      const v = c.agent.result?.fields?.[k];
+      return v == null ? h("span", { class: "hint" }, "—") : h("span", { class: typeof v === "boolean" ? (v ? "g" : "r") : "" }, fieldText(v));
+    });
+    if (cols.some(c => (c.agent.result?.links || []).length)) row("links", "rl", c => h("div", { class: "lst" }, ...(c.agent.result?.links || []).map(l => h("a", { href: linkHref(l.url), target: /^https?:/.test(l.url) ? "_blank" : null, rel: "noopener" }, l.title || l.url))));
+    if (cols.some(c => (c.agent.result?.files || []).length)) row("files", "rfi", c => h("div", { class: "lst" }, ...(c.agent.result?.files || []).map(f => f.url ? h("a", { href: safeURL(f.url), target: "_blank", rel: "noopener", title: f.path }, f.path) : h("span", { class: "hint", title: f.error }, f.path + " ✗"))));
+    if (cols.some(c => c.diff?.known || c.agent.work_branch)) row("diff", "rd", c => h("span", {}, diffCell(c), " ",
+      c.agent.workspace === "worktree" && c.agent.access !== "read" ? h("button", { type: "button", class: "lnk", "data-diff": c.agent.name, title: "its worktree branch's diff, read in the task's guest", onclick: () => showDiff(task, c.agent.name) }, "view")
+        : c.diff_url ? h("a", { class: "lnk", href: safeURL(c.diff_url), target: "_blank", rel: "noopener", title: "the branch's diff on GitHub" }, "view ↗") : null));
+    row("cost", "rc", c => h("span", {}, agentCost(c.agent) === "—" ? "quota" : agentCost(c.agent), c.agent.tokens ? h("span", { class: "hint" }, " · " + fmtTok(c.agent.tokens)) : null));
+    row("time", "rt", c => h("span", {}, fmtDur(c.elapsed_ms || 0)));
+    out.push(h("div", { class: "rwrap" }, h("table", { class: "rtab" }, h("thead", {}, head), h("tbody", {}, ...rows))));
+    el.replaceChildren(...out);
+  }
+  return { el, set };
+}
+
+function showTask(id, { results: wantResults = false } = {}) {
+  prThread = id;
+  document.body.dataset.task = "";
+  taskIds.add(id);
+  let meta = null, roster = taskCache.get(id) || null, closed = false, items = [], more = false, loading = false, current = "";
+  let mode = store.get("rux.tl.mode") === "steps" ? "steps" : "milestones", filter = "";
+  const main = $("#main");
+  const tl = h("div", { class: "tl", "aria-label": "timeline" });
+  const filt = h("div", { class: "tfilter" });
+  const empty = h("div", { class: "tx-empty", hidden: true }, "nothing in this task's timeline yet");
+  // timeline | results: "" until the results say (they show themselves once two agents reported).
+  let view = wantResults ? "results" : "", resData = null;
+  const rview = resultsView(id, {
+    onAnswer: async (d, option, decline) => {
+      try { await api("POST", `/api/threads/${encodeURIComponent(id)}/decision`, decline ? { id: d.id, decline: true } : { id: d.id, option }); } catch (err) { alert(err.message); }
+      await loadResults();
+    } });
+  const segB = (v, label) => h("button", { type: "button", "data-view": v, onclick: () => { view = v; applyView(); } }, label);
+  const seg = h("span", { class: "seg2", role: "group", "aria-label": "view" }, segB("timeline", "timeline"), segB("results", "results"));
+  const mseg = h("div", { class: "mseg" });
+  function applyView() {
+    const res = view === "results";
+    tl.hidden = filt.hidden = res;
+    empty.hidden = res || items.length > 0;
+    rview.el.hidden = !res;
+    colEl.style.maxWidth = res ? "1180px" : "";
+    for (const b of seg.children) b.setAttribute("aria-pressed", b.dataset.view === (view || "timeline") ? "true" : "false");
+    const want = "#/t/" + encodeURIComponent(id) + (res ? "/results" : "");
+    if (location.hash !== want && decodeURIComponent(location.hash) !== decodeURIComponent(want)) history.replaceState(null, "", want);
+    if (res && resData) rview.set(resData, meta);
+  }
+  let resT = null, resLoading = false;
+  const loadResultsSoon = () => { clearTimeout(resT); resT = setTimeout(() => loadResults(), 300); };
+  async function loadResults() {
+    if (closed || resLoading) return;
+    resLoading = true;
+    try {
+      const r = await api("GET", `/api/threads/${encodeURIComponent(id)}/results`);
+      if (closed) return;
+      const key = JSON.stringify(r);
+      if (key !== JSON.stringify(resData)) {
+        resData = r;
+        if (!view && (r.compare || r.decision)) view = "results"; // results are in, or a question waits: the results show themselves
+        applyView();
+        drawHead();
+      }
+    } catch (err) { console.warn(err); }
+    resLoading = false;
+  }
+  const colEl = h("div", { class: "col" }, filt, empty, tl, rview.el);
+  main.replaceChildren(colEl);
+  const titleEl = h("span", { class: "title" }, ""), pillBox = h("span", { style: "display:contents" }), projEl = h("span", { class: "tproj" });
+  const back = h("a", { class: "back", href: "#/", "aria-label": "Back", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, "‹");
+  const orchLink = h("a", { class: "btn tlink", href: agentHref(id, "orchestrator"), title: "the orchestrator's own transcript" }, "transcript");
+  $("#hdr").replaceChildren(h("div", { class: "thdr" }, back, titleEl, pillBox, projEl, orchLink));
+  const phone = narrow();
+  const rv = rosterView(id, { phone });
+  const sumRow = h("div", { class: "task-sum" });
+  if (phone) mseg.append(seg);
+  $("#tstrip-in").replaceChildren(...(phone ? [rv.el, mseg] : [sumRow, rv.el]));
+  $("#tstrip").hidden = false;
+  setFoot(["work", "task"], [["enter", "send"], ["@name", "one agent"], ["esc", "back"]]);
+
+  // The composer: to the orchestrator, or one agent (the "to" picker, or @name at the start).
+  const toSel = h("select", { "aria-label": "send to", onchange: () => syncTo() });
+  const stopAll = h("button", { type: "button", title: "interrupt the orchestrator and every agent", onclick: async () => {
+    try { await api("POST", `/api/threads/${id}/agents/interrupt`, {}); } catch (err) { alert(err.message); }
+  } }, "■ stop all");
+  const toRow = h("div", { class: "to-row" }, h("span", {}, "to"), toSel, h("span", { class: "hint" }, "· @name sends to one agent"), h("span", { class: "spacer" }), stopAll);
+  const target = (text) => {
+    const m = text.match(/^@([a-z0-9][a-z0-9._-]*)\s+([\s\S]+)$/);
+    const named = m && agentsOf(roster).find(a => a.name === m[1]);
+    if (named) return { a: named, text: m[2] };
+    const sel = agentsOf(roster).find(a => a.name === toSel.value) || roster?.orchestrator;
+    return { a: sel, text };
+  };
+  const comp = composer({ placeholder: "reply to the orchestrator…", short: "reply…", picker: null,
+    onStop: () => api("POST", `/api/threads/${id}/agents/interrupt`, {}).catch(err => alert(err.message)),
+    onSend: async (text, { files }) => {
+      const t = target(text);
+      await api("POST", `/api/threads/${encodeURIComponent(t.a?.id || id)}/messages`, { text: t.text, files });
+      if (t.a && t.a.id !== id) loadSoon();
+    } });
+  function syncTo() {
+    const a = agentsOf(roster).find(x => x.name === toSel.value);
+    comp.setPlaceholder(a && a.name !== "orchestrator" ? `message ${a.name}… (the orchestrator sees it)` : "reply to the orchestrator…", a && a.name !== "orchestrator" ? "to " + a.name + "…" : "reply…");
+  }
+  $("#ftr-in").replaceChildren(toRow, comp.el);
+  $("#ftr").hidden = false;
+
+  function drawFilter() {
+    const b = (on, label, f) => h("button", { type: "button", "aria-pressed": on ? "true" : "false", onclick: f }, label);
+    filt.replaceChildren(h("span", {}, "show"),
+      b(!filter, "all agents", () => { filter = ""; drawFilter(); load(); }),
+      ...agentsOf(roster).map(a => b(filter === a.name, a.name, () => { filter = a.name; drawFilter(); load(); })),
+      h("span", { class: "spacer" }),
+      b(mode === "milestones", "milestones", () => { mode = "milestones"; store.set("rux.tl.mode", mode); drawFilter(); load(); }),
+      b(mode === "steps", "every step", () => { mode = "steps"; store.set("rux.tl.mode", mode); drawFilter(); load(); }));
+  }
+  function drawHead() {
+    if (!meta) return;
+    titleEl.textContent = meta.title;
+    projEl.textContent = projName(meta.project);
+    const pk = resData ? resData.pr : meta.task_pr, needs = resData ? !!resData.decision : !!meta.decision;
+    pillBox.replaceChildren(...[taskPill(roster), needs ? h("a", { class: "pill warn", "data-needs": "decision", href: "#/t/" + encodeURIComponent(id) + "/results", onclick: (e) => { e.preventDefault(); view = "results"; applyView(); } }, h("span", { class: "dot waiting" }), "needs your answer") : null,
+      pk ? h("span", { class: "pill ok" }, "◆ " + pk.agent + (pk.pr ? " · PR #" + pk.pr : "")) : null, meta.branch ? h("span", { class: "pill shrink", title: "branch" }, ico(ICON_BRANCH, 13), h("span", { class: "pt" }, meta.branch)) : null].filter(Boolean));
+    setFoot(["work", projName(meta.project), meta.title], [["enter", "send"], ["@name", "one agent"], ["esc", "back"]]);
+    const list = agentsOf(roster), sp = roster?.spend;
+    const cost = sp ? sp.usd : list.reduce((n, a) => n + (a.cost || 0), 0), tok = sp ? sp.tokens : list.reduce((n, a) => n + (a.tokens || 0), 0);
+    const metered = list.some(a => a.usage), lim = sp?.limit;
+    const limEl = lim ? h("span", { class: "tlim" + (sp.blocked ? " over" : "") }, "limit ", h("b", {}, budgetText(lim)), sp.limit_from === "project" ? " (project)" : " / task",
+        budgetBar(sp.pct || 0, `${Math.round(sp.pct || 0)}% of the task's ${budgetText(lim)} limit` + (sp.blocked ? ": reached, model calls refused" : "")),
+        h("button", { type: "button", class: "lnk", title: "change the task's limit", onclick: () => editBudget(id, true, meta.task_budget || lim) }, sp.blocked ? "raise" : "edit"))
+      : phone ? null : h("button", { type: "button", class: "lnk tlim", title: "limit what the task (all its agents) may spend", onclick: () => editBudget(id, true, null) }, "set limit");
+    sumRow.replaceChildren(...[h("span", {}, plural(list.length - 1, "agent"), " · ", h("b", {}, list.slice(1).filter(a => a.status === "running").length + " working")),
+      h("span", { class: "spacer" }), h("span", { title: metered ? "estimated at list prices from the tokens the model proxy metered" + (sp?.covered ? `; ${fmtUSD(sp.covered)} of it is covered by a plan` : "") : "as the engines reported" },
+        h("b", {}, fmtUSD(cost)), metered ? " est." : "", tok ? " · " + fmtTok(tok) : ""),
+      h("span", {}, h("b", {}, agentElapsed(roster?.orchestrator || meta)), " elapsed"), limEl, guestShareChip(roster?.guest), phone ? "" : seg].filter(x => x != null)); // null children would print "null"
+  }
+  function setRoster(r) {
+    const names = agentsOf(roster).map(a => a.name).join();
+    roster = r;
+    rv.set(r);
+    if (agentsOf(r).map(a => a.name).join() !== names) {
+      drawFilter();
+      const keep = toSel.value || "orchestrator";
+      toSel.replaceChildren(...agentsOf(r).map(a => h("option", { value: a.name }, a.name === "orchestrator" ? "orchestrator" : "@" + a.name)));
+      toSel.value = agentsOf(r).some(a => a.name === keep) ? keep : "orchestrator";
+      syncTo();
+    }
+    drawHead();
+    comp.setStop(agentsOf(r).some(a => a.status === "running"));
+    if (items.length) drawTL(); // the running marks follow the agents' status
+    loadResultsSoon(); // a result came in, or an agent's status changed
+  }
+
+  // The timeline: lane blocks of consecutive items from one agent; your messages stand alone.
+  const byName = (n) => agentsOf(roster).find(a => a.name === n) || { name: n };
+  const tm = (ts) => ts ? new Date(ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
+  const mark = (it, a, lastStep) => it.ok === true ? h("span", { class: "mk st-ok" }, "✓") : it.ok === false ? h("span", { class: "mk st-bad" }, "✗")
+    : lastStep && a.status === "running" ? h("span", { class: "mk st-wait" }, "…") : null;
+  function drawTL() {
+    const out = [];
+    if (more) out.push(h("button", { type: "button", class: "tl-more", onclick: () => load(items[0]?.ts) }, "load earlier"));
+    let lane = null;
+    const lastStepOf = new Map();
+    items.forEach((it, i) => { if (it.kind === "step" || it.kind === "steps") lastStepOf.set(it.agent, i); });
+    const close = () => {
+      if (lane && lane.a.name !== "orchestrator") lane.body.append(h("a", { class: "open", href: agentHref(id, lane.a.name) }, `open ${lane.a.name} ›`));
+      if (lane) { lane.who.append(...(lane.steps ? [h("span", {}, plural(lane.steps, "step"))] : []), h("span", { class: "t" }, tm(lane.t0) + (lane.t1 && tm(lane.t1) !== tm(lane.t0) ? "–" + tm(lane.t1) : ""))); }
+      lane = null;
+    };
+    const laneFor = (it) => {
+      if (lane && lane.a.name === it.agent) return lane;
+      close();
+      const a = byName(it.agent), body = h("div", { class: "lbody" }), who = h("div", { class: "who" }, h("b", {}, a.name), a.model != null ? engBadge(a, false) : null);
+      body.append(who);
+      out.push(h("div", { class: "lane " + engClass(a), "data-agent": a.name }, h("div", { class: "gut" }, h("i", {}, laneMark(a))), body));
+      lane = { a, body, who, steps: 0, t0: it.first_ts || it.ts, t1: it.ts };
+      return lane;
+    };
+    let spawns = null;
+    items.forEach((it, i) => {
+      if (it.kind !== "spawn") spawns = null;
+      if (it.kind === "user") { close(); out.push(h("div", { class: "ubub" }, h("span", { class: "who" }, "you · " + tm(it.ts)), h("div", { class: "user" }, h("div", { class: "ub" }, it.text)))); return; }
+      if (it.kind === "message") { close(); out.push(h("div", { class: "evt" }, h("span", {}, it.from || "you", " → ", h("a", { href: agentHref(id, it.to) }, it.to), ": ", h("span", { class: "dm" }, it.text)))); return; }
+      if (it.kind === "decision" || it.kind === "decision_answer" || it.kind === "pr") { close(); out.push(h("div", { class: "evt lpick" + (it.kind === "decision" ? " need" : ""), "data-kind": it.kind }, h("span", {}, h("span", { class: "rh" }, it.kind === "pr" ? "◆ " : it.kind === "decision" ? "● " : "✓ "), h("a", { href: "#/t/" + encodeURIComponent(id) + "/results", onclick: (e) => { e.preventDefault(); view = "results"; applyView(); } }, it.text)))); return; }
+      if (it.kind === "budget") { close(); out.push(h("div", { class: "evt" }, h("span", {}, h("span", { class: "rh" }, "$ "), it.agent && it.agent !== "orchestrator" ? h("a", { href: agentHref(id, it.agent) }, it.agent) : null, it.agent && it.agent !== "orchestrator" ? ": " : "", it.text))); return; }
+      if (it.kind === "end" && it.ok !== false) return; // a turn ending is no news; a stop or an error is
+      const L = laneFor(it);
+      L.t1 = it.ts;
+      const a = L.a;
+      switch (it.kind) {
+        case "text": { const b = h("div", { class: "bubble" }, md(it.text)); L.body.append(b); break; }
+        case "steps": case "step": {
+          L.steps += it.n || 1;
+          L.body.append(h("div", { class: "lstep" }, h("span", { class: "sg" }, "●"), h("span", { class: "nm" }, it.tool), h("span", { class: "ar" }, it.arg || ""),
+            mark(it, a, lastStepOf.get(it.agent) === i)));
+          break;
+        }
+        case "spawn": {
+          const who = h("a", { href: agentHref(id, it.to) }, it.to);
+          if (spawns) { spawns.n++; spawns.names.append(", ", who); spawns.count.textContent = plural(spawns.n, "agent"); break; }
+          const count = h("span", {}, "1 agent"), names = h("span", {}, who);
+          L.body.append(h("div", { class: "evt" }, h("span", {}, "started ", count, " · ", names)));
+          spawns = { n: 1, count, names };
+          break;
+        }
+        case "result": {
+          const r = byName(a.name).result;
+          L.body.append(h("div", { class: "lres" }, h("span", { class: "rh" }, "✓ reported its result" + (r?.status ? " · " + r.status : "")), h("div", {}, it.text),
+            r ? h("div", { class: "hint" }, [...fieldsOf(r).slice(0, 4).map(([k, v]) => k + ": " + fieldText(v)), r.branch || ""].filter(Boolean).join(" · ")) : null));
+          break;
+        }
+        case "end": L.body.append(h("div", { class: "done" }, it.text || "stopped")); break;
+        case "error": L.body.append(h("div", { class: "err-line" }, it.text)); break;
+      }
+    });
+    close();
+    const stick = main.scrollHeight - main.scrollTop - main.clientHeight < 80;
+    tl.replaceChildren(...out);
+    empty.hidden = items.length > 0 || view === "results";
+    if (stick) main.scrollTop = main.scrollHeight;
+  }
+  let loadT = null;
+  const loadSoon = () => { clearTimeout(loadT); loadT = setTimeout(() => load(), 250); };
+  async function load(before) {
+    if (closed || loading) { if (!before) loadSoon(); return; }
+    loading = true;
+    try {
+      const q = new URLSearchParams({ mode: phone ? "milestones" : mode, limit: before ? 400 : 300 });
+      if (filter) q.set("agent", filter);
+      if (before) q.set("before", before);
+      const r = await api("GET", `/api/threads/${id}/timeline?` + q);
+      if (closed) return;
+      const first = !items.length;
+      items = before ? [...r.items, ...items] : r.items; more = r.more;
+      drawTL();
+      if (first && !before) main.scrollTop = main.scrollHeight;
+    } catch (err) { console.warn(err); }
+    loading = false;
+  }
+  async function refresh() {
+    try {
+      meta = await api("GET", `/api/threads/${id}`);
+      if (closed) return;
+      if (!(meta.agents || []).length && !taskCache.get(id)?.agents?.length) { taskIds.delete(id); history.replaceState(null, "", "#/t/" + encodeURIComponent(id)); route(); return; } // not a task after all
+      drawHead();
+    } catch (err) { console.warn(err); }
+  }
+  if (roster) setRoster(roster);
+  drawFilter();
+  refresh(); load(); loadResults(); applyView();
+  const stopFeed = taskFeed(id, setRoster, () => { loadSoon(); loadResultsSoon(); });
+  if (wide.matches && !PANEL) comp.focus();
+  cleanup = () => { closed = true; stopFeed(); rv.stop(); clearTimeout(loadT); clearTimeout(resT); $("#tstrip").hidden = true; $("#tstrip-in").replaceChildren(); };
+}
+
+// showAgent opens one agent of a task: its own transcript (showThread), with the task's agents as
+// chips above it, a side panel about the agent, and the composer messaging it.
+async function showAgent(task, name) {
+  document.body.dataset.task = "";
+  let r = taskCache.get(task);
+  const find = () => agentsOf(r).find(a => a.name === name);
+  if (!find()) { try { r = await api("GET", `/api/threads/${encodeURIComponent(task)}/agents`); taskCache.set(task, r); } catch {} }
+  const a = find();
+  if (location.hash !== agentHref(task, name) && decodeURIComponent(location.hash) !== decodeURIComponent(agentHref(task, name))) return; // gone elsewhere meanwhile
+  if (!a) { $("#main").replaceChildren(h("div", { class: "col" }, h("div", { class: "tx-empty" }, `no agent ${name} in this task`))); return; }
+  showThread(a.id, null, null, { agentOf: { task, name, roster: r } });
+}
+// agentSide is the side panel of an agent's page: who it is, where it runs, what it spent, its result.
+function agentSide(a, task, meta, roster) {
+  const kv = (k, v) => v ? [h("span", {}, k), h("b", {}, v)] : [];
+  const r = a.result;
+  const interrupt = async () => { try { await api("POST", `/api/threads/${encodeURIComponent(task)}/agents/interrupt`, { names: [a.name] }); } catch (err) { alert(err.message); } };
+  return [
+    h("div", { class: "akv" }, h("h3", {}, "agent"), ...kv("role", a.role || (a.name === "orchestrator" ? "orchestrator" : "")), ...kv("engine", engName(a)), ...kv("model", agentModel(a) + (meta?.effort ? " · effort " + meta.effort : "")),
+      ...kv("account", a.account ? (a.provider ? a.provider + "@" : "") + a.account : "default"), ...kv("started", a.created ? new Date(a.created).toLocaleString([], { hour: "numeric", minute: "2-digit", month: "short", day: "numeric" }) : "")),
+    whereBox(a, meta, roster),
+    agentSpend(a, task),
+    agentQuota(a),
+    r ? h("div", { class: "akv" }, h("h3", {}, "result" + (r.status ? " · " + r.status : "")), h("div", { class: "full" }, r.summary),
+      ...fieldsOf(r).flatMap(([k, v]) => kv(k, fieldText(v))), ...kv("branch", r.branch),
+      ...(r.links || []).flatMap(l => [h("span", {}, "link"), h("a", { href: linkHref(l.url), target: /^https?:/.test(l.url) ? "_blank" : null, rel: "noopener" }, l.title || l.url)]),
+      ...(r.files || []).flatMap(f => [h("span", {}, "file"), f.url ? h("a", { href: safeURL(f.url), target: "_blank", rel: "noopener" }, f.path) : h("b", { title: f.error }, f.path + " (not shared)")])) : null,
+    h("div", { class: "agacts" }, h("button", { type: "button", onclick: interrupt }, "‖ interrupt"),
+      a.workspace === "worktree" && a.access !== "read" && a.worktree ? h("button", { type: "button", onclick: () => showDiff(task, a.name) }, "diff") : null,
+      h("a", { class: "btn", href: "#/t/" + encodeURIComponent(task) }, "timeline")),
+  ];
+}
+// whereBox is the side panel's "where": the guest (shared with the task, or its own), the worktree and branch.
+function whereBox(a, meta, roster) {
+  const kv = (k, v) => v ? [h("span", {}, k), h("b", {}, v)] : [];
+  const g = roster?.guest, ws = a.workspace || "", inTask = ws && ws !== "own-guest", ro = a.access === "read";
+  const guest = inTask ? "the task's · " + (a.guest || g?.name || "") + (g?.memory ? ` (${gibOf(g.memory)})` : "") : ws === "own-guest" ? "own · " + (a.guest || "starting") : a.guest || "none yet";
+  const folder = ws === "worktree" ? "worktree " + homeDir(a.worktree) : ws === "shared" ? "the task's checkout, " + homeDir(a.worktree) : ws === "none" ? "empty folder " + homeDir(a.worktree) + " (no checkout)" : "";
+  return h("div", { class: "akv", "data-where": ws }, h("h3", {}, "where"), ...kv("guest", guest), ...kv("workspace", folder || WS_LABEL[ws] || ""),
+    ...kv("branch", ws === "none" ? "" : ro && ws === "worktree" ? "none (detached)" : a.work_branch || a.branch || meta?.branch || ""),
+    ...(inTask && a.base ? kv("from", a.base) : []), ...kv("access", ro ? "read: no editing tools, no pushes" : "write"), ...kv("authority", a.authority),
+    inTask && g ? h("div", { class: "full hint" }, g.warning ? "⚠ " + g.warning : `shares the guest's CPU, memory and disk with ${plural(g.writers + g.readers - 1, "other agent")} and the orchestrator · they may need about ${gibOf(g.need)} of ${gibOf(g.memory)}`) : null);
+}
+
+// agentSpend is the side panel's spend: the estimate and what it's based on, the token breakdown,
+// the budget with its bar, and the engine's own figure beside the proxy's.
+function agentSpend(a, task) {
+  const kv = (k, v) => v ? [h("span", {}, k), h("b", {}, v)] : [];
+  const u = a.usage, t = u?.tokens || {}, n = (x) => x ? fmtTok(x).replace(" tok", "") : "0", pct = agentBudgetPct(a), b = a.budget;
+  const notEnforced = b && (b.minutes || b.turns) ? [b.minutes ? b.minutes + "m" : "", b.turns ? b.turns + " turns" : ""].filter(Boolean).join(" · ") : "";
+  return h("div", { class: "akv" }, h("h3", {}, "spend"),
+    ...kv("cost", u ? fmtUSD(a.cost) + " est." : agentCost(a) + (agentCost(a) === "—" ? " (not tracked)" : " (engine's report)")),
+    ...kv("plan", planLabel(u)),
+    ...(u && planCovered(u) ? [h("div", { class: "full hint" }, "covered by the plan: the estimate is what the same use would cost on the API")] : []),
+    ...kv("tokens", a.tokens ? fmtTok(a.tokens) : "—"),
+    ...(u ? [...kv("input", n(t.input)), ...kv("output", n(t.output) + (t.reasoning ? ` (${n(t.reasoning)} reasoning)` : "")), ...kv("cache read", n(t.cache_read)), ...kv("cache write", n(t.cache_write)),
+      ...kv("requests", String(u.requests))] : []),
+    ...(u?.unpriced ? kv("unpriced", fmtTok(u.unpriced) + " (no price for the model)") : []),
+    ...((u?.models || []).length > 1 ? u.models.flatMap(m => kv(m.model.replace(/^claude-/, ""), (m.priced ? fmtUSD(m.usd) : "unpriced") + " · " + n(m.tokens.input + m.tokens.output + (m.tokens.cache_read || 0) + (m.tokens.cache_write || 0)))) : []),
+    ...(u?.engine_usd ? kv("engine says", "$" + u.engine_usd.toFixed(2) + " (Claude Code's own estimate)") : []),
+    ...kv("turns", a.turns ? String(a.turns) : "0"),
+    ...(hasBudget(b) ? [...kv("budget", budgetText(b) + " · " + Math.round(pct) + "% used" + (u?.blocked || pct >= 100 ? " · reached" : "")), budgetBar(pct, `${Math.round(pct)}% of its budget`)] : []),
+    ...(notEnforced ? kv("time limits", notEnforced + " (shown, not enforced)") : []),
+    a.name !== "orchestrator" ? h("div", { class: "full" }, h("button", { type: "button", class: "lnk", onclick: () => editBudget(a.id, false, b) }, hasBudget(b) ? (pct >= 100 ? "raise budget" : "change budget") : "set a budget")) : null,
+    u ? h("div", { class: "full hint" }, `metered at the model proxy · prices ${u.price_table || ""}`) : null);
+}
+// agentQuota is the account's rate-limit or plan windows, from the provider's latest headers.
+function agentQuota(a) {
+  const q = a.usage?.quota || [];
+  if (!q.length) return null;
+  const when = (r) => r ? " · resets " + new Date(r).toLocaleString([], { hour: "numeric", minute: "2-digit", month: "short", day: "numeric" }) : "";
+  return h("div", { class: "akv" }, h("h3", {}, "quota · " + (a.provider || "") + (a.account ? "@" + a.account : "")),
+    ...q.flatMap(w => [h("span", {}, w.name), h("b", {}, (w.limit ? `${fmtTok(w.remaining).replace(" tok", "") || 0} of ${fmtTok(w.limit).replace(" tok", "")} left` : `${Math.round(w.used_pct || 0)}% used`) + (w.status && w.status !== "allowed" ? " · " + w.status : "") + when(w.reset))]));
+}
 
 // ---------- monitor ----------
 // guestActions are a guest row's sleep/wake and down buttons: sleep keeps the disk (like rox stop),
@@ -4711,7 +5830,7 @@ const PR_ICON = ["M6 3v12", "M6 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "M6 7a2 2 0 1 
 let prSeen = null; // IntersectionObserver: a card back in view refreshes
 function prCard(repo, number, text = "") {
   const url = `https://github.com/${repo}/pull/${number}`;
-  const el = h("a", { class: "prcard", href: url, target: "_blank", rel: "noopener noreferrer", "data-pr": prKey(repo, number) });
+  const el = h("a", { class: "prcard", href: safeURL(url), target: "_blank", rel: "noopener noreferrer", "data-pr": prKey(repo, number) });
   el._repo = repo; el._n = number;
   el.addEventListener("click", (e) => e.stopPropagation());
   drawPR(el);

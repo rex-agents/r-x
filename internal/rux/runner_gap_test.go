@@ -33,6 +33,9 @@ func TestRunnerContinuesAfterServerSeq(t *testing.T) {
 			if readJSON(ctx, c, &m) != nil {
 				return
 			}
+			if m.T == "health" { // the guest disk report (runner_health.go)
+				continue
+			}
 			got <- m
 		}
 	}))

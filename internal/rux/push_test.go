@@ -43,6 +43,7 @@ type pushDelivery struct {
 }
 
 func newFakePushService(t *testing.T) *fakePushService {
+	pushLoopbackOK = true
 	f := &fakePushService{t: t, status: 201, keys: map[string]*ecdh.PrivateKey{}, auth: map[string][]byte{}, got: make(chan pushDelivery, 32)}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		dev := strings.TrimPrefix(r.URL.Path, "/push/")

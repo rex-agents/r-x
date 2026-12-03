@@ -2,6 +2,7 @@ package rux
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -32,6 +33,7 @@ exec)
   case "$*" in
   *bin=yes*) cat "` + dir + `/probe"; exit 0 ;;
   esac
+  [ "$3" = --stdin ] && cat >> "` + dir + `/stdin"
   [ "` + exec + `" = fail ] && { echo "✗ rox: ` + fakeGuest + ` isn't reachable yet"; exit 1; }
   exit 0 ;;
 inspect) echo '{"name":"` + fakeGuest + `","address":"192.168.64.9"}' ;;
@@ -91,7 +93,7 @@ func TestRunnerStartsOverRoxExecWithoutRex(t *testing.T) {
 	waitFor(t, "the runner to start", func() bool { return th.view().Status == "starting" })
 	var exec string
 	for _, line := range strings.Split(readLog(log), "\n") {
-		if strings.HasPrefix(line, "exec "+fakeGuest+" -- sh -c ") {
+		if strings.HasPrefix(line, "exec "+fakeGuest+" --stdin -- sh -c ") {
 			exec = line
 		}
 	}
@@ -106,9 +108,8 @@ func TestRunnerStartsOverRoxExecWithoutRex(t *testing.T) {
 }
 
 func TestNotConnectedSaysTheRunnerWasNeverDownloaded(t *testing.T) {
-	old := connectWait
-	connectWait = 50 * time.Millisecond
-	t.Cleanup(func() { connectWait = old })
+	old := connectWait.Swap(int64(50 * time.Millisecond))
+	t.Cleanup(func() { connectWait.Store(old) })
 	s := dirServer(t)
 	fakeRoxRunner(t, s, "ok", "bin=no\nlog=yes\ncurl: (7) Failed to connect to 192.168.64.1 port 7777\n")
 	th, err := s.createThread(createReq{Repo: "acme/app", Prompt: "x", Runtime: "macos"})
@@ -135,5 +136,44 @@ func TestDiagnoseRunner(t *testing.T) {
 		if got := diagnoseRunner(out, log); got != want {
 			t.Errorf("diagnoseRunner(%q) = %q, want %q", out, got, want)
 		}
+	}
+}
+
+// The thread token reaches the runner through rox exec's stdin and a 0600 file, never a
+// command line.
+func TestRunnerTokenGoesByStdinAndFile(t *testing.T) {
+	s := dirServer(t)
+	log := fakeRoxRunner(t, s, "ok", "")
+	th, err := s.createThread(createReq{Repo: "acme/app", Prompt: "x", Runtime: "macos"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the runner to start", func() bool { return th.view().Status == "starting" })
+	th.mu.Lock()
+	m := th.meta
+	th.mu.Unlock()
+	if m.Token == "" || strings.Contains(readLog(log), m.Token) {
+		t.Errorf("the thread token is in rox's arguments")
+	}
+	if !strings.Contains(readLog(log), `--token-file "$HOME/.rux/token-`+m.ID+`"`) {
+		t.Errorf("no --token-file: %s", readLog(log))
+	}
+	b, _ := os.ReadFile(filepath.Join(filepath.Dir(log), "stdin"))
+	if strings.TrimSpace(string(b)) != m.Token {
+		t.Errorf("stdin %q, want the token", b)
+	}
+
+	// The script's first part saves stdin to the file, private to the guest's user.
+	home := t.TempDir()
+	sh := exec.Command("sh", "-c", writeRunnerToken(&m)+`cat "`+runnerTokenFile(&m)+`"`)
+	sh.Env = append(os.Environ(), "HOME="+home)
+	sh.Stdin = strings.NewReader(m.Token + "\n")
+	out, err := sh.CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != m.Token {
+		t.Fatalf("token file: %v %q", err, out)
+	}
+	st, err := os.Stat(filepath.Join(home, ".rux", "token-"+m.ID))
+	if err != nil || st.Mode().Perm() != 0o600 {
+		t.Errorf("token file mode: %v %v", st.Mode(), err)
 	}
 }

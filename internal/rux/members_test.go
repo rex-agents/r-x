@@ -27,7 +27,11 @@ func TestFriendsWatchAndLeaveFeedback(t *testing.T) {
 	call := func(login, method, path, body string) (int, string) {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.RemoteAddr = "100.64.0.9:5555" // via tailscale serve
+		r.Host = "mac.tail1.ts.net"
 		r.Header.Set("Tailscale-User-Login", login)
+		if body != "" {
+			r.Header.Set("Content-Type", "application/json")
+		}
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		b, _ := io.ReadAll(w.Result().Body)

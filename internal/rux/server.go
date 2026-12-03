@@ -27,6 +27,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -45,6 +46,7 @@ type server struct {
 	memory     string
 	backend    string // "rox" or "local" (no sandbox; for testing the app itself)
 	allowUser  string
+	allowHosts string       // extra Host names the web app answers to, comma-separated (webguard.go)
 	membersMu  sync.Mutex   // members.json (members.go)
 	friendApp  http.Handler // what a friend's requests reach (guestApp)
 	guestNets  []*net.IPNet
@@ -52,13 +54,24 @@ type server struct {
 	selfBin    string
 	gh         *github
 	models     *modelCache
+	// Picks (pick.go): one at a time per task (task id -> chan struct{}), and where a task's ref
+	// is pushed (a test's bare repo; nil: https://github.com/OWNER/NAME.git).
+	pickLocks  sync.Map
+	pickRemote func(repo string) string
 	tools      *toolHost
+	// Shared files (assets.go): the quotas (0: the defaults) and the authority-wide total.
+	filesPerThread, filesTotal int64
+	files                      fileQuota
 
 	name         string // this authority's name, from authority.json; "" before the first-run setup
 	nameMu       sync.RWMutex
 	mon          monitorHist                                                                     // the monitor's samples, spend and usage (monitor.go)
 	themeMu      sync.Mutex                                                                      // serializes theme changes (theme.go)
+	mascotMu     sync.Mutex                                                                      // guards mascotAt
+	mascotAt     time.Time                                                                       // when an agent last had a mascot drawn (authority_persona.go)
 	prefsMu      sync.Mutex                                                                      // serializes display-preference changes (prefs.go)
+	skills       skillsCache                                                                     // skill listings (skills.go)
+	skillsHome   string                                                                          // tests: a home-shaped folder to list skills from instead of this machine's
 	recap        recaps                                                                          // the day recaps being written (days.go)
 	askModel     func(ctx context.Context, system, user string) (reply, model string, err error) // tests: stands in for Claude
 	selfURL      string                                                                          // the authority's own HTTP URL, once listening
@@ -70,6 +83,7 @@ type server struct {
 	packLocal    PackSource
 	clients      clientRegistry
 	guestLister  func() []roxGuest                            // tests: the host's rox guests
+	guestPhases  func() (map[string]string, error)            // tests: rox ls's guest phases by name (watchdog.go)
 	guestStats   func() []containerStat                       // tests: their CPU and memory
 	nodes        nodePoller                                   // the Proxmox nodes rox drives (nodes.go)
 	nodeTargets  func() ([]rox.ProxmoxTarget, error)          // tests: the nodes in rox's config
@@ -91,6 +105,7 @@ type server struct {
 	push     *pushHub      // Web Push: the VAPID key, devices and pending notes (push.go)
 	local    localSessions // rux claude and rux codex sessions on this machine (localsession.go)
 	reviews  *reviewHub    // the review host (review.go); nil when off
+	roster   rosterHub     // task rosters: coalesced agent changes and the task pages watching (task.go)
 }
 
 type threadMeta struct {
@@ -133,8 +148,64 @@ type threadMeta struct {
 	CPUs            int               `json:"cpus,omitempty"`     // the guest's rox up --cpus; 0: the default
 	Memory          string            `json:"memory,omitempty"`   // the guest's rox up --memory; "": the default
 	Day             string            `json:"day,omitempty"`      // a lead: the local day (YYYY-MM-DD) its session is for; days.go
+	// A task's agent (#53): its name in the task (unique there; used in rux:thread/TASK/NAME and @name),
+	// its role (free text: orchestrator, implementer, reviewer, …), what it may spend (stored and
+	// shown; not enforced yet) and the result it reported with report_result. A task is a thread with
+	// agents; its own agent, the orchestrator, has none of these.
+	Name   string               `json:"name,omitempty"`
+	Role   string               `json:"role,omitempty"`
+	Budget *authapi.Budget      `json:"budget,omitempty"`
+	Result *authapi.AgentResult `json:"result,omitempty"`
+	// TaskBudget is this thread's limit as a task: its own spend and its agents' together
+	// (metering.go). nil: its project's default, if any.
+	TaskBudget *authapi.Budget `json:"task_budget,omitempty"`
+	// On a task (decision.go): the question waiting for the user (request_decision), how the last
+	// one was answered, and the PR an open_pr action opened. LegacyPick is a pick saved before
+	// decisions replaced picks: it loads as the task's PR.
+	Decision     *authapi.Decision        `json:"decision,omitempty"`
+	LastDecision *authapi.DecisionOutcome `json:"last_decision,omitempty"`
+	PR           *authapi.TaskPR          `json:"task_pr,omitempty"`
+	LegacyPick   *authapi.TaskPR          `json:"pick,omitempty"`
+	// What a task's PRs are pinned to (the repo, the base and its commit, from when its first agent
+	// started), and the open_pr under way (persisted, so one cut short shows).
+	PickPin  *taskPin  `json:"pick_pin,omitempty"`
+	PickBusy *pickBusy `json:"pick_busy,omitempty"`
+	// On an agent: the branch rux made for it (its worktree's, or the one its own guest checks
+	// out), which an open_pr's PR comes from; and what rux worked out itself about its work.
+	AgentBranch string             `json:"agent_branch,omitempty"`
+	Work        *authapi.AgentWork `json:"work,omitempty"`
+	// Where a task's agent works (worktree.go). Workspace is start_thread's: worktree, shared,
+	// none or own-guest ("" for threads that aren't agents, and agents from before workspaces,
+	// which are worktree or own-guest by Placement). Placement is "shared" for an agent in its
+	// task's guest (any workspace but own-guest: a runner, process and transcript of its own
+	// there) or "own" (a guest of its own, as any worker). Worktree is the folder a shared agent
+	// works in (its worktree, the task's checkout, or an empty folder), WorktreeOf the task's
+	// checkout and WorktreeBase the task's branch it started from. ReadOnly is access read: its
+	// editing tools are off and pushes refused (and a worktree or clone of its own is made
+	// unwritable). WorkDir is where a thread's runner works, as it reported.
+	Workspace    string `json:"workspace,omitempty"`
+	Placement    string `json:"placement,omitempty"`
+	Worktree     string `json:"worktree,omitempty"`
+	WorktreeOf   string `json:"worktree_of,omitempty"`
+	WorktreeBase string `json:"worktree_base,omitempty"`
+	ReadOnly     bool   `json:"read_only,omitempty"`
+	// A read-only agent gets GitHub credentials only for its clone (handleGitCredential): from
+	// GitOpened, when its runner first connected or first asked (whichever came first, as the
+	// authority saw it), for readOnlyGitWindow, at most readOnlyGitAnswers times, and never after
+	// CheckedOut (its runner reported its checkout).
+	CheckedOut bool      `json:"checked_out,omitempty"`
+	GitOpened  time.Time `json:"git_opened,omitzero"`
+	GitAnswers int       `json:"git_answers,omitempty"`
+	WorkDir    string    `json:"work_dir,omitempty"`
 	// View is where you are in it, for every device: viewstate.go.
 	View *viewState `json:"view,omitempty"`
+	// SkillPolicy is the skills policy a placed thread brought from the authority whose project it
+	// is; nil: its project's here. SkillSync is what its guest has (skills.go).
+	SkillPolicy *skillPolicy `json:"skill_policy,omitempty"`
+	SkillSync   *skillSync   `json:"skill_sync,omitempty"`
+	// RemoteAgents are the sub-agents this thread started on other authorities: thread id -> the
+	// authority that runs it. Only those may wake it, and its tools reach only those there.
+	RemoteAgents map[string]string `json:"remote_agents,omitempty"`
 }
 
 type storedEvent struct {
@@ -154,7 +225,11 @@ type thread struct {
 	mu        sync.Mutex
 	dir       string
 	meta      threadMeta
-	events    [][]byte // events[i] has id i+1
+	events    [][]byte // the window of latest events: events[i] has id evBase+i+1 (eventlog.go)
+	evBase    int64    // events before the window, only in events.jsonl
+	evBytes   int64    // the window's size
+	evMarks   []evMark // where every evMarkEvery-th event starts in events.jsonl
+	logSize   int64    // events.jsonl's size, as this server wrote it; -1 once unknown
 	rseq      int64    // highest runner seq stored
 	logf      *os.File
 	subs      map[chan sseItem]struct{}
@@ -169,11 +244,32 @@ type thread struct {
 	onEvent  func(line []byte) // set by server.attach; called with t.mu held
 	onStatus func()            // likewise, on a status change
 
-	upgradeTried bool      // runner upgrade attempted this server run
-	lastText     string    // the latest assistant text, for wake-ups and summaries
-	outbox       []outItem // user messages the runner hasn't acked; see outbox.go
+	upgradeTried bool                 // runner upgrade attempted this server run
+	lastText     string               // the latest assistant text, for wake-ups and summaries
+	outbox       []outItem            // user messages the runner hasn't acked; see outbox.go
+	queued       map[string]queuedMsg // user messages queued for the runner and not yet reported back, by id (runnerevents.go)
+	queuedSeq    uint64               // order of the entries in queued
+	queuedLines  int                  // lines in queued.jsonl
 	outLog       *os.File
 	kick         chan struct{} // wakes the current connection to send the outbox
+
+	// For rosters (task.go): what it's doing and what its turns reported.
+	step   string      // the last tool it started in the current turn; "" between turns
+	tokens int64       // tokens its results reported
+	usage  threadUsage // what the model proxy metered (metering.go), saved in usage.json
+	turns  int         // results seen
+	asked  string      // the ui id of a question it asked that isn't answered yet
+	// The timeline's digest of its events (task.go), built as events arrive and cached.
+	digest   []tlItem
+	digested int64 // the latest event id in it
+	// What the user told this agent directly since its parent last heard from it, for the parent's
+	// next wake-up (task.go).
+	directNotes  []string
+	resultNew    bool // it reported a result its parent hasn't been told of
+	skillSyncing bool // rix is changing the guest's skills: the outbox waits (skills.go)
+	// Storage and delivery health (storage.go): failed writes, events waiting for the disk, what
+	// the runner reported, messages not delivered.
+	store threadStore
 }
 
 // serveFlags are rux serve's flags that aren't fields of the server.
@@ -198,6 +294,7 @@ func defineServeFlags(flags *flag.FlagSet, s *server) serveFlags {
 	flags.DurationVar(&s.sleepAfter, "sleep-after", 15*time.Minute, "stop a thread's guest after it's been idle this long, and start it again on the next message (0 to keep guests running)")
 	flags.StringVar(&s.backend, "backend", "rox", `"rox", or "local" to run threads unsandboxed on this host (testing only)`)
 	flags.StringVar(&s.allowUser, "allow-user", "", "only allow this Tailscale login through `tailscale serve` (recommended)")
+	flags.StringVar(&s.allowHosts, "allow-host", "", "comma-separated extra host names the web app is served at (IP addresses, localhost, single-label and *.ts.net names always work)")
 	flags.StringVar(&s.agent, "agent", "claude", "agent CLI new threads run in their guests when no model is chosen: claude or codex (a thread's model 'codex[/MODEL]' or 'claude-code[/MODEL]' picks one)")
 	o.claudeBin = flags.String("claude", "claude", "claude binary on this host, used only to list the models Claude Code offers")
 	o.github = flags.Bool("github", true, "give guests GitHub access and list repos with the token from rix credential github")
@@ -205,6 +302,8 @@ func defineServeFlags(flags *flag.FlagSet, s *server) serveFlags {
 	o.quorumListen = flags.String("quorum-listen", "0.0.0.0:7710", "listen address for other authorities in a pack")
 	o.quorumURL = flags.String("quorum-url", "", "where other authorities reach the quorum listener (default: the tailnet address, port 7710)")
 	o.vault = flags.String("vault", "", `default vault source for model keys: "local" (this host's rix) or "leader" (default: authority.json, else local)`)
+	sizeFlag(flags, &s.filesPerThread, "files-per-thread", "the most a thread's shared files (rux share, rux screenshot, attachments, reported results) may take together, such as 2G", defaultFilesPerThread)
+	sizeFlag(flags, &s.filesTotal, "files-total", "the most all threads' shared files may take together, such as 50G", defaultFilesTotal)
 	o.review = defineReviewFlags(flags)
 	return o
 }
@@ -295,6 +394,8 @@ func runServe(args []string) {
 	go s.nodeLoop()
 	go s.monitorLoop()
 	go s.sleepLoop()
+	go s.healthLoop() // the host's disk, stale threads, failed writes (hostdisk.go, watchdog.go)
+	go s.skillSyncLoop()
 	go s.recapLoop(context.Background())
 	go s.pastLeadLoop()
 	go fetchContainerStats() // warm the cache so the first monitor view is instant
@@ -356,10 +457,11 @@ func containerNetwork() (gateway, subnet string, err error) {
 
 // userOnly enforces --allow-user for requests proxied by `tailscale serve`,
 // which sets Tailscale-User-Login. Only unproxied requests from loopback skip
-// the check (e.g. curl on this machine).
+// the check (e.g. curl on this machine). The owner's and friends' requests both pass
+// webGuard's checks first.
 func (s *server) userOnly(h http.Handler) http.Handler {
-	var seen sync.Map
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	var seen onceSet // what was logged already
+	return s.webGuard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		login := r.Header.Get("Tailscale-User-Login")
 		if s.allowUser != "" {
 			host, _, _ := net.SplitHostPort(r.RemoteAddr)
@@ -370,14 +472,14 @@ func (s *server) userOnly(h http.Handler) http.Handler {
 			if !direct && !strings.EqualFold(login, s.allowUser) {
 				if m := s.memberFor(login); m != nil && login != "" && s.friendApp != nil {
 					// A friend: only the threads shared with them (members.go).
-					if _, dup := seen.LoadOrStore("friend:"+login, true); !dup {
+					if seen.first("friend:" + login) {
 						log.Printf("web app used by friend %s", login)
 					}
 					s.viewers.note(r)
 					s.friendApp.ServeHTTP(w, withGuest(r, m))
 					return
 				}
-				if _, dup := seen.LoadOrStore("deny:"+login, true); !dup {
+				if seen.first("deny:" + login) {
 					log.Printf("denied web request from %q (login %q)", r.RemoteAddr, login)
 				}
 				http.Error(w, "forbidden", http.StatusForbidden)
@@ -386,12 +488,12 @@ func (s *server) userOnly(h http.Handler) http.Handler {
 		}
 		s.viewers.note(r)
 		if login != "" {
-			if _, dup := seen.LoadOrStore(login, true); !dup {
+			if seen.first(login) {
 				log.Printf("web app used by %s", login)
 			}
 		}
 		h.ServeHTTP(w, r)
-	})
+	}))
 }
 
 func (s *server) guestOnly(h http.Handler) http.Handler {
@@ -476,55 +578,96 @@ func openThread(dir string, meta *threadMeta) (*thread, error) {
 		if err := json.Unmarshal(b, &t.meta); err != nil {
 			return nil, err
 		}
+		if t.meta.LegacyPick != nil { // a pick from before decisions: the task's PR now
+			if t.meta.PR == nil {
+				t.meta.PR = t.meta.LegacyPick
+			}
+			t.meta.LegacyPick = nil
+		}
 	}
 	f, err := os.OpenFile(filepath.Join(dir, "events.jsonl"), os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o600)
 	if err != nil {
 		return nil, err
 	}
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 1<<20), wsReadLimit)
-	for sc.Scan() {
-		line := append([]byte(nil), sc.Bytes()...)
-		var se storedEvent
-		if json.Unmarshal(line, &se) == nil {
-			t.rseq = max(t.rseq, se.RSeq)
-			if se.Src == "rux" && bytes.Contains(se.Ev, []byte(`"rux_reprovision"`)) {
-				t.rseq = 0 // a new guest's runner counts from 1
-			}
-			if se.TS > 0 {
-				t.meta.Updated = time.UnixMilli(se.TS)
-				t.noteActive(se.TS)
-			}
-		}
-		t.events = append(t.events, line)
-		t.addCost(line)
-	}
+	t.loadQueued()
+	// One pass over the log: the totals and state come from every event, but only the latest
+	// stay in memory (eventlog.go). Each line's payload is only decoded when a check needs it.
 	t.logf = f
-	if err := sc.Err(); err != nil {
-		return t, err
+	lr := newLineReader(f)
+	var off int64
+	var readErr error
+	for {
+		line, n, err := lr.nextN()
+		if len(line) > 0 && errors.Is(err, io.EOF) {
+			// A last line with no newline is half a write cut short (a crash, a full disk): it's
+			// dropped, and cut off the file when it's writable, so the next append starts on a
+			// line of its own.
+			if f.Truncate(off) != nil {
+				off = -1 // the file's size isn't what was read: no index marks for later writes
+			}
+			break
+		}
+		if err == nil { // every line has an id, an empty one too (not what follows the last newline)
+			line = append([]byte(nil), line...)
+			if bytes.Contains(line, []byte(`"src":"runner"`)) && bytes.Contains(line, []byte(`"rux_`)) {
+				line = t.vetStoredLocked(line) // as it would be stored now (runnerevents.go)
+			}
+			if h, ev, ok := parseHead(line); ok {
+				line = t.placeEventLocked(line, h.ID, off) // ids stay unique and in order across lost writes
+				t.noteQueuedEvent(h.Src, h.TS, ev)
+				t.rseq = max(t.rseq, h.RSeq)
+				if h.Src == "rux" && bytes.Contains(ev, []byte(`"rux_reprovision"`)) {
+					t.rseq = 0 // a new guest's runner counts from 1
+				}
+				if h.TS > 0 {
+					t.meta.Updated = time.UnixMilli(h.TS)
+					t.noteActive(h.TS)
+				}
+				t.noteRoster(ev)
+			}
+			t.keepEventLocked(line, off)
+			t.addCost(line)
+		}
+		off += n
+		if err != nil {
+			if !errors.Is(err, io.EOF) {
+				readErr = err
+			}
+			break
+		}
 	}
-	return t, t.loadOutbox()
+	t.logSize = off
+	t.loadUsage()
+	if readErr != nil {
+		return t, readErr
+	}
+	err = t.loadOutbox()
+	for _, it := range t.outbox {
+		t.noteQueuedLocked(it.Msg, true)
+	}
+	t.finishLoadQueuedLocked()
+	return t, err
 }
 
 func (t *thread) saveMeta() error {
 	b, _ := json.MarshalIndent(t.meta, "", "  ")
-	tmp := filepath.Join(t.dir, "meta.json.tmp")
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, filepath.Join(t.dir, "meta.json"))
+	err := writeDurable(filepath.Join(t.dir, "meta.json"), b, 0o600)
+	t.store.metaDirty = err != nil // saved again once writes work (storage.go)
+	t.noteStorage("meta.json", err)
+	return err
 }
 
 // appendLocked stores an event and fans it out to SSE subscribers. Hold t.mu.
 func (t *thread) appendLocked(src string, rseq int64, ev json.RawMessage) {
 	now := time.Now()
-	se := storedEvent{ID: int64(len(t.events)) + 1, TS: now.UnixMilli(), Src: src, RSeq: rseq, Ev: ev}
+	ev = capEvent(ev, maxEventBytes) // eventcap.go
+	se := storedEvent{ID: t.lastIDLocked() + 1, TS: now.UnixMilli(), Src: src, RSeq: rseq, Ev: ev}
 	line, _ := json.Marshal(se)
-	t.events = append(t.events, line)
-	t.logf.Write(append(line, '\n'))
+	t.writeEventLocked(line) // kept in memory, and written after any still waiting; a failed write keeps it for the next (storage.go)
 	t.noteActive(se.TS)
 	t.meta.Updated = now
 	t.addCost(line)
+	t.noteRoster(ev)
 	if t.onEvent != nil {
 		t.onEvent(line)
 	}
@@ -536,6 +679,7 @@ func (t *thread) appendLocked(src string, rseq int64, ev json.RawMessage) {
 			close(ch)
 		}
 	}
+	t.healthEventLocked()
 }
 
 func (t *thread) event(ev json.RawMessage) {
@@ -552,6 +696,7 @@ func (t *thread) setStatusLocked(st string) {
 	t.appendLocked("rux", 0, ruxEv("rux_status", "status", st, "connected", t.meta.Connected))
 	if err := t.saveMeta(); err != nil {
 		log.Printf("thread %s: saving meta: %v", t.meta.ID, err)
+		t.healthEventLocked()
 	}
 	if t.onStatus != nil {
 		t.onStatus()
@@ -593,6 +738,7 @@ func (t *thread) view() threadMeta {
 	m := t.meta
 	m.Token = ""
 	m.Kind = publicKind(&m)
+	m.RemoteAgents = nil // internal; and written while views are read
 	return m
 }
 
@@ -694,6 +840,10 @@ type createReq struct {
 	// ones the placing authority resolved. The create API clears it: there's no per-thread choice.
 	Accounts map[string]string `json:"accounts"`
 
+	// Skills is the skills policy of the authority whose project it is, for a placed thread; set
+	// only by rux, like Accounts.
+	Skills *skillPolicy `json:"skills,omitempty"`
+
 	// The new guest's size, rox up --cpus and --memory (such as 8G); unset: the defaults (see resources.go).
 	CPUs   int    `json:"cpus,omitempty"`
 	Memory string `json:"memory,omitempty"`
@@ -701,6 +851,22 @@ type createReq struct {
 	// the thread applies them once it knows the runtime (see applyDefaults).
 	DefaultCPUs   int    `json:"default_cpus,omitempty"`
 	DefaultMemory string `json:"default_memory,omitempty"`
+
+	// A task's agent (start_thread's name, role and budget; task.go).
+	Name   string          `json:"name,omitempty"`
+	Role   string          `json:"role,omitempty"`
+	Budget *authapi.Budget `json:"budget,omitempty"`
+	// ReadOnly: access read (start_thread's access). Share: it runs in its task's guest, in a
+	// worktree (worktree.go); only start_thread sets it, for this authority.
+	ReadOnly bool        `json:"read_only,omitempty"`
+	Share    *agentShare `json:"-"`
+	// WorkBranch is the branch a task's agent with a guest of its own works on: rux makes it
+	// (decision.go's agentWorkBranch) and the runner checks it out. Only start_thread sets it.
+	WorkBranch string `json:"work_branch,omitempty"`
+	// Workspace is a task agent's start_thread workspace: worktree, shared, none or own-guest.
+	Workspace string `json:"workspace,omitempty"`
+	// TaskBudget is the new thread's limit as a task (its agents included); unset: the project's default.
+	TaskBudget *authapi.Budget `json:"task_budget,omitempty"`
 }
 
 type reqError struct {
@@ -724,8 +890,9 @@ func (s *server) handleCreate(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 400, "bad JSON")
 		return
 	}
-	req.Kind, req.Parent, req.ParentAuthority, req.Depth = "", "", "", 0
+	req.Kind, req.Parent, req.ParentAuthority, req.Depth, req.WorkBranch, req.Workspace = "", "", "", 0, "", ""
 	req.Accounts = nil // the project's: there's no per-thread choice of account
+	req.Skills = nil
 	view, err := s.createPlaced(r.Context(), req)
 	if err != nil {
 		httpErr(w, errorCode(err), err.Error())
@@ -738,6 +905,9 @@ func (s *server) createThread(req createReq) (*thread, error) {
 	req.Repo, req.Branch, req.Prompt = strings.TrimSpace(req.Repo), strings.TrimSpace(req.Branch), strings.TrimSpace(req.Prompt)
 	if req.Prompt == "" {
 		return nil, &reqError{400, "prompt is required"}
+	}
+	if err := s.diskAllowsWork(); err != nil { // the host's disk is nearly full (hostdisk.go)
+		return nil, err
 	}
 	// A project supplies the repo and the defaults; otherwise the repo picks
 	// (or creates) the project.
@@ -894,13 +1064,32 @@ func (s *server) createThread(req createReq) (*thread, error) {
 	id := now.UTC().Format("20060102-150405") + "-" + randHex(3)
 	meta := threadMeta{
 		ID: id, Title: title, Project: req.Project, Kind: req.Kind, Parent: req.Parent, ParentAuthority: req.ParentAuthority, Depth: req.Depth,
-		Repo: req.Repo, Branch: req.Branch, Prompt: req.Prompt, Model: req.Model, Effort: req.Effort,
+		Repo: req.Repo, Branch: req.Branch, Prompt: firstPrompt(req), Model: req.Model, Effort: req.Effort,
 		Status: "provisioning", Backend: s.backend, Created: now, Updated: now, Token: randHex(24),
 		Runtime: req.Runtime, GuestEngine: guestEngine, GuestKind: guestKindKnown, Zone: req.Zone, Guest: req.Guest, SharedGuest: req.Guest != "", Vault: vault, Engine: engine, LocalDir: proj.Dir,
-		CPUs: req.CPUs, Memory: req.Memory, Accounts: copyAccounts(accounts),
+		CPUs: req.CPUs, Memory: req.Memory, Accounts: copyAccounts(accounts), Name: req.Name, Role: req.Role, Budget: req.Budget, TaskBudget: req.TaskBudget,
+		SkillPolicy: req.Skills,
 	}
 	if req.Kind == "lead" {
 		meta.Day = dayKey(now)
+	}
+	meta.ReadOnly = req.ReadOnly
+	if req.Name != "" {
+		meta.Placement = "own"
+	}
+	if req.Parent != "" && req.Name != "" && !req.ReadOnly && validWorkBranch(req.WorkBranch) {
+		meta.AgentBranch = req.WorkBranch // its own guest's: the runner checks it out
+	}
+	if req.Parent != "" && req.Name != "" && req.Workspace != "" {
+		meta.Workspace = req.Workspace
+	}
+	if sh := req.Share; sh != nil {
+		meta.Placement, meta.Worktree, meta.WorktreeOf, meta.WorktreeBase = "shared", sh.Worktree, sh.Of, sh.Base
+		meta.Branch, meta.Memory, meta.CPUs = sh.Branch, "", 0 // its worktree's branch (none when detached, or with no checkout); the guest is the task's
+		meta.AgentBranch = sh.Branch
+		if sh.Mode == authapi.WorkspaceShared {
+			meta.Branch = sh.Base // the task's checkout, on the task's branch
+		}
 	}
 	if local {
 		meta.Backend = "local"
@@ -938,7 +1127,7 @@ func (s *server) handleEventsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	t.mu.Lock()
-	n := int64(len(t.events))
+	n := t.lastIDLocked()
 	before := n + 1
 	if v, err := strconv.ParseInt(q.Get("before"), 10, 64); err == nil && v > 0 && v <= n+1 {
 		before = v
@@ -956,19 +1145,35 @@ func (s *server) handleEventsPage(w http.ResponseWriter, r *http.Request) {
 	if v := from; err == nil && v > 0 && v < start {
 		start = max(v, before-3000) // to the first unseen event, within reason
 	}
-	// Back up to the start of a turn (a user message), but not forever.
-	for limit := start - 2000; start > 1 && start > limit; start-- {
+	// Back up to the start of a turn (a user message), but not forever. Events no longer in
+	// memory are read from the log, without holding the thread.
+	limit := start - 2000
+	read := t.rangeLocked(max(limit, 1), before-1)
+	t.mu.Unlock()
+	lines := read()
+	found := false
+	for i := len(lines) - 1; i >= 0 && start > 1; i-- {
+		if lines[i].id > start {
+			continue
+		}
 		var se struct {
 			Ev struct{ Type string } `json:"ev"`
 		}
-		if json.Unmarshal(t.events[start-1], &se) == nil && se.Ev.Type == "rux_user" {
+		if json.Unmarshal(lines[i].line, &se) == nil && se.Ev.Type == "rux_user" {
+			start, found = lines[i].id, true
 			break
 		}
 	}
+	if !found {
+		start = max(min(start, max(limit, 1)), 1)
+	}
 	slim, base := q.Get("slim") != "", slimBase(r)
 	page := make([]json.RawMessage, 0, before-start)
-	for id := start; id < before; id++ {
-		line := t.events[id-1]
+	for _, l := range lines {
+		if l.id < start || l.id >= before {
+			continue
+		}
+		line := json.RawMessage(l.line)
 		if slim {
 			var keep bool
 			if line, keep = slimEvent(line, base); !keep {
@@ -977,7 +1182,6 @@ func (s *server) handleEventsPage(w http.ResponseWriter, r *http.Request) {
 		}
 		page = append(page, line)
 	}
-	t.mu.Unlock()
 	writeJSONResp(w, 200, map[string]any{"start": start, "events": page, "view": view})
 }
 
@@ -998,8 +1202,8 @@ func (s *server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	ch := make(chan sseItem, 1024)
 	t.mu.Lock()
-	after = min(max(after, 0), int64(len(t.events)))
-	backlog := t.events[after:]
+	after = min(max(after, 0), t.lastIDLocked())
+	backlog := t.rangeEachLocked(after+1, t.lastIDLocked()) // read below, without the lock
 	t.subs[ch] = struct{}{}
 	t.mu.Unlock()
 	defer func() {
@@ -1023,12 +1227,19 @@ func (s *server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	var buf bytes.Buffer
 	last := after
-	for i, line := range backlog {
-		last = after + int64(i) + 1
-		if line, ok := slimmed(line); ok {
+	backlog(func(l idLine) bool {
+		last = l.id
+		if line, ok := slimmed(l.line); ok {
 			fmt.Fprintf(&buf, "id: %d\ndata: %s\n\n", last, line)
 		}
-	}
+		if buf.Len() > 1<<20 { // a long backlog goes out as it's read
+			if _, err := w.Write(buf.Bytes()); err != nil {
+				return false
+			}
+			buf.Reset()
+		}
+		return true
+	})
 	buf.WriteString("event: caughtup\ndata: {}\n\n")
 	w.Write(buf.Bytes())
 	fl.Flush()
@@ -1058,11 +1269,12 @@ func (s *server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *server) sendToRunner(w http.ResponseWriter, r *http.Request, m wireMsg) {
+// It reports whether the message was queued (an interrupt: sent).
+func (s *server) sendToRunner(w http.ResponseWriter, r *http.Request, m wireMsg) bool {
 	t := s.get(r.PathValue("id"))
 	if t == nil {
 		httpErr(w, 404, "no such thread")
-		return
+		return false
 	}
 	if m.T == "interrupt" { // only for a live turn, so it isn't kept
 		t.mu.Lock()
@@ -1076,15 +1288,15 @@ func (s *server) sendToRunner(w http.ResponseWriter, r *http.Request, m wireMsg)
 				t.mu.Unlock()
 				httpErr(w, 503, "runner busy")
 			}
-			return
+			return true
 		}
 		t.mu.Unlock()
 		if asleep {
 			writeJSONResp(w, 202, map[string]bool{"ok": true})
-			return
+			return false
 		}
 		httpErr(w, 409, errNoRunner.Error())
-		return
+		return false
 	}
 	waking, err := s.enqueueUser(t, m, false)
 	switch {
@@ -1097,6 +1309,7 @@ func (s *server) sendToRunner(w http.ResponseWriter, r *http.Request, m wireMsg)
 	default:
 		writeJSONResp(w, 202, map[string]bool{"ok": true})
 	}
+	return err == nil
 }
 
 func (s *server) handleMessage(w http.ResponseWriter, r *http.Request) {
@@ -1133,17 +1346,23 @@ func (s *server) handleMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pushes().markOpened(t.meta.ID) // the user talks to it now: its turns notify
-	m := wireMsg{T: "user", Text: req.Text}
+	text := req.Text
+	if v := t.view(); v.Kind == "" && v.Parent == "" {
+		text = expandSkill(text) // /bake-off and rux's other built-in skills (builtin_skills.go)
+	}
+	m := wireMsg{T: "user", Text: text}
 	for _, f := range files {
 		u, err := s.storeAssetBytes(t, f.Data, f.Name)
 		if err != nil {
-			httpErr(w, 500, err.Error())
+			httpErr(w, assetErrCode(err), err.Error())
 			return
 		}
 		f.URL = u
 		m.Files = append(m.Files, f)
 	}
-	s.sendToRunner(w, r, m)
+	if s.sendToRunner(w, r, m) {
+		s.noteDirectMessage(t, req.Text) // an agent of a task: its orchestrator hears of it
+	}
 }
 
 func (s *server) handleInterrupt(w http.ResponseWriter, r *http.Request) {
@@ -1184,14 +1403,19 @@ func (s *server) destroyThread(t *thread) {
 		s.reviews.stopHostSims(t) // the thread's simulator devices on this Mac go with it
 		if backend == "local" {
 			s.stopLocal(t)
+			s.removeWorktree(t) // a task's shared agent
+			s.endSharedAgents(t, "the task's runner was stopped")
 			destroyed()
 			return
 		}
 		if t.view().SharedGuest {
 			s.stopSharedRunner(t)
+			s.removeWorktree(t)
 			destroyed()
 			return
 		}
+		// A task's guest goes, and its shared agents' runners and worktrees with it.
+		s.endSharedAgents(t, "the task's guest was removed")
 		if noGuest {
 			destroyed() // else a manager that failed to start could never be replaced
 			return
@@ -1224,9 +1448,9 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.mu.Lock()
-	tok := t.meta.Token
+	tok, gone := t.meta.Token, t.meta.Status == "destroyed"
 	t.mu.Unlock()
-	if subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("token")), []byte(tok)) != 1 {
+	if gone || subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("token")), []byte(tok)) != 1 {
 		http.Error(w, "forbidden", 403)
 		return
 	}
@@ -1235,7 +1459,7 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer c.CloseNow()
-	c.SetReadLimit(wsReadLimit)
+	c.SetReadLimit(runnerFrameLimit) // events are capped (eventcap.go)
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 
@@ -1253,6 +1477,10 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 	t.kick = make(chan struct{}, 1)
 	kick := t.kick
 	t.meta.Connected = true
+	t.store.runner = runnerHealth{} // this runner reports its own (delivery.go)
+	if t.meta.ReadOnly && t.meta.GitOpened.IsZero() {
+		t.meta.GitOpened = time.Now() // the read-only credential window (handleGitCredential)
+	}
 	have := t.rseq
 	t.appendLocked("rux", 0, ruxEv("rux_runner_connected", "hostname", hello.Info["hostname"], "dir", hello.Info["dir"], "session_id", hello.Info["session_id"]))
 	switch t.meta.Status {
@@ -1270,6 +1498,7 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 		if t.send == send {
 			t.send, t.cancel = nil, nil
 			t.meta.Connected = false
+			t.store.away = time.Now() // the watchdog asks about its guest if it stays away (watchdog.go)
 			t.appendLocked("rux", 0, ruxEv("rux_runner_disconnected"))
 		}
 		t.mu.Unlock()
@@ -1282,7 +1511,10 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 	go func() {
 		ping := time.NewTicker(30 * time.Second)
 		defer ping.Stop()
-		sent := map[string]bool{} // outbox ids written on this connection
+		// Unacked messages go again every resendAfter on a live connection (delivery.go).
+		resend := time.NewTicker(max(resendAfter/3, 10*time.Millisecond))
+		defer resend.Stop()
+		sent := map[string]time.Time{} // outbox ids written on this connection, and when
 		write := func(m wireMsg) bool {
 			if err := writeJSON(ctx, c, m); err != nil {
 				cancel()
@@ -1292,9 +1524,13 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 		}
 		flush := func() bool {
 			t.mu.Lock()
+			if t.skillSyncing { // the next turn waits for the guest's skills; the sync kicks when done
+				t.mu.Unlock()
+				return true
+			}
 			var todo []outItem
 			for _, it := range t.outbox {
-				if !sent[it.ID] {
+				if at, ok := sent[it.ID]; !ok || time.Since(at) >= resendAfter {
 					todo = append(todo, it)
 				}
 			}
@@ -1303,12 +1539,15 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 				if !write(it.Msg) {
 					return false
 				}
-				sent[it.ID] = true
+				sent[it.ID] = time.Now()
+				t.mu.Lock()
 				if !acks { // an older runner can't ack, so being written is all we know
-					t.mu.Lock()
 					t.ackLocked(it.ID)
-					t.mu.Unlock()
+					t.queuedAckedLocked(it.ID)
+				} else {
+					t.noteSentLocked(it.ID)
 				}
+				t.mu.Unlock()
 			}
 			return true
 		}
@@ -1325,6 +1564,10 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 			case <-kick:
+				if !flush() {
+					return
+				}
+			case <-resend.C:
 				if !flush() {
 					return
 				}
@@ -1346,9 +1589,21 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 		if err := readJSON(ctx, c, &m); err != nil {
 			return
 		}
-		if m.T == "ack" {
+		switch m.T {
+		case "ack":
 			t.mu.Lock()
 			t.ackLocked(m.ID)
+			t.queuedAckedLocked(m.ID)
+			t.mu.Unlock()
+			continue
+		case "nack": // the runner couldn't store it; it goes again (delivery.go)
+			t.mu.Lock()
+			t.noteNackLocked(m.ID, m.Text)
+			t.mu.Unlock()
+			continue
+		case "health": // the guest's disk (runner_health.go)
+			t.mu.Lock()
+			t.noteRunnerHealthLocked(m.Info)
 			t.mu.Unlock()
 			continue
 		}
@@ -1359,9 +1614,15 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 		var parent, parentAuth, wake string
 		if m.Seq > t.rseq {
 			t.rseq = m.Seq
-			t.appendLocked("runner", m.Seq, m.Ev)
-			t.statusFromEventLocked(m.Ev)
-			parent, parentAuth, wake = t.meta.Parent, t.meta.ParentAuthority, t.wakeTextLocked(m.Ev)
+			src, ev := t.vetRunnerEventLocked(m.Ev) // only what a runner may say (runnerevents.go)
+			t.appendLocked(src, m.Seq, ev)
+			if src == "rux" { // a rux_user matched to what rux queued
+				var u struct{ Mid string }
+				json.Unmarshal(ev, &u)
+				t.queuedMatchedLocked(u.Mid)
+			}
+			t.statusFromEventLocked(ev)
+			parent, parentAuth, wake = t.meta.Parent, t.meta.ParentAuthority, t.wakeTextLocked(ev)
 		}
 		t.mu.Unlock()
 		if parent != "" && wake != "" {
@@ -1390,9 +1651,14 @@ func (t *thread) statusFromEventLocked(ev json.RawMessage) {
 		t.clearSetupFailedLocked()
 		t.setStatusLocked("starting")
 	case "rux_checkout":
-		var c struct{ Branch string }
-		if json.Unmarshal(ev, &c) == nil && c.Branch != "" && t.meta.Branch != c.Branch {
-			t.meta.Branch = c.Branch
+		var c struct{ Branch, Dir string }
+		if json.Unmarshal(ev, &c) == nil && (c.Branch != "" && t.meta.Branch != c.Branch || c.Dir != "" && t.meta.WorkDir != c.Dir) {
+			t.meta.Branch = cmpOr(c.Branch, t.meta.Branch)
+			t.meta.WorkDir = cmpOr(c.Dir, t.meta.WorkDir) // a task's checkout, which its shared agents' worktrees belong to
+			t.saveMeta()
+		}
+		if t.meta.ReadOnly && !t.meta.CheckedOut {
+			t.meta.CheckedOut = true
 			t.saveMeta()
 		}
 	case "rux_ready":
@@ -1463,6 +1729,11 @@ func projectName(repo string) string {
 func (s *server) runnerCommand(t *threadMeta, runtime string) string {
 	extra := ""
 	switch {
+	case t.Worktree != "" && t.Placement == "shared":
+		// A task's agent in the task's guest: a worktree it makes, the task's checkout, or an empty folder.
+		for _, a := range sharedArgs(t) {
+			extra += " " + shQuote(a)
+		}
 	case t.LocalDir != "":
 		// rox up --local already put a copy of the checkout here; the runner finds its .git
 		// and doesn't clone.
@@ -1477,6 +1748,9 @@ func (s *server) runnerCommand(t *threadMeta, runtime string) string {
 		if t.Branch != "" {
 			extra += " --branch " + shQuote(t.Branch)
 		}
+	}
+	if t.AgentBranch != "" && t.Worktree == "" {
+		extra += " --work-branch " + shQuote(t.AgentBranch) // a task's agent in a guest of its own
 	}
 	if t.Engine == "harness" {
 		extra += " --engine harness"
@@ -1493,17 +1767,21 @@ func (s *server) runnerCommand(t *threadMeta, runtime string) string {
 	if s.proxy != nil {
 		extra += ` --model-proxy "http://$srv"`
 	}
-	if t.SharedGuest && t.Checkout == "" {
+	if t.ReadOnly && t.Worktree == "" {
+		extra += " --read-only"
+	}
+	if t.SharedGuest && t.Checkout == "" && (t.Worktree == "" || t.Placement != "shared") {
 		// Other work lives in this guest, so the thread gets a folder of its own.
 		extra += ` --dir "$HOME/work/rux-` + t.ID + `"`
 	}
 	// Download beside the binary and rename over it: other threads' runners in the same
 	// guest may be running it, and Linux refuses to overwrite a running executable.
 	// (A macos:xcode guest's simctl check is runnerPreflight's, before the runner starts.)
+	// The download is checked against the SHA-256s this command carries (runnerFetch).
 	return fmt.Sprintf(`set -e; %[1]smkdir -p "$HOME/.local/bin"; bin="$HOME/.local/bin/rux-runner"; `+
-		`curl -fsSL "http://$srv/dl/rux-runner?os=$(uname -s)&arch=$(uname -m)" -o "$bin.$$"; chmod +x "$bin.$$"; mv -f "$bin.$$" "$bin"; `+
-		`exec "$bin" runner --server "ws://$srv/runner" --thread %[2]s --token %[3]s%[4]s`,
-		s.runnerServerVar(runtime), t.ID, t.Token, extra)
+		`%[5]schmod +x "$bin.$$"; mv -f "$bin.$$" "$bin"; `+
+		`exec "$bin" runner --server "ws://$srv/runner" --thread %[2]s --token-file "%[3]s"%[4]s`,
+		s.runnerServerVar(runtime), t.ID, runnerTokenFile(t), extra, runnerFetch(s.runnerSums(runtime)))
 }
 
 func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
@@ -1567,6 +1845,8 @@ func (s *server) provisionRox(t *thread) {
 		// Without the proxy, rix signs the guest's agent in itself: with the thread's accounts.
 		args = append(args, roxAccountArgs(m.Accounts)...)
 	}
+	// The project's skills (skills.go): only those go in, from the vault's machine.
+	args = append(args, s.roxSkillArgs(t, &m, files)...)
 	if !remoteRuntime(runtime) {
 		// Local guests reach the runner listener on the host's own network; remote ones
 		// (Fly, Railway) need the tailnet.
@@ -1630,13 +1910,14 @@ func (s *server) provisionRox(t *thread) {
 		}
 		return
 	}
+	t.skillsSyncedLocked()
 	t.mu.Unlock()
 	if guest == "" {
 		s.failStart(t, m, "rox up finished but didn't say which guest it started, so there's nowhere to start the runner; check rox ls")
 		return
 	}
 	t.event(ruxEv("rux_setup", "text", "starting the runner in "+guest))
-	if out, err := exec.Command(s.roxBin, "exec", guest, "--", "sh", "-c", s.runnerScript(&m, runtime, runnerLog(&m))).CombinedOutput(); err != nil {
+	if out, err := s.runnerExec(guest, &m, s.runnerScript(&m, runtime, runnerLog(&m))).CombinedOutput(); err != nil {
 		why := outputLine(string(out), err)
 		if strings.Contains(string(out), xcodeCheckFailed) {
 			// runnerPreflight's check, which runs in the foreground before the runner starts.
@@ -1683,8 +1964,27 @@ func runnerLog(m *threadMeta) string {
 // and returns as soon as the runner is started. runnerPreflight's checks run first, in the
 // foreground, so their failure is rox exec's status and output.
 func (s *server) runnerScript(m *threadMeta, runtime, log string) string {
-	return runnerPreflight(m) + loadAgentEnv + `mkdir -p "$HOME/.rux"; nohup bash -lc ` + shQuote(s.runnerCommand(m, runtime)) +
+	return runnerPreflight(m) + loadAgentEnv + writeRunnerToken(m) + `nohup bash -lc ` + shQuote(s.runnerCommand(m, runtime)) +
 		` >>"` + log + `" 2>&1 </dev/null &`
+}
+
+// runnerTokenFile is where the runner reads its thread token in the guest. The token never
+// goes in a command line, which every process in the guest can read.
+func runnerTokenFile(m *threadMeta) string { return "$HOME/.rux/token-" + m.ID }
+
+// writeRunnerToken is the shell that saves the thread token, read from the script's stdin
+// (runnerExec passes it), to runnerTokenFile with mode 0600.
+func writeRunnerToken(m *threadMeta) string {
+	f := runnerTokenFile(m)
+	return `mkdir -p "$HOME/.rux"; (umask 077; IFS= read -r t || [ -n "$t" ]; printf '%s' "$t" >"` + f + `.$$"; mv -f "` + f + `.$$" "` + f + `"); `
+}
+
+// runnerExec runs a runnerScript (or a script that includes writeRunnerToken) in guest
+// through rox exec, with the thread token on its stdin.
+func (s *server) runnerExec(guest string, m *threadMeta, script string) *exec.Cmd {
+	cmd := exec.Command(s.roxBin, "exec", guest, "--stdin", "--", "sh", "-c", script)
+	cmd.Stdin = strings.NewReader(m.Token + "\n")
+	return cmd
 }
 
 // runnerPreflight checks the guest can do the thread's work before its runner starts: a guest
@@ -1697,7 +1997,7 @@ func runnerPreflight(m *threadMeta) string {
 }
 
 func (s *server) watchConnect(t *thread) {
-	time.Sleep(connectWait)
+	time.Sleep(time.Duration(connectWait.Load()))
 	m := t.view()
 	if m.Connected || m.Status != "starting" {
 		return
@@ -1713,8 +2013,11 @@ func (s *server) watchConnect(t *thread) {
 	}
 }
 
-// connectWait is how long a started runner has to connect before rux says so.
-var connectWait = 2 * time.Minute
+// connectWait is how long a started runner has to connect before rux says so, in
+// nanoseconds; atomic because a test changes it while other tests' threads still start.
+var connectWait atomic.Int64
+
+func init() { connectWait.Store(int64(2 * time.Minute)) }
 
 // runnerDiagnosis says what the guest shows of a runner that hasn't connected: whether its
 // log exists, whether the runner was ever downloaded, and the log's last line. It's empty
@@ -1826,11 +2129,20 @@ func (s *server) provisionLocal(t *thread) {
 	t.mu.Lock()
 	m := t.meta
 	t.mu.Unlock()
-	work := filepath.Join(t.dir, "work")
+	work := localWorkRoot(t, &m)
 	_, port, _ := net.SplitHostPort(s.advertise)
-	cmd := exec.Command(s.selfBin, "runner", "--server", "ws://127.0.0.1:"+port+"/runner",
-		"--thread", m.ID, "--token", m.Token, "--dir", work, "--state", filepath.Join(t.dir, "runner"),
-		"--repo", m.Repo, "--branch", m.Branch, "--model", s.threadModel(&m), "--effort", m.Effort, "--role", m.Kind, "--engine", m.Engine)
+	where := []string{"--dir", work, "--repo", m.Repo, "--branch", m.Branch}
+	if m.Worktree != "" && m.Placement == "shared" {
+		where = sharedArgs(&m) // a task's agent in the task's guest: by its workspace
+	} else if m.ReadOnly {
+		where = append(where, "--read-only")
+	} else if m.AgentBranch != "" {
+		where = append(where, "--work-branch", m.AgentBranch)
+	}
+	cmd := exec.Command(s.selfBin, append(append([]string{"runner", "--server", "ws://127.0.0.1:" + port + "/runner",
+		"--thread", m.ID, "--state", filepath.Join(t.dir, "runner")}, where...),
+		"--model", s.threadModel(&m), "--effort", m.Effort, "--role", m.Kind, "--engine", m.Engine)...)
+	cmd.Env = append(os.Environ(), "RUX_THREAD_TOKEN="+m.Token) // not in its arguments, which every local process can read
 	if s.proxy != nil {
 		cmd.Args = append(cmd.Args, "--model-proxy", "http://127.0.0.1:"+port)
 	}
@@ -1861,8 +2173,8 @@ func (s *server) stopLocal(t *thread) {
 func (s *server) routes() (app, guest *http.ServeMux) {
 	app = http.NewServeMux()
 	static, _ := fs.Sub(webFS, "web")
-	app.Handle("GET /", http.FileServerFS(static))
-	s.friendApp = s.guestApp(http.FileServerFS(static))
+	app.Handle("GET /", withCSP(http.FileServerFS(static)))
+	s.friendApp = s.guestApp(withCSP(http.FileServerFS(static)))
 	app.HandleFunc("GET /api/me", s.handleMe)
 	app.HandleFunc("GET /api/members", s.handleMembers)
 	app.HandleFunc("POST /api/members", s.handleMemberAdd)
@@ -1891,10 +2203,20 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("GET /api/threads/{id}/events/page", s.handleEventsPage)
 	app.HandleFunc("POST /api/threads/{id}/messages", s.handleMessage)
 	app.HandleFunc("POST /api/threads/{id}/interrupt", s.handleInterrupt)
+	app.HandleFunc("GET /api/threads/{id}/agents", s.handleAgents)
+	app.HandleFunc("GET /api/threads/{id}/usage", s.handleUsage)
+	app.HandleFunc("POST /api/threads/{id}/budget", s.handleBudget)
+	app.HandleFunc("GET /api/threads/{id}/agents/stream", s.handleTaskStream)
+	app.HandleFunc("POST /api/threads/{id}/agents/interrupt", s.handleAgentsInterrupt)
+	app.HandleFunc("GET /api/threads/{id}/agents/{name}/diff", s.handleAgentDiff)
+	app.HandleFunc("GET /api/threads/{id}/timeline", s.handleTimeline)
+	app.HandleFunc("GET /api/threads/{id}/results", s.handleResults)
+	app.HandleFunc("POST /api/threads/{id}/decision", s.handleDecision)
 	app.HandleFunc("POST /api/threads/{id}/native", s.handleNative)
 	app.HandleFunc("POST /api/threads/{id}/native/release", s.handleNativeRelease)
 	app.HandleFunc("POST /api/threads/{id}/sleep", s.handleSleep)
 	app.HandleFunc("POST /api/threads/{id}/wake", s.handleWake)
+	app.HandleFunc("POST /api/threads/{id}/restart", s.handleRestartGuest)
 	app.HandleFunc("POST /api/threads/{id}/destroy", s.handleDestroy)
 	app.HandleFunc("POST /api/guests/{name}/sleep", s.guestAction("sleep"))
 	app.HandleFunc("POST /api/guests/{name}/wake", s.guestAction("wake"))
@@ -1928,6 +2250,9 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("GET /api/threads/{id}/review-notes/{nid}/shot", s.handleReviewShot)
 	app.HandleFunc("GET /api/models", s.handleModels)
 	app.HandleFunc("GET /api/accounts", s.handleAccounts)
+	app.HandleFunc("GET /api/skills", s.handleSkills)
+	app.HandleFunc("POST /api/skills/rescan", s.handleSkillsRescan)
+	app.HandleFunc("PUT /api/skills/default", s.handleSkillsDefault)
 	app.HandleFunc("GET /api/tools", s.handleToolsList)
 	app.HandleFunc("POST /api/threads/{id}/settings", s.handleSettings)
 	app.HandleFunc("GET /api/threads/{id}/assets/{file}", s.handleAssetGet)

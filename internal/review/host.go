@@ -3,6 +3,7 @@ package review
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -94,6 +95,9 @@ type Host struct {
 	LocalName string
 	// Shots, when set, is told about each stored note so it can render its screenshot.
 	Shots Shots
+	// Key signs Tailnet and Local review cookies (LoadKey). Without one the host makes its own,
+	// and its cookies last until it stops.
+	Key []byte
 
 	render *Renderer // Render mode's jobs
 	sims   simState  // frames reviewers are annotating on sim reviews
@@ -101,10 +105,11 @@ type Host struct {
 	once    sync.Once
 	proxy   *httputil.ReverseProxy
 	limiter *limiter
+	key     []byte
 }
 
 const (
-	reviewCookie  = "rx_review"   // Tailnet and Local: the review ID
+	reviewCookie  = "rx_review"   // Tailnet and Local: the review ID and login, signed
 	sessionCookie = "rx_review_s" // Public: the session secret
 	shotCookie    = "rx_review_k" // Render: the shot job's token
 )
@@ -120,6 +125,13 @@ type proxyState struct {
 func (h *Host) init() {
 	h.once.Do(func() {
 		h.limiter = newLimiter()
+		h.key = h.Key
+		if len(h.key) == 0 {
+			h.key = make([]byte, 32)
+			if _, err := rand.Read(h.key); err != nil {
+				panic(err)
+			}
+		}
 		h.proxy = &httputil.ReverseProxy{
 			Rewrite:        h.rewrite,
 			ModifyResponse: h.modify,
@@ -141,6 +153,11 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				r.Header.Del(k)
 			}
 		}
+	}
+	if r.Header.Get("Service-Worker") == "script" {
+		// All reviews on a listener share its origin, so a worker would reach past its own.
+		http.Error(w, "service workers aren't served through a review", http.StatusForbidden)
+		return
 	}
 	p := r.URL.Path
 	if h.Mode == Render {
@@ -173,6 +190,12 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.feedback(w, r, sess)
+		return
+	case Prefix + "cookie.js":
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		prefix, _ := json.Marshal(AppCookiePrefix(sess.Review))
+		fmt.Fprintf(w, cookieShim, prefix)
 		return
 	case Prefix + "me":
 		rv, err := h.Reviews.Review(sess.Review)
@@ -212,6 +235,12 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if h.Mode == Render {
 		st.cookies = sess.cookies
 	}
+	if foreignPage(r) && (unsafeMethod(r.Method) || websocketUpgrade(r)) {
+		// The proxy tells the app the request came from its own origin (rewrite), so a page
+		// elsewhere doesn't get to change anything or open a socket through it.
+		http.Error(w, "cross-origin request refused", http.StatusForbidden)
+		return
+	}
 	ctx := context.WithValue(r.Context(), ctxKey{}, st)
 	h.proxy.ServeHTTP(w, r.WithContext(ctx))
 }
@@ -228,11 +257,7 @@ func (h *Host) renderRoute(w http.ResponseWriter, r *http.Request) bool {
 			return true
 		}
 		http.SetCookie(w, &http.Cookie{Name: shotCookie, Value: token, Path: "/", HttpOnly: true})
-		next := r.URL.Query().Get("next")
-		if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") {
-			next = "/"
-		}
-		http.Redirect(w, r, next, http.StatusSeeOther)
+		http.Redirect(w, r, safeNext(r.URL.Query().Get("next")), http.StatusSeeOther)
 		return true
 	case p == Prefix+"mark.js":
 		sess, err := h.session(r)
@@ -267,7 +292,8 @@ func (h *Host) tailnetWho(r *http.Request) (Identity, error) {
 
 // enter starts a tailnet (or local) review session: /__review/t/ID.
 func (h *Host) enter(w http.ResponseWriter, r *http.Request, id string) {
-	if _, err := h.tailnetWho(r); err != nil {
+	who, err := h.tailnetWho(r)
+	if err != nil {
 		h.denied(w, r, err)
 		return
 	}
@@ -275,12 +301,10 @@ func (h *Host) enter(w http.ResponseWriter, r *http.Request, id string) {
 		h.denied(w, r, err)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: reviewCookie, Value: id, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: secure(r)})
-	next := r.URL.Query().Get("next")
-	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") {
-		next = "/"
-	}
-	http.Redirect(w, r, next, http.StatusSeeOther)
+	value := h.signReview(id, who.Login, time.Now().Add(reviewCookieTTL))
+	http.SetCookie(w, &http.Cookie{Name: reviewCookie, Value: value, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,
+		Secure: secure(r), MaxAge: int(reviewCookieTTL / time.Second)})
+	http.Redirect(w, r, safeNext(r.URL.Query().Get("next")), http.StatusSeeOther)
 }
 
 func secure(r *http.Request) bool {
@@ -314,7 +338,11 @@ func (h *Host) session(r *http.Request) (Session, error) {
 	if err != nil || c.Value == "" {
 		return Session{}, ErrNoSession
 	}
-	return Session{Review: c.Value, Who: who}, nil
+	id, ok := h.checkReview(c.Value, who.Login, time.Now())
+	if !ok {
+		return Session{}, ErrNoSession
+	}
+	return Session{Review: id, Who: who}, nil
 }
 
 func (h *Host) denied(w http.ResponseWriter, r *http.Request, err error) {
@@ -490,7 +518,7 @@ func (h *Host) feedback(w http.ResponseWriter, r *http.Request, sess Session) {
 				is.NoteImage(stored, png, err)
 			}()
 		} else if h.Shots != nil && !rv.IsSim() {
-			h.Shots.NoteAdded(stored, appCookies(r))
+			h.Shots.NoteAdded(stored, appCookies(r, sess.Review))
 		}
 		writeJSON(w, http.StatusCreated, map[string]any{"id": stored.ID, "status": stored.Status})
 	default:
@@ -519,23 +547,64 @@ func (h *Host) rewrite(pr *httputil.ProxyRequest) {
 			pr.Out.Header.Del(k)
 		}
 	}
-	// The review host's cookies are its own, not the app's.
-	cookies := pr.Out.Cookies()
+	// The app gets its own review's cookies, under their own names, and nothing else the browser
+	// holds for this hostname: not the review host's, other reviews' or other services'.
+	cookies := appCookies(pr.In, st.review.ID)
 	pr.Out.Header.Del("Cookie")
+	held := map[string]bool{}
 	for _, c := range cookies {
-		if !ownCookie(c.Name) {
-			pr.Out.AddCookie(c)
-		}
+		held[c.Name] = true
+		pr.Out.AddCookie(c)
 	}
 	// A screenshot sees the app as its reviewer did: logged in, same cart.
 	for _, c := range st.cookies {
-		pr.Out.AddCookie(c)
+		if !held[c.Name] {
+			pr.Out.AddCookie(c)
+		}
 	}
-	// Dev servers that check Origin (WebSocket HMR, CSRF) see their own.
-	if o := pr.Out.Header.Get("Origin"); o != "" {
+	// Dev servers that check Origin (WebSocket HMR, CSRF) see their own when the request came
+	// from the review host's own pages. Any other Origin passes unchanged, for the app to judge
+	// (ServeHTTP has refused such requests that change things).
+	if o := pr.Out.Header.Get("Origin"); o != "" && ownOrigin(o, pr.In.Host) {
 		pr.Out.Header.Set("Origin", "http://"+appHost(st))
 	}
 	pr.Out.Header.Del("Referer")
+}
+
+// ownOrigin reports whether origin is the review host itself, as host (the request's Host)
+// reached it: the same name and port.
+func ownOrigin(origin, host string) bool {
+	u, err := url.Parse(origin)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.Path == "" &&
+		strings.EqualFold(u.Host, host)
+}
+
+// foreignPage reports whether a browser made r for a page on another origin, a page on
+// another port of the same name included: its Sec-Fetch-Site says so, or, from browsers
+// that don't send that, its Origin isn't the review host's own.
+func foreignPage(r *http.Request) bool {
+	switch r.Header.Get("Sec-Fetch-Site") {
+	case "", "same-origin", "none":
+	default:
+		return true
+	}
+	o := r.Header.Get("Origin")
+	return o != "" && !ownOrigin(o, r.Host)
+}
+
+func unsafeMethod(m string) bool {
+	return m != http.MethodGet && m != http.MethodHead && m != http.MethodOptions
+}
+
+func websocketUpgrade(r *http.Request) bool {
+	for _, v := range r.Header.Values("Upgrade") {
+		for _, p := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(p), "websocket") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // localURL matches the app's absolute URLs to itself, which would leave the review host.
@@ -548,6 +617,7 @@ func (h *Host) modify(resp *http.Response) error {
 	if st == nil {
 		return nil
 	}
+	filterResponseHeaders(resp.Header, st.review.ID)
 	var local []*regexp.Regexp
 	if st.review.AppPort > 0 {
 		local = append(local, localURL(st.review.AppPort))
@@ -586,6 +656,7 @@ func (h *Host) modify(resp *http.Response) error {
 			script = "mark.js"
 		}
 		body = injectScript(body, script, nonce)
+		body = injectHead(body, []byte(`<script src="`+Prefix+`cookie.js" nonce="`+nonce+`" data-review-host></script>`))
 		if policies := resp.Header.Values("Content-Security-Policy"); len(policies) > 0 {
 			resp.Header.Del("Content-Security-Policy")
 			for _, p := range policies {
@@ -601,22 +672,6 @@ func (h *Host) modify(resp *http.Response) error {
 }
 
 var bodyClose = regexp.MustCompile(`(?i)</body\s*>`)
-
-// ownCookie reports whether a cookie is the review host's rather than the app's.
-func ownCookie(name string) bool {
-	return name == reviewCookie || name == sessionCookie || name == shotCookie
-}
-
-// appCookies are a request's cookies for the app, without the review host's own.
-func appCookies(r *http.Request) []*http.Cookie {
-	var out []*http.Cookie
-	for _, c := range r.Cookies() {
-		if !ownCookie(c.Name) {
-			out = append(out, &http.Cookie{Name: c.Name, Value: c.Value})
-		}
-	}
-	return out
-}
 
 func injectScript(body []byte, script, nonce string) []byte {
 	tag := []byte(`<script src="` + Prefix + script + `" nonce="` + nonce + `" defer data-review-host></script>`)

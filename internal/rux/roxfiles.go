@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/rex-agents/r-x/internal/rix"
 )
 
 // A repo project's rox files: .rox.json (rox's per-project settings) and .rox.sh (its setup
@@ -26,6 +28,10 @@ import (
 type roxFiles struct {
 	Config map[string]any // .rox.json, or nil without one; empty when it doesn't parse (rox reports that)
 	Hook   bool           // .rox.sh
+	// Skills are the repo's own skills (.claude/skills, .agents/skills), which come with the
+	// checkout; SkillsRead is false when they couldn't be listed.
+	Skills     []rix.SkillInfo
+	SkillsRead bool
 }
 
 func (f roxFiles) found() bool { return f.Config != nil || f.Hook }
@@ -51,6 +57,7 @@ func (f roxFiles) setting(backend, key string) (any, bool) {
 // readLocalRoxFiles reads a local-directory project's .rox.json, which rox up --local applies.
 func readLocalRoxFiles(dir string) roxFiles {
 	var f roxFiles
+	f.Skills, f.SkillsRead = rix.ListSkillsIn(repoSkillRoots(dir)), true
 	if data, err := os.ReadFile(filepath.Join(dir, ".rox.json")); err == nil {
 		f.Config = map[string]any{}
 		_ = json.Unmarshal(data, &f.Config)
@@ -141,6 +148,12 @@ func readRoxFiles(repo, branch, token string) (roxFiles, error) {
 		case ".rox.json":
 			f.Config = map[string]any{}
 		}
+	}
+	if tree, err := git("ls-tree", "-r", "-l", "FETCH_HEAD", "--", ".claude/skills", ".agents/skills"); err == nil {
+		f.Skills, f.SkillsRead = repoSkillsFromTree(tree, func(p string) string {
+			text, _ := git("cat-file", "blob", "FETCH_HEAD:"+p)
+			return text
+		}), true
 	}
 	if f.Config != nil {
 		text, err := git("cat-file", "blob", "FETCH_HEAD:.rox.json")

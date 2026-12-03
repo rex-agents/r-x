@@ -1,6 +1,7 @@
 package rux
 
 import (
+	"bytes"
 	"crypto/subtle"
 	"encoding/json"
 	"fmt"
@@ -28,9 +29,9 @@ func (s *server) handleUIPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.mu.Lock()
-	tok := t.meta.Token
+	tok, gone := t.meta.Token, t.meta.Status == "destroyed"
 	t.mu.Unlock()
-	if subtle.ConstantTimeCompare([]byte(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")), []byte(tok)) != 1 {
+	if gone || subtle.ConstantTimeCompare([]byte(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")), []byte(tok)) != 1 {
 		http.Error(w, "forbidden", 403)
 		return
 	}
@@ -81,15 +82,25 @@ func (s *server) handleUIAnswer(w http.ResponseWriter, r *http.Request) {
 	defer t.mu.Unlock()
 	title := ""
 	found := false
-	for _, l := range t.events {
+	note := func(l []byte) bool {
+		if !bytes.Contains(l, []byte(`"rux_ui"`)) {
+			return true
+		}
 		var se storedEvent
 		if json.Unmarshal(l, &se) != nil {
-			continue
+			return true
 		}
 		var e struct{ Type, UI, Title string }
 		if json.Unmarshal(se.Ev, &e) == nil && e.Type == "rux_ui" && e.UI == ui {
 			found, title = true, e.Title
 		}
+		return true
+	}
+	for _, l := range t.events {
+		note(l)
+	}
+	if !found && t.evBase > 0 { // an older UI: the log has it
+		t.diskReaderLocked().scan(note)
 	}
 	if !found {
 		httpErr(w, 404, "no such UI in this thread")

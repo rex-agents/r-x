@@ -37,7 +37,55 @@ phone (PWA) ──HTTPS (tailscale serve)──▶ rux serve        (Mac: web ap
   told too) and claude doesn't start in an empty directory. The next message tries the clone again,
   into a fresh directory beside the workspace; a directory that already has files is never replaced.
   A thread with no repo still starts in a new empty git repo.
-- Threads are stored in `~/.rux/threads/ID/` (`meta.json` and `events.jsonl`).
+- Threads are stored in `~/.rux/threads/ID/` (`meta.json`, `events.jsonl`, and `queued.jsonl`, the
+  messages queued for the runner, which its `rux_user` events are matched to).
+- The authority keeps only a thread's latest events in memory (up to 4000, and 16 MB of them, plus
+  any still waiting for the disk); the apps' earlier pages, and anything else that reaches back
+  further, are read from `events.jsonl`. At startup each log is read once for its totals (cost,
+  tokens, activity), and only its latest events are kept.
+- One event is at most 4 MB. A bigger one (a long tool output, a large image a tool read) is stored
+  cut down: its longest strings are shortened and its images replaced by a note saying how much was
+  left out. Files and screenshots a guest shares aren't events and have their own limits.
+- What a runner may add to a thread's log is limited: its agent's stream (Claude Code's stream-json,
+  or the codex bridge's) and the events about itself (`rux_user`, `rux_delivered`, `rux_setup`,
+  `rux_preparing`, `rux_checkout`, `rux_ready`, `rux_setup_failed`, `rux_error`, `rux_interrupt`,
+  `rux_claude_start`, `rux_stdout`, `rux_stderr`, `rux_exit`, `rux_native`, `rux_native_held`). Any
+  other `rux_` event from a runner is stored as an inert `rux_runner_event` that only names its type.
+  A runner's `rux_user` is shown from the message the server queued under that `mid` (stored with
+  `src` `rux`); one whose `mid` the server didn't queue, such as a turn typed in a native session and
+  imported on handback, is stored as `rux_imported` and shown as text the guest reported, not as
+  yours. A `rux_checkout` keeps its branch only if it's a valid branch name, and its dir only if it's
+  the dir rux gave the runner (a task agent's worktree, the local backend's checkout, rox's checkout)
+  or else a clean absolute path in the guest user's home. A log written by an older rux is read back
+  the same way, so turns it can't match (a manager's wake-ups from before v0.13.0, messages from
+  before v0.10.0) show as reported text. The web app draws `rux_` events only from `rux`, apart from
+  the runner's own.
+- The web app is served with a Content-Security-Policy: only its own scripts run (`index.html`'s inline
+  script by its hash), images, media and requests stay on the authority (plus `data:` and `blob:`
+  images), and only the app itself may frame it. Links and image sources from events and UI specs
+  must be http(s), a path on the authority, or (images) `data:image/…`; anything else isn't a link.
+- A removed thread's token no longer connects a runner or posts UI.
+- <a id="storage-and-delivery"></a>**Storage and delivery.** Every write to a thread's files is checked: `meta.json`,
+  `usage.json` and the runner's inbox go through a synced temporary file and a rename; `events.jsonl`, `outbox.jsonl` and
+  the runner's event log are appended to with checked writes, and a short write is cut back off. A failed write (a full
+  or read-only disk) marks the thread's storage degraded (`health.storage` in its summary, a banner in the apps) until
+  writes work again: events that couldn't be written wait in memory and are written in order before the next, and
+  `meta.json` is saved again. Loading a log drops a half-written last line. Event ids stay unique: ids lost before
+  they reached the disk become `rux_gap` placeholders (which the apps skip), and the web app reloads a thread if the
+  stream ever sends an id it has seen.
+- The runner nacks a message it can't store (`{"t":"nack","id","text"}`), and the server sends unacked messages again
+  every 30 seconds on a live connection; after 5 sends the thread shows `health.undelivered`. The runner reports its
+  guest's disk (`{"t":"health","info":{"free","total","read_only","error"}}`) when it connects, every minute and when a
+  write starts or stops failing; a read-only disk, a failing write or under 1 GB free shows as `health.runner`, with
+  **restart guest** (`POST /api/threads/{id}/restart`: `rox stop`, then `rox start` and the runner).
+- A thread that says `running` or `idle` with no runner connected (its `meta.json` couldn't be saved when the guest
+  stopped, say) isn't stuck: at startup, and every 2 minutes for threads whose runner has been away that long, the
+  authority asks `rox ls` about the guest. Stopped makes the thread `asleep`, gone makes it `lost`, running leaves it.
+  A message or `POST /api/threads/{id}/wake` for such a thread asks at once and starts the guest again; `/wake` takes
+  any thread whose runner is away.
+- The host's disk (`host.disk` and `host.disk_free`): under 5 GB or 5% free is a warning (a banner in the apps, a push,
+  the monitor); under 1 GB new threads and new guests are refused with HTTP 507. Messages to running threads still go
+  through. See [a full disk](troubleshooting.md#a-full-disk).
 - A thread starts from a repo (picked from your GitHub list, `owner/name`, or an HTTPS URL) or from a
   blank workspace (an empty git repo, for starting something new).
 - A thread's guest is stopped when it has been idle (`--sleep-after`) and started again by the next message.
@@ -126,13 +174,35 @@ The API (types in `authapi`): `GET /api/persona` returns `{"name","host_name","s
 on failure); `PUT /api/persona/mascot` keeps a previewed mascot; `DELETE /api/persona/mascot` resets.
 The TUI and the web app run the same setup through these calls.
 
+### Who may drive the web app
+
+The web app (the owner's and the [friend app](sharing.md) alike) checks every request before it reaches a
+handler:
+
+- **Same origin only for changes.** A request other than GET, HEAD or OPTIONS made by a browser must come
+  from the app's own pages: its `Sec-Fetch-Site` must be `same-origin` (or `none`), or, from a browser that
+  doesn't send that, its `Origin` must be the host and port it was sent to. Anything else gets 403, a page on
+  another port of the same `*.ts.net` name (a [review host](review.md), say) included. Requests without
+  those headers (the rux CLI and TUI, `curl`) aren't from a browser and pass, over the socket or loopback.
+- **JSON bodies.** Such a request with a body must have `Content-Type: application/json` (415 otherwise).
+- **Known host names.** The `Host` must be an IP address, `localhost`, a single-label name, a `*.ts.net`
+  name or one listed with `--allow-host` (421 otherwise), so a browser can't be pointed at the app under
+  someone else's DNS name. Add your own name with `--allow-host` if you front rux with something other than
+  `tailscale serve`.
+- **Headers.** Responses carry `X-Frame-Options: SAMEORIGIN` and `Content-Security-Policy: frame-ancestors
+  'self'` (only the app itself frames the app, for its agent panel), `X-Content-Type-Options: nosniff` and
+  `Referrer-Policy: same-origin`.
+
+The web app has no websockets of its own; the runner listener's is for guests and needs a thread token.
+
 ### Projects from a local directory
 
 `POST /api/projects {"dir": PATH}` makes a project from a git checkout on this machine, and
 `GET /api/fs/dirs?path=P&hidden=1` lists the folders under P (default `$HOME`; each has `name`, `path` and
 `git`; at most 500; dot-folders only with `hidden=1`; nothing outside the home directory, and symlinks that
 lead out of it are skipped). Both are **loopback-only**: they work over `~/.rux/authority.sock` or a direct
-connection from 127.0.0.1 or ::1, and answer 403 to anything that arrives through `tailscale serve` (its proxy
+connection from 127.0.0.1 or ::1 that isn't from a browser (no `Origin` or `Sec-Fetch-*` headers: a page open in a
+browser on this machine isn't necessarily yours), and answer 403 to anything that arrives through `tailscale serve` (its proxy
 headers give it away; the check doesn't depend on `--allow-user`), from the tailnet, or from another
 authority. A reverse proxy of your own on the same machine that sets no forwarding header would look local, so
 don't put one in front of rux. [Adding a project](projects-and-managers.md#adding-a-project) says what the
@@ -155,9 +225,8 @@ manager, with the same MCP tools a lead or manager thread has. Threads authentic
 - `DELETE /api/local/sessions` with the token ends it. `rux claude` and `rux codex` do this when the CLI exits.
 
 All three are **local-only**, with the same check as `/api/fs/dirs`: over `~/.rux/authority.sock` or straight
-from loopback, and 403 for anything through `tailscale serve` or another proxy that sets forwarding headers,
-from the tailnet, or from another authority (the pack proxy only forwards `/api/threads/…` and
-`/api/guests/…`). Requiring a local caller for the MCP calls too, not just for minting, means a token that
+from loopback without browser headers, and 403 for anything through `tailscale serve` or another proxy that sets forwarding headers,
+from the tailnet, or from another authority (the pack proxy only forwards reads of `/api/threads/…`). Requiring a local caller for the MCP calls too, not just for minting, means a token that
 leaks can't be used from elsewhere. Tokens are 256-bit random, kept only in memory (an authority restart ends
 every session), lapse after 12 hours unused, and aren't thread tokens, so the guest listener's `/mcp`
 refuses them. `rux claude` mints over the unix socket (mode 0600) and hands Claude Code the token in a
@@ -232,6 +301,7 @@ Open the `https://<machine>.<tailnet>.ts.net` URL on your phone, then Share → 
 | --- | --- | --- |
 | `--listen` | `127.0.0.1:7700` | the web app's address |
 | `--allow-user LOGIN` | | only this Tailscale login through `tailscale serve` (recommended) |
+| `--allow-host NAMES` | | comma-separated extra host names the web app is served at; IP addresses, `localhost`, single-label and `*.ts.net` names always work (see [who may drive the web app](#who-may-drive-the-web-app)) |
 | `--runner-listen` | `0.0.0.0:7701` | where guests' runners connect |
 | `--advertise HOST:PORT` | per runtime; see below | the address every local guest dials to reach the runner listener |
 | `--guest-cidrs` | the container network's subnet and this host's vmnet networks | networks allowed to reach the runner listener, replacing the defaults (loopback always allowed) |
@@ -242,6 +312,8 @@ Open the `https://<machine>.<tailnet>.ts.net` URL on your phone, then Share → 
 | `--claude BIN` | `claude` | only to list the models Claude Code offers |
 | `--memory` | `4G` | guest memory |
 | `--sleep-after DURATION` | `15m` | stop an idle thread's guest, and start it again on the next message; `0` keeps guests running |
+| `--files-per-thread SIZE` | `1G` | the most one thread's [shared files](screenshots-and-files.md#screenshots-and-files) may take together |
+| `--files-total SIZE` | `20G` | the most all threads' shared files may take together |
 | `--runner-bin PATH` | | the Linux `rux` served to guests |
 | `--github` | on | GitHub access for guests and the repo picker |
 | `--model-proxy` | on | serve `/proxy/NAME` for every [configured provider](credentials.md#the-model-proxy) (`anthropic`, `openai`, the other built-ins, `harness.json`'s) on the runner listener, and give guests those instead of model keys |
@@ -255,7 +327,9 @@ Open the `https://<machine>.<tailnet>.ts.net` URL on your phone, then Share → 
 | `--review-browser PATH` | the first Chromium or Chrome found | renders [note screenshots](review.md#screenshots); `none` turns them off |
 
 Guests run the Linux `rux` for their architecture. A release build downloads it from its own release
-the first time a guest asks, checks it against `checksums.txt`, and caches it in `~/.rux/runner/`.
+the first time a guest asks, checks it against the signed `checksums.txt` ([updates](updates.md#signed-checksums)), and caches it in `~/.rux/runner/`.
+The command that starts a runner carries the SHA-256 of the binary the authority serves for that guest, and the
+guest checks its download against it before running it.
 A development build serves `rux-linux-arm64` or `rux-linux-amd64` from beside `rux` (`make install`
 builds them).
 
@@ -327,11 +401,14 @@ the tailnet address). Without `~/.rux/quorum.json` it's a pack of one. `rux quor
 - `POST /api/threads` without `placement.local` asks the leader where to run (pinned by
   `placement.authority`, else the authority with the most free guest slots among those that can run a
   guest type the project's [zone](projects-and-managers.md#zoning-a-project) allows, from the `caps` each reports). If another authority is
-  chosen, the create is forwarded to it with the leader's term, which it checks (fencing), and its
-  thread is returned.
-- Every `/api/threads/{id}/...` request for a thread on another authority (events, events/page,
-  messages, interrupt, sub-agent paths, archive, destroy, ...) is proxied over the quorum link
-  (`/quorum/proxy/`, member credentials) to the owning authority, so any authority's API serves the whole pack.
+  chosen, the create is forwarded to it with the leader's placement, which it checks with the leader
+  (and its term: fencing) before it starts a sandboxed thread of its own, and its thread is returned.
+- A `GET` of a thread on another authority (the thread, events, events/page, assets, images, sub-agent
+  events, and a task's agents, diffs, results, usage and timeline) is proxied over the quorum link
+  (`/quorum/proxy/`, member credentials) to the owning authority, so any authority's API reads the whole pack.
+  Requests that act on a thread or guest (messages, interrupt, answers, pick, budget, share, archive, destroy,
+  guest actions) go to the authority that runs it: through another one they get 403 naming it. See
+  [quorum](quorum.md#threads-on-other-authorities).
 - Model keys come from the `leader` vault source (the vault host, over the quorum link, with the policy
   and audit of `rux quorum policy`) unless the thread, `--vault` or `authority.json` says `local`. The
   audit names every thread that uses a key: a cached use is reported to the vault host once per thread per 10 minutes.
@@ -340,7 +417,8 @@ Sub-agents a thread starts through `/mcp` are placed like any thread: anywhere i
 `start_thread` is given an `authority`. The child records its parent and the parent's authority
 (`parent`, `parent_authority` in `ThreadSummary`, and `depth`). A parent's `subagents` include children on
 other authorities; `read_thread`, `send_message`, `interrupt_thread` and `remove_thread` reach them over
-the quorum link (`/quorum/mcp`), their wake-ups go back to the parent's authority (`/quorum/wake`), and
+the quorum link (`/quorum/mcp`), their wake-ups go back to the parent's authority (`/quorum/wake`, accepted only
+from an authority the parent started a sub-agent on), and
 `/api/threads/{parent}/subagents/{id}/events[/page]` is proxied to the child's authority.
 `thread_stats` only covers local sub-agents.
 
@@ -353,7 +431,8 @@ any live thread's token and serves the same tools to all of them (`start_thread`
 its project; any other thread manages the sub-agents it started. Sub-agents are threads too (own guest,
 repo checked out, `parent` set); they show up in the parent's `subagents` in `/api/pack`, the parent is
 woken when one finishes a turn, and they can nest three deep. A sub-agent inherits its parent's engine,
-model and vault.
+model and vault unless `start_thread` sets them; a thread that starts agents is a task (see
+[below](#tasks-and-the-mcp-tools)).
 
 A thread's **engine** is chosen with `"engine"` on `POST /api/threads`:
 
@@ -374,6 +453,47 @@ speaks (`anthropic` or `openai`), so no `harness.json` goes into the guest.
 Thread and sub-agent guests are launched with `rox up --credentials=false --no-git-agent`, so rix pushes no
 Claude Code or Codex sign-in and no Git SSH agent into them (setup sync still applies); their models go through
 the proxy and git uses the GitHub token on demand ([credentials](credentials.md)).
+
+## Tasks and the MCP tools
+
+A **task** is a thread with **agents**: threads it started (`parent` = the task), by default in the task's
+guest, each in a workspace of its own
+([tasks and their agents](lead-and-sub-agents.md#tasks-and-their-agents),
+[workspaces and access](lead-and-sub-agents.md#workspaces-and-access)). A project's manager and the lead
+start plain workers; any other thread's `start_thread` starts an agent of its task. Nothing in the tools
+assumes what the agents are for: workflows live in skills ([built-in skills](lead-and-sub-agents.md#built-in-skills)).
+
+| Tool | Does |
+| --- | --- |
+| `start_thread` | as before, plus `name` (unique in the task, `[a-z0-9-]`; picked from the role or title if not given), `role` (a display label only), `engine` (`claude-code`, `codex` or `harness`; the parent's by default), `model`, `account` (`PROVIDER@NAME` or `NAME`; pinned when the agent starts; one of the project's `accounts` for that provider, the one its parent runs on, or `default`), `budget` (`{"usd", "tokens", "minutes", "turns"}`: `usd`, estimated at list prices, and `tokens` are enforced at the model proxy, `minutes` and `turns` shown; see [spend and budgets](spend.md)), `workspace` (`worktree`, the default: its own worktree and branch of the task's checkout in the task's guest; `shared`: the task's checkout itself; `none`: an empty folder in the task's guest; `own-guest`: a guest of its own; the project's `agent_workspace_default` applies when it's not given) and `access` (`write`, the default, or `read`: no editing tools, pushes refused; never inferred from the role). Memory is advisory: past the guest's, the reply warns and the agent still starts. A CLI the task's guest lacks is installed there first. The reply links the agent as `rux:thread/TASK/NAME`, and a note goes into the task's transcript. The `placement` of earlier builds still works (`shared` = `worktree`, `own` = `own-guest`). |
+| `wait_agents` | waits until the listed agents (`names`, by name or id; default all of the caller's) end their turn or need input (`until`: `all`, the default, or `any`), or `timeout_s` passes (default 600, at most 1800). Returns each agent's state (`done`, `needs_input`, `failed`, `asleep`, `removed`, or `working` on a timeout), its last message and its result. |
+| `report_result` | an agent records its result: `summary` (required), and optionally `fields` (name → text, number or yes/no, in order; up to 40), `links` (`[{"title", "url"}]`), `files` (paths in its workspace, shared from its guest), `status` (free text) and `branch` (display only). Calling it again replaces the result. The orchestrator's next wake-up includes it. Results saved by earlier builds load with their old parts as fields (`tests`, `diff`, `risks`, `recommends`). |
+| `task_results` | the results as text: each agent's summary, status, fields, links, files, workspace and branch, rux's own diff, estimated cost, tokens and time; the task's PR; the question waiting or the last answer; and the task's spend against its limit |
+| `request_decision` | the orchestrator only: `{"question", "options": [{"id", "label", "detail", "action"}], "default"}` (1–8 options; ids default to 1, 2, …) asks the user with a decision card and returns at once. `action` is `{"type": "open_pr", "agent"}` (the task's PR from the branch rux made for the agent; bound to its commit, head, base and repo as shown), `{"type": "stop_agents", "names"}` or `{"type": "none"}`. Only the owner's answer through the app counts ([who can answer](lead-and-sub-agents.md#who-can-answer)); rux runs the chosen action once and wakes the orchestrator with what the user chose and what happened. A new question replaces one waiting. |
+| `list_threads`, `read_thread` | show each agent's name, role, engine, budget and result, and a `spend:` line (estimate, plan, tokens by kind, budget used); `thread_id` also takes an agent's name |
+
+Depth limits and permissions are as for any sub-agent. Every engine's orchestrator can start agents: Codex
+threads reach rux's MCP server too (see [models](models.md)).
+
+The API (the agents' fields are `authapi.AgentSummary`; a thread's `name`, `role`, `budget` and `result`
+are in its `ThreadSummary` too, and a task's `agents`, with `step` and `tokens`, in `/api/pack`):
+
+| Endpoint | Does |
+| --- | --- |
+| `GET /api/threads/{id}/agents` | the roster: `{"task", "orchestrator", "agents", "spend"}`, the orchestrator and each agent as an `AgentSummary` (name, role, status, `needs_input`, engine, model, provider, account, step, tokens, cost, turns, guest, branch, budget, result, `usage`, and `workspace`, `access`, `worktree`, `base`, `work_branch` and `work`: its `commit` and `diff` from git), and `guest` when agents share the task's guest: `{"name", "memory", "cpus", "need", "writers", "readers", "warning"}` (bytes: the guest's memory and roughly what its agents need; `warning` when that's more, advisory). The task's `spend` against its limit is in `spend` ([spend and budgets](spend.md)). |
+| `GET /api/threads/{id}/agents/{name}/diff` | a worktree agent's diff: `{"agent", "branch", "base", "stat", "patch", "uncommitted", "truncated"}`, its branch against the task's base (`git diff base...branch`, the patch capped at 400 KB) and its worktree's `git status --short` |
+| `GET /api/threads/{id}/usage` | the thread's metered `usage` (tokens by kind, `usd` est., plan, per model, quota, `budget_pct`, `blocked`), its `budget`, and its task's `task` spend |
+| `POST /api/threads/{id}/budget` | `{"usd", "tokens"}` sets an agent's budget (0 removes one; `minutes` and `turns` are kept), or with `"task": true` the task's limit; refused calls go through again once it's raised |
+| `GET /api/threads/{id}/agents/stream` | SSE: `roster` (the roster, on connect and when it changes) and `timeline` (`{"ts"}`: fetch the timeline again) |
+| `GET /api/threads/{id}/timeline?mode=milestones\|steps&agent=NAME&before=MS&limit=N` | the combined timeline of the task and its agents, `{"items", "more"}`; `milestones` folds each agent's run of steps into one item |
+| `POST /api/threads/{id}/agents/interrupt` | `{"names": [...]}` interrupts those agents' turns (`orchestrator` is the task's own); no names interrupts the task and every agent |
+| `GET /api/threads/{id}/results` | the results, `authapi.TaskResults`: `columns` (each agent as an `AgentSummary` with its `result`, plus `working`, `elapsed_ms`, `diff` (rux's, from git; `known` once worked out), `diff_url` and `pr` when the task's PR has its work), `keys` (the union of the field names reported, in order), `compare` (two or more reported), `settled`, `decision` (the question waiting: `id`, `question`, `options` with each one's `does` and `bind`, `default`, `created`), `last_decision` (the last answer: `option`, `label`, `declined`, `action`, `result`, `error`), `pr` (the task's PR, `authapi.TaskPR`), `repo`, `base`, `base_commit` (pinned when the task started), `task_ref` (`rux/task-<id>`, when a worktree agent is in it) and `busy` |
+| `POST /api/threads/{id}/decision` | the owner's answer (friends and guests can't reach it): `{"id", "option"}` answers the decision waiting with that option and runs its action once; `{"id", "decline": true}` declines it. Answers the `DecisionOutcome` (`option`, `label`, `declined`, `action`, `result`, `error`). A wrong id, an unknown option, or an expired or used decision answers 409 and changes nothing; an action refused because what the card showed changed (`open_pr`'s commit, head, base or repo) uses the decision up and says why in `error`. Answers of one task run one at a time. A thread's `decision` and `task_pr` are in its `ThreadSummary` too |
+| `POST /api/threads/{agent}/messages` | as for any thread; on an agent it also puts a copy in the task's transcript as a note, and in the orchestrator's next wake-up |
+
+The pack stream adds `agent.status` (`{"task", "authority", "agent"}`), sent only when an agent's state,
+step, spend, turns or result changes, at most once a second per agent; the task's `thread.status` follows
+when an agent's status does.
 
 ## Not yet
 

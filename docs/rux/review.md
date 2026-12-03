@@ -157,7 +157,10 @@ the guest.
 That listener proxies to the same app and injects a small marker script instead of the overlay. It drives
 the browser over the DevTools protocol, waits for the marker (up to 3 seconds for a single-page app's
 element to appear), and captures the viewport. Two render at a time, each with a fresh profile that is then
-deleted. The Chromium sandbox stays on unless rux runs as root on Linux.
+deleted. The Chromium sandbox stays on unless rux runs as root on Linux. The page is the agent's app, so the browser
+reaches nothing on the authority's machine but that listener: all its traffic, loopback's included, goes
+through a small proxy of rux's that connects only to the listener or to public addresses (not loopback,
+private, link-local or tailnet ones), resolving names itself. QUIC and non-proxied WebRTC are off.
 
 **It's a fresh load of the page.** The browser sends the reviewer's cookies for the app, so a logged-in page
 or a cart looks as it did for them. It doesn't have their `localStorage`, open menus or form input, so a note
@@ -204,6 +207,12 @@ Reviews always have their own origin, separate from the rux app. That matters be
 adds your identity to every request on its port, so the app's own scripts must never run on the rux app's
 origin.
 
+On the tailnet listener, opening a review's link (`/__review/t/ID`) sets a cookie that names the review and
+your tailnet login, signed with the review host's key (`~/.rux/reviews/cookie.key`, made on first use). It
+lasts 30 days and only works for that login; open the link again for a new one. New reviews' ids carry 128
+random bits (earlier reviews keep theirs). The link's `next=` only takes a path on the review host (no scheme, host, whitespace, control
+characters or backslashes); anything else goes to `/`.
+
 ### Reviewer links
 
 **Share…** in the queue asks for:
@@ -241,21 +250,39 @@ wakes its guest, and sees a "waking the app" page that reloads by itself.
 
 The proxy:
 
-- gives the app its own `Host: localhost:PORT` and `Origin`, so dev servers' host and origin checks and HMR
+- gives the app its own `Host: localhost:PORT`, and its own `Origin` on requests from the review host's own
+  pages (same host and port), so dev servers' host and origin checks and HMR
   WebSockets work;
+- refuses (403) a request from any other page that changes something (anything but GET, HEAD and OPTIONS)
+  or opens a WebSocket: its `Sec-Fetch-Site` isn't `same-origin`, or its `Origin` isn't the review host's
+  own, a page on another port of the same name included. Other requests keep their `Origin` as it is, for
+  the app to judge;
 - points the app's absolute `http://localhost:PORT/…` links and redirects back at the review host;
 - asks for uncompressed HTML and adds the overlay's `<script>` before `</body>`; compressed pages pass through
   untouched;
 - adds `'self'` to the page's `script-src` and `connect-src`, or a nonce when it uses `'strict-dynamic'`, and
   changes nothing else in its CSP;
-- strips its own cookies and every `Tailscale-*` header, so the app never sees who the reviewer is.
+- strips its own cookies and every `Tailscale-*` header, so the app never sees who the reviewer is;
+- keeps each review's cookies to itself. Browsers keep cookies per hostname, not per port, so the review
+  host's name also carries cookies of other reviews and of anything else served on it. The cookies an app
+  sets are stored under a prefix of its review's own (`rv_<16 hex>_NAME`), and the app is sent only those,
+  under their own names; every other cookie stays out. A small script at the top of each page does the same
+  for `document.cookie`, so cookies set from JavaScript work too (the newer `cookieStore` API isn't covered);
+- drops the app's `Clear-Site-Data` and `Service-Worker-Allowed` headers, and refuses (403) to serve a
+  service worker script (a request with `Service-Worker: script`): all reviews on a listener share its
+  origin, so a worker would reach past its own review.
+
+**Reviews on one listener share browser storage.** They're all on the same origin, so apart from cookies
+(above) an app's `localStorage`, `IndexedDB` and caches are visible to the other apps reviewed on that
+listener in the same browser, and its scripts run on the same origin as theirs. Review apps you trust
+with each other on one authority, or use a separate browser profile.
 
 All of the review host's own paths are under `/__review/`, so the app's routes are left alone.
 
 ## Storage and API
 
 Reviews and their notes are kept in `~/.rux/reviews/reviews.json`, with up to 1,000 notes per review, and links
-in `~/.rux/reviews/links.json`. Screenshots are in the thread's own folder, in `review-shots`, and are deleted
+in `~/.rux/reviews/links.json`, with the cookie signing key beside them in `cookie.key`. Screenshots are in the thread's own folder, in `review-shots`, and are deleted
 with the thread. The thread's transcript records these events:
 - `rux_review`: started, updated, again or stopped;
 - `rux_review_note`;

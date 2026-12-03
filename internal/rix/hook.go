@@ -54,6 +54,12 @@ func Hook(event, name string, stdin io.Reader, stdout io.Writer) error {
 			return err
 		}
 	}
+	if name != "-" && (launch.Skills != nil || launch.SkillsFrom != "") {
+		// Likewise its skill choice: only these skills, from this folder, from now on.
+		if err := rememberSkills(g.Name, launch.Skills, launch.SkillsFrom); err != nil {
+			return err
+		}
+	}
 	reply := contract.Reply{Schema: contract.Schema}
 	out := &Outcome{}
 	write := func() error {

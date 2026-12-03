@@ -437,8 +437,15 @@ func syncCommand() *cobra.Command {
 		},
 	}
 	set.Flags().StringSliceVar(&mcp, "mcp", nil, "copy only these remote MCP servers")
-	c.AddCommand(set, &cobra.Command{Use: "show", Short: "show what guests get from this machine", Args: cobra.NoArgs,
+	var showJSON bool
+	showCmd := &cobra.Command{Use: "show", Short: "show what guests get from this machine", Args: cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
+			skills := ListSkills("")
+			if showJSON {
+				data, _ := json.MarshalIndent(map[string]any{"skills": skills}, "", "  ")
+				fmt.Println(string(data))
+				return nil
+			}
 			c, err := LoadConfig("")
 			if err != nil {
 				return err
@@ -457,8 +464,22 @@ func syncCommand() *cobra.Command {
 				ui.Card(AgentNames[name], "", []ui.Field{{Label: "Copies", Value: what}})
 				show(&Outcome{Warnings: out.Warnings})
 			}
+			for _, s := range skills {
+				for _, k := range s.Skipped {
+					if k.Why == "secret" {
+						ui.Warn("Secret found: %s/%s looks like %s, so it's never copied", s.Name, k.Path, k.What)
+					} else if k.Why == "link" {
+						ui.Warn("%s/%s links out of the skill's folder, so it's never copied", s.Name, k.Path)
+					}
+				}
+				if s.TooLarge {
+					ui.Warn("The %s skill is over %d MB or %d files, so guests don't get it", s.Name, MaxSkillBytes>>20, MaxSkillFiles)
+				}
+			}
 			return nil
-		}})
+		}}
+	showCmd.Flags().BoolVar(&showJSON, "json", false, "list this machine's skills, with what of each is left out, as JSON")
+	c.AddCommand(set, showCmd)
 	return c
 }
 
@@ -498,13 +519,14 @@ func setSync(agent string, s Sync) error {
 }
 
 func applyCommand() *cobra.Command {
-	var all, quiet bool
+	var all, quiet, setupOnly bool
 	var accounts []string
+	var skills, skillsFrom string
 	c := &cobra.Command{
 		Use:   "apply NAME|--all",
 		Short: "push credentials and agent setup into running guests",
 		Args:  cobra.MaximumNArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			if (len(args) == 1) == all {
 				return errors.New("Name a guest or pass --all")
 			}
@@ -540,7 +562,24 @@ func applyCommand() *cobra.Command {
 						return err
 					}
 				}
-				if err := Apply(name); err != nil {
+				if cmd.Flags().Changed("skills") || skillsFrom != "" {
+					var only *[]string
+					if cmd.Flags().Changed("skills") {
+						list, err := ParseSkillList(skills)
+						if err != nil {
+							return err
+						}
+						only = &list
+					}
+					if err := rememberSkills(name, only, skillsFrom); err != nil {
+						return err
+					}
+				}
+				apply := Apply
+				if setupOnly {
+					apply = ApplySetup
+				}
+				if err := apply(name); err != nil {
 					failed = append(failed, name)
 					ui.Warn("%s: %s", name, firstLine(err.Error()))
 				}
@@ -553,6 +592,9 @@ func applyCommand() *cobra.Command {
 	}
 	c.Flags().BoolVar(&all, "all", false, "every running guest on this machine")
 	c.Flags().StringArrayVar(&accounts, "account", nil, "sign an agent in with a named account from now on, such as claude=work (repeatable)")
+	c.Flags().StringVar(&skills, "skills", "", "copy only these skills from now on: a comma list of names, or none")
+	c.Flags().StringVar(&skillsFrom, "skills-from", "", "read skills from this folder (laid out like a home) instead of this machine's")
+	c.Flags().BoolVar(&setupOnly, "setup-only", false, "sync agent setup only: no credentials or Git identity")
 	c.Flags().BoolVar(&quiet, "quiet", false, "")
 	_ = c.Flags().MarkHidden("quiet")
 	return c
@@ -590,6 +632,27 @@ func Apply(name string) error {
 	show(out)
 	ui.Info("New shells get the credentials now. Agents that rex run starts get them after %s and %s",
 		ui.Code("rox stop "+name), ui.Code("rox start "+name))
+	return nil
+}
+
+// ApplySetup syncs agent setup (skills, instructions, MCP servers, settings) into a running guest,
+// and nothing else: no credentials go in. rux uses it to change a guest's skills between turns.
+func ApplySetup(name string) error {
+	g, err := Inspect(name)
+	if err != nil {
+		return err
+	}
+	c, err := LoadConfig("")
+	if err != nil {
+		return err
+	}
+	out := &Outcome{}
+	if len(g.Agents) > 0 {
+		if err := ui.Run("Syncing agent setup", "Synced agent setup", func(*ui.Step) error { return SyncSetup(c, g, out) }); err != nil {
+			return err
+		}
+	}
+	show(out)
 	return nil
 }
 
@@ -830,11 +893,7 @@ func configCommand() *cobra.Command {
 }
 
 func selfUpdateCommand(u *selfupdate.Updater) *cobra.Command {
-	var check bool
-	c := &cobra.Command{Use: "self-update", Short: "install the latest rix release", Args: cobra.NoArgs,
-		RunE: func(*cobra.Command, []string) error { return u.SelfUpdate(check) }}
-	c.Flags().BoolVar(&check, "check", false, "only say whether a newer release is out")
-	return c
+	return u.SelfUpdateCommand("install the latest rix release")
 }
 
 func migrateCommand() *cobra.Command {

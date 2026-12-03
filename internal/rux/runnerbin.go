@@ -1,10 +1,14 @@
 package rux
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 
@@ -110,4 +114,113 @@ func (s *server) runnerVersions() map[string]bool {
 		}
 	}
 	return out
+}
+
+var (
+	sumMu    sync.Mutex
+	sumCache = map[string]string{}
+)
+
+// fileSum is the SHA-256 of the file at path, in hex, cached by its size and modification
+// time; "" when it can't be read.
+func fileSum(path string) string {
+	info, err := os.Stat(path)
+	if err != nil {
+		return ""
+	}
+	key := fmt.Sprintf("%s@%d@%d", path, info.Size(), info.ModTime().UnixNano())
+	sumMu.Lock()
+	sum, ok := sumCache[key]
+	sumMu.Unlock()
+	if ok {
+		return sum
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return ""
+	}
+	sum = hex.EncodeToString(h.Sum(nil))
+	sumMu.Lock()
+	sumCache[key] = sum
+	sumMu.Unlock()
+	return sum
+}
+
+// runnerSums are the SHA-256s of the runner binaries a guest of runtime may download from
+// /dl/rux-runner, keyed OS/ARCH (guestOS, guestArch). The runner's start command checks its
+// download against them (runnerFetch), so a guest only runs the bytes this authority meant
+// to serve. A macOS guest gets the darwin runner; any other, linux. This machine's
+// architecture is fetched from the release if need be (the guest would ask for it anyway);
+// the other only for remote runtimes, whose machines may differ, or when it's already here.
+func (s *server) runnerSums(rt string) map[string]string {
+	goos := "linux"
+	if rt == "macos" {
+		goos = "darwin"
+	}
+	// A runtime this doesn't know (not a rux runtime) may be either OS: the other one's
+	// runners count too, when they're already here.
+	other := ""
+	if !runtimes[rt] && rt != "" && !strings.HasPrefix(rt, "container") {
+		other = "darwin"
+	}
+	out := map[string]string{}
+	add := func(goos, arch string, fetch bool) {
+		var path string
+		if fetch {
+			path, _ = s.runnerFor(goos, arch)
+		} else {
+			for _, p := range s.runnerCandidates(goos, arch) {
+				if isExecutable(p) {
+					path = p
+					break
+				}
+			}
+		}
+		if path == "" {
+			return
+		}
+		if sum := fileSum(path); sum != "" {
+			out[goos+"/"+arch] = sum
+		}
+	}
+	for _, arch := range []string{runtime.GOARCH, otherArch(runtime.GOARCH)} {
+		add(goos, arch, arch == runtime.GOARCH || remoteRuntime(rt))
+		if other != "" {
+			add(other, arch, false)
+		}
+	}
+	return out
+}
+
+func otherArch(arch string) string {
+	if arch == "amd64" {
+		return "arm64"
+	}
+	return "amd64"
+}
+
+// runnerFetch is the shell that downloads the runner from the authority to "$bin.$$" and
+// checks its SHA-256 against sums (runnerSums), removing it and failing when it doesn't
+// match or there's nothing to match it against.
+func runnerFetch(sums map[string]string) string {
+	keys := make([]string, 0, len(sums))
+	for k := range sums {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var cases strings.Builder
+	for _, k := range keys {
+		fmt.Fprintf(&cases, "%s) want=%s;; ", k, sums[k])
+	}
+	return `curl -fsSL "http://$srv/dl/rux-runner?os=$(uname -s)&arch=$(uname -m)" -o "$bin.$$"; ` +
+		`o=linux; [ "$(uname -s)" != Darwin ] || o=darwin; a=arm64; case "$(uname -m)" in x86_64|amd64) a=amd64;; esac; ` +
+		`want=; case "$o/$a" in ` + cases.String() + `esac; ` +
+		`got=$( (sha256sum "$bin.$$" 2>/dev/null || shasum -a 256 "$bin.$$") | cut -d' ' -f1); ` +
+		`if [ -z "$want" ] || [ "$got" != "$want" ]; then rm -f "$bin.$$"; ` +
+		`echo "rux: the runner downloaded for $o/$a doesn't match the SHA-256 the authority sent" >&2; exit 1; fi; `
 }

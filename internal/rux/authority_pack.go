@@ -225,7 +225,7 @@ func (s *server) localHost() authapi.HostInfo {
 			h.Load = oh.Load[0]
 		}
 	}
-	h.Disk, h.DiskFree = homeDisk()
+	h.Disk, h.DiskFree = hostDiskSpace()
 	// One guest per CPU, and per 4 GiB of memory (slotMem, the default guest size).
 	h.GuestsMax = h.CPUs
 	if h.Mem > 0 {
@@ -316,16 +316,19 @@ func (s *server) threadSummaries() []authapi.ThreadSummary {
 	s.mu.Unlock()
 	metas := make([]threadMeta, len(ts))
 	costs := make([]threadCost, len(ts))
+	ags := make([]authapi.AgentSummary, len(ts))
 	now := time.Now()
 	for i, t := range ts {
 		t.mu.Lock()
-		metas[i], costs[i] = t.meta, t.costsLocked(now)
+		metas[i], costs[i], ags[i] = t.meta, t.costsLocked(now), s.agentSummaryLocked(t)
 		t.mu.Unlock()
 	}
 	children := map[string][]authapi.SubAgentSummary{}
-	for _, m := range metas {
+	agents := map[string][]authapi.AgentSummary{}
+	for i, m := range metas {
 		if m.Parent != "" && (m.ParentAuthority == "" || m.ParentAuthority == s.authName()) {
 			children[m.Parent] = append(children[m.Parent], authapi.SubAgentSummary{ID: m.ID, Name: m.Title, Status: m.Status, Guest: m.Guest, Authority: s.authName()})
+			agents[m.Parent] = append(agents[m.Parent], ags[i])
 		}
 	}
 	out := make([]authapi.ThreadSummary, len(metas))
@@ -336,6 +339,8 @@ func (s *server) threadSummaries() []authapi.ThreadSummary {
 	sort.Slice(order, func(a, b int) bool { return metas[order[a]].Updated.After(metas[order[b]].Updated) })
 	for n, i := range order {
 		out[n] = s.summarize(metas[i], costs[i], children[metas[i].ID])
+		out[n].Step, out[n].Tokens, out[n].Agents = ags[i].Step, ags[i].Tokens, sortAgents(agents[metas[i].ID])
+		s.addSpend(ts[i], &out[n], ags[i])
 	}
 	return out
 }
@@ -358,16 +363,17 @@ func (s *server) summarize(m threadMeta, cost threadCost, subs []authapi.SubAgen
 		SubAgents: subs, Cost: cost.Total, CostToday: cost.Today, CostWeek: cost.Week, Updated: m.Updated.UTC().Format(time.RFC3339),
 		Parent: m.Parent, ParentAuthority: parentAuth, Kind: publicKind(&m), Created: m.Created.UTC().Format(time.RFC3339),
 		ZoneFlag: s.zoneFlagOf(&m), CPUs: m.CPUs, Memory: m.Memory, Model: m.Model, Effort: m.Effort, Engine: m.Engine,
-		Provider: s.threadProvider(&m), Account: s.threadAccount(&m),
+		Provider: s.threadProvider(&m), Account: s.threadAccount(&m), Name: m.Name, Role: m.Role, Budget: m.Budget, Result: m.Result, Decision: m.Decision, PR: m.PR,
 	}
 }
 
 // summaryOf summarizes one thread.
 func (s *server) summaryOf(t *thread) authapi.ThreadSummary {
 	t.mu.Lock()
-	m, cost := t.meta, t.costsLocked(time.Now())
+	m, cost, self, health := t.meta, t.costsLocked(time.Now()), s.agentSummaryLocked(t), t.healthLocked()
 	t.mu.Unlock()
 	var subs []authapi.SubAgentSummary
+	var agents []authapi.AgentSummary
 	s.mu.Lock()
 	for _, c := range s.threads {
 		if c == t {
@@ -376,19 +382,34 @@ func (s *server) summaryOf(t *thread) authapi.ThreadSummary {
 		c.mu.Lock()
 		if c.meta.Parent == m.ID && (c.meta.ParentAuthority == "" || c.meta.ParentAuthority == s.authName()) {
 			subs = append(subs, authapi.SubAgentSummary{ID: c.meta.ID, Name: c.meta.Title, Status: c.meta.Status, Guest: c.meta.Guest, Authority: s.authName()})
+			agents = append(agents, s.agentSummaryLocked(c))
 		}
 		c.mu.Unlock()
 	}
 	s.mu.Unlock()
-	return s.summarize(m, cost, subs)
+	sum := s.summarize(m, cost, subs)
+	sum.Step, sum.Tokens, sum.Agents, sum.Health = self.Step, self.Tokens, sortAgents(agents), health
+	s.addSpend(t, &sum, self)
+	return sum
 }
 
 // attach wires a thread's events and status changes into the pack stream.
 func (s *server) attach(t *thread) {
 	t.mu.Lock()
 	id := t.meta.ID
+	rkey := s.rosterKeyLocked(t)
 	t.onEvent = func(line []byte) {
 		s.pushObserve(t, line) // needs input, finished, errored: Web Push (push.go)
+		// Rosters (task.go): only what a roster shows, coalesced; and the task pages watching.
+		if k := s.rosterKeyLocked(t); k != rkey {
+			rkey = k
+			s.rosterChanged(t)
+		} else {
+			s.taskPoke(id)
+			if t.meta.Parent != "" {
+				s.taskPoke(t.meta.Parent)
+			}
+		}
 		if !s.hub.active() {
 			return
 		}
@@ -480,14 +501,20 @@ type threadView struct {
 	Cost      float64                   `json:"cost"`
 	Provider  string                    `json:"provider,omitempty"` // the proxy provider its model uses
 	Account   string                    `json:"account,omitempty"`  // the named account its model uses, "" for the default
+	Agents    []authapi.AgentSummary    `json:"agents,omitempty"`   // a task's agents (task.go)
+	Step      string                    `json:"step,omitempty"`
+	Tokens    int64                     `json:"tokens,omitempty"`
+	Health    *authapi.ThreadHealth     `json:"health,omitempty"` // storage.go
 }
 
 func (s *server) viewOf(t *thread) threadView {
 	sum := s.summaryOf(t)
 	sum.SubAgents = append(sum.SubAgents, s.remoteChildren(context.Background())[sum.ID]...)
+	sum.Agents = sortAgents(append(sum.Agents, s.remoteAgents(context.Background(), sum.ID)...))
 	m := t.view()
 	m.ZoneFlag = sum.ZoneFlag
-	return threadView{threadMeta: m, Authority: sum.Authority, Placement: sum.Placement, SubAgents: sum.SubAgents, Cost: sum.Cost, Provider: sum.Provider, Account: sum.Account}
+	return threadView{threadMeta: m, Authority: sum.Authority, Placement: sum.Placement, SubAgents: sum.SubAgents, Cost: sum.Cost, Provider: sum.Provider, Account: sum.Account,
+		Agents: sum.Agents, Step: sum.Step, Tokens: sum.Tokens, Health: sum.Health}
 }
 
 // subAgent serves a thread's sub-agent through one of the thread handlers: the sub-agent must

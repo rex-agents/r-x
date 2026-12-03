@@ -77,27 +77,31 @@ func (r *runner) loadInbox() {
 	}
 }
 
-// accept stores a message from the server, and reports whether it's safe to ack: it's on
-// disk, or it was taken before.
-func (r *runner) accept(m wireMsg) bool {
+// accept stores a message from the server. nil means it's safe to ack: it's on disk, or it was
+// taken before. errNoAck: it has no id, so it's in memory only. Any other error says why it
+// couldn't be stored (a full or read-only disk); the server is told and sends it again.
+func (r *runner) accept(m wireMsg) error {
 	r.inMu.Lock()
 	defer r.inMu.Unlock()
 	im := inboxMsg{msg: m}
 	if msgIDRe.MatchString(m.ID) {
 		if r.seen[m.ID] || r.queued[m.ID] {
 			r.nudgeRetry()
-			return true
+			return nil
 		}
 		if err := os.MkdirAll(r.inboxDir(), 0o700); err != nil {
 			log.Printf("runner: inbox: %v", err)
-			return false
+			r.noteWrite("the inbox", err)
+			return fmt.Errorf("storing the message in the guest: %s", diskErrText(err))
 		}
 		r.inSeq = max(r.inSeq+1, time.Now().UnixNano())
 		im.file = filepath.Join(r.inboxDir(), fmt.Sprintf("%020d-%s.json", r.inSeq, m.ID))
 		if err := writeFileSync(im.file, m); err != nil {
 			log.Printf("runner: storing message %s: %v", m.ID, err)
-			return false // not acked, so the server sends it again
+			r.noteWrite("the inbox", err)
+			return fmt.Errorf("storing the message in the guest: %s", diskErrText(err)) // not acked: sent again
 		}
+		r.noteWrite("the inbox", nil)
 		r.queued[m.ID] = true
 	}
 	r.inQ = append(r.inQ, im)
@@ -106,7 +110,10 @@ func (r *runner) accept(m wireMsg) bool {
 	default:
 	}
 	r.nudgeRetry()
-	return im.file != ""
+	if im.file == "" {
+		return errNoAck
+	}
+	return nil
 }
 
 // nudgeRetry makes a failed workspace setup run again; a message is a reason to try.
@@ -122,30 +129,7 @@ func writeFileSync(path string, v any) error {
 	if err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(b); err != nil {
-		f.Close()
-		os.Remove(tmp)
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		os.Remove(tmp)
-		return err
-	}
-	if err := f.Close(); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		return err
-	}
-	syncDir(filepath.Dir(path))
-	return nil
+	return writeDurable(path, b, 0o600)
 }
 
 // syncDir makes a new or renamed file's directory entry durable, where the filesystem allows.

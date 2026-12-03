@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"golang.org/x/term"
+
+	"github.com/rex-agents/r-x/internal/termtext"
 )
 
 // rux claude and rux codex run Claude Code or Codex in this terminal, on this machine, as the
@@ -160,6 +162,7 @@ func localCall(base, method, path, token string, in, out any) error {
 	}
 	defer resp.Body.Close()
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	data = termtext.CleanJSON(data) // no terminal control sequences in what gets printed
 	if resp.StatusCode/100 != 2 {
 		var e struct{ Error string }
 		if json.Unmarshal(data, &e) == nil && e.Error != "" {
@@ -168,7 +171,7 @@ func localCall(base, method, path, token string, in, out any) error {
 		if resp.StatusCode == 404 && method == "POST" {
 			return fmt.Errorf("the running authority is older than this rux; restart it (rux authority stop)")
 		}
-		return fmt.Errorf("%s: %s", resp.Status, strings.TrimSpace(string(data)))
+		return fmt.Errorf("%s", termtext.Clean(resp.Status+": "+strings.TrimSpace(string(data))))
 	}
 	if out != nil {
 		return json.Unmarshal(data, out)

@@ -1,0 +1,577 @@
+package rux
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rex-agents/r-x/internal/rux/authapi"
+)
+
+// appendAt stores an event as if it happened at ts, for fixtures with a past.
+func appendAt(th *thread, ts time.Time, ev string) {
+	th.mu.Lock()
+	defer th.mu.Unlock()
+	se := storedEvent{ID: int64(len(th.events)) + 1, TS: ts.UnixMilli(), Src: "runner", Ev: json.RawMessage(ev)}
+	line, _ := json.Marshal(se)
+	th.events = append(th.events, line)
+	th.logf.Write(append(line, '\n'))
+	th.addCost(line)
+	th.noteRoster(se.Ev)
+	th.statusFromEventLocked(se.Ev)
+}
+
+// taskDemo is a task like the mockups' (docs/research/multi-agent-mockups/thread.html): an
+// orchestrator, Claude Code and Codex implementers, and a reviewer on the harness.
+func taskDemo(t *testing.T) (*server, map[string]*thread) {
+	s, _, _ := testServer(t)
+	s.name = "jarvis" // past the first-run setup
+	s.projects = map[string]*project{"acme/shop": {ID: "acme/shop", Name: "acme/shop", Repo: "https://github.com/acme/shop.git"}}
+	now := time.Now()
+	at := func(min float64) time.Time { return now.Add(-time.Duration(min * float64(time.Minute))) }
+	mk := func(m threadMeta) *thread {
+		m.Project, m.Token, m.PromptSent, m.Backend = "acme/shop", m.ID+"-tok", true, "rox"
+		th := taskThread(t, s, m)
+		th.mu.Lock()
+		th.send = make(chan wireMsg, 100) // connected
+		th.mu.Unlock()
+		return th
+	}
+	task := mk(threadMeta{ID: "T", Title: "Fix multi-currency rounding in cart totals", Branch: "task/cart-rounding", Model: "opus", Status: "idle", Created: at(17)})
+	impl := mk(threadMeta{ID: "A", Title: "Claude's try", Name: "impl-claude", Role: "implementer", Parent: "T", Model: "opus", Status: "idle", Created: at(14), Accounts: map[string]string{"anthropic": "work"},
+		Branch: "task/cart-rounding.claude", Budget: nil})
+	codex := mk(threadMeta{ID: "B", Title: "Codex's try", Name: "impl-codex", Role: "implementer", Parent: "T", Model: "codex/gpt-5.5", Status: "idle", Created: at(13.9), Accounts: map[string]string{"openai": "client-x"}})
+	critic := mk(threadMeta{ID: "C", Title: "review both", Name: "critic", Role: "reviewer", Parent: "T", Engine: "harness", Model: "deepseek/v4", Status: "provisioning", Created: at(13.8)})
+
+	appendAt(task, at(17), `{"type":"rux_user","text":"/bake-off Cart totals are off by a cent when a percentage discount applies to a EUR cart shown in USD. Fix it, with a regression test. Have Claude and Codex both try; deepseek reviews."}`)
+	appendAt(task, at(16), `{"type":"assistant","message":{"content":[{"type":"text","text":"Plan: the bug is in `+"`cart.Total`"+`, which converts each line and rounds per line before summing. I'm starting two implementers on their own guests and a reviewer for after."}]}}`)
+	appendAt(task, at(14), `{"type":"rux_agent","op":"spawn","name":"impl-claude","id":"A","role":"implementer"}`)
+	appendAt(task, at(13.9), `{"type":"rux_agent","op":"spawn","name":"impl-codex","id":"B","role":"implementer"}`)
+	appendAt(task, at(13.8), `{"type":"rux_agent","op":"spawn","name":"critic","id":"C","role":"reviewer"}`)
+	appendAt(task, at(13.7), `{"type":"result","subtype":"success","duration_ms":200000,"total_cost_usd":0.41,"usage":{"input_tokens":30000,"output_tokens":8000}}`)
+	appendAt(task, at(13.6), `{"type":"rux_user","text":"[rux] wake"}`)
+	appendAt(task, at(13.5), `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"w1","name":"mcp__rux__wait_agents","input":{"names":["impl-claude","impl-codex"]}}]}}`)
+
+	appendAt(impl, at(14), `{"type":"rux_user","text":"Fix rounding in cart.Total for converted carts with percentage discounts. Add a regression test for EUR→USD with 15% off. Report: diff summary, test output, risks."}`)
+	appendAt(impl, at(13.5), `{"type":"assistant","message":{"content":[{"type":"text","text":"I'll read the cart code and find every caller of `+"`Money.Round`"+` before changing anything."}]}}`)
+	for i, st := range [][2]string{{"Read", "cart/total.go"}, {"Read", "cart/money.go"}, {"Grep", "Round\\\\( in **/*.go"}, {"Edit", "cart/total.go"}, {"Write", "cart/total_rounding_test.go"}} {
+		key := map[string]string{"Read": "file_path", "Grep": "pattern", "Edit": "file_path", "Write": "file_path"}[st[0]]
+		appendAt(impl, at(13-float64(i)), fmt.Sprintf(`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"a%d","name":%q,"input":{%q:%q}}]}}`, i, st[0], key, st[1]))
+		appendAt(impl, at(12.9-float64(i)), fmt.Sprintf(`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a%d","content":"ok"}]}}`, i))
+	}
+	appendAt(impl, at(7), `{"type":"result","subtype":"success","duration_ms":400000,"total_cost_usd":1.62,"usage":{"input_tokens":4000,"output_tokens":20000,"cache_read_input_tokens":171000,"cache_creation_input_tokens":9000}}`)
+	appendAt(impl, at(6.9), `{"type":"rux_user","text":"Run the tests."}`)
+	appendAt(impl, at(1), `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"a9","name":"Bash","input":{"command":"go test ./cart/... -run Rounding"}}]}}`)
+
+	appendAt(codex, at(13.9), `{"type":"rux_user","text":"Fix rounding in cart.Total (Codex's try)."}`)
+	appendAt(codex, at(12), `{"type":"assistant","message":{"content":[{"type":"text","text":"The rounding should happen once, in the display currency, after the discount. I'm adding a `+"`Money.SumExact`"+` that keeps minor units as `+"`big.Rat`"+` until the end."}]}}`)
+	appendAt(codex, at(11), `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"c1","name":"shell","input":{"command":"rg -n \"Round\\(\" cart/ pricing/"}}]}}`)
+	appendAt(codex, at(10.9), `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"c1","content":"ok"}]}}`)
+	appendAt(codex, at(2), `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"c2","name":"apply_patch","input":{"target":"cart/money.go"}}]}}`)
+	appendAt(task, at(3), `{"type":"rux_agent","op":"message","from":"you","to":"impl-codex","id":"B","text":"Also cover JPY (no minor units)."}`)
+	_ = critic
+	for _, th := range []*thread{task, impl, codex} {
+		th.mu.Lock()
+		th.meta.Status = "running"
+		th.saveMeta()
+		th.mu.Unlock()
+	}
+	return s, map[string]*thread{"T": task, "A": impl, "B": codex, "C": critic}
+}
+
+// The task page in headless Chrome: the roster, the timeline and its filters, drill-down into an
+// agent and esc back, a message to one agent with @name, the roster drawn only on status changes,
+// and the phone's one-line roster.
+func TestWebTaskPage(t *testing.T) {
+	s, th := taskDemo(t)
+	app, _ := s.routes()
+	if addr := os.Getenv("RUX_TASK_DEMO"); addr != "" { // a long-running demo, for screenshots
+		ln, err := net.Listen("tcp", addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("demo on http://%s/#/t/T", addr)
+		go http.Serve(ln, app)
+		time.Sleep(20 * time.Minute)
+		return
+	}
+	srv := httptest.NewServer(s.userOnly(app)) // with the web app's request checks, as rux serve has
+	t.Cleanup(srv.Close)
+	b := startChrome(t)
+	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": false})
+	b.call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `window.__errs = []; addEventListener("error", e => __errs.push(e.message)); addEventListener("unhandledrejection", e => __errs.push(String(e.reason)));`})
+	b.navigate(srv.URL + "/#/t/T")
+	waitJS := func(what, expr string) {
+		t.Helper()
+		for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+			var ok bool
+			b.eval(expr, &ok)
+			if ok {
+				return
+			}
+		}
+		var page string
+		b.eval(`location.hash + " errors: " + JSON.stringify(window.__errs) + " strip: " + document.querySelector("#tstrip").outerHTML.slice(0, 600) + " main: " + document.querySelector("#main").innerText.slice(0, 600)`, &page)
+		t.Fatalf("timed out waiting for %s; page: %s", what, page)
+	}
+	strs := func(expr string) []string {
+		var v []string
+		b.eval(expr, &v)
+		return v
+	}
+
+	// The roster: the orchestrator first, then the agents in the order they started.
+	waitJS("the roster", `document.querySelectorAll("#tstrip .acard").length === 4`)
+	if got := strings.Join(strs(`[...document.querySelectorAll("#tstrip .acard")].map(e => e.dataset.agent)`), ","); got != "orchestrator,impl-claude,impl-codex,critic" {
+		t.Errorf("roster: %s", got)
+	}
+	card := strs(`[...document.querySelectorAll('#tstrip .acard[data-agent="impl-claude"] > div')].map(e => e.textContent)`)
+	if j := strings.Join(card, " | "); !strings.Contains(j, "implementer") || !strings.Contains(j, "claude-code · opus") || !strings.Contains(j, "anthropic@work") ||
+		!strings.Contains(j, "Bash go test ./cart/... -run Rounding") || !strings.Contains(j, "$1.62") || !strings.Contains(j, "204k tok") {
+		t.Errorf("impl-claude's card: %s", j)
+	}
+	if j := strings.Join(strs(`[...document.querySelectorAll('#tstrip .acard[data-agent="critic"] > div')].map(e => e.textContent)`), " | "); !strings.Contains(j, "harness · deepseek/v4") || !strings.Contains(j, "starting") {
+		t.Errorf("critic's card: %s", j)
+	}
+
+	// The timeline: your message, the orchestrator's plan, the starts, each agent's lane, the direct message.
+	waitJS("the timeline", `document.querySelectorAll(".tl .lane").length >= 3`)
+	lanes := strings.Join(strs(`[...document.querySelectorAll(".tl .lane")].map(e => e.dataset.agent)`), ",")
+	if !strings.Contains(lanes, "orchestrator") || !strings.Contains(lanes, "impl-claude") || !strings.Contains(lanes, "impl-codex") {
+		t.Errorf("lanes: %s", lanes)
+	}
+	tlText := strings.Join(strs(`[document.querySelector(".tl").innerText]`), "")
+	for _, want := range []string{"/bake-off Cart totals", "Plan: the bug is in", "started 3 agents", "you → impl-codex: Also cover JPY", "open impl-claude ›", "Money.SumExact"} {
+		if !strings.Contains(tlText, want) {
+			t.Errorf("timeline lacks %q:\n%s", want, tlText)
+		}
+	}
+
+	// No stray "null" anywhere: DOM append and replaceChildren print a null child as text.
+	if page := strings.Join(strs(`[document.body.innerText]`), ""); regexp.MustCompile(`(^|\s)null(\s|$)`).MatchString(page) {
+		t.Errorf("the task page shows a stray null:\n%s", page)
+	}
+
+	// Filter: one agent, then every step.
+	b.eval(`[...document.querySelectorAll(".tfilter button")].find(e => e.textContent === "impl-claude").click()`, nil)
+	waitJS("the filter", `[...document.querySelectorAll(".tl .lane")].every(e => e.dataset.agent === "impl-claude") && document.querySelectorAll(".tl .lane").length > 0`)
+	milestones := b.evalInt(`document.querySelectorAll(".tl .lstep").length`)
+	b.eval(`[...document.querySelectorAll(".tfilter button")].find(e => e.textContent === "every step").click()`, nil)
+	waitJS("every step", fmt.Sprintf(`document.querySelectorAll(".tl .lstep").length > %d`, milestones))
+	b.eval(`[...document.querySelectorAll(".tfilter button")].find(e => e.textContent === "all agents").click()`, nil)
+	b.eval(`[...document.querySelectorAll(".tfilter button")].find(e => e.textContent === "milestones").click()`, nil)
+	waitJS("all agents again", `new Set([...document.querySelectorAll(".tl .lane")].map(e => e.dataset.agent)).size >= 3`)
+
+	// Text and events that change no status never redraw the roster; a new step redraws one card.
+	b.eval(`window.__rosterRenders = 0`, nil)
+	for i := 0; i < 30; i++ {
+		emit(th["A"], fmt.Sprintf(`{"type":"assistant","message":{"content":[{"type":"text","text":"still reading %d"}]}}`, i))
+	}
+	waitJS("the timeline to update", `document.querySelector(".tl").innerText.includes("still reading 29")`)
+	time.Sleep(1500 * time.Millisecond)
+	if n := b.evalInt(`window.__rosterRenders`); n != 0 {
+		t.Errorf("text redrew the roster %d times", n)
+	}
+	emit(th["A"], `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"z1","name":"Edit","input":{"file_path":"cart/total.go"}}]}}`)
+	waitJS("the new step", `document.querySelector('#tstrip .acard[data-agent="impl-claude"] .a3').textContent.includes("Edit cart/total.go")`)
+	time.Sleep(1500 * time.Millisecond)
+	if n := b.evalInt(`window.__rosterRenders`); n != 1 {
+		t.Errorf("a step redrew %d cards, want 1", n)
+	}
+
+	// A result shows on the card and in the timeline.
+	if _, err := s.callManagerTool(th["B"], "report_result", json.RawMessage(`{"summary":"SumExact keeps big.Rat until the end.","status":"done","fields":{"tests":"41 passed","diff":"+64 -12"}}`)); err != nil {
+		t.Fatal(err)
+	}
+	waitJS("the result", `document.querySelector(".tl").innerText.includes("reported its result") && document.querySelector('#tstrip .acard[data-agent="impl-codex"]').textContent.includes("+64 -12")`)
+
+	// @name sends to one agent; the orchestrator gets a note, not a message.
+	b.eval(`(() => { const ed = document.querySelector("#ftr .ProseMirror"); ed.focus(); document.execCommand("insertText", false, "@impl-codex use banker's rounding"); })()`, nil)
+	waitJS("the send button", `!document.querySelector("#ftr .sendup").disabled`)
+	b.eval(`document.querySelector("#ftr .sendup").click()`, nil)
+	waitJS("the note", `document.querySelector(".tl").innerText.includes("impl-codex: use banker's rounding")`)
+	if outboxLen(th["T"]) != 0 {
+		t.Error("the orchestrator got the message as a turn")
+	}
+	if !strings.Contains(lastOutboxText(th["B"]), "use banker's rounding") || strings.Contains(lastOutboxText(th["B"]), "@impl-codex") {
+		t.Errorf("impl-codex got %q", lastOutboxText(th["B"]))
+	}
+
+	// Drill-down: a card opens the agent; its chips and side panel; esc goes back to the task.
+	b.eval(`document.querySelector('#tstrip .acard[data-agent="impl-codex"]').click()`, nil)
+	waitJS("the agent's page", `location.hash === "#/t/T/a/impl-codex" && document.querySelectorAll("#tstrip .achip").length === 5 && !!document.querySelector(".agside .akv") && document.querySelector(".agside").offsetWidth > 200`)
+	waitJS("its transcript", `document.querySelector(".tx").innerText.includes("Money.SumExact")`)
+	side := strings.Join(strs(`[document.querySelector(".agside").innerText]`), "")
+	for _, want := range []string{"implementer", "codex", "gpt-5.5", "client-x", "SumExact keeps big.Rat", "41 passed"} {
+		if !strings.Contains(side, want) {
+			t.Errorf("side panel lacks %q:\n%s", want, side)
+		}
+	}
+	if cur := strs(`[...document.querySelectorAll('#tstrip .achip[aria-current="true"]')].map(e => e.textContent)`); len(cur) != 1 || !strings.HasPrefix(cur[0], "impl-codex") {
+		t.Errorf("current chip: %v", cur)
+	}
+	b.eval(`document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "]", bubbles: true }))`, nil)
+	waitJS("] to the next agent", `location.hash === "#/t/T/a/critic"`)
+	b.eval(`document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`, nil)
+	waitJS("esc back to the task", `location.hash === "#/t/T" && document.querySelectorAll("#tstrip .acard").length === 4`)
+
+	// The phone: one line per agent.
+	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": true})
+	b.navigate(srv.URL + "/?phone#/t/T")
+	waitJS("the phone roster", `document.querySelectorAll("#tstrip .mroster .mrow").length === 4 && !document.querySelector("#tstrip .acard")`)
+	if w := b.evalInt(`document.documentElement.scrollWidth`); w > 390 {
+		var wide []string
+		b.eval(`[...document.querySelectorAll("body *")].filter(e => e.getBoundingClientRect().right > 391).slice(0, 8).map(e => e.tagName + "." + e.className + " " + Math.round(e.getBoundingClientRect().right))`, &wide)
+		t.Errorf("the phone page is %dpx wide", w)
+		t.Logf("too wide: %v", wide)
+	}
+}
+
+func lastOutboxText(th *thread) string {
+	th.mu.Lock()
+	defer th.mu.Unlock()
+	if len(th.outbox) == 0 {
+		return ""
+	}
+	return th.outbox[len(th.outbox)-1].Msg.Text
+}
+
+// researchDemo is a research fan-out (the /research skill): three scouts with no checkout
+// (workspace none) in the task's guest, on three engines, each reporting the fields the
+// orchestrator asked for (answer, confidence, sources, monthly cost, open questions) plus links
+// and a shared file; then the orchestrator asks the user which way to go. Nothing in it is code.
+func researchDemo(t *testing.T) (*server, map[string]*thread) {
+	s, _, _ := testServer(t)
+	s.name, s.memory = "jarvis", "4G"
+	s.projects = map[string]*project{"acme/billing": {ID: "acme/billing", Name: "acme/billing", Repo: "https://github.com/acme/billing.git"}}
+	now := time.Now()
+	at := func(min float64) time.Time { return now.Add(-time.Duration(min * float64(time.Minute))) }
+	const guest = "rv-billing-0123456789ab"
+	mk := func(m threadMeta) *thread {
+		m.Project, m.Token, m.PromptSent, m.Backend, m.Guest = "acme/billing", m.ID+"-tok", true, "rox", guest
+		if m.Parent != "" {
+			m.Placement, m.Workspace, m.SharedGuest, m.Worktree = "shared", authapi.WorkspaceNone, true, "/home/u/work/rux-R-"+m.Name
+		}
+		th := taskThread(t, s, m)
+		th.mu.Lock()
+		th.send = make(chan wireMsg, 100)
+		th.mu.Unlock()
+		return th
+	}
+	task := mk(threadMeta{ID: "R", Title: "Which job queue for billing retries?", Branch: "main", WorkDir: "/home/u/work/billing", Model: "opus", Status: "idle", Created: at(26)})
+	pg := mk(threadMeta{ID: "P", Title: "Postgres as the queue", Name: "scout-pg", Role: "researcher", Parent: "R", Model: "opus", Status: "idle", Created: at(24)})
+	nats := mk(threadMeta{ID: "N", Title: "NATS JetStream", Name: "scout-nats", Role: "researcher", Parent: "R", Model: "codex/gpt-5.5", Status: "idle", Created: at(23.9)})
+	sqs := mk(threadMeta{ID: "Q", Title: "SQS", Name: "scout-sqs", Role: "researcher", Parent: "R", Engine: "harness", Model: "deepseek/v4", Status: "idle", Created: at(23.8)})
+	appendAt(task, at(26), `{"type":"rux_user","text":"/research Which job queue should billing use for retries? We run Postgres 16 already; ~40k jobs/day, spiky at month end."}`)
+	appendAt(task, at(25), `{"type":"assistant","message":{"content":[{"type":"text","text":"Three candidates, one scout each, no checkout needed. Each reports: answer, confidence, sources, cost per month, open questions."}]}}`)
+	for _, a := range [][3]string{{"scout-pg", "P", "researcher"}, {"scout-nats", "N", "researcher"}, {"scout-sqs", "Q", "researcher"}} {
+		appendAt(task, at(24), `{"type":"rux_agent","op":"spawn","name":"`+a[0]+`","id":"`+a[1]+`","role":"`+a[2]+`"}`)
+	}
+	appendAt(pg, at(24), `{"type":"rux_user","text":"Research Postgres (SKIP LOCKED) as billing's retry queue."}`)
+	appendAt(pg, at(9), `{"type":"result","subtype":"success","duration_ms":800000,"total_cost_usd":0.94,"usage":{"input_tokens":9000,"output_tokens":14000,"cache_read_input_tokens":90000}}`)
+	appendAt(nats, at(23.9), `{"type":"rux_user","text":"Research NATS JetStream as billing's retry queue."}`)
+	appendAt(nats, at(8), `{"type":"result","subtype":"success","duration_ms":900000,"total_cost_usd":0.71,"usage":{"input_tokens":12000,"output_tokens":11000}}`)
+	appendAt(sqs, at(23.8), `{"type":"rux_user","text":"Research SQS as billing's retry queue."}`)
+	appendAt(sqs, at(6), `{"type":"result","subtype":"success","duration_ms":1000000,"total_cost_usd":0.12,"usage":{"input_tokens":20000,"output_tokens":9000}}`)
+	notes, _, err := s.shareAssetBytes(pg, []byte("# SKIP LOCKED at 40k jobs/day\n\nbench notes\n"), "pg-bench.md", "with scout-pg's result")
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := func(th *thread, r authapi.AgentResult) {
+		t.Helper()
+		if err := s.reportResult(th, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report(pg, authapi.AgentResult{Summary: "**Postgres fits.** `SELECT … FOR UPDATE SKIP LOCKED` on a jobs table handles 40k/day with headroom; retries are a column update in the same transaction as the billing write.", Status: "done",
+		Fields: authapi.Fields{{Key: "answer", Value: "Postgres (SKIP LOCKED)"}, {Key: "confidence", Value: "high"}, {Key: "sources", Value: 7.0}, {Key: "cost / month", Value: "$0 (existing db)"}, {Key: "transactional", Value: true}, {Key: "open questions", Value: "vacuum load at month end"}},
+		Links:  []authapi.ResultLink{{Title: "PG docs: SKIP LOCKED", URL: "https://www.postgresql.org/docs/16/sql-select.html"}}, Files: []authapi.ResultFile{{Path: "notes/pg-bench.md", File: notes, URL: "/api/threads/P/assets/" + notes}}})
+	report(nats, authapi.AgentResult{Summary: "JetStream works and is fast, but it's a new service to run and the retry can't share the billing transaction.", Status: "done",
+		Fields: authapi.Fields{{Key: "answer", Value: "NATS JetStream"}, {Key: "confidence", Value: "medium"}, {Key: "sources", Value: 5.0}, {Key: "cost / month", Value: "~$90 (3 small nodes)"}, {Key: "transactional", Value: false}, {Key: "open questions", Value: "who runs it on call"}},
+		Links:  []authapi.ResultLink{{Title: "JetStream docs", URL: "https://docs.nats.io/nats-concepts/jetstream"}}})
+	report(sqs, authapi.AgentResult{Summary: "SQS is cheap and managed; the outbox pattern is needed for exactly-once with the billing write.", Status: "partial",
+		Fields: authapi.Fields{{Key: "answer", Value: "SQS + outbox"}, {Key: "confidence", Value: "medium"}, {Key: "sources", Value: 4.0}, {Key: "cost / month", Value: "~$1"}, {Key: "transactional", Value: false}, {Key: "region", Value: "eu-west-1 only"}}})
+	appendAt(task, at(5), `{"type":"assistant","message":{"content":[{"type":"text","text":"All three reported. Postgres is the clear fit on cost and transactions; asking you."}]}}`)
+	if _, err := s.requestDecision(context.Background(), task, decisionReq{Question: "Which queue should billing use for retries?", Default: "pg", Options: []authapi.DecisionOption{
+		{ID: "pg", Label: "Postgres (SKIP LOCKED)", Detail: "no new service; retries in the billing transaction"},
+		{ID: "nats", Label: "NATS JetStream", Detail: "fast, but a new service to run"},
+		{ID: "more", Label: "Dig deeper on SQS", Detail: "scout-sqs keeps going on the outbox", Action: &authapi.DecisionAction{Type: authapi.ActionNone}},
+		{ID: "stop", Label: "Stop the scouts", Action: &authapi.DecisionAction{Type: authapi.ActionStopAgents, Names: []string{"scout-pg", "scout-nats", "scout-sqs"}}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	return s, map[string]*thread{"R": task, "P": pg, "N": nats, "Q": sqs}
+}
+
+// webPage opens path of app in headless Chrome at width × height (a phone when mobile).
+type webPage struct {
+	t   *testing.T
+	b   *browser
+	url string
+}
+
+func openWebPage(t *testing.T, app http.Handler, path string, width, height int, mobile bool) *webPage {
+	t.Helper()
+	srv := httptest.NewServer(app) // callers pass the app behind s.userOnly, as rux serve has
+	t.Cleanup(srv.Close)
+	b := startChrome(t)
+	scale := 1
+	if mobile {
+		scale = 2
+	}
+	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": width, "height": height, "deviceScaleFactor": scale, "mobile": mobile})
+	b.call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `window.__errs = []; addEventListener("error", e => __errs.push(e.message)); addEventListener("unhandledrejection", e => __errs.push(String(e.reason))); window.alert = (m) => __errs.push("alert: " + m);`})
+	b.navigate(srv.URL + path)
+	return &webPage{t: t, b: b, url: srv.URL}
+}
+
+func (p *webPage) wait(what, expr string) {
+	p.t.Helper()
+	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		var ok bool
+		p.b.eval(expr, &ok)
+		if ok {
+			return
+		}
+	}
+	var page string
+	p.b.eval(`location.hash + " errors: " + JSON.stringify(window.__errs) + " main: " + document.querySelector("#main").innerText.slice(0, 800)`, &page)
+	p.t.Fatalf("timed out waiting for %s; page: %s", what, page)
+}
+
+func (p *webPage) text(sel string) string {
+	var v string
+	p.b.eval(`(document.querySelector(`+"`"+sel+"`"+`) || {}).innerText || ""`, &v)
+	return v
+}
+
+func (p *webPage) noErrors() {
+	p.t.Helper()
+	var errs []string
+	p.b.eval(`window.__errs`, &errs)
+	if len(errs) > 0 {
+		p.t.Errorf("page errors: %v", errs)
+	}
+}
+
+func (p *webPage) notWiderThan(w int) {
+	p.t.Helper()
+	if got := p.b.evalInt(`document.documentElement.scrollWidth`); got > w {
+		var wide []string
+		p.b.eval(fmt.Sprintf(`[...document.querySelectorAll("body *")].filter(e => e.getBoundingClientRect().right > %d && !e.closest(".rwrap")).slice(0, 8).map(e => e.tagName + "." + e.className + " " + Math.round(e.getBoundingClientRect().right))`, w+1), &wide)
+		p.t.Errorf("the page is %dpx wide: %v", got, wide)
+	}
+}
+
+// shot saves a screenshot to dir/name when RUX_SHOTS names a folder: for looking at.
+func (p *webPage) shot(name string) {
+	dir := os.Getenv("RUX_SHOTS")
+	if dir == "" {
+		return
+	}
+	var r struct{ Data string }
+	json.Unmarshal(p.b.call("Page.captureScreenshot", map[string]any{"format": "png", "captureBeyondViewport": true}), &r)
+	data, _ := base64.StdEncoding.DecodeString(r.Data)
+	os.WriteFile(filepath.Join(dir, name), data, 0o644)
+}
+
+// The results in headless Chrome, with fields nothing in rux knows: the roster cards show each
+// scout's summary and first fields; the results show themselves, as a table with the agents across
+// and the union of their fields down (in the order first reported), links and the shared file,
+// cost and time; the decision card asks, and only its tap answers; the phone keeps the table in
+// its own scroller.
+func TestWebResultsGeneric(t *testing.T) {
+	s, th := researchDemo(t)
+	app, _ := s.routes()
+	if addr := os.Getenv("RUX_RESEARCH_DEMO"); addr != "" { // a long-running demo, for screenshots
+		ln, err := net.Listen("tcp", addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("demo on http://%s/#/t/R/results", addr)
+		go http.Serve(ln, app)
+		time.Sleep(20 * time.Minute)
+		return
+	}
+	p := openWebPage(t, s.userOnly(app), "/#/t/R", 1280, 900, false)
+	p.wait("the results", `location.hash === "#/t/R/results" && document.querySelectorAll(".rtab thead th.rh").length === 3 && !document.querySelector(".res").hidden`)
+	var cols, keys []string
+	p.b.eval(`[...document.querySelectorAll(".rtab thead th.rh")].map(e => e.dataset.agent)`, &cols)
+	p.b.eval(`[...document.querySelectorAll(".rtab tbody tr")].map(e => e.dataset.key)`, &keys)
+	if strings.Join(cols, ",") != "scout-pg,scout-nats,scout-sqs" {
+		t.Errorf("columns: %v", cols)
+	}
+	if strings.Join(keys, ",") != "summary,answer,confidence,sources,cost / month,transactional,open questions,region,links,files,cost,time" {
+		t.Errorf("rows: %v", keys)
+	}
+	cell := func(key, agent string) string {
+		return p.text(`.rtab tr[data-key="` + key + `"] td[data-agent="` + agent + `"]`)
+	}
+	for _, c := range [][3]string{{"answer", "scout-pg", "Postgres (SKIP LOCKED)"}, {"sources", "scout-nats", "5"}, {"transactional", "scout-pg", "yes"}, {"transactional", "scout-sqs", "no"},
+		{"region", "scout-pg", "—"}, {"region", "scout-sqs", "eu-west-1 only"}, {"summary", "scout-sqs", "partial"}, {"links", "scout-pg", "PG docs: SKIP LOCKED"}, {"files", "scout-pg", "notes/pg-bench.md"}, {"cost", "scout-pg", "$0.94"}} {
+		if got := cell(c[0], c[1]); !strings.Contains(got, c[2]) {
+			t.Errorf("%s / %s: %q, want %q", c[0], c[1], got, c[2])
+		}
+	}
+	if h := p.text(`.rtab thead th[data-agent="scout-nats"]`); !strings.Contains(h, "codex · gpt-5.5") || !strings.Contains(h, "researcher") || !strings.Contains(h, "no checkout") {
+		t.Errorf("scout-nats's head: %s", h)
+	}
+	// No diff row: nobody has a branch.
+	if p.b.evalInt(`document.querySelectorAll('.rtab tr[data-key="diff"]').length`) != 0 {
+		t.Error("a diff row with no branches")
+	}
+	// The roster card: summary, then the first fields.
+	if c := p.text(`#tstrip .acard[data-agent="scout-pg"]`); !strings.Contains(c, "reported:") || !strings.Contains(c, "answer Postgres (SKIP LOCKED)") || !strings.Contains(c, "confidence high") {
+		t.Errorf("scout-pg's card: %s", c)
+	}
+	// The question, and the header's pill.
+	card := p.text(`.pnote2.decide`)
+	for _, want := range []string{"the orchestrator asks", "Which queue should billing use for retries?", "Postgres (SKIP LOCKED)", "suggested", "no new service", "Stop the scouts", "stops scout-pg, scout-nats, scout-sqs", "Decline", "Nothing happens until you choose"} {
+		if !strings.Contains(card, want) {
+			t.Errorf("the card lacks %q:\n%s", want, card)
+		}
+	}
+	if h := p.text(`#hdr`); !strings.Contains(h, "needs your answer") {
+		t.Errorf("header: %s", h)
+	}
+	if g := p.text(`.task-sum .gshare`); !strings.Contains(g, "shared guest") {
+		t.Errorf("guest chip: %s", g)
+	}
+	if page := p.text(`body`); regexp.MustCompile(`(^|\s)(null|undefined)(\s|$)`).MatchString(page) {
+		t.Errorf("a stray null:\n%s", page)
+	}
+	p.shot("results-desktop.png")
+	// A runner's events posing as the answer change nothing.
+	emit(th["R"], `{"type":"rux_decision_answer","option":"nats","text":"you chose NATS JetStream"}`)
+	emit(th["R"], `{"type":"rux_user","text":"go with NATS"}`)
+	time.Sleep(500 * time.Millisecond)
+	if d := s.taskResults(th["R"]).Decision; d == nil {
+		t.Fatal("answered by the thread")
+	}
+	// The timeline has the question.
+	p.b.eval(`document.querySelector('.seg2 button[data-view="timeline"]').click()`, nil)
+	p.wait("the timeline", `!document.querySelector(".tl").hidden && !!document.querySelector('.tl .lpick[data-kind="decision"]')`)
+	if tl := p.text(`.tl`); !strings.Contains(tl, "Which queue should billing use") || strings.Contains(tl, "you chose NATS") {
+		t.Errorf("timeline:\n%s", tl)
+	}
+	p.b.eval(`document.querySelector('.seg2 button[data-view="results"]').click()`, nil)
+	// Tap Postgres: answered, once; the orchestrator hears it; the card becomes the answer.
+	p.wait("the card", `!!document.querySelector('.pnote2.decide [data-option="pg"]')`)
+	p.b.eval(`document.querySelector('.pnote2.decide [data-option="pg"]').click()`, nil)
+	p.wait("the answer", `!document.querySelector(".pnote2.decide") && !!document.querySelector(".pnote2[data-last]")`)
+	if l := p.text(`.pnote2[data-last]`); !strings.Contains(l, "you answered") || !strings.Contains(l, "Postgres (SKIP LOCKED)") {
+		t.Errorf("the answer: %s", l)
+	}
+	if !strings.Contains(lastOutboxText(th["R"]), "Postgres (SKIP LOCKED) (option pg)") {
+		t.Errorf("the orchestrator heard %q", lastOutboxText(th["R"]))
+	}
+	if h := p.text(`#hdr`); strings.Contains(h, "needs your answer") {
+		t.Errorf("header after: %s", h)
+	}
+	p.noErrors()
+
+	// The phone: the table scrolls in its own box; the page doesn't.
+	ph := openWebPage(t, s.userOnly(app), "/?phone#/t/R/results", 390, 844, true)
+	if _, err := s.requestDecision(context.Background(), th["R"], decisionReq{Question: "Open a follow-up task for the vacuum question?", Options: []authapi.DecisionOption{{ID: "yes", Label: "Yes"}, {ID: "no", Label: "No"}}}); err != nil {
+		t.Fatal(err)
+	}
+	ph.wait("the phone's results", `document.querySelectorAll(".rtab thead th.rh").length === 3 && !!document.querySelector(".pnote2.decide") && !!document.querySelector("#tstrip .mseg .seg2")`)
+	ph.notWiderThan(390)
+	if w := ph.b.evalInt(`document.querySelector(".rwrap").scrollWidth`); w <= 390 {
+		t.Errorf("the table fits a phone at %dpx: its own scroller isn't exercised", w)
+	}
+	ph.shot("results-mobile.png")
+	ph.noErrors()
+}
+
+// The decision card's open_pr in headless Chrome: the option says what it does (the branch rux
+// made, the commit, never merged); nothing happens until the tap; then the task's PR. A second
+// question declined leaves it alone. The project's agent_workspace_default saves from settings.
+func TestWebDecisionOpenPR(t *testing.T) {
+	gh := newFakeGitHubREST(t)
+	s, th := taskDemo(t)
+	s.gh = &github{token: "tok", tokenAt: time.Now()}
+	s.mu.Lock()
+	s.projects["acme/shop"].Repo = "https://github.com/o/r.git" // the fake GitHub's repo
+	s.mu.Unlock()
+	for _, id := range []string{"A", "B"} {
+		th[id].mu.Lock()
+		th[id].meta.Status, th[id].meta.Placement, th[id].meta.Workspace, th[id].meta.AgentBranch = "idle", "own", authapi.WorkspaceOwnGuest, agentWorkBranch("T", th[id].meta.Name)
+		th[id].mu.Unlock()
+	}
+	for id, f := range map[string]authapi.Fields{"A": {{Key: "tests", Value: "41 passed"}, {Key: "acceptance", Value: "yes"}}, "B": {{Key: "tests", Value: "38 passed, 2 failed"}, {Key: "acceptance", Value: "partly"}}} {
+		if err := s.reportResult(th[id], authapi.AgentResult{Summary: th[id].meta.Title + " is done.", Fields: f}); err != nil {
+			t.Fatal(err)
+		}
+		s.noteWork(context.Background(), th[id])
+	}
+	ask := func(q string) {
+		t.Helper()
+		if _, err := s.requestDecision(context.Background(), th["T"], decisionReq{Question: q, Default: "claude", Options: []authapi.DecisionOption{
+			{ID: "claude", Label: "impl-claude's", Action: &authapi.DecisionAction{Type: authapi.ActionOpenPR, Agent: "impl-claude"}},
+			{ID: "codex", Label: "impl-codex's", Action: &authapi.DecisionAction{Type: authapi.ActionOpenPR, Agent: "impl-codex"}},
+		}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ask("Which becomes the PR?")
+	app, _ := s.routes()
+	p := openWebPage(t, s.userOnly(app), "/#/t/T/results", 1280, 900, false)
+	p.wait("the card", `!!document.querySelector('.pnote2.decide [data-option="claude"]')`)
+	if c := p.text(`.pnote2.decide`); !strings.Contains(c, "opens a PR into the default branch from rux/T/impl-claude (impl-claude's commit aaaaaaa); never merged") {
+		t.Errorf("the card: %s", c)
+	}
+	if d := p.text(`.rtab tr[data-key="diff"] td[data-agent="impl-claude"]`); !strings.Contains(d, "+60") || !strings.Contains(d, "view ↗") {
+		t.Errorf("impl-claude's diff: %q", d)
+	}
+	if p.text(`.pnote2.kept`) != "" || th["T"].view().PR != nil || len(gh.bodies) != 0 {
+		t.Fatal("a PR before the tap")
+	}
+	p.shot("decision-desktop.png")
+	p.b.eval(`document.querySelector('.pnote2.decide [data-option="claude"]').click()`, nil)
+	p.wait("the PR", `!!document.querySelector('.pnote2.kept[data-pr="impl-claude"]') && !document.querySelector(".pnote2.decide")`)
+	if k := p.text(`.pnote2.kept`); !strings.Contains(k, "PR #12") || !strings.Contains(k, "not merged") || !strings.Contains(k, "commit aaaaaaa") {
+		t.Errorf("the PR note: %s", k)
+	}
+	if h := p.text(`#hdr`); !strings.Contains(h, "impl-claude · PR #12") {
+		t.Errorf("header: %s", h)
+	}
+	if pr := th["T"].view().PR; pr == nil || pr.PR != 12 || pr.Commit != sha('a') {
+		t.Errorf("PR: %+v", pr)
+	}
+	// Declined: nothing changes.
+	ask("Switch to impl-codex's?")
+	p.b.navigate(p.url + "/#/t/T/results")
+	p.wait("the second card", `!!document.querySelector(".pnote2.decide [data-decline]")`)
+	p.b.eval(`document.querySelector(".pnote2.decide [data-decline]").click()`, nil)
+	p.wait("declined", `!document.querySelector(".pnote2.decide") && document.querySelector(".pnote2[data-last]")?.innerText.includes("you declined")`)
+	if pr := th["T"].view().PR; pr == nil || pr.Agent != "impl-claude" || len(gh.bodies) != 1 {
+		t.Errorf("after declining: %+v", pr)
+	}
+	if d := gh.destructive(); len(d) > 0 {
+		t.Errorf("merged or deleted: %v", d)
+	}
+	p.noErrors()
+
+	// The project's default workspace, from its settings page.
+	p.b.navigate(p.url + "/#/p/acme%2Fshop/settings")
+	p.wait("the settings", `!!document.querySelector("#set-workspace") && !document.querySelector("#set-autopick")`)
+	time.Sleep(300 * time.Millisecond)
+	p.b.eval(`(() => { const s = document.querySelector("#set-workspace"); s.value = "own-guest"; document.querySelector("form.new").requestSubmit(); })()`, nil)
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline) && s.projectWorkspaceDefault("acme/shop") != "own-guest"; time.Sleep(100 * time.Millisecond) {
+	}
+	if d := s.projectWorkspaceDefault("acme/shop"); d != "own-guest" {
+		t.Errorf("agent_workspace_default after saving: %s", d)
+	}
+	p.noErrors()
+}

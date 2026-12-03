@@ -26,7 +26,7 @@ import (
 func TestWebTranscriptOrder(t *testing.T) {
 	s, th, _ := testServer(t)
 	app, _ := s.routes()
-	srv := httptest.NewServer(app)
+	srv := httptest.NewServer(s.userOnly(app)) // with the web app's request checks, as rux serve has
 	t.Cleanup(srv.Close)
 
 	ev := func(format string, args ...any) { th.event(json.RawMessage(fmt.Sprintf(format, args...))) }

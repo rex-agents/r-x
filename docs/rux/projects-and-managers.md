@@ -229,6 +229,56 @@ accounts. The lead uses the defaults. There's no per-thread choice: the create A
 [model proxy](credentials.md#named-accounts) for how a request finds the credential, and the
 [monitor](authority-tui.md#monitor) for spend by account.
 
+### Skills
+
+Skills are folders (a `SKILL.md` plus files) that Claude Code and Codex load on demand. A project chooses which
+of the machine's skills go into its guests; the repo's own come with the checkout.
+
+**Where they come from.**
+
+| Source | Where | In the guest |
+| --- | --- | --- |
+| The machine | `~/.claude/skills`, `~/.codex/skills`, `~/.agents/skills` on the machine whose vault the thread uses: this one, or in a [pack](quorum.md) the **vault host** (a thread on the leader vault). rix copies them ([agent setup sync](../rix/agent-setup-sync.md)). | The same folders |
+| The repo | `.claude/skills`, `.agents/skills` on the project's branch (or in its directory). Always on. | Come with the checkout |
+
+**Which engine can use a skill** follows from the folder it's in: Claude Code reads `.claude/skills`; Codex reads
+`.codex/skills` and `.agents/skills`. So a skill in `~/.claude/skills` reaches Claude Code threads only. rux's harness
+loads no skills yet. The app shows this as engine chips, struck through where an engine can't use the skill.
+
+**Choosing.** Each project is either *all on* (every skill, as rix always synced) or *choose for this project*
+(only the ones switched on). The authority has a **default list** (authority settings → *Skills*, or
+`rux authority skills`); a project with no choice of its own follows it, and a project that starts choosing starts
+from what it gets now. The default default is *all on*, so nothing changes until someone chooses. In choose mode a
+skill that appears later is **new**, and off until switched on.
+
+- **App:** project settings → *skills*: skills grouped by source, a toggle each, engine chips, a filter, warnings, and
+  the sync status of each of the project's guests.
+- **CLI:** `rux project skills [PROJECT]` lists them; `--choose`, `on NAME...`, `off NAME...`, `--all`,
+  `--default` (follow the authority's), `--json`. `rux authority skills` does the same for the default list.
+- **API:** `GET /api/skills?project=ID` (without `project`: the default list); `PATCH /api/projects/{id}` with
+  `{"skills": {"mode": "choose", "enabled": ["go-testing"]}}`, or `{"skills": null}` to follow the default;
+  `PUT /api/skills/default` with the same object; `POST /api/skills/rescan?project=ID` reads the skills again.
+
+**Warnings.**
+
+- **secret found:** a file in the skill looks like a credential (by name, such as `.env` or `id_rsa`, or by content,
+  such as an AWS, OpenAI, Anthropic or GitHub token). It's never copied; the rest of the skill is. See
+  [skill sync hardening](../rix/agent-setup-sync.md#skill-sync-hardening) for the rules, links and the size cap.
+- **same name:** the repo has a skill of the same name. The repo's copy wins inside the project: the machine's isn't
+  sent to its guests at all (Claude Code would otherwise prefer the personal one).
+- **too large:** over 10 MB or 2,000 files; never copied.
+
+Skills can run code: switching one on is a trust decision for the project's agents.
+
+**When guests get them.** A new guest gets the project's list at start (`rox up --skills`; in a pack, rux fetches
+the chosen skills from the vault host, which audits it as `skills`, and passes them with `--skills-from`). After a
+change, or a *rescan* that finds one, running guests get the new list **between turns**: rux waits until the thread
+is idle, runs `rix apply GUEST --setup-only --skills ...`, and holds the thread's next message until it's done. A
+guest that's busy shows *change waiting*; one that's asleep syncs when it wakes, before the runner restarts. When
+an engine notices a new skill (next turn or next session) is up to the engine. A thread placed on another
+authority in the pack takes the policy of the project it was placed from. Guests rux didn't start (a shared guest)
+keep what they have.
+
 ## The lead agent
 
 Above the projects is your **lead agent**: the authority's own agent, on the leader node at the top
@@ -238,3 +288,16 @@ the same MCP tools as a manager, across every project: `list_threads` shows ever
 project (managers included), `send_message` reaches any of them, and `start_thread` takes a
 `project`. It's told to hand work inside one project to that project's manager, and to start workers
 itself for quick or cross-project jobs. The monitor is on its own button (`m`).
+
+## Where a task's agents work
+
+A task's agents share the task's guest by default, each in a worktree of its own. A project's
+**`agent_workspace_default`** changes what they get when the orchestrator doesn't say: `auto` (the
+default: a worktree when it can, a guest of its own when it can't), `worktree`, `shared` (the task's
+checkout itself) or `own-guest`. Set it in the project's settings (**agents**), with
+`rux project workspace [PROJECT] [auto|worktree|shared|own-guest]`, or with
+`PATCH /api/projects/{id} {"agent_workspace_default": "own-guest"}`. The orchestrator can still ask for any
+mode per agent, `none` included; see [workspaces and access](lead-and-sub-agents.md#workspaces-and-access).
+The auto-pick settings of earlier builds (`auto_pick`, `auto_pick_max_lines`, `auto_pick_reviewer`) are
+ignored: rux never keeps an agent's work without your answer to a
+[decision](lead-and-sub-agents.md#decisions).

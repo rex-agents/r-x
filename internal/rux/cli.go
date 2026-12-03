@@ -450,6 +450,24 @@ rux project accounts [PROJECT] PROVIDER=ACCOUNT...    choose them, such as anthr
 rux project accounts [PROJECT] --clear                every provider uses its default account again
 rux project accounts [PROJECT] --json                 the project as JSON`,
 						long: "Named accounts come from rix (rix auth claude --account NAME, rix secret set KEY --account NAME;\nrix account ls lists them). A thread pins its project's accounts when it starts: changing them\naffects new threads only. Sub-agents use their parent's."},
+					{name: "workspace", args: true, summary: "where a project's task agents work by default",
+						usage: `rux project workspace [PROJECT]                                  the setting
+rux project workspace [PROJECT] auto|worktree|shared|own-guest   set it
+rux project workspace [PROJECT] --json                           as JSON`,
+						long: "A task's agents work where start_thread's workspace says; this is the default when it doesn't.\nauto (the default): a git worktree and branch of the task's checkout, in the task's guest, when\nthe task has one to share, else a guest of its own. worktree, shared (the task's checkout itself)\nand own-guest make that the default. Memory is advisory: rux warns when agents may not fit, and\ninstalls a missing agent CLI into the task's guest rather than starting another guest."},
+					{name: "budget", args: true, summary: "show or set the default spend limit of a project's tasks",
+						usage: `rux project budget [PROJECT]                     the default task limit
+rux project budget [PROJECT] --usd N [--tokens N] set it (0 removes one), such as --usd 10 or --tokens 5M
+rux project budget [PROJECT] --json               as JSON`,
+						long: "A task (a thread and the agents it starts) may spend this much, in dollars estimated at list\nprices and/or tokens, unless it has its own limit (rux thread budget THREAD --task). At 80% you're\ntold; at 100% the model proxy refuses the task's model calls until you raise it."},
+					{name: "skills", args: true, summary: "show or choose the skills a project's guests get",
+						usage: `rux project skills [PROJECT]                  the skills PROJECT's guests get, and its guests' sync status
+rux project skills [PROJECT] --choose         choose for this project (starting from what goes in now)
+rux project skills [PROJECT] on|off NAME...   switch skills on or off (choosing for this project)
+rux project skills [PROJECT] --all            every skill, as rix always synced
+rux project skills [PROJECT] --default        follow the authority's default (rux authority skills)
+rux project skills [PROJECT] --json           as JSON (GET /api/skills?project=ID)`,
+						long: skillsLong},
 				}},
 
 			// Authority & pack
@@ -477,6 +495,9 @@ rux project accounts [PROJECT] --json                 the project as JSON`,
 					{name: "view", args: true, summary: "what the list shows (web app and TUI): today and earlier days, or everything for all time",
 						usage: "rux authority view                the current setting\nrux authority view daily|all      set it; open screens redraw now",
 						long:  "Stored on the authority (GET/PUT /api/prefs, ~/.rux/prefs.json). The filter button at the top right of the list (y in the TUI) picks it too."},
+					{name: "skills", args: true, summary: "the default list of skills that projects without their own choice give their guests",
+						usage: "rux authority skills                     the default, and every skill there is\nrux authority skills --all|--choose      all on, or only the chosen\nrux authority skills on|off NAME...      switch skills on or off in the list (choosing)\nrux authority skills --json              as JSON (GET /api/skills)",
+						long:  skillsLong},
 					{name: "caps", aliases: []string{"capabilities"}, summary: "the guest types this machine can run, and why not the rest",
 						usage: "rux authority caps [--refresh] [--json]",
 						long:  "--refresh checks again (POST /api/capabilities); --json prints the result as JSON."},
@@ -506,8 +527,8 @@ join and status also work without it.`,
 					{name: "leave", summary: "leave the pack", usage: "rux quorum leave [--force]",
 						long: "--force forgets the pack here only, when the authority isn't running to tell it."},
 					{name: "status", summary: "members, leader, term, vault host, degraded states", usage: "rux quorum status"},
-					{name: "promote", args: true, summary: "make HOST the leader (needed with two members)", usage: "rux quorum promote HOST"},
-					{name: "vault-host", args: true, summary: "move the vault host", usage: "rux quorum vault-host HOST"},
+					{name: "promote", args: true, summary: "make HOST the leader (run on the leader, or on HOST when there is none)", usage: "rux quorum promote HOST"},
+					{name: "vault-host", args: true, summary: "move the vault host (run on the vault host, or on the leader when it is gone)", usage: "rux quorum vault-host HOST"},
 					{name: "policy", args: true, summary: "show or change the vault policy",
 						usage: "rux quorum policy [show]\nrux quorum policy allow MEMBER SECRET...   let MEMBER read SECRET... (run on the vault host)\nrux quorum policy deny MEMBER SECRET..."},
 				}},
@@ -591,13 +612,14 @@ The first run installs Chromium, which takes about a minute.`,
 				}},
 			{name: "update", group: groupOther, synopsis: "rux update [--check] [--yes] [--version vX.Y.Z]",
 				summary: "update rux, rox, rix and rox-rex to the latest release (with Homebrew, or from the release archive)",
-				usage:   "rux update [--check] [-y|--yes] [--version vX.Y.Z] [--restart]",
+				usage:   "rux update [--check] [-y|--yes] [--version vX.Y.Z] [--restart] [--allow-unsigned]",
 				long:    updateLong,
 				flags: func(fs *flag.FlagSet) {
 					fs.Bool("check", false, "only say whether a newer release is out (here and on the pack's other authorities)")
 					fs.Bool("yes", false, "don't ask before updating")
 					fs.String("version", "", "install this release (archive installs only)")
 					fs.Bool("restart", false, "restart the local authority afterwards without asking")
+					fs.Bool("allow-unsigned", false, "install a release whose checksums.txt has no valid signature (one from before releases were signed)")
 				},
 				run: runUpdateCmd},
 			{name: "version", aliases: []string{"--version"}, group: groupOther, summary: "print the version", usage: "rux version",
@@ -651,7 +673,8 @@ The first run installs Chromium, which takes about a minute.`,
 
 const authorityFiles = `Files, in the data directory (default ~/.rux, or $RUX_HOME):
   authority.pid, authority.url, authority.sock (the HTTP API on a unix socket),
-  authority.log (its output in the background), authority.json (its name and vault).`
+  authority.log (its output in the background), authority.json (its name and vault),
+  skills.json (the default skills list; rux authority skills).`
 
 const projectLong = `PROJECT is a project id or name (rux project ls); the default is this checkout's, from its
 origin remote. TYPE is one of: macos, linux (Tart VMs; macos covers macos:xcode), macos:xcode (a

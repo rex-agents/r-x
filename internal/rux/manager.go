@@ -78,8 +78,14 @@ func (t *thread) wakeTextLocked(ev json.RawMessage) string {
 		if last == "" {
 			last = "(no text)"
 		}
+		extra := ""
+		if t.resultNew && t.meta.Result != nil {
+			extra = "\n\nIt reported its result: " + clipText(t.meta.Result.Summary, 1000)
+			t.resultNew = false
+		}
+		extra += t.directNotesTextLocked()
 		return fmt.Sprintf("%s%s %s after %ds. Its last message:\n\n%s\n\nUse read_thread for the full transcript, or send_message to reply to it. Link it for the user as [%s](rux:thread/%s \"QUOTE\").",
-			wakePrefix, name, state, e.DurationMS/1000, clipText(last, 2000), cmpOr(t.meta.Title, t.meta.ID), t.meta.ID)
+			wakePrefix, name, state, e.DurationMS/1000, clipText(last, 2000), cmpOr(t.meta.Title, t.meta.ID), t.meta.ID) + extra
 	case e.Type == "rux_setup_failed":
 		return fmt.Sprintf("%s%s failed to start: %s. It hasn't run anything; a new message makes it try the checkout again.", wakePrefix, name, e.Text)
 	case e.Type == "rux_exit" && e.Code != 0:
@@ -220,14 +226,46 @@ var str = func(desc string) map[string]any { return map[string]any{"type": "stri
 var managerTools = []mcpTool{
 	{"list_threads", "List the worker threads in this project: id, title, status, branch, model, when it last changed, and the start of its latest message.",
 		obj(map[string]any{"include_removed": map[string]any{"type": "boolean", "description": "also list archived threads and threads whose guests were removed"}})},
-	{"start_thread", "Start a worker thread: a new sandboxed guest with the project's repo cloned, running Claude Code on the prompt. It works independently; you're told when it finishes a turn. Its result has the worker's agent link, rux:thread/ID, for telling the user. Workers can push branches; only the user merges. Give it cpus and memory for heavy work (big builds, many tests); each guest takes them from its host.",
-		obj(map[string]any{"prompt": str("the task, written so a fresh agent with no other context can do it"), "title": str("a short title for the thread, shown to the user (a few words)"), "branch": str("branch to start from (default: the project's)"),
+	{"start_thread", "Start a thread. From a task (a thread the user started), it starts an agent of your task: by default it works in your guest, in a git worktree of your checkout on a branch of its own (workspace and access change that), with its own engine, model and transcript; you're told when it finishes a turn, or wait for it with wait_agents. From a project's manager or the lead, it starts a worker with a sandboxed guest of its own and the project's repo cloned. The result has the agent's link for telling the user. Agents and workers can push branches; only the user merges.",
+		obj(map[string]any{"prompt": str("the work, written so a fresh agent with no other context can do it: the goal, where to look, how to know it's done, and what to report (report_result's summary and the fields you want)"), "title": str("a short title, shown to the user (a few words)"), "branch": str("branch to start from, for a guest of its own (default: the project's)"),
 			"model": str("model alias such as opus, sonnet, haiku, fable (default: the project's)"), "effort": str("low, medium, high, xhigh or max (default: the project's)"),
-			"cpus":      map[string]any{"type": "integer", "minimum": 1, "description": "CPUs for the worker's guest (default: the project's, else rox's; railway guests take none)"},
-			"memory":    map[string]any{"type": "string", "pattern": "^[0-9]+[KMGTkmgt]$", "description": "memory for the worker's guest, such as 8G or 512M (default: the project's, else 4G for a container; railway guests take none)"},
-			"authority": str("run it on this authority (host) of the pack; by default the pack picks the one with the most free capacity"),
-			"runtime":   str("guest type: container, container:apple, container:docker, container:podman, linux, macos, macos:xcode (a macOS guest with Xcode and the iOS Simulator), proxmox (an LXC container on the Proxmox node), proxmox-vm (a Linux VM there), fly or railway (default: a container, or the first type the project's zone allows; get_project shows the zone)"),
-			"project":   str("the lead only: the project to start it in (its id, such as owner/repo; list_threads shows them)")}, "prompt")},
+			"cpus":      map[string]any{"type": "integer", "minimum": 1, "description": "CPUs for a guest of its own (default: the project's, else rox's; railway guests take none). Asking for a size gives it a guest of its own"},
+			"memory":    map[string]any{"type": "string", "pattern": "^[0-9]+[KMGTkmgt]$", "description": "memory for a guest of its own, such as 8G or 512M (default: the project's, else 4G for a container). Asking for a size gives it a guest of its own"},
+			"authority": str("run it on this authority (host) of the pack; by default the pack picks the one with the most free capacity (a guest of its own)"),
+			"runtime":   str("guest type, for a guest of its own: container, container:apple, container:docker, container:podman, linux, macos, macos:xcode (a macOS guest with Xcode and the iOS Simulator), proxmox (an LXC container on the Proxmox node), proxmox-vm (a Linux VM there), fly or railway (default: a container, or the first type the project's zone allows; get_project shows the zone)"),
+			"project":   str("the lead only: the project to start it in (its id, such as owner/repo; list_threads shows them)"),
+			"name":      str("the agent's name in your task: short and unique among your agents (lowercase letters, digits, -), such as scout-1. It's how you, the user and the app refer to it (rux:thread/YOUR_ID/NAME, @NAME). Default: made from the role or title"),
+			"role":      str("a label shown on the agent's card, such as implementer, researcher, reviewer: display only, it changes nothing about how or where the agent works"),
+			"engine":    str("what it runs on: claude-code, codex, or harness (rux's own agent loop, with model as PROVIDER/MODEL such as deepseek/v4). Default: yours. An engine whose CLI your guest lacks is installed there first"),
+			"account":   str("the named model account it uses, as PROVIDER@NAME (anthropic@work) or NAME for its engine's provider. Default: yours, else the project's"),
+			"workspace": str("where it works. worktree: a git worktree of your checkout (.rux/wt/NAME) on its own branch task/YOUR_BRANCH/NAME, in your guest (commit first: it starts from your branch's last commit). shared: your checkout itself, in your guest (agents taking turns on one tree). none: an empty folder in your guest, no checkout. own-guest: a guest of its own with its own clone. Default: the project's agent_workspace_default, else worktree when you have a guest to share. Agents in your guest share its CPU and memory: the result warns when they may not fit, and nothing is refused for it"),
+			"access":    str("write (default) or read: a read agent's editing tools are off and its pushes refused (a worktree or clone of its own is made unwritable). Never inferred from the role"),
+			"budget": map[string]any{"type": "object", "description": "what it may spend: usd (estimated at list prices, whatever the account's plan) and/or tokens, which rux enforces (at 100% its model calls are refused until the user raises it; you're told); minutes and turns are shown, not enforced", "properties": map[string]any{
+				"usd": map[string]any{"type": "number"}, "tokens": map[string]any{"type": "integer"}, "minutes": map[string]any{"type": "integer"}, "turns": map[string]any{"type": "integer"}}}}, "prompt")},
+	{"wait_agents", "Wait until your agents (the threads you started) end their turn or need input, or until the timeout: the fan-in after starting several. Returns each one's state (done, needs_input, failed, asleep, removed, or working on a timeout), its last message and the result it reported.",
+		obj(map[string]any{"names": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "the agents to wait for, by name or thread id (default: all of yours)"},
+			"until":     str("all (default): wait for every one; any: return when the first is done or waiting"),
+			"timeout_s": map[string]any{"type": "integer", "minimum": 1, "maximum": 1800, "description": "give up after this many seconds (default 600) and say who's still working"}})},
+	{"report_result", "Report your result to the agent that started you, when your work is done: a summary, plus any fields worth comparing (the ones you were asked for), links, files to share and your branch. The user and the orchestrator see it, side by side with the other agents' results. Call it once at the end (calling again replaces it).",
+		obj(map[string]any{"summary": str("what you did and how it turned out, in a few sentences"),
+			"status": str("a word for how it went, such as done, failed or partial"),
+			"fields": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": []string{"string", "number", "boolean"}}, "description": `values worth comparing, by name: {"tests": "41 passed", "confidence": "high", "sources": 6}. Use the names you were asked for; strings, numbers and bools only`},
+			"links":  map[string]any{"type": "array", "items": map[string]any{"type": "object", "properties": map[string]any{"title": str("what it is"), "url": str("http(s) URL")}, "required": []string{"url"}}, "description": "links worth opening: a PR, a doc, a dashboard"},
+			"files":  map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "files in your workspace to share with your result (paths relative to it), such as a report or a screenshot; up to 20, 25 MB each"},
+			"branch": str("the branch your work is on, for display (a PR only ever comes from the branch rux made for you)")}, "summary")},
+	{"task_results", "Your agents' results side by side: each one's summary, the fields it reported, links, shared files, its branch and the diff rux read from git, cost and time; plus the question waiting for the user and the task's PR. The user sees the same in the results view.",
+		obj(map[string]any{})},
+	{"request_decision", "Ask the user to choose: a question and options, shown as a card in the app (and a notification). It returns at once; you get a message with their answer (or that they declined). Only the user's tap answers it, once. An option may carry an action rux performs safely after the tap: open_pr (a PR from an agent's work: from the task's own branch rux/task-<id> built from the base plus the agent's commit, or from the branch rux made for an agent with a guest of its own; never merged, and refused if the agent's commit changed since you asked), stop_agents (interrupt agents' turns), or none. A new question replaces one that's waiting.",
+		obj(map[string]any{"question": str("the question, in a sentence or two"),
+			"options": map[string]any{"type": "array", "minItems": 1, "maxItems": 8, "description": "the choices", "items": map[string]any{"type": "object", "properties": map[string]any{
+				"id":     str("a short id (lowercase letters, digits, - or _), returned with the answer"),
+				"label":  str("what the button says"),
+				"detail": str("a line more about it (optional)"),
+				"action": map[string]any{"type": "object", "description": `optional: {"type": "open_pr", "agent": NAME}, {"type": "stop_agents", "names": [NAME, …]} or {"type": "none"}`, "properties": map[string]any{
+					"type":  str("open_pr, stop_agents or none"),
+					"agent": str("open_pr: the agent whose work the PR has"),
+					"names": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "stop_agents: the agents to stop"}}}}, "required": []string{"label"}}},
+			"default": str("the id of the option you suggest (shown first; it isn't chosen for them)")}, "question", "options")},
 	{"send_message", "Send a message to a worker thread, like a reply from the user. It's queued if the worker is mid-turn.",
 		obj(map[string]any{"thread_id": str("worker thread id"), "text": str("the message")}, "thread_id", "text")},
 	{"read_thread", "Read a worker thread's transcript, condensed: messages, tool calls, errors and shared files. Link it (rux:thread/ID) when you report on it.",
@@ -299,7 +337,7 @@ func (s *server) serveMCP(w http.ResponseWriter, r *http.Request, mgr *thread) {
 			Arguments json.RawMessage
 		}
 		json.Unmarshal(req.Params, &p)
-		content, err := s.callManagerTool(mgr, p.Name, p.Arguments)
+		content, err := s.callManagerToolCtx(r.Context(), mgr, p.Name, p.Arguments)
 		if err != nil {
 			reply(map[string]any{"content": []any{map[string]any{"type": "text", "text": err.Error()}}, "isError": true})
 			return
@@ -329,6 +367,9 @@ func textContent(s string) []any { return []any{map[string]any{"type": "text", "
 // worker returns a worker thread in the manager's project.
 func (s *server) worker(mgr *thread, id string) (*thread, error) {
 	t := s.get(id)
+	if t == nil {
+		t = s.agentOfTask(mgr, id) // an agent by its name
+	}
 	if t == nil || !s.inScope(mgr, t) {
 		return nil, fmt.Errorf("no worker thread %q in this project", id)
 	}
@@ -336,6 +377,10 @@ func (s *server) worker(mgr *thread, id string) (*thread, error) {
 }
 
 func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) ([]any, error) {
+	return s.callManagerToolCtx(context.Background(), mgr, name, raw)
+}
+
+func (s *server) callManagerToolCtx(ctx context.Context, mgr *thread, name string, raw json.RawMessage) ([]any, error) {
 	var a struct {
 		ThreadID       string `json:"thread_id"`
 		Text, Prompt   string
@@ -351,6 +396,24 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 		CPUs           int `json:"cpus"`
 		Memory         string
 		Project        string
+		Name, Role     string
+		Engine         string
+		Account        string
+		Placement      string
+		Access         string
+		Budget         *authapi.Budget
+		Names          []string
+		Until          string
+		TimeoutS       int `json:"timeout_s"`
+		Workspace      string
+		Summary        string
+		Status         string
+		Fields         authapi.Fields
+		Links          []authapi.ResultLink
+		Files          []string
+		Question       string
+		Options        []authapi.DecisionOption
+		Default        string
 	}
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &a); err != nil {
@@ -361,6 +424,11 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 	lead := mgr.meta.Kind == "lead"
 	if lead { // the lead works across projects: the project comes with the call
 		pid = strings.TrimSpace(a.Project)
+	}
+	if a.ThreadID != "" && s.get(a.ThreadID) == nil {
+		if c := s.agentOfTask(mgr, a.ThreadID); c != nil {
+			a.ThreadID = c.meta.ID // an agent by its name
+		}
 	}
 	if remoteTools[name] && a.ThreadID != "" && s.get(a.ThreadID) == nil {
 		if owner := s.remoteChild(context.Background(), mgr, a.ThreadID); owner != "" {
@@ -385,6 +453,7 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 			if last == "" {
 				last = t.lastAssistantTextLocked()
 			}
+			spent := usageText(s.usageViewLocked(t, time.Now()), m.Budget)
 			t.mu.Unlock()
 			if (m.Status == "destroyed" || m.Archived) && !a.IncludeRemoved {
 				continue
@@ -413,13 +482,26 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 			if a := s.threadAccount(&m); a != "" {
 				size = " · account " + a + size
 			}
+			if m.Name != "" {
+				role := ""
+				if m.Role != "" {
+					role = " (" + m.Role + ")"
+				}
+				who = "agent " + m.Name + role + " · engine " + engineName(&m) + " · " + who
+			}
 			fmt.Fprintf(&b, "- %s %q · %s · branch %s · model %s%s · %s · updated %s ago\n", m.ID, m.Title, status,
 				cmpOr(m.Branch, "default"), cmpOr(m.Model, "default"), size, who, time.Since(m.Updated).Round(time.Second))
 			if last != "" {
 				fmt.Fprintf(&b, "  latest: %s\n", strings.ReplaceAll(clipText(last, 300), "\n", " "))
 			}
+			if m.Result != nil {
+				fmt.Fprintf(&b, "  result (%s): %s\n", cmpOr(m.Result.Status, "reported"), strings.ReplaceAll(clipText(m.Result.Summary, 300), "\n", " "))
+			}
 			if f := s.zoneFlagOf(&m); f != "" {
 				fmt.Fprintf(&b, "  outside the zone: %s (the user may want it removed and restarted inside the zone)\n", f)
+			}
+			if spent != "" {
+				fmt.Fprintf(&b, "  %s\n", spent)
 			}
 		}
 		for _, kid := range s.remoteChildren(context.Background())[mgr.meta.ID] {
@@ -433,7 +515,48 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 	case "start_thread":
 		req := createReq{Project: pid, Prompt: a.Prompt, Title: a.Title, Branch: a.Branch, Model: a.Model, Effort: a.Effort,
 			Parent: mgr.meta.ID, ParentAuthority: s.authName(), Depth: s.depth(mgr) + 1, Vault: mgr.meta.Vault, CPUs: a.CPUs, Memory: a.Memory,
-			Placement: authapi.Placement{Authority: strings.TrimSpace(a.Authority)}, Runtime: a.Runtime}
+			Placement: authapi.Placement{Authority: strings.TrimSpace(a.Authority)}, Runtime: a.Runtime,
+			Role: clipText(strings.TrimSpace(a.Role), 32), Budget: a.Budget}
+		workspace := strings.TrimSpace(a.Workspace)
+		switch strings.TrimSpace(a.Placement) { // the placement of earlier builds
+		case "":
+		case "shared":
+			workspace = cmpOr(workspace, authapi.WorkspaceWorktree)
+		case "own":
+			workspace = cmpOr(workspace, authapi.WorkspaceOwnGuest)
+		default:
+			return nil, errors.New(workspaceHelp)
+		}
+		switch workspace {
+		case "", authapi.WorkspaceWorktree, authapi.WorkspaceShared, authapi.WorkspaceNone, authapi.WorkspaceOwnGuest:
+		default:
+			return nil, errors.New(workspaceHelp)
+		}
+		switch strings.TrimSpace(a.Access) {
+		case "", authapi.AccessWrite:
+		case authapi.AccessRead:
+			req.ReadOnly = true
+		default:
+			return nil, fmt.Errorf(`access is "write" (the default) or "read" (its editing tools are off and its pushes refused)`)
+		}
+		// A task's agents have names; a manager's or the lead's workers only when asked for one.
+		task := mgr.meta.Kind != "manager" && !lead
+		if !task && workspace != "" && workspace != authapi.WorkspaceOwnGuest {
+			return nil, fmt.Errorf("workspace %s is for a task's agents: a manager's or the lead's workers get guests of their own", workspace)
+		}
+		if task || strings.TrimSpace(a.Name) != "" {
+			n, err := s.agentNameFor(mgr, a.Name, a.Role, cmpOr(a.Title, a.Prompt))
+			if err != nil {
+				return nil, err
+			}
+			req.Name = n
+		}
+		engine := strings.TrimSpace(a.Engine)
+		switch engine {
+		case "", "claude-code", "codex", "harness":
+		default:
+			return nil, fmt.Errorf(`engine is "claude-code", "codex" or "harness" (with model PROVIDER/MODEL)`)
+		}
 		// The repo and defaults travel with the request, since another authority may not have the project.
 		s.mu.Lock()
 		if p := s.projects[pid]; p != nil {
@@ -441,7 +564,10 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 			if req.Repo == p.Repo {
 				req.Branch = cmpOr(req.Branch, p.Branch)
 			}
-			req.Model, req.Effort = cmpOr(req.Model, p.Model), cmpOr(req.Effort, p.Effort)
+			if engine == "" { // the project's model is for its default engine
+				req.Model = cmpOr(req.Model, p.Model)
+			}
+			req.Effort = cmpOr(req.Effort, p.Effort)
 		} else {
 			// A placed thread on an authority without the project keeps to the zone it was placed with.
 			req.Zone = mgr.meta.Zone
@@ -460,18 +586,167 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 			if req.Accounts == nil {
 				req.Accounts = map[string]string{}
 			}
-			if mgr.meta.Engine == "harness" {
+			// The task's engine and model are its agents' unless they ask for others.
+			if engine == "" && mgr.meta.Engine == "harness" {
 				req.Engine, req.Model = "harness", cmpOr(a.Model, mgr.meta.Model)
+			} else if engine == "" && a.Model == "" && mgr.meta.Model != "" {
+				req.Model = mgr.meta.Model
 			}
 		}
-		view, err := s.createPlaced(context.Background(), req)
+		switch engine {
+		case "claude-code":
+			req.Engine = ""
+			if s.agentOf(req.Model) == "codex" {
+				req.Model = ""
+			}
+		case "codex":
+			req.Engine, req.Provider = "", "codex"
+		case "harness":
+			req.Engine = "harness"
+		}
+		if acct := strings.TrimSpace(a.Account); acct != "" {
+			if err := s.pinAgentAccount(&req, acct); err != nil {
+				return nil, err
+			}
+		}
+		// Where it works: its workspace, in your guest unless it's own-guest (worktree.go).
+		note := ""
+		if task {
+			share, why, err := s.planWorkspace(ctx, mgr, workspace, &req)
+			if err != nil {
+				return nil, err
+			}
+			req.Share, note = share, why
+			if share != nil {
+				req.Guest, req.Placement = mgr.view().Guest, authapi.Placement{Authority: s.authName()}
+			}
+			// The task's PRs are pinned to its repo and base as they are now (decision.go).
+			s.ensurePin(ctx, mgr)
+			if req.Share == nil && !req.ReadOnly {
+				req.WorkBranch = agentWorkBranch(mgr.meta.ID, req.Name) // its own guest checks it out
+			}
+		}
+		var view any
+		var err error
+		if req.Share != nil {
+			var t *thread
+			if t, err = s.createThread(req); err == nil {
+				view = s.viewOf(t)
+			}
+		} else {
+			view, err = s.createPlaced(ctx, req)
+		}
 		if err != nil {
 			return nil, err
 		}
-		var v struct{ ID, Title, Authority string }
+		var v struct{ ID, Title, Authority, Name, Model, Engine string }
 		b, _ := json.Marshal(view)
 		json.Unmarshal(b, &v)
+		if v.ID != "" && v.Authority != "" && v.Authority != s.authName() {
+			s.noteRemoteAgent(mgr, v.ID, v.Authority)
+		}
+		if req.Name != "" && task {
+			mgr.event(ruxEv("rux_agent", "op", "spawn", "name", req.Name, "id", v.ID, "role", req.Role, "title", v.Title))
+		}
+		if req.Name != "" && req.Share != nil {
+			sh := req.Share
+			var where string
+			switch sh.Mode {
+			case authapi.WorkspaceShared:
+				where = fmt.Sprintf("in your guest, working in your checkout %s itself (on %s)", sh.Worktree, sh.Base)
+			case authapi.WorkspaceNone:
+				where = fmt.Sprintf("in your guest, in an empty folder %s (no checkout)", sh.Worktree)
+			default:
+				where = fmt.Sprintf("in your guest, in the worktree %s on branch %s (from %s's last commit); you can read its work there (git diff %s...%s)", sh.Worktree, sh.Branch, sh.Base, sh.Base, sh.Branch)
+				if req.ReadOnly {
+					where = fmt.Sprintf("in your guest, in a detached worktree %s of %s", sh.Worktree, sh.Base)
+				}
+			}
+			if req.ReadOnly {
+				where += ", with read access (no editing tools, no pushes)"
+			}
+			if note != "" {
+				note = " " + note
+			}
+			return textContent(fmt.Sprintf("Started agent %s (thread %s, %q) %s.%s It starts in a few seconds; you'll get a message when it finishes a turn, or wait for it with wait_agents. Refer to it by its name in send_message, read_thread and wait_agents. Link it for the user as [%s](rux:thread/%s/%s).",
+				req.Name, v.ID, v.Title, where, note, req.Name, mgr.meta.ID, req.Name)), nil
+		}
+		if req.Name != "" {
+			if note != "" {
+				note = " " + note
+			}
+			return textContent(fmt.Sprintf("Started agent %s (thread %s, %q) on %s.%s Its guest takes a minute or two to come up; you'll get a message when it finishes a turn, or wait for it with wait_agents. Refer to it by its name in send_message, read_thread and wait_agents. Link it for the user as [%s](rux:thread/%s/%s).", req.Name, v.ID, v.Title, cmpOr(v.Authority, s.authName()), note, req.Name, mgr.meta.ID, req.Name)), nil
+		}
 		return textContent(fmt.Sprintf("Started worker %s (%q) on %s. Its guest takes a minute or two to come up; you'll get a message when it finishes its first turn. Link it for the user as [%s](rux:thread/%s).", v.ID, v.Title, cmpOr(v.Authority, s.authName()), cmpOr(v.Title, v.ID), v.ID)), nil
+
+	case "wait_agents":
+		timeout := 600 * time.Second
+		if a.TimeoutS > 0 {
+			timeout = time.Duration(min(a.TimeoutS, 1800)) * time.Second
+		}
+		if a.Until != "" && a.Until != "all" && a.Until != "any" {
+			return nil, fmt.Errorf(`until is "all" or "any"`)
+		}
+		out, err := s.waitAgents(ctx, mgr, a.Names, a.Until == "any", timeout)
+		if err != nil {
+			return nil, err
+		}
+		return textContent(out), nil
+
+	case "task_results":
+		out := resultsText(s.taskResults(mgr))
+		if ts := s.rosterOf(mgr).Spend; ts != nil {
+			out += "\n" + taskSpendText(ts)
+		}
+		return textContent(out), nil
+
+	case "request_decision":
+		if mgr.meta.Kind != "" || mgr.meta.Parent != "" || mgr.authority != "" {
+			return nil, fmt.Errorf("request_decision is for a task's orchestrator (a thread the user started); ask in your reply instead")
+		}
+		d, err := s.requestDecision(ctx, mgr, decisionReq{Question: a.Question, Options: a.Options, Default: a.Default})
+		if err != nil {
+			return nil, err
+		}
+		return textContent("Asked the user (decision " + d.ID + "):\n" + decisionText(d) + fmt.Sprintf("Nothing happens until they tap an option in the app ([the task](rux:thread/%s)); you'll get a message with their answer. Don't ask again meanwhile, and never merge.", mgr.meta.ID)), nil
+
+	case "report_result":
+		if mgr.meta.Parent == "" && mgr.authority == "" {
+			return nil, fmt.Errorf("report_result is for an agent that another thread started; you weren't started by one, so tell the user instead")
+		}
+		if strings.TrimSpace(a.Summary) == "" {
+			return nil, errors.New("summary is required")
+		}
+		fields, err := authapi.CleanFields(a.Fields)
+		if err != nil {
+			return nil, err
+		}
+		res := authapi.AgentResult{Summary: a.Summary, Status: clipText(strings.TrimSpace(a.Status), 40), Fields: fields, Branch: clipText(strings.TrimSpace(a.Branch), 200)}
+		if len(a.Links) > authapi.MaxLinks {
+			return nil, fmt.Errorf("at most %d links", authapi.MaxLinks)
+		}
+		for _, l := range a.Links {
+			u := strings.TrimSpace(l.URL)
+			if !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "rux:") {
+				return nil, fmt.Errorf("link %q: an http(s) or rux: URL", u)
+			}
+			res.Links = append(res.Links, authapi.ResultLink{Title: clipText(cmpOr(strings.TrimSpace(l.Title), u), 200), URL: clipText(u, 2000)})
+		}
+		if len(a.Files) > authapi.MaxFiles {
+			return nil, fmt.Errorf("at most %d files", authapi.MaxFiles)
+		}
+		res.Files = s.shareResultFiles(ctx, mgr, clipList(a.Files, authapi.MaxFiles, 500))
+		if err := s.reportResult(mgr, res); err != nil {
+			return nil, err
+		}
+		go s.noteWork(context.Background(), mgr) // its commit and diff size, for the results
+		out := "Reported. The orchestrator and the user see it."
+		for _, f := range res.Files {
+			if f.Error != "" {
+				out += "\nCouldn't share " + f.Path + ": " + f.Error
+			}
+		}
+		return textContent(out), nil
 
 	case "send_message", "interrupt_thread":
 		t, err := s.worker(mgr, a.ThreadID)
@@ -525,7 +800,14 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 		if max <= 0 {
 			max = 12000
 		}
-		return textContent(t.condensed(max) + fmt.Sprintf("\n\nLink it for the user as [%s](rux:thread/%s \"the part worth reading\").", cmpOr(t.view().Title, a.ThreadID), t.view().ID)), nil
+		txt := t.condensed(max)
+		t.mu.Lock()
+		spent := usageText(s.usageViewLocked(t, time.Now()), t.meta.Budget)
+		t.mu.Unlock()
+		if head, rest, ok := strings.Cut(txt, "\n"); ok && spent != "" {
+			txt = head + "\n" + spent + "\n" + rest
+		}
+		return textContent(txt + fmt.Sprintf("\n\nLink it for the user as [%s](rux:thread/%s \"the part worth reading\").", cmpOr(t.view().Title, a.ThreadID), t.view().ID)), nil
 
 	case "view_file":
 		t, err := s.worker(mgr, a.ThreadID)
@@ -753,6 +1035,32 @@ func (t *thread) condensed(max int) string {
 	if a := accountsText(m.Accounts); a != "" {
 		fmt.Fprintf(&b, " · accounts %s", a)
 	}
+	if m.Name != "" {
+		fmt.Fprintf(&b, " · agent %s", m.Name)
+		if m.Role != "" {
+			fmt.Fprintf(&b, " (%s)", m.Role)
+		}
+	}
+	if m.Budget != nil {
+		fmt.Fprintf(&b, " · budget %s", budgetText(m.Budget))
+	}
+	if r := m.Result; r != nil {
+		fmt.Fprintf(&b, "\nresult (%s): %s", cmpOr(r.Status, "reported"), r.Summary)
+		for _, f := range r.Fields {
+			fmt.Fprintf(&b, "\n  %s: %s", f.Key, authapi.FieldText(f.Value))
+		}
+		for _, l := range r.Links {
+			fmt.Fprintf(&b, "\n  link: %s %s", l.Title, l.URL)
+		}
+		for _, f := range r.Files {
+			if f.File != "" {
+				fmt.Fprintf(&b, "\n  shared file: %s (%s)", f.File, f.Path)
+			}
+		}
+		if r.Branch != "" {
+			fmt.Fprintf(&b, "\n  branch: %s", r.Branch)
+		}
+	}
 	b.WriteString("\n\n")
 	tools := map[string]string{}
 	for _, l := range lines {
@@ -778,10 +1086,30 @@ func (t *thread) condensed(max int) string {
 			} else {
 				fmt.Fprintf(&b, "USER: %s\n\n", e.Text)
 			}
+		case "rux_imported": // reported by the guest, not queued by rux (a turn typed in a native session)
+			fmt.Fprintf(&b, "IMPORTED FROM THE GUEST (not from the user): %s\n\n", clipText(e.Text, 2000))
 		case "rux_checkout":
 			fmt.Fprintf(&b, "(workspace %s on branch %s)\n", e.Dir, e.Branch)
 		case "rux_error":
 			fmt.Fprintf(&b, "ERROR: %s\n", e.Text)
+		case "rux_agent":
+			var g struct{ Op, Name, To, Text string }
+			json.Unmarshal(se.Ev, &g)
+			switch g.Op {
+			case "spawn":
+				fmt.Fprintf(&b, "(started agent %s)\n", g.Name)
+			case "message":
+				fmt.Fprintf(&b, "(the user messaged agent %s directly: %s)\n", g.To, clipText(g.Text, 500))
+			case "result":
+				fmt.Fprintf(&b, "(agent %s reported its result: %s)\n", g.Name, clipText(g.Text, 500))
+			}
+		case "rux_decision", "rux_decision_answer", "rux_pr":
+			if se.Src != "rux" {
+				break // only rux writes these
+			}
+			var g struct{ Text string }
+			json.Unmarshal(se.Ev, &g)
+			fmt.Fprintf(&b, "(%s)\n", g.Text)
 		case "rux_asset":
 			fmt.Fprintf(&b, "[shared file %s: %s]\n", e.File, e.Caption)
 		case "result":

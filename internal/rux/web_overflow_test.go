@@ -36,7 +36,7 @@ func overflowThread(t *testing.T) (*httptest.Server, string) {
 	th.meta.Model = "claude-opus-5-5-with-a-very-long-model-identifier"
 	th.meta.Accounts = map[string]string{"anthropic": "work-account-with-a-long-name", "openai": "personal"}
 	app, _ := s.routes()
-	srv := httptest.NewServer(app)
+	srv := httptest.NewServer(s.userOnly(app)) // with the web app's request checks, as rux serve has
 	t.Cleanup(srv.Close)
 
 	long := "https://example.com/" + strings.Repeat("a-very-long-path-segment/", 12) + "?q=" + strings.Repeat("x", 80)

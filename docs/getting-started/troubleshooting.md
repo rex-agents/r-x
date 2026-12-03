@@ -74,8 +74,17 @@ notarize, by adding these repository secrets:
 | `MACOS_NOTARY_ISSUER_ID` | App Store Connect API key: the issuer ID |
 | `MACOS_NOTARY_KEY_ID` | App Store Connect API key: the key ID |
 | `MACOS_NOTARY_KEY` | App Store Connect API key: the contents of the `.p8` file |
+| `MACOS_TEAM_ID` | The Developer ID certificate's team ID (its subject OU, such as `ABCDE12345`). Built into the binaries, so self-update on macOS only installs binaries signed by that team. Set it only together with the first two. |
 
 The first two switch the signature to Developer ID. All five also notarize each binary (zipped,
 since a bare binary can't be stapled, so Gatekeeper checks its ticket online). A partial set
 fails the release, rather than quietly shipping something weaker. A snapshot build without
 rcodesign keeps the linker's signature and warns; a release without it fails.
+
+### Signing checksums.txt
+
+goreleaser's `signs` step also signs `checksums.txt` as `checksums.txt.sig` (minisign format) with
+`go run ./tools/signsum sign`, using the `RELEASE_SIGNING_KEY` repository secret. Self-update checks it against
+the public key in `internal/selfupdate/releasekey.go` (see [updates](../rux/updates.md#signed-checksums)). To set
+up the key pair, run `go run ./tools/signsum keygen`, commit the public key as `ReleaseKey`, and store the secret
+key as `RELEASE_SIGNING_KEY`. Without that secret, a release isn't signed, and binaries with a key refuse it.

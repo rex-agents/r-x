@@ -91,6 +91,14 @@ func (f *fsm) apply(c command) error {
 		if c.Member == nil || c.Member.Name == "" {
 			return errors.New("member needs a name")
 		}
+		if old, ok := cfg.Members[c.Member.Name]; ok {
+			// A member's address and credential are fixed while it's in the pack: to change
+			// them it leaves and joins again.
+			if old.URL != c.Member.URL || old.TokenHash != c.Member.TokenHash {
+				return fmt.Errorf("the pack already has a member named %s", c.Member.Name)
+			}
+			return nil
+		}
 		cfg.Members[c.Member.Name] = *c.Member
 		if _, ok := cfg.Policy.Members[c.Member.Name]; !ok {
 			// A new member may read the model providers' credentials and GitHub; named
@@ -101,17 +109,28 @@ func (f *fsm) apply(c command) error {
 			cfg.Succession = append(cfg.Succession, c.Member.Name)
 		}
 		if cfg.VaultHost == "" {
-			cfg.VaultHost = c.Member.Name
+			cfg.VaultHost, cfg.VaultHostURL = c.Member.Name, c.Member.URL
 		}
 	case cmdRemoveMember:
 		delete(cfg.Members, c.Name)
 		cfg.Succession = without(cfg.Succession, c.Name)
 		delete(cfg.Policy.Members, c.Name)
 	case cmdVaultHost:
-		if _, ok := cfg.Members[c.Name]; !ok {
+		m, ok := cfg.Members[c.Name]
+		if !ok {
 			return fmt.Errorf("%s isn't in the pack", c.Name)
 		}
-		cfg.VaultHost = c.Name
+		if c.Name == cfg.VaultHost {
+			return nil
+		}
+		// The new vault host asks the previous one, at the address it had as vault host, for
+		// the policy it hands over (vaultpolicy.go).
+		prevURL := cfg.VaultHostURL
+		if prevURL == "" {
+			prevURL = cfg.Members[cfg.VaultHost].URL
+		}
+		cfg.PrevVaultHost, cfg.PrevVaultHostURL = cfg.VaultHost, prevURL
+		cfg.VaultHost, cfg.VaultHostURL = c.Name, m.URL
 	case cmdPolicy:
 		if c.Policy != nil {
 			cfg.Policy = *c.Policy

@@ -117,7 +117,7 @@ func (s *server) pushes() *pushHub {
 	s.pushOnce.Do(func() {
 		h := &pushHub{dir: filepath.Join(s.dataDir, "push"), opened: map[string]time.Time{}, viewing: map[string]pushView{},
 			pending: map[string]*pushPending{}, lastErr: map[string]string{}, delay: pushDebounce, retry: pushGoneRetry,
-			client: &http.Client{Timeout: 15 * time.Second}}
+			client: &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}} // a push service answers itself
 		h.key, h.keyErr = loadOrCreateVAPID(h.dir)
 		if h.keyErr != nil {
 			log.Printf("push: %v", h.keyErr)
@@ -280,6 +280,9 @@ type pushEvent struct {
 	Text    string `json:"text"`
 	Code    int    `json:"code"`
 	Error   string `json:"error"`
+	By      string `json:"by"`
+	Level   int    `json:"level"`  // rux_budget
+	Raised  bool   `json:"raised"` // rux_budget
 }
 
 // pushNoteFor is the note an event of thread m is worth, or nil. lastText is the agent's latest
@@ -329,6 +332,18 @@ func pushNoteFor(m *threadMeta, ev json.RawMessage, lastText, lastErr string) *a
 		if strings.HasPrefix(n.URL, "#/t/") {
 			n.URL += "/review" // opens the queue
 		}
+	case "rux_budget":
+		// A budget crossed 80% (news) or 100% (the agent is stopped until the user raises it).
+		if e.Raised || e.Level < budgetWarn {
+			return nil
+		}
+		n.Kind, n.Body, n.Direct = authapi.PushFinished, e.Text, true
+		if e.Level >= 100 {
+			n.Kind = authapi.PushInput
+		}
+	case "rux_decision":
+		// The task's orchestrator asks the user to choose (request_decision).
+		n.Kind, n.Body, n.Direct, n.URL = authapi.PushInput, e.Text, true, n.URL+"/results"
 	case "rux_status":
 		if e.Status != "failed" && e.Status != "lost" {
 			return nil
@@ -359,7 +374,7 @@ func pushCheap(ev []byte) bool {
 
 var pushTypes = [][]byte{[]byte(`"type":"rux_ui"`), []byte(`"type":"result"`), []byte(`"type":"rux_status"`), []byte(`"type":"rux_exit"`),
 	[]byte(`"type":"rux_error"`), []byte(`"type":"rux_setup_failed"`), []byte(`"type":"rux_guest_lost"`),
-	[]byte(`"type":"rux_review_note"`)}
+	[]byte(`"type":"rux_review_note"`), []byte(`"type":"rux_decision"`), []byte(`"type":"rux_budget"`)}
 
 var questionTail = regexp.MustCompile(`\?[\s*_)"'”’]*$`)
 
@@ -429,10 +444,14 @@ func pushWanted(d *pushDevice, n authapi.PushNote, opened bool, viewing string) 
 // pushObserve looks at a thread's new event; called from thread.onEvent with t.mu held.
 func (s *server) pushObserve(t *thread, line []byte) {
 	var se struct {
-		Ev json.RawMessage `json:"ev"`
+		Src string          `json:"src"`
+		Ev  json.RawMessage `json:"ev"`
 	}
 	if !pushCheap(line) || json.Unmarshal(line, &se) != nil {
 		return
+	}
+	if se.Src != "rux" && bytes.Contains(se.Ev, []byte(`"type":"rux_decision"`)) {
+		return // only rux asks the user's decisions; a runner's forged one is nothing
 	}
 	h := s.pushes()
 	var e pushEvent
@@ -581,6 +600,10 @@ func (s *server) pushSend(n authapi.PushNote, to []*pushDevice) []authapi.PushRe
 		wg.Go(func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
+			if !pushEndpointOK(d.Endpoint) { // saved before endpoints were limited to push services
+				res[i] = authapi.PushResult{ID: d.ID, Label: d.Label, Error: "not a browser push service; subscribe again"}
+				return
+			}
 			code, err := webpush.Send(ctx, webpush.Subscription{Endpoint: d.Endpoint, Keys: d.Keys}, payload, o)
 			res[i] = authapi.PushResult{ID: d.ID, Label: d.Label, Status: code}
 			if err != nil {
@@ -660,18 +683,41 @@ func (s *server) handlePushKey(w http.ResponseWriter, r *http.Request) {
 	writeJSONResp(w, 200, authapi.PushKey{PublicKey: webpush.PublicKey(h.key)})
 }
 
-// pushEndpointOK accepts an https push service, or plain http only on loopback (a local test
-// push service).
+// pushServiceHosts are the browsers' push services: FCM (Chrome, Android, most Chromium
+// browsers), Mozilla's autopush (Firefox), Apple's web push (Safari) and WNS (Edge on Windows).
+// A subscription's endpoint must be one of them, or a subdomain of the ones listed with a
+// leading dot, so rux only ever posts notifications to a push service.
+var pushServiceHosts = []string{
+	"fcm.googleapis.com", "android.googleapis.com",
+	"push.services.mozilla.com", ".push.services.mozilla.com",
+	".push.apple.com",
+	".notify.windows.com",
+}
+
+// pushLoopbackOK lets tests use a push service on loopback.
+var pushLoopbackOK bool
+
+// pushEndpointOK accepts an https endpoint on port 443 of a known push service.
 func pushEndpointOK(endpoint string) bool {
 	u, err := url.Parse(endpoint)
-	if err != nil || u.Host == "" || len(endpoint) > 2048 {
+	if err != nil || u.Host == "" || u.User != nil || len(endpoint) > 2048 {
 		return false
 	}
-	if u.Scheme == "https" {
-		return true
+	host := strings.ToLower(u.Hostname())
+	if pushLoopbackOK && (u.Scheme == "http" || u.Scheme == "https") {
+		if ip := net.ParseIP(host); host == "localhost" || ip != nil && ip.IsLoopback() {
+			return true
+		}
 	}
-	ip := net.ParseIP(u.Hostname())
-	return u.Scheme == "http" && (u.Hostname() == "localhost" || ip != nil && ip.IsLoopback())
+	if u.Scheme != "https" || (u.Port() != "" && u.Port() != "443") {
+		return false
+	}
+	for _, h := range pushServiceHosts {
+		if host == h || strings.HasPrefix(h, ".") && strings.HasSuffix(host, h) && len(host) > len(h) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *server) handlePushSubscribe(w http.ResponseWriter, r *http.Request) {
@@ -681,7 +727,7 @@ func (s *server) handlePushSubscribe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !pushEndpointOK(req.Endpoint) {
-		httpErr(w, 400, "endpoint must be an https URL")
+		httpErr(w, 400, "endpoint must be an https URL of a browser push service")
 		return
 	}
 	keys := webpush.Keys{P256dh: req.Keys.P256dh, Auth: req.Keys.Auth}

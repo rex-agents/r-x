@@ -57,10 +57,15 @@ type toolSpec struct {
 	Settings    []toolSetting `json:"settings,omitempty"` // set per project in the app
 	Approval    string        `json:"approval,omitempty"` // ask (default), every-run, none
 	Secrets     []string      `json:"secrets,omitempty"`
-	Concurrency int           `json:"concurrency,omitempty"`
-	Timeout     string        `json:"timeout,omitempty"`
-	MaxUploadMB int64         `json:"max_upload_mb,omitempty"`
-	Run         string        `json:"run"`
+	// SandboxSecrets are the secrets (by NAME) that commands run through rux sandbox still get;
+	// rux sandbox drops the rest from their environment.
+	SandboxSecrets []string `json:"sandbox_secrets,omitempty"`
+	Concurrency    int      `json:"concurrency,omitempty"`
+	Timeout        string   `json:"timeout,omitempty"`
+	MaxUploadMB    int64    `json:"max_upload_mb,omitempty"`
+	// MaxUnpackedMB caps an upload's unpacked size; the default is 4× MaxUploadMB.
+	MaxUnpackedMB int64  `json:"max_unpacked_mb,omitempty"`
+	Run           string `json:"run"`
 
 	Dir     string   `json:"dir"`
 	Error   string   `json:"error,omitempty"`   // why the manifest can't be used
@@ -175,6 +180,11 @@ func (h *toolHost) load() []*toolSpec {
 				t.Missing = append(t.Missing, k)
 			}
 		}
+		for _, k := range t.SandboxSecrets {
+			if err == nil && !envs[k] {
+				err = fmt.Errorf("sandbox_secrets: %s isn't one of its secrets (list it by NAME, without @ACCOUNT)", k)
+			}
+		}
 		if err != nil {
 			t.Error = err.Error()
 		}
@@ -222,6 +232,7 @@ type toolRun struct {
 	summary  string
 	detached bool // the caller stopped waiting; tell the thread when it ends
 	ended    bool
+	endedAt  time.Time // when it ended; pruneRunsLocked drops it some time after
 }
 
 func (r *toolRun) changed() {
@@ -359,7 +370,11 @@ func (s *server) handleGuestToolRun(w http.ResponseWriter, r *http.Request) {
 	if spec.MaxUploadMB > 0 {
 		limit = spec.MaxUploadMB << 20
 	}
-	req, files, err := readRunUpload(http.MaxBytesReader(w, r.Body, limit), in, spec)
+	unpacked := 4 * limit
+	if spec.MaxUnpackedMB > 0 {
+		unpacked = spec.MaxUnpackedMB << 20
+	}
+	req, files, err := readRunUpload(http.MaxBytesReader(w, r.Body, limit), in, spec, unpacked)
 	if err != nil {
 		os.RemoveAll(work)
 		http.Error(w, err.Error(), 400)
@@ -391,6 +406,7 @@ func (s *server) handleGuestToolRun(w http.ResponseWriter, r *http.Request) {
 
 	run := &toolRun{ID: id, Tool: spec.Name, Thread: m.ID, notify: make(chan struct{}), state: "starting", token: randHex(24)}
 	s.tools.mu.Lock()
+	s.tools.pruneRunsLocked(time.Now())
 	s.tools.runs[id] = run
 	s.tools.mu.Unlock()
 	go s.execRun(run, spec, proj, t, work, vals, req)
@@ -457,7 +473,7 @@ func (s *server) handleGuestToolStatus(w http.ResponseWriter, r *http.Request) {
 	run := s.tools.runs[r.PathValue("run")]
 	s.tools.mu.Unlock()
 	if run == nil || run.Thread != t.meta.ID {
-		http.Error(w, "no such run (runs are kept until the server restarts)", 404)
+		http.Error(w, "no such run (finished runs are kept for a while, until the server restarts)", 404)
 		return
 	}
 	run.mu.Lock()
@@ -466,113 +482,122 @@ func (s *server) handleGuestToolStatus(w http.ResponseWriter, r *http.Request) {
 		"log": run.lines[max(0, len(run.lines)-40):]})
 }
 
-// readRunUpload reads the upload, extracting file arguments under in/ARG/.
-// Returns the request and the host path of each file argument.
-func readRunUpload(body io.Reader, in string, spec *toolSpec) (*runRequest, map[string]string, error) {
+// readRunUpload reads the upload, extracting file arguments under in/ARG/. The unpacked tar
+// stream may be at most unpacked bytes. Returns the request and the host path of each file
+// argument. On an error, the caller removes in.
+func readRunUpload(body io.Reader, in string, spec *toolSpec, unpacked int64) (*runRequest, map[string]string, error) {
 	zr, err := gzip.NewReader(body)
 	if err != nil {
 		return nil, nil, fmt.Errorf("bad upload: %v", err)
 	}
-	tr := tar.NewReader(zr)
+	tr := tar.NewReader(&capReader{r: zr, left: unpacked})
 	var req *runRequest
 	files := map[string]string{}
 	isFile := map[string]bool{}
 	for _, a := range spec.Args {
 		isFile[a.Name] = a.Type == "file"
 	}
-	for {
+	roots := uploadRoots{}
+	defer roots.close()
+	fail := func(err error) (*runRequest, map[string]string, error) {
+		if errors.Is(err, errUnpackedLimit) {
+			err = fmt.Errorf("upload is over the unpacked limit of %d MB", unpacked>>20)
+		}
+		return nil, nil, err
+	}
+	for n := 0; ; n++ {
 		hd, err := tr.Next()
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
-			return nil, nil, fmt.Errorf("bad upload: %v", err)
+			return fail(fmt.Errorf("bad upload: %w", err))
+		}
+		if n >= uploadMaxEntries {
+			return fail(fmt.Errorf("upload has more than %d entries", uploadMaxEntries))
 		}
 		if req == nil {
 			if hd.Name != "rux-run.json" {
-				return nil, nil, errors.New("bad upload: rux-run.json must come first")
+				return fail(errors.New("bad upload: rux-run.json must come first"))
 			}
 			req = &runRequest{}
 			if err := json.NewDecoder(io.LimitReader(tr, 1<<20)).Decode(req); err != nil {
-				return nil, nil, fmt.Errorf("bad rux-run.json: %v", err)
+				return fail(fmt.Errorf("bad rux-run.json: %w", err))
 			}
 			continue
 		}
 		rest, ok := strings.CutPrefix(hd.Name, "files/")
 		arg, rel, _ := strings.Cut(rest, "/")
 		if !ok || !isFile[arg] {
-			return nil, nil, fmt.Errorf("unexpected file %q in upload", hd.Name)
+			return fail(fmt.Errorf("unexpected file %q in upload", hd.Name))
 		}
 		rel = filepath.Clean(filepath.FromSlash(strings.TrimSuffix(rel, "/")))
 		if rel == "." || filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return nil, nil, fmt.Errorf("bad path %q in upload", hd.Name)
+			return fail(fmt.Errorf("bad path %q in upload", hd.Name))
 		}
 		root := filepath.Join(in, arg)
-		dst := filepath.Join(root, rel)
 		if top := strings.SplitN(rel, string(filepath.Separator), 2)[0]; files[arg] == "" {
 			files[arg] = filepath.Join(root, top)
 		} else if files[arg] != filepath.Join(root, top) {
-			return nil, nil, fmt.Errorf("argument %s got more than one file", arg)
+			return fail(fmt.Errorf("argument %s got more than one file", arg))
 		}
-		if err := noSymlinkParents(root, dst); err != nil {
-			return nil, nil, err
+		// Every write goes through an os.Root for the argument, and never through a symlink.
+		r, err := roots.get(in, arg)
+		if err != nil {
+			return fail(err)
+		}
+		if err := noSymlinkParents(r, rel); err != nil {
+			return fail(err)
+		}
+		mkParent := func() error {
+			if d := filepath.Dir(rel); d != "." {
+				return r.MkdirAll(d, 0o755)
+			}
+			return nil
 		}
 		switch hd.Typeflag {
 		case tar.TypeDir:
-			if err := os.MkdirAll(dst, 0o755); err != nil {
-				return nil, nil, err
+			if err := r.MkdirAll(rel, 0o755); err != nil {
+				return fail(err)
 			}
 		case tar.TypeReg:
-			os.MkdirAll(filepath.Dir(dst), 0o755)
-			f, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_EXCL, os.FileMode(hd.Mode)&0o755|0o600)
+			if err := mkParent(); err != nil {
+				return fail(err)
+			}
+			f, err := r.OpenFile(rel, os.O_CREATE|os.O_WRONLY|os.O_EXCL, os.FileMode(hd.Mode)&0o755|0o600)
 			if err != nil {
-				return nil, nil, err
+				return fail(err)
 			}
 			_, err = io.Copy(f, tr)
 			f.Close()
 			if err != nil {
-				return nil, nil, fmt.Errorf("upload failed: %v", err)
+				if errors.Is(err, errUnpackedLimit) {
+					return fail(err)
+				}
+				return fail(fmt.Errorf("upload failed: %w", err))
 			}
 		case tar.TypeSymlink:
-			// Allowed when it stays inside the argument, as app bundles' do.
-			target := filepath.Clean(filepath.Join(filepath.Dir(dst), hd.Linkname))
-			if filepath.IsAbs(hd.Linkname) || !strings.HasPrefix(target, root+string(filepath.Separator)) {
-				return nil, nil, fmt.Errorf("symlink %q points outside the upload", hd.Name)
+			// Allowed when it resolves inside the argument, as app bundles' do.
+			if err := mkParent(); err != nil {
+				return fail(err)
 			}
-			os.MkdirAll(filepath.Dir(dst), 0o755)
-			if err := os.Symlink(hd.Linkname, dst); err != nil {
-				return nil, nil, err
+			if err := checkUploadLink(r, rel, hd.Linkname); err != nil {
+				return fail(err)
+			}
+			if err := r.Symlink(hd.Linkname, rel); err != nil {
+				return fail(err)
 			}
 		default:
-			return nil, nil, fmt.Errorf("unsupported file type in upload: %q", hd.Name)
+			return fail(fmt.Errorf("unsupported file type in upload: %q", hd.Name))
 		}
 	}
 	if req == nil {
-		return nil, nil, errors.New("bad upload: empty")
+		return fail(errors.New("bad upload: empty"))
 	}
 	if req.Args == nil {
 		req.Args = map[string]string{}
 	}
 	return req, files, nil
-}
-
-// noSymlinkParents makes sure writing to dst can't go through a symlink.
-func noSymlinkParents(root, dst string) error {
-	rel, _ := filepath.Rel(root, filepath.Dir(dst))
-	p := root
-	for _, c := range strings.Split(rel, string(filepath.Separator)) {
-		if c == "." || c == "" {
-			continue
-		}
-		p = filepath.Join(p, c)
-		if st, err := os.Lstat(p); err == nil && st.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("upload writes through a symlink at %s", p)
-		}
-	}
-	if st, err := os.Lstat(dst); err == nil && st.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("upload overwrites a symlink at %s", dst)
-	}
-	return nil
 }
 
 // execRun approves, runs and reports a tool run.
@@ -581,7 +606,7 @@ func (s *server) execRun(run *toolRun, spec *toolSpec, proj *project, t *thread,
 	ev := func(kv ...any) { t.event(ruxEv("rux_tool", append([]any{"run", run.ID, "tool", spec.Name}, kv...)...)) }
 	finish := func(state string, code int, summary string) {
 		run.mu.Lock()
-		run.state, run.code, run.summary, run.ended = state, code, summary, true
+		run.state, run.code, run.summary, run.ended, run.endedAt = state, code, summary, true, time.Now()
 		detached := run.detached
 		tail := run.lines[max(0, len(run.lines)-30):]
 		run.changed()
@@ -680,20 +705,21 @@ func (s *server) execRun(run *toolRun, spec *toolSpec, proj *project, t *thread,
 		finish("failed", -1, "couldn't get its secrets from "+from+": "+secErr.Error())
 		return
 	}
-	var secretVals []string
+	var secretVals, sandboxDrop []string
 	for _, k := range spec.Secrets {
 		base, _, _ := strings.Cut(k, "@")
 		env = append(env, base+"="+sec[k])
-		if len(sec[k]) >= 6 {
-			secretVals = append(secretVals, sec[k])
+		secretVals = append(secretVals, sec[k])
+		if !contains(spec.SandboxSecrets, base) {
+			sandboxDrop = append(sandboxDrop, base)
 		}
 	}
-	scrub := func(l string) string {
-		for _, v := range secretVals {
-			l = strings.ReplaceAll(l, v, "…")
-		}
-		return l
+	if len(sandboxDrop) > 0 {
+		// rux sandbox, which runs the guest's code (builds), drops these from its environment.
+		env = append(env, sandboxSecretsEnv+"="+strings.Join(sandboxDrop, ","))
 	}
+	scr := newSecretScrubber(secretVals)
+	scrub := scr.line
 
 	ctx, cancel := context.WithTimeout(context.Background(), spec.timeout)
 	defer cancel()
@@ -750,10 +776,7 @@ func (s *server) execRun(run *toolRun, spec *toolSpec, proj *project, t *thread,
 	readDone := make(chan struct{})
 	go func() {
 		defer close(readDone)
-		sc := bufio.NewScanner(pr)
-		sc.Buffer(make([]byte, 64<<10), 1<<20)
-		for sc.Scan() {
-			l := scrub(sc.Text())
+		emit := func(l string) {
 			if logf != nil {
 				logf.WriteString(l + "\n")
 			}
@@ -762,7 +785,45 @@ func (s *server) execRun(run *toolRun, spec *toolSpec, proj *project, t *thread,
 			pending = append(pending, l)
 			pmu.Unlock()
 		}
-		io.Copy(io.Discard, pr)
+		// Each line is held until the next arrives (or a moment passes), so a secret split
+		// across two lines is scrubbed too.
+		lines := make(chan string)
+		go func() {
+			defer close(lines)
+			sc := bufio.NewScanner(pr)
+			sc.Buffer(make([]byte, 64<<10), 1<<20)
+			for sc.Scan() {
+				lines <- sc.Text()
+			}
+			io.Copy(io.Discard, pr)
+		}()
+		held, holding := "", false
+		hold := time.NewTimer(time.Hour)
+		hold.Stop()
+		for {
+			select {
+			case l, ok := <-lines:
+				if !ok {
+					if holding {
+						emit(held)
+					}
+					return
+				}
+				l = scrub(l)
+				if holding {
+					var prev string
+					prev, l = scr.pair(held, l)
+					emit(prev)
+				}
+				held, holding = l, true
+				hold.Reset(time.Second)
+			case <-hold.C:
+				if holding {
+					emit(held)
+					holding = false
+				}
+			}
+		}
 	}()
 	err := cmd.Wait()
 	pw.Close()
@@ -775,7 +836,7 @@ func (s *server) execRun(run *toolRun, spec *toolSpec, proj *project, t *thread,
 
 	summary := ""
 	if b, rerr := os.ReadFile(result); rerr == nil {
-		summary = scrub(strings.TrimSpace(string(b)))
+		summary = scr.text(strings.TrimSpace(string(b)))
 	}
 	// Share what the tool made.
 	ents, _ := os.ReadDir(out)
@@ -917,9 +978,8 @@ func (s *server) storeAssetBytes(t *thread, data []byte, name string) (string, e
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	entries, _ := os.ReadDir(t.assetsDir())
-	file := fmt.Sprintf("%03d-%s", len(entries), safeAssetName(name))
-	if err := os.Rename(f.Name(), filepath.Join(t.assetsDir(), file)); err != nil {
+	file, err := s.placeAsset(t, f.Name(), safeAssetName(name), int64(len(data)))
+	if err != nil {
 		return "", err
 	}
 	return "/api/threads/" + url.PathEscape(t.meta.ID) + "/assets/" + url.PathEscape(file), nil
@@ -955,9 +1015,8 @@ func (s *server) storeAsset(t *thread, src, name, caption string, quiet bool) (s
 	name = safeAssetName(name)
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	entries, _ := os.ReadDir(t.assetsDir())
-	file := fmt.Sprintf("%03d-%s", len(entries), name)
-	if err := os.Rename(f.Name(), filepath.Join(t.assetsDir(), file)); err != nil {
+	file, err := s.placeAsset(t, f.Name(), name, n)
+	if err != nil {
 		return "", err
 	}
 	ctype, inline := assetType(file)
@@ -979,4 +1038,40 @@ func (s *server) toolSecrets(vault, thread string, names []string) (map[string]s
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	return src.Secrets(ctx, thread, names)
+}
+
+// Finished runs stay for rux action status for keepRunsFor, and at most maxEndedRuns of them.
+var (
+	keepRunsFor  = 6 * time.Hour
+	maxEndedRuns = 200
+)
+
+// pruneRunsLocked drops finished runs past keepRunsFor, then the oldest while there are more
+// than maxEndedRuns. Runs not finished stay. Hold h.mu.
+func (h *toolHost) pruneRunsLocked(now time.Time) {
+	type ended struct {
+		id string
+		at time.Time
+	}
+	var done []ended
+	for id, r := range h.runs {
+		r.mu.Lock()
+		e, at := r.ended, r.endedAt
+		r.mu.Unlock()
+		if !e {
+			continue
+		}
+		if now.Sub(at) > keepRunsFor {
+			delete(h.runs, id)
+			continue
+		}
+		done = append(done, ended{id, at})
+	}
+	if len(done) <= maxEndedRuns {
+		return
+	}
+	sort.Slice(done, func(i, j int) bool { return done[i].at.Before(done[j].at) })
+	for _, d := range done[:len(done)-maxEndedRuns] {
+		delete(h.runs, d.id)
+	}
 }

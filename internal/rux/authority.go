@@ -126,6 +126,8 @@ func runAuthority(args []string) {
 		os.Exit(statusAuthority(dir, os.Stdout))
 	case "caps", "capabilities":
 		authorityCaps(args)
+	case "skills":
+		projectSkillsCmd(args, true, func() { helpExit("authority", "skills") })
 	case "rename":
 		authorityRename(args)
 	case "mascot":
@@ -426,7 +428,7 @@ func (s *server) resolveEngine(engine, model string) (string, error) {
 }
 
 // spawnSystemPrompt tells a thread it can start sub-agents.
-const spawnSystemPrompt = `You are a project agent: you can start sub-agents, each in its own sandboxed guest with this project's repo checked out, with the rux tools (start_thread, list_threads, send_message, read_thread, interrupt_thread, remove_thread, thread_stats). Use them to run independent work in parallel or to keep risky work out of your own checkout. Write each sub-agent's prompt so that an agent with no other context can do the task. You're told when a sub-agent finishes a turn; read its transcript with read_thread, and remove its guest once its work is pushed. Sub-agents can push branches; only the user merges.`
+const spawnSystemPrompt = `You are a project agent: you can start agents of your own with the rux tools (start_thread, wait_agents, task_results, request_decision, list_threads, send_message, read_thread, interrupt_thread, remove_thread, thread_stats), to run independent work in parallel or to get a second engine or model on a question. What the agents are for is up to you (and any skill you follow); rux assumes nothing about it. By default an agent shares your guest: it works in a git worktree of your checkout on a branch of its own (commit first: it starts from your last commit). start_thread's workspace changes that (shared: your checkout itself; none: an empty folder, no checkout; own-guest: a guest of its own) and access read takes its editing tools and pushes away; its role is only a label. Agents in your guest share its CPU and memory, and rux warns when they may not fit. Write each agent's prompt so that an agent with no other context can do the work, and say which fields its report_result should carry, so the results line up side by side (task_results shows them). You're told when an agent finishes a turn; wait_agents waits for several. When the user has to choose (which work to keep, whether to go on), ask with request_decision: an option can open a PR from an agent's work once they tap it. Agents can push branches; only the user merges.`
 
 // maxAgentDepth limits how deep sub-agents can start sub-agents.
 const maxAgentDepth = 3

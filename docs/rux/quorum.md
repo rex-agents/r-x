@@ -41,16 +41,20 @@ Members push a host report to the leader every 2 seconds and whenever something 
 | Members | Leader election |
 | --- | --- |
 | 1 | Just the leader. |
-| 2 | **No automatic failover.** Two members can't tell a dead peer from a broken link, so neither takes over alone. Run `rux quorum promote HOST` (on `HOST` when the leader is down). |
-| 3 or more | Every member votes ([Raft](https://raft.github.io/)). When the leader goes away the others elect a new one within a few seconds. `rux quorum promote HOST` hands leadership over on request. |
+| 2 | **No automatic failover.** Two members can't tell a dead peer from a broken link, so neither takes over alone. Run `rux quorum promote HOST` on the leader, or on `HOST` when the leader is down. |
+| 3 or more | Every member votes ([Raft](https://raft.github.io/)). When the leader goes away the others elect a new one within a few seconds. `rux quorum promote HOST` on the leader hands leadership over. |
 
-The small replicated config — members, succession, vault host, vault policy, project defaults — lives in a Raft log under `~/.rux/raft`, so every member has it.
+Leadership moves only by an operator's `rux quorum promote`: on the leader, or on the member to promote when the pack has no leader. Run on a member while the leader is up, it says to run it on the leader. A member can't ask the leader to step down or hand over, and every Raft request on a member's connection must name that member, at its address, as its sender.
+
+The small replicated config — members, succession, vault host, a copy of the vault policy, project defaults — lives in a Raft log under `~/.rux/raft`, so every member has it. A member's address and credential don't change while it's in the pack: to change them, it leaves and joins again.
 
 A thread that asks for a [guest size](serve.md#guest-size) (`cpus`, `memory`) is only placed on an authority whose host is at least that big.
 
 While there is no leader, work that is already running keeps running. New placements wait on the requesting authority and retry with backoff (up to 30 seconds), so a failover only delays them.
 
-Every placement carries the leader's term. An authority refuses a placement from a term older than the newest it has seen, so a leader that was cut off and comes back can't start work.
+Every placement carries the leader's term. An authority refuses a placement from a term older than the newest it has seen, so a leader that was cut off and comes back can't start work. It also checks each placement it's brought with the current leader before running it: the leader made it, for this authority, at the request of the member that brings it, and answers for it once. A term Raft hasn't reached is refused too.
+
+A thread placed from another authority runs as a sandboxed thread of its own on the one that runs it. The request names the repo, not one of that authority's projects, so it can't reach a project that is a local directory there. It can't run in an existing guest there (start a thread in an existing guest on the authority that has it), and its parent, if any, is on the authority that placed it. It uses the vault host's vault, or that authority's default. It runs unsandboxed on the host only if that authority's own [zone](projects-and-managers.md#zoning-a-project) for the repo's project allows `host`: a zone that comes with the request only narrows that authority's, so an unzoned project never runs on the host.
 
 Pinning (`--on NAME`) always goes to that authority. Otherwise the leader picks the authority with the most free guest slots, then the lowest load, then the one that asked.
 
@@ -58,7 +62,9 @@ An authority has one guest slot per CPU and per 4 GiB of memory, whichever is fe
 
 ## The vault host
 
-The vault host is a separate role. It starts as the pack's creator and **never moves on its own**, even when leadership does. Move it with `rux quorum vault-host HOST` (on the vault host or on the leader; `HOST` must be a member). This is also the way out when the vault host is gone for good: run it on the leader, naming a member that has its own rix (`rix auth claude`, `rix secret set ...`). The policy is part of the replicated config and carries over; the old host's secrets do not.
+The vault host is a separate role. It starts as the pack's creator and **never moves on its own**, even when leadership does. Move it with `rux quorum vault-host HOST` on the vault host (`HOST` must be a member): the vault host hands its policy over to the new one. When the vault host is gone for good, run it on the leader instead, naming a member that has its own rix (`rix auth claude`, `rix secret set ...`): the new vault host can't reach the old one, so it starts from the pack's copy of the policy. The old host's secrets don't carry over.
+
+If the leader moves the role while the old vault host is still up, the new one doesn't answer until the old one hands its policy over: run `rux quorum vault-host HOST` on the old vault host. Until then requests are refused with that command.
 
 A restarted authority, leader or not, rejoins with its membership: it keeps its credential and the member list in `~/.rux/quorum.json` and its Raft log in `~/.rux/raft`, and follows whoever leads by then.
 
@@ -89,7 +95,11 @@ rux quorum policy allow laptop ANTHROPIC_API_KEY github
 rux quorum policy deny laptop github
 ```
 
-Edit the policy on the vault host. Names are `github`, `claude`, `codex`, the credential names `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and `OPENAI_API_KEY`, any secret from `rix secret set NAME` (and `NAME@ACCOUNT` from `rix secret set NAME --account ACCOUNT`), and `ssh-agent` for the Git key relay (`ssh-agent:GUEST` for one guest). `*` allows everything.
+Edit the policy on the vault host. The vault host answers from its own policy, kept in `~/.rux/quorum-vault-policy.json` (mode 0600), which only `rux quorum policy` on the vault host changes. The replicated config carries a copy, which `rux quorum policy` shows on the other members and which a new vault host starts from when the old one is gone. Whatever else is written there doesn't change what the vault host serves. An entry belongs to the member's credential: a member that leaves and joins again under the same name starts from the defaults, like any new member.
+
+**Upgrading from an earlier rux** (one that kept the policy only in the replicated config): nothing to do. The first time the vault host starts without `~/.rux/quorum-vault-policy.json`, it takes the pack's copy of the policy as its own, once, and logs `this authority is the vault host and had no policy file; it starts from the pack's copy of the policy (N member entries)`. Members keep what they were allowed. From then on the vault host answers from its file only. Other members never create one.
+
+Names are `github`, `claude`, `codex`, the credential names `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and `OPENAI_API_KEY`, any secret from `rix secret set NAME` (and `NAME@ACCOUNT` from `rix secret set NAME --account ACCOUNT`), and `ssh-agent` for the Git key relay (`ssh-agent:GUEST` for one guest). `*` allows everything.
 
 **Named model accounts.** A thread pinned to a [named account](../rix/accounts.md) asks the vault host for
 `NAME@ACCOUNT` (`ANTHROPIC_API_KEY@work`, `CLAUDE_CODE_OAUTH_TOKEN@work`, `OPENAI_API_KEY@client-x`,
@@ -110,6 +120,14 @@ travels with a thread placed on another authority, so it runs with the accounts 
 
 Every request to the vault host is appended to `~/.rux/quorum-audit.jsonl`: time, member, thread, secret name and result (`ok`, `denied`, `missing`, `error`). Secret values are never logged.
 
+### Skills
+
+Threads on the leader vault get the **vault host's** skills (its `~/.claude/skills`, `~/.codex/skills`, `~/.agents/skills`), not
+the member's: the member lists them with `GET /quorum/skills` and fetches the ones the project chose with
+`POST /quorum/skills/archive`. The vault host builds the archive under the same [hardening rules](../rix/agent-setup-sync.md#skill-sync-hardening)
+as any sync, so files that look like credentials never leave it. Any member may ask (skills aren't secrets, and
+no policy entry is needed); each archive is audited as the secret name `skills`. See [skills](projects-and-managers.md#skills).
+
 ### Git keys
 
 On a member whose vault is the leader's, guests that get a Git agent use the vault host's Git keys, and private keys never leave the vault host. That's the guests [`rux agent`](rux-agent.md) starts, which clone over SSH. Thread and sub-agent guests don't use Git keys at all: they clone over HTTPS with the GitHub token (see [credentials](credentials.md#github-access)) and launch with `--no-git-agent`.
@@ -121,6 +139,8 @@ How it works:
 3. The authority serves a unix socket (`/tmp/rux-UID/ga-HASH.sock`, kept short for macOS) and rox forwards it into the guest as its Git agent. Each agent connection the guest makes is its own WebSocket to the vault host, so after a network blip the next git command just works.
 4. The authority lists its relays in `~/.rux/ssh-relays.json` and serves them again, at the same paths, when it restarts. A resume through rux (`rux agent`'s `rox shell`) serves the relay again too.
 5. When the guest goes down (`rux agent stop`), the relay stops and the vault host stops its agent (`rix git-agent stop GUEST@MEMBER --forget`).
+
+A member names its own guests, so `ssh-agent:GUEST` limits which guest names a member's relay serves rather than walling one guest off from the rest of that member: allow it only to members you'd trust with `ssh-agent`.
 
 Keys with a passphrase the vault host's rix can't unlock without a terminal fail with rix's message: run `rix git-agent start GUEST@MEMBER` in a terminal on the vault host. `rux quorum status` shows on the `git keys` line whether this authority relays. A guest started or resumed by plain `rox`, outside rux, uses its local rix as before.
 
@@ -138,11 +158,23 @@ several members pointing at the same node or cluster show it once. Members get t
 as the answer to their report, so every client sees the same thing whichever authority it talks to.
 An older member that sends no `nodes` simply contributes none.
 
+## Threads on other authorities
+
+Any authority's web app, TUI and API read the threads that run on another authority of the pack, over the quorum link (`/quorum/proxy/`): the thread, its events and pages, assets and images, its sub-agents' events, and a task's agents, diffs, results, usage and timeline. **Acting on a thread is done on the authority that runs it**: messages, interrupts, answers, picks, budgets, sharing, archive, destroy and guest actions sent through another authority are refused with a message naming the one to use. The web app says so up front: on such a thread its message box is locked with "this thread runs on HOST · read it here, and open rux on HOST to message or act on it". Its menu actions, and the TUI, show the refusal's message. The owning authority can't tell its owner's request from a member's own, so it doesn't take either. What another authority answers is served as data, or sandboxed like the owning authority's own assets (and as a download unless it's an image, audio or video), without cookies.
+
+A sub-agent's wake-ups reach its parent on another authority only if that parent started it there, and a parent's tools reach only the sub-agents it started.
+
+## Trust between members
+
+Every member holds its own credential, and a member that runs modified code still can't read more than the vault host's policy allows it. It can't move leadership by asking, put words in another authority's threads, run work on another authority beyond a sandboxed thread of its own, or wake a thread that didn't start one of its sub-agents.
+
+Raft itself trusts its voters to follow the protocol, so a member that runs modified code can disrupt elections. The leader decides membership: a leader that isn't yours could add members, which get the default allowance, or move the vault host, whose new host then takes the policy only from the old one (or from the pack's copy when the old one can't be reached). Leave such an authority out of the pack.
+
 ## Degraded states
 
 | You see | What it means | What still works |
 | --- | --- | --- |
-| **no leader** | A failover is in progress, or a two-member pack lost its leader. | Running threads continue. New work queues, then fails after 30 seconds. Run `rux quorum promote HOST` in a two-member pack. |
+| **no leader** | A failover is in progress, or a two-member pack lost its leader. | Running threads continue. New work queues, then fails after 30 seconds. In a two-member pack, run `rux quorum promote HOST` on `HOST`. |
 | **vault unreachable** | The vault host is down or cut off. | Credentials already fetched work until their 10 minute TTL. Git over the relay stops. New credentialed work fails with a clear error. Members with `vault: local` aren't affected. |
 | **stale / unreachable** (an authority) | The leader hasn't heard from it in several report intervals. | Its work keeps running if the host is fine. The leader stops placing work there. |
 | **degraded pack view** | A member can't reach the leader, and shows only itself. | Local threads. |

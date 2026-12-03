@@ -101,6 +101,16 @@ func TestIntersectZones(t *testing.T) {
 	if _, ok := intersectZones([]string{"fly"}, []string{"railway"}); ok {
 		t.Error("disjoint zones should fail")
 	}
+	// A request's zone only narrows this authority's: an unzoned project doesn't become host.
+	if z, ok := intersectZones(nil, []string{"host"}); ok {
+		t.Errorf("unzoned with a host-only request: %v", z)
+	}
+	if z, ok := intersectZones(nil, []string{"container", "host"}); !ok || !slices.Equal(z, []string{"container"}) {
+		t.Errorf("unzoned with host and container: %v %v", z, ok)
+	}
+	if z, ok := intersectZones(nil, []string{"fly"}); !ok || !slices.Equal(z, []string{"fly"}) {
+		t.Errorf("unzoned with fly: %v %v", z, ok)
+	}
 }
 
 func TestHostIsOptIn(t *testing.T) {
@@ -449,7 +459,7 @@ func TestZoneChangeFlagsThreads(t *testing.T) {
 	var v projectView
 	json.Unmarshal(w.Body.Bytes(), &v)
 	want := "runs on linux, outside zone container:podman"
-	if len(v.Flagged) != 1 || v.Flagged[0].ID != th.meta.ID || v.Flagged[0].Flag != want {
+	if len(v.Flagged) != 1 || v.Flagged[0].ID != th.view().ID || v.Flagged[0].Flag != want {
 		t.Errorf("PATCH response flags: %s", w.Body)
 	}
 	if f := s.viewOf(th).ZoneFlag; f != want {
@@ -462,7 +472,10 @@ func TestZoneChangeFlagsThreads(t *testing.T) {
 	if st := th.view().Status; st == "destroying" || st == "destroyed" {
 		t.Errorf("a zone change stopped the thread: %s", st)
 	}
-	if b, _ := json.Marshal(th.meta); strings.Contains(string(b), "zone_flag") {
+	th.mu.Lock()
+	stored := th.meta
+	th.mu.Unlock()
+	if b, _ := json.Marshal(stored); strings.Contains(string(b), "zone_flag") {
 		t.Error("the flag was stored in the thread's record")
 	}
 	// Back inside the zone, the flag goes.

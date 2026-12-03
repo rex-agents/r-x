@@ -9,11 +9,13 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"mime"
 	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -108,13 +110,45 @@ func (s *server) executePlacement(ctx context.Context, p quorum.Placement) (json
 	if err := json.Unmarshal(p.Payload, &req); err != nil {
 		return nil, fmt.Errorf("bad placement payload: %v", err)
 	}
-	req.Kind = "" // a placed create keeps its parent: the leader's members are trusted
-	req.Placement.Authority = s.authName()
+	if err := s.placedRequest(&req, p.Requester); err != nil {
+		return nil, err
+	}
 	t, err := s.createThread(req)
 	if err != nil {
 		return nil, err
 	}
 	return json.Marshal(s.viewOf(t))
+}
+
+// placedRequest keeps a create that another authority placed here to what it may ask of this
+// one. The payload is the requester's, so nothing in it reaches past a sandboxed thread of
+// its own: no project of this authority's (a local directory, say), no existing guest, no
+// thread here as its parent, and this authority's own vault only as its default. It runs on
+// the host only where this authority's own zone for the repo's project allows host.
+func (s *server) placedRequest(req *createReq, requester string) error {
+	req.Kind = ""
+	req.Project = "" // createPlaced sends the repo instead; the project here is the repo's
+	req.Share = nil
+	req.Placement.Authority = s.authName()
+	if strings.TrimSpace(req.Guest) != "" {
+		return &reqError{403, "a thread placed from another authority can't run in an existing guest here; start it on " + s.authName() + " itself"}
+	}
+	if req.Vault != "leader" {
+		req.Vault = "" // this authority's default
+	}
+	if req.Parent != "" || req.ParentAuthority != "" {
+		// Its parent runs where it was placed from.
+		if req.Parent == "" || req.ParentAuthority != requester {
+			return &reqError{403, fmt.Sprintf("a thread placed by %s can only have a parent on %s", requester, requester)}
+		}
+	}
+	if req.Placement.Local {
+		r, err := normalizeRepo(strings.TrimSpace(req.Repo))
+		if err != nil || !slices.Contains(s.projectZone(projectIDFor(r)), "host") {
+			return &reqError{403, fmt.Sprintf("authority %s runs a thread placed from %s on the host only when its own zone for the project allows host", s.authName(), requester)}
+		}
+	}
+	return nil
 }
 
 // createPlaced starts a thread where the pack puts it: here, or on another authority, which
@@ -125,6 +159,13 @@ func (s *server) createPlaced(ctx context.Context, req createReq) (any, error) {
 		// A local directory only exists on this authority, so its threads run here.
 		if a := strings.TrimSpace(req.Placement.Authority); a != "" && a != s.authName() {
 			return nil, &reqError{400, fmt.Sprintf("project %s is a directory on authority %s; it can't be placed on %s", req.Project, s.authName(), a)}
+		}
+		inPack = false
+	}
+	if inPack && strings.TrimSpace(req.Guest) != "" {
+		// An existing guest is this authority's: a thread in one runs here.
+		if a := strings.TrimSpace(req.Placement.Authority); a != "" && a != s.authName() {
+			return nil, &reqError{400, fmt.Sprintf("a thread in an existing guest runs on the authority that has the guest; start it on %s", a)}
 		}
 		inPack = false
 	}
@@ -201,6 +242,11 @@ func (s *server) createPlaced(ctx context.Context, req createReq) (any, error) {
 		if req.Accounts == nil {
 			req.Accounts = map[string]string{}
 		}
+	}
+	if req.Skills == nil && pid != "" {
+		// So is the skills policy: the authority that runs it may not have the project.
+		pol, _ := s.projectSkillPolicy(pid)
+		req.Skills = &pol
 	}
 	// The project id is this authority's; the one that runs the thread may not have it, so it
 	// gets the repo resolveProject filled in instead, and adopts (or makes) the repo's project.
@@ -297,6 +343,12 @@ func (s *server) ownerOf(ctx context.Context, id string) string {
 }
 
 func (s *server) proxyTo(owner string, w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		// The owning authority serves other members its threads to read, not to act on: a
+		// member's request can't carry its owner's say-so.
+		httpErr(w, 403, fmt.Sprintf("this runs on authority %s, which other authorities of the pack can read but not act on. Open rux on %s to do that", owner, owner))
+		return
+	}
 	base, ok := s.node.MemberURL(owner)
 	if !ok {
 		httpErr(w, 502, "no route to authority "+owner)
@@ -308,6 +360,7 @@ func (s *server) proxyTo(owner string, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rp := &httputil.ReverseProxy{
+		ModifyResponse: proxiedResponse,
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
 			pr.Out.URL.Path = "/quorum/proxy" + r.URL.Path
@@ -331,7 +384,59 @@ func (s *server) proxyTo(owner string, w http.ResponseWriter, r *http.Request) {
 	rp.ServeHTTP(w, r)
 }
 
-// handleQuorumProxy serves a member's proxied request for one of this authority's threads.
+// proxiedResponse vets what another authority answers before it goes out on this one's web
+// origin: data the web app reads (JSON, event streams, text) as it is; anything else (a
+// thread's assets and images) sandboxed as this authority serves its own assets, and as a
+// download unless it's an image, audio or video. No cookies or service worker scope.
+func proxiedResponse(resp *http.Response) error {
+	h := resp.Header
+	for _, k := range []string{"Set-Cookie", "Set-Cookie2", "Service-Worker-Allowed", "Clear-Site-Data", "Refresh", "Link",
+		"Access-Control-Allow-Origin", "Access-Control-Allow-Credentials", "Access-Control-Allow-Headers", "Access-Control-Allow-Methods"} {
+		h.Del(k)
+	}
+	h.Set("X-Content-Type-Options", "nosniff")
+	ctype, _, _ := mime.ParseMediaType(h.Get("Content-Type"))
+	switch ctype {
+	case "application/json", "text/event-stream", "text/plain":
+		h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		return nil
+	}
+	h.Set("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox")
+	if ctype == "" {
+		h.Set("Content-Type", "application/octet-stream")
+	}
+	if !strings.HasPrefix(ctype, "image/") && !strings.HasPrefix(ctype, "audio/") && !strings.HasPrefix(ctype, "video/") {
+		h.Set("Content-Disposition", "attachment")
+	}
+	return nil
+}
+
+// quorumProxyRoutes are what other members may ask for through /quorum/proxy: the reads the
+// pack's web app and TUI make of a thread that runs here. Nothing that acts on a thread or a
+// guest: a member's request can't carry its owner's say-so.
+var quorumProxyRoutes = []*regexp.Regexp{
+	regexp.MustCompile(`^/api/threads/[^/]+$`),
+	regexp.MustCompile(`^/api/threads/[^/]+/(events|events/page|agents|agents/stream|usage|timeline|results)$`),
+	regexp.MustCompile(`^/api/threads/[^/]+/assets/[^/]+$`),
+	regexp.MustCompile(`^/api/threads/[^/]+/agents/[^/]+/diff$`),
+	regexp.MustCompile(`^/api/threads/[^/]+/events/[^/]+/img/[^/]+$`),
+	regexp.MustCompile(`^/api/threads/[^/]+/subagents/[^/]+/(events|events/page)$`),
+	regexp.MustCompile(`^/api/threads/[^/]+/subagents/[^/]+/events/[^/]+/img/[^/]+$`),
+}
+
+func quorumProxyAllowed(method, path string) bool {
+	if method != http.MethodGet {
+		return false
+	}
+	for _, re := range quorumProxyRoutes {
+		if re.MatchString(path) {
+			return true
+		}
+	}
+	return false
+}
+
+// handleQuorumProxy serves a member's proxied read of one of this authority's threads.
 func (s *server) handleQuorumProxy(w http.ResponseWriter, r *http.Request) {
 	if s.node == nil {
 		http.NotFound(w, r)
@@ -342,8 +447,8 @@ func (s *server) handleQuorumProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := strings.TrimPrefix(r.URL.Path, "/quorum/proxy")
-	if !strings.HasPrefix(path, "/api/threads/") && !strings.HasPrefix(path, "/api/guests/") {
-		http.NotFound(w, r)
+	if !quorumProxyAllowed(r.Method, path) {
+		httpErr(w, 403, fmt.Sprintf("authority %s lets other authorities read its threads, not act on them. Open rux on %s to do that", s.authName(), s.authName()))
 		return
 	}
 	r2 := r.Clone(r.Context())
@@ -366,7 +471,7 @@ type quorumPack struct {
 func (p *quorumPack) Pack(ctx context.Context) (authapi.Pack, error) {
 	pk, err := p.PackAdapter.Pack(ctx)
 	p.mergeClients(&pk)
-	linkSubagents(&pk)
+	linkSubagents(&pk, p.s.claimedChild)
 	return pk, err
 }
 
@@ -469,7 +574,7 @@ func (p *quorumPack) Subscribe(ctx context.Context) (<-chan authapi.PackEvent, e
 				}
 				if pk, isPack := e.Data.(authapi.Pack); isPack {
 					p.mergeClients(&pk)
-					linkSubagents(&pk)
+					linkSubagents(&pk, p.s.claimedChild)
 					e.Data = pk
 				}
 				send(e)
@@ -596,19 +701,59 @@ func (s *server) quorumCall(ctx context.Context, authority, path string, in, out
 	return nil
 }
 
-// handleQuorumWake delivers a wake-up from a sub-agent's authority to a thread here.
+// handleQuorumWake delivers a wake-up from a sub-agent's authority to a thread here: only to
+// a thread that started a sub-agent there.
 func (s *server) handleQuorumWake(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.node.Authenticate(r); !ok {
+	from, ok := s.node.Authenticate(r)
+	if !ok {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
 	var req struct{ Thread, Text string }
-	if json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req) != nil || s.get(req.Thread) == nil {
-		httpErr(w, 404, "no such thread")
+	if json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req) != nil {
+		httpErr(w, 400, "bad request")
+		return
+	}
+	t := s.get(req.Thread)
+	if t == nil || !s.hasRemoteAgentOn(t, from) {
+		httpErr(w, 404, "no such thread with a sub-agent on "+from)
 		return
 	}
 	s.wake(req.Thread, req.Text)
 	writeJSONResp(w, 200, map[string]bool{"ok": true})
+}
+
+// noteRemoteAgent records that parent started sub-agent id on authority.
+func (s *server) noteRemoteAgent(parent *thread, id, authority string) {
+	parent.mu.Lock()
+	defer parent.mu.Unlock()
+	if parent.meta.RemoteAgents == nil {
+		parent.meta.RemoteAgents = map[string]string{}
+	}
+	parent.meta.RemoteAgents[id] = authority
+	parent.saveMeta()
+}
+
+// remoteAgentOn reports whether parent started sub-agent id on authority.
+func (s *server) remoteAgentOn(parent *thread, id, authority string) bool {
+	if parent == nil {
+		return false
+	}
+	parent.mu.Lock()
+	defer parent.mu.Unlock()
+	return parent.meta.RemoteAgents[id] == authority && authority != ""
+}
+
+// hasRemoteAgentOn reports whether parent started any sub-agent on authority.
+func (s *server) hasRemoteAgentOn(parent *thread, authority string) bool {
+	parent.mu.Lock()
+	defer parent.mu.Unlock()
+	for _, a := range parent.meta.RemoteAgents {
+		if a == authority {
+			return true
+		}
+	}
+	return false
 }
 
 // remoteTools are the MCP tools that act on one thread by id, so they can reach a sub-agent
@@ -668,15 +813,21 @@ func (s *server) callRemoteTool(owner string, parent *thread, name string, raw j
 
 // ---- sub-agents across the pack ----
 
-// linkSubagents adds each sub-agent to its parent's subagents, wherever either runs.
-func linkSubagents(p *authapi.Pack) {
+// linkSubagents adds each sub-agent to its parent's subagents, wherever either runs. keep, when
+// set, vets a sub-agent another authority reports for a parent.
+func linkSubagents(p *authapi.Pack, keep func(parentAuthority, parent, child, childAuthority string) bool) {
 	type key struct{ authority, id string }
 	kids := map[key][]authapi.SubAgentSummary{}
+	agents := map[key][]authapi.AgentSummary{}
 	for _, a := range p.Authorities {
 		for _, t := range a.Threads {
 			if t.Parent != "" {
 				k := key{cmpOr(t.ParentAuthority, a.Name), t.Parent}
+				if keep != nil && k.authority != a.Name && !keep(k.authority, t.Parent, t.ID, a.Name) {
+					continue
+				}
 				kids[k] = append(kids[k], authapi.SubAgentSummary{ID: t.ID, Name: t.Title, Status: t.Status, Guest: t.Guest, Authority: a.Name})
+				agents[k] = append(agents[k], agentFromSummary(t, a.Name))
 			}
 		}
 	}
@@ -695,6 +846,20 @@ func linkSubagents(p *authapi.Pack) {
 			}
 			if t.SubAgents == nil {
 				t.SubAgents = []authapi.SubAgentSummary{}
+			}
+			// A task's agents on other authorities join its roster too.
+			haveAgent := map[string]bool{}
+			for _, ag := range t.Agents {
+				haveAgent[ag.ID] = true
+			}
+			added := false
+			for _, ag := range agents[key{a.Name, t.ID}] {
+				if !haveAgent[ag.ID] {
+					t.Agents, added = append(t.Agents, ag), true
+				}
+			}
+			if added {
+				sortAgents(t.Agents)
 			}
 		}
 	}
@@ -715,7 +880,7 @@ func (s *server) remoteChildren(ctx context.Context) map[string][]authapi.SubAge
 			continue
 		}
 		for _, t := range a.Threads {
-			if t.Parent != "" && cmpOr(t.ParentAuthority, a.Name) == s.authName() {
+			if t.Parent != "" && cmpOr(t.ParentAuthority, a.Name) == s.authName() && s.remoteAgentOn(s.get(t.Parent), t.ID, a.Name) {
 				out[t.Parent] = append(out[t.Parent], authapi.SubAgentSummary{ID: t.ID, Name: t.Title, Status: t.Status, Guest: t.Guest, Authority: a.Name})
 			}
 		}
@@ -731,4 +896,14 @@ func (s *server) remoteChild(ctx context.Context, parent *thread, id string) (ow
 		}
 	}
 	return ""
+}
+
+// claimedChild vets a sub-agent that authority childAuthority reports for a parent: one of this
+// authority's threads only lists it if it started it there. Other authorities' parents are
+// theirs to vouch for.
+func (s *server) claimedChild(parentAuthority, parent, child, childAuthority string) bool {
+	if parentAuthority != s.authName() {
+		return true
+	}
+	return s.remoteAgentOn(s.get(parent), child, childAuthority)
 }

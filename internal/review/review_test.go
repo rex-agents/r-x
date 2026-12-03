@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -134,7 +135,7 @@ func TestTailnetEntryAndProxy(t *testing.T) {
 		t.Errorf("csp %q", csp)
 	}
 	// What the dev server sees: its own host, no review cookie, no Tailscale identity.
-	_, echo, _ := do(t, c, "GET", f.srv.URL+"/echo", map[string]string{"Tailscale-User-Login": "sam@example.com", "Cookie": "app=1", "Origin": f.srv.URL}, "")
+	_, echo, _ := do(t, c, "GET", f.srv.URL+"/echo", map[string]string{"Tailscale-User-Login": "sam@example.com", "Cookie": AppCookiePrefix("rv1") + "app=1; other=2; " + AppCookiePrefix("rv2") + "app=3", "Origin": f.srv.URL}, "")
 	var seen struct {
 		Host    string
 		Headers http.Header
@@ -143,7 +144,7 @@ func TestTailnetEntryAndProxy(t *testing.T) {
 	if seen.Host != "localhost:5173" || seen.Headers.Get("Tailscale-User-Login") != "" || seen.Headers.Get("Origin") != "http://localhost:5173" {
 		t.Errorf("upstream saw %+v", seen)
 	}
-	if ck := seen.Headers.Get("Cookie"); strings.Contains(ck, reviewCookie) || !strings.Contains(ck, "app=1") {
+	if ck := seen.Headers.Get("Cookie"); ck != "app=1" {
 		t.Errorf("cookies upstream: %q", ck)
 	}
 	if _, js, _ := do(t, c, "GET", f.srv.URL+"/app.js", sam, ""); strings.Contains(js, "overlay.js") {
@@ -152,6 +153,51 @@ func TestTailnetEntryAndProxy(t *testing.T) {
 	nc := &http.Client{Jar: c.Jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	if _, _, h := do(t, nc, "GET", f.srv.URL+"/go", sam, ""); h.Get("Location") != "/landed" {
 		t.Errorf("redirect Location %q", h.Get("Location"))
+	}
+}
+
+// The app sees its own Origin only on requests from the review host's own pages; requests that
+// change things or open a socket from any other page are refused, and other Origins pass as they are.
+func TestReviewProxyOriginOnlyItsOwn(t *testing.T) {
+	f := newFixture(t, Tailnet)
+	c := client()
+	if code, body, _ := do(t, c, "GET", f.srv.URL+Prefix+"t/rv1", sam, ""); code != 200 {
+		t.Fatalf("enter: %d %s", code, body)
+	}
+	u, _ := url.Parse(f.srv.URL)
+	otherPort := "http://" + u.Hostname() + ":1"
+	seen := func(method string, hdr map[string]string) (int, string) {
+		h := maps.Clone(sam)
+		maps.Copy(h, hdr)
+		code, echo, _ := do(t, c, method, f.srv.URL+"/echo", h, "{}")
+		var got struct{ Headers http.Header }
+		json.Unmarshal([]byte(echo), &got)
+		return code, got.Headers.Get("Origin")
+	}
+	if code, o := seen("POST", map[string]string{"Origin": f.srv.URL, "Sec-Fetch-Site": "same-origin"}); code != 200 || o != "http://localhost:5173" {
+		t.Errorf("own page's POST: %d, upstream Origin %q", code, o)
+	}
+	for name, hdr := range map[string]map[string]string{
+		"foreign Origin":    {"Origin": "https://evil.example"},
+		"another port":      {"Origin": otherPort},
+		"cross-site":        {"Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example"},
+		"same-site":         {"Sec-Fetch-Site": "same-site", "Origin": otherPort},
+		"null Origin":       {"Origin": "null"},
+		"foreign websocket": {"Origin": "https://evil.example", "Connection": "Upgrade", "Upgrade": "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ=="},
+	} {
+		method := "POST"
+		if hdr["Upgrade"] != "" {
+			method = "GET"
+		}
+		if code, _ := seen(method, hdr); code != http.StatusForbidden {
+			t.Errorf("%s %s: %d", name, method, code)
+		}
+	}
+	if code, o := seen("GET", map[string]string{"Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"}); code != 200 || o != "https://evil.example" {
+		t.Errorf("foreign GET: %d, upstream Origin %q", code, o)
+	}
+	if code, o := seen("POST", nil); code != 200 || o != "" {
+		t.Errorf("POST without browser headers: %d, upstream Origin %q", code, o)
 	}
 }
 
@@ -183,7 +229,7 @@ func TestWebSocketsPassThrough(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	fmt.Fprintf(conn, "GET /ws HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nCookie: %s=rv1\r\n\r\n", u.Host, reviewCookie)
+	fmt.Fprintf(conn, "GET /ws HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nCookie: %s=%s\r\n\r\n", u.Host, reviewCookie, jarValue(c, u, reviewCookie))
 	conn.SetDeadline(time.Now().Add(5 * time.Second))
 	r := bufio.NewReader(conn)
 	status, _ := r.ReadString('\n')

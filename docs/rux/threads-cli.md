@@ -61,12 +61,14 @@ rux thread open THREAD[/SUB]
 rux thread start [--project PROJECT] [--title T] [--model M] [--effort E] [--runtime R] [--branch B] PROMPT...
 rux thread start ... --prompt-file FILE      # or - to read the prompt from stdin
 rux thread archive THREAD...
+rux thread usage THREAD [--json]
+rux thread budget THREAD [--usd N] [--tokens N] [--task] [--json]
 ```
 
 - **`ls`** prints a table: id, title, project, status, where it runs (authority/guest) and when it
   was last updated, newest first. Managers and the lead show as `[manager]` and `[lead]`; a thread
   running outside its project's [zone](projects-and-managers.md#zoning-a-project) has a `⚑`.
-  `--all` includes archived threads; `--json` prints them as `GET /api/threads` returns them.
+  `--all` includes archived threads; `--json` prints them as `GET /api/threads` returns them. Text is printed without terminal control sequences: see [the authority TUI](authority-tui.md#one-api-two-clients).
 - **`open`** opens the thread's conversation, as `rux agent THREAD` does. `THREAD/SUB` opens one of
   its sub-agents.
 - **`start`** starts a worker thread (`POST /api/threads`) and prints its id, so scripts can use it:
@@ -74,6 +76,13 @@ rux thread archive THREAD...
   prompt that starts with a dash. `--json` prints the whole thread instead.
 - **`archive`** archives threads (`POST /api/threads/ID/archive`), which removes their guests. It
   resolves every name first, so a typo archives nothing.
+- **`usage`** (or `spend`) prints what the thread's model calls used, as the model proxy metered them:
+  the estimated cost and the account's plan, tokens by kind and by model, today and 7 days, the
+  account's quota, its budget and its task's total. See [spend and budgets](spend.md).
+- **`budget`** shows the same, or sets the thread's budget: `--usd 5`, `--tokens 2M` (0 removes one).
+  `--task` sets the task's limit instead, for its orchestrator and agents together. Raising a reached
+  budget lets the agent's model calls through again. `rux project budget [PROJECT] --usd N` sets a
+  project's default task limit.
 
 ### Naming threads and projects
 

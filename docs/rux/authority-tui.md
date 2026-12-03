@@ -87,10 +87,46 @@ The daily list comes from `GET /api/days` and has three parts:
 
 - **The lead: the Today pane.** The mascot (when there's room), the date, *what's on today?*, a line on how the lead works, chips for the lead's status, today's threads and how many are working, a box to talk to the lead, suggestions (*what's running right now?*, *clean up destroyed threads*, *summarize today's work*, *start a thread in* the most recently active project), a card for the latest earlier day with *open the day ›* and *↳ pick up where yesterday left off*, and **TODAY SO FAR** (today's threads with project, status and age). `tab` gives the pane the keys: type and `enter` to send, `tab` / `↓` (`shift+tab` / `↑`) to move between the box, the suggestions and the actions, `enter` to send or do one, `esc` back to the list. Everything sent goes to today's lead with `POST /api/lead` (which starts it with the day's first message), and the pane then shows the lead's conversation. *Pick up where yesterday left off* sends the lead yesterday's recap (`GET /api/days/{date}`) and its threads that are still open (not destroyed or archived). Once today's lead has a conversation, `enter` on the lead opens it, as in the all-time list (and `f` full screen).
 - **An earlier day: the previous-day pane.** *yesterday · fri, nov 27* with a *past day · read only* badge and *back to today ›*; *what you did yesterday* (or *on thursday*) with tiles for its threads, projects and whether a lead session was saved; the lead's **recap** as markdown (*writing the recap…* while the authority writes it: opening a day starts it, and a `day` event on the pack feed says it's ready); the day's threads by project; *↳ bring this into today*, which seeds today's lead with the day's recap and open items; and a box, *ask jarvis about yesterday…*, which sends the lead your question with the day's recap and threads as context. `enter` on an expanded day (or `tab`) gives the pane the keys.
-- **A thread: its conversation**, as in the all-time list, under a status card: project, status, guest, last activity, and the branch when its events show the checkout.
+- **A thread: its conversation**, as in the all-time list, under a status card: project, status, guest, last activity, and the branch when its events show the checkout. A task's has its [AGENTS block](#tasks-and-their-agents) between the two.
+- **A task's agent: its conversation**, under the agent's bar (see [Tasks and their agents](#tasks-and-their-agents)).
 - **A project**: its manager's conversation, as in the all-time list.
 
 Below 140 columns there's no pane: the daily list takes the width, and `enter` opens the lead, a manager or a thread full screen as the all-time list does. `rux --simple` draws the daily list too, and `enter` opens the agent outside the TUI as described above. The tree (`v`), its rendering (`z`) and MONITOR (`m`) are the same in both views.
+
+## Tasks and their agents
+
+A **task** is a thread whose agent (the *orchestrator*) started other threads with `start_thread`: its **agents**, each with a name (`impl-claude`), a role and an engine. The pack carries them on the task (`ThreadSummary.agents`, oldest first), and the TUI shows them in three places.
+
+**The lists.** A task is one row, *task · 3 agents · 2 working · $2.84* under its title, with its agents nested under it, one line each: the engine's color (`■`: Claude Code orange, Codex blue, the rux harness violet), the name, a status dot and the tool it's running (or *queued*, *needs input*, *reported ok*), with how long it has worked. Both the daily and the all-time list do this; agents never show as rows of their own. `↑` `↓` walk onto them, and `enter` (or, docked, just selecting one) opens an agent's conversation. The tree draws the task's card, with the same line, and no agent cards.
+
+```
+   │ ● Fix multi-currency rounding                      │ AGENTS                                                cost   tok   time
+   │   task · 3 agents · 2 working · $2.03              │ ❯ ● orchestrator claude-code/opus ‖ waiting          $0.41   38k    17m
+   │   ├ ■ impl-claude    ● Bash · 14m                  │   ● impl-claude  claude-code/opus Bash go test ./…   $1.62  204k    14m
+   │   ├ ■ impl-codex     ● edit · 14m                  │   ● impl-codex   codex/gpt-5.5    edit money.go          –  131k    14m
+   │   └ ■ critic         ● queued                      │   ● critic       deepseek/v4      queued                 –     0      –
+                                                        │ ──────────────────────────────────────────────────────────────────────
+```
+
+**The AGENTS block.** A task's conversation (docked or full screen) has the block over its transcript: the orchestrator first, then one row per agent, in fixed columns: a marker, the status dot, the name, engine/model in the engine's color, the step or state, estimated cost (from the [model proxy's metering](spend.md); *–* when nothing was metered and the engine reports none), tokens, *bud* (the share of its budget used, amber from 80%, red at 100%; only when an agent has a budget), and time (since it started, until its last reply once it stops). Under the rows, the task's total against its limit with a meter. An open agent's bar has its budget meter, its estimate and plan (*est., billed* or *est., covered by plan*), its tokens by kind and its account's quota. Opening a task gives the block the keys:
+
+| Key | Does |
+| --- | --- |
+| `↑` `↓` | move in the block |
+| `enter` | open the selected agent; on the orchestrator, type to it |
+| `x` | interrupt the selected agent (`POST /api/threads/{task}/agents/interrupt {"names":[name]}`); on the orchestrator, the task's own turn |
+| `@` | start a message to one agent (`@name …` in the composer) |
+| `r` | the results: the block becomes the results table (below) |
+| any other letter | starts typing in the composer, to the orchestrator |
+| `esc` | back to the list, without interrupting anything |
+
+**The results.** `r` turns the block into a results table of the agents that reported (or are still working): a row per agent, a column per field they reported (the union, as many as fit; "+N more fields" says what didn't), rux's diff (+added −deleted), cost and time; ◆ marks the agent whose work is in the task's PR. Under the rows: the selected agent's summary, the task's PR, and the orchestrator's question when one waits, with its options numbered. `↑` `↓` choose an agent, `1`–`8` answer the question with that option (its action, such as opening the PR, runs then; `POST /api/threads/{task}/decision`), `x` declines it, `enter` opens the agent, and `r` or `esc` go back to the agents. See [results](lead-and-sub-agents.md#results) and [decisions](lead-and-sub-agents.md#decisions).
+
+In the composer, the top border reads *to orchestrator (@name: one agent)*: a message goes to the orchestrator, and one that starts with `@name` goes to that agent alone, without the `@name` (`POST /api/threads/{agent}/messages`; the authority notes a copy in the orchestrator's log). An unknown name stays in the box with *no agent named …*. `esc` in the composer gives the block the keys back (unless the orchestrator is working: then it interrupts, as in any conversation).
+
+**An agent.** `enter` on an agent opens its conversation, an ordinary thread's, under a bar: *‹ impl-claude claude-code/opus ● Bash go test … · 14m*, then the task and *agent 2 of 4*, its role and branch, then what it has spent against its budget, its tokens and the account it runs on. The bar has the keys first: `[` and `]` go to the previous and next agent, `x` interrupts it, `esc` goes back to the task (with the agent selected in the block), and `enter` or any letter types to it: the composer reads *to impl-claude*, and the agent reads the message when its current step ends.
+
+**There is no `tab` binding for agents**: `tab` hands the keys back to the list, as in every conversation. The block, the bar and the nested rows come from `thread.status` and `agent.status` (one agent's row, at most once a second) on the pack feed. The block is drawn only when what it shows changes, and kept as drawn otherwise: the spinner is in the transcript's step line, not the block, so a spinner frame never redraws it (drawing per frame is what made the old sub-agent tabs lag, #29).
 
 ## Keys
 
@@ -110,11 +146,12 @@ Below 140 columns there's no pane: the daily list takes the width, and `enter` o
 | `a` | show or hide archived threads |
 | `?` | help |
 | `esc` | leave the conversation or a dialog |
+| `[` `]`, `x`, `@name` | in a task and its agents: see [Tasks and their agents](#tasks-and-their-agents) (no `tab` binding) |
 | `q`, `ctrl+c` | quit (`ctrl+c` anywhere; `q` outside text fields) |
 
 ### Conversation
 
-`enter` on a thread opens it. It is the view [`rux agent`](lead-and-sub-agents.md#the-window) draws, from the same package (`internal/rux/chatview`): a status line, markdown text, tool calls with their results under `└`, rux ui cards, a spinner and a "working… esc to interrupt" line, messages from other agents as `◂ name`, errors in red, the thread's sub-agents in a strip above the prompt (`ctrl+n` / `ctrl+p` or a click switch to one, read-only), and the prompt in the composer: who it's for and where it runs on the top border, harness · model · effort and the send key on the bottom one (the same box as the Today pane, a past day's "ask", and the new thread form's task). `ctrl+o` opens its commands and `?` (on an empty prompt) its shortcuts. Type in the box at the bottom and press `enter` to send a message (`POST /api/threads/{id}/messages`). Click a tool call (or press `ctrl+e` for all of them) to open it. `↑`/`↓`/`pgup`/`pgdown`/`home`/`end` and the mouse wheel scroll. The header shows the path as `‹ project › thread` (click `‹` to go back). `esc` interrupts a working thread (`POST /api/threads/{id}/interrupt`) and, otherwise, returns to the nav view; `tab` returns without interrupting. A sub-agent's conversation, and an earlier day's lead session, are read-only: the composer stays, locked, with the reason. `ctrl+t` opens the agent in its own harness (Claude Code or Codex, on its session) outside the TUI: in a Rex pane, or a new terminal window ([rux in Rex](rex.md)). [Agent links](agent-links.md) are cards in the conversation: `ctrl+g` picks one, `enter` opens it and `esc` comes back.
+`enter` on a thread opens it. It is the view [`rux agent`](lead-and-sub-agents.md#the-window) draws, from the same package (`internal/rux/chatview`): a status line, markdown text, tool calls with their results under `└`, rux ui cards, a spinner and a "working… esc to interrupt" line, messages from other agents as `◂ name`, errors in red, a task's AGENTS block above the transcript (see below), and the prompt in the composer: who it's for and where it runs on the top border, harness · model · effort and the send key on the bottom one (the same box as the Today pane, a past day's "ask", and the new thread form's task). `ctrl+o` opens its commands and `?` (on an empty prompt) its shortcuts. Type in the box at the bottom and press `enter` to send a message (`POST /api/threads/{id}/messages`). Click a tool call (or press `ctrl+e` for all of them) to open it. `↑`/`↓`/`pgup`/`pgdown`/`home`/`end` and the mouse wheel scroll. The header shows the path as `‹ project › thread` (click `‹` to go back). `esc` interrupts a working thread (`POST /api/threads/{id}/interrupt`) and, otherwise, returns to the nav view; `tab` returns without interrupting. A sub-agent's conversation, and an earlier day's lead session, are read-only: the composer stays, locked, with the reason. `ctrl+t` opens the agent in its own harness (Claude Code or Codex, on its session) outside the TUI: in a Rex pane, or a new terminal window ([rux in Rex](rex.md)). [Agent links](agent-links.md) are cards in the conversation: `ctrl+g` picks one, `enter` opens it and `esc` comes back.
 
 A project with no manager (or the leader, with no lead yet) opens the same view, titled *project › manager* with the status *not started*, showing the welcome (the mascot, and what the manager or lead does) and the box "Tell the manager what to do". `enter` sends the first message: it shows as your message with the starting spinner, and when the API returns the manager's thread the view switches to it and its events stream in. If starting fails, the text goes back into the box and the error shows in the transcript. `esc` returns to the graph.
 
@@ -171,14 +208,17 @@ the theme, and switches the tree rendering (`focused` or `all`): `↑` `↓` to 
 
 The TUI keeps no state of its own and reads nothing from `~/.rux`: it is only a client of the authority's HTTP API, the same one the web app uses.
 
+Agents write much of what the API returns (titles, messages, results, decisions), so the TUI cleans every string in the authority's answers and events before it draws them: terminal control sequences (CSI, OSC, DCS, APC, PM and SOS, with their terminators), C0 controls other than newline and tab, DEL and C1 controls are dropped, and the text around them shows as it is (emoji and wide characters included). The TUI's own colors and markdown styling are added afterwards. `rux agent`, `rux thread` and the other commands that print the authority's text clean it the same way.
+
 | What | API |
 | --- | --- |
-| The pack, and live updates | `GET /api/pack`, SSE `GET /api/pack/stream` (`pack`, `pack.delta`, `pack.clients`, `thread.status`, `thread.event`) |
+| The pack, and live updates | `GET /api/pack`, SSE `GET /api/pack/stream` (`pack`, `pack.delta`, `pack.clients`, `thread.status`, `agent.status`, `thread.event`) |
 | Project names | `GET /api/projects` |
 | The daily view | `GET /api/days`, `GET /api/days/{date}` (a past day's recap), the `day` event; `PUT /api/prefs {"view"}`; `POST /api/lead` |
 | Sleep, wake or remove a guest | `POST /api/guests/{name}/sleep`, `/wake`, `/down` (`?authority=NAME` for a guest on another member of the pack, which forwards it; `?force=1` to down a guest whose thread is mid-turn, else 409 `busy`) |
 | A thread's conversation | `GET /api/threads/{id}/events/page` (a sub-agent's, read-only: `/api/threads/{id}/subagents/{sub}/events/page`) |
 | Send a message, with any files attached | `POST /api/threads/{id}/messages` (`{"text", "files"}`: see [attaching files](screenshots-and-files.md#attaching-files-to-a-message)) |
+| A task's agents | in the pack (`ThreadSummary.agents`) and `agent.status`; interrupt one: `POST /api/threads/{task}/agents/interrupt {"names"}`; message one: `POST /api/threads/{agent}/messages` |
 | New thread, with `placement` | `POST /api/threads` |
 | Start a project's manager | `POST /api/projects/{id}/manager` |
 | Agent link and pull request cards | `GET /api/links?ref=…` ([agent links](agent-links.md#api)), `GET /api/github/pr?repo=OWNER/REPO&number=N` ([pull request cards](pull-requests.md#api)) |
@@ -207,12 +247,13 @@ render, so both show the same thing:
 - **Activity**: agent turns per day for two weeks and per project. (No spend: on a subscription the per-turn price is an API estimate, which misleads.)
 - **Spend by account** (only once a [named model account](../rix/accounts.md) exists, in this authority's rix or
   pinned by any thread in the pack): a tile and a row per provider and account (`claude · work`, `claude · default`,
-  `gemini · research`) with cost today, over the last 7 days (today included) and all time, and the thread count;
-  then each thread's 7-day cost beside its account and authority. It covers every thread in the pack: each authority
-  counts its threads' cost in its own local days and reports `cost_today` / `cost_week` on its thread summaries.
-  The figure is Claude Code's reported cost, an API-price estimate (on a subscription it isn't what you pay), which is
-  why the Activity card shows none. The rux harness engine reports 0 and Codex reports nothing, so their threads read
-  **not tracked**, never $0; a `*` marks an account where only some threads are tracked.
+  `gemini · research`) with the estimated cost today, over the last 7 days (today included) and all time, tokens,
+  whether it's billed (an API key) or covered by a plan (a Claude subscription or ChatGPT sign-in), the account's
+  quota when the provider reports one, and the thread count; then each thread's 7-day cost beside its account and
+  authority. It covers every thread in the pack: each authority counts its threads' cost in its own local days and
+  reports `cost_today` / `cost_week` on its thread summaries. The figure is the [model proxy's estimate](spend.md) for
+  every engine, Codex and the harness included; only a thread the proxy never saw falls back to its engine's report
+  (Claude Code's, or **not tracked**); a `*` marks an account where only some threads are tracked.
 - **Connections**: your devices (the web app and TUIs holding the pack feed), the hosts they reach (Proxmox nodes too, with a PVE badge and the authorities they're reached through; their guests and the threads using them hang off the node, and guests rox didn't make are one "other guests" box),
   and each host's guests, live links animated. Tapping a host in the web app scrolls to its card.
 - **Hosts**: a card each, with CPU and memory for the last six hours and the guest slots in use,

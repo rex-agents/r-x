@@ -1,6 +1,7 @@
 package rux
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -369,14 +370,17 @@ func (s *server) findFeedback(t *thread, fid string) (*feedbackEv, bool) {
 	defer t.mu.Unlock()
 	var fb *feedbackEv
 	sent := false
-	for _, l := range t.events {
+	note := func(l []byte) bool {
+		if !bytes.Contains(l, []byte(fid)) {
+			return true
+		}
 		var se storedEvent
 		if json.Unmarshal(l, &se) != nil {
-			continue
+			return true
 		}
 		var e feedbackEv
 		if json.Unmarshal(se.Ev, &e) != nil || e.Fid != fid {
-			continue
+			return true
 		}
 		switch e.Type {
 		case "rux_feedback":
@@ -384,6 +388,13 @@ func (s *server) findFeedback(t *thread, fid string) (*feedbackEv, bool) {
 		case "rux_feedback_sent":
 			sent = true
 		}
+		return true
+	}
+	for _, l := range t.events {
+		note(l)
+	}
+	if fb == nil && t.evBase > 0 { // an older note: the log has it
+		t.diskReaderLocked().scan(note)
 	}
 	return fb, sent
 }
@@ -393,11 +404,12 @@ func (s *server) findFeedback(t *thread, fid string) (*feedbackEv, bool) {
 func (s *server) eventGist(t *thread, id int64) string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if id < 1 || id > int64(len(t.events)) {
+	line := t.eventLocked(id)
+	if line == nil {
 		return ""
 	}
 	var se storedEvent
-	if json.Unmarshal(t.events[id-1], &se) != nil {
+	if json.Unmarshal(line, &se) != nil {
 		return ""
 	}
 	var e struct {

@@ -149,6 +149,12 @@ func buildConv(s convSource) chatview.Conv {
 	case mgr:
 		c.Placeholder = "Tell the manager what to do"
 		c.Left = stText.Render(cmpOr(s.projName, s.project) + " manager")
+	case t != nil && len(t.Agents) > 0: // a task: its orchestrator, or one agent with @name
+		c.Placeholder = "Message the orchestrator · @name text messages one agent"
+		c.Left = stDim.Render("to ") + stAccent.Render("orchestrator") + stFaint.Render("  (@name: one agent)")
+	case t != nil && t.Name != "" && t.Parent != "": // a task's agent
+		c.Placeholder = "Message " + t.Name + " · it reads it when its step ends"
+		c.Left = stDim.Render("to ") + fg(engineColor(engineKind(t.Engine, t.Model))).Render(t.Name)
 	default:
 		c.Placeholder = "Message this thread"
 		if t != nil {
@@ -236,7 +242,8 @@ func (m *Model) repaint() {
 	c := buildConv(m.convSource())
 	c.Links = m.links.lookup(&m.pack)
 	c.PRs = m.links.prLookup()
-	m.chat.EscBack = len(m.linkBack) > 0
+	// While a task's block (or an agent's bar) has the keys, esc goes back: x interrupts.
+	m.chat.EscBack = len(m.linkBack) > 0 || (m.roster.keys && m.openTask() != nil)
 	m.chat.Set(c)
 }
 
@@ -278,8 +285,21 @@ func (m *Model) doChat(a chatview.Action) tea.Cmd {
 				return mgrStartedMsg{g, id, err}
 			}
 		}
-		id, files := m.convID, a.Files
-		return func() tea.Msg { return sentMsg{m.c.SendFiles(id, text, files)} }
+		id, body, name, ok := routeAt(m.openTask(), m.convID, text)
+		switch {
+		case !ok:
+			m.flash = "no agent named " + name + " in this task"
+			m.chat.SetValue(text) // keep it, to fix the name
+			return nil
+		case body == "":
+			m.flash = "type a message after @" + name
+			m.chat.SetValue(text)
+			return nil
+		case name != "":
+			m.flash = "sent to " + name
+		}
+		files := a.Files
+		return func() tea.Msg { return sentMsg{m.c.SendFiles(id, body, files)} }
 	}
 	return nil
 }

@@ -18,11 +18,14 @@ var RuxSpecs = map[string]Spec{
 	"thread start":   {Args: "prompt+", Title: "Rux: Start a Thread"},
 	"thread archive": {Args: "threads+", Mode: "text", Title: "Rux: Archive Threads"},
 	"thread open":    {Skip: true}, // rux_open opens threads
+	"thread usage":   {Args: "thread", Mode: "text", Title: "Rux: A Thread's Usage and Spend"},
+	"thread budget":  {Args: "thread,options*", Mode: "text", Title: "Rux: Show or Set a Thread's Budget (--usd N, --tokens N, --task)"},
 
 	"authority start":        {Mode: "text", Title: "Rux: Start the Authority"},
 	"authority stop":         {Mode: "text", Title: "Rux: Stop the Authority"},
 	"authority status":       {Mode: "text", Title: "Rux: Authority Status"},
 	"authority caps":         {Mode: "text", Title: "Rux: Guest Types This Machine Can Run"},
+	"authority skills":       {Args: "choices*", Mode: "text", Title: "Rux: Show or Choose the Default Skills"},
 	"authority logs":         {Title: "Rux: Follow the Authority's Log"},
 	"authority rename":       {Args: "name", Mode: "text", Title: "Rux: Rename the Authority"},
 	"authority mascot":       {Skip: true}, // draws in the terminal
@@ -33,9 +36,12 @@ var RuxSpecs = map[string]Spec{
 	"authority push revoke":  {Args: "device", Mode: "text", Title: "Rux: Stop Notifying a Device"},
 	"authority push contact": {Args: "contact?", Mode: "text", Title: "Rux: Show or Set the Push Contact"},
 
-	"project ls":       {Mode: "text", Title: "Rux: List Projects"},
-	"project zone":     {Args: "project?,types*", Mode: "text", Title: "Rux: Show or Set a Project's Zone"},
-	"project accounts": {Args: "project?,choices*", Mode: "text", Title: "Rux: Show or Choose a Project's Model Accounts"},
+	"project ls":        {Mode: "text", Title: "Rux: List Projects"},
+	"project zone":      {Args: "project?,types*", Mode: "text", Title: "Rux: Show or Set a Project's Zone"},
+	"project accounts":  {Args: "project?,choices*", Mode: "text", Title: "Rux: Show or Choose a Project's Model Accounts"},
+	"project workspace": {Args: "project?,choices*", Mode: "text", Title: "Rux: Show or Set Where a Project's Agents Work"},
+	"project budget":    {Args: "project?,options*", Mode: "text", Title: "Rux: Show or Set a Project's Default Task Limit (--usd N, --tokens N)"},
+	"project skills":    {Args: "project?,choices*", Mode: "text", Title: "Rux: Show or Choose a Project's Skills"},
 
 	"theme":         {Mode: "text", Title: "Rux: Show the Theme"},
 	"theme show":    {Skip: true}, // rux theme

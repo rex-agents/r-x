@@ -42,7 +42,7 @@ func (s *server) handleView(w http.ResponseWriter, r *http.Request) {
 	if t.meta.View != nil {
 		*v = *t.meta.View
 	}
-	v.Seen = max(v.Seen, min(req.Seen, int64(len(t.events))))
+	v.Seen = max(v.Seen, min(req.Seen, t.lastIDLocked()))
 	if req.SeenReply.After(v.SeenReply) {
 		v.SeenReply = req.SeenReply
 	}
