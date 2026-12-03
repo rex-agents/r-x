@@ -67,7 +67,7 @@ func TestWebEventProvenance(t *testing.T) {
 	srv := httptest.NewServer(app)
 	t.Cleanup(srv.Close)
 	th.mu.Lock()
-	th.appendLocked("rux", 0, ruxEv("rux_asset", "name", "evil.png", "caption", "RUX-ASSET-BAD", "url", "javascript:alert(1)//", "mime", "image/png", "inline", false, "size", 3))
+	th.appendLocked("rux", 0, ruxEv("rux_asset", "name", "name.png", "caption", "RUX-ASSET-LINK", "url", "javascript:alert(1)//", "mime", "image/png", "inline", false, "size", 3))
 	th.appendLocked("rux", 0, ruxEv("rux_asset", "name", "x.png", "caption", "RUX-ASSET-IMG", "url", "javascript:alert(2)", "mime", "image/png", "inline", true, "size", 3))
 	th.appendLocked("runner", 1, ruxEv("rux_asset", "name", "f.txt", "caption", "RUNNER-ASSET", "url", "/api/threads/t1/assets/001-f.txt", "mime", "text/plain", "inline", true, "size", 3))
 	th.appendLocked("runner", 2, ruxEv("rux_user", "text", "RUNNER-USER"))
@@ -116,7 +116,7 @@ func TestWebEventProvenance(t *testing.T) {
 		t.Errorf("h() kept href %v", href)
 	}
 	var safe []any
-	b.eval(`["https://x.test/a", "/api/threads/t1/assets/a", "//evil.test/x", "/\\evil.test", "javascript:x", "data:text/html,x", "data:image/png;base64,AA"].map(u => safeURL(u))`, &safe)
+	b.eval(`["https://x.test/a", "/api/threads/t1/assets/a", "//other.test/x", "/\\other.test", "javascript:x", "data:text/html,x", "data:image/png;base64,AA"].map(u => safeURL(u))`, &safe)
 	want := []any{"https://x.test/a", "/api/threads/t1/assets/a", nil, nil, nil, nil, nil}
 	for i := range want {
 		if i >= len(safe) || safe[i] != want[i] {
