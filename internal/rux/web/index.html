@@ -547,7 +547,7 @@ a.fchip:hover { border-color: var(--accent-dim); }
   .work-sidebar-brand .work-tool-icon { display: flex; }
   .work-sidebar-brand .work-tool-label { display: none; }
   .pack.treeview.split .apanel { position: relative; }
-  .pack.treeview.split .apanel > :not(.tv) { display: none; }
+  .pack.treeview.split:not(.creating) .apanel > :not(.tv), .pack.treeview.split.creating .apanel > .tv { display: none; }
   .pack.split:not(.treeview) .apanel > .tv { display: none; }
 }
 body[data-work-panel][data-view="thread"] #ftr { border-top: 0; background: transparent; margin-top: -16px; }
@@ -1926,6 +1926,13 @@ addEventListener("message", (e) => {
 });
 // The home keeps its route in step with the panel: a sub-agent opened here shows in its URL.
 if (PANEL) addEventListener("hashchange", () => parent.postMessage({ rux: "panel-at", hash: location.hash }, location.origin));
+if (WORK_PANEL) addEventListener("click", (e) => {
+  const link = e.target.closest?.('a[href^="#/new"]');
+  if (!link || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+  if (!creationRoute(link.hash)) return;
+  e.preventDefault();
+  parent.location.hash = link.hash;
+});
 const $ = (s, el = document) => el.querySelector(s);
 function mountWorkToolbar(...controls) {
   if (!WORK_PANEL || !window.frameElement?.matches(".apanel-f:not([hidden])")) return;
@@ -2635,7 +2642,7 @@ function friendsSection() {
 }
 // ---------- routing ----------
 let cleanup = () => {};
-let lastWork = "#/";
+let lastWork = "#/", lastWorkHome = "";
 // The WORK home's own routes: what the list (or tree) has selected, so a reload, back and forward and a
 // shared link show the same thing. They mirror the full-pane routes under #/home:
 //   #/home/lead · #/home/today          the lead: its conversation, or (daily) the today pane
@@ -2678,15 +2685,36 @@ function openTaskInWork() {
 
 let responsiveWork = null;
 function mobileWorkRoute(home) {
+  if (home?.create) return home.create;
   if (home?.layout !== "list") return null;
-  if (home.create) return home.create;
   if (home.kind === "thread") return "#/t/" + encodeURIComponent(home.thread) +
     (home.agent ? "/a/" + encodeURIComponent(home.agent) : home.sub ? "/s/" + encodeURIComponent(home.sub) : "");
   if (home.kind === "project" && home.project) return "#/p/" + encodeURIComponent(home.project);
   if (home.kind === "day") return "#/day/" + home.day;
   return null;
 }
+function creationRoute(hash) {
+  if (hash === "#/new-project") return { kind: "project" };
+  const m = hash.match(/^#\/new(?:\/p\/([^/]+))?$/);
+  return m ? { kind: "thread", project: m[1] ? decodeURIComponent(m[1]) : null } : null;
+}
+function creationHref(from, { kind, project } = {}) {
+  const url = new URL(from.slice(1), location.origin);
+  url.searchParams.delete("create");
+  url.searchParams.delete("project");
+  if (kind) url.searchParams.set("create", kind);
+  if (project) url.searchParams.set("project", project);
+  return "#" + url.pathname + url.search;
+}
 function route() {
+  if (wide.matches && !PANEL && !isGuest()) {
+    const create = creationRoute(location.hash);
+    if (create) {
+      const from = lastWorkHome || "#/home/today?view=" + (dailyOn() ? "daily" : "all") +
+        (packView === "tree" ? "&layout=tree" : "");
+      history.replaceState(null, "", creationHref(from, create));
+    }
+  }
   const home = isGuest() || PANEL ? null : homeRoute(location.hash);
   if (!wide.matches) {
     const mobile = mobileWorkRoute(home);
@@ -3073,7 +3101,7 @@ function showPack() {
     else if (e.data?.rux === "panel-back") { packSel = { ...packSel, kind: "leader", overview: true, thread: null, day: null }; homeNav = "push"; draw(); }
     else if (e.source === frame.contentWindow && packSel.create && !frame.hidden) {
       if (e.data?.rux === "panel-create-back") {
-        history.replaceState(null, "", creationHref());
+        history.replaceState(null, "", creationHref(location.hash));
         route();
       }
       else if (e.data?.rux === "panel-created" && typeof e.data.id === "string") {
@@ -3082,7 +3110,7 @@ function showPack() {
         Promise.all([loadList(), api("GET", "/api/pack").then(p => packApply("pack", p)).catch(() => {})]).then(() => {
           if (!root.isConnected || location.hash !== from) return;
           const id = encodeURIComponent(e.data.id);
-          history.replaceState(null, "", "#/home/" + (kind === "project" ? "p/" : "t/") + id + "?view=" + (dailyOn() ? "daily" : "all"));
+          history.replaceState(null, "", "#/home/" + (kind === "project" ? "p/" : "t/") + id + "?view=" + (dailyOn() ? "daily" : "all") + (layout() === "tree" ? "&layout=tree" : ""));
           route();
         });
       }
@@ -3118,14 +3146,6 @@ function showPack() {
   const visible = (t) => packArchived || (t.status !== "archived" && !t.archived);
   const selKey = () => packSel.kind === "leader" ? "leader" : packSel.kind === "project" ? "p:" + packSel.project : packSel.kind === "day" ? "d:" + packSel.day
     : "t:" + packSel.thread + (daily() && packSel.day ? "@" + packSel.day : "");
-  function creationHref(kind, project) {
-    const url = new URL(location.hash.slice(1), location.origin);
-    url.searchParams.delete("create");
-    url.searchParams.delete("project");
-    if (kind) url.searchParams.set("create", kind);
-    if (project) url.searchParams.set("project", project);
-    return "#" + url.pathname + url.search;
-  }
   let keyNav = false; // a move by key replaces the route rather than adding to history
   const select = (kind, projectId, threadId, day = null) => { packSel = { ...packSel, kind, project: projectId ?? packSel.project, thread: threadId ?? null, sub: null, agent: null, create: null, day, overview: kind === "leader" ? packSel.overview : false }; homeNav = keyNav ? "replace" : "push"; draw(); };
   const canOpenProject = (g) => g && (g.manager || projects.some(x => x.id === g.id));
@@ -3362,12 +3382,12 @@ function showPack() {
     sidebarViews.replaceChildren(...(wide.matches ? viewOptions() : []));
     sidebarDot.className = "dot " + (p.degraded ? "failed" : live ? "ok" : "idle");
     sidebarStatus.textContent = p.degraded || !live ? "Offline" : "Live";
-    projectAction.href = split() ? creationHref("project") : "#/new-project";
+    projectAction.href = "#/new-project";
     const createProject = packSel.project || "scratch";
     toolBox.replaceChildren(...[
       !wide.matches && mode === "tree" ? h("button", { type: "button", class: "tree-search work-icon-tool", "aria-label": "Search", title: "Search", onclick: openPalette }, ico(SEARCH_ICON, 16)) : null,
       wide.matches ? null : h("div", { class: "seg2", role: "group", "aria-label": "Work view" }, ...viewOptions()),
-      h("a", { class: "work-icon-tool", "aria-label": "New thread", title: "New thread", href: split() ? creationHref("thread", createProject) : "#/new/p/" + encodeURIComponent(createProject) }, toolIcon(mode === "list" ? "folder" : "compose"), mode === "tree" ? toolLabel("+ thread") : null),
+      h("a", { class: "work-icon-tool", "aria-label": "New thread", title: "New thread", href: "#/new/p/" + encodeURIComponent(createProject) }, toolIcon(mode === "list" ? "folder" : "compose"), mode === "tree" ? toolLabel("+ thread") : null),
       wide.matches ? null : h("a", { class: "work-icon-tool", "aria-label": "New project", title: "New project", href: "#/new-project" }, toolIcon("folderAdd"), toolLabel("+ project")),
       h("label", {}, h("input", { type: "checkbox", checked: packArchived, onchange: (e) => { packArchived = e.target.checked; draw(); } }), " archived")].filter(Boolean));
 
@@ -3413,14 +3433,16 @@ function showPack() {
       $("#work-thread-tools").replaceChildren();
     }
     root.classList.toggle("split", wide.matches);
+    root.classList.toggle("creating", !!packSel.create);
     root.classList.toggle("daily", isDaily);
     root.classList.toggle("all-time", mode === "list" && !isDaily);
     workTitle.textContent = isDaily ? "Today" : "All time";
     compose.replaceChildren(workIcon(mode === "list" ? "folder" : "compose", 19));
     compose.href = "#/new" + (packSel.project != null ? "/p/" + encodeURIComponent(packSel.project || "scratch") : "");
-    if (mode === "tree") { if (wide.matches) drawList(); drawTree(); } else if (isDaily) drawDaily(); else drawList();
+    if (mode === "tree") { if (wide.matches) drawList(); if (!packSel.create || !wide.matches) drawTree(); } else if (isDaily) drawDaily(); else drawList();
 
-    if (split()) updatePanel();
+    if (split() || (wide.matches && packSel.create)) updatePanel();
+    else frame.hidden = true;
     lastSel = key; lastMode = mode;
 
     // The route says what's selected: a click adds it to history, anything else (a key, a correction) replaces it.
@@ -3432,7 +3454,9 @@ function showPack() {
       const create = packSel.create === "#/new-project" ? "&create=project"
         : packSel.create ? "&create=thread&project=" + packSel.create.slice("#/new/p/".length) : "";
       const want = "#/home/" + path + "?view=" + (dailyOn() ? "daily" : "all") + (mode === "tree" ? "&layout=tree" : "") + create;
-      if (location.hash === want || !homeRoute(location.hash)) return;
+      if (!homeRoute(location.hash)) return;
+      lastWorkHome = want;
+      if (location.hash === want) return;
       history[how === "push" && location.hash && location.hash !== "#/" ? "pushState" : "replaceState"](null, "", want);
       lastWork = want;
     }

@@ -547,6 +547,15 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.b.eval(`document.querySelector(".tzoom [aria-label='Fit all']").click()`, nil)
 	p.wait("the fitted graph", `(() => { const graph = document.querySelector(".tw").getBoundingClientRect(); return graph.left >= 0 && graph.right <= innerWidth; })()`)
 	p.shot("desktop-tree-preview.png")
+	p.b.eval(`document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "p", bubbles: true }))`, nil)
+	p.wait("New project retains the Tree sidebar", `location.hash.includes("layout=tree&create=project") &&
+		document.querySelector(".pack.treeview.split .pack-main")?.offsetWidth > 0 &&
+		!!document.querySelector(".apanel-f").contentDocument?.querySelector("form.nt button.run")`)
+	p.shot("desktop-tree-new-project.png")
+	p.b.eval(`document.querySelector(".apanel-f").contentDocument.querySelector("button.back").click()`, nil)
+	p.wait("the Tree and its selection restored", `location.hash.includes("/t/T?") && !location.hash.includes("create=") &&
+		document.querySelector(".pack.treeview .tv")?.offsetWidth > 0`)
+
 	p.b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": true})
 	p.b.eval(`document.querySelector(".tzoom [aria-label='Fit all']").click()`, nil)
 	p.wait("the fitted phone graph", `(() => { const graph = document.querySelector(".tw").getBoundingClientRect(); return graph.left >= 0 && graph.right <= innerWidth; })()`)
