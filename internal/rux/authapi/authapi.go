@@ -377,6 +377,9 @@ type ThreadSummary struct {
 	Agents []AgentSummary `json:"agents,omitempty"` // a task's agents, oldest first: the threads it started
 	// Usage is its model use as the proxy metered it (as AgentSummary.Usage).
 	Usage *Usage `json:"usage,omitempty"`
+	// Health is set when something keeps the thread from working normally: its files can't be
+	// written, its guest's disk is read-only or nearly full, or messages aren't being delivered.
+	Health *ThreadHealth `json:"health,omitempty"`
 	// TaskBudget is the limit set on this task (its orchestrator and agents together); Spend its
 	// total against that limit or the project's default, on a task with agents or a limit.
 	TaskBudget *Budget    `json:"task_budget,omitempty"`
@@ -385,9 +388,6 @@ type ThreadSummary struct {
 	Pick *TaskPick `json:"pick,omitempty"`
 	// NeedsPick: a task's fan-out is in, and the user hasn't picked (auto-pick didn't).
 	NeedsPick bool `json:"needs_pick,omitempty"`
-	// Health is set when something keeps the thread from working normally: its files can't be
-	// written, its guest's disk is read-only or nearly full, or messages aren't being delivered.
-	Health *ThreadHealth `json:"health,omitempty"`
 }
 
 // ThreadHealth is what's wrong with a thread's storage or delivery; see ThreadSummary.Health.
