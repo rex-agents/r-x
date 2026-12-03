@@ -78,9 +78,6 @@ func TestWebHealthBanners(t *testing.T) {
 	}
 }
 
-
-
-
 // The home page's top bar shows the host disk chip.
 func TestWebDiskChipHome(t *testing.T) {
 	old := hostDiskSpace

@@ -94,6 +94,9 @@ the other can't see. The web app's existing `/api/*` endpoints stay and gain:
 | `POST /api/threads` | Gains `placement` and `vault`. |
 | `GET /api/capabilities` | `{"authority","kinds":[...],"missing":{kind: why},"checked"}`: the guest types this authority can run. `POST` checks again. |
 | `GET /api/update` | `{"current","latest","available","method","command","url","checked","error","disabled"}`: the r-x release this authority runs and whether a newer one is out ([updates](updates.md)). It is also in `/api/pack` as each authority's `host.update`. `POST` checks GitHub now. |
+| `POST /api/threads/{id}/restart` | Stops the thread's guest and starts it again with its runner (a guest whose disk went read-only). 409 for a guest rux didn't start; 507 while the host's disk is critically low. |
+
+A thread's summary carries `health` when something keeps it from working: `{"storage","runner","runner_free","runner_read_only","undelivered"}` (a write to its files failed; its guest's disk is read-only, nearly full or failing writes; messages not delivered after 5 sends). Both clients show it as a banner on the thread, and show a host whose `host.disk_free` is under 5 GB or 5% of `host.disk` (warning) or under 1 GB (critical: new threads and guests are refused with 507). See [storage and delivery](serve.md#storage-and-delivery).
 
 The leader serves the pack-wide view; a member's `/api/pack*` proxies to the leader (or serves its local
 view, flagged `"degraded": true`, when there is none). Every mutating action in the TUI is a call to this
