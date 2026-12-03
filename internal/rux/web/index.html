@@ -2042,6 +2042,10 @@ function uptime(started) {
 }
 function drawStrip() {
   const p = packState;
+  if (p?.leader) {
+    document.title = p.leader;
+    $('meta[name="apple-mobile-web-app-title"]').content = p.leader;
+  }
   const sp = (cls, ...k) => h("span", { class: cls || null }, ...k);
   const state = !p ? "connecting" : !packLive ? "offline" : p.degraded ? "degraded" : "live";
   $("#strip").replaceChildren(...[
@@ -2196,7 +2200,6 @@ if (!FIXTURE) { loadList(); setInterval(loadList, 4000); }
 // bigger where the light falls, in a gradient through three colours from top left to bottom right.
 let persona = null;
 function applyPersona() {
-  document.title = persona?.name || "Work";
   const m = logoOf(), box = document.getElementById("sb-mascot"); // the persona mascot, else the bundled picture already in the box
   if (box) {
     box.hidden = !m?.mask;

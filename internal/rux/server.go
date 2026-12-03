@@ -2173,8 +2173,8 @@ func (s *server) stopLocal(t *thread) {
 func (s *server) routes() (app, guest *http.ServeMux) {
 	app = http.NewServeMux()
 	static, _ := fs.Sub(webFS, "web")
-	app.Handle("GET /", withCSP(http.FileServerFS(static)))
-	s.friendApp = s.guestApp(withCSP(http.FileServerFS(static)))
+	app.Handle("GET /", withCSP(s.withAppName(http.FileServerFS(static))))
+	s.friendApp = s.guestApp(withCSP(s.withAppName(http.FileServerFS(static))))
 	app.HandleFunc("GET /api/me", s.handleMe)
 	app.HandleFunc("GET /api/members", s.handleMembers)
 	app.HandleFunc("POST /api/members", s.handleMemberAdd)
