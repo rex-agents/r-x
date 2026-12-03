@@ -1409,6 +1409,11 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 .settings-nav { display: grid; position: sticky; top: 0; gap: 4px; padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
 .settings-nav button { padding: 7px 10px; text-align: left; border-radius: 6px; }
 .settings-nav button:hover, .settings-nav button[aria-pressed="true"] { background: var(--accent-bg); }
+.settings-search { display: flex; align-items: center; gap: 7px; margin: 0 0 6px; padding: 0 8px; background: var(--raise); border-radius: 7px; color: var(--muted); }
+.settings-search input { width: 100%; min-width: 0; height: 30px; border: 0; background: transparent; color: var(--text); }
+.settings-nav button { display: flex; align-items: center; gap: 9px; }
+.settings-nav-icon { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; background: var(--accent-bg); color: var(--accent); }
+.settings-no-match { padding: 4px 8px; font-size: 12px; color: var(--muted); }
 .settings-section { min-width: 0; }
 .monitor-nav { margin-left: auto; }
 .mon-dash { max-width: 1440px; }
@@ -1417,6 +1422,7 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 @media (max-width: 899px) {
   .native-settings { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .settings-nav { position: static; display: flex; flex-wrap: wrap; }
+  .settings-search, .settings-no-match { flex-basis: 100%; }
 }
 
 .mobile-today-head { display: none; }
@@ -2252,6 +2258,16 @@ function showSettings(keep) {
     Friends: [sections[6]],
   };
   const nav = h("nav", { class: "settings-nav", "aria-label": "Settings sections" });
+  const search = h("input", { type: "search", placeholder: "Search", "aria-label": "Search settings" });
+  const noMatch = h("span", { class: "settings-no-match", role: "status", hidden: true }, "No matching settings");
+  const searchIcon = ico("M16 16l5 5M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z", 14);
+  const settingsIcons = {
+    General: "M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4",
+    Appearance: "M12 3a9 9 0 1 0 0 18V3Z",
+    Skills: "M12 2l2.5 6.5L21 11l-6.5 2.5L12 20l-2.5-6.5L3 11l6.5-2.5L12 2Z",
+    Friends: "M4 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M18 14a4 4 0 0 1 3 4v2M13 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
+  };
+  nav.append(h("div", { class: "settings-search" }, searchIcon, search));
   col.classList.add("native-settings");
   col.prepend(nav);
   const heading = $(".title", $("#hdr"));
@@ -2265,8 +2281,18 @@ function showSettings(keep) {
       for (const other of col.querySelectorAll(".settings-section")) other.hidden = other !== pane;
       for (const button of nav.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button === e.currentTarget));
       $("#main").scrollTop = 0;
-    } }, label));
+    } }, h("span", { class: "settings-nav-icon", "aria-hidden": "true" }, ico(settingsIcons[label], 14)), label));
   }
+  nav.append(noMatch);
+  search.addEventListener("input", () => {
+    const query = search.value.trim().toLowerCase();
+    const buttons = [...nav.querySelectorAll("button")];
+    buttons.forEach(button => {
+      const label = button.textContent;
+      button.hidden = ![label, ...groups[label].map(section => section.textContent)].join(" ").toLowerCase().includes(query);
+    });
+    noMatch.hidden = buttons.some(button => !button.hidden);
+  });
   if (prev) $("#main").scrollTop = prev;
 }
 // ---------- sharing: friends who watch threads and leave feedback ----------
