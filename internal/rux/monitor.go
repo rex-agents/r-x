@@ -468,14 +468,17 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time, view string) (j
 	for _, d := range sp.Days[len(sp.Days)-7:] {
 		week += d
 	}
-	tiles := []any{
-		el("Stat", P{"label": "hosts up", "value": fmt.Sprintf("%d/%d", up, hostsN), "tone": map[bool]string{true: "green", false: "warn"}[up == hostsN]}),
+	hostTile := el("Stat", P{"label": "hosts up", "value": fmt.Sprintf("%d/%d", up, hostsN), "tone": map[bool]string{true: "green", false: "warn"}[up == hostsN]})
+	threadTile := el("Stat", P{"label": "threads working", "value": fmt.Sprintf("%d/%d", working, total)})
+	turnTile := el("Stat", P{"label": "turns today", "value": sp.Days[len(sp.Days)-1], "sub": fmt.Sprintf("%d this week", week)})
+	secondary := []any{
 		el("Stat", P{"label": "devices connected", "value": live, "sub": fmt.Sprintf("%d client%s", len(p.Clients), map[bool]string{true: "", false: "s"}[len(p.Clients) == 1])}),
 		el("Stat", P{"label": "guests running", "value": guestsRunning}),
 		exposedTile(exposedN, publicN),
-		el("Stat", P{"label": "threads working", "value": fmt.Sprintf("%d/%d", working, total)}),
-		el("Stat", P{"label": "turns today", "value": sp.Days[len(sp.Days)-1], "sub": fmt.Sprintf("%d this week", week)}),
 	}
+	tiles := append([]any{hostTile}, secondary...)
+	tiles = append(tiles, threadTile, turnTile)
+	primary := []any{threadTile, turnTile, hostTile}
 	// The fullest disk: when it fills, guests can't start and their disks turn read-only.
 	// A Proxmox node's guest storage counts too.
 	type disk struct {
@@ -498,7 +501,9 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time, view string) (j
 		if hostsN > 1 {
 			sub += " on " + low.name
 		}
-		tiles = append(tiles, el("Stat", P{"label": "disk free", "value": gb(low.avail), "sub": sub, "tone": diskTone(low.size, low.avail)}))
+		tile := el("Stat", P{"label": "disk free", "value": gb(low.avail), "sub": sub, "tone": diskTone(low.size, low.avail)})
+		tiles = append(tiles, tile)
+		primary = append(primary, tile)
 	}
 	if len(us.Windows) > 0 {
 		w := us.Windows[0]
@@ -508,7 +513,9 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time, view string) (j
 		} else if w.Utilization >= 70 {
 			tone = "warn"
 		}
-		tiles = append(tiles, el("Stat", P{"label": "subscription · " + w.Name, "value": fmt.Sprintf("%.0f%%", w.Utilization), "tone": tone, "sub": until(w.ResetsAt, now)}))
+		tile := el("Stat", P{"label": "subscription · " + w.Name, "value": fmt.Sprintf("%.0f%%", w.Utilization), "tone": tone, "sub": until(w.ResetsAt, now)})
+		tiles = append(tiles, tile)
+		secondary = append(secondary, tile)
 	}
 
 	// The subscription.
@@ -761,7 +768,13 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time, view string) (j
 	var cards []any
 	switch view {
 	case "overview":
-		cards = []any{overview[0], el("Grid", P{"columns": 2, "minWidth": 360}, trend, ranking), accountsCard, subscription}
+		cards = []any{
+			el("Grid", P{"columns": len(primary), "minWidth": 140}, primary...),
+			el("Grid", P{"columns": 2, "minWidth": 360}, trend, ranking),
+			accountsCard,
+			el("Grid", P{"columns": len(secondary), "minWidth": 140}, secondary...),
+			subscription,
+		}
 	case "hosts":
 		cards = []any{hostGrid, guestCard}
 	case "network":
