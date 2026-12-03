@@ -1358,7 +1358,7 @@ function safeURL(u, img = false) {
   if (/^#\//.test(u)) return u;
   if (u[0] === "/") return /^\/[\/\\]/.test(u) ? null : u;
   if (/^https?:\/\//i.test(u) || /^blob:/i.test(u)) return u;
-  if (img && /^data:image\/(png|jpe?g|gif|webp|avif);/i.test(u)) return u;
+  if (img && /^data:image\/(png|jpe?g|gif|webp|avif|svg\+xml);/i.test(u)) return u; // an img never runs an SVG's script
   return null;
 }
 // The rux_ events a runner (the guest) sends about itself, as the authority keeps them
@@ -4749,11 +4749,11 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       }
       case "rux_asset": {
         if (ev.quiet) break;
-        const url = safeURL(ev.url); // a shared file: a path on this origin
-        const cap = h("div", { class: "cap" }, ev.caption || ev.name, url ? h("a", { href: url + (url.includes("?") ? "&" : "?") + "download" }, fmtSize(ev.size || 0) + " ↓") : null);
+        const isImg = ev.inline && ev.mime?.startsWith("image/"), url = safeURL(ev.url, isImg); // a shared file: a path on this origin
+        const cap = h("div", { class: "cap" }, ev.caption || ev.name, url && !/^data:/i.test(url) ? h("a", { href: url + (url.includes("?") ? "&" : "?") + "download" }, fmtSize(ev.size || 0) + " ↓") : null);
         let body;
         if (!url) body = h("span", { class: "file" }, "▤ " + (ev.name || "file"));
-        else if (ev.inline && ev.mime?.startsWith("image/")) {
+        else if (isImg) {
           body = h("img", { src: url, alt: ev.caption || ev.name, loading: "lazy", onclick: () => openImage(url, ev.name) });
           body.addEventListener("load", () => { if (caughtUp && atBottom()) main.scrollTop = main.scrollHeight; });
         } else if (ev.inline && ev.mime?.startsWith("video/")) body = h("video", { src: url, controls: true, playsinline: true, preload: "metadata" });
