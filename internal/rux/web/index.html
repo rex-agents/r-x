@@ -1360,7 +1360,7 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 .thread-phone-status { display: none; }
 @media (max-width: 599px) {
   #hdr .thdr.thread-phone-header { display: grid; grid-template-columns: 64px minmax(0, 1fr) 64px; gap: 2px 6px; }
-  #hdr .thread-phone-header .back { grid-area: 1 / 1 / span 2; color: var(--accent); font-size: 15px; }
+  #hdr .thread-phone-header .back { grid-area: 1 / 1 / span 2; color: var(--accent); font-size: 15px; white-space: nowrap; }
   #hdr .thread-phone-header .title { grid-area: 1 / 2; min-width: 0; text-align: center; font-size: 15px; }
   .thread-phone-status { display: block; grid-area: 2 / 2; text-align: center; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #hdr .thread-phone-header .thread-info { grid-area: 1 / 3 / span 2; justify-self: end; justify-content: center; width: 44px; height: 44px; }
@@ -5889,13 +5889,14 @@ function resultsView(task, { onAnswer } = {}) {
       const a = c.agent;
       const metaLine = h("div", { class: "result-meta" }, engBadge(a), a.role ? h("span", {}, a.role) : null);
       const metrics = [["Time", fmtDur(c.elapsed_ms || 0)], ["Cost", agentCost(a) === "—" ? "quota" : agentCost(a)], ["Tokens", a.tokens ? fmtTok(a.tokens) : "—"]];
-      detail.replaceChildren(
+      detail.replaceChildren(...[
         h("header", {}, docked ? null : h("button", { type: "button", class: "lnk", onclick: () => detail.close() }, "‹ Results"),
           h("h2", {}, a.name), h("a", { href: agentHref(task, a.name) }, "Transcript")),
         docked ? metaLine : h("div", { class: "result-identity" }, agentAvatar(a), h("div", {}, h("b", {}, a.name), metaLine)),
         docked ? null : h("div", { class: "result-summary" }, fields[0][1](c)),
         docked ? null : h("div", { class: "result-metrics" }, ...metrics.map(([label, value]) => h("div", {}, h("small", {}, label), h("b", {}, value)))),
-        ...fields.map(([label, cell], i) => docked || (i > 0 && i < fields.length - 2) ? h("section", {}, h("h3", {}, label), cell(c)) : null));
+        ...fields.map(([label, cell], i) => docked || (i > 0 && i < fields.length - 2) ? h("section", {}, h("h3", {}, label), cell(c)) : null),
+      ].filter(Boolean));
     }
     row("summary", "rsum", c => c.working ? h("span", { class: "w" }, "● still working") : h("div", { class: "cb" }, c.agent.result.status ? h("span", { class: "rst" }, c.agent.result.status) : null, md(c.agent.result.summary || "")));
     for (const k of keys) row(k, "rf", c => {
