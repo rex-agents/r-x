@@ -2805,7 +2805,7 @@ function showPack() {
   };
   addEventListener("message", onPanelMsg);
   const tv = h("div", { class: "tv" }), tw = h("div", { class: "tw" }), svg = document.createElementNS(SVGNS, "svg");
-  const preview = h("aside", { class: "tree-preview", "aria-label": "Selected task agents", hidden: true });
+  const preview = h("section", { class: "tree-preview", "aria-label": "Selected task agents", hidden: true });
   tw.append(svg);
   const zoomLbl = h("span", { class: "zl" });
   const zoomBox = h("div", { class: "tzoom", "aria-label": "Zoom" },

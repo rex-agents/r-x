@@ -460,7 +460,7 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.shot("desktop-command-palette.png")
 	p.b.eval(`document.querySelector(".palette-input button").click()`, nil)
 	p.b.navigate(p.url + "/#/home/t/T?view=all&layout=tree")
-	p.wait("the selected task preview", `document.querySelectorAll(".tree-preview:not([hidden]) a").length === 4`)
+	p.wait("the selected task preview", `document.querySelector(".tree-preview:not([hidden])")?.offsetWidth > 0 && document.querySelectorAll(".tree-preview a").length === 4`)
 	p.b.eval(`document.querySelector(".tzoom [aria-label='Fit all']").click()`, nil)
 	p.wait("the fitted graph", `(() => { const graph = document.querySelector(".tw").getBoundingClientRect(); return graph.left >= 0 && graph.right <= innerWidth; })()`)
 	p.shot("desktop-tree-preview.png")
