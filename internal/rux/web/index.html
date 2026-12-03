@@ -537,6 +537,15 @@ a.fchip:hover { border-color: var(--accent-dim); }
 .tzoom button { width: 28px; height: 26px; border-radius: 7px; color: var(--text); font-size: 15px; }
 .tzoom button:hover { background: var(--raise); color: var(--accent); }
 .tzoom .zl { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+.tzoom button:last-child { display: grid; place-items: center; border-left: 1px solid var(--line); border-radius: 0 7px 7px 0; }
+.tree-preview { display: grid; position: absolute; z-index: 1; gap: 4px; width: 232px; max-height: 260px; overflow: auto; padding: 8px; border: 1px solid var(--line3); border-radius: 12px; background: var(--raise); box-shadow: 0 8px 22px var(--scrim); cursor: default; }
+.tree-preview header { display: grid; gap: 2px; padding: 6px 8px; overflow-wrap: anywhere; }
+.tree-preview small { color: var(--muted); }
+.tree-preview a { display: flex; align-items: center; gap: 8px; min-height: 26px; padding: 3px 8px; border-radius: 6px; }
+.tree-preview a:hover { background: var(--accent-bg); }
+.tree-preview a small { margin-left: auto; }
+.tree-preview .tree-preview-open { justify-content: space-between; margin-top: 4px; background: var(--accent); color: var(--ink); font-weight: 600; }
+.tree-preview .tree-preview-open:hover { background: var(--accent); text-decoration: underline; }
 .tlinks { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .tlinks path { fill: none; stroke: var(--line3); stroke-width: 1.2; }
 .tlinks path.on { stroke: var(--accent); stroke-width: 1.6; }
@@ -2796,13 +2805,14 @@ function showPack() {
   };
   addEventListener("message", onPanelMsg);
   const tv = h("div", { class: "tv" }), tw = h("div", { class: "tw" }), svg = document.createElementNS(SVGNS, "svg");
+  const preview = h("aside", { class: "tree-preview", "aria-label": "Selected task agents", hidden: true });
   tw.append(svg);
   const zoomLbl = h("span", { class: "zl" });
   const zoomBox = h("div", { class: "tzoom", "aria-label": "Zoom" },
     h("button", { type: "button", title: "zoom out (-)", onclick: () => zoomBy(1 / 1.2) }, "−"), zoomLbl,
     h("button", { type: "button", title: "zoom in (+)", onclick: () => zoomBy(1.2) }, "+"),
-    h("button", { type: "button", title: "back to the selection at 100% (0)", onclick: () => { packZoom = 1; store.set("rux.zoom", "1"); pan = { x: 0, y: 0 }; place(true); } }, "⌖"));
-  tv.append(tw, zoomBox);
+    h("button", { type: "button", title: "Fit all", "aria-label": "Fit all", onclick: fitTree }, ico("M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4", 14, { viewBox: "0 0 16 16", "stroke-width": 1.4 })));
+  tv.append(tw, preview, zoomBox);
   const plist = h("div", { class: "plist" }); // kept across redraws so it keeps its scroll
   $("#main").replaceChildren(root);
   let live = false, model = null, lastSel = "", lastMode = "", pan = { x: 0, y: 0 }, at = null;
@@ -2922,7 +2932,7 @@ function showPack() {
     return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top };
   };
   tv.addEventListener("pointerdown", (e) => {
-    if (e.target.closest(".tzoom")) return;
+    if (e.target.closest(".tzoom, .tree-preview")) return;
     if (e.pointerType === "touch") {
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (touches.size === 2) { pinch = pinchState(); drag = null; dragged = true; return; }
@@ -2961,7 +2971,7 @@ function showPack() {
   // zoomBy scales the tree by f, keeping the point (px, py) of the view where it is.
   function zoomBy(f, px = tv.clientWidth / 2, py = tv.clientHeight / 2) {
     if (!at) return;
-    const s0 = packZoom, s1 = Math.min(2, Math.max(0.35, s0 * f));
+    const s0 = packZoom, s1 = Math.min(2, Math.max(Math.min(0.35, s0), s0 * f));
     if (s1 === s0) return;
     const tx = tv.clientWidth / 2 - at.x * s0 + pan.x, ty = tv.clientHeight / 2 - at.y * s0 + pan.y;
     const wx = (px - tx) / s0, wy = (py - ty) / s0;
@@ -2971,12 +2981,27 @@ function showPack() {
   }
   const onResize = () => { lastMode = ""; draw(); };
   addEventListener("resize", onResize);
+  function fitTree() {
+    if (!at || !tw.offsetWidth || !tw.offsetHeight) return;
+    packZoom = Math.min(1, Math.max(1, tv.clientWidth - 48) / tw.offsetWidth, Math.max(1, tv.clientHeight - 88) / tw.offsetHeight);
+    pan = { x: (at.x - tw.offsetWidth / 2) * packZoom, y: (at.y - tw.offsetHeight / 2) * packZoom };
+    place(false);
+  }
   // place moves the tree so the selected card sits in the middle of the view, offset by any panning.
   function place(animate) {
     if (!at) return;
     const s = packZoom, x = Math.round(tv.clientWidth / 2 - at.x * s + pan.x), y = Math.round(tv.clientHeight / 2 - at.y * s + pan.y);
     tw.style.transition = animate ? "transform .32s cubic-bezier(.2,.7,.2,1)" : "none";
     tw.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+    if (preview.childElementCount) {
+      const centerX = x + at.x * s, centerY = y + at.y * s, right = centerX + TREE.cw * s / 2, left = centerX - TREE.cw * s / 2;
+      const side = right + 248 <= tv.clientWidth ? right + 12 : left - 244;
+      preview.hidden = tv.clientWidth < 900 || side < 8 || left > tv.clientWidth || right < 0 || centerY < 0 || centerY > tv.clientHeight;
+      if (!preview.hidden) {
+        preview.style.left = side + "px";
+        preview.style.top = Math.max(8, Math.min(tv.clientHeight - preview.offsetHeight - 8, centerY - preview.offsetHeight / 2)) + "px";
+      }
+    }
     zoomLbl.textContent = Math.round(s * 100) + "%";
   }
   homeLive = () => { lastMode = ""; draw(); };
@@ -3139,6 +3164,14 @@ function showPack() {
       tw.style.width = W + "px"; tw.style.height = H + "px";
       tw.replaceChildren(svg, ...nodes);
       if (body.firstChild !== tv) body.replaceChildren(tv);
+      const task = k === "thread" ? sel?.threads.find(t => t.id === packSel.thread) : null;
+      const taskAgents = (task?.agents || []).filter(a => a.name);
+      preview.replaceChildren(...(taskAgents.length ? [
+        h("header", {}, h("b", {}, task.title || task.id), task.guest ? h("small", {}, task.guest) : null),
+        ...taskAgents.map(a => h("a", { href: agentHref(task.id, a.name) }, h("span", { class: "dot " + packDot(a.status), "aria-hidden": "true" }), a.name, h("small", {}, a.status))),
+        h("a", { class: "tree-preview-open", href: "#/t/" + encodeURIComponent(task.id) }, "Open thread", "↵"),
+      ] : []));
+      preview.hidden = true;
       at = k === "leader" ? { x: col(0) + cw / 2, y: ly + ch / 2 }
         : k === "project" ? { x: col(1) + cw / 2, y: sel.y + ch / 2 }
         : { x: col(2) + cw / 2, y: sel.threads.find(t => t.id === packSel.thread).y + ch / 2 };
