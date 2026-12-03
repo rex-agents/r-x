@@ -650,16 +650,18 @@ func TestWebResultsGeneric(t *testing.T) {
 	}
 	p.noErrors()
 
-	// The phone: the table scrolls in its own box; the page doesn't.
+	// The phone: agent results stack vertically and open in a full-screen detail.
 	ph := openWebPage(t, s.userOnly(app), "/?phone#/t/R/results", 390, 844, true)
 	if _, err := s.requestDecision(context.Background(), th["R"], decisionReq{Question: "Open a follow-up task for the vacuum question?", Options: []authapi.DecisionOption{{ID: "yes", Label: "Yes"}, {ID: "no", Label: "No"}}}); err != nil {
 		t.Fatal(err)
 	}
-	ph.wait("the phone's results", `document.querySelectorAll(".rtab thead th.rh").length === 3 && !!document.querySelector(".pnote2.decide") && !!document.querySelector("#tstrip .mseg .seg2")`)
+	ph.wait("the phone's stacked results", `(() => {
+		const cards = [...document.querySelectorAll(".result-stack article")];
+		return cards.length === 3 && !document.querySelector(".rtab") && !!document.querySelector(".pnote2.decide") &&
+			cards.every((card, i) => !i || card.getBoundingClientRect().top >= cards[i-1].getBoundingClientRect().bottom);
+	})()`)
 	ph.notWiderThan(390)
-	if w := ph.b.evalInt(`document.querySelector(".rwrap").scrollWidth`); w <= 390 {
-		t.Errorf("the table fits a phone at %dpx: its own scroller isn't exercised", w)
-	}
+	ph.b.eval(`document.querySelector(".result-stack").scrollIntoView({block:"start"})`, nil)
 	ph.shot("results-mobile.png")
 	ph.b.eval(`document.querySelector("#tstrip [data-view=timeline]").click()`, nil)
 	ph.wait("the phone's decision banner", `!!document.querySelector(".task-pick:not([hidden])")`)

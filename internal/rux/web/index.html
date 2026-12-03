@@ -1577,6 +1577,13 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 }
 
 .result-content { display: grid; gap: 14px; min-width: 0; }
+.result-stack { display: grid; gap: 10px; min-width: 0; }
+.result-stack article { display: grid; gap: 8px; min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow-wrap: anywhere; }
+.result-stack header { display: flex; align-items: center; gap: 8px; }
+.result-stack header a { flex: 1; min-width: 0; font-weight: 600; }
+.result-stack .result-open { flex: none; margin: 0; min-height: 32px; }
+.result-stack .a2, .result-stack .result-stack-metrics { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.result-stack-metrics { color: var(--muted); font-size: 13px; }
 .result-open { font-size: 12px; margin-top: 4px; }
 .result-detail { max-height: min(85dvh, 760px); overflow: auto; }
 .result-detail header, .result-meta { display: flex; align-items: center; gap: 10px; }
@@ -6096,18 +6103,18 @@ function resultsView(task, { onAnswer } = {}) {
       h("div", { class: "al-q" }, [pr.commit ? "commit " + short(pr.commit) : "", pr.merged ? `${pr.from} on ${pr.branch}, built from the base (${pr.merged})` : "", pr.previous ? "replaces " + pr.previous + "'s" : "", pr.error || "", "merging is yours"].filter(Boolean).join(" · "))));
     if (!cols.length) { out.push(h("div", { class: "tx-empty" }, "no agent has reported a result yet")); content.replaceChildren(...out); if (detail.open) detail.close(); return; }
     // The table: agents across, fields down.
-    const head = h("tr", {}, h("th", { class: "rk" }, ""), ...cols.map(c => {
+    const head = docked ? h("tr", {}, h("th", { class: "rk" }, ""), ...cols.map(c => {
       const a = c.agent;
       return h("th", { class: "rh " + engClass(a), "data-agent": a.name, scope: "col" },
         h("div", { class: "a1" }, h("span", { class: "dot " + packDot(a.status) }), h("a", { href: agentHref(task, a.name) }, a.name), c.pr ? h("span", { class: "pill ok" }, "PR") : null),
         h("div", { class: "a2" }, engBadge(a), a.role ? h("span", { class: "arole" }, a.role) : null, whereTag(a)),
         h("button", { type: "button", class: "lnk result-open", onclick: () => { if (docked) { selected = a.name; comparing = false; set(res, meta); } else { selected = a.name; drawDetail(c); detail.showModal(); } } }, "Details"));
-    }));
+    })) : null;
     const rows = [];
     const fields = [];
     const row = (k, cls, cell) => {
       fields.push([k, cell]);
-      rows.push(h("tr", { class: cls || "", "data-key": k }, h("th", { class: "rk", scope: "row" }, k), ...cols.map(c => h("td", { "data-agent": c.agent.name }, cell(c)))));
+      if (docked) rows.push(h("tr", { class: cls || "", "data-key": k }, h("th", { class: "rk", scope: "row" }, k), ...cols.map(c => h("td", { "data-agent": c.agent.name }, cell(c)))));
     };
     function drawDetail(c) {
       const a = c.agent;
@@ -6148,8 +6155,19 @@ function resultsView(task, { onAnswer } = {}) {
             h("span", {}, h("span", { class: "dot " + packDot(a.status) }), " ", a.result?.status || a.status),
             h("span", {}, fmtDur(c.elapsed_ms || 0)), h("span", {}, agentCost(a)));
         })));
+      out.push(h("div", { class: "rwrap", hidden: !comparing }, h("table", { class: "rtab" }, h("thead", {}, head), h("tbody", {}, ...rows))));
+    } else {
+      out.push(h("div", { class: "result-stack", "aria-label": "Agent results" }, ...cols.map(c => {
+        const a = c.agent;
+        return h("article", { class: engClass(a), "data-agent": a.name },
+          h("header", {}, h("span", { class: "dot " + packDot(a.status), "aria-hidden": "true" }), h("a", { href: agentHref(task, a.name) }, a.name),
+            c.pr ? h("span", { class: "pill ok" }, "PR") : null,
+            h("button", { type: "button", class: "lnk result-open", "aria-label": "Result details for " + a.name, onclick: () => { selected = a.name; drawDetail(c); detail.showModal(); } }, "Details")),
+          h("div", { class: "a2" }, engBadge(a), a.role ? h("span", { class: "arole" }, a.role) : null, whereTag(a)),
+          fields[0][1](c),
+          h("div", { class: "result-stack-metrics" }, fields[fields.length - 2][1](c), fields[fields.length - 1][1](c)));
+      })));
     }
-    out.push(h("div", { class: "rwrap", hidden: docked && !comparing }, h("table", { class: "rtab" }, h("thead", {}, head), h("tbody", {}, ...rows))));
     content.replaceChildren(...out);
     if (docked && !comparing) {
       drawDetail(cols.find(c => c.agent.name === selected));
