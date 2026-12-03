@@ -1506,7 +1506,11 @@ body[data-work-panel] #app .pane-bar:has(.embedded-project-header) { display: no
 .pack:not(.split) .pane-resizer { display: none; }
 @media (max-width: 699px) { .scard2 > .pane-resizer { display: none; } }
 .pane-resizer[data-edge="left"] { inset-inline-start: 0; }
-.pane-resizer:hover, .pane-resizer:focus-visible, .pane-resizer:active { background: var(--accent-dim); outline: none; }
+.pane-resizer::after { content: ""; position: absolute; inset-block: 0; width: 2px; pointer-events: none; }
+.pane-resizer[data-edge="right"]::after { inset-inline-end: 0; }
+.pane-resizer[data-edge="left"]::after { inset-inline-start: 0; }
+.pane-resizer:is(:hover, :focus-visible, :active)::after { background: var(--accent-dim); }
+.pane-resizer:focus-visible { outline: none; }
 .agent-inspector-content { display: grid; gap: 12px; }
 .agent-inspector .akv { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 3px 6px 14px; }
 .agent-inspector .akv h3 { text-transform: none; letter-spacing: normal; }
