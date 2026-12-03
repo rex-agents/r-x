@@ -39,6 +39,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rex-agents/r-x/internal/assets"
 	"github.com/rex-agents/r-x/internal/rux/authapi"
 )
 
@@ -212,7 +213,7 @@ func gibText(b uint64) string {
 	return strconv.FormatFloat(float64(b)/(1<<30), 'f', -1, 64) + " GiB"
 }
 
-// workspaceNames is what start_thread's workspace takes.
+// workspaceHelp says what start_thread's workspace takes.
 const workspaceHelp = `workspace is "worktree" (its own worktree and branch of your checkout, in your guest), "shared" (your checkout itself, in your guest), "none" (an empty folder in your guest, no checkout) or "own-guest" (a guest of its own)`
 
 // planWorkspace decides where task's new agent works. asked is start_thread's workspace ("" for
@@ -577,4 +578,27 @@ func worktreeShown(p string) string {
 		}
 	}
 	return p
+}
+
+// installAgentCLI installs agent CLI cli (claude or codex) into guest, the way rox installs a
+// guest's agents: its bootstrap's agents stage, run over rox exec. A task's agent whose engine
+// the task's guest lacks gets it this way instead of a guest of its own.
+func (s *server) installAgentCLI(t *thread, guest, cli string) error {
+	if cli != "claude" && cli != "codex" {
+		return fmt.Errorf("rux doesn't know how to install %q", cli)
+	}
+	t.event(ruxEv("rux_setup", "text", "installing "+cliName(cli)+" in the task's guest "+guest+" (it wasn't there)"))
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, s.roxBin, "exec", guest, "--stdin", "--", "bash", "-s", "--", "agents", cli+"=latest")
+	cmd.Stdin = strings.NewReader(assets.Bootstrap())
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return errors.New(outputLine(string(out), err))
+	}
+	if out, err := exec.CommandContext(ctx, s.roxBin, "exec", guest, "--", "sh", "-lc", "command -v "+cli).CombinedOutput(); err != nil {
+		return errors.New("it still isn't on the PATH: " + outputLine(string(out), err))
+	}
+	t.event(ruxEv("rux_setup", "text", "installed "+cliName(cli)+" in "+guest))
+	return nil
 }

@@ -124,11 +124,18 @@ func (s *server) provisionShared(t *thread, m threadMeta) {
 		agentBin = "true" // rux's own loop, in the runner's binary
 	}
 	if out, err := exec.Command(s.roxBin, "exec", m.Guest, "--", "sh", "-lc", agentBin).CombinedOutput(); err != nil {
-		fail(fmt.Sprintf("%s has no %s (%s). Pick a guest started with agents %s, or start a new one.",
-			m.Guest, agentName, outputLine(string(out), err), agent))
-		return
+		if m.Placement != "shared" || m.Engine == "harness" {
+			fail(fmt.Sprintf("%s has no %s (%s). Pick a guest started with agents %s, or start a new one.",
+				m.Guest, agentName, outputLine(string(out), err), agent))
+			return
+		}
+		// A task's agent whose engine the task's guest lacks: install it there, as rox would.
+		if err := s.installAgentCLI(t, m.Guest, agent); err != nil {
+			fail(fmt.Sprintf("the task's guest %s has no %s, and installing it failed: %v. Start the agent with workspace own-guest instead.", m.Guest, agentName, err))
+			return
+		}
 	}
-	if m.Repo != "" && m.LocalDir == "" && m.Worktree == "" { // a worktree's checkout already ran its .rox.sh
+	if m.Repo != "" && m.LocalDir == "" && m.Placement != "shared" { // a task's checkout already ran its .rox.sh
 		// A branch with .rox.json or .rox.sh is added the way rox add adds it, in a folder of
 		// the thread's own; its .rox.sh runs there. The guest already has its agent.
 		if files := s.threadRoxFiles(t, m); files.found() {

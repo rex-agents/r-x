@@ -1,17 +1,38 @@
 package rux
 
-// Built-in skills: the ones rux ships (skills/*, embedded). Today that's bake-off (#53 phase 2).
+// Built-in skills: the multi-agent workflows rux ships (skills/*, embedded): plain SKILL.md
+// prompts that use only the generic tools (start_thread, wait_agents, task_results,
+// request_decision). They're listed under "from rux" in a project's Skills.
 //
-// Until per-project skills sync them into guests (#53 phase 5, PR #56), rux expands them itself:
-// a message to a worker or task thread that starts with /NAME (a built-in skill's name) reaches
-// the agent as the skill's instructions followed by the request, whatever its engine.
+// rux expands them itself rather than syncing them into guests: a message to a worker or task
+// thread that starts with /NAME (a built-in skill's name) reaches the agent as the skill's
+// instructions followed by the request, whatever its engine.
 
 import (
 	"strings"
 )
 
 // builtinSkills are the skills rux ships for threads, by name.
-var builtinSkills = []string{"bake-off"}
+var builtinSkills = []string{"bake-off", "research", "review-loop", "split"}
+
+// builtinSkillInfo is a built-in skill's name and description, from its SKILL.md front matter.
+func builtinSkillInfo(name string) (desc string, ok bool) {
+	b, err := skillFS.ReadFile("skills/" + name + "/SKILL.md")
+	if err != nil {
+		return "", false
+	}
+	s := string(b)
+	if !strings.HasPrefix(s, "---\n") {
+		return "", true
+	}
+	front, _, _ := strings.Cut(s[4:], "\n---\n")
+	for _, l := range strings.Split(front, "\n") {
+		if v, ok := strings.CutPrefix(l, "description:"); ok {
+			return strings.TrimSpace(v), true
+		}
+	}
+	return "", true
+}
 
 // builtinSkill is a built-in skill's instructions (its SKILL.md without the front matter), or "".
 func builtinSkill(name string) string {

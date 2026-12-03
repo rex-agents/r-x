@@ -1599,9 +1599,9 @@ func projectName(repo string) string {
 func (s *server) runnerCommand(t *threadMeta, runtime string) string {
 	extra := ""
 	switch {
-	case t.Worktree != "":
-		// A task's agent in the task's guest: its runner makes its worktree of the task's checkout.
-		for _, a := range worktreeArgs(t) {
+	case t.Worktree != "" && t.Placement == "shared":
+		// A task's agent in the task's guest: a worktree it makes, the task's checkout, or an empty folder.
+		for _, a := range sharedArgs(t) {
 			extra += " " + shQuote(a)
 		}
 	case t.LocalDir != "":
@@ -1640,7 +1640,7 @@ func (s *server) runnerCommand(t *threadMeta, runtime string) string {
 	if t.ReadOnly && t.Worktree == "" {
 		extra += " --read-only"
 	}
-	if t.SharedGuest && t.Checkout == "" && t.Worktree == "" {
+	if t.SharedGuest && t.Checkout == "" && (t.Worktree == "" || t.Placement != "shared") {
 		// Other work lives in this guest, so the thread gets a folder of its own.
 		extra += ` --dir "$HOME/work/rux-` + t.ID + `"`
 	}
@@ -1979,8 +1979,8 @@ func (s *server) provisionLocal(t *thread) {
 	work := filepath.Join(t.dir, "work")
 	_, port, _ := net.SplitHostPort(s.advertise)
 	where := []string{"--dir", work, "--repo", m.Repo, "--branch", m.Branch}
-	if m.Worktree != "" {
-		work, where = m.Worktree, worktreeArgs(&m) // a task's shared agent: a worktree of the task's checkout
+	if m.Worktree != "" && m.Placement == "shared" {
+		work, where = m.Worktree, sharedArgs(&m) // a task's agent in the task's guest: by its workspace
 	} else if m.ReadOnly {
 		where = append(where, "--read-only")
 	} else if m.AgentBranch != "" {

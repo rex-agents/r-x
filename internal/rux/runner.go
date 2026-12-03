@@ -49,6 +49,7 @@ type runner struct {
 	// (made from the clone's HEAD) when the workspace is first prepared.
 	workBranch string
 	readOnly   bool
+	sharedDir  bool // r.dir is another thread's (the task's checkout): never lock or re-branch it
 
 	ready        chan struct{} // closed once the workspace is cloned or created
 	retry        chan struct{} // a message arrived; set up the workspace again if it failed
@@ -104,7 +105,8 @@ func runRunner(args []string) {
 	fs.StringVar(&r.worktreeOf, "worktree-of", "", "a task's checkout: --dir is a git worktree of it, made the first time (a task's shared agent)")
 	fs.StringVar(&r.worktreeBase, "worktree-base", "", "the branch the worktree starts from (default: the checkout's HEAD)")
 	fs.StringVar(&r.workBranch, "work-branch", "", "a task's agent: the branch to work on, made from the checkout's HEAD the first time")
-	fs.BoolVar(&r.readOnly, "read-only", false, "a read-only agent: its files can't be written, it can't push, and Claude Code gets no editing tools")
+	fs.BoolVar(&r.readOnly, "read-only", false, "a read-access agent: it can't push, Claude Code gets no editing tools, and (unless --shared-dir) its files can't be written")
+	fs.BoolVar(&r.sharedDir, "shared-dir", false, "the --dir is its task's checkout, shared: it's left as it is (no locking, no branch of its own)")
 	fs.StringVar(&r.modelProxy, "model-proxy", "", "the authority's base URL, e.g. http://192.168.65.1:7701: claude and codex use its /proxy/... with the thread token instead of model keys")
 	fs.Parse(args)
 	if r.serverURL == "" || r.thread == "" || r.token == "" {
@@ -674,12 +676,12 @@ func (r *runner) prepare() bool {
 			return true
 		}
 	}
-	if r.workBranch != "" && !r.readOnly && r.worktreeOf == "" {
+	if r.workBranch != "" && !r.readOnly && r.worktreeOf == "" && !r.sharedDir {
 		if err := r.checkoutWorkBranch(); err != nil {
 			r.emit(ruxEv("rux_error", "text", "checking out the branch "+r.workBranch+": "+err.Error()))
 		}
 	}
-	if r.readOnly {
+	if r.readOnly && !r.sharedDir {
 		r.lockReadOnly()
 	}
 	out, _ := exec.Command("git", "-C", r.dir, "symbolic-ref", "--short", "HEAD").Output()
