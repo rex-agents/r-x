@@ -155,7 +155,7 @@ func (s *server) provisionShared(t *thread, m threadMeta) {
 	}
 	script := s.runnerScript(&m, record.Backend, runnerLog(&m))
 	t.event(ruxEv("rux_setup", "text", "starting the runner in "+m.Guest))
-	if out, err := exec.Command(s.roxBin, "exec", m.Guest, "--", "sh", "-c", script).CombinedOutput(); err != nil {
+	if out, err := s.runnerExec(m.Guest, &m, script).CombinedOutput(); err != nil {
 		fail("couldn't start the runner: " + outputLine(string(out), err))
 		return
 	}

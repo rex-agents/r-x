@@ -97,6 +97,9 @@ func TestHandoffHoldsMessagesUntilTheHarnessLetsGo(t *testing.T) {
 			t.Errorf("args lack %s: %s", want, args)
 		}
 	}
+	if strings.Contains(args, "tok") {
+		t.Errorf("the thread token is in claude's arguments: %s", args)
+	}
 	if strings.Contains(args, "-p ") || strings.Contains(args, "stream-json") {
 		t.Errorf("the native harness is headless: %s", args)
 	}
