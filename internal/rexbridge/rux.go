@@ -39,7 +39,7 @@ var RuxSpecs = map[string]Spec{
 	"project ls":       {Mode: "text", Title: "Rux: List Projects"},
 	"project zone":     {Args: "project?,types*", Mode: "text", Title: "Rux: Show or Set a Project's Zone"},
 	"project accounts": {Args: "project?,choices*", Mode: "text", Title: "Rux: Show or Choose a Project's Model Accounts"},
-	"project autopick": {Args: "project?,choices*", Mode: "text", Title: "Rux: Show or Set a Project's Auto-pick"},
+	"project workspace": {Args: "project?,choices*", Mode: "text", Title: "Rux: Show or Set Where a Project's Agents Work"},
 	"project budget":   {Args: "project?,options*", Mode: "text", Title: "Rux: Show or Set a Project's Default Task Limit (--usd N, --tokens N)"},
 	"project skills":   {Args: "project?,choices*", Mode: "text", Title: "Rux: Show or Choose a Project's Skills"},
 

@@ -1014,10 +1014,10 @@ func (s *server) createThread(req createReq) (*thread, error) {
 	}
 	if sh := req.Share; sh != nil {
 		meta.Placement, meta.Worktree, meta.WorktreeOf, meta.WorktreeBase = "shared", sh.Worktree, sh.Of, sh.Base
-		meta.Branch, meta.Memory, meta.CPUs = cmpOr(sh.Branch, sh.Base), "", 0 // its own branch, or the task's; the guest is the task's
+		meta.Branch, meta.Memory, meta.CPUs = sh.Branch, "", 0 // its worktree's branch (none when detached, or with no checkout); the guest is the task's
 		meta.AgentBranch = sh.Branch
-		if sh.Mode == authapi.WorkspaceNone {
-			meta.Branch = ""
+		if sh.Mode == authapi.WorkspaceShared {
+			meta.Branch = sh.Base // the task's checkout, on the task's branch
 		}
 	}
 	if local {

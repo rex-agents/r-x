@@ -60,12 +60,12 @@ func TestSkillsSettingsInBrowser(t *testing.T) {
 	b := startChrome(t)
 	s, srv := skillsPage(t)
 	b.navigate(srv.URL + "/#/p/acme-shop/settings")
-	b.waitTrue("the skills list", `document.querySelectorAll(".sk[data-skill]").length === 6`)
+	b.waitTrue("the skills list", `document.querySelectorAll(".sk[data-skill]:not([data-source=rux])").length === 6`)
 
 	// Grouped by source, with the warnings inline.
 	var groups []string
 	b.eval(`[...document.querySelectorAll(".sk-group > .gh h2")].map(e => e.textContent)`, &groups)
-	if !slices.Equal(groups, []string{"from this machine", "in the repo", "sync"}) {
+	if !slices.Equal(groups, []string{"from this machine", "from rux", "in the repo", "sync"}) {
 		t.Errorf("groups %v", groups)
 	}
 	var text string
@@ -97,9 +97,9 @@ func TestSkillsSettingsInBrowser(t *testing.T) {
 
 	// The filter.
 	b.eval(`(() => { const i = document.querySelector(".sk-search input"); i.value = "pdf"; i.dispatchEvent(new Event("input")); return 0 })()`, new(int))
-	b.waitTrue("filtered", `document.querySelectorAll(".sk[data-skill]").length === 1`)
+	b.waitTrue("filtered", `document.querySelectorAll(".sk[data-skill]:not([data-source=rux])").length === 1`)
 	b.eval(`(() => { const i = document.querySelector(".sk-search input"); i.value = ""; i.dispatchEvent(new Event("input")); return 0 })()`, new(int))
-	b.waitTrue("unfiltered", `document.querySelectorAll(".sk[data-skill]").length === 6`)
+	b.waitTrue("unfiltered", `document.querySelectorAll(".sk[data-skill]:not([data-source=rux])").length === 6`)
 
 	// Switch pdf-forms on and release-notes off, and save.
 	b.eval(`document.querySelector('.sk[data-skill="pdf-forms"] .sk-switch').click(), 0`, new(int))
@@ -127,7 +127,7 @@ func TestSkillsSettingsInBrowser(t *testing.T) {
 	// On a phone, nothing pushes the page sideways.
 	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": true})
 	b.navigate(srv.URL + "/#/p/acme-shop/settings")
-	b.waitTrue("the skills list on a phone", `document.querySelectorAll(".sk[data-skill]").length === 6`)
+	b.waitTrue("the skills list on a phone", `document.querySelectorAll(".sk[data-skill]:not([data-source=rux])").length === 6`)
 	// (The model picker above it is wider than a phone already; that's not the skills section's.)
 	var wide []string
 	b.eval(`(() => { const W = document.querySelector("#main").clientWidth; return [...document.querySelectorAll(".sk-box *, .sk-jump *, .sk-head *")].filter(e => e.getBoundingClientRect().right > W + 1).map(e => e.className + ": " + (e.textContent || "").slice(0, 40)) })()`, &wide)
@@ -140,7 +140,7 @@ func TestSkillsDefaultInBrowser(t *testing.T) {
 	b := startChrome(t)
 	s, srv := skillsPage(t)
 	b.navigate(srv.URL + "/#/settings")
-	b.waitTrue("the default list", `document.querySelectorAll("#set-skills .sk[data-skill]").length === 4`)
+	b.waitTrue("the default list", `document.querySelectorAll("#set-skills .sk[data-skill]:not([data-source=rux])").length === 4`)
 	b.eval(`[...document.querySelectorAll("#set-skills .seg2 button")].find(e => e.textContent === "choose").click(), 0`, new(int))
 	b.eval(`document.querySelector('#set-skills .sk[data-skill="pdf-forms"] .sk-switch').click(), 0`, new(int))
 	b.eval(`[...document.querySelectorAll("#set-skills button.start")][0].click(), 0`, new(int))

@@ -58,13 +58,13 @@ func shopRepo(t *testing.T) (repo, origin string) {
 }
 
 // fakeRoxShared is a rox that logs its calls, says every guest is ready, and runs nothing in them;
-// a guest has no codex.
+// a guest has no codex until something is installed over rox exec --stdin (whose input it keeps).
 func fakeRoxShared(t *testing.T, s *server) string {
 	t.Helper()
 	dir := t.TempDir()
 	log := filepath.Join(dir, "calls")
 	script := "#!/bin/sh\necho \"$@\" >> " + log + "\ncase \"$1\" in\ninspect) echo '{\"phase\":\"ready\",\"backend\":\"container\",\"engine\":\"docker\"}';;\n" +
-		"exec) case \"$*\" in *\"command -v 'codex'\"*) exit 1;; *--stdin*) cat > " + filepath.Join(dir, "stdin") + ";; esac;;\nesac\nexit 0\n"
+		"exec) case \"$*\" in *\"command -v 'codex'\"*|*\"command -v codex\"*) [ -f " + filepath.Join(dir, "stdin") + " ] || exit 1;; *--stdin*) cat > " + filepath.Join(dir, "stdin") + ";; esac;;\nesac\nexit 0\n"
 	if err := os.WriteFile(filepath.Join(dir, "rox"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}

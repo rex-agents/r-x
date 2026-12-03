@@ -436,7 +436,7 @@ func TestWebResultsGeneric(t *testing.T) {
 	}
 	// The question, and the header's pill.
 	card := p.text(`.pnote2.decide`)
-	for _, want := range []string{"the orchestrator asks", "Which queue should billing use for retries?", "Postgres (SKIP LOCKED)", "suggested", "no new service", "Stop the scouts", "interrupts scout-pg, scout-nats, scout-sqs", "Decline", "Nothing happens until you choose"} {
+	for _, want := range []string{"the orchestrator asks", "Which queue should billing use for retries?", "Postgres (SKIP LOCKED)", "suggested", "no new service", "Stop the scouts", "stops scout-pg, scout-nats, scout-sqs", "Decline", "Nothing happens until you choose"} {
 		if !strings.Contains(card, want) {
 			t.Errorf("the card lacks %q:\n%s", want, card)
 		}
@@ -531,7 +531,7 @@ func TestWebDecisionOpenPR(t *testing.T) {
 	if c := p.text(`.pnote2.decide`); !strings.Contains(c, "opens a PR into the default branch from rux/T/impl-claude (impl-claude's commit aaaaaaa); never merged") {
 		t.Errorf("the card: %s", c)
 	}
-	if d := p.text(`.rtab tr[data-key="diff"] td[data-agent="impl-claude"]`); !strings.Contains(d, "+30") || !strings.Contains(d, "view ↗") {
+	if d := p.text(`.rtab tr[data-key="diff"] td[data-agent="impl-claude"]`); !strings.Contains(d, "+60") || !strings.Contains(d, "view ↗") {
 		t.Errorf("impl-claude's diff: %q", d)
 	}
 	if p.text(`.pnote2.kept`) != "" || th["T"].view().PR != nil || len(gh.bodies) != 0 {

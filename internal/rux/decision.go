@@ -228,8 +228,9 @@ func (s *server) candidateOf(ctx context.Context, task, c *thread, pin taskPin) 
 		script := `cd ` + shQuote(of) + ` || exit 10; ` +
 			`if [ -d ` + shQuote(cm.Worktree) + ` ] && [ -n "$(git -C ` + shQuote(cm.Worktree) + ` status --porcelain)" ]; then echo rux-dirty=1; exit 4; fi; ` +
 			`c=$(git rev-parse --verify -q ` + shQuote("refs/heads/"+cand.Head+"^{commit}") + `) || { echo rux-nobranch=1; exit 5; }; echo "rux-commit=$c"; `
-		if pin.BaseCommit != "" {
-			script += `st=$(git diff --shortstat ` + shQuote(pin.BaseCommit) + `..."$c") || exit 7; echo "rux-stat=$st"; echo rux-diff=1`
+		// Against the pinned base; without one (no GitHub), against the task's branch it started from.
+		if base := cmpOr(pin.BaseCommit, cm.WorktreeBase); base != "" {
+			script += `st=$(git diff --shortstat ` + shQuote(base) + `..."$c") || exit 7; echo "rux-stat=$st"; echo rux-diff=1`
 		}
 		cctx, cancel := context.WithTimeout(ctx, time.Minute)
 		out, gerr := s.guestSh(cctx, &tm, false, script)

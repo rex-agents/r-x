@@ -116,12 +116,12 @@ func TestStartThreadAgentFields(t *testing.T) {
 		t.Errorf("reloaded: %+v", re.meta)
 	}
 
-	// Names are unique in the task, and some are reserved; shared placement isn't there yet.
+	// Names are unique in the task, and some are reserved; a guest to share is needed for a workspace in it.
 	for args, want := range map[string]string{
 		`{"prompt":"x","name":"impl-codex"}`:      "already has an agent named impl-codex",
 		`{"prompt":"x","name":"orchestrator"}`:    "reserved",
 		`{"prompt":"x","name":"Bad Name"}`:        "lowercase",
-		`{"prompt":"x","placement":"shared"}`:     "placement shared:",
+		`{"prompt":"x","placement":"shared"}`:     "workspace worktree:",
 		`{"prompt":"x","engine":"gemini-cli"}`:    `engine is "claude-code", "codex" or "harness"`,
 		`{"prompt":"x","account":"anthropic@no"}`: "no anthropic account named no",
 	} {

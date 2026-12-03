@@ -132,7 +132,7 @@ func TestWebSharedTask(t *testing.T) {
 	}
 	var g string
 	b.eval(`document.querySelector("#tstrip .gshare").textContent + " | " + document.querySelector("#tstrip .gshare").title`, &g)
-	if !strings.Contains(g, "shared guest rv-acme-shop-7f2a91c3d4e5") || !strings.Contains(g, "~3.5 GiB of 8 GiB") || !strings.Contains(g, "they share its CPU, memory and disk") {
+	if !strings.Contains(g, "shared guest rv-acme-shop-7f2a91c3d4e5") || !strings.Contains(g, "~3 GiB of 8 GiB") || !strings.Contains(g, "they share its CPU, memory and disk") {
 		t.Errorf("the guest chip: %q", g)
 	}
 	if n := text(`#tstrip .acard[data-agent="orchestrator"] .wt`); n != "" {
@@ -217,7 +217,7 @@ func TestWebSharedTask(t *testing.T) {
 	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": true})
 	b.navigate(srv.URL + "/?phone#/t/T")
 	waitJS("the phone roster", `document.querySelectorAll("#tstrip .mroster .mrow").length === 4 && !!document.querySelector("#tstrip .mgs")`)
-	if g := text(`#tstrip .mgs`); g != "shared guest · 3 agents · ~3.5 GiB of 8 GiB" {
+	if g := text(`#tstrip .mgs`); g != "shared guest · 3 agents · ~3 GiB of 8 GiB" {
 		t.Errorf("the phone's guest line: %q", g)
 	}
 	if w := b.evalInt(`document.documentElement.scrollWidth`); w > 390 {
