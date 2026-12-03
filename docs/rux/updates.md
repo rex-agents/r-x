@@ -78,7 +78,7 @@ binary's path, with symlinks resolved:
 | Install | How it's recognised | What `rux update` does |
 | --- | --- | --- |
 | **Homebrew** | The binary resolves into a Homebrew prefix's `Caskroom` or `Cellar` (brew links `PREFIX/bin/rux` to `PREFIX/Caskroom/r-x/VERSION/rux`), or anywhere under a prefix only Homebrew uses (`/opt/homebrew`, `/home/linuxbrew/.linuxbrew`, or whatever `brew --prefix` says). | Runs `brew update`, then `brew upgrade --cask rex-agents/tap/r-x`, streaming their output. `--version` is refused: the tap only has its current release. |
-| **Release archive** | Anything else, such as `~/.local/bin` or a plain file in `/usr/local/bin`. (`/usr/local` is Intel Homebrew's prefix, but other things use it too, so only its `Caskroom` and `Cellar` count as Homebrew.) | Downloads the archive for this OS and CPU, checks its SHA-256 against the release's `checksums.txt`, and replaces each binary next to `rux` (see below). |
+| **Release archive** | Anything else, such as `~/.local/bin` or a plain file in `/usr/local/bin`. (`/usr/local` is Intel Homebrew's prefix, but other things use it too, so only its `Caskroom` and `Cellar` count as Homebrew.) | Downloads the archive for this OS and CPU, checks its SHA-256 against the release's `checksums.txt` (whose signature it checks first: see [signed checksums](#signed-checksums)), and replaces each binary next to `rux` (see below). |
 | **Development build** | The version isn't a release (`development`, a snapshot). | Refuses, and says to install a release. |
 
 ### Replacing the binaries (archive installs)
@@ -102,6 +102,35 @@ binary's path, with symlinks resolved:
   any is swapped in. One that fails leaves the old set untouched. `rox self-update` and `rix self-update` stage their
   binary the same way. If a binary hangs at launch anyway, see
   [troubleshooting installs](../getting-started/troubleshooting.md).
+
+### Signed checksums
+
+Each release from the first signed one on also has `checksums.txt.sig`, a [minisign](https://jedisct1.github.io/minisign/)
+signature of `checksums.txt`. rux, rox, rix and rox-rex have the release public key built in, and before an update
+downloads an archive they check `checksums.txt` against it, then the archive against `checksums.txt`.
+
+- A release whose `checksums.txt.sig` is missing or doesn't verify is refused, and nothing changes. Releases from
+  before signing have none: to install one of those, pass `--allow-unsigned` (`rux update --version vX.Y.Z
+  --allow-unsigned`, or `rox self-update --allow-unsigned`), or set `RX_ALLOW_UNSIGNED=1`. The archive still has to
+  match `checksums.txt`.
+- An authority whose binary checks signatures doesn't offer a release until its `checksums.txt.sig` is uploaded.
+- A build without a release key (development builds) skips the signature check and says so; the SHA-256 is still
+  checked.
+- The same check covers the guest runner a release build downloads from its release (see
+  [serve](serve.md)).
+
+To check a release by hand:
+
+```sh
+minisign -Vm checksums.txt -P <release public key>   # or: go run ./tools/signsum verify checksums.txt <key>
+sha256sum --check --ignore-missing checksums.txt
+```
+
+The public key is `ReleaseKey` in `internal/selfupdate/releasekey.go`.
+
+On macOS, a release built with the team ID (`MACOS_TEAM_ID`: see [how releases are signed](../getting-started/troubleshooting.md#how-releases-are-signed)) also requires each new binary's code signature to come from that Apple team
+(`codesign --verify --strict -R='anchor apple generic and certificate leaf[subject.OU] = "TEAMID"'`). Without
+`codesign`, or if it doesn't finish within 30 seconds, the update is refused.
 
 ### Restarting the authority
 

@@ -196,3 +196,17 @@ func TestCheckerWaitsForAssets(t *testing.T) {
 		t.Fatalf("with files: %+v %v", rel, err)
 	}
 }
+
+// A build with a release key doesn't offer a release until its checksums.txt.sig is up.
+func TestCheckerWaitsForSignature(t *testing.T) {
+	old := releaseKey
+	releaseKey = "set"
+	t.Cleanup(func() { releaseKey = old })
+	gh := &fakeGitHub{tag: "v0.10.0", etag: `"abc"`}
+	srv := httptest.NewServer(gh)
+	defer srv.Close()
+	c, _ := newChecker(t, srv.URL)
+	if rel, err := c.Latest(context.Background(), 0); err != nil || rel.Tag != "" {
+		t.Fatalf("without checksums.txt.sig: %+v, %v", rel, err)
+	}
+}

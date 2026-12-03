@@ -327,7 +327,9 @@ Open the `https://<machine>.<tailnet>.ts.net` URL on your phone, then Share → 
 | `--review-browser PATH` | the first Chromium or Chrome found | renders [note screenshots](review.md#screenshots); `none` turns them off |
 
 Guests run the Linux `rux` for their architecture. A release build downloads it from its own release
-the first time a guest asks, checks it against `checksums.txt`, and caches it in `~/.rux/runner/`.
+the first time a guest asks, checks it against the signed `checksums.txt` ([updates](updates.md#signed-checksums)), and caches it in `~/.rux/runner/`.
+The command that starts a runner carries the SHA-256 of the binary the authority serves for that guest, and the
+guest checks its download against it before running it.
 A development build serves `rux-linux-arm64` or `rux-linux-amd64` from beside `rux` (`make install`
 builds them).
 

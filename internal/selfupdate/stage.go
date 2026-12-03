@@ -59,27 +59,53 @@ var clearAttrs = func(path string) {
 	}
 }
 
-// verifySignature checks a staged binary's code signature on macOS with codesign, so a
-// binary the kernel would kill at launch is never swapped in. Elsewhere, or without
-// codesign, it passes. Tests replace it.
+// verifySignature checks a staged binary's code signature on macOS (checkCodeSignature), so
+// a binary the kernel would kill at launch, or one not signed by TeamID, is never swapped in.
+// Elsewhere it passes. Tests replace it.
 var verifySignature = func(path string) error {
 	if runtime.GOOS != "darwin" {
 		return nil
 	}
-	const codesign = "/usr/bin/codesign"
+	return checkCodeSignature(path, "/usr/bin/codesign", TeamID, 30*time.Second)
+}
+
+// checkCodeSignature runs codesign --verify --strict on path, with a designated requirement
+// on teamID when it's set. It fails closed: no codesign, a codesign that doesn't finish in
+// time, or any failure refuses the binary.
+func checkCodeSignature(path, codesign, teamID string, timeout time.Duration) error {
 	if _, err := os.Stat(codesign); err != nil {
-		return nil
+		return fmt.Errorf("can't check its signature: %v", err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	args := []string{"--verify", "--strict"}
+	if req := teamRequirement(teamID); req != "" {
+		args = append(args, "-R="+req)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, codesign, "--verify", "--strict", path).CombinedOutput()
+	out, err := exec.CommandContext(ctx, codesign, append(args, path)...).CombinedOutput()
 	if ctx.Err() != nil {
-		return nil // a slow codesign isn't a reason to refuse the update
+		return fmt.Errorf("codesign didn't finish checking it in %s", timeout)
 	}
 	if err != nil {
-		return fmt.Errorf("%s", strings.TrimSpace(string(out)))
+		return fmt.Errorf("%s", cmpOr(strings.TrimSpace(string(out)), err.Error()))
 	}
 	return nil
+}
+
+// teamRequirement is the designated requirement for a Developer ID signature from teamID, or
+// "" when teamID is empty (development builds).
+func teamRequirement(teamID string) string {
+	if teamID == "" {
+		return ""
+	}
+	return `anchor apple generic and certificate leaf[subject.OU] = "` + teamID + `"`
+}
+
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }
 
 // SetSignatureCheck replaces the code signature check and returns a function that restores it.

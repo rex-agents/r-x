@@ -38,11 +38,7 @@ func Main(version string, args []string) int {
 	}
 	root := RootCommand(version)
 	updater := &selfupdate.Updater{Program: "rox-rex", Version: version, StateDir: rox.StateRoot(), Mode: func() string { return "notify" }}
-	var check bool
-	update := &cobra.Command{Use: "self-update", Short: "install the latest rox-rex release", Args: cobra.NoArgs,
-		RunE: func(*cobra.Command, []string) error { return updater.SelfUpdate(check) }}
-	update.Flags().BoolVar(&check, "check", false, "only say whether a newer release is out")
-	root.AddCommand(update)
+	root.AddCommand(updater.SelfUpdateCommand("install the latest rox-rex release"))
 	root.SetArgs(args)
 	if err := root.Execute(); err != nil {
 		var code exitCode

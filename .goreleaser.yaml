@@ -1,5 +1,5 @@
 # Builds rox, rix, rox-rex and rux for macOS and Linux on arm64 and amd64: one archive per platform with
-# all four binaries, plus checksums.txt, which self-update checks downloads against.
+# all four binaries, plus checksums.txt, which self-update checks downloads against, and its signature, checksums.txt.sig.
 #
 # Self-update downloads r-x_<version>_<os>_<arch>.tar.gz, so keep name_template and the
 # archive format in step with internal/selfupdate.
@@ -22,7 +22,9 @@ builds:
     goos: [darwin, linux]
     goarch: [arm64, amd64]
     flags: [-trimpath]
-    ldflags: ["-s -w -X main.version=v{{ .Version }}"]
+    ldflags:
+      - -s -w -X main.version=v{{ .Version }}
+      - -X github.com/rex-agents/r-x/internal/selfupdate.TeamID={{ index .Env "MACOS_TEAM_ID" }}
     mod_timestamp: "{{ .CommitTimestamp }}"
     hooks:
       post:
@@ -35,7 +37,9 @@ builds:
     goos: [darwin, linux]
     goarch: [arm64, amd64]
     flags: [-trimpath]
-    ldflags: ["-s -w -X main.version=v{{ .Version }}"]
+    ldflags:
+      - -s -w -X main.version=v{{ .Version }}
+      - -X github.com/rex-agents/r-x/internal/selfupdate.TeamID={{ index .Env "MACOS_TEAM_ID" }}
     mod_timestamp: "{{ .CommitTimestamp }}"
     hooks:
       post:
@@ -48,7 +52,9 @@ builds:
     goos: [darwin, linux]
     goarch: [arm64, amd64]
     flags: [-trimpath]
-    ldflags: ["-s -w -X main.version=v{{ .Version }}"]
+    ldflags:
+      - -s -w -X main.version=v{{ .Version }}
+      - -X github.com/rex-agents/r-x/internal/selfupdate.TeamID={{ index .Env "MACOS_TEAM_ID" }}
     mod_timestamp: "{{ .CommitTimestamp }}"
     hooks:
       post:
@@ -61,7 +67,9 @@ builds:
     goos: [darwin, linux]
     goarch: [arm64, amd64]
     flags: [-trimpath]
-    ldflags: ["-s -w -X main.version=v{{ .Version }}"]
+    ldflags:
+      - -s -w -X main.version=v{{ .Version }}
+      - -X github.com/rex-agents/r-x/internal/selfupdate.TeamID={{ index .Env "MACOS_TEAM_ID" }}
     mod_timestamp: "{{ .CommitTimestamp }}"
     hooks:
       post:
@@ -76,6 +84,18 @@ archives:
 
 checksum:
   name_template: checksums.txt
+
+# Signs checksums.txt as checksums.txt.sig (minisign format), which self-update checks against the
+# public key built into the binaries (internal/selfupdate/releasekey.go). The key is the
+# RELEASE_SIGNING_KEY secret, from go run ./tools/signsum keygen. Without it, signsum writes no signature
+# while the public key is still empty, and fails once it is set.
+signs:
+  - id: checksums
+    artifacts: checksum
+    cmd: go
+    args: [run, ./tools/signsum, sign, "${artifact}"]
+    signature: "${artifact}.sig"
+    output: true
 
 snapshot:
   version_template: "{{ incpatch .Version }}-snapshot+{{ .ShortCommit }}"
