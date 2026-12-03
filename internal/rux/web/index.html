@@ -1235,6 +1235,7 @@ button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font
 .agent-switch button, .agent-details-toggle { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 30px; }
 .agent-details-toggle[aria-expanded="true"] { background: var(--raise); }
 .agent-chat-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.agent-header-meta { display: contents; }
 .agent-sheet .agside { display: grid; gap: 10px; margin-top: 12px; }
 .subagent-context { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 12px 0; color: var(--muted); }
 .subagent-context a { color: var(--accent); }
@@ -4978,7 +4979,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
 
   details?.addEventListener("close", () => details.before(card));
   const titleEl = h("span", { class: "title" }, proj ? proj.name : "");
-  const statusHolder = h("span", { class: ag ? "agent-header-meta" : "", style: "display:contents" }), projEl = h("span", { class: "tproj" });
+  const statusHolder = h("span", ag ? { class: "agent-header-meta" } : { style: "display:contents" }), projEl = h("span", { class: "tproj" });
   const phoneStatus = h("span", { class: "thread-phone-status" });
   let commit = ""; // the commit it last pushed, when the transcript says
   const menu = h("div", { class: "menu" }, h("button", { class: "icon-btn", "aria-label": "More", onclick: (e) => { e.stopPropagation(); toggleMenu(); } }, ico(["M5 12h.01", "M12 12h.01", "M19 12h.01"], 18, { "stroke-width": 3 })));
