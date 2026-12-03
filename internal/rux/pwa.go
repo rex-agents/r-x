@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"html"
 	"image"
 	"image/color"
 	"image/png"
@@ -23,7 +24,7 @@ import (
 )
 
 // defaultBG is the default theme's background, which the page's theme-color meta also uses.
-const defaultBG = "#313438"
+const defaultBG = "#1a1512"
 
 // shellVersion is a hash of the embedded web app: the service worker's cache name, so every
 // build that changes a file installs a new worker and drops the old cache.
@@ -45,19 +46,34 @@ var shellVersion = sync.OnceValue(func() string {
 func (s *server) themeColors() (bg, accent string) {
 	t := loadTheme(s.dataDir)
 	if t.IsDefault() {
-		return defaultBG, "#e378b3"
+		return defaultBG, "#f0965f"
 	}
 	r := t.Resolve()
-	return cmpOr(r["bg"], defaultBG), cmpOr(r["accent"], "#e378b3")
+	return cmpOr(r["bg"], defaultBG), cmpOr(r["accent"], "#f0965f")
+}
+
+func (s *server) withAppName(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		page, _ := webFS.ReadFile("web/index.html")
+		name := html.EscapeString(s.authName())
+		page = bytes.Replace(page, []byte("<title>Work</title>"), []byte("<title>"+name+"</title>"), 1)
+		page = bytes.Replace(page, []byte(`name="apple-mobile-web-app-title" content="Work"`), []byte(`name="apple-mobile-web-app-title" content="`+name+`"`), 1)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Write(page)
+	})
 }
 
 func (s *server) handleManifest(w http.ResponseWriter, r *http.Request) {
 	bg, _ := s.themeColors()
-	name := "rux"
-	short := "rux"
+	name := s.authName()
 	m := map[string]any{
-		"id": "./", "name": name, "short_name": short,
-		"description": "Your rux authority's agents: the lead, projects and threads, from your phone.",
+		"id": "./", "name": name, "short_name": name,
+		"description": "Your authority's agents: the lead, projects and threads, from your phone.",
 		"start_url":   "./", "scope": "./", "display": "standalone", "orientation": "any",
 		"background_color": bg, "theme_color": bg,
 		"icons": []map[string]string{

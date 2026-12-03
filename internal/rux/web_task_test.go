@@ -94,8 +94,12 @@ func taskDemo(t *testing.T) (*server, map[string]*thread) {
 // and the phone's one-line roster.
 func TestWebTaskPage(t *testing.T) {
 	s, th := taskDemo(t)
+	child := taskThread(t, s, threadMeta{ID: "child", Parent: "B", Token: "child-token", Title: "Check rounding tests", Status: "idle"})
+	appendAt(child, time.Now(), `{"type":"assistant","message":{"content":[{"type":"text","text":"The rounding regression passes."}]}}`)
 	app, _ := s.routes()
 	if addr := os.Getenv("RUX_TASK_DEMO"); addr != "" { // a long-running demo, for screenshots
+		earlier := time.Now().Add(-48 * time.Hour)
+		taskThread(t, s, threadMeta{ID: "earlier-shop", Project: "acme/shop", Title: "Confirm inventory totals", Status: "idle", Created: earlier, Updated: earlier})
 		ln, err := net.Listen("tcp", addr)
 		if err != nil {
 			t.Fatal(err)
@@ -110,7 +114,7 @@ func TestWebTaskPage(t *testing.T) {
 	b := startChrome(t)
 	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": false})
 	b.call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `window.__errs = []; addEventListener("error", e => __errs.push(e.message)); addEventListener("unhandledrejection", e => __errs.push(String(e.reason)));`})
-	b.navigate(srv.URL + "/#/t/T")
+	b.navigate(srv.URL + "/?panel&bar#/t/T")
 	waitJS := func(what, expr string) {
 		t.Helper()
 		for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
@@ -193,10 +197,26 @@ func TestWebTaskPage(t *testing.T) {
 	if _, err := s.callManagerTool(th["B"], "report_result", json.RawMessage(`{"summary":"SumExact keeps big.Rat until the end.","status":"done","fields":{"tests":"41 passed","diff":"+64 -12"}}`)); err != nil {
 		t.Fatal(err)
 	}
-	waitJS("the result", `document.querySelector(".tl").innerText.includes("reported its result") && document.querySelector('#tstrip .acard[data-agent="impl-codex"]').textContent.includes("+64 -12")`)
+	waitJS("the result", `document.querySelector(".tl").innerText.toLowerCase().includes("reported its result") && document.querySelector('#tstrip .acard[data-agent="impl-codex"]').textContent.includes("+64 -12")`)
 
-	// @name sends to one agent; the orchestrator gets a note, not a message.
-	b.eval(`(() => { const ed = document.querySelector("#ftr .ProseMirror"); ed.focus(); document.execCommand("insertText", false, "@impl-codex use banker's rounding"); })()`, nil)
+	// Complete a workflow, then use the roster to address one agent.
+	typePrompt := func(text string) {
+		b.eval(fmt.Sprintf(`(() => { const ed = document.querySelector("#ftr .ProseMirror"); ed.focus(); document.execCommand("insertText", false, %q); })()`, text), nil)
+	}
+	keyPrompt := func(key string) {
+		b.eval(fmt.Sprintf(`document.querySelector("#ftr .ProseMirror").dispatchEvent(new KeyboardEvent("keydown", {key: %q, bubbles: true, cancelable: true}))`, key), nil)
+	}
+	typePrompt("/rese")
+	waitJS("the workflow suggestion", `document.querySelector('.composer-completion:not([hidden]) [aria-selected="true"]')?.textContent.startsWith("/research")`)
+	keyPrompt("Tab")
+	waitJS("the completed workflow", `document.querySelector("#ftr .ProseMirror").textContent === "/research "`)
+	b.eval(`(() => { const range = document.createRange(); range.selectNodeContents(document.querySelector("#ftr .ProseMirror")); const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range); })()`, nil)
+	typePrompt("@impl-")
+	waitJS("two matching agents", `document.querySelectorAll('.composer-completion:not([hidden]) [role="option"]').length === 2`)
+	keyPrompt("ArrowDown")
+	keyPrompt("Tab")
+	waitJS("the completed mention", `document.querySelector("#ftr .ProseMirror").textContent === "@impl-codex "`)
+	typePrompt("use banker's rounding")
 	waitJS("the send button", `!document.querySelector("#ftr .sendup").disabled`)
 	b.eval(`document.querySelector("#ftr .sendup").click()`, nil)
 	waitJS("the note", `document.querySelector(".tl").innerText.includes("impl-codex: use banker's rounding")`)
@@ -207,9 +227,9 @@ func TestWebTaskPage(t *testing.T) {
 		t.Errorf("impl-codex got %q", lastOutboxText(th["B"]))
 	}
 
-	// Drill-down: a card opens the agent; its chips and side panel; esc goes back to the task.
+	// Drill-down: a card opens the agent; its roster and side panel; esc goes back to the task.
 	b.eval(`document.querySelector('#tstrip .acard[data-agent="impl-codex"]').click()`, nil)
-	waitJS("the agent's page", `location.hash === "#/t/T/a/impl-codex" && document.querySelectorAll("#tstrip .achip").length === 5 && !!document.querySelector(".agside .akv") && document.querySelector(".agside").offsetWidth > 200`)
+	waitJS("the agent's page", `location.hash === "#/t/T/a/impl-codex" && document.querySelectorAll("#tstrip .acard").length === 4 && !!document.querySelector(".agside .akv") && document.querySelector(".agside").offsetWidth > 200`)
 	waitJS("its transcript", `document.querySelector(".tx").innerText.includes("Money.SumExact")`)
 	side := strings.Join(strs(`[document.querySelector(".agside").innerText]`), "")
 	for _, want := range []string{"implementer", "codex", "gpt-5.5", "client-x", "SumExact keeps big.Rat", "41 passed"} {
@@ -217,9 +237,13 @@ func TestWebTaskPage(t *testing.T) {
 			t.Errorf("side panel lacks %q:\n%s", want, side)
 		}
 	}
-	if cur := strs(`[...document.querySelectorAll('#tstrip .achip[aria-current="true"]')].map(e => e.textContent)`); len(cur) != 1 || !strings.HasPrefix(cur[0], "impl-codex") {
-		t.Errorf("current chip: %v", cur)
+	if cur := strs(`[...document.querySelectorAll('#tstrip .acard[aria-current="true"]')].map(e => e.querySelector(".a1 b").textContent)`); len(cur) != 1 || !strings.HasPrefix(cur[0], "impl-codex") {
+		t.Errorf("current agent: %v", cur)
 	}
+	(&webPage{t: t, b: b}).shot("desktop-agent-chat.png")
+	b.eval(`document.querySelector(".agent-details-toggle").click()`, nil)
+	waitJS("the collapsed desktop inspector", `document.querySelector(".agside").hidden && document.querySelector(".agent-details-toggle").getAttribute("aria-expanded") === "false"`)
+	b.eval(`document.querySelector(".agent-details-toggle").click()`, nil)
 	b.eval(`document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "]", bubbles: true }))`, nil)
 	waitJS("] to the next agent", `location.hash === "#/t/T/a/critic"`)
 	b.eval(`document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`, nil)
@@ -228,13 +252,43 @@ func TestWebTaskPage(t *testing.T) {
 	// The phone: one line per agent.
 	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": true})
 	b.navigate(srv.URL + "/?phone#/t/T")
-	waitJS("the phone roster", `document.querySelectorAll("#tstrip .mroster .mrow").length === 4 && !document.querySelector("#tstrip .acard")`)
+	waitJS("the mobile thread inspector", `!!document.querySelector('[aria-label="Toggle thread inspector"]')`)
+	b.eval(`document.querySelector('[aria-label="Toggle thread inspector"]').click()`, nil)
+	waitJS("the phone roster", `document.querySelectorAll(".agent-sheet[open] .mrow").length === 4`)
+	(&webPage{t: t, b: b}).shot("task-mobile-agents.png")
 	if w := b.evalInt(`document.documentElement.scrollWidth`); w > 390 {
 		var wide []string
 		b.eval(`[...document.querySelectorAll("body *")].filter(e => e.getBoundingClientRect().right > 391).slice(0, 8).map(e => e.tagName + "." + e.className + " " + Math.round(e.getBoundingClientRect().right))`, &wide)
 		t.Errorf("the phone page is %dpx wide", w)
 		t.Logf("too wide: %v", wide)
 	}
+	b.eval(`document.querySelector(".mrow[data-agent=impl-codex]").click()`, nil)
+	waitJS("the phone agent transcript", `location.hash === "#/t/T/a/impl-codex" && document.querySelector(".tx")?.innerText.includes("Money.SumExact")`)
+	(&webPage{t: t, b: b}).notWiderThan(390)
+	(&webPage{t: t, b: b}).shot("phone-agent-chat.png")
+	waitJS("the compact reply row", `getComputedStyle(document.querySelector("#ftr .composer-card")).display === "grid" &&
+		document.querySelector("#ftr .mpill").offsetWidth === 0`)
+	b.eval(`document.querySelector("#ftr .chat-composer-grip").click()`, nil)
+	waitJS("the expanded reply composer", `document.querySelector("#ftr .prompt").offsetHeight >= 96 &&
+		document.querySelector("#ftr .mpill").offsetWidth > 0`)
+	b.eval(`requestAnimationFrame(() => requestAnimationFrame(() => { window.composerPainted = true; }))`, nil)
+	waitJS("the painted expanded composer", `window.composerPainted === true`)
+	(&webPage{t: t, b: b}).shot("phone-agent-composer-expanded.png")
+	b.eval(`document.activeElement.blur()`, nil)
+	waitJS("the empty composer collapses on blur", `getComputedStyle(document.querySelector("#ftr .composer-card")).display === "grid"`)
+	b.eval(`document.querySelector(".agent-details-toggle").click()`, nil)
+	waitJS("the phone inspector", `document.querySelector("dialog.agent-sheet[open] .agside")?.offsetHeight > 0 &&
+		document.querySelector("dialog.agent-sheet[open] .agside").innerText.includes("implementer") &&
+		Math.abs(document.querySelector("dialog.agent-sheet").getBoundingClientRect().bottom - innerHeight) < 2`)
+	b.eval(`requestAnimationFrame(() => requestAnimationFrame(() => { window.agentSheetPainted = true; }))`, nil)
+	waitJS("the painted agent sheet", `window.agentSheetPainted === true`)
+	(&webPage{t: t, b: b}).shot("phone-agent-details.png")
+	b.eval(`document.querySelector(".agent-sheet header button").click(); document.querySelector(".agent-switch button[aria-label='Next agent']").click()`, nil)
+	waitJS("the next agent button", `location.hash === "#/t/T/a/critic"`)
+	b.navigate(srv.URL + "/#/t/B/s/child")
+	waitJS("the read-only nested transcript", `document.querySelector(".tx")?.innerText.includes("The rounding regression passes.") &&
+		document.querySelector("#ftr .composer-card.locked") && document.querySelector(".subagent-context a")?.getAttribute("href") === "#/t/B"`)
+	(&webPage{t: t, b: b}).shot("phone-nested-agent-chat.png")
 }
 
 func lastOutboxText(th *thread) string {
@@ -385,6 +439,354 @@ func (p *webPage) shot(name string) {
 	os.WriteFile(filepath.Join(dir, name), data, 0o644)
 }
 
+func TestWebPhoneWorkNavigation(t *testing.T) {
+	s, _ := taskDemo(t)
+	earlier := time.Now().Add(-48 * time.Hour)
+	taskThread(t, s, threadMeta{ID: "earlier-shop", Project: "acme/shop", Title: "Confirm inventory totals", Status: "idle", Created: earlier, Updated: earlier})
+	s.vaultDefault = "leader"
+	app, _ := s.routes()
+	p := openWebPage(t, s.userOnly(app), "/#/home/today?view=daily", 390, 844, true)
+	p.wait("collapsed Work options", `!!document.querySelector(".pack.daily") &&
+		document.querySelector("#work-controls").offsetWidth > 0 &&
+		getComputedStyle(document.querySelector("#toptools")).display === "none"`)
+	p.notWiderThan(390)
+	p.shot("phone-work.png")
+	p.wait("the Earlier day", `!!document.querySelector(".daily-earlier .lday .lrow")`)
+	p.b.eval(`document.querySelector(".daily-earlier .lday .lrow").click()`, nil)
+	p.wait("Earlier threads visibly indented under their project", `(() => {
+		const folder = document.querySelector(".earlier-project svg");
+		const thread = document.querySelector(".earlier-thread .lrow");
+		return !!folder && !!thread && thread.getBoundingClientRect().left - folder.getBoundingClientRect().left > 16;
+	})()`)
+	p.b.eval(`document.querySelector(".earlier-project").scrollIntoView({block: "center"})`, nil)
+	p.shot("phone-earlier-nesting.png")
+
+	p.b.eval(`document.querySelector("#work-controls").click(), true`, new(bool))
+	p.wait("expanded Work options", `document.querySelector("#work-controls").getAttribute("aria-expanded") === "true" &&
+		document.querySelector("#toptools").offsetHeight > 0 &&
+		document.querySelector("#toptools [aria-label='New thread']").offsetWidth === 0 &&
+		document.querySelector("#work-compose").offsetWidth > 0`)
+	p.notWiderThan(390)
+	p.wait("icon-only List toggle with hover text", `document.querySelector("#toptools [aria-label='List view'] svg").getBoundingClientRect().width > 0 &&
+		document.querySelector("#toptools [aria-label='List view']").title === "List view" &&
+		document.querySelector("#work-compose").title === "New thread" &&
+		document.querySelector("#work-controls").title === "Work view options"`)
+	p.b.eval(`requestAnimationFrame(() => requestAnimationFrame(() => { window.listControlsPainted = true; }))`, nil)
+	p.wait("the painted List controls", `window.listControlsPainted === true`)
+	p.shot("phone-work-options.png")
+	p.b.navigate(p.url + "/#/home/today?view=daily&layout=tree")
+	p.wait("the Tree header", `document.querySelector(".pack.treeview") && document.querySelector("#tree-heading").offsetWidth > 0 &&
+		document.querySelector("#tree-summary").textContent.includes("threads working") &&
+		getComputedStyle(document.querySelector("#toptools")).display === "none"`)
+	p.notWiderThan(390)
+	p.shot("phone-tree.png")
+	p.b.eval(`document.querySelector("#work-controls").click(), true`, new(bool))
+	p.wait("Tree layout controls", `document.querySelector("#toptools").offsetHeight > 0`)
+	p.wait("one row of Tree controls including Search", `(() => {
+		const tools = document.querySelector("#toptools"), search = tools.querySelector(".tree-search");
+		const center = el => { const r = el.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+		const controls = [...tools.children].filter(el => el.getBoundingClientRect().width > 0);
+		return search.getBoundingClientRect().width > 0 && getComputedStyle(tools).flexWrap === "nowrap" &&
+			controls.every(el => Math.abs(center(el) - center(search)) < 2);
+	})()`)
+	p.b.eval(`requestAnimationFrame(() => requestAnimationFrame(() => { window.treeControlsPainted = true; }))`, nil)
+	p.wait("the painted Tree controls", `window.treeControlsPainted === true`)
+	p.notWiderThan(390)
+	p.shot("phone-tree-options.png")
+	p.b.navigate(p.url + "/#/home/today?view=all")
+	p.wait("the all-time project card", `document.querySelector(".pack.all-time .work-projects .l1") &&
+		document.querySelector(".mobile-today-head h1").textContent === "All time"`)
+	p.notWiderThan(390)
+	p.shot("phone-all-time.png")
+	p.b.eval(`document.querySelector(".mobile-today-head .palette-trigger").click(), true`, new(bool))
+	p.wait("the phone search palette", `document.querySelector("#command-palette[open] .palette-results h2")`+" !== null")
+	p.notWiderThan(390)
+	p.shot("phone-command-palette.png")
+	p.b.eval(`(() => { const input = document.querySelector("#command-palette input"); input.value = "> new"; input.dispatchEvent(new Event("input")); })()`, nil)
+	p.wait("command-only search", `document.querySelectorAll(".palette-results h2").length === 1 && document.querySelectorAll(".palette-results a").length === 2`)
+	p.b.eval(`document.querySelector(".palette-input button").click()`, nil)
+	p.b.eval(`document.querySelector("#work-compose").click(), true`, new(bool))
+	p.wait("new thread composer", `!!document.querySelector(".composer-card")`)
+	p.noErrors()
+	p.b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": false})
+	p.b.navigate(p.url + "/#/home/today?view=daily")
+	p.wait("the desktop search bar", `document.querySelector(".pack.split .sidebar-search")?.offsetWidth > 0`)
+	p.wait("the compact desktop Today rows", `document.querySelector(".pack.split.daily .l0 .lrow")?.offsetHeight === 30 &&
+		document.querySelector(".pack.split.daily .l1 .daily-row-icon")?.offsetWidth > 0`)
+	p.wait("the desktop compose icon and layout tooltips", `(() => {
+		const tools = document.querySelector("#toptools"), create = tools.querySelector("[aria-label='New thread']");
+		return create.title === "New thread" && create.textContent.trim() === "" &&
+			create.querySelector("path").getAttribute("d") === document.querySelector("#work-compose path").getAttribute("d") &&
+			create.querySelector("path").getAttribute("d").includes("11.5 1.5") &&
+			[...tools.querySelectorAll(".seg2 button")].every(button => button.title === button.getAttribute("aria-label"));
+	})()`)
+	p.shot("desktop-today.png")
+	p.wait("the Today activity card", `!!document.querySelector(".sofar .scard")`)
+	if got := p.text(".sofar"); strings.HasSuffix(strings.TrimSpace(got), "null") {
+		t.Fatalf("Today activity ends with a placeholder: %q", got)
+	}
+	p.b.eval(`document.querySelector(".sofar").scrollIntoView({block: "end"})`, nil)
+	p.shot("desktop-today-activity.png")
+	p.b.eval(`document.querySelector(".sidebar-search").click()`, nil)
+	p.wait("the desktop shortcut hints", `document.querySelectorAll("#command-palette[open] .palette-row-status kbd").length === 4`)
+	p.shot("desktop-command-palette.png")
+	p.b.eval(`document.elementFromPoint(1, 1).dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 1, clientY: 1 }))`, nil)
+	p.wait("palette dismissed by the backdrop", `!document.querySelector("#command-palette[open]")`)
+	for _, create := range []struct{ action, view, selector, shot string }{
+		{"New thread", "daily", ".composer-card", "desktop-new-thread.png"},
+		{"New project", "all", "button.run", "desktop-new-project.png"},
+	} {
+		p.b.navigate(p.url + "/#/home/today?view=" + create.view)
+		p.wait("the "+create.view+" sidebar", `location.hash.endsWith("view=" + `+fmt.Sprintf("%q", create.view)+`) && document.querySelector(".pack.split .sidebar-search")?.offsetWidth > 0`)
+		p.b.eval(fmt.Sprintf(`[...document.querySelectorAll("#toptools a, .daily-sidebar-footer a")].find(a => a.title === %q).click()`, create.action), nil)
+		p.wait(create.action+" inside Work", fmt.Sprintf(`(() => {
+			const frame = document.querySelector(".pack.split .apanel-f:not([hidden])");
+			return document.querySelector(".sidebar-search")?.offsetWidth > 0 &&
+				!!frame?.contentDocument?.querySelector(%q) && !!frame.contentDocument.querySelector("button.back");
+		})()`, create.selector))
+		if create.action == "New thread" {
+			p.wait("the Codex label without a credential source", `document.querySelector(".apanel-f").contentDocument
+				.querySelector("select[aria-label='provider type'] option[value=codex]")?.textContent === "codex"`)
+			p.b.eval(`(() => {
+				const sel = document.querySelector(".apanel-f").contentDocument.querySelector("select[aria-label='provider type']");
+				sel.value = "codex";
+				sel.dispatchEvent(new Event("change", { bubbles: true }));
+			})()`, nil)
+		}
+		p.shot(create.shot)
+		p.b.eval(`document.querySelector(".apanel-f").contentDocument.querySelector("button.back").click()`, nil)
+		p.wait("return to the "+create.view+" selection", `!location.hash.includes("create=") && document.querySelector(".pack.split .sidebar-search")?.offsetWidth > 0`)
+	}
+	p.b.navigate(p.url + "/#/home/t/T?view=all&layout=tree")
+	p.wait("the selected task preview", `document.querySelector(".tree-preview:not([hidden])")?.offsetWidth > 0 && document.querySelectorAll(".tree-preview a").length === 4`)
+	p.b.eval(`document.querySelector(".tzoom [aria-label='Fit all']").click()`, nil)
+	p.wait("the fitted graph", `(() => { const graph = document.querySelector(".tw").getBoundingClientRect(); return graph.left >= 0 && graph.right <= innerWidth; })()`)
+	p.wait("one desktop Tree heading", `document.querySelector("#work-context-title").textContent === "All projects" &&
+		document.querySelector("#work-context-title").offsetWidth > 0 && !document.querySelector("#tree-heading").offsetWidth`)
+	p.shot("desktop-tree-preview.png")
+	p.b.eval(`document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "p", bubbles: true }))`, nil)
+	p.wait("New project retains the Tree sidebar", `location.hash.includes("layout=tree&create=project") &&
+		document.querySelector(".pack.treeview.split .pack-main")?.offsetWidth > 0 &&
+		!!document.querySelector(".apanel-f").contentDocument?.querySelector("form.nt button.run")`)
+	p.shot("desktop-tree-new-project.png")
+	p.b.eval(`document.querySelector(".apanel-f").contentDocument.querySelector("button.back").click()`, nil)
+	p.wait("the Tree and its selection restored", `location.hash.includes("/t/T?") && !location.hash.includes("create=") &&
+		document.querySelector(".pack.treeview .tv")?.offsetWidth > 0`)
+
+	p.b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": true})
+	p.b.eval(`document.querySelector(".tzoom [aria-label='Fit all']").click()`, nil)
+	p.wait("the fitted phone graph", `(() => { const graph = document.querySelector(".tw").getBoundingClientRect(); return graph.left >= 0 && graph.right <= innerWidth; })()`)
+	p.shot("phone-tree-fit.png")
+	p.b.navigate(p.url + "/#/home/today?view=daily")
+	p.b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 768, "height": 900, "deviceScaleFactor": 1, "mobile": false})
+	p.wait("the mobile list at 768px", `document.querySelector(".pack.daily:not(.split) .work-projects")?.offsetWidth > 0 &&
+		document.querySelector("#work-controls").offsetWidth > 0 && getComputedStyle(document.querySelector("#toptools")).display === "none"`)
+	p.notWiderThan(768)
+	p.shot("today-768.png")
+	p.b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1024, "height": 900, "deviceScaleFactor": 1, "mobile": false})
+	p.wait("the desktop split list at 1024px", `document.querySelector(".pack.daily.split .apanel")?.offsetWidth > 0 &&
+		document.querySelector(".pack.split .sidebar-search").offsetWidth > 0 && document.querySelector("#work-controls").offsetWidth === 0`)
+	p.notWiderThan(1024)
+	p.shot("today-1024.png")
+	p.b.navigate(p.url + "/#/t/T")
+	p.wait("a full-height Daily sidebar on the task timeline", `(() => {
+		const sidebar = document.querySelector(".pack.split .pack-main"), top = document.querySelector("#top"),
+			frame = document.querySelector(".apanel-f");
+		if (!sidebar || !frame?.contentDocument) return false;
+		const box = sidebar.getBoundingClientRect();
+		return location.hash.startsWith("#/home/t/T?") && box.top === 0 && box.bottom === innerHeight && top.getBoundingClientRect().left === box.right &&
+			sidebar.querySelector(".pack-body").offsetWidth > 0 &&
+			document.querySelector("#work-context-title").textContent.includes("currency") &&
+			top.querySelector("#work-thread-tools [aria-label=\"Collapse thread details\"]") && !top.querySelector("#work-thread-tools .seg2") &&
+			frame.contentDocument.querySelector(".pane-bar").offsetHeight === 0;
+	})()`)
+	p.notWiderThan(1024)
+	p.shot("desktop-work-task.png")
+	p.b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": false})
+	p.wait("the wide Work task layout", `innerWidth === 1440 && document.querySelector("#top").offsetHeight < 65 &&
+		Math.abs(document.querySelector(".apanel").getBoundingClientRect().left - document.querySelector(".pack-main").getBoundingClientRect().right) < 1 &&
+		!!document.querySelector(".apanel-f").contentDocument?.querySelector(".tl .lane")`)
+	p.wait("visible inspector beside the task timeline", `(() => {
+		const doc = document.querySelector(".apanel-f").contentDocument;
+		const inspector = doc.querySelector(".task-inspector");
+		return inspector?.offsetWidth > 0 && inspector.querySelectorAll(".task-inspector-agent").length === 3 &&
+			inspector.querySelector(".task-stop-all")?.textContent === "Stop all" && !doc.querySelector("#ftr .to-row, #ftr select[aria-label=\"send to\"]") &&
+			inspector.getBoundingClientRect().left >= doc.querySelector("#ftr").getBoundingClientRect().right - 1;
+	})()`)
+	p.wait("the desktop sidebar view and footer controls", `document.querySelectorAll(".work-sidebar-brand .seg2 button").length === 3 &&
+		document.querySelectorAll(".daily-sidebar-footer a").length === 3 &&
+		!document.querySelector("#top [aria-label='Open full screen']")`)
+	p.wait("thread title status and metadata", `document.querySelector("#work-context-status.pill.ok:not([hidden])") &&
+		document.querySelector("#work-context-meta").textContent.includes("task/cart-rounding") &&
+		document.querySelector("#work-context-meta").textContent.includes("opus")`)
+	p.wait("the details toggle is the final Work toolbar action", `document.querySelector("#work-thread-tools").lastElementChild.matches(".work-details-toggle[aria-expanded=true]")`)
+	p.b.eval(`requestAnimationFrame(() => requestAnimationFrame(() => { window.openDetailsPainted = true; }))`, nil)
+	p.wait("painted open inspector", `window.openDetailsPainted`)
+	p.wait("Archived directly above the sidebar footer", `document.querySelector(".work-archived").nextElementSibling.matches(".daily-sidebar-footer") &&
+		!document.querySelector("#toptools input[type=checkbox]")`)
+	p.b.eval(`document.querySelector(".work-archived input").click()`, nil)
+	p.wait("the sidebar toggle stays checked after redraw", `document.querySelector(".work-archived input").checked`)
+	p.b.eval(`document.querySelector(".work-archived input").click()`, nil)
+	p.shot("desktop-details-open.png")
+	p.b.eval(`document.querySelector("#top .work-details-toggle").click()`, nil)
+	p.wait("the thread inspector collapses and the chat fills its column", `(() => {
+		const doc = document.querySelector(".apanel-f").contentDocument;
+		return document.querySelector(".work-details-toggle").getAttribute("aria-expanded") === "false" &&
+			doc.querySelector(".task-inspector.details-collapsed")?.offsetWidth === 0 &&
+			doc.querySelector("#main").getBoundingClientRect().right === doc.documentElement.clientWidth;
+	})()`)
+	p.shot("desktop-details-collapsed.png")
+	p.b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 390, "height": 844, "deviceScaleFactor": 1, "mobile": true})
+	p.wait("the selected task on mobile", `location.hash === "#/t/T" && !!document.querySelector(".tl .lane")`)
+	p.wait("the mobile info button is the last header action", `document.querySelector(".task-phone-actions").lastElementChild.matches("[aria-label='Toggle thread inspector']")`)
+	p.b.eval(`document.querySelector(".task-phone-actions").lastElementChild.click()`, nil)
+	p.wait("mobile details sheet", `document.querySelector(".agent-sheet[open] .task-inspector")?.offsetWidth > 0`)
+	p.shot("phone-details-sheet.png")
+	p.b.eval(`document.querySelector(".agent-sheet[open]").close()`, nil)
+	p.wait("the mobile reply floats with rounded bottom corners", `(() => {
+		const card = document.querySelector("#ftr .composer-card"), box = card.getBoundingClientRect();
+		return box.left >= 8 && innerWidth - box.right >= 8 && innerHeight - box.bottom >= 7 &&
+			parseFloat(getComputedStyle(card).borderBottomLeftRadius) >= 20;
+	})()`)
+	p.shot("phone-resized-task.png")
+	p.b.eval(`document.querySelector("#ftr .prompt").focus()`, nil)
+	p.wait("the focused mobile reply stays inset", `(() => {
+		const card = document.querySelector("#ftr .composer-card"), box = card.getBoundingClientRect();
+		return card.matches(":focus-within") && box.left >= 8 && innerWidth - box.right >= 8 &&
+			parseFloat(getComputedStyle(card).borderBottomRightRadius) >= 20;
+	})()`)
+	p.shot("phone-floating-composer-focused.png")
+
+	p.b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": false})
+	p.wait("the selected task after widening", `location.hash.startsWith("#/home/t/T?") &&
+		!!document.querySelector(".apanel-f").contentDocument?.querySelector(".task-inspector-agent")`)
+	p.wait("the inspector remains collapsed after returning to desktop", `document.querySelector(".work-details-toggle")?.getAttribute("aria-expanded") === "false"`)
+	p.b.eval(`document.querySelector(".work-details-toggle").click()`, nil)
+	p.wait("details expanded again", `document.querySelector(".apanel-f").contentDocument.querySelector(".task-inspector").offsetWidth > 170`)
+	p.b.eval(`document.querySelector("[aria-label='Collapse sidebar']").click()`, nil)
+	p.wait("a collapsed Work sidebar", `!document.querySelector(".pack-main").offsetWidth &&
+		document.querySelector("#work-sidebar-expand").offsetWidth > 0 &&
+		document.querySelector(".apanel").getBoundingClientRect().left === 0`)
+	p.shot("desktop-work-sidebar-collapsed.png")
+	p.b.eval(`document.querySelector("#work-sidebar-expand").click()`, nil)
+	p.wait("an expanded Work sidebar", `(() => {
+		const sidebar = document.querySelector(".pack-main").getBoundingClientRect();
+		const pane = document.querySelector(".apanel").getBoundingClientRect();
+		return sidebar.width >= 263 && Math.abs(pane.left - sidebar.right) < 1 &&
+			Math.abs(document.querySelector("#top").getBoundingClientRect().left - sidebar.right) < 1;
+	})()`)
+	p.wait("the left-aligned view switcher has centered icons", `(() => {
+		const header = document.querySelector(".work-sidebar-brand");
+		const switcher = header.querySelector(".seg2");
+		const inset = switcher.getBoundingClientRect().left - header.getBoundingClientRect().left;
+		return Math.abs(inset - parseFloat(getComputedStyle(header).paddingLeft)) < 1 &&
+			[...switcher.querySelectorAll("button")].every(button => {
+				const b = button.getBoundingClientRect(), icon = button.querySelector("svg").getBoundingClientRect();
+				return Math.abs((b.left + b.right) - (icon.left + icon.right)) < 1 &&
+					Math.abs((b.top + b.bottom) - (icon.top + icon.bottom)) < 1;
+			});
+	})()`)
+	p.b.eval(`(() => {
+		const sidebar = document.querySelector(".pack-main");
+		const inspector = document.querySelector(".apanel-f").contentDocument.querySelector(".task-inspector");
+		window.sizesBefore = [sidebar.offsetWidth, inspector.offsetWidth];
+		inspector.querySelector(".pane-resizer").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+	})()`, nil)
+	handleX := p.b.evalInt(`Math.floor(document.querySelector(".pack-main .pane-resizer").getBoundingClientRect().left + 3)`)
+	p.b.call("Input.dispatchMouseEvent", map[string]any{"type": "mousePressed", "button": "left", "buttons": 1, "clickCount": 1, "x": handleX, "y": 380})
+	p.b.call("Input.dispatchMouseEvent", map[string]any{"type": "mouseMoved", "button": "left", "buttons": 1, "x": handleX + 24, "y": 380})
+	p.b.call("Input.dispatchMouseEvent", map[string]any{"type": "mouseReleased", "button": "left", "clickCount": 1, "x": handleX + 24, "y": 380})
+	p.wait("both panes resize", `document.querySelector(".pack-main").offsetWidth > window.sizesBefore[0] &&
+		document.querySelector(".apanel-f").contentDocument.querySelector(".task-inspector").offsetWidth > window.sizesBefore[1]`)
+	p.shot("desktop-work-resized-panes.png")
+	p.shot("desktop-work-task-wide.png")
+	p.b.eval(`document.querySelector(".apanel-f").contentDocument.querySelector(".task-inspector-agent[href$='/impl-codex']").click()`, nil)
+	p.wait("agent chat inside the Work sidebar", `(() => {
+		const frame = document.querySelector(".apanel-f"), doc = frame.contentDocument;
+		return location.hash.startsWith("#/home/t/T/a/impl-codex?") && frame.contentWindow.location.hash === "#/t/T/a/impl-codex" &&
+			doc.querySelector(".agmain .tx")?.innerText.includes("Money.SumExact") && document.querySelector(".pack-body").offsetWidth > 0 && doc.querySelector(".agent-inspector").offsetWidth > 0;
+	})()`)
+	p.shot("desktop-work-agent.png")
+	p.b.eval(`document.querySelector(".apanel-f").contentDocument.querySelector(".agent-chat-header .back").click()`, nil)
+	p.wait("the Daily list restored on the task timeline", `document.querySelector(".pack.daily .pack-body")?.offsetWidth > 0 &&
+		document.querySelector(".apanel-f").contentDocument.querySelector(".task-inspector") !== null`)
+	p.b.navigate(p.url + "/#/t/t1")
+	p.wait("a regular thread shares the desktop Work shell", `(() => {
+		const frame = document.querySelector(".apanel-f"), doc = frame?.contentDocument;
+		return location.hash.startsWith("#/home/t/t1?") && document.querySelector(".pack.split .pack-body")?.offsetWidth > 0 &&
+			!!doc?.querySelector(".embedded-thread-header") &&
+			!!doc.querySelector(".pane > .basic-inspector:not([hidden])") && !doc.body.hasAttribute("data-task") &&
+			doc.querySelector(".pane-bar").offsetHeight === 0 && !!document.querySelector("#work-thread-tools [aria-label=More]");
+	})()`)
+	p.wait("a fixed harness label and an editable model in an existing thread", `(() => {
+		const doc = document.querySelector(".apanel-f").contentDocument;
+		return doc.querySelector("#ftr .provider-fixed")?.textContent === "Claude Code" &&
+			!doc.querySelector("#ftr select[aria-label='provider type']") &&
+			!!doc.querySelector("#ftr select[aria-label='model']");
+	})()`)
+	p.wait("a full-height inspector and chat scrolling behind the composer", `(() => {
+		const doc = document.querySelector(".apanel-f").contentDocument;
+		const main = doc.querySelector("#main").getBoundingClientRect();
+		const card = doc.querySelector(".basic-inspector").getBoundingClientRect();
+		const composer = doc.querySelector("#ftr .composer-card").getBoundingClientRect();
+		return Math.abs(card.top - main.top) < 1 && Math.abs(card.bottom - main.bottom) < 1 && main.bottom > composer.bottom &&
+			!document.querySelector(".pack-main a[href*='/a/']");
+	})()`)
+	p.wait("the review queue inside thread details", `(() => {
+		const doc = document.querySelector(".apanel-f").contentDocument;
+		return doc.querySelector(".basic-inspector section[aria-label='Review'] .rv-empty")?.textContent.includes("No reviews yet") &&
+			!doc.querySelector(".rvwrap") && !document.querySelector("#work-thread-tools .rvbtn");
+	})()`)
+	p.shot("desktop-work-thread.png")
+	p.b.eval(`document.querySelector(".apanel-f").contentDocument.querySelector("#ftr .prompt").focus()`, nil)
+	p.wait("reply text starts near the top when focused", `(() => {
+		const doc = document.querySelector(".apanel-f").contentDocument;
+		const card = doc.querySelector("#ftr .composer-card"), prompt = card.querySelector(".prompt");
+		return card.matches(":focus-within") &&
+			prompt.getBoundingClientRect().top - card.getBoundingClientRect().top < 16;
+	})()`)
+	p.shot("desktop-thread-composer-focused.png")
+
+	p.wait("conversation controls keep their left inset when the composer collapses", `(() => {
+		const doc = document.querySelector(".apanel-f").contentDocument;
+		const card = doc.querySelector("#ftr .composer-card");
+		const picks = card.querySelector(".picks");
+		const inset = () => picks.getBoundingClientRect().left - card.getBoundingClientRect().left;
+		const expanded = inset();
+		card.querySelector(".prompt").blur();
+		return !card.matches(":focus-within") && Math.abs(inset() - expanded) < 1;
+	})()`)
+	p.shot("desktop-thread-composer-collapsed.png")
+
+	p.b.navigate(p.url + "/#/home/p/acme%2Fshop?view=daily")
+	p.wait("project settings in the card beneath the single toolbar", `(() => {
+		const doc = document.querySelector(".apanel-f")?.contentDocument;
+		return doc?.querySelector(".tpanel-h .project-card-settings")?.offsetWidth > 0 && doc.querySelector(".pane-bar").offsetHeight === 0;
+	})()`)
+	p.shot("desktop-project-card.png")
+	p.b.eval(`document.querySelector(".apanel-f").contentDocument.querySelector(".project-card-settings").click()`, nil)
+	p.wait("project settings opens from the card", `document.querySelector(".apanel-f").contentWindow.location.hash === "#/p/acme%2Fshop/settings"`)
+	p.noErrors()
+	p.b.navigate(p.url + "/#/settings")
+	p.wait("the Codex credential source in Settings", `document.querySelector(".native-settings")?.innerText.includes("Credential source: pack vault host")`)
+	p.b.eval(`[...document.querySelectorAll(".psec")].find(p => p.textContent.includes("Credential source: pack vault host")).scrollIntoView({block: "center"})`, nil)
+	p.shot("desktop-codex-credentials.png")
+}
+
+func TestWebPhoneMonitor(t *testing.T) {
+	s, _ := taskDemo(t)
+	app, _ := s.routes()
+	p := openWebPage(t, s.userOnly(app), "/#/monitor", 390, 844, true)
+	p.wait("the Monitor overview", `!!document.querySelector(".mon-dash[data-monitor-view=overview] .ui-stat") &&
+		document.querySelector(".monitor-updated").textContent.startsWith("Updated")`)
+	p.notWiderThan(390)
+	p.shot("phone-monitor.png")
+	p.b.eval(`document.querySelector(".monitor-nav button:nth-child(2)").click(), true`, new(bool))
+	p.wait("the Hosts view", `!!document.querySelector(".mon-dash[data-monitor-view=hosts]")`)
+	p.notWiderThan(390)
+	p.noErrors()
+}
+
 // The results in headless Chrome, with fields nothing in rux knows: the roster cards show each
 // scout's summary and first fields; the results show themselves, as a table with the agents across
 // and the union of their fields down (in the order first reported), links and the shared file,
@@ -398,13 +800,18 @@ func TestWebResultsGeneric(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Logf("demo on http://%s/#/t/R/results", addr)
+		t.Logf("demo on http://%s/#/t/R", addr)
 		go http.Serve(ln, app)
 		time.Sleep(20 * time.Minute)
 		return
 	}
-	p := openWebPage(t, s.userOnly(app), "/#/t/R", 1280, 900, false)
-	p.wait("the results", `location.hash === "#/t/R/results" && document.querySelectorAll(".rtab thead th.rh").length === 3 && !document.querySelector(".res").hidden`)
+	p := openWebPage(t, s.userOnly(app), "/?panel&bar#/t/R", 1280, 900, false)
+	p.wait("the results", `location.hash === "#/t/R" && document.querySelectorAll(".rtab thead th.rh").length === 3 && !document.querySelector(".res").hidden`)
+	p.wait("the selected desktop result", `document.querySelector(".result-list button[aria-pressed=true]")?.textContent.includes("scout-pg") && document.querySelector(".result-detail[open]")?.innerText.includes("Postgres fits")`)
+	p.b.eval(`[...document.querySelectorAll(".result-list button")].find(b => b.textContent.includes("scout-nats")).click()`, nil)
+	p.wait("the selected NATS result", `document.querySelector(".result-detail[open]")?.innerText.includes("JetStream works")`)
+	p.b.eval(`document.querySelector(".result-view-switch button").click()`, nil)
+	p.wait("the comparison table", `!!document.querySelector(".rwrap:not([hidden])")`)
 	var cols, keys []string
 	p.b.eval(`[...document.querySelectorAll(".rtab thead th.rh")].map(e => e.dataset.agent)`, &cols)
 	p.b.eval(`[...document.querySelectorAll(".rtab tbody tr")].map(e => e.dataset.key)`, &keys)
@@ -459,12 +866,10 @@ func TestWebResultsGeneric(t *testing.T) {
 		t.Fatal("answered by the thread")
 	}
 	// The timeline has the question.
-	p.b.eval(`document.querySelector('.seg2 button[data-view="timeline"]').click()`, nil)
 	p.wait("the timeline", `!document.querySelector(".tl").hidden && !!document.querySelector('.tl .lpick[data-kind="decision"]')`)
 	if tl := p.text(`.tl`); !strings.Contains(tl, "Which queue should billing use") || strings.Contains(tl, "you chose NATS") {
 		t.Errorf("timeline:\n%s", tl)
 	}
-	p.b.eval(`document.querySelector('.seg2 button[data-view="results"]').click()`, nil)
 	// Tap Postgres: answered, once; the orchestrator hears it; the card becomes the answer.
 	p.wait("the card", `!!document.querySelector('.pnote2.decide [data-option="pg"]')`)
 	p.b.eval(`document.querySelector('.pnote2.decide [data-option="pg"]').click()`, nil)
@@ -480,17 +885,32 @@ func TestWebResultsGeneric(t *testing.T) {
 	}
 	p.noErrors()
 
-	// The phone: the table scrolls in its own box; the page doesn't.
-	ph := openWebPage(t, s.userOnly(app), "/?phone#/t/R/results", 390, 844, true)
+	// The phone: agent results stack vertically and open in a full-screen detail.
+	ph := openWebPage(t, s.userOnly(app), "/?phone#/t/R", 390, 844, true)
 	if _, err := s.requestDecision(context.Background(), th["R"], decisionReq{Question: "Open a follow-up task for the vacuum question?", Options: []authapi.DecisionOption{{ID: "yes", Label: "Yes"}, {ID: "no", Label: "No"}}}); err != nil {
 		t.Fatal(err)
 	}
-	ph.wait("the phone's results", `document.querySelectorAll(".rtab thead th.rh").length === 3 && !!document.querySelector(".pnote2.decide") && !!document.querySelector("#tstrip .mseg .seg2")`)
+	ph.wait("the phone's stacked results", `(() => {
+		const cards = [...document.querySelectorAll(".result-stack article")];
+		return cards.length === 3 && !document.querySelector(".rtab") && !!document.querySelector(".pnote2.decide") &&
+			cards.every((card, i) => !i || card.getBoundingClientRect().top >= cards[i-1].getBoundingClientRect().bottom);
+	})()`)
 	ph.notWiderThan(390)
-	if w := ph.b.evalInt(`document.querySelector(".rwrap").scrollWidth`); w <= 390 {
-		t.Errorf("the table fits a phone at %dpx: its own scroller isn't exercised", w)
-	}
+	ph.b.eval(`document.querySelector(".result-stack").scrollIntoView({block:"start"})`, nil)
 	ph.shot("results-mobile.png")
+	ph.wait("the phone's agent filters", `document.querySelectorAll(".tfilter .agent-avatar").length === 4`)
+	ph.b.eval(`document.querySelector("#main").scrollTop = 0`, nil)
+	ph.shot("task-mobile.png")
+	ph.b.eval(`document.querySelector(".task-phone-menu summary").click()`, nil)
+	ph.wait("the phone's task actions", `document.querySelector(".task-phone-menu[open]")?.innerText.includes("Set limit")`)
+	ph.shot("task-mobile-actions.png")
+	ph.b.eval(`document.querySelector(".task-phone-menu summary").click()`, nil)
+	ph.b.eval(`document.querySelector(".result-open").click()`, nil)
+	ph.wait("the result detail", `document.querySelector("dialog.result-detail[open]")?.innerText.includes("Postgres fits")`)
+	ph.notWiderThan(390)
+	ph.shot("result-mobile-detail.png")
+	ph.b.eval(`document.querySelector("dialog.result-detail header button").click()`, nil)
+	ph.wait("back to results", `!document.querySelector("dialog.result-detail[open]")`)
 	ph.noErrors()
 }
 
@@ -526,7 +946,7 @@ func TestWebDecisionOpenPR(t *testing.T) {
 	}
 	ask("Which becomes the PR?")
 	app, _ := s.routes()
-	p := openWebPage(t, s.userOnly(app), "/#/t/T/results", 1280, 900, false)
+	p := openWebPage(t, s.userOnly(app), "/?panel&bar#/t/T", 1280, 900, false)
 	p.wait("the card", `!!document.querySelector('.pnote2.decide [data-option="claude"]')`)
 	if c := p.text(`.pnote2.decide`); !strings.Contains(c, "opens a PR into the default branch from rux/T/impl-claude (impl-claude's commit aaaaaaa); never merged") {
 		t.Errorf("the card: %s", c)
@@ -551,7 +971,7 @@ func TestWebDecisionOpenPR(t *testing.T) {
 	}
 	// Declined: nothing changes.
 	ask("Switch to impl-codex's?")
-	p.b.navigate(p.url + "/#/t/T/results")
+	p.b.navigate(p.url + "/?panel&bar#/t/T")
 	p.wait("the second card", `!!document.querySelector(".pnote2.decide [data-decline]")`)
 	p.b.eval(`document.querySelector(".pnote2.decide [data-decline]").click()`, nil)
 	p.wait("declined", `!document.querySelector(".pnote2.decide") && document.querySelector(".pnote2[data-last]")?.innerText.includes("you declined")`)

@@ -1,0 +1,192 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Thread · list view",
+      "radius": 12
+    },
+    {
+      "file": "Tree.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Tree view",
+      "radius": 12
+    },
+    {
+      "file": "Palette.dc.html",
+      "x": 0,
+      "y": 1020,
+      "w": 1440,
+      "h": 900,
+      "title": "Command palette (⌘K)",
+      "radius": 12
+    },
+    {
+      "file": "Monitor.dc.html",
+      "x": 0,
+      "y": 2040,
+      "w": 1440,
+      "h": 900,
+      "title": "Monitor · overview",
+      "is_interactive": true,
+      "radius": 12
+    },
+    {
+      "file": "MonitorHosts.dc.html",
+      "x": 1520,
+      "y": 2040,
+      "w": 1440,
+      "h": 900,
+      "title": "Monitor · hosts",
+      "is_interactive": true,
+      "radius": 12
+    },
+    {
+      "file": "SettingsGeneral.dc.html",
+      "x": 0,
+      "y": 3060,
+      "w": 1000,
+      "h": 820,
+      "title": "Settings · General",
+      "is_interactive": true,
+      "radius": 12
+    },
+    {
+      "file": "SettingsAppearance.dc.html",
+      "x": 1080,
+      "y": 3060,
+      "w": 1000,
+      "h": 900,
+      "title": "Settings · Appearance",
+      "is_interactive": true,
+      "radius": 12
+    },
+    {
+      "file": "SettingsSkills.dc.html",
+      "x": 2160,
+      "y": 3060,
+      "w": 1000,
+      "h": 820,
+      "title": "Settings · Skills",
+      "is_interactive": true,
+      "radius": 12
+    },
+    {
+      "file": "TaskTimeline.dc.html",
+      "x": 0,
+      "y": 4080,
+      "w": 1440,
+      "h": 900,
+      "title": "Task · timeline",
+      "is_interactive": true,
+      "radius": 12
+    },
+    {
+      "file": "TaskResults.dc.html",
+      "x": 1520,
+      "y": 4080,
+      "w": 1440,
+      "h": 900,
+      "title": "Task · results",
+      "is_interactive": true,
+      "radius": 12
+    },
+    {
+      "file": "AgentThread.dc.html",
+      "x": 3040,
+      "y": 4080,
+      "w": 1440,
+      "h": 900,
+      "title": "Task · sub-agent thread",
+      "is_interactive": true,
+      "radius": 12
+    },
+    {
+      "file": "AgentsPane.dc.html",
+      "x": 4560,
+      "y": 4080,
+      "w": 280,
+      "h": 848,
+      "title": "Component · agents pane"
+    },
+    {
+      "file": "MobileToday.dc.html",
+      "x": 0,
+      "y": 5340,
+      "w": 390,
+      "h": 844,
+      "title": "Phone · Today",
+      "is_interactive": true,
+      "radius": 40
+    },
+    {
+      "file": "MobileThread.dc.html",
+      "x": 470,
+      "y": 5340,
+      "w": 390,
+      "h": 844,
+      "title": "Phone · Thread (tap ⓘ for sheet)",
+      "is_interactive": true,
+      "radius": 40
+    },
+    {
+      "file": "MobileTask.dc.html",
+      "x": 940,
+      "y": 5340,
+      "w": 390,
+      "h": 844,
+      "title": "Phone · Task (Timeline / Agents / Results)",
+      "is_interactive": true,
+      "radius": 40
+    },
+    {
+      "file": "MobileResult.dc.html",
+      "x": 1410,
+      "y": 5340,
+      "w": 390,
+      "h": 844,
+      "title": "Phone · Result detail",
+      "is_interactive": true,
+      "radius": 40
+    },
+    {
+      "file": "MobileMonitor.dc.html",
+      "x": 1880,
+      "y": 5340,
+      "w": 390,
+      "h": 844,
+      "title": "Phone · Monitor",
+      "is_interactive": true,
+      "radius": 40
+    }
+  ],
+  "annotations": [
+    {
+      "id": "title",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 2960,
+      "text": "rux — native-feel PWA",
+      "kind": "title1"
+    },
+    {
+      "id": "handoff",
+      "kind": "link",
+      "x": 0,
+      "y": 5100,
+      "href": "https://claude.ai/artifact/T2W6DBRSfgYbKxkdpeYMz1",
+      "title": "rux native app — implementation handoff",
+      "linkKind": "doc"
+    }
+  ],
+  "launch": {
+    "view": "canvas"
+  }
+}

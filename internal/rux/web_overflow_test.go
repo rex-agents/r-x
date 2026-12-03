@@ -193,6 +193,11 @@ func TestWebNoSidewaysScroll(t *testing.T) {
 	check("390×844")
 	b.eval(`document.querySelector(".tx").scrollIntoView({block: "start"}), true`, new(bool))
 	shot("mobile-390-top")
+	b.eval(`document.querySelector(".thread-info").click(), true`, new(bool))
+	b.waitTrue("the thread details sheet", `!!document.querySelector(".thread-sheet[open]")`)
+	check("390×844 thread details")
+	shot("mobile-390-thread-details")
+	b.eval(`document.querySelector(".thread-sheet header button").click(), true`, new(bool))
 	b.eval(`document.querySelector(".tx .ui-block").scrollIntoView({block: "start"}), true`, new(bool))
 	shot("mobile-390-ui")
 	b.eval(`document.querySelector(".tx .err-line").scrollIntoView({block: "center"}), true`, new(bool))
@@ -241,6 +246,12 @@ func TestWebNoSidewaysScroll(t *testing.T) {
 			check(what)
 			b.eval(`document.querySelector(".mpick, .composer-card, .col.form h2").scrollIntoView({block: "center"}), true`, new(bool))
 			shot(fmt.Sprintf("%s-%d", pg.name, sz.w))
+			if pg.name == "settings" && !sz.mobile {
+				b.eval(`const search = document.querySelector(".settings-search input"); search.value = "mascot"; search.dispatchEvent(new Event("input"))`, nil)
+				b.waitTrue("the matching Settings section", `[...document.querySelectorAll(".settings-nav button:not([hidden])")].map(b => b.textContent).join() === "Appearance"`)
+				b.eval(`document.querySelector(".settings-nav button:not([hidden])").click()`, nil)
+				shot("settings-search-desktop")
+			}
 			if pg.open != "" && (sz.mobile || pg.name == "project-settings") {
 				var opened bool
 				if b.eval(pg.open, &opened); !opened {

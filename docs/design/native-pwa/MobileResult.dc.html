@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>rux mobile — result detail</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#F0965F}a:hover{color:#F7B48A}
+button{font:inherit;color:inherit;cursor:default}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; display: flex; flex-direction: column; background: #1A1512; font-family: -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif; font-size: 16px; color: #EDE6DF; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums">
+  <div aria-hidden="true" style="height: 50px; flex-shrink: 0; background: rgba(36,30,26,0.94)"></div>
+  <header style="height: 52px; flex-shrink: 0; display: grid; grid-template-columns: 96px 1fr 96px; align-items: center; padding: 0 8px; background: rgba(36,30,26,0.94); border-bottom: 1px solid rgba(255,255,255,0.08)">
+    <a href="MobileTask.dc.html" style="height: 44px; display: flex; align-items: center; gap: 4px; color: #F0965F; text-decoration: none">
+      <svg aria-hidden="true" width="11" height="18" viewBox="0 0 11 18" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 1.5 2 9l7 7.5"></path></svg>Results
+    </a>
+    <span style="text-align: center; font-size: 15px; font-weight: 600">fix-uploads</span>
+    <div style="display: flex; justify-content: flex-end">
+      <button style="height: 44px; padding: 0 6px; border: 0; background: transparent; color: #F0965F; font-size: 16px">Transcript</button>
+    </div>
+  </header>
+
+  <div style="flex: 1; overflow: hidden; padding: 16px; display: flex; flex-direction: column; gap: 18px">
+    <div style="display: flex; align-items: center; gap: 12px">
+      <span aria-hidden="true" style="width: 44px; height: 44px; border-radius: 12px; background: rgba(217,115,58,0.22); color: #F0965F; font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center">UP</span>
+      <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 18px; font-weight: 600">fix-uploads</span><span style="font-size: 14px; color: #A39A91">Implementer · Claude Code · Finished</span></span>
+    </div>
+
+    <p style="margin: 0; font-size: 16px; line-height: 1.5; color: #E3DBD3">Opened two PRs, neither merged. The full suite passes on the uploads PR. The result-files PR has one failing browser test that fails the same way on its base branch.</p>
+
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+      <div style="padding: 10px 12px; border-radius: 12px; background: #241E1A; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #A39A91">Time</span><span style="font-size: 18px; font-weight: 600">11m</span></div>
+      <div style="padding: 10px 12px; border-radius: 12px; background: #241E1A; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #A39A91">Cost</span><span style="font-size: 18px; font-weight: 600">$0.99</span></div>
+      <div style="padding: 10px 12px; border-radius: 12px; background: #241E1A; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #A39A91">Tokens</span><span style="font-size: 18px; font-weight: 600">40k</span></div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <span style="padding: 0 4px; font-size: 13px; font-weight: 600; color: #A39A91">Checks</span>
+      <div style="border-radius: 12px; background: #241E1A; overflow: hidden">
+        <div style="padding: 12px 14px; display: flex; gap: 10px; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 15px"><span aria-hidden="true" style="color: #9BD36B">✓</span><span style="color: #C9C0B7">Full test suite passes on #69</span></div>
+        <div style="padding: 12px 14px; display: flex; gap: 10px; font-size: 15px"><span aria-hidden="true" style="color: #E0B04A">!</span><span style="color: #C9C0B7; line-height: 1.4">#70: 1 failing browser test, the same failure as its base</span></div>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <span style="padding: 0 4px; font-size: 13px; font-weight: 600; color: #A39A91">Pull requests</span>
+      <div style="border-radius: 12px; background: #241E1A; overflow: hidden">
+        <a href="#" style="min-height: 56px; display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid rgba(255,255,255,0.06); color: #EDE6DF; text-decoration: none">
+          <span style="flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0"><span><span style="color: #A39A91">#69</span> Action uploads extraction</span><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; color: #948A80; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">→ release/v0.13.0</span></span>
+          <span style="color: #F0965F">↗</span>
+        </a>
+        <a href="#" style="min-height: 56px; display: flex; align-items: center; gap: 10px; padding: 8px 14px; color: #EDE6DF; text-decoration: none">
+          <span style="flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0"><span><span style="color: #A39A91">#70</span> Result files</span><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; color: #948A80; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">→ feat/multi-agent-generic</span></span>
+          <span style="color: #F0965F">↗</span>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pinned action -->
+  <div style="flex-shrink: 0; padding: 12px 16px 30px; background: rgba(26,21,18,0.96); border-top: 1px solid rgba(255,255,255,0.06); display: flex; gap: 10px">
+    <button style="height: 50px; padding: 0 18px; border-radius: 12px; border: 0; background: rgba(255,255,255,0.09); font-size: 16px">View diff</button>
+    <button style="flex: 1; height: 50px; border-radius: 12px; border: 0; background: #E8834A; color: #1A1512; font-size: 16px; font-weight: 600">Pick this result</button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

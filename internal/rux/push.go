@@ -345,7 +345,7 @@ func pushNoteFor(m *threadMeta, ev json.RawMessage, lastText, lastErr string) *a
 		}
 	case "rux_decision":
 		// The task's orchestrator asks the user to choose (request_decision).
-		n.Kind, n.Body, n.Direct, n.URL = authapi.PushInput, e.Text, true, n.URL+"/results"
+		n.Kind, n.Body, n.Direct = authapi.PushInput, e.Text, true
 	case "rux_status":
 		if e.Status != "failed" && e.Status != "lost" {
 			return nil
@@ -944,7 +944,7 @@ func (s *server) handlePushTest(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 404, "no registered device")
 		return
 	}
-	n := authapi.PushNote{Kind: authapi.PushTest, Title: "rux · " + s.authName(), Body: "Notifications work on this device. Tap to open rux.",
+	n := authapi.PushNote{Kind: authapi.PushTest, Title: s.authName(), Body: "Notifications work on this device. Tap to open the app.",
 		Tag: "rux-test", URL: "#/settings", Authority: s.authName(), TS: time.Now().UnixMilli()}
 	writeJSONResp(w, 200, s.pushSend(n, to))
 }

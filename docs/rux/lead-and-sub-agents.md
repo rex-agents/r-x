@@ -129,7 +129,7 @@ Where you see a task:
 - **The web app** (`#/t/TASK`): the task's total spend against its limit, the roster of agent cards (name,
   role, engine · model, account, workspace, state or summary, the first few fields it reported, estimated
   cost and tokens, budget bar, elapsed), the combined timeline of every agent's messages, with a filter by
-  agent and milestones or every step, and the composer with its **to** picker and **stop all**. `enter` on
+  agent and milestones or every step, and a composer that replies to the parent thread. Use `@name` for a direct message or open the agent chat. **Stop all** is in the Agents section of thread details. `enter` on
   a card, or `open NAME ›`, drills into one agent (`#/t/TASK/a/NAME`): its transcript, a side panel with its
   engine, workspace, spend and result, and a composer that messages it; `[` `]` move between agents and
   `esc` goes back to the task. On a phone the roster folds into one line per agent.
@@ -215,15 +215,8 @@ it for:
 Nothing in rux interprets the fields: a skill or the orchestrator's prompt says which to report (the
 [built-in skills](#built-in-skills) each list theirs). Calling it again replaces the result.
 
-The task's **results** (`#/t/TASK/results`; the **timeline | results** switch flips between it and the
-timeline, and it shows itself once two agents have reported or a question waits) are a table: **one column
-per agent** (name, engine · model, role, workspace), and rows for its summary and status, **every field any
-agent reported** (the union, in the order first reported; "—" where an agent didn't give it), its links,
-its files, **rux's own diff** for an agent with a branch (lines added and deleted and files, read from git
-against the task's base; **view** opens it in the app for a worktree agent, on GitHub otherwise), cost and
-time. On a phone the table scrolls sideways in its own box. `task_results` gives the orchestrator the same
-as text, and the TUI's `r` on the AGENTS block shows it as a compact table (agents as rows, the fields that
-fit as columns).
+Agent results appear in the parent thread as cards. The thread also shows the comparison when
+multiple agents report. `task_results` gives the orchestrator the same data as text.
 
 ### Decisions
 
@@ -310,3 +303,6 @@ managers do its job, and their workers are ordinary threads you can see from any
 `rux --model ...` are unknown commands now, `rux agent` refuses its old flags and prompt words, and `rux view` is a deprecated alias of
 `rux agent`. `rux headless`, the harness's agent loop run inside a thread's guest (the `harness` engine, see
 [serve](serve.md)), stays.
+
+
+In the web composer, type `/` at the start of a message for available skills and workflows. In a task, type `@` at the start to choose an agent from its roster. Use Up and Down to move through the menu, Tab or Enter to insert a suggestion, and Escape to dismiss the menu.

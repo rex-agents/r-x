@@ -358,10 +358,8 @@ func TestTaskDump(t *testing.T) {
 	write("tui-agent-90", m)
 }
 
-// r turns the AGENTS block into the results table: a row per agent that reported, a column per
-// field any of them gave (whatever they are), rux's diff, cost and time; the selected agent's
-// summary; and the orchestrator's question. 1–8 answer it (POST …/decision), x declines.
-func TestTaskCompareTable(t *testing.T) {
+// Decisions stay available while viewing the parent thread and its agent roster.
+func TestTaskDecisionInThread(t *testing.T) {
 	f := newFake(t)
 	ths := taskThreads(taskNow, "web")
 	ag := ths[0].Agents
@@ -377,14 +375,10 @@ func TestTaskCompareTable(t *testing.T) {
 	m.opts.Now = func() time.Time { return taskNow }
 	m.packList = true
 	runCmd(m, m.openConv("t-task", ""))
-	press(m, "r")
 	block := plain(strings.Join(m.agentBlock(m.convW()), "\n"))
-	t.Logf("the results table:\n%s", block)
-	for _, want := range []string{"RESULTS", "sources", "confidence", "transactional", "recommend", "❯ ● impl-claude", "7", "high", "+97 −7", "$1.62",
-		"impl-codex", "medium", "no", "critic", "impl-claude: rounds once",
-		"● asks you: Which becomes the PR?", "1  impl-claude's (suggested) · opens a PR from rux/t-task/impl-claude", "3  Keep going", "x  decline"} {
+	for _, want := range []string{"AGENTS", "Which becomes the PR?", "1  impl-claude's (suggested)", "3  Keep going", "x  decline"} {
 		if !strings.Contains(block, want) {
-			t.Errorf("the table lacks %q:\n%s", want, block)
+			t.Errorf("thread controls lack %q:\n%s", want, block)
 		}
 	}
 	if v := plain(m.View()); !strings.Contains(v, "1-3  answer") || !strings.Contains(v, "x  decline") {
@@ -401,10 +395,7 @@ func TestTaskCompareTable(t *testing.T) {
 	if got := f.stops(); !strings.Contains(got, "t-task/decision:d1::true") {
 		t.Fatalf("decline: %q", got)
 	}
-	press(m, "r")
-	if b := plain(strings.Join(m.agentBlock(m.convW()), "\n")); !strings.Contains(b, "AGENTS") {
-		t.Errorf("r back:\n%s", b)
-	}
+
 }
 
 // An agent's bar says where it works: its workspace in its task's guest (with read access if so),

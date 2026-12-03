@@ -389,7 +389,7 @@ func series[T any](samples []T, at func(T) int64, now time.Time, span time.Durat
 func round1(v float64) float64 { return float64(int(v*10+0.5)) / 10 }
 
 // monitorSpec builds the dashboard.
-func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessage, error) {
+func (s *server) monitorSpec(ctx context.Context, now time.Time, view string) (json.RawMessage, error) {
 	p, err := s.packSource().Pack(ctx)
 	if err != nil {
 		return nil, err
@@ -468,14 +468,17 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 	for _, d := range sp.Days[len(sp.Days)-7:] {
 		week += d
 	}
-	tiles := []any{
-		el("Stat", P{"label": "hosts up", "value": fmt.Sprintf("%d/%d", up, hostsN), "tone": map[bool]string{true: "green", false: "warn"}[up == hostsN]}),
+	hostTile := el("Stat", P{"label": "hosts up", "value": fmt.Sprintf("%d/%d", up, hostsN), "tone": map[bool]string{true: "green", false: "warn"}[up == hostsN]})
+	threadTile := el("Stat", P{"label": "threads working", "value": fmt.Sprintf("%d/%d", working, total)})
+	turnTile := el("Stat", P{"label": "turns today", "value": sp.Days[len(sp.Days)-1], "sub": fmt.Sprintf("%d this week", week)})
+	secondary := []any{
 		el("Stat", P{"label": "devices connected", "value": live, "sub": fmt.Sprintf("%d client%s", len(p.Clients), map[bool]string{true: "", false: "s"}[len(p.Clients) == 1])}),
 		el("Stat", P{"label": "guests running", "value": guestsRunning}),
 		exposedTile(exposedN, publicN),
-		el("Stat", P{"label": "threads working", "value": fmt.Sprintf("%d/%d", working, total)}),
-		el("Stat", P{"label": "turns today", "value": sp.Days[len(sp.Days)-1], "sub": fmt.Sprintf("%d this week", week)}),
 	}
+	tiles := append([]any{hostTile}, secondary...)
+	tiles = append(tiles, threadTile, turnTile)
+	primary := []any{threadTile, turnTile, hostTile}
 	// The fullest disk: when it fills, guests can't start and their disks turn read-only.
 	// A Proxmox node's guest storage counts too.
 	type disk struct {
@@ -498,7 +501,9 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 		if hostsN > 1 {
 			sub += " on " + low.name
 		}
-		tiles = append(tiles, el("Stat", P{"label": "disk free", "value": gb(low.avail), "sub": sub, "tone": diskTone(low.size, low.avail)}))
+		tile := el("Stat", P{"label": "disk free", "value": gb(low.avail), "sub": sub, "tone": diskTone(low.size, low.avail)})
+		tiles = append(tiles, tile)
+		primary = append(primary, tile)
 	}
 	if len(us.Windows) > 0 {
 		w := us.Windows[0]
@@ -508,7 +513,9 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 		} else if w.Utilization >= 70 {
 			tone = "warn"
 		}
-		tiles = append(tiles, el("Stat", P{"label": "subscription · " + w.Name, "value": fmt.Sprintf("%.0f%%", w.Utilization), "tone": tone, "sub": until(w.ResetsAt, now)}))
+		tile := el("Stat", P{"label": "subscription · " + w.Name, "value": fmt.Sprintf("%.0f%%", w.Utilization), "tone": tone, "sub": until(w.ResetsAt, now)})
+		tiles = append(tiles, tile)
+		secondary = append(secondary, tile)
 	}
 
 	// The subscription.
@@ -742,15 +749,40 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 		all = append(all, t)
 	}
 	accountsCard := s.accountsCard(all, s.monAccounts(now)) // nil, so left out, until named accounts exist
-	root := el("Stack", P{"gap": 4},
+	hostGrid := el("Grid", P{"columns": 2, "minWidth": 360}, hostCards...)
+	overview := []any{
 		el("Grid", P{"columns": len(tiles), "minWidth": 140}, tiles...),
 		el("Grid", P{"columns": 2, "minWidth": 360}, subscription, activity),
 		accountsCard,
-		connections,
-		el("Grid", P{"columns": 2, "minWidth": 360}, hostCards...),
-		guestCard,
-		exposureCard)
-	raw, _ := json.Marshal(root)
+	}
+	var projectRank []any
+	for _, project := range pcs {
+		projectRank = append(projectRank, el("Meter", P{"label": fmt.Sprintf("%s · %d", project.name, project.v), "value": project.v, "max": pcs[0].v}))
+	}
+	if len(projectRank) == 0 {
+		projectRank = append(projectRank, el("Text", P{"text": "No project turns yet", "tone": "muted"}))
+	}
+	trend := el("Card", P{"title": "Agent turns per day", "subtitle": "Last 14 days", "anchor": "monitor:daily"},
+		el("Chart", P{"kind": "bar", "labels": dayLabels, "series": []any{P{"name": "turns", "data": dayData}}, "height": 212}))
+	ranking := el("Card", P{"title": "Turns by project", "subtitle": "All time", "anchor": "monitor:ranking"}, el("Stack", P{"gap": 3}, projectRank...))
+	var cards []any
+	switch view {
+	case "overview":
+		cards = []any{
+			el("Grid", P{"columns": len(primary), "minWidth": 140}, primary...),
+			el("Grid", P{"columns": 2, "minWidth": 360}, trend, ranking),
+			accountsCard,
+			el("Grid", P{"columns": len(secondary), "minWidth": 140}, secondary...),
+			subscription,
+		}
+	case "hosts":
+		cards = []any{hostGrid, guestCard}
+	case "network":
+		cards = []any{connections, exposureCard}
+	default:
+		cards = append(overview, connections, hostGrid, guestCard, exposureCard)
+	}
+	raw, _ := json.Marshal(el("Stack", P{"gap": 4}, cards...))
 	return uispec.Normalize(raw)
 }
 
@@ -796,7 +828,7 @@ func monUptime(d time.Duration) string {
 
 // handleMonitor is GET /api/monitor: {"at", "spec"}, the dashboard as a rux ui spec.
 func (s *server) handleMonitor(w http.ResponseWriter, r *http.Request) {
-	spec, err := s.monitorSpec(r.Context(), time.Now())
+	spec, err := s.monitorSpec(r.Context(), time.Now(), r.URL.Query().Get("view"))
 	if err != nil {
 		httpErr(w, 502, err.Error())
 		return

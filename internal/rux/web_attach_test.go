@@ -98,7 +98,7 @@ func TestWebAttachFiles(t *testing.T) {
 		b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": w, "height": h, "deviceScaleFactor": map[bool]float64{true: 2, false: 1}[mobile], "mobile": mobile})
 	}
 	viewport(1280, 800, false)
-	b.navigate(srv.URL + "/#/t/t1")
+	b.navigate(srv.URL + "/?panel&bar&work-panel#/t/t1")
 	attach()
 	b.eval(`document.querySelector("#ftr .ProseMirror").focus()`, nil)
 	b.call("Input.insertText", map[string]any{"text": "Here are the notes, the report and the mockup."})

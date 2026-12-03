@@ -38,9 +38,6 @@ type rosterState struct {
 	// agent's conversation opens this way; typing hands the keys to the composer, esc takes them back.
 	keys  bool
 	cache rosterCache
-	// results: r turned the block into the compare table (compare.go); rsel is its selection.
-	results bool
-	rsel    int
 }
 
 // rosterCache is the block as last drawn, and what it was drawn from.
@@ -356,10 +353,11 @@ func (m *Model) agentBlock(w int) []string {
 	mode, extra := "task", ""
 	if m.convID != task.ID {
 		mode, extra = "agent", m.convID+"|"+task.Title+"|"+agentExtra(task, m.convID)
-	} else if m.roster.results {
-		mode, extra = "results", compareKey(task, m.roster.rsel)
 	} else if sp := task.Spend; sp != nil {
 		extra = fmt.Sprintf("%.2f|%d|%v|%.0f", sp.USD, sp.Tokens, sp.Limit, sp.Pct)
+	}
+	if mode == "task" && task.Decision != nil {
+		extra += fmt.Sprintf("%+v", *task.Decision)
 	}
 	keys := m.roster.keys && (m.tab == tabThread || m.dockFocus) // docked, the list may have them
 	key := rosterKey(mode, rows, w, m.roster.sel, keys, extra)
@@ -368,10 +366,8 @@ func (m *Model) agentBlock(w int) []string {
 		return c.lines
 	}
 	c.key, c.renders = key, c.renders+1
-	if mode == "results" {
-		c.lines = drawCompare(m.taskResults(task), task, w, m.roster.rsel, keys)
-	} else if mode == "task" {
-		c.lines = drawRoster(rows, w, m.roster.sel, keys, task.Spend)
+	if mode == "task" {
+		c.lines = append(drawDecision(task.Decision, w), drawRoster(rows, w, m.roster.sel, keys, task.Spend)...)
 	} else {
 		c.lines = drawAgentBar(task, rows, m.convID, w)
 	}
@@ -627,20 +623,13 @@ func (m *Model) agentKey(k tea.KeyMsg) (bool, tea.Cmd) {
 	}
 	inAgent := m.convID != task.ID
 	n := len(task.Agents) + 1
-	if !inAgent && m.roster.results {
-		if ok, cmd := m.compareKeyPress(task, s); ok {
+	if !inAgent && task.Decision != nil {
+		if ok, cmd := m.decisionKey(task, s); ok {
 			m.repaint()
 			return true, cmd
 		}
 	}
 	switch s {
-	case "r":
-		if inAgent || len(task.Agents) == 0 {
-			break
-		}
-		m.roster.results, m.roster.rsel = true, 0
-		m.repaint()
-		return true, nil
 	case "up", "k", "down", "j":
 		if inAgent {
 			return false, nil // the transcript scrolls
@@ -770,14 +759,11 @@ func (m *Model) agentChips(back string) []string {
 	if !m.roster.keys {
 		return []string{chip("enter", "send"), chip("@name", "one agent"), chip("esc", "agents"), chip("tab", "list"), chip("ctrl+c", "quit")}
 	}
-	if m.convID == task.ID && m.roster.results {
-		if task.Decision != nil {
-			return []string{chip("1-"+strconv.Itoa(len(task.Decision.Options)), "answer"), chip("x", "decline"), chip("↑↓", "agent"), chip("enter", "open agent"), chip("r", "agents")}
-		}
-		return []string{chip("↑↓", "agent"), chip("enter", "open agent"), chip("r", "agents"), chip("esc", "back")}
+	if m.convID == task.ID && task.Decision != nil {
+		return []string{chip("1-"+strconv.Itoa(len(task.Decision.Options)), "answer"), chip("x", "decline"), chip("↑↓", "agent"), chip("enter", "open agent"), chip("esc", back)}
 	}
 	if m.convID != task.ID {
 		return []string{chip("[ ]", "prev/next agent"), chip("x", "interrupt"), chip("esc", "back to the task"), chip("enter", "message it"), chip("↑↓", "scroll")}
 	}
-	return []string{chip("↑↓", "agent"), chip("enter", "open agent"), chip("@", "message one"), chip("x", "interrupt one"), chip("r", "results"), chip("esc", back), chip("ctrl+c", "quit")}
+	return []string{chip("↑↓", "agent"), chip("enter", "open agent"), chip("@", "message one"), chip("x", "interrupt one"), chip("esc", back), chip("ctrl+c", "quit")}
 }

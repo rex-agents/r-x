@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>rux mobile — thread</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#F0965F}a:hover{color:#F7B48A}
+button{font:inherit;color:inherit;cursor:default}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; display: flex; flex-direction: column; background: #1A1512; font-family: -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif; font-size: 16px; color: #EDE6DF; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums">
+  <div aria-hidden="true" style="height: 50px; flex-shrink: 0; background: rgba(36,30,26,0.94)"></div>
+
+  <!-- Nav bar -->
+  <header style="height: 52px; flex-shrink: 0; display: grid; grid-template-columns: 88px 1fr 88px; align-items: center; padding: 0 8px; background: rgba(36,30,26,0.94); border-bottom: 1px solid rgba(255,255,255,0.08)">
+    <a href="MobileToday.dc.html" style="height: 44px; display: flex; align-items: center; gap: 4px; color: #F0965F; text-decoration: none; font-size: 16px">
+      <svg aria-hidden="true" width="11" height="18" viewBox="0 0 11 18" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 1.5 2 9l7 7.5"></path></svg>Today
+    </a>
+    <div style="display: flex; flex-direction: column; align-items: center; min-width: 0">
+      <span style="font-size: 15px; font-weight: 600; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">Security audit v0.13.0</span>
+      <span style="font-size: 12px; color: #A39A91">Ready · release/v0.13.0</span>
+    </div>
+    <div style="display: flex; justify-content: flex-end">
+      <button aria-label="Details" onClick="{{openSheet}}" style="width: 44px; height: 44px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; color: #F0965F">
+        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="6.5"></circle><path d="M8 7.2v4M8 4.8v.4"></path></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Conversation -->
+  <div style="flex: 1; overflow: hidden; padding: 16px 16px 0; display: flex; flex-direction: column; gap: 14px">
+    <p style="margin: 0; font-size: 16px; line-height: 1.5; color: #E3DBD3">Two PRs are open for you to review, three fixes are running, and the rest of the audit is queued.</p>
+
+    <article style="border-radius: 12px; background: #241E1A; border: 1px solid rgba(255,255,255,0.08); padding: 14px; display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #A39A91">
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="#9BD36B" stroke-width="1.4"><circle cx="4" cy="3.5" r="1.5"></circle><circle cx="4" cy="12.5" r="1.5"></circle><circle cx="12" cy="12.5" r="1.5"></circle><path d="M4 5v6M12 11V6.5a2 2 0 0 0-2-2H7.5"></path></svg>
+        <span>r-x</span><span style="color: #EDE6DF; font-weight: 600">#66</span>
+        <div style="flex: 1"></div>
+        <span style="font-size: 12px; font-weight: 500; color: #B6E08F; background: rgba(155,211,107,0.14); padding: 2px 8px; border-radius: 9px">Open</span>
+      </div>
+      <div style="font-size: 15px; font-weight: 600; line-height: 1.4">Check Origin and Content-Type on the web app; review proxy and screenshot browser hardening</div>
+      <div style="font-size: 13px; color: #A39A91"><span style="color: #B6E08F">+779</span> <span style="color: #F08A7E">−31</span> · 25 files · ✓ 5 checks</div>
+      <div style="display: flex; gap: 8px; margin-top: 4px">
+        <button style="flex: 1; height: 40px; border-radius: 10px; border: 0; background: rgba(255,255,255,0.09); font-size: 15px">Review diff</button>
+        <a href="#" style="flex: 1; height: 40px; border-radius: 10px; background: rgba(255,255,255,0.09); display: flex; align-items: center; justify-content: center; text-decoration: none; font-size: 15px">GitHub ↗</a>
+      </div>
+    </article>
+
+    <div style="border-radius: 12px; background: #241E1A; overflow: hidden">
+      <sc-for list="{{running}}" as="r" hint-placeholder-count="3">
+        <div style="min-height: 50px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: {{r.divider}}">
+          <span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #9BD36B"></span>
+          <span style="flex: 1; font-weight: 500">{{r.name}}</span>
+          <span style="font-size: 14px; color: #A39A91">{{r.status}}</span>
+        </div>
+      </sc-for>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <span style="font-size: 13px; color: #948A80">Claude · 1:35 AM</span>
+      <p style="margin: 0; font-size: 16px; line-height: 1.5; color: #E3DBD3"><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 14px; background: rgba(255,255,255,0.06); padding: 1px 5px; border-radius: 4px">fix-pack</span> ended its turn while its tests were still running. It hasn’t opened its PR yet, so nothing changes for now.</p>
+    </div>
+  </div>
+
+  <!-- Composer sheet: collapsed shows attach + prompt; tapping expands it with the controls inside -->
+  <section aria-label="Composer" style="flex-shrink: 0; position: relative; z-index: 2; margin-top: -14px; border-radius: 24px 24px 0 0; background: #2A231E; border-top: 1px solid rgba(255,255,255,0.10); box-shadow: 0 -10px 30px rgba(0,0,0,0.35); padding: 8px 16px 30px; display: flex; flex-direction: column; gap: 10px">
+    <button aria-label="{{sheetToggleLabel}}" onClick="{{toggleComposer}}" style="align-self: center; width: 60px; height: 14px; border: 0; padding: 0; background: transparent; display: flex; align-items: center; justify-content: center"><span aria-hidden="true" style="width: 36px; height: 5px; border-radius: 3px; background: rgba(255,255,255,0.22)"></span></button>
+    <sc-if value="{{composerClosed}}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; align-items: center; gap: 12px; padding-bottom: 6px">
+        <button aria-label="Attach" style="width: 44px; height: 44px; flex-shrink: 0; border: 0; border-radius: 22px; background: rgba(232,131,74,0.16); display: flex; align-items: center; justify-content: center; color: #F0965F">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M13.5 7.5 8 13a3.5 3.5 0 0 1-5-5l5.5-5.5a2.3 2.3 0 0 1 3.3 3.3L6.3 11.3a1.2 1.2 0 0 1-1.7-1.7L9.5 4.7"></path></svg>
+        </button>
+        <button onClick="{{openComposer}}" style="flex: 1; height: 44px; border: 0; background: transparent; text-align: left; font-size: 17px; color: #948A80">Reply to Security audit…</button>
+      </div>
+    </sc-if>
+    <sc-if value="{{composerOpen}}" hint-placeholder-val="{{ false }}">
+      <label for="sheet-input" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Message</label>
+      <textarea id="sheet-input" placeholder="Reply to Security audit…" style="min-height: 112px; resize: none; border: 0; background: transparent; outline: none; font: inherit; font-size: 17px; line-height: 1.45; color: #EDE6DF; padding: 0"></textarea>
+      <div style="display: flex; align-items: center; gap: 8px">
+        <button aria-label="Attach" style="width: 40px; height: 40px; flex-shrink: 0; border: 0; border-radius: 20px; background: rgba(232,131,74,0.16); display: flex; align-items: center; justify-content: center; color: #F0965F">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M13.5 7.5 8 13a3.5 3.5 0 0 1-5-5l5.5-5.5a2.3 2.3 0 0 1 3.3 3.3L6.3 11.3a1.2 1.2 0 0 1-1.7-1.7L9.5 4.7"></path></svg>
+        </button>
+        <button style="height: 36px; display: flex; align-items: center; gap: 5px; padding: 0 12px; border: 0; border-radius: 18px; background: rgba(255,255,255,0.08); font-size: 14px; color: #C9C0B7">Opus 5.5
+          <svg aria-hidden="true" width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="#948A80" stroke-width="1.3"><path d="M3 4 5 2l2 2M3 6l2 2 2-2"></path></svg></button>
+        <button style="height: 36px; display: flex; align-items: center; gap: 5px; padding: 0 12px; border: 0; border-radius: 18px; background: rgba(255,255,255,0.08); font-size: 14px; color: #C9C0B7">Effort
+          <svg aria-hidden="true" width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="#948A80" stroke-width="1.3"><path d="M3 4 5 2l2 2M3 6l2 2 2-2"></path></svg></button>
+        <div style="flex: 1"></div>
+        <button aria-label="Send" style="width: 40px; height: 40px; border: 0; border-radius: 50%; background: #E8834A; display: flex; align-items: center; justify-content: center; color: #1A1512">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"></path></svg>
+        </button>
+      </div>
+    </sc-if>
+  </section>
+
+  <!-- Details sheet -->
+  <sc-if value="{{sheet}}" hint-placeholder-val="{{ false }}">
+    <div aria-hidden="true" onClick="{{closeSheet}}" style="position: absolute; inset: 0; background: rgba(0,0,0,0.45)"></div>
+    <div role="dialog" aria-label="Thread details" style="position: absolute; left: 0; right: 0; bottom: 0; height: 520px; border-radius: 14px 14px 0 0; background: #2A231E; box-shadow: 0 -10px 40px rgba(0,0,0,0.5); display: flex; flex-direction: column">
+      <div aria-hidden="true" style="align-self: center; width: 36px; height: 5px; border-radius: 3px; background: rgba(255,255,255,0.25); margin: 8px 0 4px"></div>
+      <div style="display: flex; align-items: center; padding: 4px 16px 10px">
+        <span style="flex: 1; font-size: 17px; font-weight: 600">Details</span>
+        <button onClick="{{closeSheet}}" style="height: 44px; border: 0; background: transparent; color: #F0965F; font-size: 16px; font-weight: 600">Done</button>
+      </div>
+      <div style="flex: 1; overflow: hidden; padding: 0 16px 30px; display: flex; flex-direction: column; gap: 18px">
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <span style="padding: 0 4px; font-size: 13px; font-weight: 600; color: #A39A91">Agents · 2 working</span>
+          <div style="border-radius: 12px; background: #1F1915; overflow: hidden">
+            <sc-for list="{{agents}}" as="a" hint-placeholder-count="4">
+              <div style="min-height: 46px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid rgba(255,255,255,0.05)">
+                <span aria-hidden="true" style="{{a.dot}}"></span>
+                <span style="flex: 1; color: {{a.color}}">{{a.name}}</span>
+                <span style="font-size: 14px; color: #948A80">{{a.state}}</span>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <span style="padding: 0 4px; font-size: 13px; font-weight: 600; color: #A39A91">Host</span>
+          <div style="border-radius: 12px; background: #1F1915; padding: 4px 14px">
+            <div style="min-height: 42px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.05)"><span style="color: #A39A91">Machine</span><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px">rv-host-a8bfc3e6fc5b</span></div>
+            <div style="min-height: 42px; display: flex; align-items: center; justify-content: space-between"><span style="color: #A39A91">CPUs</span><span>4</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const cOpen = (this.state && this.state.composer != null) ? this.state.composer : false;
+    const composerVals = { composerOpen: cOpen, composerClosed: !cOpen, sheetToggleLabel: cOpen ? 'Collapse composer' : 'Expand composer', openComposer: () => this.setState({ composer: true }), toggleComposer: () => this.setState({ composer: !cOpen }) };
+    const live = 'width: 8px; height: 8px; border-radius: 50%; background: #9BD36B';
+    const off = 'width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid #948A80; box-sizing: border-box';
+    const run = [['fix-pack', 'Tests running'], ['fix-disk', 'Working · 11m'], ['fix-uploads', 'Working · 7m']];
+    return {
+      ...composerVals,
+      sheet: !!(this.state && this.state.sheet),
+      openSheet: () => this.setState({ sheet: true }),
+      closeSheet: () => this.setState({ sheet: false }),
+      running: run.map(([name, status], i) => ({ name, status, divider: i < run.length - 1 ? '1px solid rgba(255,255,255,0.06)' : '0' })),
+      agents: [
+        { name: 'fix-disk', dot: live, color: '#EDE6DF', state: '11m' },
+        { name: 'fix-uploads', dot: live, color: '#EDE6DF', state: '7m' },
+        { name: 'fix-pack', dot: live, color: '#EDE6DF', state: 'Idle' },
+        { name: '4 removed', dot: off, color: '#A39A91', state: '' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

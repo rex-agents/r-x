@@ -7,6 +7,8 @@ sidebar:
 
 The list in the web app and the authority TUI has two views. **Daily**, the default, shows today: today's lead, the projects with threads today, and earlier days one row each. **All time** is the full list: the lead, every project and every thread.
 
+The Work view switcher offers Daily (calendar), All time (list), and Tree. On desktop, it sits beside the sidebar collapse button. The expand button appears beside the toolbar title when the sidebar is collapsed. Drag the sidebar or thread details divider to resize it. You can also focus a divider and use the arrow keys. Widths are saved in the browser. New project, Monitor, and Settings sit in the sidebar footer. Expanding an Earlier day groups its threads by project.
+
 Pick one with the filter button at the top right of the list (`y` in the list, in the web app and the TUI), in the web app's settings, or from a terminal:
 
 ```

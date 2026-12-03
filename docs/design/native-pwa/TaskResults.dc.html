@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>rux — task results</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#F0965F}a:hover{color:#F7B48A}
+button{font:inherit;color:inherit;cursor:default}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; box-sizing: border-box; display: flex; flex-direction: column; background: #1A1512; border-radius: 12px; overflow: hidden; border: 1px solid rgba(255,255,255,0.12); font-family: -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif; font-size: 13px; color: #EDE6DF; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums">
+
+  <header style="height: 52px; flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 20px; background: rgba(43,36,31,0.92); border-bottom: 1px solid rgba(0,0,0,0.5)">
+    <span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 50%; background: #FF5F57"></span>
+    <span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 50%; background: #FEBC2E"></span>
+    <span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 50%; background: #28C840"></span>
+    <a href="Main.dc.html" aria-label="Back to threads" style="margin-left: 12px; width: 28px; height: 28px; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #C9C0B7">
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 3 5 8l5 5"></path></svg>
+    </a>
+    <div style="display: flex; flex-direction: column; gap: 1px; min-width: 0">
+      <div style="display: flex; align-items: center; gap: 8px">
+        <span style="font-size: 14px; font-weight: 600">Security audit v0.13.0</span>
+        <span style="font-size: 11px; font-weight: 500; color: #B6E08F; background: rgba(155,211,107,0.14); padding: 2px 7px; border-radius: 9px">3 of 10 working</span>
+        <span style="font-size: 11px; font-weight: 500; color: #F2CB72; background: rgba(224,176,74,0.16); padding: 2px 7px; border-radius: 9px">Needs your pick</span>
+      </div>
+      <span style="font-size: 11.5px; color: #A39A91">rex-agents/r-x · release/v0.13.0 · $20.17 est. · 1.3h</span>
+    </div>
+    <div style="flex: 1"></div>
+    <div role="tablist" aria-label="Task view" style="display: flex; padding: 2px; border-radius: 7px; background: rgba(255,255,255,0.07)">
+      <a role="tab" aria-selected="false" href="TaskTimeline.dc.html" style="height: 24px; padding: 0 14px; display: flex; align-items: center; border-radius: 5px; font-size: 12.5px; color: #C9C0B7; text-decoration: none">Timeline</a>
+      <button role="tab" aria-selected="true" style="height: 24px; padding: 0 14px; border: 0; border-radius: 5px; background: rgba(255,255,255,0.16); box-shadow: 0 1px 2px rgba(0,0,0,0.35); font-size: 12.5px; font-weight: 500">Results</button>
+    </div>
+    <div style="flex: 1"></div>
+    <button style="height: 28px; padding: 0 10px; border: 0; border-radius: 7px; background: rgba(255,255,255,0.07); font-size: 12.5px">Auto-pick settings…</button>
+    <div aria-hidden="true" style="width: 1px; height: 20px; background: rgba(255,255,255,0.1)"></div>
+    <button style="height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; font-size: 12.5px; color: #F08A7E">
+      <svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12" fill="currentColor"><rect x="1.5" y="1.5" width="9" height="9" rx="1.5"></rect></svg>
+      Stop all
+    </button>
+  </header>
+
+  <div style="flex: 1; display: flex; min-height: 0">
+    <!-- Results table -->
+    <section aria-label="Agent results" style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+      <div role="table" aria-label="Agent results" style="display: flex; flex-direction: column">
+        <div role="row" style="display: grid; grid-template-columns: 2fr 1fr 1.2fr 1.2fr 0.6fr 0.6fr; gap: 12px; padding: 8px 20px; border-bottom: 1px solid rgba(255,255,255,0.08); background: #1F1915; font-size: 11.5px; font-weight: 500; color: #A39A91">
+          <span role="columnheader">Agent</span><span role="columnheader">Status</span><span role="columnheader">Tests</span><span role="columnheader">Output</span><span role="columnheader" style="text-align: right">Time</span><span role="columnheader" style="text-align: right">Cost</span>
+        </div>
+        <sc-for list="{{rows}}" as="r" hint-placeholder-count="10">
+          <div role="row" aria-selected="{{r.selected}}" onClick="{{r.pick}}" style="display: grid; grid-template-columns: 2fr 1fr 1.2fr 1.2fr 0.6fr 0.6fr; gap: 12px; align-items: center; padding: 0 20px; height: 52px; background: {{r.bg}}; border-bottom: 1px solid rgba(255,255,255,0.04)">
+            <span role="cell" style="display: flex; align-items: center; gap: 10px; min-width: 0">
+              <span aria-hidden="true" style="width: 26px; height: 26px; flex-shrink: 0; border-radius: 7px; background: {{r.avBg}}; color: {{r.avFg}}; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{r.mono}}</span>
+              <span style="display: flex; flex-direction: column; min-width: 0"><span style="font-weight: 500">{{r.label}}</span><span style="font-size: 11px; color: #948A80">{{r.role}} · {{r.engine}}</span></span>
+            </span>
+            <span role="cell" style="display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: {{r.dot}}"></span><span style="color: #C9C0B7">{{r.status}}</span></span>
+            <span role="cell" style="display: flex; align-items: center; gap: 6px; color: {{r.testColor}}"><span aria-hidden="true">{{r.testGlyph}}</span>{{r.tests}}</span>
+            <span role="cell" style="color: #C9C0B7; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">{{r.output}}</span>
+            <span role="cell" style="text-align: right; color: #C9C0B7">{{r.time}}</span>
+            <span role="cell" style="text-align: right; color: #C9C0B7">{{r.cost}}</span>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+
+    <!-- Detail -->
+    <aside aria-label="Result detail" style="width: 520px; flex-shrink: 0; border-left: 1px solid rgba(0,0,0,0.45); background: #1F1915; display: flex; flex-direction: column">
+      <div style="padding: 18px 22px 14px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid rgba(255,255,255,0.06)">
+        <span aria-hidden="true" style="width: 36px; height: 36px; border-radius: 9px; background: {{d.avBg}}; color: {{d.avFg}}; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{d.mono}}</span>
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+          <span style="font-size: 16px; font-weight: 600">{{d.label}}</span>
+          <span style="font-size: 12px; color: #A39A91">{{d.role}} · {{d.engine}} · {{d.status}}</span>
+        </div>
+      </div>
+
+      <div style="flex: 1; overflow: hidden; padding: 16px 22px; display: flex; flex-direction: column; gap: 18px">
+        <p style="margin: 0; font-size: 13.5px; line-height: 1.6; color: #E3DBD3">{{d.summary}}</p>
+
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 11.5px; font-weight: 600; color: #948A80">Checks</span>
+          <div style="border-radius: 9px; background: #241E1A; border: 1px solid rgba(255,255,255,0.07)">
+            <sc-for list="{{d.checks}}" as="c" hint-placeholder-count="2">
+              <div style="display: flex; gap: 10px; padding: 9px 12px; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 12.5px">
+                <span aria-hidden="true" style="color: {{c.color}}; width: 12px">{{c.glyph}}</span>
+                <span style="flex: 1; color: #C9C0B7; line-height: 1.45">{{c.text}}</span>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+
+        <sc-if value="{{d.hasPrs}}" hint-placeholder-val="{{ true }}">
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <span style="font-size: 11.5px; font-weight: 600; color: #948A80">Pull requests</span>
+            <div style="border-radius: 9px; background: #241E1A; border: 1px solid rgba(255,255,255,0.07)">
+              <sc-for list="{{d.prs}}" as="p" hint-placeholder-count="2">
+                <div style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid rgba(255,255,255,0.05)">
+                  <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#9BD36B" stroke-width="1.4"><circle cx="4" cy="3.5" r="1.5"></circle><circle cx="4" cy="12.5" r="1.5"></circle><circle cx="12" cy="12.5" r="1.5"></circle><path d="M4 5v6M12 11V6.5a2 2 0 0 0-2-2H7.5"></path></svg>
+                  <span style="flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0"><span><span style="color: #A39A91">#{{p.num}}</span> {{p.title}}</span><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10.5px; color: #948A80; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">{{p.branch}}</span></span>
+                  <a href="#" style="font-size: 12px; text-decoration: none">Open ↗</a>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </sc-if>
+
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+          <div style="padding: 10px 12px; border-radius: 9px; background: #241E1A; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 11px; color: #A39A91">Time</span><span style="font-size: 16px; font-weight: 600">{{d.time}}</span></div>
+          <div style="padding: 10px 12px; border-radius: 9px; background: #241E1A; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 11px; color: #A39A91">Cost (est.)</span><span style="font-size: 16px; font-weight: 600">{{d.cost}}</span></div>
+          <div style="padding: 10px 12px; border-radius: 9px; background: #241E1A; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 11px; color: #A39A91">Tokens</span><span style="font-size: 16px; font-weight: 600">{{d.tokens}}</span></div>
+        </div>
+      </div>
+
+      <div style="padding: 14px 22px; border-top: 1px solid rgba(255,255,255,0.06); display: flex; gap: 8px">
+        <button style="height: 30px; padding: 0 14px; border-radius: 7px; border: 0; background: rgba(255,255,255,0.1); font-size: 12.5px">Transcript</button>
+        <button style="height: 30px; padding: 0 14px; border-radius: 7px; border: 0; background: rgba(255,255,255,0.1); font-size: 12.5px">View diff</button>
+        <div style="flex: 1"></div>
+        <button style="height: 30px; padding: 0 16px; border-radius: 7px; border: 0; background: #E8834A; color: #1A1512; font-size: 12.5px; font-weight: 600">Pick this result</button>
+      </div>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const sel = (this.state && this.state.sel) || 'fix-uploads';
+    const C = { bg: 'rgba(217,115,58,0.22)', fg: '#F0965F' }, X = { bg: 'rgba(90,147,230,0.22)', fg: '#8DB6F0' };
+    const ok = { color: '#9BD36B', glyph: '✓' }, warn = { color: '#E0B04A', glyph: '!' }, run = { color: '#A39A91', glyph: '…' }, none = { color: '#948A80', glyph: '–' };
+    const R = (label, role, codex, state, tests, tk, output, time, cost, tokens, summary, checks, prs) => ({ label, role, codex, state, tests, tk, output, time, cost, tokens, summary, checks, prs: prs || [] });
+    const data = [
+      R('fix-uploads', 'Implementer', false, 'Finished', 'Pass · 1 known fail', warn, 'PRs #69, #70', '11m', '$0.99', '40k',
+        'Opened two PRs, neither merged. The full test suite passes on the uploads PR. The result-files PR has one failing browser test, and it fails the same way on feat/multi-agent-generic without this change.',
+        [{ ...ok, text: 'Full test suite passes on #69' }, { ...warn, text: '#70: 1 failing browser test, the same failure as its base branch' }],
+        [{ num: 69, title: 'Action uploads extraction', branch: 'fix/v0.13-upload-extraction → release/v0.13.0' }, { num: 70, title: 'Result files', branch: 'fix/v0.13-result-files → feat/multi-agent-generic' }]),
+      R('fix-origin', 'Implementer', false, 'Finished', 'Passed', ok, 'PR #66', '15m', '$1.53', '61k', 'Checks Origin and Content-Type on the web app, and reviews proxy Origin and screenshot browser network hardening.', [{ ...ok, text: 'go test ./... passed' }], [{ num: 66, title: 'Cross-site request checks', branch: 'fix/v0.13-request-origin → release/v0.13.0' }]),
+      R('fix-events', 'Implementer', false, 'Finished', 'Passed', ok, 'PR #67', '18m', '$1.87', '75k', 'Hardens runner events, URL checks and CSP.', [{ ...ok, text: 'go vet and tests passed' }], [{ num: 67, title: 'Runner events, URL checks, CSP', branch: '→ release/v0.13.0' }]),
+      R('fix-pack', 'Implementer', false, 'Finished', 'Passed', ok, 'Branch pushed', '30m', '$3.29', '132k', 'Hardened the pack and quorum protocol. Ended its turn while the full suite was still running.', [{ ...ok, text: 'Targeted package tests passed' }, { ...run, text: 'Full suite result not reported' }]),
+      R('audit-claude', 'Security auditor', false, 'Finished', 'Not run', none, 'Audit report', '34m', '$5.95', '239k', 'Read-only audit of release/v0.13.0. Its private report seeded the fix agents.', [{ ...none, text: 'Read-only: no tests run' }]),
+      R('audit-codex', 'Security auditor', true, 'Finished', 'Not run', none, 'Audit report', '4m', '—', '—', 'Private audit report shared with the orchestrator. Diff not reported.', [{ ...none, text: 'Read-only: no tests run' }]),
+      R('fix-disk', 'Implementer', false, 'Working', 'Running', run, '—', '23m', '$2.38', '95k', 'Still working.', [{ ...run, text: 'In progress' }]),
+      R('fix-review', 'Implementer', false, 'Working', 'Running', run, '—', '9m', '$1.00', '40k', 'Still working.', [{ ...run, text: 'In progress' }]),
+      R('fix-tokens', 'Implementer', false, 'Working', 'Running', run, '—', '8m', '$0.89', '36k', 'Still working.', [{ ...run, text: 'In progress' }])
+    ];
+    const dress = (a) => {
+      const e = a.codex ? X : C;
+      return { ...a, mono: a.label.replace('fix-', '').replace('audit-', '').slice(0, 2).toUpperCase(), avBg: e.bg, avFg: e.fg,
+        engine: a.codex ? 'Codex' : 'Claude Code', status: a.state,
+        dot: a.state === 'Working' ? '#9BD36B' : '#6E645C', testColor: a.tk.color, testGlyph: a.tk.glyph };
+    };
+    const rows = data.map((a) => ({ ...dress(a), selected: a.label === sel ? 'true' : 'false', bg: a.label === sel ? 'rgba(232,131,74,0.18)' : 'transparent', pick: () => this.setState({ sel: a.label }) }));
+    const d = dress(data.find((a) => a.label === sel));
+    return { rows, d: { ...d, hasPrs: d.prs.length > 0 } };
+  }
+}
+</script>
+</body>
+</html>

@@ -36,7 +36,7 @@ func TestMonitorSpec(t *testing.T) {
 		s.mon.record(p, now.Add(time.Duration(i-5)*time.Minute))
 	}
 	s.SetPackSource(staticPack{p})
-	raw, err := s.monitorSpec(context.Background(), now)
+	raw, err := s.monitorSpec(context.Background(), now, "")
 	if err != nil {
 		t.Fatal(err)
 	}

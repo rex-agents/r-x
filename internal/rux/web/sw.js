@@ -73,7 +73,7 @@ async function fonts(req) {
 
 self.addEventListener("push", (e) => {
   let n = {};
-  try { n = e.data ? e.data.json() : {}; } catch { n = { title: "rux", body: e.data?.text() || "" }; }
+  try { n = e.data ? e.data.json() : {}; } catch { n = { title: "Work", body: e.data?.text() || "" }; }
   e.waitUntil(show(n));
 });
 
@@ -85,7 +85,7 @@ async function show(n) {
   for (const c of wins) c.postMessage({ type: "push", note: n, shown: !onScreen });
   if (onScreen && n.kind !== "test") return;
   const icon = new URL("icons/icon-192.png", self.registration.scope).href;
-  await self.registration.showNotification(n.title || "rux", {
+  await self.registration.showNotification(n.title || "Work", {
     body: n.body || "", tag: n.tag || "rux", renotify: true, icon, badge: icon,
     timestamp: n.ts || Date.now(), requireInteraction: n.kind === "input",
     data: { url: route, thread: n.thread, project: n.project, kind: n.kind },

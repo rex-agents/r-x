@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>rux — task agents pane</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#F0965F}a:hover{color:#F7B48A}
+button{font:inherit;color:inherit;cursor:default}
+</style>
+</helmet>
+<nav aria-label="Agents in this task" style="width: 280px; height: 848px; box-sizing: border-box; display: flex; flex-direction: column; background: #1F1915; border-right: 1px solid rgba(0,0,0,0.45); font-family: -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif; font-size: 13px; color: #EDE6DF; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums">
+  <div style="flex: 1; overflow: hidden; padding: 10px 10px 0; display: flex; flex-direction: column; gap: 1px">
+    <a href="TaskTimeline.dc.html" style="height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 7px; background: {{allBg}}; color: #EDE6DF; text-decoration: none">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#C9C0B7" stroke-width="1.3"><circle cx="5" cy="5" r="2"></circle><circle cx="11" cy="5" r="2"></circle><circle cx="5" cy="11" r="2"></circle><circle cx="11" cy="11" r="2"></circle></svg>
+      <span style="flex: 1; font-weight: 500">All agents</span>
+      <span style="font-size: 11.5px; color: #A39A91">10</span>
+    </a>
+
+    <sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
+      <div style="padding: 12px 10px 4px; display: flex; justify-content: space-between; font-size: 11px; font-weight: 600; color: #948A80"><span>{{g.title}}</span><span style="font-weight: 500">{{g.count}}</span></div>
+      <sc-for list="{{g.items}}" as="a" hint-placeholder-count="3">
+        <a href="{{a.href}}" style="display: flex; gap: 10px; padding: {{a.pad}}; border-radius: 7px; background: {{a.bg}}; color: #EDE6DF; text-decoration: none">
+          <span aria-hidden="true" style="position: relative; width: 26px; height: 26px; flex-shrink: 0; border-radius: 7px; background: {{a.avBg}}; color: {{a.avFg}}; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{a.mono}}<span style="position: absolute; right: -2px; bottom: -2px; width: 8px; height: 8px; border-radius: 50%; background: {{a.dot}}; box-shadow: 0 0 0 2px #1F1915"></span></span>
+          <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+            <span style="display: flex; align-items: baseline; gap: 6px">
+              <span style="font-weight: 500; color: {{a.nameColor}}">{{a.label}}</span>
+              <span style="font-size: 11px; color: #948A80; flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">{{a.role}}</span>
+              <span style="font-size: 11px; color: #948A80">{{a.time}}</span>
+            </span>
+            <sc-if value="{{a.hasActivity}}" hint-placeholder-val="{{ true }}">
+              <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: #A39A91; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">{{a.activity}}</span>
+            </sc-if>
+          </span>
+        </a>
+      </sc-for>
+    </sc-for>
+  </div>
+
+  <div style="padding: 12px 16px 14px; border-top: 1px solid rgba(255,255,255,0.06); display: flex; flex-direction: column; gap: 8px; font-size: 12px">
+    <div style="display: flex; justify-content: space-between; color: #A39A91"><span>Shared guest</span><span style="color: #C9C0B7">7 of 8 GiB</span></div>
+    <div aria-hidden="true" style="height: 5px; border-radius: 3px; background: rgba(255,255,255,0.08)"><div style="width: 87%; height: 5px; border-radius: 3px; background: #E0B04A"></div></div>
+    <div style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: #948A80">rv-host-a8bfc3e6fc5b</div>
+    <div style="display: flex; align-items: center; gap: 6px; color: #A39A91">
+      <span style="color: #EDE6DF; font-weight: 600">$20.19</span><span>est. · 810k tok · 1.3h</span>
+      <div style="flex: 1"></div>
+      <button style="border: 0; background: transparent; padding: 0; font-size: 12px; color: #F0965F">Set limit…</button>
+    </div>
+  </div>
+</nav>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"selected":{"editor":"enum","options":["all","orchestrator","fix-disk","fix-review","fix-tokens","fix-uploads"],"default":"all"},"$preview":{"width":280,"height":848}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const sel = this.props.selected ?? 'all';
+    const C = { bg: 'rgba(217,115,58,0.22)', fg: '#F0965F' }, X = { bg: 'rgba(90,147,230,0.22)', fg: '#8DB6F0' };
+    const A = (label, role, eng, state, time, activity) => ({ label, role, eng, state, time, activity });
+    const href = (l) => l === 'fix-tokens' ? 'AgentThread.dc.html' : '#';
+    const row = (a) => {
+      const on = a.label === sel, live = a.state === 'working', done = a.state === 'done';
+      const e = a.eng === 'codex' ? X : C;
+      return { ...a, href: href(a.label), mono: a.label.replace('fix-', '').replace('audit-', '').slice(0, 2).toUpperCase(),
+        avBg: e.bg, avFg: e.fg,
+        dot: live ? '#9BD36B' : done ? '#6E645C' : '#C9C0B7',
+        bg: on ? 'rgba(232,131,74,0.22)' : 'transparent',
+        nameColor: done && !on ? '#A39A91' : '#EDE6DF',
+        hasActivity: !!a.activity, pad: a.activity ? '7px 10px' : '6px 10px' };
+    };
+    const working = [
+      A('fix-disk', 'implementer', 'claude', 'working', '23m', 'for i in $(seq 1 10)…'),
+      A('fix-review', 'implementer', 'claude', 'working', '9m', 'timeout 20 git cred…'),
+      A('fix-tokens', 'implementer', 'claude', 'working', '8m', 'sed -n 300,420p int…')
+    ];
+    const idle = [A('orchestrator', 'lead', 'claude', 'idle', '1.3h', 'Turn done')];
+    const done = [
+      A('fix-uploads', 'implementer · 2 PRs', 'claude', 'done', '11m', ''),
+      A('audit-claude', 'security auditor', 'claude', 'done', '34m', ''),
+      A('audit-codex', 'security auditor', 'codex', 'done', '4m', ''),
+      A('fix-pack', 'implementer', 'claude', 'done', '30m', ''),
+      A('fix-origin', 'implementer', 'claude', 'done', '15m', ''),
+      A('fix-events', 'implementer', 'claude', 'done', '18m', '')
+    ];
+    return {
+      allBg: sel === 'all' ? 'rgba(232,131,74,0.22)' : 'transparent',
+      groups: [
+        { title: 'Working', count: 3, items: working.map(row) },
+        { title: 'Idle', count: 1, items: idle.map(row) },
+        { title: 'Finished', count: 6, items: done.map(row) }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

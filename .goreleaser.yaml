@@ -9,6 +9,7 @@ project_name: r-x
 before:
   hooks:
     - go test ./...
+    - sh scripts/release-rcodesign.sh {{ .IsSnapshot }}
 
 # Each build's post hook re-signs its darwin binary with rcodesign under its own identifier
 # (com.rex-agents.NAME) and the hardened runtime, where the Go linker's signature says a.out.

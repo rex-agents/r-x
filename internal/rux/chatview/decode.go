@@ -96,6 +96,18 @@ func DecodeAt(evs []json.RawMessage, ts []int64) Data {
 				d.Files = append(d.Files, str("name"))
 				r.Add(harness.Entry{Kind: "note", Text: "▤ " + cmpOr(str("caption"), str("name"))})
 			}
+		case "rux_agent":
+			switch str("op") {
+			case "result":
+				name := cmpOr(str("name"), "Agent")
+				spec, _ := json.Marshal(map[string]any{"root": "result", "elements": map[string]any{
+					"result":  map[string]any{"type": "Card", "props": map[string]string{"title": name + " reported its result"}, "children": []string{"summary"}},
+					"summary": map[string]any{"type": "Text", "props": map[string]string{"text": str("text")}},
+				}})
+				r.Add(harness.Entry{Kind: "ui", Text: string(spec)})
+			case "message":
+				r.Add(harness.Entry{Kind: "note", Text: cmpOr(str("from"), "you") + " → " + str("to") + ": " + str("text")})
+			}
 		case "rux_ui":
 			spec, _ := json.Marshal(ev["spec"])
 			ask, _ := ev["ask"].(bool)

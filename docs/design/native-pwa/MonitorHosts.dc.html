@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>rux — monitor hosts</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#F0965F}a:hover{color:#F7B48A}
+button{font:inherit;color:inherit;cursor:default}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; box-sizing: border-box; display: flex; flex-direction: column; background: #1A1512; border-radius: 12px; overflow: hidden; border: 1px solid rgba(255,255,255,0.12); font-family: -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif; font-size: 13px; color: #EDE6DF; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums">
+
+  <header style="height: 52px; flex-shrink: 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 12px 0 20px; background: rgba(43,36,31,0.92); border-bottom: 1px solid rgba(0,0,0,0.5)">
+    <div style="display: flex; align-items: center; gap: 8px">
+      <span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 50%; background: #FF5F57"></span>
+      <span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 50%; background: #FEBC2E"></span>
+      <span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 50%; background: #28C840"></span>
+      <span style="margin-left: 16px; font-size: 14px; font-weight: 600">Monitor</span>
+    </div>
+    <div role="tablist" aria-label="Monitor sections" style="display: flex; padding: 2px; border-radius: 7px; background: rgba(255,255,255,0.07)">
+      <a role="tab" aria-selected="false" href="Monitor.dc.html" style="height: 24px; padding: 0 16px; display: flex; align-items: center; border-radius: 5px; font-size: 12.5px; color: #C9C0B7; text-decoration: none">Overview</a>
+      <button role="tab" aria-selected="true" style="height: 24px; padding: 0 16px; border: 0; border-radius: 5px; background: rgba(255,255,255,0.16); box-shadow: 0 1px 2px rgba(0,0,0,0.35); font-size: 12.5px; font-weight: 500">Hosts</button>
+      <button role="tab" aria-selected="false" style="height: 24px; padding: 0 16px; border: 0; border-radius: 5px; background: transparent; font-size: 12.5px; color: #C9C0B7">Network</button>
+    </div>
+    <div style="display: flex; align-items: center; justify-content: flex-end; gap: 10px">
+      <span style="font-size: 12px; color: #A39A91">Read 5s ago · every 10s</span>
+      <div role="group" aria-label="Time range" style="display: flex; padding: 2px; border-radius: 7px; background: rgba(255,255,255,0.07)">
+        <button aria-pressed="true" style="height: 24px; padding: 0 10px; border: 0; border-radius: 5px; background: rgba(255,255,255,0.16); font-size: 12px">1h</button>
+        <button aria-pressed="false" style="height: 24px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; font-size: 12px; color: #C9C0B7">6h</button>
+        <button aria-pressed="false" style="height: 24px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; font-size: 12px; color: #C9C0B7">24h</button>
+      </div>
+    </div>
+  </header>
+
+  <div style="flex: 1; display: flex; min-height: 0">
+    <!-- Source list -->
+    <nav aria-label="Machines" style="width: 260px; flex-shrink: 0; background: rgba(43,36,31,0.92); border-right: 1px solid rgba(0,0,0,0.45); padding: 8px 10px; display: flex; flex-direction: column; gap: 1px; overflow: hidden">
+      <div style="padding: 10px 10px 6px; font-size: 11px; font-weight: 600; color: #948A80">Devices</div>
+      <button style="height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; text-align: left">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#A39A91" stroke-width="1.3"><rect x="2.5" y="3" width="11" height="7.5" rx="1.2"></rect><path d="M1 13h14"></path></svg>
+        <span style="flex: 1; display: flex; flex-direction: column"><span>chris-macbook-air</span><span style="font-size: 11px; color: #948A80">Web · seen 2s ago</span></span>
+        <span aria-label="online" style="width: 7px; height: 7px; border-radius: 50%; background: #9BD36B"></span>
+      </button>
+
+      <div style="padding: 14px 10px 6px; font-size: 11px; font-weight: 600; color: #948A80">Hosts</div>
+      <sc-for list="{{hosts}}" as="h" hint-placeholder-count="3">
+        <button style="height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 7px; background: {{h.bg}}; text-align: left">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#A39A91" stroke-width="1.3"><rect x="2" y="2.5" width="12" height="4.5" rx="1"></rect><rect x="2" y="9" width="12" height="4.5" rx="1"></rect><path d="M4.5 4.75h.01M4.5 11.25h.01"></path></svg>
+          <span style="flex: 1; display: flex; flex-direction: column; min-width: 0"><span style="font-weight: {{h.weight}}">{{h.name}}</span><span style="font-size: 11px; color: #948A80">{{h.sub}}</span></span>
+          <sc-if value="{{h.badge}}" hint-placeholder-val="{{ false }}"><span style="font-size: 10px; font-weight: 600; color: #F0965F; border: 1px solid rgba(240,150,95,0.5); padding: 0 4px; border-radius: 4px">{{h.badge}}</span></sc-if>
+          <span style="font-size: 11px; color: #A39A91">{{h.count}}</span>
+        </button>
+      </sc-for>
+
+      <div style="padding: 14px 10px 6px; font-size: 11px; font-weight: 600; color: #948A80">Guests on friday</div>
+      <sc-for list="{{guestNav}}" as="g" hint-placeholder-count="3">
+        <button style="height: 28px; display: flex; align-items: center; gap: 9px; padding: 0 10px 0 14px; border: 0; border-radius: 7px; background: transparent; text-align: left">
+          <span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 50%; background: #9BD36B"></span>
+          <span style="flex: 1; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; color: #C9C0B7; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">{{g}}</span>
+        </button>
+      </sc-for>
+    </nav>
+
+    <!-- Detail -->
+    <main style="flex: 1; min-width: 0; padding: 20px 24px; display: flex; flex-direction: column; gap: 16px; overflow: hidden">
+      <div style="display: flex; align-items: center; gap: 14px">
+        <span aria-hidden="true" style="width: 44px; height: 44px; border-radius: 10px; background: #2A231E; border: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: center">
+          <svg width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="#C9C0B7" stroke-width="1.1"><rect x="2" y="2.5" width="12" height="4.5" rx="1"></rect><rect x="2" y="9" width="12" height="4.5" rx="1"></rect><path d="M4.5 4.75h.01M4.5 11.25h.01"></path></svg>
+        </span>
+        <div style="display: flex; flex-direction: column; gap: 2px; flex: 1">
+          <div style="display: flex; align-items: center; gap: 8px">
+            <span style="font-size: 18px; font-weight: 600">friday</span>
+            <span style="font-size: 11px; font-weight: 500; color: #F0965F; background: rgba(232,131,74,0.14); padding: 2px 8px; border-radius: 9px">Leader</span>
+            <span style="font-size: 11px; font-weight: 500; color: #B6E08F; background: rgba(155,211,107,0.14); padding: 2px 8px; border-radius: 9px">Online</span>
+          </div>
+          <span style="font-size: 12.5px; color: #A39A91">macOS · 10 CPUs · 32 GB · up 1h 24m · r-x 0.0.0-dev+20261203 (development build)</span>
+        </div>
+        <button style="height: 28px; padding: 0 12px; border-radius: 7px; border: 0; background: rgba(255,255,255,0.08); font-size: 12.5px">Open in Terminal</button>
+        <button aria-label="More actions" style="width: 30px; height: 28px; border-radius: 7px; border: 0; background: rgba(255,255,255,0.08); font-size: 14px; color: #C9C0B7">⋯</button>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 16px">
+        <!-- Line chart -->
+        <section aria-label="Resource usage, last hour" style="padding: 16px 18px; border-radius: 10px; background: #221C18; border: 1px solid rgba(255,255,255,0.07); display: flex; flex-direction: column; gap: 10px">
+          <div style="display: flex; align-items: center; gap: 18px">
+            <span style="font-size: 13px; font-weight: 600; flex: 1">Usage</span>
+            <span style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #C9C0B7"><span aria-hidden="true" style="width: 12px; height: 2px; border-radius: 1px; background: #D9733A"></span>CPU <strong style="font-weight: 600; color: #EDE6DF">{{now.cpu}}%</strong></span>
+            <span style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #C9C0B7"><span aria-hidden="true" style="width: 12px; height: 2px; border-radius: 1px; background: #5A93E6"></span>Memory <strong style="font-weight: 600; color: #EDE6DF">{{now.mem}}%</strong></span>
+            <span style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #C9C0B7"><span aria-hidden="true" style="width: 12px; height: 2px; border-radius: 1px; background: #9AA83A"></span>Disk <strong style="font-weight: 600; color: #EDE6DF">{{now.disk}}%</strong></span>
+          </div>
+          <div style="display: flex; gap: 8px">
+            <div aria-hidden="true" style="width: 34px; height: 200px; display: flex; flex-direction: column; justify-content: space-between; font-size: 11px; color: #948A80; text-align: right; margin-top: -6px"><span>100%</span><span>75%</span><span>50%</span><span>25%</span><span>0%</span></div>
+            <div style="flex: 1; display: flex; flex-direction: column; gap: 6px">
+              <div onMouseMove="{{move}}" onMouseLeave="{{leave}}" role="img" aria-label="CPU 15 to 35 percent, memory about 67 percent, disk about 89 percent over the last hour" style="position: relative; height: 188px">
+                <div aria-hidden="true" style="position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between">
+                  <div style="height: 1px; background: rgba(255,255,255,0.05)"></div><div style="height: 1px; background: rgba(255,255,255,0.05)"></div><div style="height: 1px; background: rgba(255,255,255,0.05)"></div><div style="height: 1px; background: rgba(255,255,255,0.05)"></div><div style="height: 1px; background: rgba(255,255,255,0.18)"></div>
+                </div>
+                <svg aria-hidden="true" viewBox="0 0 600 200" preserveAspectRatio="none" style="position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+                  <polyline points="{{lines.disk}}" stroke="#9AA83A" vector-effect="non-scaling-stroke"></polyline>
+                  <polyline points="{{lines.mem}}" stroke="#5A93E6" vector-effect="non-scaling-stroke"></polyline>
+                  <polyline points="{{lines.cpu}}" stroke="#D9733A" vector-effect="non-scaling-stroke"></polyline>
+                </svg>
+                <sc-if value="{{tip.show}}" hint-placeholder-val="{{ false }}">
+                  <div aria-hidden="true" style="position: absolute; top: 0; bottom: 0; left: {{tip.left}}; width: 1px; background: rgba(255,255,255,0.35); pointer-events: none"></div>
+                  <div style="position: absolute; top: 6px; left: {{tip.left}}; transform: {{tip.shift}}; padding: 8px 10px; border-radius: 7px; background: #3A312A; border: 1px solid rgba(255,255,255,0.14); box-shadow: 0 6px 16px rgba(0,0,0,0.4); font-size: 12px; white-space: nowrap; pointer-events: none; display: flex; flex-direction: column; gap: 3px">
+                    <span style="color: #A39A91">{{tip.time}}</span>
+                    <span style="display: flex; align-items: center; gap: 6px"><span style="width: 8px; height: 8px; border-radius: 2px; background: #D9733A"></span>CPU <strong style="margin-left: auto; padding-left: 12px; font-weight: 600">{{tip.cpu}}%</strong></span>
+                    <span style="display: flex; align-items: center; gap: 6px"><span style="width: 8px; height: 8px; border-radius: 2px; background: #5A93E6"></span>Memory <strong style="margin-left: auto; padding-left: 12px; font-weight: 600">{{tip.mem}}%</strong></span>
+                    <span style="display: flex; align-items: center; gap: 6px"><span style="width: 8px; height: 8px; border-radius: 2px; background: #9AA83A"></span>Disk <strong style="margin-left: auto; padding-left: 12px; font-weight: 600">{{tip.disk}}%</strong></span>
+                  </div>
+                </sc-if>
+              </div>
+              <div aria-hidden="true" style="display: flex; justify-content: space-between; font-size: 11px; color: #948A80"><span>00:14</span><span>00:29</span><span>00:44</span><span>00:59</span><span>Now</span></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Gauges -->
+        <div style="display: flex; flex-direction: column; gap: 12px">
+          <div style="padding: 14px 16px; border-radius: 10px; background: #221C18; border: 1px solid rgba(255,255,255,0.07); display: flex; flex-direction: column; gap: 8px">
+            <div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-weight: 600">Disk</span><span style="font-size: 18px; font-weight: 600">89%</span></div>
+            <div aria-hidden="true" style="height: 6px; border-radius: 3px; background: rgba(255,255,255,0.07)"><div style="width: 89%; height: 6px; border-radius: 3px; background: #E0B04A"></div></div>
+            <div style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #A39A91">
+              <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="#E0B04A" stroke-width="1.6"><path d="M8 1.8 15 14H1z"></path><path d="M8 6v4"></path></svg>
+              <span>Getting full · 51 GB free of 460 GB</span>
+            </div>
+          </div>
+          <div style="padding: 14px 16px; border-radius: 10px; background: #221C18; border: 1px solid rgba(255,255,255,0.07); display: flex; flex-direction: column; gap: 8px">
+            <div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-weight: 600">Guest slots</span><span style="font-size: 18px; font-weight: 600">11 <span style="font-size: 13px; font-weight: 400; color: #A39A91">of 8</span></span></div>
+            <div aria-hidden="true" style="height: 6px; border-radius: 3px; background: rgba(255,255,255,0.07)"><div style="width: 100%; height: 6px; border-radius: 3px; background: #EB6F5E"></div></div>
+            <div style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #A39A91">
+              <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="#EB6F5E" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"></circle><path d="M8 4.5v4"></path></svg>
+              <span>Over capacity by 3 · new guests queue</span>
+            </div>
+          </div>
+          <div style="padding: 14px 16px; border-radius: 10px; background: #221C18; border: 1px solid rgba(255,255,255,0.07); display: flex; flex-direction: column; gap: 8px">
+            <span style="font-weight: 600">Can run</span>
+            <div style="display: flex; flex-wrap: wrap; gap: 5px">
+              <sc-for list="{{runs}}" as="r" hint-placeholder-count="6">
+                <span style="font-size: 11.5px; padding: 2px 8px; border-radius: 9px; background: {{r.bg}}; color: {{r.color}}">{{r.label}}</span>
+              </sc-for>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Guests table -->
+      <section aria-label="Guests on friday" style="border-radius: 10px; background: #221C18; border: 1px solid rgba(255,255,255,0.07); overflow: hidden">
+        <div style="padding: 12px 16px; display: flex; align-items: baseline; gap: 10px">
+          <span style="font-weight: 600">Guests</span><span style="font-size: 12px; color: #A39A91">3 running on friday</span>
+        </div>
+        <div role="table" aria-label="Guests" style="font-size: 12.5px">
+          <div role="row" style="display: grid; grid-template-columns: 1.4fr 2fr 0.6fr 0.7fr 0.5fr 1.2fr 0.5fr; gap: 12px; padding: 7px 16px; background: rgba(255,255,255,0.02); border-top: 1px solid rgba(255,255,255,0.06); border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 11.5px; font-weight: 500; color: #A39A91">
+            <span role="columnheader">Guest</span><span role="columnheader">Thread</span><span role="columnheader">Phase</span><span role="columnheader">Backend</span><span role="columnheader" style="text-align: right">CPU</span><span role="columnheader">Memory</span><span role="columnheader">Ports</span>
+          </div>
+          <sc-for list="{{guests}}" as="g" hint-placeholder-count="3">
+            <div role="row" style="display: grid; grid-template-columns: 1.4fr 2fr 0.6fr 0.7fr 0.5fr 1.2fr 0.5fr; gap: 12px; align-items: center; padding: 0 16px; height: 42px; border-bottom: 1px solid rgba(255,255,255,0.05)">
+              <span role="cell" style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">{{g.id}}</span>
+              <span role="cell" style="display: flex; flex-direction: column; min-width: 0"><span style="overflow: hidden; white-space: nowrap; text-overflow: ellipsis">{{g.thread}}</span><span style="font-size: 11px; color: #948A80">{{g.role}}</span></span>
+              <span role="cell" style="display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 50%; background: #9BD36B"></span>Ready</span>
+              <span role="cell" style="color: #C9C0B7">Container</span>
+              <span role="cell" style="text-align: right; font-weight: {{g.cpuW}}">{{g.cpu}}</span>
+              <span role="cell" style="display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="width: 60px; height: 5px; border-radius: 3px; background: rgba(255,255,255,0.08)"><span style="display: block; height: 5px; border-radius: 3px; width: {{g.memW}}; background: #5A93E6"></span></span><span style="color: #C9C0B7">{{g.mem}}</span></span>
+              <span role="cell" style="color: #948A80">—</span>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+
+      <!-- Network strip -->
+      <section aria-label="Tailscale" style="padding: 12px 16px; border-radius: 10px; background: #221C18; border: 1px solid rgba(255,255,255,0.07); display: flex; align-items: center; gap: 12px">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#A39A91" stroke-width="1.3"><circle cx="8" cy="8" r="6.5"></circle><path d="M1.5 8h13M8 1.5c2 2 2 11 0 13M8 1.5c-2 2-2 11 0 13"></path></svg>
+        <span style="font-weight: 600">Tailscale</span>
+        <span style="flex: 1; font-size: 12.5px; color: #A39A91">No guest ports are served to the tailnet or funneled to the internet.</span>
+        <button style="height: 26px; padding: 0 12px; border-radius: 6px; border: 0; background: rgba(255,255,255,0.09); font-size: 12.5px">Serve a port…</button>
+      </section>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  series() {
+    if (this._s) return this._s;
+    const n = 61, cpu = [], mem = [], disk = [];
+    for (let i = 0; i < n; i++) {
+      cpu.push(Math.round(24 + 7 * Math.sin(i * 0.7) + 4 * Math.sin(i * 2.3)));
+      mem.push(Math.round(66 + 2 * Math.sin(i * 0.25)));
+      disk.push(i < 30 ? 88 : 89);
+    }
+    this._s = { n, cpu, mem, disk };
+    return this._s;
+  }
+  renderVals() {
+    const s = this.series();
+    const pts = (arr) => arr.map((v, i) => (i / (s.n - 1) * 600).toFixed(1) + ',' + (200 - v * 2).toFixed(1)).join(' ');
+    const hx = this.state && this.state.hx;
+    const time = (i) => { const m = 14 + i; const h = Math.floor(m / 60); return '0' + h + ':' + String(m % 60).padStart(2, '0'); };
+    const tip = hx == null ? { show: false } : {
+      show: true, left: (hx / (s.n - 1) * 100) + '%', shift: hx > s.n * 0.7 ? 'translateX(calc(-100% - 10px))' : 'translateX(10px)',
+      time: time(hx), cpu: s.cpu[hx], mem: s.mem[hx], disk: s.disk[hx]
+    };
+    const last = s.n - 1;
+    const guests = [
+      { id: 'rv-host-a8bfc3e6fc5b', thread: 'Security audit v0.13.0 (Claude + Codex)', role: 'Task · shared by 3 agents', cpu: '312%', cpuW: 600, mem: '5.3 / 8 GB', memW: '66%' },
+      { id: 'rv-host-e668eb166a8e', thread: 'rex-agents/r-x', role: 'Manager', cpu: '0%', cpuW: 400, mem: '0.9 / 4 GB', memW: '22%' },
+      { id: 'rv-inreachxr-3d18d044012e', thread: 'up360inc/inreachxr', role: 'Manager', cpu: '0%', cpuW: 400, mem: '0.3 / 4 GB', memW: '7%' }
+    ];
+    const run = (label, on) => ({ label, bg: on ? 'rgba(232,131,74,0.18)' : 'rgba(255,255,255,0.07)', color: on ? '#F7B48A' : '#C9C0B7' });
+    return {
+      hosts: [
+        { name: 'friday', sub: 'Leader · macOS', count: '3', bg: 'rgba(232,131,74,0.22)', weight: 600, badge: false },
+        { name: 'jarvis', sub: 'macOS', count: '8', bg: 'transparent', weight: 400, badge: false },
+        { name: 'asus', sub: 'Proxmox · via friday', count: '6', bg: 'transparent', weight: 400, badge: 'PVE' }
+      ],
+      guestNav: guests.map((g) => g.id),
+      lines: { cpu: pts(s.cpu), mem: pts(s.mem), disk: pts(s.disk) },
+      now: { cpu: s.cpu[last], mem: s.mem[last], disk: s.disk[last] },
+      tip,
+      move: (e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+        this.setState({ hx: Math.round(f * (s.n - 1)) });
+      },
+      leave: () => this.setState({ hx: null }),
+      runs: [run('Host', true), run('container:apple', false), run('linux', false), run('macos', false), run('proxmox', false), run('proxmox-vm', false)],
+      guests
+    };
+  }
+}
+</script>
+</body>
+</html>

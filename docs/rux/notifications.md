@@ -19,8 +19,8 @@ The authority's web app is a PWA: add it to your phone's home screen and it open
    Turn on HTTPS certificates for the tailnet once (admin console → DNS → HTTPS Certificates); `tailscale serve` asks you to if they're off. Nothing changes in rux: it keeps listening on `127.0.0.1:7700`, and `tailscale serve` terminates TLS. A plain `http://192.168.x.y:7700` on the LAN can't install or get notifications, and the settings page says so.
 2. **Install it.**
    - **iPhone and iPad** (iOS 16.4 or later): open the `https://….ts.net` URL in Safari, tap **Share → Add to Home Screen → Add**, then open **rux** from the home screen. iOS only allows push in an app on the home screen, not in a Safari tab.
-   - **Android and desktop Chrome or Edge**: settings → **App** → **install app**, or the browser's menu (Install app / Add to Home screen).
-3. **Turn on notifications.** In the app: settings (⚙) → **Notifications** → **enable notifications**. That tap asks for permission (iOS only asks from a tap), subscribes with the browser's push service and registers the device with the authority. Then **send test**.
+   - **Android and desktop Chrome or Edge**: Settings → **General** → **App** → **install app**, or the browser's menu (Install app / Add to Home screen).
+3. **Turn on notifications.** In the app: Settings (⚙) → **General** → **Notifications** → **enable notifications**. That tap asks for permission (iOS only asks from a tap), subscribes with the browser's push service and registers the device with the authority. Then **send test**.
 
 The settings section shows the permission, whether the page is a secure context, this device's choices, and every registered device with **revoke**.
 
@@ -77,7 +77,7 @@ The key is the authority's own, like its quorum credentials in `quorum.json`, no
 
 A device is dropped when its push service answers 404 or 410 (the subscription is gone), except in the first minute after it subscribes: a push service can say "gone" about a subscription made seconds ago (FCM has), so the device is kept with the error marked ("just subscribed: trying again") and the push is retried once about 10 seconds later. A second "gone" drops it. It is also dropped when every push to it has failed for 7 days (`failing_since`; a delivery in between starts the clock again). Until then the device stays, with its last error and how long it has been failing shown under it.
 
-**The contact.** Every push is signed with a contact for whoever runs the sender (the VAPID JWT's `sub`): Apple's push service expects a `mailto:` address. It's an authority setting, `push_contact` in `~/.rux/authority.json`, set with `rux authority push contact mailto:you@example.com` (or an `https:` URL; `--reset` goes back to the default), in settings → Notifications → **contact**, or `PUT /api/push/contact`. A bare address gets the `mailto:`. Unset, it's `https://github.com/rex-agents/r-x`. A change applies to the next push.
+**The contact.** Every push is signed with a contact for whoever runs the sender (the VAPID JWT's `sub`): Apple's push service expects a `mailto:` address. It's an authority setting, `push_contact` in `~/.rux/authority.json`, set with `rux authority push contact mailto:you@example.com` (or an `https:` URL; `--reset` goes back to the default), in Settings → General → Notifications → **contact**, or `PUT /api/push/contact`. A bare address gets the `mailto:`. Unset, it's `https://github.com/rex-agents/r-x`. A change applies to the next push.
 
 **Sending.** Each notification is encrypted for its device with RFC 8291 (`aes128gcm`) and signed with an RFC 8292 VAPID JWT, using Go's standard library only (`internal/webpush`: crypto/ecdh, crypto/hkdf, AES-GCM, ECDSA). The code is small, it's tested against the RFC 8291 example vector, and it doesn't add a dependency. `Urgency` is `high` with a 24h `TTL` for needs input and errors, and `normal` with a 4h `TTL` for finished.
 
@@ -108,6 +108,6 @@ The Go types are in `internal/rux/authapi/push.go`. From a terminal:
 
 - **"This page is plain http"**: open the `https://….ts.net` URL from `tailscale serve`, not the LAN address.
 - **No "enable" button on iPhone**: open rux from the home screen icon, not from Safari.
-- **Blocked**: allow notifications in the site settings (iOS: Settings → Notifications → rux).
+- **Blocked**: allow notifications in the site settings (iOS: Settings → General → Notifications → rux).
 - **Nothing arrives**: run `rux authority push test`; a device's last error shows the push service's answer. Apple's and Google's push services must be reachable from the authority's machine.
 - **Focus modes** on iOS and Do Not Disturb hold notifications back. Needs input and errors are sent as urgent, but the OS decides.

@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>rux settings — appearance</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#F0965F}a:hover{color:#F7B48A}
+button{font:inherit;color:inherit;cursor:default}
+</style>
+</helmet>
+<div style="width: 1000px; height: 900px; box-sizing: border-box; display: flex; background: #1A1512; border-radius: 12px; overflow: hidden; border: 1px solid rgba(255,255,255,0.12); font-family: -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif; font-size: 13px; color: #EDE6DF; -webkit-font-smoothing: antialiased">
+
+  <nav aria-label="Settings" style="width: 220px; flex-shrink: 0; background: rgba(43,36,31,0.92); border-right: 1px solid rgba(0,0,0,0.45); display: flex; flex-direction: column">
+    <div style="height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 20px">
+      <span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 50%; background: #FF5F57"></span>
+      <span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 50%; background: #FEBC2E"></span>
+      <span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 50%; background: #28C840"></span>
+    </div>
+    <div style="padding: 0 12px 10px">
+      <label for="s-search" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Search settings</label>
+      <div style="height: 28px; display: flex; align-items: center; gap: 7px; padding: 0 9px; border-radius: 7px; background: rgba(255,255,255,0.06)">
+        <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="#A39A91" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5 14 14"></path></svg>
+        <input id="s-search" placeholder="Search" style="flex: 1; min-width: 0; border: 0; background: transparent; outline: none; font: inherit; color: #EDE6DF">
+      </div>
+    </div>
+    <div style="padding: 0 10px; display: flex; flex-direction: column; gap: 1px">
+      <sc-for list="{{panes}}" as="p" hint-placeholder-count="6">
+        <a href="{{p.href}}" style="height: 30px; display: flex; align-items: center; gap: 9px; padding: 0 8px; border-radius: 7px; background: {{p.bg}}; color: #EDE6DF; text-decoration: none; font-weight: {{p.weight}}">
+          <span aria-hidden="true" style="width: 20px; height: 20px; border-radius: 5px; background: {{p.color}}; color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{p.glyph}}</span>
+          {{p.name}}
+        </a>
+      </sc-for>
+    </div>
+  </nav>
+
+  <main style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+    <header style="height: 52px; flex-shrink: 0; display: flex; align-items: center; padding: 0 24px">
+      <span style="font-size: 15px; font-weight: 600">Appearance</span>
+    </header>
+
+    <div style="flex: 1; overflow: hidden; padding: 4px 32px 24px; display: flex; flex-direction: column; gap: 20px">
+
+      <!-- Themes -->
+      <section aria-label="Theme" style="display: flex; flex-direction: column; gap: 6px">
+        <div style="font-size: 12px; font-weight: 600; color: #A39A91; padding: 0 4px">Theme</div>
+        <div role="radiogroup" aria-label="Theme" style="border-radius: 10px; background: #241E1A; border: 1px solid rgba(255,255,255,0.07); padding: 16px 14px 12px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px">
+          <sc-for list="{{themes}}" as="t" hint-placeholder-count="5">
+            <button role="radio" aria-checked="{{t.checked}}" onClick="{{t.pick}}" style="border: 0; background: transparent; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 8px">
+              <span aria-hidden="true" style="width: 100%; height: 78px; box-sizing: border-box; border-radius: 8px; overflow: hidden; display: flex; background: {{t.bg}}; box-shadow: {{t.ring}}">
+                <span style="width: 34%; background: {{t.panel}}; display: flex; flex-direction: column; gap: 5px; padding: 10px 7px">
+                  <span style="height: 4px; width: 70%; border-radius: 2px; background: {{t.text}}; opacity: 0.6"></span>
+                  <span style="height: 6px; width: 100%; border-radius: 2px; background: {{t.accent}}; opacity: 0.85"></span>
+                  <span style="height: 4px; width: 80%; border-radius: 2px; background: {{t.text}}; opacity: 0.35"></span>
+                  <span style="height: 4px; width: 60%; border-radius: 2px; background: {{t.text}}; opacity: 0.35"></span>
+                </span>
+                <span style="flex: 1; display: flex; flex-direction: column; gap: 5px; padding: 10px 8px">
+                  <span style="height: 4px; width: 90%; border-radius: 2px; background: {{t.text}}; opacity: 0.55"></span>
+                  <span style="height: 4px; width: 70%; border-radius: 2px; background: {{t.text}}; opacity: 0.35"></span>
+                  <span style="flex: 1"></span>
+                  <span style="height: 12px; border-radius: 3px; background: {{t.panel}}; display: flex; justify-content: flex-end; padding: 2px"><span style="width: 8px; border-radius: 50%; background: {{t.accent}}"></span></span>
+                </span>
+              </span>
+              <span style="display: flex; flex-direction: column; align-items: center; gap: 1px">
+                <span style="font-size: 12.5px; font-weight: {{t.weight}}">{{t.name}}</span>
+                <span style="font-size: 11px; color: #A39A91; text-align: center">{{t.desc}}</span>
+              </span>
+            </button>
+          </sc-for>
+        </div>
+      </section>
+
+      <!-- Layout -->
+      <section aria-label="Layout" style="display: flex; flex-direction: column; gap: 6px">
+        <div style="border-radius: 10px; background: #241E1A; border: 1px solid rgba(255,255,255,0.07); padding: 10px 14px; display: flex; align-items: center; gap: 12px">
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+            <span>Content width</span>
+            <span style="font-size: 12px; color: #A39A91">Full uses the whole width of a wide screen. Fitted keeps a readable column.</span>
+          </div>
+          <div role="group" aria-label="Content width" style="display: flex; padding: 2px; border-radius: 7px; background: rgba(255,255,255,0.07)">
+            <button aria-pressed="true" style="height: 24px; padding: 0 14px; border: 0; border-radius: 5px; background: rgba(255,255,255,0.16); box-shadow: 0 1px 2px rgba(0,0,0,0.35); font-size: 12.5px">Fitted</button>
+            <button aria-pressed="false" style="height: 24px; padding: 0 14px; border: 0; border-radius: 5px; background: transparent; font-size: 12.5px; color: #C9C0B7">Full</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Colors -->
+      <section aria-label="Colors" style="display: flex; flex-direction: column; gap: 6px">
+        <div style="display: flex; align-items: baseline; padding: 0 4px">
+          <span style="font-size: 12px; font-weight: 600; color: #A39A91; flex: 1">Colors · {{themeName}}</span>
+          <span style="font-size: 12px; color: #948A80; margin-right: 12px">Changes apply as you pick</span>
+          <button style="border: 0; background: transparent; padding: 0; font-size: 12px; color: #F0965F">Restore defaults</button>
+        </div>
+        <div style="border-radius: 10px; background: #241E1A; border: 1px solid rgba(255,255,255,0.07); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 0">
+          <sc-for list="{{tokens}}" as="c" hint-placeholder-count="14">
+            <div style="height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid rgba(255,255,255,0.05); border-right: {{c.divider}}">
+              <button aria-label="{{c.name}} color, {{c.hex}}" style="width: 30px; height: 20px; padding: 2px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.18); background: #1A1512"><span style="display: block; width: 100%; height: 100%; border-radius: 3px; background: {{c.hex}}"></span></button>
+              <span style="width: 60px; font-weight: 500">{{c.name}}</span>
+              <span style="flex: 1; font-size: 12px; color: #A39A91; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{c.desc}}</span>
+              <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: #948A80">{{c.hex}}</span>
+            </div>
+          </sc-for>
+        </div>
+        <div style="font-size: 12px; color: #A39A91; padding: 0 4px">The theme colors this app and the terminal UI at once. Agents can change it too.</div>
+      </section>
+
+      <!-- Mascot -->
+      <section aria-label="Mascot" style="display: flex; flex-direction: column; gap: 6px">
+        <div style="font-size: 12px; font-weight: 600; color: #A39A91; padding: 0 4px">Mascot</div>
+        <div style="border-radius: 10px; background: #241E1A; border: 1px solid rgba(255,255,255,0.07); padding: 12px 14px; display: flex; align-items: center; gap: 16px">
+          <div role="img" aria-label="Current mascot: a friendly robot butler drawn in dots" style="width: 76px; height: 76px; flex-shrink: 0; border-radius: 10px; background-color: #1A1512; background-image: radial-gradient(#D97BB6 1.2px, transparent 1.4px); background-size: 6px 6px; border: 1px solid rgba(255,255,255,0.08)"></div>
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 8px">
+            <label for="mascot" style="font-size: 12px; color: #A39A91">Describe it</label>
+            <div style="display: flex; gap: 8px">
+              <input id="mascot" value="a friendly robot butler with a bow tie" style="flex: 1; height: 28px; box-sizing: border-box; padding: 0 9px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.12); background: #1A1512; font: inherit; color: #EDE6DF">
+              <button style="height: 28px; padding: 0 14px; border-radius: 6px; border: 0; background: #E8834A; color: #1A1512; font-weight: 500">Draw</button>
+            </div>
+            <button style="align-self: flex-start; border: 0; background: transparent; padding: 0; font-size: 12px; color: #F0965F">Back to the T-rex</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1000,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const sel = (this.state && this.state.theme) || 'ember';
+    const P = (name, glyph, color, href, active) => ({ name, glyph, color, href, bg: active ? 'rgba(232,131,74,0.22)' : 'transparent', weight: active ? 500 : 400 });
+    const T = [
+      { id: 'rux', name: 'rux', desc: 'Quiet greys, pink', bg: '#26262B', panel: '#303036', text: '#D5D7DE', accent: '#D97BB6' },
+      { id: 'matrix', name: 'Matrix', desc: 'Black, phosphor green', bg: '#0A0F0A', panel: '#132013', text: '#A8FFA0', accent: '#5CFF5C' },
+      { id: 'ember', name: 'Ember', desc: 'Warm browns, orange', bg: '#1C1512', panel: '#2E221C', text: '#E8D9CC', accent: '#FF8A3D' },
+      { id: 'ocean', name: 'Ocean', desc: 'Deep blue, cyan', bg: '#121A26', panel: '#1C2738', text: '#D6E4F0', accent: '#5DB8E8' },
+      { id: 'paper', name: 'Paper', desc: 'Warm white, magenta', bg: '#FAF6EE', panel: '#ECE5D8', text: '#2A2622', accent: '#B03A6E' }
+    ];
+    const themes = T.map((t) => ({ ...t,
+      checked: t.id === sel ? 'true' : 'false',
+      weight: t.id === sel ? 600 : 400,
+      ring: t.id === sel ? '0 0 0 2px #1A1512, 0 0 0 4px #E8834A' : '0 0 0 1px rgba(255,255,255,0.12)',
+      pick: () => this.setState({ theme: t.id })
+    }));
+    const tk = [
+      ['bg', '#1C1512', 'Window background'], ['panel', '#241A16', 'Cards, sidebar, composer'],
+      ['raise', '#2E221C', 'Menus, raised controls'], ['line', '#3D2D25', 'Borders and rules'],
+      ['text', '#E8D9CC', 'Body text'], ['bright', '#FFF3E8', 'Headings, emphasis'],
+      ['muted', '#B09A88', 'Secondary text'], ['faint', '#85715F', 'Hints, timestamps'],
+      ['accent', '#FF8A3D', 'Links, selection, primary'], ['accent2', '#FFC861', 'Highlights'],
+      ['ok', '#9BD36B', 'Working, success'], ['warn', '#FFC861', 'Starting, warnings'],
+      ['err', '#FF6B5B', 'Failures, errors'], ['ink', '#1C1512', 'Text on accent']
+    ];
+    return {
+      panes: [
+        P('General', '⚙', '#8A8078', 'SettingsGeneral.dc.html', false),
+        P('Appearance', '◐', '#D9733A', 'SettingsAppearance.dc.html', true),
+        P('Skills', '✦', '#8A6FD1', 'SettingsSkills.dc.html', false),
+        P('Hosts', '▤', '#4A8FE0', 'MonitorHosts.dc.html', false),
+        P('Friends', '☺', '#4F9A5A', '#', false),
+        P('Accounts', '@', '#B0564A', '#', false)
+      ],
+      themes,
+      themeName: T.find((t) => t.id === sel).name,
+      tokens: tk.map(([name, hex, desc], i) => ({ name, hex, desc, divider: i % 2 === 0 ? '1px solid rgba(255,255,255,0.05)' : '0' }))
+    };
+  }
+}
+</script>
+</body>
+</html>
