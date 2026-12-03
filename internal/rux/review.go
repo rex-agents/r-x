@@ -101,6 +101,8 @@ type reviewHub struct {
 	s     *server
 	path  string
 	links *review.Links
+	// cookieKey signs the tailnet review cookies (review.LoadKey).
+	cookieKey []byte
 
 	mu      sync.Mutex
 	recs    []*reviewRec
@@ -134,7 +136,11 @@ func newReviewHub(s *server) (*reviewHub, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := &reviewHub{s: s, path: filepath.Join(dir, "reviews.json"), links: links,
+	key, err := review.LoadKey(filepath.Join(dir, "cookie.key"))
+	if err != nil {
+		return nil, err
+	}
+	h := &reviewHub{s: s, path: filepath.Join(dir, "reviews.json"), links: links, cookieKey: key,
 		tailnetPorts: []int{8443, 7443, 9443}, publicPorts: []int{10000, 8443, 443}}
 	h.openTunnel = h.roxTunnelAdd
 	h.closeTunnel = h.roxTunnelRemove
@@ -351,7 +357,7 @@ func (h *reviewHub) start(o reviewFlags) {
 		log.Fatalf("--review-public-https: %v", err)
 	}
 	h.setBrowser(*o.browser)
-	tailnetHost := &review.Host{Mode: review.Tailnet, Reviews: h, AllowUser: h.s.reviewAllow(*o.allow), Shots: h}
+	tailnetHost := &review.Host{Mode: review.Tailnet, Reviews: h, AllowUser: h.s.reviewAllow(*o.allow), Shots: h, Key: h.cookieKey}
 	publicHost := &review.Host{Mode: review.Public, Reviews: h, Sessions: h.links, Shots: h}
 	tln, err := net.Listen("tcp", *o.listen)
 	if err != nil {
@@ -740,7 +746,7 @@ func (h *reviewHub) startReviewAt(t *thread, placement, guest string, port int, 
 	}
 	isNew := rec == nil
 	if isNew {
-		rec = &reviewRec{ID: "rv-" + randHex(4), Thread: m.ID, Port: port, Placement: placement, Guest: guest, Created: time.Now().UTC(), Kind: kind}
+		rec = &reviewRec{ID: "rv-" + randHex(16), Thread: m.ID, Port: port, Placement: placement, Guest: guest, Created: time.Now().UTC(), Kind: kind}
 		if dev != nil {
 			rec.Device = dev.udid
 		}

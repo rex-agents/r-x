@@ -135,7 +135,7 @@ func TestTailnetEntryAndProxy(t *testing.T) {
 		t.Errorf("csp %q", csp)
 	}
 	// What the dev server sees: its own host, no review cookie, no Tailscale identity.
-	_, echo, _ := do(t, c, "GET", f.srv.URL+"/echo", map[string]string{"Tailscale-User-Login": "sam@example.com", "Cookie": "app=1", "Origin": f.srv.URL}, "")
+	_, echo, _ := do(t, c, "GET", f.srv.URL+"/echo", map[string]string{"Tailscale-User-Login": "sam@example.com", "Cookie": AppCookiePrefix("rv1") + "app=1; other=2; " + AppCookiePrefix("rv2") + "app=3", "Origin": f.srv.URL}, "")
 	var seen struct {
 		Host    string
 		Headers http.Header
@@ -144,7 +144,7 @@ func TestTailnetEntryAndProxy(t *testing.T) {
 	if seen.Host != "localhost:5173" || seen.Headers.Get("Tailscale-User-Login") != "" || seen.Headers.Get("Origin") != "http://localhost:5173" {
 		t.Errorf("upstream saw %+v", seen)
 	}
-	if ck := seen.Headers.Get("Cookie"); strings.Contains(ck, reviewCookie) || !strings.Contains(ck, "app=1") {
+	if ck := seen.Headers.Get("Cookie"); ck != "app=1" {
 		t.Errorf("cookies upstream: %q", ck)
 	}
 	if _, js, _ := do(t, c, "GET", f.srv.URL+"/app.js", sam, ""); strings.Contains(js, "overlay.js") {
@@ -229,7 +229,7 @@ func TestWebSocketsPassThrough(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	fmt.Fprintf(conn, "GET /ws HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nCookie: %s=rv1\r\n\r\n", u.Host, reviewCookie)
+	fmt.Fprintf(conn, "GET /ws HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nCookie: %s=%s\r\n\r\n", u.Host, reviewCookie, jarValue(c, u, reviewCookie))
 	conn.SetDeadline(time.Now().Add(5 * time.Second))
 	r := bufio.NewReader(conn)
 	status, _ := r.ReadString('\n')
