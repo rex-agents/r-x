@@ -777,11 +777,7 @@ func skillCommand(version string) *cobra.Command {
 }
 
 func selfUpdateCommand(u *selfupdate.Updater) *cobra.Command {
-	var check bool
-	c := &cobra.Command{Use: "self-update", Short: "install the latest rox release and update the rox skill", Args: cobra.NoArgs,
-		RunE: func(*cobra.Command, []string) error { return u.SelfUpdate(check) }}
-	c.Flags().BoolVar(&check, "check", false, "only say whether a newer release is out")
-	return c
+	return u.SelfUpdateCommand("install the latest rox release and update the rox skill")
 }
 
 func execCommand() *cobra.Command {

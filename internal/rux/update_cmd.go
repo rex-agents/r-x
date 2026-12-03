@@ -23,7 +23,9 @@ installed:
 
   Homebrew (the rex-agents/tap/r-x cask)   runs brew update, then brew upgrade --cask rex-agents/tap/r-x
   a release archive                        downloads the archive for this OS and CPU, checks its SHA-256
-                                           against the release's checksums.txt, and swaps each binary
+                                           against the release's checksums.txt (and checksums.txt's
+                                           signature against the key built into rux; --allow-unsigned
+                                           installs a release without one), and swaps each binary
                                            beside rux for its new copy (atomically; the old one is kept
                                            as NAME.old, to roll back with mv rux.old rux)
   a development build                      doesn't update: install a release
@@ -91,8 +93,14 @@ func runUpdate(args []string, io updateIO) int {
 	fs.BoolVar(yes, "y", false, "")
 	want := fs.String("version", "", "")
 	restart := fs.Bool("restart", false, "")
+	allowUnsigned := fs.Bool("allow-unsigned", false, "")
 	if err := fs.Parse(args); err != nil {
 		return 2
+	}
+	if *allowUnsigned {
+		old := selfupdate.AllowUnsigned
+		selfupdate.AllowUnsigned = true
+		defer func() { selfupdate.AllowUnsigned = old }()
 	}
 	if fs.NArg() > 0 {
 		fmt.Fprintf(io.errOut, "rux update: unexpected %q (rux update --help)\n", fs.Arg(0))

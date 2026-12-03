@@ -24,6 +24,7 @@ import (
 
 	"github.com/rex-agents/r-x/internal/sys"
 	"github.com/rex-agents/r-x/internal/ui"
+	"github.com/spf13/cobra"
 )
 
 // Releases is where releases are published.
@@ -325,6 +326,22 @@ func (u *Updater) Auto(argv []string) {
 	}
 	os.Setenv(env, latest)
 	_ = syscall.Exec(self, append([]string{self}, argv...), os.Environ())
+}
+
+// SelfUpdateCommand is the self-update command for program, with its --check and
+// --allow-unsigned flags.
+func (u *Updater) SelfUpdateCommand(short string) *cobra.Command {
+	var check, unsigned bool
+	c := &cobra.Command{Use: "self-update", Short: short, Args: cobra.NoArgs,
+		RunE: func(*cobra.Command, []string) error {
+			if unsigned {
+				AllowUnsigned = true
+			}
+			return u.SelfUpdate(check)
+		}}
+	c.Flags().BoolVar(&check, "check", false, "only say whether a newer release is out")
+	c.Flags().BoolVar(&unsigned, "allow-unsigned", false, "install a release whose checksums.txt has no valid signature (one from before releases were signed)")
+	return c
 }
 
 // SelfUpdate is the self-update command.
