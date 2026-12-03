@@ -574,7 +574,7 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.b.eval(`document.querySelector(".work-agent-sidebar .acard[data-agent=impl-codex]").click()`, nil)
 	p.wait("agent chat inside the Work sidebar", `(() => {
 		const frame = document.querySelector(".apanel-f"), doc = frame.contentDocument;
-		return location.hash.startsWith("#/home/") && frame.contentWindow.location.hash === "#/t/T/a/impl-codex" &&
+		return location.hash.startsWith("#/home/t/T/a/impl-codex?") && frame.contentWindow.location.hash === "#/t/T/a/impl-codex" &&
 			doc.querySelector(".agmain .tx")?.innerText.includes("Money.SumExact") && !!document.querySelector(".work-agent-sidebar .acard[aria-current=true]");
 	})()`)
 	p.shot("desktop-work-agent.png")

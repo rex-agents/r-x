@@ -2648,7 +2648,7 @@ function homeRoute(hash) {
   const create = q.get("create");
   if (create === "project") r.create = "#/new-project";
   else if (create === "thread") r.create = "#/new/p/" + encodeURIComponent(q.get("project") || "scratch");
-  const thread = (i) => { if (seg[i] === "t" && seg[i + 1]) { r.kind = "thread"; r.thread = seg[i + 1]; if (seg[i + 2] === "s" && seg[i + 3]) r.sub = seg[i + 3]; } };
+  const thread = (i) => { if (seg[i] === "t" && seg[i + 1]) { r.kind = "thread"; r.thread = seg[i + 1]; if (seg[i + 2] === "s" && seg[i + 3]) r.sub = seg[i + 3]; if (seg[i + 2] === "a" && seg[i + 3]) r.agent = seg[i + 3]; } };
   if (seg[0] === "today") r.overview = true;
   else if (seg[0] === "p" && seg.length > 1) { r.kind = "project"; r.project = seg[1]; }
   else if (seg[0] === "day" && /^\d{4}-\d\d-\d\d$/.test(seg[1] || "")) { r.kind = "day"; r.day = seg[1]; thread(2); }
@@ -2659,7 +2659,7 @@ let homeLive = null; // the open home redraws for a route of its own, rather tha
 function applyHome(r) {
   if (!r.kind) return; // #/: as it was
   viewOverride = r.view; packView = r.layout;
-  packSel = { ...packSel, kind: r.kind, thread: r.thread || null, sub: r.sub || null, day: r.day || null, overview: r.overview, create: r.create || null,
+  packSel = { ...packSel, kind: r.kind, thread: r.thread || null, sub: r.sub || null, agent: r.agent || null, day: r.day || null, overview: r.overview, create: r.create || null,
     project: r.kind === "project" ? r.project : r.kind === "thread" ? undefined : packSel.project };
   if (r.kind === "thread" && r.day && !daysOpen.has(r.day)) { daysOpen.add(r.day); saveOpen(); }
 }
@@ -2707,7 +2707,7 @@ function route() {
     document.body.dataset.view = "pack"; showPack(); return;
   }
   // Everything else fills the pane; the tree keeps its place on what was opened, so esc lands there.
-  if (m) packSel = { ...packSel, kind: "thread", thread: currentId, sub: m[2] ? decodeURIComponent(m[2]) : null, project: undefined, day: packSel.thread === currentId ? packSel.day : null };
+  if (m) packSel = { ...packSel, kind: "thread", thread: currentId, sub: m[2] ? decodeURIComponent(m[2]) : null, agent: null, project: undefined, day: packSel.thread === currentId ? packSel.day : null };
   else if (pm) packSel = { ...packSel, kind: "project", project: currentProject, thread: null };
   else if (dm) packSel = { ...packSel, kind: "day", day: dm[1], thread: null };
   else if (location.hash === "#/today") packSel = { ...packSel, kind: "leader", overview: true, thread: null, day: null };
@@ -2811,6 +2811,9 @@ addEventListener("keydown", (e) => {
     const menu = document.querySelector(".menu-pop");
     if (menu) { menu.closest(".filt")?.dispatchEvent(new Event("closefilt")); menu.remove(); return; }
     if (linkTrail.length && !typingIn(t)) { e.preventDefault(); linkBack(); return; } // back along an agent link
+    if (WORK_PANEL && !typingIn(t) && /^#\/t\/[^/]+\/a\//.test(location.hash)) {
+      e.preventDefault(); location.hash = location.hash.split("/a/")[0]; return;
+    }
     if (PANEL) { if (typingIn(t)) t.blur(); e.preventDefault(); parent.postMessage({ rux: inWorkCreation() ? "panel-create-back" : "panel-esc" }, location.origin); return; }
     if (typingIn(t)) { t.blur(); e.preventDefault(); return; } // a way out of an autofocused composer; a second esc leaves
     const am = location.hash.match(/^#\/t\/([^/]+)\/a\//); // an agent of a task: back to the task
@@ -2959,6 +2962,8 @@ function showPack() {
     frame.contentWindow.location.hash = link.getAttribute("href");
   } });
   const root = h("div", { class: "pack" }, h("div", { class: "pack-main" }, sidebarBrand, sidebarSearch, bannerBox, todayHead, body, agentSidebar, sidebarFooter), panelBox);
+  const threadPath = () => "t/" + encodeURIComponent(packSel.thread) +
+    (packSel.agent ? "/a/" + encodeURIComponent(packSel.agent) : packSel.sub ? "/s/" + encodeURIComponent(packSel.sub) : "");
   const split = () => layout() === "list" && wide.matches;
   const daily = () => layout() === "list" && dailyOn();
   let panelAt = null, frameBase = "", pane = null, paneKey = "";
@@ -2994,7 +2999,7 @@ function showPack() {
     }
     if (pane) { pane.stop(); pane = null; paneKey = ""; paneBox.replaceChildren(); }
     const lead = todaysLead();
-    const target = packSel.create || (k === "leader" ? (lead ? "#/t/" + encodeURIComponent(lead.id) : "#/lead") : k === "thread" ? "#/t/" + encodeURIComponent(packSel.thread) + (packSel.sub ? "/s/" + encodeURIComponent(packSel.sub) : "") : canOpenProject(g) ? "#/p/" + encodeURIComponent(g.id) : null);
+    const target = packSel.create || (k === "leader" ? (lead ? "#/t/" + encodeURIComponent(lead.id) : "#/lead") : k === "thread" ? "#/" + threadPath() : canOpenProject(g) ? "#/p/" + encodeURIComponent(g.id) : null);
     panelTitle.textContent = k === "leader" ? "lead" : k === "thread" ? (g?.threads.find(t => t.id === packSel.thread)?.title || "thread") : projName(g?.id) + (g?.manager ? " · manager" : "");
     frame.hidden = !target; panelEmpty.hidden = !!target;
     if (!target) { $("#work-thread-tools").replaceChildren(); agentSidebar.replaceChildren(); }
@@ -3029,11 +3034,12 @@ function showPack() {
       }
     }
     else if (e.data?.rux === "panel-at" && e.source === frame.contentWindow) { // the panel opened a sub-agent of the selected thread, or went back from one
-      const m = String(e.data.hash || "").match(/^#\/t\/([^/]+)(?:\/s\/(.+))?$/);
+      const m = String(e.data.hash || "").match(/^#\/t\/([^/]+)(?:\/([as])\/([^/]+))?$/);
       if (!m || packSel.kind !== "thread" || decodeURIComponent(m[1]) !== packSel.thread) return;
-      const sub = m[2] ? decodeURIComponent(m[2]) : null;
-      if (sub === (packSel.sub || null)) return;
-      packSel = { ...packSel, sub }; panelAt = e.data.hash; draw(); // replace: the panel's own navigation is already the step in history
+      const sub = m[2] === "s" ? decodeURIComponent(m[3]) : null;
+      const agent = m[2] === "a" ? decodeURIComponent(m[3]) : null;
+      if (sub === (packSel.sub || null) && agent === (packSel.agent || null)) return;
+      packSel = { ...packSel, sub, agent }; panelAt = e.data.hash; draw(); // replace: the panel's own navigation is already the step in history
     }
   };
   addEventListener("message", onPanelMsg);
@@ -3067,7 +3073,7 @@ function showPack() {
     return "#" + url.pathname + url.search;
   }
   let keyNav = false; // a move by key replaces the route rather than adding to history
-  const select = (kind, projectId, threadId, day = null) => { packSel = { ...packSel, kind, project: projectId ?? packSel.project, thread: threadId ?? null, sub: null, create: null, day, overview: kind === "leader" ? packSel.overview : false }; homeNav = keyNav ? "replace" : "push"; draw(); };
+  const select = (kind, projectId, threadId, day = null) => { packSel = { ...packSel, kind, project: projectId ?? packSel.project, thread: threadId ?? null, sub: null, agent: null, create: null, day, overview: kind === "leader" ? packSel.overview : false }; homeNav = keyNav ? "replace" : "push"; draw(); };
   const canOpenProject = (g) => g && (g.manager || projects.some(x => x.id === g.id));
   const openCur = () => {
     if (!model) return;
@@ -3080,7 +3086,7 @@ function showPack() {
       if (canOpenProject(g)) open("project", g.id);
       else if (g?.threads.length) select("thread", g.id, g.threads[0].id); // scratch: nothing to open, so into its threads
     }
-    else if (packSel.thread) location.hash = "#/t/" + encodeURIComponent(packSel.thread) + (packSel.sub ? "/s/" + encodeURIComponent(packSel.sub) : "");
+    else if (packSel.thread) location.hash = "#/" + threadPath();
   };
   const setView = (v) => { packSel.create = null; packView = v; store.set("rux.packview", v); homeNav = "push"; draw(); };
   onPrefs = () => { pan = { x: 0, y: 0 }; draw(); };
@@ -3362,10 +3368,9 @@ function showPack() {
     // The route says what's selected: a click adds it to history, anything else (a key, a correction) replaces it.
     function syncHome() {
       const how = homeNav; homeNav = "replace";
-      const thread = () => "t/" + encodeURIComponent(packSel.thread) + (packSel.sub ? "/s/" + encodeURIComponent(packSel.sub) : "");
       const path = k === "leader" ? (isDaily && leaderPane() ? "today" : "lead") : k === "project" ? "p/" + encodeURIComponent(packSel.project ?? "")
         : k === "day" ? "day/" + packSel.day
-        : (isDaily && packSel.day && packSel.day !== daysState?.today ? "day/" + packSel.day + "/" : "") + thread();
+        : (isDaily && packSel.day && packSel.day !== daysState?.today ? "day/" + packSel.day + "/" : "") + threadPath();
       const create = packSel.create === "#/new-project" ? "&create=project"
         : packSel.create ? "&create=thread&project=" + packSel.create.slice("#/new/p/".length) : "";
       const want = "#/home/" + path + "?view=" + (dailyOn() ? "daily" : "all") + (mode === "tree" ? "&layout=tree" : "") + create;
@@ -5314,6 +5319,11 @@ function showThread(id, proj = null, sub = null, opts = {}) {
     chips.replaceChildren(h("a", { class: "achip", href: "#/t/" + encodeURIComponent(ag.task) }, "all · timeline"),
       ...list.map(a => h("a", { class: "achip " + engClass(a), href: agentHref(ag.task, a.name), "aria-current": a.name === ag.name ? "true" : "false" }, h("i"), a.name,
         h("small", {}, a.needs_input ? "needs input" : a.status === "running" ? (a.step || "working").split(" ")[0] : a.status === "idle" ? (a.result ? "reported" : "idle") : a.status))));
+    const current = chips.querySelector('[aria-current="true"]');
+    if (current && chips.scrollWidth > chips.clientWidth) {
+      const row = chips.getBoundingClientRect(), item = current.getBoundingClientRect();
+      if (item.right > row.right || item.left < row.left) chips.scrollLeft += item.left - row.left - (row.width - item.width) / 2;
+    }
   }
   function drawSide() {
     const a = agentNow();
