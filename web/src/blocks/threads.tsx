@@ -6,11 +6,58 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStateBinding } from "@json-render/react";
 import {
   ago, createThread, interruptThread, money, sendMessage, statusLabel, threadTone,
-  useConversation, useProjects, useThread, useThreads, type ChatItem, type Thread,
+  useConversation, useProjects, useThread, useThreads, type ChatItem, type FileRef, type Thread,
 } from "../app/api";
 import { Badge, Button, Card, Empty, Heading, List, Row, Select, Spinner, Stack, TextBlock, TextField } from "../ds/components";
 import { Icon } from "../ds/icons";
-import { Markdown } from "./md";
+import { Markdown, ZoomImage } from "./md";
+import { ThreadUICard } from "./threadui";
+
+function fmtSize(n?: number) {
+  if (!n) return "";
+  return n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+}
+const withDownload = (url: string) => url + (url.includes("?") ? "&" : "?") + "download";
+
+/** A file as a chip: its type, name and size; it opens (or, for a shared file, downloads) it. */
+function FileChip({ f }: { f: FileRef }) {
+  const ext = (/\.([A-Za-z0-9]{1,5})$/.exec(f.name)?.[1] || f.mime?.split("/")[1]?.replace(/^x-/, "").slice(0, 4) || "file").toLowerCase();
+  const body = (<><span className="fx" aria-hidden="true">{ext}</span><span className="fn"><b>{f.name}</b>{f.size ? <span>{fmtSize(f.size)}</span> : null}</span>{f.url && <Icon name="chevronDown" className="dl" />}</>);
+  return f.url
+    ? <a className="file-chip" href={f.url.startsWith("/") ? withDownload(f.url) : f.url} target={f.url.startsWith("/") ? undefined : "_blank"} rel="noopener noreferrer" title={`Download ${f.name}`}>{body}</a>
+    : <span className="file-chip" title={f.name}>{body}</span>;
+}
+
+function Attachments({ images, files }: { images?: string[]; files?: FileRef[] }) {
+  if (!images?.length && !files?.length) return null;
+  return (
+    <div className="chat-atts">
+      {images?.length ? <div className="chat-imgs">{images.map((u, i) => <ZoomImage key={i} src={u} alt={`Attached image ${i + 1}`} />)}</div> : null}
+      {files?.length ? <div className="chat-files">{files.map((f, i) => <FileChip key={i} f={f} />)}</div> : null}
+    </div>
+  );
+}
+
+/** A file an agent shared (rux share): an image or video inline, anything else as a chip. */
+function Asset({ item }: { item: Extract<ChatItem, { kind: "asset" }> }) {
+  const isImg = item.inline && !!item.mime?.startsWith("image/") && !!item.url;
+  const isVideo = item.inline && !!item.mime?.startsWith("video/") && !!item.url && !/^data:/i.test(item.url);
+  const label = item.caption || item.name;
+  return (
+    <figure className="chat-asset" data-kind={isImg ? "image" : isVideo ? "video" : "file"}>
+      {isImg ? <ZoomImage src={item.url!} alt={label} name={item.name} />
+        : isVideo ? <video src={item.url!} controls playsInline preload="metadata" aria-label={label} />
+        : <FileChip f={{ name: item.name, url: item.url, mime: item.mime, size: item.size }} />}
+      {(isImg || isVideo) && (
+        <figcaption>
+          <span>{label}</span>
+          {item.url && item.url.startsWith("/") && <a href={withDownload(item.url)} aria-label={`Download ${item.name}`}>{fmtSize(item.size) || "Download"} ↓</a>}
+        </figcaption>
+      )}
+      {!isImg && !isVideo && item.caption && <figcaption><span>{item.caption}</span></figcaption>}
+    </figure>
+  );
+}
 
 export function useSelectedThread(explicit?: string | null) {
   const [sel, setSel] = useStateBinding<string | null>("/selection/thread");
@@ -87,7 +134,7 @@ function ToolGroup({ items, live }: { items: Extract<ChatItem, { kind: "tool" }>
   );
 }
 
-function Bubble({ item, live }: { item: Shown; live?: boolean }) {
+function Bubble({ item, live, threadId }: { item: Shown; live?: boolean; threadId: string }) {
   const time = "ts" in item ? new Date(item.ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
   switch (item.kind) {
     case "tools":
@@ -96,7 +143,7 @@ function Bubble({ item, live }: { item: Shown; live?: boolean }) {
       return (
         <div className="chat-user" data-pending={item.pending || undefined}>
           <div className="chat-meta"><span>You</span><time dateTime={new Date(item.ts).toISOString()}>{time}</time>{item.pending && <span>· queued</span>}</div>
-          <div className="chat-user-body"><Markdown text={item.text} /></div>
+          <div className="chat-user-body">{item.text && <Markdown text={item.text} />}<Attachments images={item.images} files={item.files} /></div>
         </div>
       );
     case "assistant":
@@ -111,6 +158,10 @@ function Bubble({ item, live }: { item: Shown; live?: boolean }) {
       );
     case "tool":
       return null;
+    case "ui":
+      return <div className="chat-agent-wide"><ThreadUICard threadId={threadId} item={item} /></div>;
+    case "asset":
+      return <div className="chat-agent-wide"><Asset item={item} /></div>;
     case "turn":
       return <div className="chat-turn" aria-hidden="true"><span>{item.ms ? `${Math.round(item.ms / 1000)}s` : "done"}{item.cost ? ` · ${money(item.cost)}` : ""}</span></div>;
     case "note":
@@ -160,7 +211,7 @@ export function Chat({ threadId, showTools = true }: { threadId?: string | null;
         onScroll={(e) => { const el = e.currentTarget; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; setAway(!pinned.current); }}>
         {state === "loading" && !items.length && <Row justify="center" style={{ padding: 24 }}><Spinner label="Loading conversation" /></Row>}
         {error && <TextBlock tone="danger">{error}</TextBlock>}
-        {shown.map((it, i) => <Bubble key={it.key} item={it} live={working && i === shown.length - 1} />)}
+        {shown.map((it, i) => <Bubble key={it.key} item={it} threadId={id} live={working && i === shown.length - 1} />)}
         {working && <div className="chat-working" role="status"><Spinner label="Agent is working" /><span>Working…</span></div>}
       </div>
       {away && <button type="button" className="chat-jump" onClick={() => { const el = scroller.current; if (el) { el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }); pinned.current = true; setAway(false); } }}><Icon name="chevronDown" />Latest</button>}

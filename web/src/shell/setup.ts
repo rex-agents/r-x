@@ -81,12 +81,13 @@ export const STARTERS: { id: string; name: string; description: string; setup: S
       summary: "A three-column command center: pick a thread, talk to it, and watch the fleet.",
       workspaces: [{
         name: "Command center",
-        layout: { split: "row", sizes: [24, 50, 26], children: [{ tabs: ["threads", "tree"] }, "chat", { split: "column", sizes: [40, 60], children: ["pulse", { tabs: ["fleet", "host"] }] }] },
+        layout: { split: "row", sizes: [24, 50, 26], children: [{ tabs: ["threads", "tree"] }, "chat", { split: "column", sizes: [40, 60], children: ["pulse", { tabs: ["lead", "fleet", "host"] }] }] },
         panels: {
           threads: { title: "Threads", icon: "threads", spec: block("ThreadList", { filter: "active" }) },
           tree: { title: "Tree", icon: "layout", spec: block("ThreadTree", {}) },
           chat: { title: "Conversation", icon: "chat", spec: block("Chat", {}) },
           pulse: { title: "Pulse", icon: "activity", spec: block("Pulse", {}) },
+          lead: { title: "Lead", icon: "crown", spec: block("LeadChat", {}) },
           fleet: { title: "Fleet", icon: "activity", spec: block("Fleet", {}) },
           host: { title: "Host", icon: "server", spec: block("HostMonitor", {}) },
         },
@@ -109,11 +110,22 @@ export const STARTERS: { id: string; name: string; description: string; setup: S
           usage: { title: "Limits", icon: "bolt", spec: block("SubscriptionUsage", {}) },
         },
       }, {
+        name: "IDE",
+        layout: { split: "row", sizes: [20, 80], children: [{ tabs: ["files", "threads"] }, { split: "column", sizes: [66, 34], children: ["editor", { tabs: ["term", "chat"] }] }] },
+        panels: {
+          files: { title: "Files", icon: "folder", spec: block("FileExplorer", {}) },
+          threads: { title: "Threads", icon: "threads", spec: block("ThreadList", { filter: "active", compact: true }) },
+          editor: { title: "Editor", icon: "code", spec: block("CodeEditor", {}) },
+          term: { title: "Terminal", icon: "terminal", spec: block("Terminal", { target: "thread" }) },
+          chat: { title: "Conversation", icon: "chat", spec: block("Chat", { showTools: false }) },
+        },
+      }, {
         name: "Studio",
-        layout: { split: "row", sizes: [62, 38], children: ["gallery", "studio"] },
+        layout: { split: "row", sizes: [56, 44], children: ["gallery", { split: "column", sizes: [58, 42], children: ["studio", "history"] }] },
         panels: {
           gallery: { title: "Blocks", icon: "grid", spec: block("BlockGallery", {}) },
           studio: { title: "Theme", icon: "palette", spec: block("ThemeStudio", {}) },
+          history: { title: "History", icon: "history", spec: block("WorkspaceHistory", {}) },
         },
       }],
     },
@@ -163,4 +175,5 @@ export const SUGGESTIONS = [
   "Make it feel like a premium code editor: dark, crisp, Geist, tight radius, threads + chat + fleet.",
   "High contrast and huge touch targets. I mostly use this on my phone.",
   "Playful and soft: rounded everything, lively motion, a welcome card with quick actions.",
+  "A proper IDE: file tree, a big editor, a terminal into the selected agent's VM, and the conversation beside it.",
 ];

@@ -64,6 +64,8 @@ GOOD UX RULES (follow them; they make the result feel designed):
 7. When the person asks for a change to their current interface, return the full updated JSON, keeping what they didn't ask to change.
 8. Make it feel alive: unless they ask for something minimal, include an AgentMap (the tree view) somewhere, and a dashboard workspace mixing Pulse, ActivityChart, ProjectActivity, HostCharts and SubscriptionUsage. Live data beats static text.
 9. Charts need room: give a chart panel at least a third of a column; never squeeze more than 3 charts into one panel.
+10. For coding, an IDE workspace: FileExplorer (narrow, left), CodeEditor (largest), Terminal below the editor; a Chat tab nearby. Access is the place to open terminals or files for any host or agent.
+11. LeadChat is the person's lead agent, which can also change this workspace on request: a good tab beside Fleet or Pulse. WorkspaceHistory (the timeline of changes) fits a Studio or settings workspace.
 
 EXAMPLE workspace (one of several valid styles):
 ${example}`;

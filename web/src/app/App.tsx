@@ -15,7 +15,7 @@ import { layoutPanels } from "../shell/setup";
 import { openBlockIn, Workspace } from "../shell/Workspace";
 import { dismissRun, runAgent, useAgentRun } from "./agentRun";
 import { startLiveSampler, useThreads } from "./api";
-import { getApp, setApp, uiState, undo, useApp } from "./store";
+import { authorName, commit, getApp, redo, setApp, startWorkspaceSync, uiState, undo, useApp } from "./store";
 
 function useMedia(q: string) {
   const [m, setM] = useState(() => matchMedia(q).matches);
@@ -46,6 +46,42 @@ function RunToast() {
         {run.status === "error" && run.prompt && <Button size="sm" onPress={() => runAgent(run.prompt!)}>Retry</Button>}
         <Button size="sm" variant="ghost" icon="close" label="Dismiss" onPress={dismissRun} />
       </>)}
+    </div>
+  );
+}
+
+/** When the workspace changes from elsewhere (your lead, another device), say so, with undo. */
+function ChangeNotice() {
+  const n = useApp((s) => s.notice);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!n) return;
+    const t = setTimeout(() => { if (getApp().notice?.at === n.at) setApp({ notice: undefined }); else tick((x) => x + 1); }, 9000);
+    return () => clearTimeout(t);
+  }, [n]);
+  if (!n) return null;
+  return (
+    <div className="toast notice" role="status" aria-live="polite">
+      <Icon name={n.by === "lead" ? "crown" : "history"} width={18} height={18} />
+      <div className="toast-body">
+        <strong>{n.by === "lead" ? "Your lead changed your workspace" : `${authorName({ by: n.by })} changed the workspace`}</strong>
+        <span>{n.text}</span>
+      </div>
+      <Button size="sm" variant="ghost" icon="undo" onPress={() => { undo(); setApp({ notice: undefined }); }}>Undo</Button>
+      <Button size="sm" variant="ghost" icon="close" label="Dismiss" onPress={() => setApp({ notice: undefined })} />
+    </div>
+  );
+}
+
+/** Undo and redo for the whole workspace, plus the timeline. */
+function HistoryButtons({ onHistory }: { onHistory: () => void }) {
+  const sync = useApp((s) => s.sync);
+  return (
+    <div className="hist-buttons" role="group" aria-label="Workspace history">
+      <Button size="sm" variant="ghost" icon="undo" label="Undo workspace change (⌘Z)" isDisabled={!sync.canUndo} onPress={() => undo()} />
+      <Button size="sm" variant="ghost" icon="redo" label="Redo (⇧⌘Z)" isDisabled={!sync.canRedo} onPress={() => redo()} />
+      <Button size="sm" variant="ghost" icon="history" label={sync.online ? "Workspace history" : "Workspace history (offline: changes stay in this browser)"} onPress={onHistory} />
+      {!sync.online && <span className="sync-dot" aria-hidden="true" title="offline" />}
     </div>
   );
 }
@@ -95,6 +131,8 @@ function MobileWorkspace() {
 export function App() {
   useThemeEffect();
   useEffect(startLiveSampler, []);
+  useEffect(startWorkspaceSync, []);
+  const docRev = useApp((s) => s.docRev);
   const onboarded = useApp((s) => s.onboarded && s.workspaces.length > 0);
   const workspaces = useApp((s) => s.workspaces);
   const active = useApp((s) => s.workspaces.find((w) => w.id === s.active) ?? s.workspaces[0]);
@@ -111,7 +149,17 @@ export function App() {
   useEffect(() => setShellHandlers({ openBlock, askAgent: (p) => runAgent(p) }), [openBlock]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setCmd((o) => !o); } };
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
+      if (mod && k === "k") { e.preventDefault(); setCmd((o) => !o); return; }
+      // ⌘Z / ⇧⌘Z undo the workspace, unless you're typing (text fields, the editor, the terminal own it).
+      if (mod && (k === "z" || k === "y")) {
+        const el = e.target as HTMLElement | null;
+        if (el?.closest("input, textarea, select, [contenteditable=''], [contenteditable='true'], .cm-editor, .xterm")) return;
+        e.preventDefault();
+        if (k === "y" || e.shiftKey) redo(); else undo();
+      }
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
@@ -121,6 +169,7 @@ export function App() {
     if (!id) return;
     setApp((s) => ({ layouts: { ...s.layouts, [id]: undefined }, workspaces: [...s.workspaces] }));
     setWsKey((k) => k + 1);
+    commit("Reset the layout", { delay: 800 });
   }, []);
   const [wsKey, setWsKey] = useState(0);
   const onApi = useCallback((a: DockviewApi | null) => { dock.current = a; }, []);
@@ -149,18 +198,21 @@ export function App() {
                 <button type="button" className="ask" onClick={() => setCmd(true)} aria-keyshortcuts="Meta+K Control+K">
                   <Icon name="sparkle" width={16} height={16} /><span>{narrow ? "Ask or search" : "Ask the agent or search…"}</span>{!narrow && <kbd className="ds-kbd">⌘K</kbd>}
                 </button>
+                {!narrow && <HistoryButtons onHistory={() => openBlock("WorkspaceHistory", "History")} />}
+                <Button size="sm" variant="ghost" icon="crown" label="Talk to your lead" onPress={() => openBlock("LeadChat", "Lead")} />
                 <Button size="sm" variant="ghost" icon="palette" label="Theme" onPress={() => openBlock("ThemeStudio", "Theme")} />
                 <Button size="sm" variant="ghost" icon="plus" label="Add a block" onPress={() => setCmd(true)} />
               </header>
               {narrow ? <MobileWorkspace /> : active && (
                 <main className="ws-main" id="main" aria-label={active.name}>
-                  <Workspace key={active.id + ":" + wsKey} ws={active} onApi={onApi} />
+                  <Workspace key={active.id + ":" + wsKey + ":" + docRev} ws={active} onApi={onApi} />
                 </main>
               )}
             </div>
           )}
           <CommandBar open={cmd} onOpenChange={setCmd} onOpenBlock={(b) => openBlock(b)} onResetLayout={resetLayout} onSetup={() => setSetup(true)} />
           <RunToast />
+          <ChangeNotice />
         </ActionProvider>
       </VisibilityProvider>
     </StateProvider>

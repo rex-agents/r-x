@@ -13,6 +13,6 @@ export default defineConfig({
     chunkSizeWarningLimit: 1500,
   },
   server: {
-    proxy: { "/api": { target: "http://127.0.0.1:7700", changeOrigin: false } },
+    proxy: { "/api": { target: "http://127.0.0.1:7700", changeOrigin: false, ws: true } },
   },
 });

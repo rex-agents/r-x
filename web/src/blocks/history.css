@@ -1,0 +1,35 @@
+/* The workspace timeline and the lead's conversation. */
+
+.hist-scrub { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2, var(--surface)); }
+.hist-scrub-label { display: flex; align-items: center; gap: 6px; font-size: var(--step--1); color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.hist-list { list-style: none; margin: 0; padding: 0 0 0 4px; position: relative; }
+.hist-list::before { content: ""; position: absolute; left: 17px; top: 8px; bottom: 8px; width: 2px; background: var(--border); border-radius: 2px; }
+.hist-item { position: relative; }
+.hist-day { font-size: calc(var(--step--1) * .92); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 14px 0 6px 40px; }
+.hist-item:first-child .hist-day { margin-top: 0; }
+.hist-row { display: flex; align-items: flex-start; gap: 10px; padding: 7px 8px 7px 0; border-radius: var(--radius); transition: background var(--dur) var(--ease); }
+.hist-row:hover { background: color-mix(in oklab, var(--accent) 6%, transparent); }
+.hist-node { position: relative; z-index: 1; flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%;
+  background: var(--surface); border: 2px solid var(--border); color: var(--muted); }
+.hist-item[data-by="lead"] .hist-node { color: var(--accent); border-color: color-mix(in oklab, var(--accent) 50%, var(--border)); }
+.hist-item[data-current] .hist-node { background: var(--accent); border-color: var(--accent); color: var(--accent-text); box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent) 22%, transparent); }
+.hist-item[data-branch] .hist-row { opacity: 0.62; }
+.hist-item[data-branch] .hist-node { border-style: dashed; }
+.hist-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.hist-label { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-weight: 550; color: var(--text); }
+.hist-meta { font-size: calc(var(--step--1) * .92); color: var(--muted); }
+.hist-changes { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.hist-changes span { font-size: calc(var(--step--1) * .92); font-family: var(--font-mono); color: var(--muted); padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border); }
+
+.hist-buttons { display: inline-flex; align-items: center; gap: 2px; position: relative; }
+.sync-dot { position: absolute; right: 4px; top: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--warning); }
+
+.lead-chat { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.lead-chat > :last-child { flex: 1; min-height: 0; }
+.lead-hint { display: flex; align-items: center; gap: 6px; padding: 8px 12px; font-size: calc(var(--step--1) * .92); color: var(--muted);
+  border-bottom: 1px solid var(--border); background: color-mix(in oklab, var(--accent) 5%, var(--surface)); }
+.lead-hint svg { color: var(--accent); flex: none; }
+
+.toast.notice svg { color: var(--accent); }
+.lead-crown { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--accent-text); background: var(--accent); }

@@ -14,6 +14,8 @@ import { AskUI, BlockGallery, ThemeStudio } from "../blocks/studio";
 import { blockActions } from "./actions";
 import { ActivityChart, ChartBlock, HostCharts, ProjectActivity, Pulse, SubscriptionUsage } from "../blocks/insights";
 import { AgentMap, ThreadTree } from "../blocks/tree";
+import { Access, CodeEditor, FileExplorer, Terminal } from "../blocks/ide";
+import { LeadChat, WorkspaceHistory } from "../blocks/history";
 
 const n = <T,>(v: T | null | undefined) => (v === null ? undefined : v);
 
@@ -59,6 +61,12 @@ export const { registry, handlers } = defineRegistry(catalog, {
     ProjectActivity: () => <ProjectActivity />,
     HostCharts: ({ props }) => <HostCharts host={n(props.host)} />,
     SubscriptionUsage: () => <SubscriptionUsage />,
+    FileExplorer: ({ props }) => <FileExplorer thread={props.thread} />,
+    CodeEditor: ({ props }) => <CodeEditor thread={props.thread} path={props.path} />,
+    Terminal: ({ props }) => <Terminal target={props.target ?? "thread"} />,
+    Access: () => <Access />,
+    WorkspaceHistory: () => <WorkspaceHistory />,
+    LeadChat: () => <LeadChat />,
     Chart: ({ props }) => <ChartBlock kind={n(props.kind)} title={n(props.title)} subtitle={n(props.subtitle)} labels={props.labels} series={props.series} unit={n(props.unit)} height={n(props.height)} />,
   },
   actions: blockActions,

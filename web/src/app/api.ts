@@ -89,14 +89,44 @@ export function statusLabel(t: Pick<Thread, "status" | "connected">): string {
 
 // ---------- Conversation ----------
 
+export type FileRef = { name: string; url: string | null; mime?: string; size?: number };
+/** A UI spec an agent sent with `rux ui` (internal/rux/uispec): flat {root, elements, state}. */
+export type UISpec = { root: string; elements: Record<string, { type: string; props?: Record<string, unknown>; children?: string[]; visible?: unknown; on?: unknown }>; state?: Record<string, unknown> };
+
 export type ChatItem =
-  | { kind: "user"; key: string; text: string; ts: number; pending?: boolean }
+  | { kind: "user"; key: string; text: string; ts: number; pending?: boolean; images?: string[]; files?: FileRef[] }
+  | { kind: "ui"; key: string; ui: string; title?: string; ask: boolean; spec: UISpec; ts: number; answered?: { action: string; state?: unknown } }
+  | { kind: "asset"; key: string; url: string | null; name: string; caption?: string; mime?: string; size?: number; inline: boolean; ts: number }
   | { kind: "assistant"; key: string; text: string; ts: number }
   | { kind: "tool"; key: string; name: string; summary: string; ts: number; error?: boolean }
   | { kind: "note"; key: string; text: string; ts: number; tone?: "muted" | "danger" | "success" }
   | { kind: "turn"; key: string; ts: number; cost?: number; ms?: number };
 
 type StoredEvent = { id: number; ts: number; src: string; ev: any };
+
+/**
+ * A URL safe to put in the page (as the classic app's safeURL): a path on this origin, an
+ * http(s) or blob URL, an in-app #/ route, and for images only, a data: image (an <img> never
+ * runs an SVG's script). Never javascript:, never protocol-relative.
+ */
+export function safeURL(u: unknown, img = false): string | null {
+  if (typeof u !== "string" || !u || /[\u0000-\u001f\u007f]/.test(u)) return null;
+  if (/^#\//.test(u)) return u;
+  if (u[0] === "/") return /^\/[\/\\]/.test(u) ? null : u;
+  if (/^https?:\/\//i.test(u) || /^blob:/i.test(u)) return u;
+  if (img && /^data:image\/(png|jpe?g|gif|webp|avif|svg\+xml);/i.test(u)) return u;
+  return null;
+}
+
+const fileRefs = (fs: unknown): FileRef[] | undefined => {
+  if (!Array.isArray(fs) || !fs.length) return undefined;
+  return fs.filter((f) => f && typeof f === "object").map((f: any) => ({ name: String(f.name || "file"), url: safeURL(f.url), mime: typeof f.mime === "string" ? f.mime : undefined, size: Number(f.size) || 0 }));
+};
+const imageURLs = (xs: unknown): string[] | undefined => {
+  if (!Array.isArray(xs)) return undefined;
+  const out = xs.map((u) => safeURL(u, true)).filter((u): u is string => !!u);
+  return out.length ? out : undefined;
+};
 
 function toolSummary(name: string, input: any): string {
   if (!input || typeof input !== "object") return "";
@@ -108,20 +138,49 @@ function toolSummary(name: string, input: any): string {
 export function foldEvents(events: StoredEvent[]): { items: ChatItem[]; status?: string } {
   const items: ChatItem[] = [];
   const seenUser = new Set<string>();
+  const uiKey = new Map<string, string>(); // a UI block's item key, for its answer
   let status: string | undefined;
   for (const se of events) {
     const ev = se.ev ?? {};
     const k = String(se.id);
     switch (ev.type) {
-      case "rux_queued":
-        if (ev.mid && !seenUser.has(ev.mid) && ev.text) items.push({ kind: "user", key: "q" + ev.mid, text: ev.text, ts: se.ts, pending: true });
+      case "rux_queued": {
+        const images = imageURLs(ev.images), files = fileRefs(ev.files);
+        if (ev.mid && !seenUser.has(ev.mid) && (ev.text || images || files)) items.push({ kind: "user", key: "q" + ev.mid, text: ev.text ?? "", ts: se.ts, pending: true, images, files });
         break;
+      }
       case "rux_user": {
-        if (!ev.text || String(ev.text).startsWith("[rux]")) break;
+        const images = imageURLs(ev.images), files = fileRefs(ev.files);
+        if ((!ev.text && !images && !files) || String(ev.text ?? "").startsWith("[rux]")) break;
         seenUser.add(ev.mid);
         const i = items.findIndex((x) => x.key === "q" + ev.mid);
         if (i >= 0) items.splice(i, 1);
-        items.push({ kind: "user", key: k, text: ev.text, ts: se.ts });
+        items.push({ kind: "user", key: k, text: ev.text ?? "", ts: se.ts, images, files });
+        break;
+      }
+      case "rux_ui":
+        if (se.src && se.src !== "rux") break; // only what rux stored (a runner can't fake one)
+        if (ev.ui && ev.spec && typeof ev.spec === "object" && ev.spec.elements) {
+          items.push({ kind: "ui", key: k, ui: String(ev.ui), title: ev.title || undefined, ask: !!ev.ask, spec: ev.spec, ts: se.ts });
+          uiKey.set(String(ev.ui), k);
+        }
+        break;
+      case "rux_ui_answer": {
+        if (se.src && se.src !== "rux") break;
+        const key = uiKey.get(String(ev.ui));
+        const at = key ? items.findIndex((x) => x.key === key) : -1;
+        const it = items[at];
+        if (it?.kind === "ui") items[at] = { ...it, answered: { action: String(ev.action ?? "submit"), state: ev.state } };
+        break;
+      }
+      case "rux_asset": {
+        if (se.src && se.src !== "rux") break;
+        if (ev.quiet) break;
+        const inline = !!ev.inline, mime = typeof ev.mime === "string" ? ev.mime : undefined;
+        const isImg = inline && !!mime?.startsWith("image/");
+        let url = safeURL(ev.url, isImg);
+        if (url && /^data:/i.test(url) && !isImg) url = null;
+        items.push({ kind: "asset", key: k, url, name: String(ev.name || "file"), caption: ev.caption || undefined, mime, size: Number(ev.size) || 0, inline, ts: se.ts });
         break;
       }
       case "assistant":

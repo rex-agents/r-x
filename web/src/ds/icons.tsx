@@ -33,6 +33,14 @@ const paths: Record<string, string> = {
   trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
   save: "M5 4h11l3 3v13H5zM8 4v5h8M8 20v-6h8v6",
   terminal: "M4 5h16v14H4zM7 9l3 3-3 3M12 15h5",
+  code: "M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14",
+  file: "M6 3h8l4 4v14H6zM14 3v4h4",
+  history: "M3 12a9 9 0 103-6.7M3 4v4h4M12 7v5l3 2",
+  redo: "M15 14l5-5-5-5M20 9H9a5 5 0 000 10h3",
+  key: "M15 7a4 4 0 11-3.9 4.9L4 19v2h3v-2h2v-2h2l1.1-1.1A4 4 0 0115 7zM16 8h.01",
+  image: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01",
+  crown: "M4 18h16M5 18L3 7l5 4 4-6 4 6 5-4-2 11",
+  refresh: "M20 11a8 8 0 10-2.3 5.7M20 4v7h-7",
 };
 
 export type IconName = keyof typeof paths;

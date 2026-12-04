@@ -1,0 +1,740 @@
+package rux
+
+import (
+	"bytes"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/http"
+	"os"
+	"path/filepath"
+	"reflect"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// The /next app's workspace (its theme, workspaces, panels and saved layouts) lives here, on the
+// server, so every browser sees the same one and the lead agent can read and change it
+// (rux workspace). Every change is a version in a history that is never rewritten: each version
+// names its parent, the cursor is the version in use, undo moves to the parent, redo to the
+// newest child, and restoring any version just moves the cursor. Changing something after an
+// undo starts a branch; the old branch stays in the timeline.
+//
+// Locking: wsStore has its own mutex and takes no other lock while holding it. Callers look up
+// threads (s.mu, t.mu) before calling into the store, never while inside it.
+
+const (
+	wsMaxDoc     = 1 << 20 // one version's document
+	wsMaxEntries = 400     // versions kept; the oldest go first (never the one in use)
+	wsCoalesce   = 90 * time.Second
+)
+
+type wsStats struct {
+	Workspaces int      `json:"workspaces"`
+	Panels     int      `json:"panels"`
+	Theme      string   `json:"theme,omitempty"`
+	Names      []string `json:"names,omitempty"`
+}
+
+type wsEntry struct {
+	V      int       `json:"v"`
+	Parent int       `json:"parent"`
+	At     time.Time `json:"at"`
+	By     string    `json:"by"`            // you, composer, starter or lead
+	Who    string    `json:"who,omitempty"` // the lead's name, the starter's
+	Label  string    `json:"label"`
+	Stats  wsStats   `json:"stats"`
+}
+
+type wsStore struct {
+	mu      sync.Mutex
+	dir     string
+	loaded  bool
+	Rev     int       `json:"rev"`    // bumps on every change, commit or move
+	Cursor  int       `json:"cursor"` // the version in use; 0 = none yet
+	Next    int       `json:"next"`
+	Entries []wsEntry `json:"entries"`
+}
+
+var nextWS = map[string]*wsStore{}
+var nextWSMu sync.Mutex
+
+func (s *server) workspaceStore() *wsStore {
+	nextWSMu.Lock()
+	defer nextWSMu.Unlock()
+	dir := filepath.Join(s.dataDir, "next", "workspace")
+	if st := nextWS[dir]; st != nil {
+		return st
+	}
+	st := &wsStore{dir: dir}
+	nextWS[dir] = st
+	return st
+}
+
+func (st *wsStore) loadLocked() {
+	if st.loaded {
+		return
+	}
+	st.loaded = true
+	if b, err := os.ReadFile(filepath.Join(st.dir, "index.json")); err == nil {
+		json.Unmarshal(b, st)
+	}
+}
+
+func (st *wsStore) docPath(v int) string { return filepath.Join(st.dir, "v"+strconv.Itoa(v)+".json") }
+
+func (st *wsStore) saveIndexLocked() error {
+	b, _ := json.Marshal(st)
+	return writeFileAtomic(filepath.Join(st.dir, "index.json"), b)
+}
+
+func (st *wsStore) entryLocked(v int) *wsEntry {
+	for i := range st.Entries {
+		if st.Entries[i].V == v {
+			return &st.Entries[i]
+		}
+	}
+	return nil
+}
+
+func (st *wsStore) childrenLocked(v int) []wsEntry {
+	var out []wsEntry
+	for _, e := range st.Entries {
+		if e.Parent == v && e.V != v {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func (st *wsStore) canUndoLocked() bool {
+	e := st.entryLocked(st.Cursor)
+	return e != nil && e.Parent != 0 && st.entryLocked(e.Parent) != nil
+}
+
+func (st *wsStore) redoTargetLocked() int {
+	best := 0
+	var at time.Time
+	for _, c := range st.childrenLocked(st.Cursor) {
+		if best == 0 || c.At.After(at) {
+			best, at = c.V, c.At
+		}
+	}
+	return best
+}
+
+// lineageLocked is the versions from the first to the one in use, oldest first.
+func (st *wsStore) lineageLocked() []int {
+	var out []int
+	seen := map[int]bool{}
+	for v := st.Cursor; v != 0 && !seen[v]; {
+		seen[v] = true
+		out = append(out, v)
+		e := st.entryLocked(v)
+		if e == nil {
+			break
+		}
+		v = e.Parent
+	}
+	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+		out[i], out[j] = out[j], out[i]
+	}
+	return out
+}
+
+func (st *wsStore) readDoc(v int) (json.RawMessage, error) {
+	b, err := os.ReadFile(st.docPath(v))
+	if err != nil {
+		return nil, err
+	}
+	return json.RawMessage(b), nil
+}
+
+// commit stores doc as a new version (a child of the one in use) and makes it current. With
+// coalesce, a change with the same label by the same author within a minute and a half of the
+// current version, which has no children, replaces it instead (dragging panels about, nudging a
+// theme slider).
+func (st *wsStore) commit(doc json.RawMessage, by, who, label string, coalesce bool) (wsEntry, error) {
+	if len(doc) > wsMaxDoc {
+		return wsEntry{}, fmt.Errorf("the workspace is over %d KB", wsMaxDoc>>10)
+	}
+	stats, err := wsStatsOf(doc)
+	if err != nil {
+		return wsEntry{}, err
+	}
+	label = clipText(label, 120)
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	st.loadLocked()
+	now := time.Now()
+	if cur := st.entryLocked(st.Cursor); coalesce && cur != nil && cur.By == by && cur.Label == label &&
+		now.Sub(cur.At) < wsCoalesce && len(st.childrenLocked(cur.V)) == 0 {
+		if err := writeFileAtomic(st.docPath(cur.V), doc); err != nil {
+			return wsEntry{}, err
+		}
+		cur.At, cur.Stats, cur.Who = now, stats, who
+		st.Rev++
+		return *cur, st.saveIndexLocked()
+	}
+	if st.Next <= 0 {
+		st.Next = 1
+		for _, e := range st.Entries {
+			st.Next = max(st.Next, e.V+1)
+		}
+	}
+	e := wsEntry{V: st.Next, Parent: st.Cursor, At: now, By: by, Who: who, Label: label, Stats: stats}
+	if err := writeFileAtomic(st.docPath(e.V), doc); err != nil {
+		return wsEntry{}, err
+	}
+	st.Next++
+	st.Entries = append(st.Entries, e)
+	st.Cursor = e.V
+	st.Rev++
+	st.pruneLocked()
+	return e, st.saveIndexLocked()
+}
+
+func (st *wsStore) pruneLocked() {
+	for len(st.Entries) > wsMaxEntries {
+		i := 0
+		if st.Entries[0].V == st.Cursor {
+			i = 1
+		}
+		gone := st.Entries[i]
+		st.Entries = append(st.Entries[:i], st.Entries[i+1:]...)
+		os.Remove(st.docPath(gone.V))
+		for j := range st.Entries { // its children now start the history
+			if st.Entries[j].Parent == gone.V {
+				st.Entries[j].Parent = 0
+			}
+		}
+	}
+}
+
+// move is undo, redo or restore (to any version).
+func (st *wsStore) move(op string, v int) error {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	st.loadLocked()
+	target := 0
+	switch op {
+	case "undo":
+		if !st.canUndoLocked() {
+			return errors.New("nothing to undo")
+		}
+		target = st.entryLocked(st.Cursor).Parent
+	case "redo":
+		if target = st.redoTargetLocked(); target == 0 {
+			return errors.New("nothing to redo")
+		}
+	case "restore":
+		if st.entryLocked(v) == nil {
+			return fmt.Errorf("no version %d", v)
+		}
+		target = v
+	default:
+		return errors.New("op is undo, redo or restore")
+	}
+	if target == st.Cursor {
+		return nil
+	}
+	st.Cursor = target
+	st.Rev++
+	return st.saveIndexLocked()
+}
+
+type wsState struct {
+	Rev       int             `json:"rev"`
+	Unchanged bool            `json:"unchanged,omitempty"`
+	Cursor    int             `json:"cursor"`
+	CanUndo   bool            `json:"canUndo"`
+	CanRedo   bool            `json:"canRedo"`
+	Entry     *wsEntry        `json:"entry,omitempty"`
+	Doc       json.RawMessage `json:"doc,omitempty"`
+}
+
+func (st *wsStore) state(sinceRev int) (wsState, error) {
+	st.mu.Lock()
+	st.loadLocked()
+	out := wsState{Rev: st.Rev, Cursor: st.Cursor, CanUndo: st.canUndoLocked(), CanRedo: st.redoTargetLocked() != 0}
+	if sinceRev > 0 && sinceRev == st.Rev {
+		st.mu.Unlock()
+		out.Unchanged = true
+		return out, nil
+	}
+	if e := st.entryLocked(st.Cursor); e != nil {
+		c := *e
+		out.Entry = &c
+	}
+	cur := st.Cursor
+	st.mu.Unlock()
+	if cur != 0 {
+		doc, err := st.readDoc(cur)
+		if err != nil {
+			return out, err
+		}
+		out.Doc = doc
+	}
+	return out, nil
+}
+
+type wsHistory struct {
+	Rev     int       `json:"rev"`
+	Cursor  int       `json:"cursor"`
+	Lineage []int     `json:"lineage"`
+	Entries []wsEntry `json:"entries"`
+}
+
+func (st *wsStore) history() wsHistory {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	st.loadLocked()
+	return wsHistory{Rev: st.Rev, Cursor: st.Cursor, Lineage: st.lineageLocked(), Entries: append([]wsEntry{}, st.Entries...)}
+}
+
+// ---- the document ----
+
+type wsWorkspace struct {
+	ID     string                     `json:"id,omitempty"`
+	Name   string                     `json:"name"`
+	Layout json.RawMessage            `json:"layout"`
+	Panels map[string]json.RawMessage `json:"panels"`
+}
+
+type wsDoc struct {
+	Summary    string                     `json:"summary,omitempty"`
+	Theme      json.RawMessage            `json:"theme,omitempty"`
+	Workspaces []wsWorkspace              `json:"workspaces"`
+	Layouts    map[string]json.RawMessage `json:"layouts,omitempty"`
+}
+
+func wsStatsOf(doc json.RawMessage) (wsStats, error) {
+	var d wsDoc
+	if err := json.Unmarshal(doc, &d); err != nil {
+		return wsStats{}, errors.New("the workspace isn't a JSON object with workspaces")
+	}
+	var st wsStats
+	st.Workspaces = len(d.Workspaces)
+	for _, w := range d.Workspaces {
+		st.Panels += len(w.Panels)
+		st.Names = append(st.Names, w.Name)
+	}
+	var th struct{ Name string }
+	json.Unmarshal(d.Theme, &th)
+	st.Theme = th.Name
+	return st, nil
+}
+
+// nextGuideFile is the catalog the web build writes (web/scripts/emit-guide.mjs): the guide
+// rux workspace --catalog prints, and the block types the app knows.
+type nextGuideFile struct {
+	Guide  string   `json:"guide"`
+	Blocks []string `json:"blocks"`
+	Icons  []string `json:"icons"`
+}
+
+func loadNextGuide() (nextGuideFile, error) {
+	var g nextGuideFile
+	b, err := fs.ReadFile(webFS, "web/next/guide.json")
+	if err != nil {
+		return g, errors.New("this rux was built without the /next app's guide")
+	}
+	return g, json.Unmarshal(b, &g)
+}
+
+const layoutShape = `a layout node is "panelId", {"tabs": [...]} or {"split": "row"|"column", "sizes": [...], "children": [...]}`
+
+// layoutRefs lists the panel ids a layout names, checking its shape.
+func layoutRefs(raw json.RawMessage, out *[]string, depth int) error {
+	if depth > 12 {
+		return errors.New("the layout nests too deep")
+	}
+	var id string
+	if json.Unmarshal(raw, &id) == nil {
+		*out = append(*out, id)
+		return nil
+	}
+	var n struct {
+		Tabs     []string          `json:"tabs"`
+		Split    string            `json:"split"`
+		Children []json.RawMessage `json:"children"`
+	}
+	if err := json.Unmarshal(raw, &n); err != nil {
+		return errors.New(layoutShape)
+	}
+	switch {
+	case len(n.Tabs) > 0:
+		*out = append(*out, n.Tabs...)
+	case n.Split == "row" || n.Split == "column":
+		if len(n.Children) == 0 {
+			return errors.New("a split needs children")
+		}
+		for _, c := range n.Children {
+			if err := layoutRefs(c, out, depth+1); err != nil {
+				return err
+			}
+		}
+	default:
+		return errors.New(layoutShape)
+	}
+	return nil
+}
+
+// checkAgentWorkspaces reports what's wrong with workspaces an agent wrote, so it can fix them
+// itself. The app repairs small things too, but an agent learns more from a precise message.
+func checkAgentWorkspaces(ws []wsWorkspace, g *nextGuideFile) []string {
+	var probs []string
+	if len(ws) == 0 || len(ws) > 8 {
+		probs = append(probs, "give 1 to 8 workspaces")
+	}
+	known := map[string]bool{}
+	if g != nil {
+		for _, b := range g.Blocks {
+			known[b] = true
+		}
+	}
+	for _, w := range ws {
+		name := cmpOr(w.Name, "(unnamed)")
+		if strings.TrimSpace(w.Name) == "" || len(w.Name) > 40 {
+			probs = append(probs, name+": a workspace needs a name of 1-40 characters")
+		}
+		var refs []string
+		if err := layoutRefs(w.Layout, &refs, 0); err != nil {
+			probs = append(probs, name+": "+err.Error())
+		}
+		used := map[string]bool{}
+		for _, r := range refs {
+			used[r] = true
+			if _, ok := w.Panels[r]; !ok {
+				probs = append(probs, fmt.Sprintf("%s: the layout names panel %q, which isn't in panels", name, r))
+			}
+		}
+		ids := make([]string, 0, len(w.Panels))
+		for id := range w.Panels {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		for _, id := range ids {
+			if !used[id] {
+				probs = append(probs, fmt.Sprintf("%s: panel %q isn't in the layout", name, id))
+			}
+			var p struct {
+				Title string `json:"title"`
+				Spec  struct {
+					Root     string `json:"root"`
+					Elements map[string]struct {
+						Type     string   `json:"type"`
+						Children []string `json:"children"`
+					} `json:"elements"`
+				} `json:"spec"`
+			}
+			if err := json.Unmarshal(w.Panels[id], &p); err != nil {
+				probs = append(probs, fmt.Sprintf("%s/%s: a panel is {title, icon, spec: {root, elements}}", name, id))
+				continue
+			}
+			if p.Title == "" {
+				probs = append(probs, fmt.Sprintf("%s/%s: the panel needs a title", name, id))
+			}
+			if _, ok := p.Spec.Elements[p.Spec.Root]; !ok {
+				probs = append(probs, fmt.Sprintf("%s/%s: spec.root %q isn't in spec.elements", name, id, p.Spec.Root))
+			}
+			keys := make([]string, 0, len(p.Spec.Elements))
+			for k := range p.Spec.Elements {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, key := range keys {
+				el := p.Spec.Elements[key]
+				if len(known) > 0 && !known[el.Type] {
+					probs = append(probs, fmt.Sprintf("%s/%s: element %q has unknown block type %q (rux workspace --catalog lists them)", name, id, key, el.Type))
+				}
+				for _, c := range el.Children {
+					if _, ok := p.Spec.Elements[c]; !ok {
+						probs = append(probs, fmt.Sprintf("%s/%s: element %q's child %q isn't in elements", name, id, key, c))
+					}
+				}
+			}
+		}
+	}
+	if len(probs) > 20 {
+		probs = append(probs[:20], fmt.Sprintf("…and %d more", len(probs)-20))
+	}
+	return probs
+}
+
+// mergeAgentDoc applies what an agent sent onto the current document: theme, summary and
+// workspaces each replace the current ones only when given. A workspace that comes back
+// unchanged (same name, layout and panels) keeps its id and the person's arrangement of it.
+func mergeAgentDoc(cur wsDoc, in map[string]json.RawMessage, g *nextGuideFile) (wsDoc, []string, error) {
+	out := cur
+	if t, ok := in["theme"]; ok {
+		out.Theme = t
+	}
+	if sm, ok := in["summary"]; ok {
+		json.Unmarshal(sm, &out.Summary)
+	}
+	if raw, ok := in["workspaces"]; ok {
+		var ws []wsWorkspace
+		if err := json.Unmarshal(raw, &ws); err != nil {
+			return out, nil, errors.New(`"workspaces" is a list of {name, layout, panels}`)
+		}
+		if probs := checkAgentWorkspaces(ws, g); len(probs) > 0 {
+			return out, probs, nil
+		}
+		layouts := map[string]json.RawMessage{}
+		taken := map[string]bool{}
+		for i := range ws {
+			ws[i].ID = ""
+			for _, c := range cur.Workspaces {
+				if c.Name == ws[i].Name && !taken[c.ID] && jsonEqual(c.Layout, ws[i].Layout) && reflect.DeepEqual(normPanels(c.Panels), normPanels(ws[i].Panels)) {
+					ws[i].ID = c.ID
+					taken[c.ID] = true
+					if l, ok := cur.Layouts[c.ID]; ok {
+						layouts[c.ID] = l
+					}
+					break
+				}
+			}
+			if ws[i].ID == "" {
+				ws[i].ID = randHex(4)
+			}
+		}
+		out.Workspaces, out.Layouts = ws, layouts
+	}
+	if len(out.Workspaces) == 0 {
+		return out, []string{`there are no workspaces yet: give "workspaces"`}, nil
+	}
+	return out, nil, nil
+}
+
+func jsonEqual(a, b json.RawMessage) bool {
+	var x, y any
+	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
+		return bytes.Equal(a, b)
+	}
+	return reflect.DeepEqual(x, y)
+}
+
+func normPanels(p map[string]json.RawMessage) map[string]any {
+	out := map[string]any{}
+	for k, v := range p {
+		var x any
+		json.Unmarshal(v, &x)
+		out[k] = x
+	}
+	return out
+}
+
+// ---- HTTP: the app ----
+
+func (s *server) routesNextWorkspace(app *http.ServeMux) {
+	app.HandleFunc("GET /api/next/workspace", s.handleWorkspaceGet)
+	app.HandleFunc("POST /api/next/workspace", s.handleWorkspaceCommit)
+	app.HandleFunc("POST /api/next/workspace/move", s.handleWorkspaceMove)
+	app.HandleFunc("GET /api/next/workspace/history", s.handleWorkspaceHistory)
+	app.HandleFunc("GET /api/next/workspace/v/{v}", s.handleWorkspaceVersion)
+}
+
+func (s *server) handleWorkspaceGet(w http.ResponseWriter, r *http.Request) {
+	since, _ := strconv.Atoi(r.URL.Query().Get("rev"))
+	out, err := s.workspaceStore().state(since)
+	if err != nil {
+		httpErr(w, 500, err.Error())
+		return
+	}
+	writeJSONResp(w, 200, out)
+}
+
+func (s *server) handleWorkspaceCommit(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Doc      json.RawMessage `json:"doc"`
+		By       string          `json:"by"`
+		Who      string          `json:"who"`
+		Label    string          `json:"label"`
+		Coalesce bool            `json:"coalesce"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, wsMaxDoc+4096)).Decode(&req); err != nil || len(req.Doc) == 0 {
+		httpErr(w, 400, "expected {doc, label}")
+		return
+	}
+	switch req.By {
+	case "you", "composer", "starter":
+	default:
+		req.By = "you"
+	}
+	st := s.workspaceStore()
+	if _, err := st.commit(req.Doc, req.By, clipText(req.Who, 60), cmpOr(req.Label, "Changed the workspace"), req.Coalesce); err != nil {
+		httpErr(w, 400, err.Error())
+		return
+	}
+	out, err := st.state(0)
+	if err != nil {
+		httpErr(w, 500, err.Error())
+		return
+	}
+	out.Doc = nil // the browser has it
+	writeJSONResp(w, 200, out)
+}
+
+func (s *server) handleWorkspaceMove(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Op string `json:"op"`
+		V  int    `json:"v"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
+		httpErr(w, 400, "expected {op, v}")
+		return
+	}
+	st := s.workspaceStore()
+	if err := st.move(req.Op, req.V); err != nil {
+		httpErr(w, 409, err.Error())
+		return
+	}
+	out, err := st.state(0)
+	if err != nil {
+		httpErr(w, 500, err.Error())
+		return
+	}
+	writeJSONResp(w, 200, out)
+}
+
+func (s *server) handleWorkspaceHistory(w http.ResponseWriter, r *http.Request) {
+	writeJSONResp(w, 200, s.workspaceStore().history())
+}
+
+func (s *server) handleWorkspaceVersion(w http.ResponseWriter, r *http.Request) {
+	v, err := strconv.Atoi(r.PathValue("v"))
+	if err != nil || v <= 0 {
+		httpErr(w, 400, "bad version")
+		return
+	}
+	doc, err := s.workspaceStore().readDoc(v)
+	if err != nil {
+		httpErr(w, 404, "no such version")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(doc)
+}
+
+// ---- HTTP: rux workspace, from a thread's guest ----
+
+// handleWorkspaceGuest serves rux workspace. Any thread may read the workspace and the catalog;
+// only the lead may change it: it's the agent the person talks to about their whole setup.
+func (s *server) handleWorkspaceGuest(w http.ResponseWriter, r *http.Request) {
+	t := s.get(r.URL.Query().Get("thread"))
+	if t == nil {
+		http.Error(w, "forbidden", 403)
+		return
+	}
+	t.mu.Lock()
+	tok, gone, kind := t.meta.Token, t.meta.Status == "destroyed", t.meta.Kind
+	t.mu.Unlock()
+	if gone || subtle.ConstantTimeCompare([]byte(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")), []byte(tok)) != 1 {
+		http.Error(w, "forbidden", 403)
+		return
+	}
+	st := s.workspaceStore()
+	q := r.URL.Query()
+	switch r.Method {
+	case "GET":
+		switch {
+		case q.Get("catalog") != "":
+			g, err := loadNextGuide()
+			if err != nil {
+				http.Error(w, err.Error(), 503)
+				return
+			}
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			io.WriteString(w, g.Guide)
+		case q.Get("history") != "":
+			writeJSONResp(w, 200, st.history())
+		default:
+			cur, err := st.state(0)
+			if err != nil {
+				http.Error(w, err.Error(), 500)
+				return
+			}
+			var d wsDoc
+			if len(cur.Doc) > 0 {
+				json.Unmarshal(cur.Doc, &d)
+			}
+			d.Layouts = nil // the browser's arrangement of panels; agents write layout trees
+			for i := range d.Workspaces {
+				d.Workspaces[i].ID = ""
+			}
+			writeJSONResp(w, 200, map[string]any{"version": cur.Cursor, "entry": cur.Entry, "setup": d})
+		}
+	case "POST":
+		if kind != "lead" {
+			http.Error(w, "only the lead agent can change the workspace; ask it (send_message to the lead)", 403)
+			return
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, wsMaxDoc))
+		if err != nil {
+			http.Error(w, "too large", 413)
+			return
+		}
+		var req struct {
+			Op    string          `json:"op"`
+			V     int             `json:"v"`
+			Label string          `json:"label"`
+			Setup json.RawMessage `json:"setup"`
+		}
+		if err := json.Unmarshal(body, &req); err != nil {
+			http.Error(w, "expected JSON", 400)
+			return
+		}
+		if req.Op != "" {
+			if err := st.move(req.Op, req.V); err != nil {
+				http.Error(w, err.Error(), 409)
+				return
+			}
+			cur, _ := st.state(0)
+			writeJSONResp(w, 200, map[string]any{"version": cur.Cursor, "entry": cur.Entry})
+			return
+		}
+		var in map[string]json.RawMessage
+		if err := json.Unmarshal(req.Setup, &in); err != nil || len(in) == 0 {
+			http.Error(w, `expected {"setup": {theme?, workspaces?, summary?}}`, 400)
+			return
+		}
+		cur, err := st.state(0)
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		var curDoc wsDoc
+		if len(cur.Doc) > 0 {
+			json.Unmarshal(cur.Doc, &curDoc)
+		}
+		var gp *nextGuideFile
+		if g, err := loadNextGuide(); err == nil {
+			gp = &g
+		}
+		next, probs, err := mergeAgentDoc(curDoc, in, gp)
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		if len(probs) > 0 {
+			writeJSONResp(w, 422, map[string]any{"problems": probs})
+			return
+		}
+		doc, _ := json.Marshal(next)
+		e, err := st.commit(doc, "lead", cmpOr(s.personaName(), "your lead"), cmpOr(strings.TrimSpace(req.Label), "Changed the workspace"), false)
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		writeJSONResp(w, 200, map[string]any{"version": e.V, "entry": e})
+	default:
+		http.Error(w, "GET or POST", 405)
+	}
+}

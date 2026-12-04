@@ -1,29 +1,86 @@
 // A small markdown renderer for agent messages: paragraphs, headings, lists, quotes, code fences,
-// inline code, bold, italics and links. It builds React elements (never HTML strings), so
-// nothing an agent writes can inject markup.
+// inline code, bold, italics, links and images. It builds React elements (never HTML strings), so
+// nothing an agent writes can inject markup. Images (and the lightbox they open in) live here too,
+// shared by the conversation and agent-made interfaces.
+import "./threadui.css";
 import { Fragment, useState, type ReactNode } from "react";
+import { Dialog, Heading as AriaHeading, Modal, ModalOverlay } from "react-aria-components";
+import { safeURL } from "../app/api";
 import { uiState } from "../app/store";
+import { Button } from "../ds/components";
+
+/**
+ * An image that opens full size in an accessible lightbox (Esc or a click outside closes it), with
+ * a download link for a shared file. src must already be safe (safeURL with img).
+ */
+export function ZoomImage({ src, alt, name, className }: { src: string; alt: string; name?: string; className?: string }) {
+  const [open, setOpen] = useState(false);
+  const [broken, setBroken] = useState(false);
+  if (broken) return <span className="md-img-broken" role="img" aria-label={alt || "image"}>Image unavailable{alt ? `: ${alt}` : ""}</span>;
+  return (<>
+    <button type="button" className={`zoom-img ${className ?? ""}`} onClick={() => setOpen(true)} aria-label={`Open image${alt ? `: ${alt}` : ""} full size`}>
+      <img src={src} alt={alt} loading="lazy" decoding="async" onError={() => setBroken(true)} />
+    </button>
+    <Lightbox src={src} alt={alt} name={name} isOpen={open} onClose={() => setOpen(false)} />
+  </>);
+}
+
+export function Lightbox({ src, alt, name, isOpen, onClose }: { src: string; alt: string; name?: string; isOpen: boolean; onClose: () => void }) {
+  const download = src.startsWith("/") ? src + (src.includes("?") ? "&" : "?") + "download" : null;
+  const title = name || alt || "Image";
+  return (
+    <ModalOverlay className="tui-overlay" isDismissable isOpen={isOpen} onOpenChange={(o) => !o && onClose()}>
+      <Modal className="tui-modal lightbox">
+        <Dialog className="tui-dialog" aria-label={title}>
+          <div className="tui-dialog-bar">
+            <AriaHeading slot="title" className="t">{title}</AriaHeading>
+            {download && <a className="ds-button" data-variant="ghost" data-size="sm" href={download}>Download</a>}
+            <a className="ds-button" data-variant="ghost" data-size="sm" href={src} target="_blank" rel="noopener noreferrer">Open</a>
+            <Button size="sm" variant="ghost" icon="close" label="Close" onPress={onClose} />
+          </div>
+          <div className="lightbox-body" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}><img src={src} alt={alt} /></div>
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
+  );
+}
 
 function inline(text: string, key = 0): ReactNode[] {
   const out: ReactNode[] = [];
-  const re = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*\s][^*]*\*)|(\[[^\]]+\]\(((?:https?:\/\/|rux:thread\/)[^)\s]+)\))|(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"])/g;
+  const re = /(`[^`]+`)|!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)|(\*\*[^*]+\*\*)|(\*[^*\s][^*]*\*)|(\[[^\]]+\]\(((?:https?:\/\/|rux:thread\/)[^)\s]+)\))|(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"])/g;
   let last = 0, m: RegExpExecArray | null, i = 0;
   while ((m = re.exec(text))) {
     if (m.index > last) out.push(text.slice(last, m.index));
     const k = `${key}-${i++}`;
     if (m[1]) out.push(<code key={k} className="md-code">{m[1].slice(1, -1)}</code>);
-    else if (m[2]) out.push(<strong key={k}>{inline(m[2].slice(2, -2), i)}</strong>);
-    else if (m[3]) out.push(<em key={k}>{inline(m[3].slice(1, -1), i)}</em>);
-    else if (m[4] && m[5].startsWith("rux:thread/")) {
-      const id = m[5].slice("rux:thread/".length);
-      out.push(<a key={k} href={`?thread=${encodeURIComponent(id)}`} onClick={(e) => { e.preventDefault(); uiState.set("/selection/thread", id); }}>{m[4].slice(1, m[4].indexOf("]"))}</a>);
+    else if (m[3] !== undefined) out.push(<MdImage key={k} alt={m[2]} url={m[3]} />);
+    else if (m[4]) out.push(<strong key={k}>{inline(m[4].slice(2, -2), i)}</strong>);
+    else if (m[5]) out.push(<em key={k}>{inline(m[5].slice(1, -1), i)}</em>);
+    else if (m[6] && m[7].startsWith("rux:thread/")) {
+      const id = m[7].slice("rux:thread/".length);
+      out.push(<a key={k} href={`?thread=${encodeURIComponent(id)}`} onClick={(e) => { e.preventDefault(); uiState.set("/selection/thread", id); }}>{m[6].slice(1, m[6].indexOf("]"))}</a>);
     }
-    else if (m[4]) out.push(<a key={k} href={m[5]} target="_blank" rel="noreferrer noopener">{m[4].slice(1, m[4].indexOf("]"))}</a>);
-    else if (m[6]) out.push(<a key={k} href={m[6]} target="_blank" rel="noreferrer noopener">{m[6]}</a>);
+    else if (m[6]) out.push(<a key={k} href={m[7]} target="_blank" rel="noreferrer noopener">{m[6].slice(1, m[6].indexOf("]"))}</a>);
+    else if (m[8]) out.push(<a key={k} href={m[8]} target="_blank" rel="noreferrer noopener">{m[8]}</a>);
     last = re.lastIndex;
   }
   if (last < text.length) out.push(text.slice(last));
   return out;
+}
+
+/**
+ * A markdown image. Shared files and other same-origin paths (and data: images) show inline; an
+ * image on another site isn't loaded by itself (it would see who's reading), so it's a link.
+ */
+function MdImage({ alt, url }: { alt: string; url: string }) {
+  const src = safeURL(url, true);
+  if (!src || /^#/.test(src) || /^blob:/i.test(src)) return <span>{alt ? `[${alt}]` : ""}</span>;
+  if (/^https?:/i.test(src)) {
+    let host = "another site";
+    try { host = new URL(src).host; } catch { /* keep */ }
+    return <a href={src} target="_blank" rel="noreferrer noopener" className="md-extimg">{alt || "image"} ({host}) ↗</a>;
+  }
+  return <ZoomImage src={src} alt={alt} className="md-img" />;
 }
 
 export function Markdown({ text }: { text: string }) {

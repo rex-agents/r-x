@@ -1,6 +1,8 @@
 // The app's own state: the theme, the workspaces and their saved layouts, which agent composes
-// the interface, and an undo history. It lives in this browser's localStorage (per viewer);
-// everything is plain data, so the agent can read it back and rewrite it.
+// the interface, and which workspace is open. The workspace itself (theme, workspaces, layouts)
+// lives on the server with its whole history (/api/next/workspace), so every device sees the
+// same one, the lead agent can change it (rux workspace), and every change can be undone, redone
+// or restored from the timeline. This browser keeps a copy for an instant start.
 
 import { useSyncExternalStore } from "react";
 import type { SerializedDockview } from "dockview-react";
@@ -9,6 +11,10 @@ import type { ThemeSpec } from "../ds/theme";
 import { THEME_PRESETS } from "../ds/theme";
 import type { Setup, WorkspaceDef } from "../shell/setup";
 import { withTransition } from "../ds/motion";
+
+export type Author = "you" | "composer" | "starter" | "lead";
+export type VersionEntry = { v: number; parent: number; at: string; by: Author; who?: string; label: string; stats: { workspaces: number; panels: number; theme?: string; names?: string[] } };
+export type SyncState = { rev: number; cursor: number; canUndo: boolean; canRedo: boolean; entry?: VersionEntry; online: boolean };
 
 export type AppState = {
   version: 1;
@@ -20,20 +26,26 @@ export type AppState = {
   layouts: Record<string, SerializedDockview | undefined>; // dockview's own save, per workspace
   summary?: string;
   revealAt?: number; // when the interface last changed wholesale: panels play their entrance
-  history: { at: number; label: string; theme: ThemeSpec; workspaces: WorkspaceDef[] }[];
+  docRev: number; // bumps when the workspace is replaced (undo, the lead, another device): layouts remount
+  sync: SyncState;
+  notice?: { at: number; text: string; by: Author; v: number }; // "Your lead changed the workspace"
 };
 
 const KEY = "rux-next:v1";
 
 const initial: AppState = {
   version: 1, onboarded: false, agent: null, theme: THEME_PRESETS.midnight,
-  workspaces: [], active: null, layouts: {}, history: [],
+  workspaces: [], active: null, layouts: {}, docRev: 0,
+  sync: { rev: 0, cursor: 0, canUndo: false, canRedo: false, online: false },
 };
 
 function load(): AppState {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...initial, ...JSON.parse(raw) };
+    if (raw) {
+      const { history: _old, notice: _n, ...rest } = JSON.parse(raw);
+      return { ...initial, ...rest, sync: { ...initial.sync, ...(rest.sync ?? {}), online: false } };
+    }
   } catch { /* private mode or bad data: start fresh */ }
   return initial;
 }
@@ -63,34 +75,137 @@ export function useApp<T>(select: (s: AppState) => T): T {
 
 const newId = () => Math.random().toString(36).slice(2, 10);
 
-/** Snapshot the current theme and workspaces so the next change can be undone. */
-function checkpoint(label: string) {
-  if (!state.workspaces.length) return;
-  const h = [{ at: Date.now(), label, theme: state.theme, workspaces: state.workspaces }, ...state.history].slice(0, 15);
-  setApp({ history: h });
+// ---------- The server copy and its history ----------
+
+type Doc = { summary?: string; theme?: ThemeSpec; workspaces: WorkspaceDef[]; layouts?: Record<string, SerializedDockview | undefined> };
+type ServerState = { rev: number; unchanged?: boolean; cursor: number; canUndo: boolean; canRedo: boolean; entry?: VersionEntry; doc?: Doc };
+
+const docOf = (s: AppState): Doc => ({ summary: s.summary, theme: s.theme, workspaces: s.workspaces, layouts: s.layouts });
+
+let pendingCommit: { label: string; by: Author; who?: string; coalesce: boolean } | null = null;
+let commitTimer: number | undefined;
+let inflight = 0;
+
+function syncFrom(r: ServerState) {
+  setApp((s) => ({ sync: { rev: r.rev, cursor: r.cursor, canUndo: r.canUndo, canRedo: r.canRedo, entry: r.entry ?? s.sync.entry, online: true } }));
 }
 
-/** Replace the interface with a setup (from the agent or a starter). */
-export function applySetup(setup: Setup, label: string, opts: { instant?: boolean } = {}) {
-  checkpoint(label);
-  const workspaces = setup.workspaces.map((w) => ({ ...w, id: newId() }));
-  (opts.instant ? (f: () => void) => f() : withTransition)(() => setApp({
-    theme: setup.theme ?? state.theme,
-    workspaces, active: workspaces[0]?.id ?? null,
-    layouts: {}, summary: setup.summary, onboarded: true, revealAt: Date.now(),
+async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const r = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined, credentials: "same-origin" });
+  if (!r.ok) throw new Error((await r.text()).trim() || r.statusText);
+  return r.json() as Promise<T>;
+}
+
+/** Record the current workspace as a version. Quick bursts (drags, sliders) coalesce into one. */
+export function commit(label: string, opts: { by?: Author; who?: string; coalesce?: boolean; delay?: number } = {}) {
+  if (!state.workspaces.length) return;
+  pendingCommit = { label, by: opts.by ?? "you", who: opts.who, coalesce: opts.coalesce ?? false };
+  clearTimeout(commitTimer);
+  commitTimer = window.setTimeout(flushCommit, opts.delay ?? 0);
+}
+
+async function flushCommit() {
+  const c = pendingCommit;
+  pendingCommit = null;
+  if (!c) return;
+  inflight++;
+  try {
+    syncFrom(await api<ServerState>("POST", "/api/next/workspace", { doc: docOf(state), ...c }));
+  } catch {
+    setApp((s) => ({ sync: { ...s.sync, online: false } }));
+  } finally {
+    inflight--;
+  }
+}
+
+/** Show a version from the server: a wholesale change, so panels remount and play in. */
+function applyDoc(doc: Doc, opts: { instant?: boolean; kind?: "setup" | "theme" } = {}) {
+  const run = opts.instant ? (f: () => void) => f() : (f: () => void) => withTransition(f, opts.kind);
+  run(() => setApp((s) => {
+    const workspaces = doc.workspaces.map((w) => ({ ...w, id: w.id || newId() }));
+    const active = workspaces.some((w) => w.id === s.active) ? s.active : workspaces[0]?.id ?? null;
+    const themeOnly = JSON.stringify(workspaces) === JSON.stringify(s.workspaces) && JSON.stringify(doc.layouts ?? {}) === JSON.stringify(s.layouts);
+    return {
+      theme: doc.theme ?? s.theme, workspaces, active, layouts: doc.layouts ?? {}, summary: doc.summary,
+      onboarded: s.onboarded || workspaces.length > 0,
+      ...(themeOnly ? {} : { docRev: s.docRev + 1, revealAt: Date.now() }),
+    };
   }));
 }
 
-export function undo() {
-  const [last, ...rest] = state.history;
-  if (!last) return false;
-  withTransition(() => setApp({ theme: last.theme, workspaces: last.workspaces, active: last.workspaces[0]?.id ?? null, layouts: {}, history: rest, revealAt: Date.now() }));
-  return true;
+const BY_NAME: Record<Author, string> = { you: "You", composer: "The composer", starter: "A starter", lead: "Your lead" };
+
+let polling = false;
+/** Start following the server's copy: once on boot, then every few seconds. */
+export function startWorkspaceSync() {
+  if (polling) return () => undefined;
+  polling = true;
+  let stopped = false;
+  let first = true;
+  const tick = async () => {
+    if (stopped) return;
+    if (!pendingCommit && !inflight) {
+      try {
+        const r = await api<ServerState>("GET", `/api/next/workspace${first ? "" : `?rev=${state.sync.rev}`}`);
+        if (pendingCommit || inflight) { /* a local change raced it: the next tick catches up */ }
+        else if (first && r.cursor === 0) {
+          syncFrom(r);
+          if (state.workspaces.length) commit("Brought over from this browser"); // the first device seeds it
+        } else if (!r.unchanged && r.doc && (first || r.rev !== state.sync.rev)) {
+          const remote = !first && r.entry && r.cursor !== state.sync.cursor;
+          const kind = r.entry && r.entry.label.toLowerCase().includes("theme") ? "theme" : "setup";
+          applyDoc(r.doc, { instant: first, kind });
+          syncFrom(r);
+          if (remote && r.entry) setApp({ notice: { at: Date.now(), text: r.entry.label, by: r.entry.by, v: r.entry.v } });
+        } else syncFrom(r);
+        first = false;
+      } catch {
+        setApp((s) => ({ sync: { ...s.sync, online: false } }));
+      }
+    }
+    if (!stopped) window.setTimeout(tick, document.hidden ? 10000 : 2500);
+  };
+  tick();
+  return () => { stopped = true; polling = false; };
+}
+
+/** Undo, redo, or jump to any version in the timeline. */
+export async function moveTo(op: "undo" | "redo" | "restore", v = 0) {
+  clearTimeout(commitTimer);
+  if (pendingCommit) await flushCommit();
+  inflight++;
+  try {
+    const r = await api<ServerState>("POST", "/api/next/workspace/move", { op, v });
+    if (r.doc) applyDoc(r.doc);
+    syncFrom(r);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    inflight--;
+  }
+}
+export const undo = () => moveTo("undo");
+export const redo = () => moveTo("redo");
+export const authorName = (e: { by: Author; who?: string }) => (e.by === "lead" && e.who ? e.who : BY_NAME[e.by] ?? e.by);
+
+// ---------- Changes ----------
+
+/** Replace the interface with a setup (from the agent or a starter). */
+export function applySetup(setup: Setup, label: string, opts: { instant?: boolean; by?: Author } = {}) {
+  const workspaces = setup.workspaces.map((w) => ({ ...w, id: newId() }));
+  (opts.instant ? (f: () => void) => f() : withTransition)(() => setApp((s) => ({
+    theme: setup.theme ?? s.theme,
+    workspaces, active: workspaces[0]?.id ?? null,
+    layouts: {}, summary: setup.summary, onboarded: true, revealAt: Date.now(), docRev: s.docRev + 1,
+  })));
+  commit(label, { by: opts.by ?? "composer" });
 }
 
 export function setTheme(theme: ThemeSpec, record = false) {
-  if (record) { checkpoint("theme"); withTransition(() => setApp({ theme }), "theme"); return; }
+  if (record) { withTransition(() => setApp({ theme }), "theme"); commit(`Theme: ${theme.name ?? "custom"}`); return; }
   setApp({ theme });
+  commit("Adjusted the theme", { coalesce: true, delay: 1200 });
 }
 
 export function currentSetup(): Setup {
@@ -101,9 +216,12 @@ export function addPanel(workspaceId: string, panelId: string, def: WorkspaceDef
   setApp((s) => ({
     workspaces: s.workspaces.map((w) => (w.id === workspaceId ? { ...w, panels: { ...w.panels, [panelId]: def } } : w)),
   }));
+  commit(`Added ${def.title}`, { delay: 600 }); // after dockview places it and saves the layout
 }
 
 export function removePanel(workspaceId: string, panelId: string) {
+  const title = state.workspaces.find((w) => w.id === workspaceId)?.panels[panelId]?.title;
+  if (!title) return;
   setApp((s) => ({
     workspaces: s.workspaces.map((w) => {
       if (w.id !== workspaceId) return w;
@@ -111,25 +229,32 @@ export function removePanel(workspaceId: string, panelId: string) {
       return { ...w, panels };
     }),
   }));
+  commit(`Closed ${title}`, { delay: 600 });
 }
 
 export function addWorkspace(def: Omit<WorkspaceDef, "id">) {
   const w = { ...def, id: newId() };
   setApp((s) => ({ workspaces: [...s.workspaces, w], active: w.id }));
+  commit(`New workspace: ${def.name}`);
   return w.id;
 }
 
 export function removeWorkspace(id: string) {
+  const name = state.workspaces.find((w) => w.id === id)?.name ?? "workspace";
   setApp((s) => {
     const workspaces = s.workspaces.filter((w) => w.id !== id);
     const { [id]: _l, ...layouts } = s.layouts;
     return { workspaces, layouts, active: s.active === id ? workspaces[0]?.id ?? null : s.active };
   });
+  commit(`Removed ${name}`);
 }
 
 export function saveLayout(workspaceId: string, layout: SerializedDockview) {
+  const before = state.layouts[workspaceId];
   state = { ...state, layouts: { ...state.layouts, [workspaceId]: layout } };
   save(); // no re-render: dockview already shows it
+  if (before && JSON.stringify(before) !== JSON.stringify(layout) && !pendingCommit) commit("Rearranged panels", { coalesce: true, delay: 1500 });
+  else if (pendingCommit) commit(pendingCommit.label, { ...pendingCommit, delay: 600 }); // carry the new layout along
 }
 
 /** Shared json-render state for every panel, so blocks in different panels can talk:

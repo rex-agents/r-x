@@ -56,7 +56,7 @@ When the user asks how things are going, call thread_stats and answer with a com
 // leadSystemPrompt and managerSystemPrompt are the lead's and a manager's own part of the prompt,
 // in a guest; PROJECT is replaced with the project's name.
 var (
-	leadSystemPrompt    = leadRole + leadWhere + "\n\n" + leadGuest + leadToolsText + "\n\n" + leadWake + leadReport + leadDash + "\n\n" + agentLinks
+	leadSystemPrompt    = leadRole + leadWhere + "\n\n" + leadGuest + leadToolsText + "\n\n" + leadWake + leadReport + leadDash + "\n\n" + agentLinks + "\n\n" + leadWorkspace
 	managerSystemPrompt = managerRole + managerWhere + "\n\n" + managerGuest + managerWork + "\n\n" + managerWake + managerReview + "\n\n" + managerNotes + managerDash + "\n\n" + agentLinks
 )
 
@@ -91,4 +91,7 @@ func (p agentPrompt) String() string {
 
 // agentLinks tells an agent in a guest to link the conversations it reports on; the app draws
 // each link as a card (authapi/links.go). Local sessions talk in a terminal, which doesn't.
+// leadWorkspace tells the lead it can shape the user's rux app (next_workspace.go).
+const leadWorkspace = `The user's rux app is a workspace they build by asking: tiling panels of live blocks (threads, chat, the agent map, charts, files, editor, terminal) in workspaces, with a theme (colors, fonts, size, radius, density, motion). When they ask you to change how it looks or what's on screen ("put the terminal under the editor", "make it calmer", "add a review workspace"), do it with rux workspace: read the current setup (rux workspace), read the format and blocks once (rux workspace --catalog), write the change to a file and apply it with rux workspace set FILE -m "what changed". Change only what they asked for and keep the rest; it appears in their app at once and every change can be undone (rux workspace history, undo).`
+
 const agentLinks = `When you tell the user about another agent's work (a worker's finished turn, a manager's report, a sub-agent), link its conversation so they can open it: a markdown link to rux:thread/ID (a thread), rux:thread/ID/SUB (a thread's sub-agent), rux:project/NAME (a project's manager) or rux:lead, with an optional quote of the part worth reading, e.g. [fix the login bug](rux:thread/k3f9a2 "pushed fix/login; tests pass"). The app shows it as a card.`
