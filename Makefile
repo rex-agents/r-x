@@ -5,7 +5,7 @@ LDFLAGS := -X main.version=$(VERSION)
 # Everything install puts in BIN, for uninstall.
 INSTALLED := rox rix rox-rex rux rux-linux-arm64 rux-linux-amd64
 
-.PHONY: install uninstall build test vet rox-simd rox-simd-test
+.PHONY: install uninstall build test vet web rox-simd rox-simd-test
 
 install:
 	mkdir -p $(BIN)
@@ -27,6 +27,11 @@ uninstall:
 		echo "Install the release with: brew install rex-agents/tap/r-x"; \
 	fi
 	@echo "A running authority keeps the old build until you run rux authority stop, then start it with its usual flags"
+
+# The next-generation web app (web/), built into internal/rux/web/next, which the Go binary embeds.
+# The built files are committed, so install and go build don't need Node; run this after changing web/.
+web:
+	cd web && npm ci && npm run build
 
 test:
 	go test ./...

@@ -452,7 +452,7 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 			t.mu.Lock()
 			if t.meta.Project == next.ID && t.send != nil {
 				select {
-				case t.send <- s.settingsMsg(&t.meta):
+				case t.send <- s.settingsMsg(&t.meta, projectSettings{next.Name, next.Notes}):
 				default:
 				}
 			}
@@ -483,16 +483,6 @@ func (s *server) projectName(id string) string {
 	defer s.mu.Unlock()
 	if p := s.projects[id]; p != nil {
 		return p.Name
-	}
-	return ""
-}
-
-// projectNotes returns a project's notes; safe to call with a thread lock held.
-func (s *server) projectNotes(id string) string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if p := s.projects[id]; p != nil {
-		return p.Notes
 	}
 	return ""
 }

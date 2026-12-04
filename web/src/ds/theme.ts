@@ -1,0 +1,226 @@
+// The theme engine. A ThemeSpec is what a person or the agent writes: a handful of seeds and
+// dials, every one optional. resolveTheme turns it into the full token set, clamping every dial
+// to a usable range and pushing colors until they meet WCAG contrast, and reports each fix so the
+// UI can say what it changed. Hardcore customization, with the floor of good UX held.
+
+import { z } from "zod";
+import { contrast, ensureContrast, mix, parseHex, rgba, toHex, toOklch, withLightness, type RGB } from "./color";
+import { FONT_NAMES, fontDef, fontStack, loadFonts } from "./fonts";
+
+const hex = z.string().regex(/^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, "a hex color like #1a2b3c");
+const font = z.enum(FONT_NAMES);
+
+export const themeSpecSchema = z.object({
+  name: z.string().max(60).optional().describe("A short name for the theme"),
+  mode: z.enum(["dark", "light"]).optional().describe("Overall lightness; colors are derived to suit it"),
+  colors: z.object({
+    background: hex.optional().describe("The canvas behind everything"),
+    surface: hex.optional().describe("Panels and cards; derived from background when omitted"),
+    text: hex.optional().describe("Body text"),
+    muted: hex.optional().describe("Secondary text; derived when omitted"),
+    accent: hex.optional().describe("Brand/interactive color: focus rings, primary buttons, selection"),
+    accentText: hex.optional().describe("Text on accent-filled controls; derived when omitted"),
+    success: hex.optional(), warning: hex.optional(), danger: hex.optional(), info: hex.optional(),
+  }).partial().optional(),
+  fonts: z.object({
+    sans: font.optional().describe("Body and UI text"),
+    display: font.optional().describe("Headings and titles"),
+    mono: font.optional().describe("Code, logs, terminals"),
+  }).partial().optional(),
+  type: z.object({
+    size: z.number().optional().describe("Base text size in px (13-20)"),
+    scale: z.number().optional().describe("Heading size ratio per step (1.1-1.45)"),
+    lineHeight: z.number().optional().describe("Body line height (1.3-1.8)"),
+    weight: z.number().optional().describe("Body weight (300-500)"),
+    headingWeight: z.number().optional().describe("Heading weight (400-850)"),
+    tracking: z.number().optional().describe("Letter spacing in em (-0.03 to 0.06)"),
+    headingCase: z.enum(["none", "uppercase"]).optional(),
+  }).partial().optional(),
+  shape: z.object({
+    radius: z.number().optional().describe("Corner radius in px (0-24); 0 is brutalist, 16+ is soft"),
+    borderWidth: z.number().optional().describe("Border width in px (0-3)"),
+    gap: z.number().optional().describe("Gap between workspace panels in px (0-16)"),
+  }).partial().optional(),
+  density: z.enum(["compact", "cozy", "comfortable"]).optional().describe("Spacing and control height"),
+  elevation: z.number().optional().describe("Shadow strength 0-1; 0 is flat"),
+  motion: z.enum(["none", "subtle", "lively"]).optional(),
+});
+
+export type ThemeSpec = z.infer<typeof themeSpecSchema>;
+
+export type ThemeFix = { token: string; message: string };
+
+export type ResolvedTheme = {
+  spec: ThemeSpec;
+  mode: "dark" | "light";
+  vars: Record<string, string>;
+  fixes: ThemeFix[];
+  checks: { pair: string; ratio: number; min: number }[];
+};
+
+const clamp = (x: number | undefined, lo: number, hi: number, d: number) =>
+  typeof x === "number" && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d;
+
+/** Contrast floors. `more` is used when the person's OS asks for more contrast. */
+export function floors(more: boolean) {
+  return { text: more ? 7 : 4.5, muted: more ? 7 : 4.5, accentText: more ? 7 : 4.5, ui: more ? 4.5 : 3 };
+}
+
+// Validated with the dataviz palette checker against both surfaces (adjacent pairs pass CVD and
+// normal-vision floors; three light hues sit under 3:1, so charts always carry labels/a table).
+const SERIES_LIGHT = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"];
+const SERIES_DARK = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#0ca30c", "#9085e9", "#e66767"];
+
+export function resolveTheme(spec: ThemeSpec, opts: { moreContrast?: boolean } = {}): ResolvedTheme {
+  const fixes: ThemeFix[] = [];
+  const checks: ResolvedTheme["checks"] = [];
+  const f = floors(!!opts.moreContrast);
+  const c = spec.colors ?? {};
+  const seed = (v: string | undefined, d: string, token: string): RGB => {
+    if (v && !parseHex(v)) fixes.push({ token, message: `"${v}" isn't a hex color; used the default` });
+    return parseHex(v ?? "") ?? parseHex(d)!;
+  };
+
+  // Mode follows the background when one is given, else the stated mode, else dark.
+  const bgSeed = c.background ? parseHex(c.background) : null;
+  const mode: "dark" | "light" = bgSeed ? (toOklch(bgSeed).l < 0.6 ? "dark" : "light") : spec.mode ?? "dark";
+  if (bgSeed && spec.mode && spec.mode !== mode) fixes.push({ token: "mode", message: `background reads as ${mode}, so mode is ${mode}` });
+  const dark = mode === "dark";
+
+  const bg = seed(c.background, dark ? "#0f1115" : "#fafaf9", "background");
+  const surface = c.surface ? seed(c.surface, "#000", "surface") : withLightness(bg, toOklch(bg).l + (dark ? 0.045 : -0.025));
+  const surface2 = withLightness(surface, toOklch(surface).l + (dark ? 0.04 : -0.035));
+  const accentSeed = seed(c.accent, dark ? "#7aa2ff" : "#2f5bd3", "accent");
+
+  const pass = (token: string, fg: RGB, against: RGB[], min: number, label: string): RGB => {
+    let out = fg;
+    for (const b of against) out = ensureContrast(out, b, min);
+    // A second pass in case fixing for one background broke the other.
+    for (const b of against) out = ensureContrast(out, b, min);
+    if (toHex(out) !== toHex(fg)) {
+      const worst = Math.min(...against.map((b) => contrast(fg, b)));
+      fixes.push({ token, message: `${label} was ${worst.toFixed(1)}:1; raised to ${Math.min(...against.map((b) => contrast(out, b))).toFixed(1)}:1 (needs ${min}:1)` });
+    }
+    for (const b of against) checks.push({ pair: `${token} on ${b === bg ? "background" : b === surface ? "surface" : "surface 2"}`, ratio: contrast(out, b), min });
+    return out;
+  };
+
+  const text = pass("text", seed(c.text, dark ? "#e8eaf0" : "#16181d", "text"), [bg, surface, surface2], f.text, "text contrast");
+  const mutedSeed = c.muted ? seed(c.muted, "#888", "muted") : mix(text, bg, 0.38);
+  const muted = pass("muted", mutedSeed, [bg, surface, surface2], f.muted, "muted text contrast");
+  const accent = pass("accent", accentSeed, [bg, surface], f.ui, "accent against the background");
+  const accentTextSeed = c.accentText ? seed(c.accentText, "#fff", "accentText")
+    : contrast({ r: 1, g: 1, b: 1 }, accent) >= contrast({ r: 0.04, g: 0.04, b: 0.05 }, accent) ? { r: 1, g: 1, b: 1 } : { r: 0.04, g: 0.04, b: 0.05 };
+  const accentText = pass("accentText", accentTextSeed, [accent], f.accentText, "text on accent");
+  const status = (name: "success" | "warning" | "danger" | "info", d: string) =>
+    pass(name, seed(c[name], d, name), [bg, surface], f.text, `${name} color contrast`);
+  const success = status("success", dark ? "#5fd08a" : "#18794e");
+  const warning = status("warning", dark ? "#f0b955" : "#9a5b00");
+  const danger = status("danger", dark ? "#ff7a7a" : "#c4232b");
+  const info = status("info", dark ? "#6cc4ff" : "#0b6bcb");
+  const border = mix(surface, text, dark ? 0.16 : 0.14);
+  const borderStrong = mix(surface, text, dark ? 0.3 : 0.28);
+
+  // Type and shape dials, clamped.
+  const t = spec.type ?? {};
+  const size = clamp(t.size, 13, 20, 15);
+  const scale = clamp(t.scale, 1.1, 1.45, 1.2);
+  const lineHeight = clamp(t.lineHeight, 1.3, 1.8, 1.5);
+  const weight = clamp(t.weight, 300, 500, 400);
+  const headingWeight = clamp(t.headingWeight, 400, 850, 650);
+  const tracking = clamp(t.tracking, -0.03, 0.06, 0);
+  const s = spec.shape ?? {};
+  const radius = clamp(s.radius, 0, 24, 8);
+  const borderWidth = clamp(s.borderWidth, 0, 3, 1);
+  const gap = clamp(s.gap, 0, 16, 4);
+  const density = spec.density ?? "cozy";
+  const unit = density === "compact" ? 3 : density === "comfortable" ? 5 : 4;
+  const control = density === "compact" ? 30 : density === "comfortable" ? 42 : 36;
+  const elevation = clamp(spec.elevation, 0, 1, dark ? 0.5 : 0.35);
+  const motion = spec.motion ?? "subtle";
+  if (t.size !== undefined && t.size !== size) fixes.push({ token: "type.size", message: `text size ${t.size}px kept within 13-20px` });
+
+  const fs = fontDef(spec.fonts?.sans, "sans");
+  const fd = fontDef(spec.fonts?.display ?? spec.fonts?.sans, "display");
+  const fm = fontDef(spec.fonts?.mono, "mono");
+  for (const [role, name, got] of [["sans", spec.fonts?.sans, fs], ["display", spec.fonts?.display, fd], ["mono", spec.fonts?.mono, fm]] as const) {
+    if (name && got.family.toLowerCase() !== name.toLowerCase()) fixes.push({ token: `fonts.${role}`, message: `${name} isn't one of the offered fonts; used ${got.family}` });
+  }
+
+  const shadowA = (dark ? 0.55 : 0.18) * elevation;
+  const vars: Record<string, string> = {
+    "--bg": toHex(bg), "--surface": toHex(surface), "--surface-2": toHex(surface2),
+    "--text": toHex(text), "--muted": toHex(muted),
+    "--accent": toHex(accent), "--accent-text": toHex(accentText),
+    "--accent-soft": rgba(accent, dark ? 0.18 : 0.12), "--accent-softer": rgba(accent, dark ? 0.1 : 0.07),
+    "--success": toHex(success), "--warning": toHex(warning), "--danger": toHex(danger), "--info": toHex(info),
+    "--success-soft": rgba(success, 0.14), "--warning-soft": rgba(warning, 0.14), "--danger-soft": rgba(danger, 0.14), "--info-soft": rgba(info, 0.14),
+    "--border": toHex(border), "--border-strong": toHex(borderStrong),
+    "--hover": rgba(text, dark ? 0.07 : 0.05), "--press": rgba(text, dark ? 0.12 : 0.09),
+    "--focus": toHex(accent),
+    "--font-sans": fontStack(fs), "--font-display": fontStack(fd), "--font-mono": fontStack(fm),
+    "--text-size": `${size}px`, "--line": String(lineHeight), "--weight": String(weight),
+    "--weight-heading": String(headingWeight), "--tracking": `${tracking}em`,
+    "--heading-case": t.headingCase ?? "none",
+    "--step-1": `${(size * scale).toFixed(2)}px`, "--step-2": `${(size * scale ** 2).toFixed(2)}px`,
+    "--step-3": `${(size * scale ** 3).toFixed(2)}px`, "--step--1": `${Math.max(12, size / scale).toFixed(2)}px`,
+    "--radius": `${radius}px`, "--radius-sm": `${Math.round(radius * 0.6)}px`, "--radius-lg": `${Math.round(radius * 1.5)}px`,
+    "--bw": `${borderWidth}px`, "--gap": `${gap}px`,
+    "--u": `${unit}px`, "--control": `${control}px`,
+    "--shadow-1": elevation ? `0 1px 2px ${rgba({ r: 0, g: 0, b: 0 }, shadowA * 0.6)}, 0 2px 8px ${rgba({ r: 0, g: 0, b: 0 }, shadowA * 0.4)}` : "none",
+    "--shadow-2": elevation ? `0 4px 12px ${rgba({ r: 0, g: 0, b: 0 }, shadowA * 0.6)}, 0 16px 40px ${rgba({ r: 0, g: 0, b: 0 }, shadowA)}` : "none",
+    "--dur": motion === "none" ? "0ms" : motion === "lively" ? "220ms" : "140ms",
+    "--ease": motion === "lively" ? "cubic-bezier(.2,.9,.25,1.15)" : "cubic-bezier(.2,.7,.2,1)",
+    "color-scheme": mode,
+    // Chart series: the validated categorical palette (dataviz reference), stepped per mode.
+    ...Object.fromEntries((dark ? SERIES_DARK : SERIES_LIGHT).map((c, i) => [`--series-${i + 1}`, c])),
+  };
+  return { spec, mode, vars, fixes, checks };
+}
+
+/** Apply a resolved theme to the document and load its fonts. */
+export function applyTheme(t: ResolvedTheme, el: HTMLElement = document.documentElement) {
+  for (const [k, v] of Object.entries(t.vars)) el.style.setProperty(k, v);
+  el.dataset.mode = t.mode;
+  const meta = document.querySelector('meta[name="theme-color"]') ?? Object.assign(document.createElement("meta"), { name: "theme-color" });
+  meta.setAttribute("content", t.vars["--bg"]);
+  if (!meta.parentNode) document.head.appendChild(meta);
+  loadFonts([fontDef(t.spec.fonts?.sans, "sans"), fontDef(t.spec.fonts?.display ?? t.spec.fonts?.sans, "display"), fontDef(t.spec.fonts?.mono, "mono")]);
+}
+
+export const THEME_PRESETS: Record<string, ThemeSpec> = {
+  midnight: {
+    name: "Midnight", mode: "dark",
+    colors: { background: "#0e1116", accent: "#7aa2ff" },
+    fonts: { sans: "Inter", display: "Inter", mono: "JetBrains Mono" },
+    shape: { radius: 8, borderWidth: 1, gap: 4 }, density: "cozy",
+  },
+  paper: {
+    name: "Paper", mode: "light",
+    colors: { background: "#f6f3ee", text: "#1d1b18", accent: "#b4441c" },
+    fonts: { sans: "Source Serif 4", display: "Fraunces", mono: "IBM Plex Mono" },
+    type: { size: 16, scale: 1.25, lineHeight: 1.6 },
+    shape: { radius: 4, borderWidth: 1, gap: 8 }, density: "comfortable", elevation: 0.2,
+  },
+  terminal: {
+    name: "Terminal", mode: "dark",
+    colors: { background: "#050805", text: "#c8f7c5", accent: "#4ce06b" },
+    fonts: { sans: "JetBrains Mono", display: "Space Mono", mono: "JetBrains Mono" },
+    type: { size: 14, scale: 1.12, headingCase: "uppercase", tracking: 0.02 },
+    shape: { radius: 0, borderWidth: 1, gap: 2 }, density: "compact", elevation: 0, motion: "none",
+  },
+  soft: {
+    name: "Soft", mode: "light",
+    colors: { background: "#eef0f7", accent: "#6b5cff" },
+    fonts: { sans: "Manrope", display: "Bricolage Grotesque", mono: "Geist Mono" },
+    type: { size: 15, headingWeight: 750 },
+    shape: { radius: 18, borderWidth: 0, gap: 12 }, density: "comfortable", elevation: 0.6, motion: "lively",
+  },
+  legible: {
+    name: "Hyperlegible", mode: "dark",
+    colors: { background: "#000000", text: "#ffffff", accent: "#ffd400" },
+    fonts: { sans: "Atkinson Hyperlegible Next", display: "Atkinson Hyperlegible Next", mono: "IBM Plex Mono" },
+    type: { size: 18, lineHeight: 1.65, weight: 450 },
+    shape: { radius: 6, borderWidth: 2, gap: 6 }, density: "comfortable", elevation: 0,
+  },
+};

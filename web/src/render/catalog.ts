@@ -1,0 +1,172 @@
+// The catalog: every lego brick the agent may place, with its props as Zod schemas and a note on
+// when to use it. json-render validates agent output against this, and the system prompt is
+// written from it, so adding a block here teaches the agent about it.
+
+import { defineCatalog } from "@json-render/core";
+import { schema } from "@json-render/react/schema";
+import { z } from "zod";
+import { ICON_NAMES } from "../ds/icons";
+import { THEME_PRESETS } from "../ds/theme";
+
+const tone = z.enum(["default", "muted", "accent", "success", "warning", "danger", "info"]);
+const gap = z.number().min(0).max(12).optional().describe("Spacing in theme units (0-12)");
+
+export const BLOCKS = {
+  // ----- Layout -----
+  Stack: {
+    group: "layout",
+    props: z.object({ gap, padding: gap, align: z.enum(["start", "center", "end", "stretch"]).optional(), scroll: z.boolean().optional() }),
+    description: "Vertical stack of children. The usual root of a panel. Use padding 3-4 at the root.",
+  },
+  Row: {
+    group: "layout",
+    props: z.object({ gap, justify: z.enum(["start", "center", "end", "between"]).optional(), wrap: z.boolean().optional() }),
+    description: "Horizontal row of children that wraps on narrow screens.",
+  },
+  Grid: {
+    group: "layout",
+    props: z.object({ minWidth: z.number().min(80).max(600).optional().describe("Minimum column width in px; columns auto-fit"), gap }),
+    description: "Responsive grid; columns fit the width automatically. Good for metrics and cards.",
+  },
+  Card: {
+    group: "layout",
+    props: z.object({ variant: z.enum(["raised", "flat", "outline", "accent"]).optional(), title: z.string().optional().describe("Accessible name for the card region"), padding: gap }),
+    description: "A surface grouping related content.",
+  },
+  Tabs: {
+    group: "layout",
+    props: z.object({ labels: z.array(z.string()).min(2).max(6).describe("One label per child, in order"), label: z.string().describe("Accessible name for the tab list") }),
+    description: "Tabs; child N is the content of labels[N]. Use when a panel has distinct views.",
+  },
+  Divider: { group: "layout", props: z.object({}), description: "A horizontal rule." },
+
+  // ----- Content -----
+  Heading: {
+    group: "content",
+    props: z.object({ text: z.string(), level: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).optional() }),
+    description: "A heading. Level 2 for panel titles, 3 for sections. Keep heading levels in order.",
+  },
+  Text: {
+    group: "content",
+    props: z.object({ text: z.string(), tone: tone.optional(), size: z.enum(["sm", "md", "lg"]).optional() }),
+    description: "A paragraph of text. Supports **bold**, `code` and links (markdown).",
+  },
+  Eyebrow: { group: "content", props: z.object({ text: z.string() }), description: "A small uppercase label above a heading." },
+  Badge: { group: "content", props: z.object({ text: z.string(), tone: tone.optional(), dot: z.boolean().optional() }), description: "A small status label." },
+  Metric: {
+    group: "content",
+    props: z.object({ label: z.string(), value: z.union([z.string(), z.number()]), delta: z.string().optional(), tone: tone.optional() }),
+    description: "A big number with a label. Values can bind to state with {\"$state\": \"/path\"}.",
+  },
+  Callout: {
+    group: "content",
+    props: z.object({ title: z.string().optional(), text: z.string(), tone: z.enum(["info", "success", "warning", "danger", "accent"]).optional() }),
+    description: "A highlighted note: tips, warnings, a welcome message.",
+  },
+  KeyValue: {
+    group: "content",
+    props: z.object({ items: z.array(z.object({ label: z.string(), value: z.string() })).max(20) }),
+    description: "A list of label/value pairs.",
+  },
+  Button: {
+    group: "content",
+    props: z.object({ label: z.string(), variant: z.enum(["default", "primary", "ghost", "danger"]).optional(), icon: z.enum(ICON_NAMES).optional() }),
+    description: "A button. Wire it with on.press to an action, e.g. {\"press\": {\"action\": \"openBlock\", \"params\": {\"block\": \"NewThread\"}}}.",
+  },
+
+  // ----- Live rux blocks -----
+  ThreadList: {
+    group: "rux",
+    props: z.object({
+      filter: z.enum(["active", "all", "working", "waiting"]).optional().describe("active = not archived; working = agent busy; waiting = waiting for the user"),
+      project: z.string().optional().describe("Only this project's threads (project id)"),
+      compact: z.boolean().optional().describe("One line per thread"),
+      title: z.string().optional(),
+    }),
+    description: "Live list of agent threads with status. Selecting one sets /selection/thread, which Chat and ThreadInfo follow. Fills its panel; give it its own panel.",
+  },
+  Chat: {
+    group: "rux",
+    props: z.object({ threadId: z.string().optional().describe("Omit to follow /selection/thread"), showTools: z.boolean().optional().describe("Show the agent's tool calls (default true)") }),
+    description: "Live conversation with a thread's agent, with a composer to send messages. Fills its panel; give it its own panel, usually the biggest.",
+  },
+  ThreadInfo: { group: "rux", props: z.object({ threadId: z.string().optional() }), description: "Details of the selected thread: status, repo, branch, guest, spend, prompt." },
+  NewThread: { group: "rux", props: z.object({ project: z.string().optional() }), description: "Form to start a new agent thread." },
+  Fleet: { group: "rux", props: z.object({ title: z.string().optional() }), description: "Counts of working / waiting / asleep / failed threads and a list of live ones." },
+  HostMonitor: { group: "rux", props: z.object({ showGuests: z.boolean().optional() }), description: "The host machine's load and every VM guest with CPU and memory." },
+  Usage: { group: "rux", props: z.object({}), description: "Agent spend in total, today, and the most expensive threads." },
+  Projects: { group: "rux", props: z.object({}), description: "The projects (repos) agents work in, with thread counts." },
+  ThemeStudio: { group: "rux", props: z.object({}), description: "Live theme editor: colors, fonts, type scale, radius, density, with contrast checks. Lets the person fine-tune what you chose." },
+  AskUI: { group: "rux", props: z.object({ placeholder: z.string().optional() }), description: "A prompt box to ask the agent to change this interface. Nice in a welcome or settings panel." },
+  BlockGallery: { group: "rux", props: z.object({}), description: "A showcase of every design-system block. For exploring what's possible." },
+  AgentMap: {
+    group: "rux",
+    props: z.object({ showFinished: z.boolean().optional().describe("Include archived threads") }),
+    description: "THE TREE VIEW: a live, pannable/zoomable map of the lead, projects, threads and their worker sub-agents as connected cards. Working agents pulse and their edges flow; selecting a card sets /selection/thread and the camera glides to it. Spectacular as a big panel beside Chat. Fills its panel.",
+  },
+  ThreadTree: { group: "rux", props: z.object({ showFinished: z.boolean().optional() }), description: "The same hierarchy as a compact, collapsible outline tree. A denser alternative to ThreadList. Fills its panel." },
+  Pulse: { group: "rux", props: z.object({}), description: "Live stat tiles with moving sparklines: agents working, waiting for you, host load, guests running. Great at the top of a dashboard." },
+  ActivityChart: {
+    group: "rux",
+    props: z.object({ range: z.enum(["14d", "24h"]).optional().describe("Two weeks by day, or the last 24 hours by hour"), kind: z.enum(["bar", "area", "heat"]).optional() }),
+    description: "Chart of agent turns over time (bar, area, or a heat strip).",
+  },
+  ProjectActivity: { group: "rux", props: z.object({}), description: "Ranked bars of agent turns by project." },
+  HostCharts: { group: "rux", props: z.object({ host: z.string().optional() }), description: "Each host's CPU load and memory over the last 6 hours (area chart), plus guests running." },
+  SubscriptionUsage: { group: "rux", props: z.object({}), description: "Rings showing how much of the Claude subscription's limits (5-hour, weekly) are used and when they reset." },
+  Chart: {
+    group: "content",
+    props: z.object({
+      kind: z.enum(["line", "area", "bar", "rank", "heat"]).optional(),
+      title: z.string().optional(), subtitle: z.string().optional(),
+      labels: z.array(z.string()).describe("X-axis labels (or category names for rank)"),
+      series: z.array(z.object({ name: z.string(), data: z.array(z.number()) })).max(8).describe("Line/area take up to 8 series; bar/rank/heat use the first"),
+      unit: z.string().optional().describe('"%", "$", or a word'),
+      height: z.number().min(80).max(400).optional(),
+    }),
+    description: "A chart of data you provide (or bind with $state). Use for small custom dashboards; prefer the live chart blocks for rux data.",
+  },
+} as const;
+
+export const ACTIONS = {
+  selectThread: { params: z.object({ threadId: z.string() }), description: "Select a thread so Chat and ThreadInfo show it." },
+  openBlock: {
+    params: z.object({ block: z.string().describe("A block name from the catalog"), title: z.string().optional(), props: z.record(z.string(), z.unknown()).optional() }),
+    description: "Open a block in a new panel in the current workspace.",
+  },
+  applyThemePreset: { params: z.object({ preset: z.enum(Object.keys(THEME_PRESETS) as [string, ...string[]]) }), description: "Switch to a built-in theme." },
+  askAgent: { params: z.object({ prompt: z.string() }), description: "Ask the UI agent to change the interface with this request." },
+} as const;
+
+export type BlockName = keyof typeof BLOCKS;
+
+export const catalog = defineCatalog(schema, {
+  components: Object.fromEntries(Object.entries(BLOCKS).map(([k, v]) => [k, { props: v.props, description: v.description }])) as {
+    [K in BlockName]: { props: (typeof BLOCKS)[K]["props"]; description: string };
+  },
+  actions: Object.fromEntries(Object.entries(ACTIONS).map(([k, v]) => [k, { params: v.params, description: v.description }])) as {
+    [K in keyof typeof ACTIONS]: { params: (typeof ACTIONS)[K]["params"]; description: string };
+  },
+});
+
+/** A compact reference of the catalog for the agent: name, purpose, props as JSON Schema. */
+export function describeCatalog(): string {
+  const groups: Record<string, string[]> = {};
+  for (const [name, def] of Object.entries(BLOCKS)) {
+    const js = z.toJSONSchema(def.props, { unrepresentable: "any" }) as { properties?: Record<string, unknown>; required?: string[] };
+    const props = Object.entries(js.properties ?? {}).map(([p, s]) => {
+      const sch = s as Record<string, unknown>;
+      const t = sch.enum ? (sch.enum as unknown[]).map((x) => JSON.stringify(x)).join("|") : sch.anyOf ? (sch.anyOf as Record<string, unknown>[]).map((x) => x.const ?? x.type).join("|") : String(sch.type ?? "any");
+      const req = js.required?.includes(p) ? "" : "?";
+      return `${p}${req}: ${t}${sch.description ? ` (${sch.description})` : ""}`;
+    });
+    (groups[def.group] ??= []).push(`- ${name} { ${props.join("; ")} }\n  ${def.description}`);
+  }
+  const actions = Object.entries(ACTIONS).map(([n, a]) => `- ${n}: ${a.description}`).join("\n");
+  return [
+    "LAYOUT BLOCKS (take children):\n" + groups.layout.join("\n"),
+    "CONTENT BLOCKS:\n" + groups.content.join("\n"),
+    "LIVE RUX BLOCKS (connected to real data; most fill their panel):\n" + groups.rux.join("\n"),
+    "ACTIONS (for on.press etc.; setState/pushState/removeState are also built in):\n" + actions,
+  ].join("\n\n");
+}

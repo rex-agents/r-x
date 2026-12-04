@@ -1,0 +1,173 @@
+// Asking the agent for an interface. The system prompt is written from the catalog and the theme
+// schema, so the agent only knows bricks that exist. Whatever comes back is parsed, validated and
+// repaired: unknown blocks are dropped, bad props are removed, missing panels are fixed up, and
+// one retry sends the agent its own errors. The person never sees a broken screen.
+
+import { autoFixSpec, validateSpec, type Spec } from "@json-render/core";
+import { z } from "zod";
+import { composeWithAgent } from "../app/api";
+import { FONTS } from "../ds/fonts";
+import { ICON_NAMES } from "../ds/icons";
+import { BLOCKS, describeCatalog } from "../render/catalog";
+import { layoutPanels, setupSchema, STARTERS, type LayoutNode, type Setup } from "./setup";
+
+export function systemPrompt(): string {
+  const fonts = FONTS.map((f) => `- ${f.family} [${f.roles.join(", ")}]: ${f.note}`).join("\n");
+  const example = JSON.stringify(STARTERS[0].setup.workspaces[0], null, 1).replace(/"(\w+)-\d+"/g, '"$1"');
+  return `You design the interface of rux, a workspace for running many AI coding agents on many hosts and VMs.
+The person describes the setup they want; you answer with ONE JSON object that defines their whole interface: a theme and one or more workspaces of tiling panels built from lego blocks. You never write code, HTML or CSS: only the JSON below. The app renders it with a design system that already handles accessibility, focus, keyboard and touch, so concentrate on layout, content and taste.
+
+OUTPUT: a single JSON object, no prose, no code fences:
+{
+  "summary": "one or two sentences, addressed to the person, describing what you built and why",
+  "theme": { ...ThemeSpec... },
+  "workspaces": [ { "name": "...", "layout": LayoutNode, "panels": { "<panelId>": { "title": "...", "icon": "<icon>", "spec": { "root": "<elementKey>", "elements": { "<elementKey>": { "type": "<Block>", "props": { ... }, "children": ["<elementKey>", ...] } } } } } } ]
+}
+
+LAYOUT (tiling, like an IDE; people can drag, split, float and pop out panels afterwards):
+LayoutNode is one of:
+- "panelId"                                   a single panel
+- { "tabs": ["panelA", "panelB"] }            panels stacked as tabs in one group
+- { "split": "row" | "column", "sizes": [30, 70], "children": [LayoutNode, ...] }   side by side (row) or top to bottom (column); sizes are percentages
+Every panel id in a layout must exist in that workspace's "panels", and every panel must appear in the layout.
+On phones the app shows each workspace's panels as a tab bar, in layout order, so put the most important panel first.
+
+PANELS: each panel's "spec" is a flat json-render element map. "root" names the top element; children reference element keys. Element keys are short unique strings like "list" or "hdr". Live rux blocks (ThreadList, Chat, HostMonitor...) usually ARE the root of their own panel. Composed panels (welcome screens, dashboards) use a Stack root with padding 3-4.
+Dynamic values: {"$state": "/selection/thread"} reads shared state; {"$bindState": "/path"} two-way binds. Elements can have "visible": {"$state": "/path"} and "on": {"press": {"action": "openBlock", "params": {...}}}.
+Shared state: /selection/thread is the thread the person selected (ThreadList writes it; Chat and ThreadInfo follow it when they have no threadId).
+
+THE BLOCKS (use only these, with only these props):
+${describeCatalog()}
+
+ICONS for panels and buttons: ${ICON_NAMES.join(", ")}
+
+THEME (every field optional; the app enforces WCAG contrast and clamps every dial, so be bold but sensible):
+{
+  "name": string, "mode": "dark" | "light",
+  "colors": { "background", "surface"?, "text", "muted"?, "accent", "accentText"?, "success"?, "warning"?, "danger"?, "info"? }   (hex like "#1a2b3c"; surface/muted/accentText are derived well if omitted, so usually give background, text and accent),
+  "fonts": { "sans": font, "display": font, "mono": font },
+  "type": { "size": 13-20 (px base), "scale": 1.1-1.45 (heading ratio), "lineHeight": 1.3-1.8, "weight": 300-500, "headingWeight": 400-850, "tracking": -0.03..0.06 (em), "headingCase": "none" | "uppercase" },
+  "shape": { "radius": 0-24 (px), "borderWidth": 0-3, "gap": 0-16 (px between panels) },
+  "density": "compact" | "cozy" | "comfortable",
+  "elevation": 0-1, "motion": "none" | "subtle" | "lively"
+}
+FONTS (use exact names; roles show where each fits):
+${fonts}
+
+GOOD UX RULES (follow them; they make the result feel designed):
+1. Workspaces have a purpose and a short name ("Command center", "Review", "Ops"). 1-3 workspaces, 2-6 panels each.
+2. Chat is where work happens: give it the largest area. Pair it with a ThreadList so there's always a way to pick a thread.
+3. Panel titles are 1-3 words. Every panel gets a fitting icon.
+4. Keep a clear hierarchy: one Heading level 2 per composed panel, sections at level 3. Don't skip levels.
+5. Prefer the live blocks over static text; static content should be short and useful (a welcome Callout, quick-action Buttons).
+6. Pick a theme that matches the request's mood: fonts, radius, density and motion should agree with each other. Accessibility asks (low vision, phone use) mean size 17+, comfortable density, Atkinson Hyperlegible Next and high-contrast colors.
+7. When the person asks for a change to their current interface, return the full updated JSON, keeping what they didn't ask to change.
+8. Make it feel alive: unless they ask for something minimal, include an AgentMap (the tree view) somewhere, and a dashboard workspace mixing Pulse, ActivityChart, ProjectActivity, HostCharts and SubscriptionUsage. Live data beats static text.
+9. Charts need room: give a chart panel at least a third of a column; never squeeze more than 3 charts into one panel.
+
+EXAMPLE workspace (one of several valid styles):
+${example}`;
+}
+
+export type ComposeResult = { setup: Setup; problems: string[] };
+
+function extractJSON(text: string): unknown {
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(text);
+  const body = fenced ? fenced[1] : text;
+  const a = body.indexOf("{"), b = body.lastIndexOf("}");
+  if (a < 0 || b <= a) throw new Error("The agent didn't return JSON.");
+  return JSON.parse(body.slice(a, b + 1));
+}
+
+/** Drop unknown blocks and invalid props from a spec, recording what was removed. */
+function repairSpec(spec: Spec, where: string, problems: string[]): Spec | null {
+  const fixed = autoFixSpec(structuredClone(spec)).spec;
+  const elements: Spec["elements"] = {};
+  for (const [key, el] of Object.entries(fixed.elements ?? {})) {
+    const def = BLOCKS[el.type as keyof typeof BLOCKS];
+    if (!def) { problems.push(`${where}: "${el.type}" isn't a block; removed it`); continue; }
+    const props = { ...(el.props ?? {}) } as Record<string, unknown>;
+    const r = (def.props as z.ZodType).safeParse(props);
+    if (!r.success) {
+      // Expressions ($state etc.) are resolved at render time, so don't count them as wrong.
+      for (const issue of r.error.issues) {
+        const k = issue.path[0];
+        if (typeof k === "string" && !(props[k] && typeof props[k] === "object" && !Array.isArray(props[k]) && Object.keys(props[k] as object).some((x) => x.startsWith("$")))) {
+          problems.push(`${where}: ${el.type}.${k} ${issue.message.toLowerCase()}; removed it`);
+          delete props[k];
+        }
+      }
+      if (!(def.props as z.ZodType).safeParse(props).success && Object.values(props).every((v) => !(v && typeof v === "object"))) {
+        problems.push(`${where}: ${el.type} is missing required props; removed it`);
+        continue;
+      }
+    }
+    elements[key] = { ...el, props };
+  }
+  for (const el of Object.values(elements)) if (el.children) el.children = el.children.filter((c) => elements[c]);
+  if (!elements[fixed.root]) { problems.push(`${where}: its root element was removed`); return null; }
+  const out = { root: fixed.root, elements };
+  const v = validateSpec(out);
+  if (!v.valid) problems.push(...v.issues.filter((i) => i.severity === "error").map((i) => `${where}: ${i.message}`));
+  return v.valid ? out : null;
+}
+
+function repairLayout(node: LayoutNode, have: Set<string>): LayoutNode | null {
+  if (typeof node === "string") return have.has(node) ? node : null;
+  if ("tabs" in node) { const tabs = node.tabs.filter((t) => have.has(t)); return tabs.length ? { tabs } : null; }
+  const kids = node.children.map((c) => repairLayout(c, have)).filter((c): c is LayoutNode => c !== null);
+  if (!kids.length) return null;
+  if (kids.length === 1) return kids[0];
+  const sizes = node.sizes && node.sizes.length === node.children.length ? node.sizes.filter((_, i) => repairLayout(node.children[i], have) !== null) : undefined;
+  return { split: node.split, children: kids, ...(sizes ? { sizes } : {}) };
+}
+
+/** Parse and repair the agent's text into a Setup, or throw with what's wrong. */
+export function parseSetup(text: string): ComposeResult {
+  const problems: string[] = [];
+  const raw = extractJSON(text);
+  const parsed = setupSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new Error(parsed.error.issues.slice(0, 8).map((i) => `${i.path.join(".") || "(top)"}: ${i.message}`).join("\n"));
+  }
+  const workspaces: Setup["workspaces"] = [];
+  for (const w of parsed.data.workspaces) {
+    const panels: Setup["workspaces"][number]["panels"] = {};
+    for (const [pid, p] of Object.entries(w.panels)) {
+      const s = repairSpec(p.spec as Spec, `${w.name} › ${p.title}`, problems);
+      if (s) panels[pid] = { title: p.title, icon: p.icon, spec: s };
+    }
+    const have = new Set(Object.keys(panels));
+    let layout = repairLayout(w.layout, have);
+    const placed = new Set(layout ? layoutPanels(layout) : []);
+    const missing = [...have].filter((p) => !placed.has(p));
+    if (missing.length) {
+      problems.push(`${w.name}: ${missing.length} panel(s) weren't in the layout; added them as tabs`);
+      layout = layout ? { split: "row", children: [layout, { tabs: missing }] } : { tabs: missing };
+    }
+    if (layout && have.size) workspaces.push({ name: w.name, layout, panels });
+    else problems.push(`${w.name}: nothing valid left; skipped it`);
+  }
+  if (!workspaces.length) throw new Error("None of the workspaces had valid panels.\n" + problems.slice(0, 6).join("\n"));
+  return { setup: { summary: parsed.data.summary, theme: parsed.data.theme, workspaces }, problems };
+}
+
+/** Ask the agent for a setup, with one retry that shows it its own errors. */
+export async function compose(opts: { agent: string; prompt: string; current?: Setup; onPhase?: (p: string) => void }): Promise<ComposeResult> {
+  const system = systemPrompt();
+  const base = opts.current
+    ? `The person's current interface:\n${JSON.stringify(opts.current)}\n\nTheir request: ${opts.prompt}`
+    : `The person's request: ${opts.prompt}`;
+  opts.onPhase?.("composing");
+  const first = await composeWithAgent({ agent: opts.agent, system, prompt: base });
+  try {
+    return parseSetup(first);
+  } catch (e) {
+    opts.onPhase?.("repairing");
+    const retry = await composeWithAgent({
+      agent: opts.agent, system,
+      prompt: `${base}\n\nYour previous answer couldn't be used:\n${(e as Error).message}\n\nReturn the corrected JSON object only.`,
+    });
+    return parseSetup(retry);
+  }
+}

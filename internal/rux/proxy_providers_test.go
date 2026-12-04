@@ -518,7 +518,7 @@ func TestPickerCustomProviders(t *testing.T) {
 			t.Errorf("validHarnessSettings(%q) should fail", bare)
 		}
 	}
-	msg := s.settingsMsg(&threadMeta{Engine: "harness", Model: "omlx/x"})
+	msg := s.settingsMsg(&threadMeta{Engine: "harness", Model: "omlx/x"}, projectSettings{})
 	if msg.Info["model_kind"] != "openai" {
 		t.Errorf("settings model_kind = %q", msg.Info["model_kind"])
 	}

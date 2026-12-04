@@ -1,0 +1,65 @@
+// The registry: how each catalog entry renders, using the design system. json-render resolves
+// $state expressions and visibility before props arrive here.
+
+import { Children, type ReactNode } from "react";
+import { defineRegistry } from "@json-render/react";
+import { catalog } from "./catalog";
+import {
+  Badge, Button, Card, Divider, Eyebrow, Grid, Heading, Metric, Row, Stack, Tabs,
+} from "../ds/components";
+import { Markdown } from "../blocks/md";
+import { Chat, NewThread, ThreadInfo, ThreadList } from "../blocks/threads";
+import { Fleet, HostMonitor, Projects, Usage } from "../blocks/ops";
+import { AskUI, BlockGallery, ThemeStudio } from "../blocks/studio";
+import { blockActions } from "./actions";
+import { ActivityChart, ChartBlock, HostCharts, ProjectActivity, Pulse, SubscriptionUsage } from "../blocks/insights";
+import { AgentMap, ThreadTree } from "../blocks/tree";
+
+const n = <T,>(v: T | null | undefined) => (v === null ? undefined : v);
+
+export const { registry, handlers } = defineRegistry(catalog, {
+  components: {
+    Stack: ({ props, children }) => <Stack gap={n(props.gap) ?? 3} padding={n(props.padding)} align={n(props.align)} scroll={n(props.scroll)} grow={props.scroll ?? undefined}>{children}</Stack>,
+    Row: ({ props, children }) => <Row gap={n(props.gap) ?? 2} justify={n(props.justify)} wrap={props.wrap ?? true}>{children}</Row>,
+    Grid: ({ props, children }) => <Grid minWidth={n(props.minWidth) ?? 220} gap={n(props.gap) ?? 3}>{children}</Grid>,
+    Card: ({ props, children }) => <Card variant={n(props.variant)} title={n(props.title)} padding={n(props.padding)}>{children}</Card>,
+    Tabs: ({ props, children }) => {
+      const kids = Children.toArray(children as ReactNode);
+      return <Tabs label={props.label} tabs={props.labels.map((l, i) => ({ id: String(i), label: l, content: <div style={{ paddingTop: 12 }}>{kids[i]}</div> }))} />;
+    },
+    Divider: () => <Divider />,
+    Heading: ({ props }) => <Heading level={props.level ?? 2}>{props.text}</Heading>,
+    Text: ({ props }) => <div className="ds-text" data-tone={props.tone ?? "default"} data-size={props.size ?? "md"}><Markdown text={String(props.text ?? "")} /></div>,
+    Eyebrow: ({ props }) => <Eyebrow>{props.text}</Eyebrow>,
+    Badge: ({ props }) => <Badge tone={n(props.tone)} dot={n(props.dot)}>{props.text}</Badge>,
+    Metric: ({ props }) => <Metric label={props.label} value={props.value} delta={n(props.delta)} tone={n(props.tone)} />,
+    Callout: ({ props }) => (
+      <div className="callout" data-tone={props.tone ?? "info"} role="note">
+        {props.title && <strong>{props.title}</strong>}
+        <Markdown text={props.text} />
+      </div>
+    ),
+    KeyValue: ({ props }) => <dl className="kv">{props.items.map((it, i) => <div key={i}><dt>{it.label}</dt><dd>{it.value}</dd></div>)}</dl>,
+    Button: ({ props, emit }) => <Button variant={n(props.variant)} icon={n(props.icon)} onPress={() => emit("press")}>{props.label}</Button>,
+    ThreadList: ({ props }) => <ThreadList filter={n(props.filter)} project={n(props.project)} compact={n(props.compact)} title={n(props.title)} />,
+    Chat: ({ props }) => <Chat threadId={n(props.threadId)} showTools={props.showTools ?? true} />,
+    ThreadInfo: ({ props }) => <ThreadInfo threadId={n(props.threadId)} />,
+    NewThread: ({ props }) => <NewThread project={n(props.project)} />,
+    Fleet: ({ props }) => <Fleet title={n(props.title)} />,
+    HostMonitor: ({ props }) => <HostMonitor showGuests={props.showGuests ?? true} />,
+    Usage: () => <Usage />,
+    Projects: () => <Projects />,
+    ThemeStudio: () => <ThemeStudio />,
+    AskUI: ({ props }) => <AskUI placeholder={n(props.placeholder)} />,
+    BlockGallery: () => <BlockGallery />,
+    AgentMap: ({ props }) => <AgentMap showFinished={props.showFinished ?? false} />,
+    ThreadTree: ({ props }) => <ThreadTree showFinished={props.showFinished ?? false} />,
+    Pulse: () => <Pulse />,
+    ActivityChart: ({ props }) => <ActivityChart range={n(props.range)} kind={n(props.kind)} />,
+    ProjectActivity: () => <ProjectActivity />,
+    HostCharts: ({ props }) => <HostCharts host={n(props.host)} />,
+    SubscriptionUsage: () => <SubscriptionUsage />,
+    Chart: ({ props }) => <ChartBlock kind={n(props.kind)} title={n(props.title)} subtitle={n(props.subtitle)} labels={props.labels} series={props.series} unit={n(props.unit)} height={n(props.height)} />,
+  },
+  actions: blockActions,
+});
