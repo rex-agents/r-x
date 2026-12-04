@@ -1,0 +1,5 @@
+{"name": "BarRow", "layer": "molecule", "doc": "A label and a bar for its share.",
+ "params": {"label": {"type": "text", "required": true}, "value": {"type": "number", "required": true}, "max": {"type": "number"}},
+ "tree": {"type": "Box", "props": {"gap": 1}, "children": [
+   {"type": "Text", "props": {"text": {"$param": "label"}, "step": "small", "tone": "muted"}},
+   {"type": "ProgressBar", "props": {"value": {"$param": "value"}, "max": {"$param": "max"}, "tone": "accent", "size": "sm"}}]}}

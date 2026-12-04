@@ -1,0 +1,6 @@
+{"name": "SectionHead", "layer": "molecule", "doc": "A list's section title, with something on its right.",
+ "params": {"title": {"type": "text", "required": true}, "meta": {"type": "text"}, "upper": {"type": "bool"}},
+ "tree": {"type": "Box", "props": {"dir": "row", "align": "baseline", "padx": 2, "pady": 1}, "children": [
+   {"type": "Text", "props": {"text": {"$param": "title"}, "step": "small", "weight": "semibold", "tone": "muted", "upper": {"$param": "upper"}}},
+   {"type": "Spacer"},
+   {"type": "Text", "when": "meta", "props": {"text": {"$param": "meta"}, "step": "small", "weight": "semibold", "tone": "muted"}}]}}

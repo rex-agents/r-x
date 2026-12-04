@@ -1,0 +1,10 @@
+{"name": "DailyList", "layer": "organism", "doc": "Today's lead and projects with their threads: the sidebar's daily view.",
+ "params": {"date": {"type": "text", "required": true}, "lead": {"type": "text", "required": true}, "projects": {"type": "list", "required": true}, "selected": {"type": "text"}},
+ "tree": {"type": "Box", "props": {"gap": 1}, "children": [
+   {"type": "SectionHead", "props": {"title": "Today", "meta": {"$param": "date"}}},
+   {"type": "NavRow", "props": {"icon": "spark", "title": {"$param": "lead"}, "meta": "lead", "strong": true, "selected": {"$eq": [{"$param": "selected"}, "lead"]}, "press": {"go": "#/lead"}}},
+   {"type": "Box", "props": {"pady": 2}, "children": [{"type": "SectionHead", "props": {"title": "Projects"}}]},
+   {"type": "Each", "props": {"of": {"$param": "projects"}, "as": "p"}, "children": [
+     {"type": "NavRow", "props": {"icon": "folder", "title": {"$item": "p.name"}, "trailStatus": {"$item": "p.status"}, "selected": {"$eq": [{"$param": "selected"}, {"$item": "p.id"}]}}},
+     {"type": "Each", "props": {"of": {"$item": "p.threads"}, "as": "t"}, "children": [
+       {"type": "NavRow", "props": {"indent": true, "status": {"$item": "t.status"}, "title": {"$item": "t.title"}, "count": {"$item": "t.count"}, "selected": {"$eq": [{"$param": "selected"}, {"$item": "t.id"}]}, "press": {"go": {"$concat": ["#/t/", {"$item": "t.id"}]}}}}]}]}]}}

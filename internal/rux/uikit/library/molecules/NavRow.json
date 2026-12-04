@@ -1,0 +1,12 @@
+{"name": "NavRow", "layer": "molecule", "doc": "A row of the sidebar: a project, a thread, the lead.",
+ "params": {"title": {"type": "text", "required": true}, "icon": {"type": "icon"}, "status": {"type": "text"}, "meta": {"type": "text"},
+   "count": {"type": "text"}, "trail": {"type": "enum:dot|none"}, "trailStatus": {"type": "text"}, "selected": {"type": "bool"}, "indent": {"type": "bool"},
+   "strong": {"type": "bool"}, "press": {"type": "action"}},
+ "tree": {"type": "Box", "props": {"dir": "row", "align": "center", "gap": 2, "padx": 2, "pady": 2, "radius": "control", "selected": {"$param": "selected"}, "press": {"$param": "press"}}, "children": [
+   {"type": "Box", "when": "indent", "props": {"width": "tile"}},
+   {"type": "Icon", "when": "icon", "props": {"name": {"$param": "icon"}, "tone": {"$cond": {"$param": "selected"}, "$then": "accent", "$else": "muted"}}},
+   {"type": "Dot", "when": "status", "props": {"status": {"$param": "status"}, "size": "sm"}},
+   {"type": "Text", "props": {"text": {"$param": "title"}, "weight": {"$cond": {"$param": "strong"}, "$then": "bold", "$else": "semibold"}, "tone": "bright", "truncate": true, "grow": true}},
+   {"type": "Text", "when": "meta", "props": {"text": {"$param": "meta"}, "step": "small", "tone": "muted"}},
+   {"type": "Text", "when": "count", "props": {"text": {"$param": "count"}, "step": "small", "tone": "muted"}},
+   {"type": "Dot", "when": "trailStatus", "props": {"status": {"$param": "trailStatus"}, "size": "sm"}}]}}

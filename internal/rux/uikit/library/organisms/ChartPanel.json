@@ -1,0 +1,9 @@
+{"name": "ChartPanel", "layer": "organism", "doc": "Charts side by side: a time series and a share by group.",
+ "params": {"title": {"type": "text", "required": true}, "sub": {"type": "text"}, "labels": {"type": "list"}, "series": {"type": "list", "required": true}, "legend": {"type": "text"},
+   "shareTitle": {"type": "text", "required": true}, "shareSub": {"type": "text"}, "shares": {"type": "list", "required": true}},
+ "tree": {"type": "Box", "props": {"dir": "grid", "cols": 2, "minCol": 320, "gap": 3}, "children": [
+   {"type": "Card", "props": {"title": {"$param": "title"}, "sub": {"$param": "sub"}}, "children": [
+     {"type": "Chart", "props": {"kind": "bar", "labels": {"$param": "labels"}, "series": {"$param": "series"}, "height": 200, "yTicks": 5}},
+     {"type": "Box", "when": "legend", "props": {"dir": "row", "align": "center", "gap": 2}, "children": [{"type": "Box", "props": {"width": "tile", "surface": "accent", "radius": "pill"}}, {"type": "Text", "props": {"text": {"$param": "legend"}, "step": "small", "tone": "muted"}}]}]},
+   {"type": "Card", "props": {"title": {"$param": "shareTitle"}, "sub": {"$param": "shareSub"}}, "children": [
+     {"type": "Each", "props": {"of": {"$param": "shares"}, "as": "s"}, "children": [{"type": "BarRow", "props": {"label": {"$item": "s.label"}, "value": {"$item": "s.value"}, "max": {"$item": "s.max"}}}]}]}]}}

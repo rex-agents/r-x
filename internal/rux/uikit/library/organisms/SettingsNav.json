@@ -1,0 +1,6 @@
+{"name": "SettingsNav", "layer": "organism", "doc": "The settings side nav: search and its pages.",
+ "params": {"items": {"type": "list", "required": true}, "selected": {"type": "text"}},
+ "tree": {"type": "Box", "props": {"pad": 2, "gap": 1}, "children": [
+   {"type": "Box", "props": {"pady": 1}, "children": [{"type": "SearchField", "props": {"placeholder": "Search"}}]},
+   {"type": "Box", "props": {"dir": "grid", "minCol": 150, "gap": 1}, "children": [{"type": "Each", "props": {"of": {"$param": "items"}, "as": "i"}, "children": [
+     {"type": "SideNavItem", "props": {"icon": {"$item": "i.icon"}, "label": {"$item": "i.label"}, "selected": {"$eq": [{"$item": "i.id"}, {"$param": "selected"}]}, "press": {"go": {"$concat": ["#/settings/", {"$item": "i.id"}]}}}}]}]}]}}

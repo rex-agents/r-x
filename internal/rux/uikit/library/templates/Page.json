@@ -1,0 +1,13 @@
+{"name": "Page", "layer": "template", "doc": "A full page over the app (monitor, settings): a top bar, an optional side nav, and the page's sections.",
+ "params": {"width": {"type": "enum:full|reading"}},
+ "slots": {
+   "top": {"accepts": ["molecule"], "required": true},
+   "nav": {"accepts": ["organism"]},
+   "main": {"accepts": ["organism", "molecule"], "required": true}},
+ "tree": {"type": "Box", "props": {"height": "screen", "gap": 0}, "children": [
+   {"$slot": "top"},
+   {"type": "Box", "props": {"dir": "row", "grow": true, "gap": 0}, "children": [
+     {"type": "Box", "when": "slot:nav", "props": {"width": "nav", "border": "line", "edge": "right", "hideOn": "phone", "surface": "panel"}, "children": [{"$slot": "nav"}]},
+     {"type": "Box", "props": {"grow": true, "scroll": true, "padx": 5, "pady": 4, "gap": 4}, "children": [
+       {"type": "Box", "when": "slot:nav", "props": {"hideOn": "desktop", "border": "line", "radius": "card", "surface": "panel"}, "children": [{"$slot": "nav"}]},
+       {"$slot": "main"}]}]}]}}

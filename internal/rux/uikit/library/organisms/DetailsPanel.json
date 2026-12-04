@@ -1,0 +1,10 @@
+{"name": "DetailsPanel", "layer": "organism", "doc": "A thread's details: what it runs on and where, its spend, and its actions.",
+ "params": {"items": {"type": "list", "required": true}, "spend": {"type": "list"}, "actions": {"type": "list"}},
+ "tree": {"type": "Box", "props": {"pad": 4, "gap": 4}, "children": [
+   {"type": "Each", "props": {"of": {"$param": "items"}, "as": "d"}, "children": [{"type": "DetailItem", "props": {"label": {"$item": "d.label"}, "value": {"$item": "d.value"}, "tone": {"$item": "d.tone"}}}]},
+   {"type": "Divider"},
+   {"type": "Text", "props": {"text": "spend", "step": "small", "weight": "semibold", "tone": "muted"}},
+   {"type": "Each", "props": {"of": {"$param": "spend"}, "as": "s"}, "children": [{"type": "KeyValueRow", "props": {"label": {"$item": "s.label"}, "value": {"$item": "s.value"}}}]},
+   {"type": "Link", "props": {"text": "set a budget", "tone": "accent", "step": "small"}},
+   {"type": "Box", "props": {"dir": "row", "gap": 2, "wrap": true}, "children": [
+     {"type": "Each", "props": {"of": {"$param": "actions"}, "as": "a"}, "children": [{"type": "Button", "props": {"label": {"$item": "a"}, "variant": "outline", "size": "sm"}}]}]}]}}

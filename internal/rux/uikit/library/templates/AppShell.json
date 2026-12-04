@@ -1,0 +1,16 @@
+{"name": "AppShell", "layer": "template", "doc": "The app's frame: the sidebar, a pane (header, body, footer) and an optional details column. On a phone only the pane shows.",
+ "slots": {
+   "sidebar": {"accepts": ["organism"], "required": true, "doc": "the Sidebar"},
+   "header": {"accepts": ["molecule", "organism"], "required": true},
+   "main": {"accepts": ["organism"], "required": true},
+   "footer": {"accepts": ["organism", "molecule"]},
+   "aside": {"accepts": ["organism"], "doc": "the details column (desktop only)"}},
+ "tree": {"type": "Box", "props": {"dir": "row", "height": "screen", "gap": 0}, "children": [
+   {"type": "Box", "props": {"width": "sidebar", "surface": "panel", "border": "line", "edge": "right", "hideOn": "phone", "height": "full"}, "children": [{"$slot": "sidebar"}]},
+   {"type": "Box", "props": {"as": "main", "grow": true, "height": "full", "gap": 0}, "children": [
+     {"$slot": "header"},
+     {"type": "Box", "props": {"dir": "row", "grow": true, "gap": 0}, "children": [
+       {"type": "Box", "props": {"grow": true, "gap": 0, "height": "full"}, "children": [
+         {"type": "Box", "props": {"grow": true, "scroll": true}, "children": [{"$slot": "main"}]},
+         {"$slot": "footer"}]},
+       {"type": "Box", "when": "slot:aside", "props": {"as": "aside", "width": "details", "border": "line", "edge": "left", "hideOn": "phone", "scroll": true}, "children": [{"$slot": "aside"}]}]}]}]}}

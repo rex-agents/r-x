@@ -1,0 +1,9 @@
+{"name": "StatusFooter", "layer": "molecule", "doc": "The sidebar's foot: the connection, and its shortcuts.",
+ "params": {"status": {"type": "text", "required": true}, "live": {"type": "bool"}},
+ "tree": {"type": "Box", "props": {"dir": "row", "align": "center", "gap": 2, "padx": 3, "pady": 2, "border": "line", "edge": "top"}, "children": [
+   {"type": "Dot", "props": {"status": {"$cond": {"$param": "live"}, "$then": "ok", "$else": "warn"}, "size": "sm"}},
+   {"type": "Text", "props": {"text": {"$param": "status"}, "step": "small", "tone": "muted"}},
+   {"type": "Spacer"},
+   {"type": "IconButton", "props": {"icon": "folder-plus", "label": "New project", "tone": "muted", "press": {"go": "#/new-project"}}},
+   {"type": "IconButton", "props": {"icon": "pulse", "label": "Monitor", "tone": "muted", "press": {"go": "#/monitor"}}},
+   {"type": "IconButton", "props": {"icon": "gear", "label": "Settings", "tone": "muted", "press": {"go": "#/settings"}}}]}}

@@ -1,0 +1,6 @@
+{"name": "SpendPanel", "layer": "organism", "doc": "Spend by account: a tile per account and the table.",
+ "params": {"title": {"type": "text", "required": true}, "sub": {"type": "text"}, "accounts": {"type": "list", "required": true}, "columns": {"type": "list", "required": true}, "rows": {"type": "list", "required": true}},
+ "tree": {"type": "Card", "props": {"title": {"$param": "title"}, "sub": {"$param": "sub"}}, "children": [
+   {"type": "Box", "props": {"dir": "grid", "minCol": 220, "gap": 3}, "children": [
+     {"type": "Each", "props": {"of": {"$param": "accounts"}, "as": "a"}, "children": [{"type": "StatTile", "props": {"label": {"$item": "a.label"}, "value": {"$item": "a.value"}, "sub": {"$item": "a.sub"}}}]}]},
+   {"type": "Table", "props": {"columns": {"$param": "columns"}, "rows": {"$param": "rows"}}}]}}

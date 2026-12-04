@@ -1,0 +1,6 @@
+{"name": "UserBubble", "layer": "molecule", "doc": "What a person said, on the right.",
+ "params": {"text": {"type": "text", "required": true}, "who": {"type": "text"}},
+ "tree": {"type": "Box", "props": {"align": "end", "gap": 1}, "children": [
+   {"type": "Text", "when": "who", "props": {"text": {"$param": "who"}, "step": "small", "tone": "muted"}},
+   {"type": "Box", "props": {"surface": "raise", "radius": "card", "padx": 5, "pady": 4, "width": "reading"}, "children": [
+     {"type": "Text", "props": {"text": {"$param": "text"}, "md": true, "step": "reading", "wrap": true}}]}]}}

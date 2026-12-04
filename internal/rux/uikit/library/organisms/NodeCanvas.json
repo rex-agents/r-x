@@ -1,0 +1,9 @@
+{"name": "NodeCanvas", "layer": "organism", "doc": "The tree view's canvas: the authority, projects and threads as a map, with zoom.",
+ "params": {"nodes": {"type": "list", "required": true}, "edges": {"type": "list"}, "zoom": {"type": "text"}},
+ "tree": {"type": "Box", "props": {"grow": true, "dots": true, "height": "full"}, "children": [
+   {"type": "NodeMap", "props": {"nodes": {"$param": "nodes"}, "edges": {"$param": "edges"}}},
+   {"type": "Box", "props": {"dir": "row", "align": "center", "gap": 1, "pad": 1, "surface": "panel", "border": "line3", "radius": "control", "sticky": "bottom"}, "children": [
+     {"type": "IconButton", "props": {"icon": "minus", "label": "Zoom out", "size": "sm", "tone": "text"}},
+     {"type": "Text", "props": {"text": {"$param": "zoom", "default": "100%"}, "step": "small", "tone": "muted"}},
+     {"type": "IconButton", "props": {"icon": "plus", "label": "Zoom in", "size": "sm", "tone": "text"}},
+     {"type": "IconButton", "props": {"icon": "expand", "label": "Fit", "size": "sm", "tone": "text"}}]}]}}

@@ -1,0 +1,8 @@
+{"name": "ToolStep", "layer": "molecule", "doc": "One tool call in a transcript: $ name arg … mark.",
+ "params": {"name": {"type": "text", "required": true}, "arg": {"type": "text"}, "mark": {"type": "text"}, "markTone": {"type": "tone"}, "sigil": {"type": "text"}},
+ "tree": {"type": "Box", "props": {"dir": "row", "align": "center", "gap": 2, "pady": 2}, "children": [
+   {"type": "Text", "props": {"text": {"$param": "sigil", "default": "$"}, "tone": "faint"}},
+   {"type": "Text", "props": {"text": {"$param": "name"}, "tone": "text"}},
+   {"type": "Text", "when": "arg", "props": {"text": {"$param": "arg"}, "tone": "muted", "truncate": true, "grow": true}},
+   {"type": "Spacer", "when": "!arg"},
+   {"type": "Text", "when": "mark", "props": {"text": {"$param": "mark"}, "step": "small", "tone": {"$param": "markTone", "default": "ok"}}}]}}

@@ -1,0 +1,5 @@
+{"name": "TreeOutline", "layer": "organism", "doc": "The sidebar's tree view: the authority, its projects and their threads, as an outline.",
+ "params": {"nodes": {"type": "list", "required": true}},
+ "tree": {"type": "Box", "props": {"gap": 1}, "children": [
+   {"type": "Each", "props": {"of": {"$param": "nodes"}, "as": "n"}, "children": [
+     {"type": "TreeItem", "props": {"title": {"$item": "n.title"}, "sub": {"$item": "n.sub"}, "status": {"$item": "n.status"}, "depth": {"$item": "n.depth"}, "selected": {"$item": "n.selected"}}}]}]}}

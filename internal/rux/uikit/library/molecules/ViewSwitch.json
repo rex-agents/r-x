@@ -1,0 +1,6 @@
+{"name": "ViewSwitch", "layer": "molecule", "doc": "The list's three views (daily, all, tree) as an icon group.",
+ "params": {"view": {"type": "enum:daily|all|tree", "required": true}},
+ "tree": {"type": "Box", "props": {"dir": "row", "gap": 1, "pad": 1, "radius": "control", "border": "line3"}, "children": [
+   {"type": "IconButton", "props": {"icon": "calendar", "label": "Daily", "size": "sm", "selected": {"$eq": [{"$param": "view"}, "daily"]}, "press": {"go": "#/home/today?view=daily"}}},
+   {"type": "IconButton", "props": {"icon": "list", "label": "All time", "size": "sm", "selected": {"$eq": [{"$param": "view"}, "all"]}, "press": {"go": "#/home/today?view=all"}}},
+   {"type": "IconButton", "props": {"icon": "tree", "label": "Tree", "size": "sm", "selected": {"$eq": [{"$param": "view"}, "tree"]}, "press": {"go": "#/home/today?layout=tree"}}}]}}

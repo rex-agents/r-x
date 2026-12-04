@@ -1,0 +1,14 @@
+{"name": "TodayHero", "layer": "organism", "doc": "The day's front page: the date, the question, what's going on, the composer and suggestions.",
+ "params": {"date": {"type": "text", "required": true}, "headline": {"type": "text", "required": true}, "intro": {"type": "text"}, "chips": {"type": "list"}, "suggestions": {"type": "list"}},
+ "slots": {"composer": {"accepts": ["organism"]}},
+ "tree": {"type": "Box", "props": {"align": "center", "gap": 4, "padx": 5, "pady": 6}, "children": [
+   {"type": "Text", "props": {"text": {"$param": "date"}, "tone": "accent", "step": "small", "upper": true}},
+   {"type": "Box", "props": {"dir": "row", "align": "center", "gap": 4}, "children": [
+     {"type": "Text", "props": {"text": "›", "tone": "accent", "step": "display", "weight": "bold"}},
+     {"type": "Text", "props": {"text": {"$param": "headline"}, "tone": "bright", "step": "display", "weight": "medium"}}]},
+   {"type": "Box", "props": {"width": "reading"}, "children": [{"type": "Text", "when": "intro", "props": {"text": {"$param": "intro"}, "tone": "muted", "align": "center", "step": "reading", "wrap": true}}]},
+   {"type": "Box", "props": {"dir": "row", "gap": 2, "wrap": true, "justify": "center"}, "children": [
+     {"type": "Each", "props": {"of": {"$param": "chips"}, "as": "c"}, "children": [{"type": "Chip", "props": {"text": {"$item": "c.text"}, "status": {"$item": "c.status"}}}]}]},
+   {"type": "Box", "props": {"width": "full"}, "children": [{"$slot": "composer"}]},
+   {"type": "Box", "props": {"dir": "row", "gap": 3, "wrap": true, "justify": "center"}, "children": [
+     {"type": "Each", "props": {"of": {"$param": "suggestions"}, "as": "s"}, "children": [{"type": "Chip", "props": {"text": {"$item": "s"}, "size": "md", "press": {"action": "suggest", "params": {"text": {"$item": "s"}}}}}]}]}]}}

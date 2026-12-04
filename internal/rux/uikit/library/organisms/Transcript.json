@@ -1,0 +1,9 @@
+{"name": "Transcript", "layer": "organism", "doc": "A thread's conversation: agent prose, tool steps, gaps, the person's messages and the working line.",
+ "params": {"events": {"type": "list", "required": true}},
+ "tree": {"type": "Box", "props": {"width": "reading", "center": true, "padx": 5, "pady": 5, "gap": 1}, "children": [
+   {"type": "Each", "props": {"of": {"$param": "events"}, "as": "e"}, "children": [
+     {"type": "Prose", "visible": {"$eq": [{"$item": "e.kind"}, "text"]}, "props": {"text": {"$item": "e.text"}}},
+     {"type": "ToolStep", "visible": {"$eq": [{"$item": "e.kind"}, "tool"]}, "props": {"name": {"$item": "e.name"}, "arg": {"$item": "e.arg"}, "mark": {"$item": "e.mark"}}},
+     {"type": "Box", "visible": {"$eq": [{"$item": "e.kind"}, "gap"]}, "props": {"pady": 2}, "children": [{"type": "Text", "props": {"text": {"$concat": ["— ", {"$item": "e.text"}]}, "tone": "muted"}}]},
+     {"type": "UserBubble", "visible": {"$eq": [{"$item": "e.kind"}, "user"]}, "props": {"text": {"$item": "e.text"}, "who": {"$item": "e.who"}}},
+     {"type": "Working", "visible": {"$eq": [{"$item": "e.kind"}, "working"]}}]}]}}

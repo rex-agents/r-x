@@ -1,0 +1,5 @@
+{"name": "KeyValueRow", "layer": "molecule", "doc": "A key and a value on one line.",
+ "params": {"label": {"type": "text", "required": true}, "value": {"type": "text", "required": true}, "tone": {"type": "tone"}},
+ "tree": {"type": "Box", "props": {"dir": "grid", "cols": 2, "gap": 2}, "children": [
+   {"type": "Text", "props": {"text": {"$param": "label"}, "tone": "muted", "step": "small"}},
+   {"type": "Text", "props": {"text": {"$param": "value"}, "tone": {"$param": "tone", "default": "text"}, "step": "small"}}]}}

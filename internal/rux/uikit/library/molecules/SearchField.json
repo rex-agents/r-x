@@ -1,0 +1,6 @@
+{"name": "SearchField", "layer": "molecule", "doc": "A search box, with an optional shortcut.",
+ "params": {"placeholder": {"type": "text", "required": true}, "kbd": {"type": "text"}, "value": {"type": "any"}},
+ "tree": {"type": "Box", "props": {"dir": "row", "align": "center", "gap": 2, "padx": 3, "pady": 2, "surface": "raise", "radius": "control"}, "children": [
+   {"type": "Icon", "props": {"name": "search", "size": "sm", "tone": "muted"}},
+   {"type": "Input", "props": {"placeholder": {"$param": "placeholder"}, "value": {"$param": "value"}}},
+   {"type": "Kbd", "when": "kbd", "props": {"text": {"$param": "kbd"}}}]}}

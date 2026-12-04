@@ -1,0 +1,9 @@
+{"name": "TopBar", "layer": "molecule", "doc": "A full page's top bar: back (esc), the title, and controls on the right.",
+ "params": {"title": {"type": "text", "required": true}, "back": {"type": "action"}},
+ "slots": {"children": {"accepts": ["atom", "molecule"]}},
+ "tree": {"type": "Box", "props": {"as": "header", "dir": "row", "align": "center", "gap": 3, "padx": 5, "pady": 3, "border": "line", "edge": "bottom"}, "children": [
+   {"type": "Box", "props": {"dir": "row", "align": "center", "gap": 1, "press": {"$param": "back"}}, "children": [
+     {"type": "Icon", "props": {"name": "back", "size": "sm", "tone": "accent"}}, {"type": "Text", "props": {"text": "esc", "step": "caption", "tone": "muted"}}]},
+   {"type": "Text", "props": {"text": {"$param": "title"}, "tone": "bright", "weight": "medium"}},
+   {"type": "Spacer"},
+   {"$slot": "children"}]}}

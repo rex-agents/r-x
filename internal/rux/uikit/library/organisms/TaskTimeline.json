@@ -1,0 +1,11 @@
+{"name": "TaskTimeline", "layer": "organism", "doc": "A task's conversation as rounds of agents: who, model, steps, their words, and a way into each agent.",
+ "params": {"rounds": {"type": "list", "required": true}},
+ "tree": {"type": "Box", "props": {"width": "reading", "center": true, "padx": 5, "pady": 4, "gap": 4}, "children": [
+   {"type": "Each", "props": {"of": {"$param": "rounds"}, "as": "r"}, "children": [
+     {"type": "Divider", "visible": {"$eq": [{"$item": "r.kind"}, "note"]}, "props": {"text": {"$item": "r.text"}, "tone": "muted"}},
+     {"type": "Box", "visible": {"$neq": [{"$item": "r.kind"}, "note"]}, "props": {"gap": 2, "padx": 4, "rail": {"$item": "r.tone"}}, "children": [
+       {"type": "RoundHeader", "props": {"name": {"$item": "r.name"}, "letter": {"$item": "r.letter"}, "tone": {"$item": "r.tone"}, "model": {"$item": "r.model"}, "steps": {"$item": "r.steps"}, "time": {"$item": "r.time"}}},
+       {"type": "Each", "props": {"of": {"$item": "r.items"}, "as": "i"}, "children": [
+         {"type": "ToolStep", "visible": {"$eq": [{"$item": "i.kind"}, "tool"]}, "props": {"sigil": "•", "name": {"$item": "i.name"}, "arg": {"$item": "i.arg"}, "mark": {"$item": "i.mark"}, "markTone": "accent"}},
+         {"type": "MessageCard", "visible": {"$eq": [{"$item": "i.kind"}, "text"]}, "props": {"text": {"$item": "i.text"}}}]},
+       {"type": "Link", "visible": {"$item": "r.agent"}, "props": {"text": {"$concat": ["open ", {"$item": "r.name"}, " ›"]}, "tone": "accent", "step": "small"}}]}]}]}}

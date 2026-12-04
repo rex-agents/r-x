@@ -1,0 +1,3 @@
+{"name": "Hint", "layer": "molecule", "doc": "A muted note under a setting; markdown, with code.",
+ "params": {"text": {"type": "text", "required": true}},
+ "tree": {"type": "Box", "props": {"pady": 1}, "children": [{"type": "Text", "props": {"text": {"$param": "text"}, "md": true, "tone": "muted", "wrap": true}}]}}

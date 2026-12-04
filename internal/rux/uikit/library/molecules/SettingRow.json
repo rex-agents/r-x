@@ -1,0 +1,7 @@
+{"name": "SettingRow", "layer": "molecule", "doc": "One setting: its label, its control, and an action on the right, in a field box.",
+ "params": {"label": {"type": "text", "required": true}, "action": {"type": "text"}, "press": {"type": "action"}},
+ "slots": {"children": {"accepts": ["atom"]}},
+ "tree": {"type": "Box", "props": {"dir": "row", "align": "center", "gap": 3, "padx": 3, "pady": 3, "surface": "panel", "border": "line", "radius": "field"}, "children": [
+   {"type": "Text", "props": {"text": {"$concat": [{"$param": "label"}, ":"]}, "tone": "muted"}},
+   {"type": "Box", "props": {"dir": "row", "align": "center", "grow": true}, "children": [{"$slot": "children"}]},
+   {"type": "Link", "when": "action", "props": {"text": {"$param": "action"}, "tone": "text", "press": {"$param": "press"}}}]}}

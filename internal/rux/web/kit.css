@@ -1,0 +1,142 @@
+/* rux ui-kit atoms (spike). Written only against the primitives (uikit.TokensCSS, the web app's
+   own custom properties), so `rux theme` restyles it. Sizes follow index.html's rules. */
+.k-root { height: 100%; font: var(--t-body)/1.6 var(--sans); color: var(--text); -webkit-font-smoothing: antialiased; }
+.k-root * { box-sizing: border-box; margin: 0; }
+.k-root button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.k-root a { color: inherit; text-decoration: none; cursor: pointer; }
+
+/* layout */
+.k-box { display: flex; flex-direction: column; min-width: 0; position: relative; }
+.k-box.row { flex-direction: row; }
+.k-box.grid { display: grid; }
+.k-box.grow { flex: 1 1 0; min-height: 0; }
+.k-box.hfull { height: 100%; }
+.k-box.hscreen { height: 100vh; height: 100dvh; }
+.k-box.scroll { overflow: auto; overscroll-behavior: contain; }
+.k-box.sel { background: var(--accent-bg); }
+.k-box.press { cursor: pointer; }
+.k-box.press:not(.sel):hover { background: var(--raise); }
+.k-box.sh-float { box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
+.k-box.sticky-bottom { position: absolute; left: var(--s4); bottom: var(--s4); z-index: 2; }
+.k-box.sticky-top { position: sticky; top: 0; z-index: 2; }
+.k-box.dots { background-image: radial-gradient(rgba(255, 255, 255, .07) 1px, transparent 1px); background-size: 18px 18px; overflow: hidden; }
+.k-spacer { flex: 1; }
+.k-divider { border-top: 1px solid var(--line); margin: var(--s1) 0; }
+.k-divider.text { border: 0; display: flex; align-items: center; gap: var(--s3); color: var(--muted); font-size: var(--t-small); }
+.k-divider.text::before, .k-divider.text::after { content: ""; flex: 1; border-top: 1px solid var(--line3); }
+.k-divider.text b { color: var(--bright); font-weight: 400; }
+
+/* text */
+.k-text { min-width: 0; }
+.t-caption { font-size: var(--t-caption); line-height: var(--lh-caption); }
+.t-small { font-size: var(--t-small); line-height: var(--lh-small); }
+.t-label { font-size: var(--t-label); line-height: var(--lh-label); }
+.t-body { font-size: var(--t-body); line-height: var(--lh-body); }
+.t-reading { font-size: var(--t-reading); line-height: var(--lh-reading); }
+.t-title { font-size: var(--t-title); line-height: var(--lh-title); }
+.t-headline { font-size: var(--t-headline); line-height: var(--lh-headline); }
+.t-display { font-size: var(--t-display); line-height: var(--lh-display); letter-spacing: -.01em; }
+.t-hero { font-size: var(--t-hero); line-height: var(--lh-hero); letter-spacing: -.02em; }
+.w-regular { font-weight: 400; } .w-medium { font-weight: 500; } .w-semibold { font-weight: 600; } .w-bold { font-weight: 700; }
+.k-text.mono, .mono { font-family: var(--mono); }
+.k-text.nowrap { white-space: nowrap; flex: none; }
+.k-text.trunc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.k-text.upper { text-transform: uppercase; letter-spacing: .08em; }
+.k-text.wrap { overflow-wrap: anywhere; }
+.k-text.grow { flex: 1; }
+.k-text.hand { font-family: var(--hand); }
+.tone-muted { color: var(--muted); } .tone-accent { color: var(--accent); }
+.k-code { font-family: var(--mono); font-size: .92em; color: var(--accent); background: var(--raise); padding: 1px 5px; border-radius: 4px; }
+.k-code.block { display: block; white-space: pre-wrap; color: var(--text); padding: var(--s3); }
+.k-link:hover { color: var(--bright); }
+.k-kbd { font-size: 12px; padding: 1px 7px; border-radius: 4px; background: var(--line); color: var(--text); font-family: var(--sans); }
+.k-caret { display: inline-block; width: 9px; height: 15px; background: var(--accent); animation: k-blink 1.1s steps(2, start) infinite; }
+@keyframes k-blink { to { visibility: hidden; } }
+
+/* content */
+.k-icon { display: inline-flex; flex: none; }
+.k-icon.spin svg { animation: k-spin 1.6s linear infinite; }
+@keyframes k-spin { to { transform: rotate(360deg); } }
+.k-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; line-height: 18px; padding: 0 7px; border-radius: 5px; color: var(--t); white-space: nowrap; }
+.k-badge.soft { background: color-mix(in srgb, var(--t) 16%, transparent); }
+.k-badge.outline { border: 1px solid color-mix(in srgb, var(--t) 70%, transparent); }
+.k-badge.solid { background: var(--t); color: var(--ink); }
+.k-badge i { width: 7px; height: 7px; border-radius: 2px; background: var(--t); }
+.k-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: none; display: inline-block; }
+.k-dot.md { width: 9px; height: 9px; }
+.k-dot.ok, .k-dot.idle { background: var(--ok); }
+.k-dot.running { background: var(--ok); animation: k-blink 1.2s steps(2, start) infinite; }
+.k-dot.warn, .k-dot.provisioning { background: var(--warn); }
+.k-dot.failed { background: var(--err); }
+.k-dot.accent { background: var(--accent); }
+.k-dot.asleep { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); }
+.k-avatar { display: inline-grid; place-items: center; flex: none; font-weight: 700; color: var(--t); border: 1px solid var(--t); }
+.k-avatar.circle { border-radius: 50%; } .k-avatar.square { border-radius: 4px; }
+.k-avatar.sm { width: 22px; height: 22px; font-size: 11px; } .k-avatar.md { width: 28px; height: 28px; font-size: 12px; } .k-avatar.lg { width: 40px; height: 40px; font-size: 15px; }
+
+/* controls */
+.k-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: var(--r-control); white-space: nowrap; font-weight: 600; }
+.k-btn.sm { height: 26px; padding: 0 10px; font-size: 12px; font-weight: 500; } .k-btn.md { height: 36px; padding: 0 20px; } .k-btn.lg { height: 46px; padding: 0 18px; font-size: 14px; }
+.k-btn.full { width: 100%; } .k-btn.round { border-radius: 999px; }
+.k-btn.primary { background: var(--accent); color: var(--ink); }
+.k-btn.default { background: var(--raise); color: var(--text); }
+.k-btn.outline { border: 1px solid var(--line3); color: var(--text); }
+.k-btn.ghost { color: var(--muted); }
+.k-btn.danger { border: 1px solid var(--err); color: var(--err); }
+.k-btn.soft { background: color-mix(in srgb, var(--accent) 55%, var(--panel)); color: var(--ink); }
+.k-btn.link { color: var(--accent); padding: 0; height: auto; }
+.k-ibtn { display: inline-grid; place-items: center; flex: none; border-radius: var(--r-control); color: var(--muted); }
+.k-ibtn.sm { width: 30px; height: 28px; } .k-ibtn.md { width: 32px; height: 32px; } .k-ibtn.lg { width: 40px; height: 40px; border-radius: 50%; }
+.k-ibtn.filled.sm { width: 20px; height: 20px; border-radius: 4px; }
+.k-ibtn.filled.sm svg { width: 12px; height: 12px; }
+.k-ibtn.sel { background: var(--raise); }
+.k-ibtn:not(.filled):hover { background: var(--raise); color: var(--bright); }
+.k-input { flex: 1; min-width: 0; font: inherit; color: var(--bright); background: transparent; border: 0; outline: 0; width: 100%; caret-color: var(--accent); resize: none; }
+.k-input::placeholder { color: var(--muted); opacity: .8; }
+.k-seg { display: inline-flex; border: 1px solid var(--line3); border-radius: var(--r-control); overflow: hidden; }
+.k-seg button { padding: 4px 12px; font-size: 12px; color: var(--muted); }
+.k-seg.md button { padding: 6px 14px; font-size: 13px; }
+.k-seg button[aria-pressed="true"] { background: var(--raise); color: var(--accent); }
+.k-pick { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-size: 13px; }
+.k-pick b { font-weight: 600; color: var(--bright); }
+.k-pick svg { color: var(--muted); }
+.k-select { background: var(--raise); color: var(--text); border: 1px solid var(--line3); border-radius: var(--r-control); padding: 4px 8px; font: inherit; }
+.k-toggle { width: 38px; height: 22px; border-radius: 11px; background: var(--line3); position: relative; flex: none; }
+.k-toggle i { position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--bright); transition: left .15s; }
+.k-toggle.on { background: var(--ok); } .k-toggle.on i { left: 19px; }
+.k-check { width: 20px; height: 20px; border-radius: 6px; border: 2px solid var(--line3); display: inline-grid; place-items: center; color: var(--ink); flex: none; }
+.k-check.on { background: var(--ok); border-color: var(--ok); }
+
+/* feedback */
+.k-bar { width: 100%; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.k-bar.sm { height: 5px; }
+.k-bar i { display: block; height: 100%; border-radius: inherit; }
+.k-ringwrap { position: relative; display: inline-grid; place-items: center; width: 56px; height: 56px; }
+.k-ring { width: 100%; height: 100%; }
+.k-ringlabel { position: absolute; font-size: 12px; font-weight: 700; color: var(--bright); }
+
+/* rich */
+.k-chartwrap { width: 100%; }
+.k-chart { width: 100%; height: 230px; display: block; }
+.k-axis { fill: var(--muted); font: 11px var(--mono); }
+.k-tablewrap { overflow-x: auto; }
+.k-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.k-table th { text-align: left; font-weight: 400; color: var(--muted); padding: 6px 10px 8px 0; border-bottom: 1px solid var(--line); }
+.k-table td { padding: 7px 10px 7px 0; border-bottom: 1px solid var(--line); }
+.k-table .r { text-align: right; }
+.k-nodemap { position: absolute; inset: 0; overflow: hidden; }
+.k-nodelayer { position: absolute; left: 0; top: 0; }
+.k-nodeedges { position: absolute; left: 0; top: 0; width: 2000px; height: 2000px; overflow: visible; pointer-events: none; }
+.k-node { position: absolute; display: grid; gap: 4px; padding: 10px 16px 12px; border-radius: 9px; background: var(--panel); border: 1px solid var(--line3); font-size: 13px; color: var(--muted); }
+.k-node.sel { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+.k-node-t { display: flex; align-items: center; gap: 8px; color: var(--bright); }
+.k-node-t b { font-weight: 600; }
+.k-node-s.warn { color: var(--warn); }
+.k-err { color: var(--err); font-size: 12px; border: 1px dashed var(--err); padding: 4px 8px; border-radius: 4px; }
+
+@media (max-width: 720px) {
+  .hide-phone { display: none !important; }
+  .k-root { font-size: 15px; }
+}
+@media (min-width: 721px) { .hide-desktop { display: none !important; } }
+@media (prefers-reduced-motion: reduce) { .k-caret, .k-dot, .k-icon.spin svg { animation: none !important; } }

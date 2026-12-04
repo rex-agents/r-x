@@ -1,0 +1,4 @@
+{"name": "StatGrid", "layer": "organism", "doc": "A row of stat tiles that wraps on narrow screens.",
+ "params": {"tiles": {"type": "list", "required": true}},
+ "tree": {"type": "Box", "props": {"dir": "grid", "minCol": 220, "gap": 3}, "children": [
+   {"type": "Each", "props": {"of": {"$param": "tiles"}, "as": "t"}, "children": [{"type": "StatTile", "props": {"label": {"$item": "t.label"}, "value": {"$item": "t.value"}, "sub": {"$item": "t.sub"}, "tone": {"$item": "t.tone"}}}]}]}}

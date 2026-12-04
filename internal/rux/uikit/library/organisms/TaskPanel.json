@@ -1,0 +1,15 @@
+{"name": "TaskPanel", "layer": "organism", "doc": "A task's side panel: its agents, the host, and reviews.",
+ "params": {"agents": {"type": "list", "required": true}, "count": {"type": "text"}, "branch": {"type": "text"}, "review": {"type": "text"}},
+ "tree": {"type": "Box", "props": {"pad": 4, "gap": 4}, "children": [
+   {"type": "Box", "props": {"gap": 2}, "children": [
+     {"type": "Box", "props": {"dir": "row"}, "children": [{"type": "Text", "props": {"text": "Agents", "weight": "semibold", "tone": "text"}}, {"type": "Spacer"}, {"type": "Text", "when": "count", "props": {"text": {"$param": "count"}, "step": "small", "tone": "muted"}}]},
+     {"type": "Each", "props": {"of": {"$param": "agents"}, "as": "a"}, "children": [{"type": "AgentRow", "props": {"name": {"$item": "a.name"}, "status": {"$item": "a.status"}, "meta": {"$item": "a.meta"}}}]},
+     {"type": "Box", "props": {"dir": "row"}, "children": [{"type": "Button", "props": {"label": "Stop all", "variant": "outline", "size": "sm"}}]}]},
+   {"type": "Divider"},
+   {"type": "Box", "props": {"gap": 2}, "children": [
+     {"type": "Text", "props": {"text": "Host", "weight": "semibold", "tone": "text"}},
+     {"type": "Box", "props": {"dir": "row", "gap": 3}, "children": [{"type": "Text", "props": {"text": "Branch", "step": "small", "tone": "muted"}}, {"type": "Text", "props": {"text": {"$param": "branch", "default": "—"}, "step": "small"}}]}]},
+   {"type": "Divider"},
+   {"type": "Box", "props": {"gap": 2}, "children": [
+     {"type": "Text", "props": {"text": "Review", "weight": "semibold", "tone": "text"}},
+     {"type": "Text", "props": {"text": {"$param": "review", "default": "No reviews yet."}, "tone": "muted", "step": "reading", "wrap": true}}]}]}}

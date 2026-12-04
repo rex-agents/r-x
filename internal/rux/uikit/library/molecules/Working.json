@@ -1,0 +1,4 @@
+{"name": "Working", "layer": "molecule", "doc": "The 'working ▋' line while a turn runs.",
+ "params": {"label": {"type": "text"}},
+ "tree": {"type": "Box", "props": {"dir": "row", "align": "center", "gap": 2, "pady": 1}, "children": [
+   {"type": "Text", "props": {"text": {"$param": "label", "default": "working"}, "tone": "muted", "step": "reading"}}, {"type": "Caret"}]}}

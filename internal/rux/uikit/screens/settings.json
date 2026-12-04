@@ -1,0 +1,20 @@
+{"v": 2, "screen": "settings", "title": "General", "template": "Page",
+ "state": {"name": "jarvis", "tree": "all", "list": "daily", "contact": "",
+   "nav": [{"id": "general", "label": "General", "icon": "sliders"}, {"id": "appearance", "label": "Appearance", "icon": "contrast"}, {"id": "skills", "label": "Skills", "icon": "sparkle"}, {"id": "friends", "label": "Friends", "icon": "users"}]},
+ "slots": {
+   "top": {"type": "TopBar", "props": {"title": "General", "back": {"go": "#/"}}},
+   "nav": {"type": "SettingsNav", "props": {"items": {"$state": "/nav"}, "selected": "general"}},
+   "main": [
+     {"type": "SettingsSection", "props": {"title": "Authority"}, "children": [
+       {"type": "SettingRow", "props": {"label": "name", "action": "rename", "press": {"action": "rename"}}, "children": [{"type": "Input", "props": {"value": {"$bindState": "/name"}}}]},
+       {"type": "Hint", "props": {"text": "your agents call themselves this. An authority in a pack keeps its name."}}]},
+     {"type": "SettingsSection", "props": {"title": "Work"}, "children": [
+       {"type": "SettingRow", "props": {"label": "tree"}, "children": [{"type": "Segmented", "props": {"options": [{"value": "focused", "label": "focused"}, {"value": "all", "label": "all"}], "value": {"$bindState": "/tree"}, "size": "sm"}}]},
+       {"type": "Hint", "props": {"text": "all: every project's threads are shown. focused: only the selected project's; the others show how many they hide. z switches it on the WORK view; `rux authority tree focused` from a terminal. This app and the terminal UI share it."}},
+       {"type": "SettingRow", "props": {"label": "list"}, "children": [{"type": "Segmented", "props": {"options": [{"value": "daily", "label": "daily"}, {"value": "all", "label": "all time"}], "value": {"$bindState": "/list"}, "size": "sm"}}]},
+       {"type": "Hint", "props": {"text": "daily: today's lead, today's projects and threads, and earlier days one row each. all time: every project and thread. The filter at the top right of the list (y) picks it too; `rux authority view all` from a terminal."}}]},
+     {"type": "SettingsSection", "props": {"title": "Notifications"}, "children": [
+       {"type": "Chip", "props": {"text": "off on this device", "status": "muted"}},
+       {"type": "Hint", "props": {"text": "Get a notification when an agent needs your input, finishes a turn or fails. Tapping one opens its conversation."}},
+       {"type": "Button", "props": {"label": "enable notifications", "variant": "primary", "press": {"action": "enable-notifications"}}},
+       {"type": "SettingRow", "props": {"label": "contact", "action": "save", "press": {"action": "save-contact"}}, "children": [{"type": "Input", "props": {"value": {"$bindState": "/contact"}, "placeholder": "https://github.com/rex-agents/r-x"}}]}]}]}}

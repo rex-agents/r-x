@@ -1,0 +1,4 @@
+{"name": "MessageCard", "layer": "molecule", "doc": "An agent's message inside a task round: a boxed paragraph.",
+ "params": {"text": {"type": "text", "required": true}},
+ "tree": {"type": "Box", "props": {"surface": "panel", "border": "line", "radius": "control", "padx": 4, "pady": 3}, "children": [
+   {"type": "Text", "props": {"text": {"$param": "text"}, "md": true, "step": "reading", "wrap": true}}]}}

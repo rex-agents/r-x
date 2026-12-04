@@ -1,0 +1,17 @@
+{"name": "Composer", "layer": "organism", "doc": "The reply card: attach, the prompt, the engine/model/effort picks, and send or stop.",
+ "params": {"placeholder": {"type": "text", "required": true}, "value": {"type": "any"}, "engine": {"type": "text"}, "model": {"type": "text"}, "effort": {"type": "text"},
+   "running": {"type": "bool"}, "size": {"type": "enum:sheet|big"}, "send": {"type": "action"}, "stop": {"type": "action"}},
+ "tree": {"type": "Box", "props": {"width": {"$cond": {"$eq": [{"$param": "size", "default": "sheet"}, "big"]}, "$then": "wide", "$else": "composer"}, "center": true, "padx": 5, "pady": 3}, "children": [
+   {"type": "Box", "props": {"surface": "panel", "border": "line3", "radius": "sheet", "padx": 4, "pady": 3, "gap": 3, "shadow": "float"}, "children": [
+     {"type": "Box", "visible": {"$neq": [{"$param": "size"}, "big"]}, "props": {"align": "center"}, "children": [{"type": "Box", "props": {"width": "tile", "surface": "line3", "radius": "pill", "pady": 0}}]},
+     {"type": "Box", "props": {"dir": "row", "align": "center", "gap": 3}, "children": [
+       {"type": "Box", "visible": {"$neq": [{"$param": "size"}, "big"]}, "children": [{"type": "IconButton", "props": {"icon": "paperclip", "label": "Attach", "tone": "accent", "size": "lg", "surface": "accent-bg"}}]},
+       {"type": "Input", "props": {"placeholder": {"$param": "placeholder"}, "value": {"$param": "value"}, "multiline": {"$eq": [{"$param": "size"}, "big"]}, "rows": 3, "step": "reading"}},
+       {"type": "Box", "visible": {"$neq": [{"$param": "size"}, "big"]}, "children": [{"type": "Button", "visible": {"$param": "running"}, "props": {"label": "stop", "variant": "danger", "press": {"$param": "stop"}}}]}]},
+     {"type": "Box", "when": "model", "props": {"dir": "row", "align": "center", "gap": 4, "padx": {"$cond": {"$eq": [{"$param": "size"}, "big"]}, "$then": 0, "$else": 5}}, "children": [
+       {"type": "Box", "visible": {"$eq": [{"$param": "size"}, "big"]}, "children": [{"type": "IconButton", "props": {"icon": "paperclip", "label": "Attach", "tone": "muted"}}]},
+       {"type": "Select", "when": "engine", "props": {"options": [{"$param": "engine"}], "value": {"$param": "engine"}, "plain": true}},
+       {"type": "Select", "props": {"options": [{"$param": "model"}], "value": {"$param": "model"}, "plain": true}},
+       {"type": "Select", "props": {"label": "effort", "options": [{"$param": "effort", "default": "default"}], "value": {"$param": "effort", "default": "default"}, "plain": true}},
+       {"type": "Spacer"},
+       {"type": "Box", "visible": {"$eq": [{"$param": "size"}, "big"]}, "children": [{"type": "Button", "props": {"label": "send", "icon": "arrow-up", "variant": "soft", "size": "lg", "press": {"$param": "send"}}}]}]}]}]}}

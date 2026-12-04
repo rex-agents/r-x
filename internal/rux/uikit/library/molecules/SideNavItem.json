@@ -1,0 +1,5 @@
+{"name": "SideNavItem", "layer": "molecule", "doc": "An item of a settings-style side nav: an icon tile and a label.",
+ "params": {"icon": {"type": "icon", "required": true}, "label": {"type": "text", "required": true}, "selected": {"type": "bool"}, "press": {"type": "action"}},
+ "tree": {"type": "Box", "props": {"dir": "row", "align": "center", "gap": 3, "padx": 2, "pady": 2, "radius": "control", "selected": {"$param": "selected"}, "press": {"$param": "press"}}, "children": [
+   {"type": "IconButton", "props": {"icon": {"$param": "icon"}, "label": {"$param": "label"}, "tone": "accent", "size": "sm", "surface": "accent-bg"}},
+   {"type": "Text", "props": {"text": {"$param": "label"}, "tone": "bright", "step": "reading"}}]}}

@@ -1,0 +1,28 @@
+{"v": 2, "screen": "task", "title": "Fix multi-currency rounding in cart totals", "template": "AppShell",
+ "state": {"sidebar": {"date": "fri, dec 4", "lead": "jarvis", "projects": [{"id": "acme/shop", "name": "acme/shop", "status": "ok", "threads": [{"id": "T", "title": "Fix multi-currency rounding in cart totals", "status": "running", "count": "3"}]}]},
+   "task": {"title": "Fix multi-currency rounding in cart totals", "status": "working", "sub": "acme/shop · task/cart-rounding · claude-code · opus",
+     "rounds": [
+       {"kind": "round", "agent": true, "name": "impl-codex", "letter": "X", "tone": "e-codex", "model": "gpt-5.5", "time": "3:49 AM",
+        "items": [{"kind": "text", "text": "The rounding should happen once, in the display currency, after the discount. I'm adding a `Money.SumExact` that keeps minor units as `big.Rat` until the end."}]},
+       {"kind": "round", "agent": true, "name": "impl-claude", "letter": "C", "tone": "accent", "model": "opus", "steps": "5 steps", "time": "3:48 AM–3:52 AM",
+        "items": [{"kind": "tool", "name": "Write", "arg": "cart/total_rounding_test.go"}]},
+       {"kind": "note", "text": "you → impl-codex: Also cover JPY (no minor units)."},
+       {"kind": "round", "agent": true, "name": "impl-codex", "letter": "X", "tone": "e-codex", "model": "gpt-5.5", "steps": "2 steps", "time": "3:50 AM–3:59 AM",
+        "items": [{"kind": "tool", "name": "apply_patch", "arg": "cart/money.go", "mark": "…"}]},
+       {"kind": "round", "agent": true, "name": "impl-claude", "letter": "C", "tone": "accent", "model": "opus", "steps": "1 step", "time": "4:00 AM",
+        "items": [{"kind": "tool", "name": "Bash", "arg": "go test ./cart/... -run Rounding", "mark": "…"}]},
+       {"kind": "round", "name": "orchestrator", "letter": "O", "tone": "accent", "model": "opus", "steps": "1 step", "time": "3:48 AM–3:59 AM",
+        "items": [{"kind": "tool", "name": "wait_agents", "mark": "…"},
+          {"kind": "text", "text": "Both implementers are past the regression test. Claude's fix rounds once, after conversion; Codex keeps exact minor units until the end. I'll ask the critic to compare them when both report."}]}],
+     "agents": [{"name": "impl-claude", "status": "ok", "meta": "14m"}, {"name": "impl-codex", "status": "ok", "meta": "14m"}, {"name": "critic", "status": "provisioning", "meta": "provisioning"}],
+     "count": "3 · 2 working", "branch": "task/cart-rounding", "review": "No reviews yet. The agent starts one with rux review."},
+   "reply": ""},
+ "slots": {
+   "sidebar": {"type": "Sidebar", "props": {"view": "daily"}, "children": [
+     {"type": "DailyList", "props": {"date": {"$state": "/sidebar/date"}, "lead": {"$state": "/sidebar/lead"}, "projects": {"$state": "/sidebar/projects"}, "selected": "T"}}]},
+   "header": {"type": "HeaderBar", "props": {"title": {"$state": "/task/title"}, "badge": {"$state": "/task/status"}, "sub": {"$state": "/task/sub"}, "back": "Today", "backTo": {"go": "#/home/today"}}, "slots": {"actions": [
+     {"type": "IconButton", "props": {"icon": "compose", "label": "New thread", "tone": "muted"}},
+     {"type": "IconButton", "props": {"icon": "sidebar", "label": "Details", "tone": "muted"}}]}},
+   "main": {"type": "TaskTimeline", "props": {"rounds": {"$state": "/task/rounds"}}},
+   "footer": {"type": "Composer", "props": {"placeholder": "reply to the thread...", "value": {"$bindState": "/reply"}}},
+   "aside": {"type": "TaskPanel", "props": {"agents": {"$state": "/task/agents"}, "count": {"$state": "/task/count"}, "branch": {"$state": "/task/branch"}, "review": {"$state": "/task/review"}}}}}

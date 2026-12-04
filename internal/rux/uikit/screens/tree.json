@@ -1,0 +1,12 @@
+{"v": 2, "screen": "tree", "title": "All projects", "template": "AppShell",
+ "state": {
+   "outline": [{"title": "jarvis", "sub": "no lead yet · enter starts it", "depth": 0, "selected": true}, {"title": "acme/shop", "sub": "no manager yet · 1 thread", "depth": 1},
+     {"title": "Fix multi-currency rounding", "sub": "running · jarvis", "depth": 2}, {"title": "scratch", "sub": "threads with no project", "depth": 1}, {"title": "t1", "sub": "idle · rv-x-012", "depth": 2}],
+   "map": {"nodes": [{"id": "jarvis", "col": 0, "row": 0.5, "title": "jarvis", "sub": "no lead yet · enter starts it", "meta": "3/5 threads working · 1/1 up", "status": "ok", "selected": true},
+       {"id": "shop", "col": 1, "row": 0, "title": "acme/shop", "sub": "no manager yet", "meta": "1/1 working", "status": "ok", "warn": true},
+       {"id": "scratch", "col": 1, "row": 1, "title": "scratch", "sub": "threads with no project", "meta": "0/1 working", "status": "ok"}],
+     "edges": [{"from": "jarvis", "to": "shop"}, {"from": "jarvis", "to": "scratch"}]}},
+ "slots": {
+   "sidebar": {"type": "Sidebar", "props": {"view": "tree"}, "children": [{"type": "TreeOutline", "props": {"nodes": {"$state": "/outline"}}}]},
+   "header": {"type": "HeaderBar", "props": {"title": "All projects", "sub": "2 projects · 3 of 5 threads working"}, "slots": {"actions": [{"type": "IconButton", "props": {"icon": "compose", "label": "New thread", "tone": "muted"}}]}},
+   "main": {"type": "NodeCanvas", "props": {"nodes": {"$state": "/map/nodes"}, "edges": {"$state": "/map/edges"}}}}}

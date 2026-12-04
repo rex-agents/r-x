@@ -1,0 +1,6 @@
+{"name": "StatTile", "layer": "molecule", "doc": "A number with its label and a line under it.",
+ "params": {"label": {"type": "text", "required": true}, "value": {"type": "text", "required": true}, "sub": {"type": "text"}, "tone": {"type": "tone"}, "size": {"type": "enum:md|lg"}},
+ "tree": {"type": "Box", "props": {"surface": "panel", "border": "line", "radius": "control", "padx": 3, "pady": 3, "gap": 0}, "children": [
+   {"type": "Text", "props": {"text": {"$param": "label"}, "step": "small", "tone": "muted"}},
+   {"type": "Text", "props": {"text": {"$param": "value"}, "step": "headline", "weight": "semibold", "tone": {"$param": "tone", "default": "bright"}}},
+   {"type": "Text", "when": "sub", "props": {"text": {"$param": "sub"}, "step": "caption", "tone": "muted"}}]}}

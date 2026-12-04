@@ -1,0 +1,22 @@
+{"v": 2, "screen": "monitor", "title": "Monitor", "template": "Page",
+ "state": {"tab": "overview", "updated": "Updated 04:02 AM",
+   "tiles": [{"label": "threads working", "value": "3/5"}, {"label": "turns today", "value": "2", "sub": "2 this week"}, {"label": "hosts up", "value": "1/1", "tone": "ok"}, {"label": "disk free", "value": "512 GB", "sub": "of 1024 GB", "tone": "ok"}],
+   "turns": {"labels": ["Sat 21", "", "Mon 23", "", "Wed 25", "", "Fri 27", "", "Sun 29", "", "Tue 1", "", "Thu 3", ""], "series": [{"name": "turns", "data": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2]}]},
+   "shares": [{"label": "acme/shop · 2", "value": 2, "max": 2}],
+   "accounts": [{"label": "claude · work", "value": "$1.62", "sub": "today $1.62 · 1 thread · est."}, {"label": "claude · default", "value": "$0.41", "sub": "today $0.41 · 2 threads · est."},
+     {"label": "deepseek · default", "value": "not tracked", "sub": "today not tracked · 1 thread"}, {"label": "openai · client-x", "value": "not tracked", "sub": "today not tracked · 1 thread"}],
+   "columns": [{"key": "account", "label": "account"}, {"key": "today", "label": "today", "align": "right"}, {"key": "week", "label": "7 days", "align": "right"}, {"key": "all", "label": "all time", "align": "right"},
+     {"key": "tokens", "label": "tokens", "align": "right"}, {"key": "billing", "label": "billing"}, {"key": "threads", "label": "threads", "align": "right"}],
+   "rows": [{"account": "claude · work", "today": "$1.62", "week": "$1.62", "all": "$1.62", "tokens": "204k", "billing": "est.", "threads": "1"},
+     {"account": "claude · default", "today": "$0.41", "week": "$0.41", "all": "$0.41", "tokens": "38k", "billing": "est.", "threads": "2"},
+     {"account": "deepseek · default", "today": "–", "week": "not tracked", "all": "–", "tokens": "–", "billing": "–", "threads": "1"}]},
+ "slots": {
+   "top": {"type": "TopBar", "props": {"title": "Monitor", "back": {"go": "#/"}}, "children": [
+     {"type": "Segmented", "props": {"options": [{"value": "overview", "label": "Overview"}, {"value": "hosts", "label": "Hosts"}, {"value": "network", "label": "Network"}], "value": {"$bindState": "/tab"}, "size": "sm"}},
+     {"type": "Text", "props": {"text": {"$state": "/updated"}, "step": "small", "tone": "muted"}}]},
+   "main": [
+     {"type": "StatGrid", "props": {"tiles": {"$state": "/tiles"}}},
+     {"type": "ChartPanel", "props": {"title": "Agent turns per day", "sub": "Last 14 days", "labels": {"$state": "/turns/labels"}, "series": {"$state": "/turns/series"}, "legend": "turns",
+       "shareTitle": "Turns by project", "shareSub": "All time", "shares": {"$state": "/shares"}}},
+     {"type": "SpendPanel", "props": {"title": "Spend by account", "sub": "every thread in the pack, by the model account it's pinned to · estimated · 7 days include today",
+       "accounts": {"$state": "/accounts"}, "columns": {"$state": "/columns"}, "rows": {"$state": "/rows"}}}]}}

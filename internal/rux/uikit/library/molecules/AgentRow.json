@@ -1,0 +1,6 @@
+{"name": "AgentRow", "layer": "molecule", "doc": "An agent in a roster: status, name, how long or what it's doing.",
+ "params": {"name": {"type": "text", "required": true}, "status": {"type": "text", "required": true}, "meta": {"type": "text"}, "press": {"type": "action"}},
+ "tree": {"type": "Box", "props": {"dir": "row", "align": "center", "gap": 2, "pady": 1, "press": {"$param": "press"}}, "children": [
+   {"type": "Dot", "props": {"status": {"$param": "status"}, "size": "sm"}},
+   {"type": "Text", "props": {"text": {"$param": "name"}, "tone": "text", "grow": true, "truncate": true}},
+   {"type": "Text", "when": "meta", "props": {"text": {"$param": "meta"}, "step": "caption", "tone": "muted"}}]}}

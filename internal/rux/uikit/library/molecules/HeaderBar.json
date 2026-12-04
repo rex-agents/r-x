@@ -1,0 +1,11 @@
+{"name": "HeaderBar", "layer": "molecule", "doc": "A pane's header: the title, a line under it, a badge, and actions on the right. On a phone it centres the title and shows back.",
+ "params": {"title": {"type": "text", "required": true}, "sub": {"type": "text"}, "badge": {"type": "text"}, "badgeTone": {"type": "tone"}, "back": {"type": "text"}, "backTo": {"type": "action"}},
+ "slots": {"actions": {"accepts": ["atom", "molecule"]}},
+ "tree": {"type": "Box", "props": {"as": "header", "dir": "row", "align": "center", "gap": 3, "padx": 5, "pady": 3, "border": "line", "edge": "bottom"}, "children": [
+   {"type": "Box", "when": "back", "props": {"hideOn": "desktop"}, "children": [{"type": "Link", "props": {"text": {"$concat": ["‹ ", {"$param": "back"}]}, "tone": "accent", "press": {"$param": "backTo"}, "step": "title"}}]},
+   {"type": "Box", "props": {"gap": 0, "grow": true}, "children": [
+     {"type": "Box", "props": {"dir": "row", "align": "center", "gap": 2}, "children": [
+       {"type": "Text", "props": {"text": {"$param": "title"}, "weight": "bold", "tone": "bright", "truncate": true}},
+       {"type": "Badge", "when": "badge", "props": {"text": {"$param": "badge"}, "tone": {"$param": "badgeTone", "default": "ok"}, "variant": "soft"}}]},
+     {"type": "Text", "when": "sub", "props": {"text": {"$param": "sub"}, "step": "small", "tone": "muted", "truncate": true}}]},
+   {"type": "Box", "props": {"dir": "row", "align": "center", "gap": 3}, "children": [{"$slot": "actions"}]}]}}

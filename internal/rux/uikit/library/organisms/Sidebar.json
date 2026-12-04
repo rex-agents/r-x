@@ -1,0 +1,11 @@
+{"name": "Sidebar", "layer": "organism", "doc": "The app's sidebar: the view switch, search, a list (daily list or tree outline) and the status foot.",
+ "params": {"view": {"type": "enum:daily|all|tree", "required": true}, "status": {"type": "text"}},
+ "slots": {"children": {"accepts": ["organism", "molecule"], "required": true}},
+ "tree": {"type": "Box", "props": {"as": "nav", "height": "full", "gap": 0}, "children": [
+   {"type": "Box", "props": {"padx": 3, "pady": 2, "gap": 3}, "children": [
+     {"type": "Box", "props": {"dir": "row", "align": "center"}, "children": [
+       {"type": "ViewSwitch", "props": {"view": {"$param": "view"}}}, {"type": "Spacer"},
+       {"type": "IconButton", "props": {"icon": "sidebar", "label": "Hide the sidebar", "tone": "muted"}}]},
+     {"type": "SearchField", "props": {"placeholder": "Search or run a command", "kbd": "⌘K"}}]},
+   {"type": "Box", "props": {"grow": true, "scroll": true, "padx": 2, "pady": 2}, "children": [{"$slot": "children"}]},
+   {"type": "StatusFooter", "props": {"status": {"$param": "status", "default": "Live"}, "live": true}}]}}

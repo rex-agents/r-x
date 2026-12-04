@@ -1,0 +1,13 @@
+{"v": 2, "screen": "today", "title": "Today", "template": "AppShell",
+ "state": {"sidebar": {"date": "fri, dec 4", "lead": "jarvis", "projects": [{"id": "acme/shop", "name": "acme/shop", "status": "ok", "threads": [{"id": "T", "title": "Fix multi-currency rounding in cart totals", "status": "running", "count": "3"}]}]},
+   "today": {"date": "Friday, December 4", "headline": "what's on today?",
+     "intro": "Every day starts a fresh session with jarvis, your lead agent. It works across every project, talks to their managers and reports back here. Earlier days stay in the sidebar.",
+     "chips": [{"text": "fresh session", "status": "muted"}, {"text": "1 thread today"}, {"text": "3 working now", "status": "ok"}],
+     "suggestions": ["what's running right now?", "clean up destroyed threads", "summarize today's work", "start a thread in acme/shop"]},
+   "draft": ""},
+ "slots": {
+   "sidebar": {"type": "Sidebar", "props": {"view": "daily"}, "children": [
+     {"type": "DailyList", "props": {"date": {"$state": "/sidebar/date"}, "lead": {"$state": "/sidebar/lead"}, "projects": {"$state": "/sidebar/projects"}, "selected": "lead"}}]},
+   "header": {"type": "HeaderBar", "props": {"title": "Today"}, "slots": {"actions": [{"type": "IconButton", "props": {"icon": "compose", "label": "New thread", "tone": "muted"}}]}},
+   "main": {"type": "TodayHero", "props": {"date": {"$state": "/today/date"}, "headline": {"$state": "/today/headline"}, "intro": {"$state": "/today/intro"}, "chips": {"$state": "/today/chips"}, "suggestions": {"$state": "/today/suggestions"}},
+     "slots": {"composer": [{"type": "Composer", "props": {"placeholder": "talk to your lead agent...", "value": {"$bindState": "/draft"}, "engine": "claude code", "model": "Choose model", "effort": "default", "size": "big", "send": {"action": "send"}}}]}}}}

@@ -1,0 +1,9 @@
+{"name": "RoundHeader", "layer": "molecule", "doc": "Who a round of a task belongs to: avatar, name, model, steps and when.",
+ "params": {"name": {"type": "text", "required": true}, "letter": {"type": "text", "required": true}, "tone": {"type": "tone"}, "model": {"type": "text"}, "steps": {"type": "text"}, "time": {"type": "text"}},
+ "tree": {"type": "Box", "props": {"dir": "row", "align": "center", "gap": 2}, "children": [
+   {"type": "Avatar", "props": {"text": {"$param": "letter"}, "tone": {"$param": "tone", "default": "accent"}, "shape": "square", "size": "sm"}},
+   {"type": "Text", "props": {"text": {"$param": "name"}, "weight": "semibold", "tone": {"$param": "tone", "default": "accent"}, "step": "small", "nowrap": true}},
+   {"type": "Badge", "when": "model", "props": {"text": {"$param": "model"}, "tone": {"$param": "tone", "default": "accent"}, "variant": "outline", "dot": true}},
+   {"type": "Text", "when": "steps", "props": {"text": {"$param": "steps"}, "step": "small", "tone": "muted", "nowrap": true}},
+   {"type": "Spacer"},
+   {"type": "Text", "when": "time", "props": {"text": {"$param": "time"}, "step": "small", "tone": "muted", "truncate": true}}]}}

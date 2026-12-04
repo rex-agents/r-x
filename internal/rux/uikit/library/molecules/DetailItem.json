@@ -1,0 +1,5 @@
+{"name": "DetailItem", "layer": "molecule", "doc": "A label over a value, in a details panel.",
+ "params": {"label": {"type": "text", "required": true}, "value": {"type": "text", "required": true}, "tone": {"type": "tone"}, "mono": {"type": "bool"}},
+ "tree": {"type": "Box", "props": {"gap": 1}, "children": [
+   {"type": "Text", "props": {"text": {"$param": "label"}, "tone": "muted", "step": "reading"}},
+   {"type": "Text", "props": {"text": {"$param": "value"}, "tone": {"$param": "tone", "default": "bright"}, "mono": {"$param": "mono", "default": true}, "step": "reading", "truncate": true}}]}}

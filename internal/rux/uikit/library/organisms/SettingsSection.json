@@ -1,0 +1,6 @@
+{"name": "SettingsSection", "layer": "organism", "doc": "A titled group of settings: rows, hints, and anything else small.",
+ "params": {"title": {"type": "text", "required": true}},
+ "slots": {"children": {"accepts": ["molecule", "atom"]}},
+ "tree": {"type": "Box", "props": {"as": "section", "gap": 2, "pady": 3}, "children": [
+   {"type": "Text", "props": {"text": {"$param": "title"}, "upper": true, "tone": "muted", "weight": "medium", "step": "small"}},
+   {"$slot": "children"}]}}

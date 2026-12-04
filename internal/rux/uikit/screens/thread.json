@@ -1,0 +1,29 @@
+{"v": 2, "screen": "thread", "title": "Claude's try", "template": "AppShell",
+ "state": {"sidebar": {"date": "fri, dec 4", "lead": "jarvis", "projects": [{"id": "acme/shop", "name": "acme/shop", "status": "ok", "threads": [{"id": "T", "title": "Fix multi-currency rounding in cart totals", "status": "running", "count": "3"}]}]},
+   "thread": {"project": "acme/shop", "title": "Claude's try", "sub": "offline · task/cart-rounding.claude",
+     "events": [
+       {"kind": "text", "text": "I'll read the cart code and find every caller of `Money.Round` before changing anything."},
+       {"kind": "tool", "name": "Read", "arg": "cart/total.go", "mark": "ok"},
+       {"kind": "tool", "name": "Read", "arg": "cart/money.go", "mark": "ok"},
+       {"kind": "tool", "name": "Grep", "arg": "Round\\\\( in **/*.go", "mark": "ok"},
+       {"kind": "tool", "name": "Edit", "arg": "cart/total.go", "mark": "ok"},
+       {"kind": "tool", "name": "Write", "arg": "cart/total_rounding_test.go", "mark": "ok"},
+       {"kind": "gap", "text": "400s"},
+       {"kind": "tool", "name": "Bash", "arg": "go test ./cart/... -run Rounding"},
+       {"kind": "working"}],
+     "details": [{"label": "project", "value": "acme/shop"}, {"label": "status", "value": "offline", "tone": "ok"}, {"label": "model", "value": "opus"},
+       {"label": "engine", "value": "claude-code"}, {"label": "account", "value": "claude · work"}, {"label": "guest", "value": "none yet"},
+       {"label": "authority", "value": "jarvis"}, {"label": "branch", "value": "task/cart-rounding.claude"}, {"label": "last activity", "value": "now"}],
+     "spend": [{"label": "cost", "value": "$1.62 (engine's report)"}, {"label": "tokens", "value": "204k tok"}],
+     "actions": ["interrupt", "share…"]},
+   "reply": ""},
+ "slots": {
+   "sidebar": {"type": "Sidebar", "props": {"view": "daily"}, "children": [
+     {"type": "DailyList", "props": {"date": {"$state": "/sidebar/date"}, "lead": {"$state": "/sidebar/lead"}, "projects": {"$state": "/sidebar/projects"}, "selected": "T"}}]},
+   "header": {"type": "HeaderBar", "props": {"title": {"$state": "/thread/project"}, "back": "Today", "backTo": {"go": "#/home/today"}}, "slots": {"actions": [
+     {"type": "IconButton", "props": {"icon": "compose", "label": "New thread", "tone": "muted"}},
+     {"type": "IconButton", "props": {"icon": "more", "label": "More", "tone": "muted"}},
+     {"type": "IconButton", "props": {"icon": "sidebar", "label": "Details", "tone": "muted"}}]}},
+   "main": {"type": "Transcript", "props": {"events": {"$state": "/thread/events"}}},
+   "footer": {"type": "Composer", "props": {"placeholder": "reply...", "value": {"$bindState": "/reply"}, "engine": "Claude Code", "model": "Opus", "effort": "default", "running": true, "stop": {"action": "stop"}}},
+   "aside": {"type": "DetailsPanel", "props": {"items": {"$state": "/thread/details"}, "spend": {"$state": "/thread/spend"}, "actions": {"$state": "/thread/actions"}}}}}

@@ -1,0 +1,3 @@
+{"name": "Prose", "layer": "molecule", "doc": "An agent's words: markdown with inline code.",
+ "params": {"text": {"type": "text", "required": true}, "step": {"type": "step"}},
+ "tree": {"type": "Box", "props": {"pady": 1}, "children": [{"type": "Text", "props": {"text": {"$param": "text"}, "md": true, "step": {"$param": "step", "default": "reading"}, "tone": "text", "wrap": true}}]}}

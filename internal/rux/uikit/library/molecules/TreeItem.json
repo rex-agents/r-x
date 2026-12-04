@@ -1,0 +1,9 @@
+{"name": "TreeItem", "layer": "molecule", "doc": "A row of the tree outline: status, title, a mono line, indented by depth (threads hang off a faint rail).",
+ "params": {"title": {"type": "text", "required": true}, "sub": {"type": "text"}, "status": {"type": "text"}, "depth": {"type": "number"}, "selected": {"type": "bool"}},
+ "tree": {"type": "Box", "props": {"dir": "row", "gap": 2, "padx": 3, "pady": 2, "radius": "control", "selected": {"$param": "selected"}}, "children": [
+   {"type": "Box", "visible": {"$neq": [{"$param": "depth", "default": 0}, 0]}, "props": {"width": "tile"}},
+   {"type": "Box", "visible": {"$eq": [{"$param": "depth", "default": 0}, 2]}, "props": {"width": "tile", "rail": "faint"}},
+   {"type": "Box", "props": {"pady": 1}, "children": [{"type": "Dot", "props": {"status": {"$param": "status", "default": "ok"}, "size": "sm"}}]},
+   {"type": "Box", "props": {"gap": 0, "grow": true}, "children": [
+     {"type": "Text", "props": {"text": {"$param": "title"}, "weight": {"$cond": {"$eq": [{"$param": "depth", "default": 0}, 2]}, "$then": "regular", "$else": "semibold"}, "tone": "bright", "truncate": true}},
+     {"type": "Text", "when": "sub", "props": {"text": {"$param": "sub"}, "mono": true, "step": "small", "tone": "muted", "truncate": true}}]}]}}

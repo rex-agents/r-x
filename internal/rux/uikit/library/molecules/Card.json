@@ -1,0 +1,8 @@
+{"name": "Card", "layer": "molecule", "doc": "A titled panel around anything.",
+ "params": {"title": {"type": "text"}, "sub": {"type": "text"}, "pad": {"type": "space"}, "grow": {"type": "bool"}},
+ "slots": {"children": {}},
+ "tree": {"type": "Box", "props": {"surface": "panel", "border": "line", "radius": "control", "pad": {"$param": "pad", "default": 4}, "gap": 3, "grow": {"$param": "grow"}}, "children": [
+   {"type": "Box", "when": "title", "props": {"gap": 1}, "children": [
+     {"type": "Text", "props": {"text": {"$param": "title"}, "weight": "semibold", "tone": "bright", "step": "label"}},
+     {"type": "Text", "when": "sub", "props": {"text": {"$param": "sub"}, "step": "small", "tone": "muted"}}]},
+   {"$slot": "children"}]}}

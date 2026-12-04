@@ -1,0 +1,5 @@
+{"name": "Chip", "layer": "molecule", "doc": "A rounded outline chip, optionally with a status dot; pressable for a suggestion.",
+ "params": {"text": {"type": "text", "required": true}, "status": {"type": "text"}, "press": {"type": "action"}, "size": {"type": "enum:sm|md"}},
+ "tree": {"type": "Box", "props": {"dir": "row", "align": "center", "gap": 2, "padx": {"$cond": {"$eq": [{"$param": "size"}, "md"]}, "$then": 4, "$else": 3}, "pady": {"$cond": {"$eq": [{"$param": "size"}, "md"]}, "$then": 2, "$else": 1}, "radius": "pill", "border": "line3", "press": {"$param": "press"}}, "children": [
+   {"type": "Dot", "when": "status", "props": {"status": {"$param": "status"}, "size": "sm"}},
+   {"type": "Text", "props": {"text": {"$param": "text"}, "tone": "text", "step": "reading"}}]}}
