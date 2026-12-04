@@ -1,0 +1,166 @@
+// A Setup is the whole interface as data: a theme plus workspaces, each a tiling layout of
+// panels, each panel a json-render spec built from the catalog's blocks. The agent writes one;
+// the starters below are hand-written ones (and double as examples in the agent's prompt).
+
+import { z } from "zod";
+import type { Spec } from "@json-render/core";
+import { themeSpecSchema, type ThemeSpec } from "../ds/theme";
+
+export type LayoutNode = string | { tabs: string[] } | { split: "row" | "column"; sizes?: number[]; children: LayoutNode[] };
+
+const layoutNode: z.ZodType<LayoutNode> = z.lazy(() =>
+  z.union([
+    z.string(),
+    z.object({ tabs: z.array(z.string()).min(1) }),
+    z.object({ split: z.enum(["row", "column"]), sizes: z.array(z.number()).optional(), children: z.array(layoutNode).min(1) }),
+  ]),
+);
+
+const elementSchema = z.object({
+  type: z.string(),
+  props: z.record(z.string(), z.unknown()).default({}),
+  children: z.array(z.string()).optional(),
+  visible: z.unknown().optional(),
+  on: z.unknown().optional(),
+  repeat: z.unknown().optional(),
+  watch: z.unknown().optional(),
+});
+
+export const panelSchema = z.object({
+  title: z.string().min(1).max(40),
+  icon: z.string().optional(),
+  spec: z.object({ root: z.string(), elements: z.record(z.string(), elementSchema) }),
+});
+
+export const workspaceSchema = z.object({
+  name: z.string().min(1).max(40),
+  layout: layoutNode,
+  panels: z.record(z.string(), panelSchema),
+});
+
+export const setupSchema = z.object({
+  summary: z.string().max(400).optional(),
+  theme: themeSpecSchema.optional(),
+  workspaces: z.array(workspaceSchema).min(1).max(8),
+});
+
+export type PanelDef = { title: string; icon?: string; spec: Spec };
+export type WorkspaceDef = { id: string; name: string; layout: LayoutNode; panels: Record<string, PanelDef> };
+export type Setup = { summary?: string; theme?: ThemeSpec; workspaces: Omit<WorkspaceDef, "id">[] };
+
+/** Every panel id a layout mentions, in reading order. */
+export function layoutPanels(n: LayoutNode): string[] {
+  if (typeof n === "string") return [n];
+  if ("tabs" in n) return n.tabs;
+  return n.children.flatMap(layoutPanels);
+}
+
+// ---------- Spec helpers for hand-written setups ----------
+
+let seq = 0;
+type El = { type: string; props?: Record<string, unknown>; children?: El[]; on?: unknown; visible?: unknown };
+/** Build a flat json-render spec from a nested tree, so hand-written specs stay readable. */
+export function spec(root: El): Spec {
+  const elements: Spec["elements"] = {};
+  const walk = (e: El): string => {
+    const key = `${e.type.toLowerCase()}-${++seq}`;
+    const children = e.children?.map(walk);
+    elements[key] = { type: e.type, props: e.props ?? {}, ...(children ? { children } : {}), ...(e.on ? { on: e.on } : {}), ...(e.visible !== undefined ? { visible: e.visible } : {}) } as Spec["elements"][string];
+    return key;
+  };
+  return { root: walk(root), elements };
+}
+const block = (type: string, props: Record<string, unknown> = {}) => spec({ type, props });
+
+export const STARTERS: { id: string; name: string; description: string; setup: Setup }[] = [
+  {
+    id: "command-center",
+    name: "Command center",
+    description: "Threads on the left, the conversation in the middle, fleet and hosts on the right.",
+    setup: {
+      summary: "A three-column command center: pick a thread, talk to it, and watch the fleet.",
+      workspaces: [{
+        name: "Command center",
+        layout: { split: "row", sizes: [24, 50, 26], children: [{ tabs: ["threads", "tree"] }, "chat", { split: "column", sizes: [40, 60], children: ["pulse", { tabs: ["fleet", "host"] }] }] },
+        panels: {
+          threads: { title: "Threads", icon: "threads", spec: block("ThreadList", { filter: "active" }) },
+          tree: { title: "Tree", icon: "layout", spec: block("ThreadTree", {}) },
+          chat: { title: "Conversation", icon: "chat", spec: block("Chat", {}) },
+          pulse: { title: "Pulse", icon: "activity", spec: block("Pulse", {}) },
+          fleet: { title: "Fleet", icon: "activity", spec: block("Fleet", {}) },
+          host: { title: "Host", icon: "server", spec: block("HostMonitor", {}) },
+        },
+      }, {
+        name: "Map",
+        layout: { split: "row", sizes: [62, 38], children: ["map", { split: "column", sizes: [62, 38], children: ["chat", "info"] }] },
+        panels: {
+          map: { title: "Agent map", icon: "layout", spec: block("AgentMap", {}) },
+          chat: { title: "Conversation", icon: "chat", spec: block("Chat", { showTools: false }) },
+          info: { title: "Details", icon: "dots", spec: block("ThreadInfo", {}) },
+        },
+      }, {
+        name: "Insights",
+        layout: { split: "column", sizes: [26, 74], children: ["pulse", { split: "row", children: [{ split: "column", children: ["activity", "projects"] }, { split: "column", children: ["hosts", "usage"] }] }] },
+        panels: {
+          pulse: { title: "Pulse", icon: "activity", spec: block("Pulse", {}) },
+          activity: { title: "Activity", icon: "activity", spec: block("ActivityChart", { range: "14d" }) },
+          projects: { title: "Projects", icon: "folder", spec: block("ProjectActivity", {}) },
+          hosts: { title: "Hosts", icon: "server", spec: block("HostCharts", {}) },
+          usage: { title: "Limits", icon: "bolt", spec: block("SubscriptionUsage", {}) },
+        },
+      }, {
+        name: "Studio",
+        layout: { split: "row", sizes: [62, 38], children: ["gallery", "studio"] },
+        panels: {
+          gallery: { title: "Blocks", icon: "grid", spec: block("BlockGallery", {}) },
+          studio: { title: "Theme", icon: "palette", spec: block("ThemeStudio", {}) },
+        },
+      }],
+    },
+  },
+  {
+    id: "focus",
+    name: "Focus",
+    description: "One big conversation with a slim thread rail. Calm, few distractions.",
+    setup: {
+      summary: "A focused layout: a slim thread rail and one large conversation.",
+      theme: { name: "Paper", mode: "light", colors: { background: "#f6f3ee", text: "#1d1b18", accent: "#b4441c" }, fonts: { sans: "Source Serif 4", display: "Fraunces", mono: "IBM Plex Mono" }, type: { size: 16, scale: 1.25, lineHeight: 1.6 }, shape: { radius: 4, gap: 8 }, density: "comfortable", elevation: 0.2 },
+      workspaces: [{
+        name: "Focus",
+        layout: { split: "row", sizes: [22, 78], children: ["threads", "chat"] },
+        panels: {
+          threads: { title: "Threads", icon: "threads", spec: block("ThreadList", { filter: "active", compact: true }) },
+          chat: { title: "Conversation", icon: "chat", spec: block("Chat", {}) },
+        },
+      }],
+    },
+  },
+  {
+    id: "ops",
+    name: "Fleet ops",
+    description: "Dense monitoring: every guest, host load, spend, and a thread list.",
+    setup: {
+      summary: "A dense operations view of hosts, guests, spend and threads.",
+      theme: { name: "Terminal", mode: "dark", colors: { background: "#050805", text: "#c8f7c5", accent: "#4ce06b" }, fonts: { sans: "JetBrains Mono", display: "Space Mono", mono: "JetBrains Mono" }, type: { size: 14, scale: 1.12, headingCase: "uppercase" }, shape: { radius: 0, gap: 2 }, density: "compact", elevation: 0, motion: "none" },
+      workspaces: [{
+        name: "Ops",
+        layout: { split: "column", sizes: [30, 70], children: [{ split: "row", children: ["summary", "spend"] }, { split: "row", sizes: [60, 40], children: ["host", { tabs: ["threads", "chat"] }] }] },
+        panels: {
+          summary: { title: "Pulse", icon: "activity", spec: block("Pulse", {}) },
+          spend: { title: "Turns", icon: "activity", spec: block("ActivityChart", { range: "24h", kind: "area" }) },
+          host: { title: "Host and guests", icon: "server", spec: block("HostMonitor", { showGuests: true }) },
+          threads: { title: "Threads", icon: "threads", spec: block("ThreadList", { filter: "all" }) },
+          chat: { title: "Conversation", icon: "chat", spec: block("Chat", {}) },
+        },
+      }],
+    },
+  },
+];
+
+export const SUGGESTIONS = [
+  "A calm, warm, editorial setup for long conversations with my agents. Big readable text.",
+  "A dense mission-control dashboard: every host and guest, spend, and threads, terminal vibes.",
+  "Make it feel like a premium code editor: dark, crisp, Geist, tight radius, threads + chat + fleet.",
+  "High contrast and huge touch targets. I mostly use this on my phone.",
+  "Playful and soft: rounded everything, lively motion, a welcome card with quick actions.",
+];

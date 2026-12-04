@@ -42,6 +42,8 @@ self.addEventListener("fetch", (e) => {
   const path = url.pathname.slice(scopePath.length);
   // Network only, never cached: the API, the event streams, thread assets, the worker itself.
   if (path.startsWith("api/") || path === "sw.js" || req.headers.get("accept")?.includes("text/event-stream")) return;
+  // The next-generation app under next/ has its own build and caching; leave it to the network.
+  if (path.startsWith("next/")) return;
   if (req.mode === "navigate") { e.respondWith(shell(req, "./")); return; }
   if (SHELL_FILES.includes(path)) e.respondWith(shell(req, path));
 });

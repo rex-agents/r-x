@@ -1560,7 +1560,11 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 			return true
 		}
 		t.mu.Lock()
-		settings := s.settingsMsg(&t.meta) // the thread's settings win over whatever the runner last had
+		pid := t.meta.Project
+		t.mu.Unlock()
+		ps := s.projectSettingsOf(pid) // before the thread's lock (projectSettings)
+		t.mu.Lock()
+		settings := s.settingsMsg(&t.meta, ps) // the thread's settings win over whatever the runner last had
 		t.mu.Unlock()
 		if !write(settings) || !flush() {
 			return
@@ -2287,6 +2291,9 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("POST /api/days/{date}/recap", s.handleDayRecap)
 	app.HandleFunc("GET /api/pack", s.handlePack)
 	app.HandleFunc("GET /api/capabilities", s.handleCapabilities)
+	app.HandleFunc("GET /api/next/agents", s.handleNextAgents)
+	app.HandleFunc("POST /api/next/compose", s.handleNextCompose)
+	app.HandleFunc("GET /api/next/metrics", s.handleNextMetrics)
 	app.HandleFunc("POST /api/capabilities", s.handleCapabilitiesRefresh)
 	app.HandleFunc("GET /api/update", s.handleUpdate)
 	app.HandleFunc("POST /api/update", s.handleUpdate)
