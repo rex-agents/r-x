@@ -312,6 +312,9 @@ type wsDoc struct {
 	Theme      json.RawMessage            `json:"theme,omitempty"`
 	Workspaces []wsWorkspace              `json:"workspaces"`
 	Layouts    map[string]json.RawMessage `json:"layouts,omitempty"`
+	// Splits holds each workspace's SplitView sizes and collapsed panes, keyed by workspace id
+	// then "panelId/splitId": the browser's arrangement, like Layouts.
+	Splits map[string]json.RawMessage `json:"splits,omitempty"`
 }
 
 func wsStatsOf(doc json.RawMessage) (wsStats, error) {
@@ -334,9 +337,10 @@ func wsStatsOf(doc json.RawMessage) (wsStats, error) {
 // nextGuideFile is the catalog the web build writes (web/scripts/emit-guide.mjs): the guide
 // rux workspace --catalog prints, and the block types the app knows.
 type nextGuideFile struct {
-	Guide  string   `json:"guide"`
-	Blocks []string `json:"blocks"`
-	Icons  []string `json:"icons"`
+	Guide   string                 `json:"guide"`
+	Blocks  []string               `json:"blocks"`
+	Icons   []string               `json:"icons"`
+	Schemas map[string]*jsonSchema `json:"schemas"` // each block's props (next_validate.go)
 }
 
 func loadNextGuide() (nextGuideFile, error) {
@@ -427,11 +431,8 @@ func checkAgentWorkspaces(ws []wsWorkspace, g *nextGuideFile) []string {
 			var p struct {
 				Title string `json:"title"`
 				Spec  struct {
-					Root     string `json:"root"`
-					Elements map[string]struct {
-						Type     string   `json:"type"`
-						Children []string `json:"children"`
-					} `json:"elements"`
+					Root     string                 `json:"root"`
+					Elements map[string]specElement `json:"elements"`
 				} `json:"spec"`
 			}
 			if err := json.Unmarshal(w.Panels[id], &p); err != nil {
@@ -453,6 +454,8 @@ func checkAgentWorkspaces(ws []wsWorkspace, g *nextGuideFile) []string {
 				el := p.Spec.Elements[key]
 				if len(known) > 0 && !known[el.Type] {
 					probs = append(probs, fmt.Sprintf("%s/%s: element %q has unknown block type %q (rux workspace --catalog lists them)", name, id, key, el.Type))
+				} else if g != nil {
+					probs = append(probs, checkElementProps(name+"/"+id, key, el, g.Schemas)...)
 				}
 				for _, c := range el.Children {
 					if _, ok := p.Spec.Elements[c]; !ok {
@@ -460,6 +463,7 @@ func checkAgentWorkspaces(ws []wsWorkspace, g *nextGuideFile) []string {
 					}
 				}
 			}
+			probs = append(probs, checkSplitViews(name+"/"+id, p.Spec.Elements)...)
 		}
 	}
 	if len(probs) > 20 {
@@ -487,7 +491,7 @@ func mergeAgentDoc(cur wsDoc, in map[string]json.RawMessage, g *nextGuideFile) (
 		if probs := checkAgentWorkspaces(ws, g); len(probs) > 0 {
 			return out, probs, nil
 		}
-		layouts := map[string]json.RawMessage{}
+		layouts, splits := map[string]json.RawMessage{}, map[string]json.RawMessage{}
 		taken := map[string]bool{}
 		for i := range ws {
 			ws[i].ID = ""
@@ -504,8 +508,18 @@ func mergeAgentDoc(cur wsDoc, in map[string]json.RawMessage, g *nextGuideFile) (
 			if ws[i].ID == "" {
 				ws[i].ID = randHex(4)
 			}
+			// Split sizes follow a workspace by name even when the agent changed it: they're keyed
+			// by panel and split id, so they apply to whatever SplitViews are still there.
+			for _, c := range cur.Workspaces {
+				if c.Name == ws[i].Name {
+					if sp, ok := cur.Splits[c.ID]; ok {
+						splits[ws[i].ID] = sp
+					}
+					break
+				}
+			}
 		}
-		out.Workspaces, out.Layouts = ws, layouts
+		out.Workspaces, out.Layouts, out.Splits = ws, layouts, splits
 	}
 	if len(out.Workspaces) == 0 {
 		return out, []string{`there are no workspaces yet: give "workspaces"`}, nil
@@ -665,7 +679,7 @@ func (s *server) handleWorkspaceGuest(w http.ResponseWriter, r *http.Request) {
 			if len(cur.Doc) > 0 {
 				json.Unmarshal(cur.Doc, &d)
 			}
-			d.Layouts = nil // the browser's arrangement of panels; agents write layout trees
+			d.Layouts, d.Splits = nil, nil // the browser's arrangement of panels; agents write layout trees
 			for i := range d.Workspaces {
 				d.Workspaces[i].ID = ""
 			}
