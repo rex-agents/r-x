@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: the rux-ui library, layer by layer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shell.css">
+<style>
+body { overflow: auto; }
+.lib { max-width: 1180px; margin: 0 auto; padding: 28px 24px 48px; display: grid; gap: 18px; }
+.lib > header h1 { margin: 0; font-size: 24px; color: var(--bright); }
+.lib > header p { margin: 4px 0 0; color: var(--muted); }
+.layer { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 18px; padding: 18px; border-radius: 14px; background: var(--panel); border: 1px solid rgba(255,255,255,.06); }
+.layer .lbl b { display: block; font-size: 16px; color: var(--bright); }
+.layer .lbl span { display: block; font-size: 12.5px; color: var(--faint); margin-top: 4px; }
+.layer .lbl i { font-style: normal; font: 11.5px var(--mono); color: var(--accent); display: block; margin-top: 8px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.sw { width: 54px; } .sw div { height: 34px; border-radius: 8px; border: 1px solid rgba(255,255,255,.08); } .sw span { font: 10.5px var(--mono); color: var(--faint); }
+.ty div { color: var(--text); line-height: 1.15; } .ty small { font: 10.5px var(--mono); color: var(--faint); margin-left: 6px; }
+.sp { display: flex; align-items: flex-end; gap: 6px; } .sp i { display: block; background: var(--accent-bg); border: 1px solid var(--accent-dim); border-radius: 2px; }
+.chk { width: 22px; height: 22px; border-radius: 7px; background: var(--ok); display: grid; place-items: center; color: var(--bg); }
+.chk.off { background: none; border: 2px solid var(--line3); }
+.rad { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--accent); display: grid; place-items: center; } .rad::after { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+.tog { width: 42px; height: 24px; border-radius: 12px; background: var(--ok); position: relative; } .tog::after { content: ""; position: absolute; right: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; }
+.inp { height: 36px; min-width: 150px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); color: var(--faint); display: flex; align-items: center; padding: 0 12px; font-size: 14px; }
+.pbar { width: 120px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; } .pbar i { display: block; width: 60%; height: 100%; background: var(--accent); }
+.mol { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+.tile { border-radius: 12px; background: var(--bg); border: 1px solid var(--line2); padding: 10px 12px; }
+.tile h5 { margin: 0 0 8px; font: 11px var(--mono); color: var(--faint); font-weight: 400; }
+.lr { display: flex; align-items: center; gap: 10px; } .lr .t { flex: 1; } .lr .t div:last-child { font-size: 12px; color: var(--faint); }
+.oc { border: 1.5px solid var(--accent); border-radius: 10px; padding: 8px 10px; display: grid; gap: 4px; font-size: 13px; }
+.oc .p { color: var(--ok); } .oc .c { color: var(--err); }
+.org { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; }
+.mini { border-radius: 12px; background: var(--bg); border: 1px solid var(--line2); padding: 10px; display: grid; gap: 6px; font-size: 12.5px; }
+.mini h5 { margin: 0; font: 11px var(--mono); color: var(--faint); font-weight: 400; }
+.mini .li { display: flex; gap: 8px; align-items: center; } .mini .b { width: 12px; height: 12px; border-radius: 4px; background: var(--ok); } .mini .b.o { background: none; border: 1.5px solid var(--warn); } .mini .b.r { background: none; border: 1.5px solid var(--accent); }
+.mini .note { position: absolute; width: 48px; height: 30px; border-radius: 4px; }
+.tpl { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.wf { border-radius: 10px; background: var(--bg); border: 1px solid var(--line2); padding: 8px; display: grid; gap: 6px; }
+.wf .scr { height: 92px; border-radius: 6px; border: 1px dashed var(--line3); display: grid; gap: 4px; padding: 5px; }
+.wf .s { border-radius: 4px; background: rgba(240,150,95,.14); border: 1px solid rgba(240,150,95,.3); font: 9.5px var(--mono); color: var(--accent); display: grid; place-items: center; }
+.wf .s.g { background: rgba(255,255,255,.04); border-color: var(--line); color: var(--faint); }
+.wf b { font-size: 13px; } .wf span { font-size: 11.5px; color: var(--faint); }
+.flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font: 12px var(--mono); color: var(--muted); padding: 12px 16px; border-radius: 12px; background: var(--panel); }
+.flow b { color: var(--accent); font-weight: 500; }
+@media (max-width: 720px) { .layer { grid-template-columns: 1fr; gap: 10px; } .lib { padding: 18px 12px 32px; } }
+</style></head>
+<body>
+<div class="lib">
+  <header><h1>rux-ui library</h1><p>Agents write a DSL that names a template and fills its slots. The authority expands every layer down to atoms. Renderers draw the atoms as HTML/CSS/JS on the web and as text in the TUI.</p></header>
+  <div class="flow">agent DSL <b>→</b> validate <b>→</b> Template <b>→</b> Organisms <b>→</b> Molecules <b>→</b> Atoms <b>→</b> web: HTML + token CSS + library JS · TUI: text</div>
+
+  <section class="layer"><div class="lbl"><b>Primitives</b><span>Tokens only. <code>rux theme</code> changes this layer and nothing else.</span><i>uispec/tokens</i></div>
+    <div style="display:grid;gap:14px">
+      <div class="row">
+        <div class="sw"><div style="background:#1a1512"></div><span>bg</span></div><div class="sw"><div style="background:#241e1a"></div><span>panel</span></div><div class="sw"><div style="background:#312822"></div><span>raise</span></div><div class="sw"><div style="background:#ede6df"></div><span>text</span></div><div class="sw"><div style="background:#b2a69c"></div><span>muted</span></div><div class="sw"><div style="background:#f0965f"></div><span>accent</span></div><div class="sw"><div style="background:#83c98d"></div><span>ok</span></div><div class="sw"><div style="background:#ffc861"></div><span>warn</span></div><div class="sw"><div style="background:#ff8175"></div><span>err</span></div>
+        <div class="sw"><div style="background:#ffd98a"></div><span>yellow</span></div><div class="sw"><div style="background:#b9e2b9"></div><span>green</span></div><div class="sw"><div style="background:#e9b6d6"></div><span>pink</span></div>
+      </div>
+      <div class="row ty" style="gap:18px;align-items:baseline">
+        <div style="font-size:32px;font-weight:700">Display<small>32</small></div><div style="font-size:21px;font-weight:700">Headline<small>21</small></div><div style="font-size:17px;font-weight:600">Title<small>17</small></div><div style="font-size:15px">Body<small>15</small></div><div style="font-size:12px;color:var(--muted)">Caption<small>12</small></div><div class="mono">mono<small>13</small></div>
+      </div>
+      <div class="row"><div class="sp"><i style="width:4px;height:4px"></i><i style="width:8px;height:8px"></i><i style="width:12px;height:12px"></i><i style="width:16px;height:16px"></i><i style="width:24px;height:24px"></i><i style="width:32px;height:32px"></i></div><span class="mono" style="color:var(--faint)">space 1–6 · radius control/card/sheet/pill · elevation · motion · icons · breakpoints phone/desktop/tv</span></div>
+    </div></section>
+
+  <section class="layer"><div class="lbl"><b>Atoms</b><span>The only things renderers implement, each with a web and a text form.</span><i>Box Text Icon Badge Button Checkbox Radio Toggle Input Select Slider ProgressBar ProgressRing … + rich: Chart Scene MapView Media</i></div>
+    <div class="row" style="gap:14px">
+      <button class="btn primary">Button</button><button class="btn">Default</button><span class="badge ok">done</span><span class="badge warn">needs you</span><span class="badge acc">recommended</span>
+      <span class="chk"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><span class="chk off"></span><span class="rad"></span><span class="tog"></span>
+      <span class="inp">Input…</span><span class="pbar"><i></i></span>
+      <svg width="34" height="34" viewBox="0 0 36 36"><circle cx="18" cy="18" r="14" fill="none" stroke="#3c322b" stroke-width="4"/><circle cx="18" cy="18" r="14" fill="none" stroke="#83c98d" stroke-width="4" stroke-dasharray="52 88" transform="rotate(-90 18 18)"/></svg>
+    </div></section>
+
+  <section class="layer"><div class="lbl"><b>Molecules</b><span>Patterns, defined as library specs made of atoms.</span><i>ListRow Field OptionCard StatTile Meter StepRow MessageBubble Composer SayLine Toolbar ControlBar …</i></div>
+    <div class="mol">
+      <div class="tile"><h5>ListRow</h5><div class="lr"><span class="chk off" style="border-color:var(--warn)"></span><div class="t"><div>Approve the changelog</div><div>needs you</div></div><button class="btn primary" style="height:30px;font-size:13px;padding:0 10px">Review</button></div></div>
+      <div class="tile"><h5>OptionCard</h5><div class="oc"><div class="lr"><span class="rad"></span><b style="flex:1">Cache + push</b><span class="badge acc">rec</span></div><span class="p">+ Fast and fresh</span><span class="c">− New push message</span></div></div>
+      <div class="tile"><h5>Field</h5><div style="font-size:12.5px;color:var(--muted);margin-bottom:4px">Note for Claude</div><span class="inp" style="width:100%">Optional…</span></div>
+      <div class="tile"><h5>StatTile</h5><div style="font-size:12px;color:var(--muted)">p95 place</div><div style="font-size:24px">38 ms</div><div style="font-size:12px;color:var(--ok)">▲ 10× faster</div></div>
+      <div class="tile"><h5>SayLine</h5><div class="lr" style="align-items:flex-start"><span class="say" style="margin:0;padding:0;background:none;border:0"><span class="who">C</span></span><div class="t" style="font-size:13.5px">I circled the gap and put a fix beside it.</div></div></div>
+      <div class="tile"><h5>StepRow</h5><div class="lr"><span style="width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--bg);display:grid;place-items:center;font-weight:700;font-size:12px">4</span><div class="t"><div>Migrate events table</div><div>57%</div></div><span class="mono" style="color:var(--faint)">4:12</span></div></div>
+    </div></section>
+
+  <section class="layer"><div class="lbl"><b>Organisms</b><span>Designed page elements: what agents mostly name.</span><i>Checklist DecisionPanel NowPlaying Whiteboard MessageThread MapPanel Kanban DataTable Timeline Form …</i></div>
+    <div class="org">
+      <div class="mini"><h5>Checklist</h5><div class="li"><span class="b"></span>go test ./...</div><div class="li"><span class="b"></span>Draft CHANGELOG.md</div><div class="li"><span class="b o"></span>Approve the changelog</div><div class="li"><span class="b r"></span>Check the cask</div></div>
+      <div class="mini"><h5>DecisionPanel</h5><b style="font-size:13px">How should we cache capability reports?</b><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px"><div class="tile" style="padding:6px">No cache</div><div class="tile" style="padding:6px;border-color:var(--accent)">Push</div><div class="tile" style="padding:6px">TTL</div></div></div>
+      <div class="mini"><h5>NowPlaying</h5><div style="font-size:11px;color:var(--accent);letter-spacing:.1em">NOW RUNNING</div><b style="font-size:16px">Migrating the events table</b><span class="pbar" style="width:100%"><i style="width:57%"></i></span></div>
+      <div class="mini" style="position:relative;min-height:110px;background-image:radial-gradient(rgba(255,255,255,.07) 1px,transparent 1px);background-size:14px 14px"><h5>Whiteboard</h5><span class="note" style="left:14px;top:34px;background:#ffd98a"></span><span class="note" style="left:90px;top:34px;background:#ffd98a"></span><span class="note" style="left:90px;top:74px;background:#f6b48c;outline:2px solid var(--accent);outline-offset:4px;border-radius:6px"></span><span class="note" style="left:170px;top:60px;background:#e9b6d6"></span></div>
+    </div></section>
+
+  <section class="layer"><div class="lbl"><b>Templates</b><span>Page layouts with named slots and rules for phone, desktop and TV. Every thread has one; Conversation is the default.</span><i>Conversation Focus Canvas Stage Split Dashboard Document</i></div>
+    <div class="tpl">
+      <div class="wf"><div class="scr" style="grid-template-rows:1fr 18px"><div class="s g">transcript</div><div class="s g">composer</div></div><b>Conversation</b><span>chat · the fallback</span></div>
+      <div class="wf"><div class="scr" style="grid-template-rows:18px 1fr 16px;padding:5px 22px"><div class="s">header</div><div class="s">main</div><div class="s g">actions</div></div><b>Focus</b><span>checklist, decision, form</span></div>
+      <div class="wf"><div class="scr" style="grid-template-rows:14px 1fr"><div class="s g" style="width:60%">say</div><div class="s">main (full-bleed) + tools</div></div><b>Canvas</b><span>whiteboard, map</span></div>
+      <div class="wf"><div class="scr" style="grid-template-columns:1.25fr 1fr"><div class="s">hero</div><div class="s g">aside</div></div><b>Stage</b><span>now playing, TV</span></div>
+      <div class="wf"><div class="scr" style="grid-template-columns:.8fr 1.6fr"><div class="s g">list</div><div class="s">detail</div></div><b>Split</b><span>inbox, review</span></div>
+      <div class="wf"><div class="scr" style="grid-template-columns:1fr 1fr 1fr;grid-template-rows:20px 1fr"><div class="s g">tile</div><div class="s g">tile</div><div class="s g">tile</div><div class="s" style="grid-column:1/4">main</div></div><b>Dashboard</b><span>monitor, metrics</span></div>
+    </div></section>
+</div>
+</body></html>
