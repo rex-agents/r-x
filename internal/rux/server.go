@@ -1560,7 +1560,11 @@ func (s *server) handleRunner(w http.ResponseWriter, r *http.Request) {
 			return true
 		}
 		t.mu.Lock()
-		settings := s.settingsMsg(&t.meta) // the thread's settings win over whatever the runner last had
+		pid := t.meta.Project
+		t.mu.Unlock()
+		ps := s.projectSettingsOf(pid) // before the thread's lock (projectSettings)
+		t.mu.Lock()
+		settings := s.settingsMsg(&t.meta, ps) // the thread's settings win over whatever the runner last had
 		t.mu.Unlock()
 		if !write(settings) || !flush() {
 			return
