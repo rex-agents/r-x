@@ -10,6 +10,7 @@ import {
   Select as AriaSelect, SelectValue, Popover, ListBox, ListBoxItem,
   Tabs as AriaTabs, TabList, Tab, TabPanel,
   GridList, GridListItem, TooltipTrigger, Tooltip, Meter as AriaMeter,
+  MenuTrigger, Menu, MenuItem, Separator,
   type Key, type Selection,
 } from "react-aria-components";
 import { Icon } from "./icons";
@@ -168,6 +169,29 @@ export function Tabs({ label, tabs, selected, onChange }: {
       </TabList>
       {tabs.map((t) => <TabPanel key={t.id} id={t.id} className="ds-tabpanel">{t.content}</TabPanel>)}
     </AriaTabs>
+  );
+}
+
+export type MenuEntry = { id: string; label: string; icon?: string; tone?: "default" | "danger"; separatorBefore?: boolean };
+
+/** An icon button that opens a menu (React Aria: arrow keys, typeahead, Escape, focus return). */
+export function MenuButton({ label, icon = "dots", items, onAction, size = "sm" }: {
+  label: string; icon?: string; items: MenuEntry[]; onAction: (id: string) => void; size?: "sm" | "md";
+}) {
+  return (
+    <MenuTrigger>
+      <Button variant="ghost" size={size} icon={icon} label={label} />
+      <Popover className="ds-popover ds-menu-popover" offset={4} placement="bottom end">
+        <Menu className="ds-menu" aria-label={label} onAction={(k) => onAction(String(k))}>
+          {items.flatMap((it) => [
+            ...(it.separatorBefore ? [<Separator key={`${it.id}-sep`} className="ds-menu-sep" />] : []),
+            <MenuItem key={it.id} id={it.id} textValue={it.label} className="ds-option ds-menu-item" data-tone={it.tone === "danger" ? "danger" : undefined}>
+              {it.icon ? <Icon name={it.icon} /> : <span className="ds-menu-gutter" aria-hidden="true" />}<span>{it.label}</span>
+            </MenuItem>,
+          ])}
+        </Menu>
+      </Popover>
+    </MenuTrigger>
   );
 }
 

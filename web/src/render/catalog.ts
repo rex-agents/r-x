@@ -11,6 +11,26 @@ import { THEME_PRESETS } from "../ds/theme";
 const tone = z.enum(["default", "muted", "accent", "success", "warning", "danger", "info"]);
 const gap = z.number().min(0).max(12).optional().describe("Spacing in theme units (0-12)");
 
+// Action names an element may bind to (ACTIONS below, plus json-render's built-in state actions).
+export const ACTION_NAMES = ["selectThread", "openBlock", "applyThemePreset", "askAgent", "setState", "pushState", "removeState"] as const;
+const actionBinding = z.object({
+  action: z.enum(ACTION_NAMES).describe("An action name"),
+  params: z.record(z.string(), z.unknown()).optional().describe("The action's params"),
+});
+const paneAction = z.object({
+  icon: z.enum(ICON_NAMES),
+  label: z.string().min(1).max(40).describe("Accessible name and tooltip"),
+  action: actionBinding.optional().describe("What pressing it does (give action or menu)"),
+  menu: z.array(z.object({
+    label: z.string().min(1).max(40),
+    icon: z.enum(ICON_NAMES).optional(),
+    action: actionBinding,
+    tone: z.enum(["default", "danger"]).optional(),
+    separatorBefore: z.boolean().optional(),
+  })).min(1).max(12).optional().describe("Makes it a menu button"),
+});
+const paneWidth = z.number().min(120).max(800).optional();
+
 export const BLOCKS = {
   // ----- Layout -----
   Stack: {
@@ -39,6 +59,32 @@ export const BLOCKS = {
     description: "Tabs; child N is the content of labels[N]. Use when a panel has distinct views.",
   },
   Divider: { group: "layout", props: z.object({}), description: "A horizontal rule." },
+  SplitView: {
+    group: "layout",
+    props: z.object({
+      id: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/, "letters, digits, - and _ (1-32)").optional().describe("Names this split within its panel; give one when a panel has two SplitViews. Sizes and collapsed panes are saved per workspace, panel and id"),
+      label: z.string().max(60).optional().describe("Accessible name for the whole split"),
+      contentMinWidth: z.number().min(200).max(1200).optional().describe("The content pane never gets narrower than this (px, default 320)"),
+      stackBelow: z.number().min(0).max(1200).optional().describe("Below this width (px, default 600) the panes become a navigation stack: sidebar list, content pushed with a back button, inspector as a sheet. 0 = never"),
+    }),
+    description: "Apple-style split view (like Mail, Finder, Xcode): 2-3 SplitPane children side by side, a sidebar, the content, and an optional inspector. Side panes resize by dragging the divider (double-click resets, arrow keys on it), collapse with a toggle that stays reachable in the content header, and remember their sizes in the workspace. Make it the root of its own panel. Children must be SplitPane elements, in order sidebar, content, inspector.",
+  },
+  SplitPane: {
+    group: "layout",
+    props: z.object({
+      role: z.enum(["sidebar", "content", "inspector"]).optional().describe("Defaults by position: 2 panes = sidebar, content; 3 = sidebar, content, inspector"),
+      title: z.string().max(60).optional().describe("Header title, left-aligned"),
+      actions: z.array(paneAction).max(4).optional().describe("Header icon buttons or menus, right-aligned"),
+      tabs: z.array(z.string().min(1).max(24)).min(2).max(5).optional().describe("Segmented tabs in the header; child N is tab N's content"),
+      collapsible: z.boolean().optional().describe("Sidebar/inspector only (default true): a toggle hides the pane"),
+      collapsed: z.boolean().optional().describe("Sidebar/inspector only: start collapsed"),
+      width: paneWidth.describe("Sidebar/inspector only: starting width in px (defaults 240 / 280)"),
+      minWidth: paneWidth.describe("Sidebar/inspector only (defaults 180 / 220)"),
+      maxWidth: paneWidth.describe("Sidebar/inspector only (defaults 420 / 480)"),
+      padding: gap,
+    }),
+    description: "One pane of a SplitView, with an optional header: title, actions [{icon, label, action: {action, params}} or {icon, label, menu: [{label, icon?, action, tone?}]}] and tabs. Children are its content (live blocks fill it); with tabs, child N is tab N.",
+  },
 
   // ----- Content -----
   Heading: {
@@ -155,6 +201,27 @@ export const catalog = defineCatalog(schema, {
   },
 });
 
+type JS = Record<string, unknown>;
+/** A short type for the agent: enums as "a"|"b", objects as {k, k?}, arrays as [T]. */
+function typeOf(sch: JS, depth: number): string {
+  if (sch.enum) return (sch.enum as unknown[]).length > 8 && depth > 0 ? "icon" : (sch.enum as unknown[]).map((x) => JSON.stringify(x)).join("|");
+  if (sch.anyOf) return (sch.anyOf as JS[]).map((x) => (x.const !== undefined ? JSON.stringify(x.const) : typeOf(x, depth))).join("|");
+  if (sch.type === "array" && sch.items && depth < 2) return `[${typeOf(sch.items as JS, depth + 1)}]`;
+  if (sch.type === "object" && sch.properties && depth < 2) {
+    const req = (sch.required as string[] | undefined) ?? [];
+    return `{${Object.keys(sch.properties as JS).map((k) => k + (req.includes(k) ? "" : "?")).join(", ")}}`;
+  }
+  return String(sch.type ?? "any");
+}
+
+/** Every block's props as JSON Schema, for the server to check what an agent writes (guide.json). */
+export function blockSchemas(): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(BLOCKS).map(([name, def]) => {
+    const { $schema: _s, ...js } = z.toJSONSchema(def.props, { unrepresentable: "any" }) as JS;
+    return [name, js];
+  }));
+}
+
 /** A compact reference of the catalog for the agent: name, purpose, props as JSON Schema. */
 export function describeCatalog(): string {
   const groups: Record<string, string[]> = {};
@@ -162,7 +229,7 @@ export function describeCatalog(): string {
     const js = z.toJSONSchema(def.props, { unrepresentable: "any" }) as { properties?: Record<string, unknown>; required?: string[] };
     const props = Object.entries(js.properties ?? {}).map(([p, s]) => {
       const sch = s as Record<string, unknown>;
-      const t = sch.enum ? (sch.enum as unknown[]).map((x) => JSON.stringify(x)).join("|") : sch.anyOf ? (sch.anyOf as Record<string, unknown>[]).map((x) => x.const ?? x.type).join("|") : String(sch.type ?? "any");
+      const t = typeOf(sch, 0);
       const req = js.required?.includes(p) ? "" : "?";
       return `${p}${req}: ${t}${sch.description ? ` (${sch.description})` : ""}`;
     });

@@ -6,7 +6,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build && node scripts/emit-guide.mjs",
     "typecheck": "tsc -b",
-    "guide": "node scripts/emit-guide.mjs"
+    "guide": "node scripts/emit-guide.mjs",
+    "test": "node scripts/test.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

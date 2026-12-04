@@ -14,6 +14,7 @@ import { addPanel, getApp, removePanel, saveLayout, useApp } from "../app/store"
 import { Button, Empty } from "../ds/components";
 import { toDockview } from "./layout";
 import type { WorkspaceDef } from "./setup";
+import { PanelContext } from "./panelContext";
 
 /** One panel's content: its spec, rendered with the catalog's registry. */
 function SpecPanel({ params }: IDockviewPanelProps<{ panelId: string; workspaceId: string }>) {
@@ -29,11 +30,14 @@ function SpecPanel({ params }: IDockviewPanelProps<{ panelId: string; workspaceI
   }, [vars]);
   const revealAt = useApp((s) => s.revealAt ?? 0);
   const order = useApp((s) => Object.keys(s.workspaces.find((w) => w.id === params.workspaceId)?.panels ?? {}).indexOf(params.panelId));
+  const place = useMemo(() => ({ workspaceId: params.workspaceId, panelId: params.panelId }), [params.workspaceId, params.panelId]);
   if (!def) return <Empty>This panel's block is gone.</Empty>;
   const fresh = Date.now() - revealAt < 2500;
   return (
     <div className="panel-body" style={{ ...style, ["--i" as string]: Math.max(0, order) }} data-reveal={fresh || undefined}>
-      <Renderer spec={def.spec} registry={registry} fallback={({ element }) => <Empty>Unknown block “{element.type}”</Empty>} />
+      <PanelContext.Provider value={place}>
+        <Renderer spec={def.spec} registry={registry} fallback={({ element }) => <Empty>Unknown block “{element.type}”</Empty>} />
+      </PanelContext.Provider>
     </div>
   );
 }

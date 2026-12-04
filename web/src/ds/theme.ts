@@ -169,6 +169,9 @@ export function resolveTheme(spec: ThemeSpec, opts: { moreContrast?: boolean } =
     "--u": `${unit}px`, "--control": `${control}px`,
     "--shadow-1": elevation ? `0 1px 2px ${rgba({ r: 0, g: 0, b: 0 }, shadowA * 0.6)}, 0 2px 8px ${rgba({ r: 0, g: 0, b: 0 }, shadowA * 0.4)}` : "none",
     "--shadow-2": elevation ? `0 4px 12px ${rgba({ r: 0, g: 0, b: 0 }, shadowA * 0.6)}, 0 16px 40px ${rgba({ r: 0, g: 0, b: 0 }, shadowA)}` : "none",
+    // Vibrancy for sidebars: a translucent, blurred material; flat themes (elevation 0) get a solid one.
+    "--material": elevation ? `color-mix(in oklab, ${toHex(surface)} 74%, transparent)` : toHex(surface2),
+    "--material-blur": elevation ? "24px" : "0px",
     "--dur": motion === "none" ? "0ms" : motion === "lively" ? "220ms" : "140ms",
     "--ease": motion === "lively" ? "cubic-bezier(.2,.9,.25,1.15)" : "cubic-bezier(.2,.7,.2,1)",
     "color-scheme": mode,

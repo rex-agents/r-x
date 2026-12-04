@@ -66,6 +66,7 @@ GOOD UX RULES (follow them; they make the result feel designed):
 9. Charts need room: give a chart panel at least a third of a column; never squeeze more than 3 charts into one panel.
 10. For coding, an IDE workspace: FileExplorer (narrow, left), CodeEditor (largest), Terminal below the editor; a Chat tab nearby. Access is the place to open terminals or files for any host or agent.
 11. LeadChat is the person's lead agent, which can also change this workspace on request: a good tab beside Fleet or Pulse. WorkspaceHistory (the timeline of changes) fits a Studio or settings workspace.
+12. For browse-and-inspect flows (pick from a list, read it, inspect details) a SplitView is the native-feeling choice: make it the root of one panel with SplitPane children (sidebar ThreadList, content Chat, inspector ThreadInfo), short pane titles, a few header actions, and tabs where a pane has distinct views. It collapses to a phone-style stack on narrow screens by itself.
 
 EXAMPLE workspace (one of several valid styles):
 ${example}`;

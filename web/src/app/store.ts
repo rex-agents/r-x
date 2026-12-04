@@ -11,6 +11,7 @@ import type { ThemeSpec } from "../ds/theme";
 import { THEME_PRESETS } from "../ds/theme";
 import type { Setup, WorkspaceDef } from "../shell/setup";
 import { withTransition } from "../ds/motion";
+import type { SplitSaved } from "../ds/splitModel";
 
 export type Author = "you" | "composer" | "starter" | "lead";
 export type VersionEntry = { v: number; parent: number; at: string; by: Author; who?: string; label: string; stats: { workspaces: number; panels: number; theme?: string; names?: string[] } };
@@ -24,6 +25,7 @@ export type AppState = {
   workspaces: WorkspaceDef[];
   active: string | null;
   layouts: Record<string, SerializedDockview | undefined>; // dockview's own save, per workspace
+  splits: Record<string, Record<string, SplitSaved> | undefined>; // SplitView sizes, collapsed panes and tabs, per workspace then "panelId/splitId"
   summary?: string;
   revealAt?: number; // when the interface last changed wholesale: panels play their entrance
   docRev: number; // bumps when the workspace is replaced (undo, the lead, another device): layouts remount
@@ -35,7 +37,7 @@ const KEY = "rux-next:v1";
 
 const initial: AppState = {
   version: 1, onboarded: false, agent: null, theme: THEME_PRESETS.midnight,
-  workspaces: [], active: null, layouts: {}, docRev: 0,
+  workspaces: [], active: null, layouts: {}, splits: {}, docRev: 0,
   sync: { rev: 0, cursor: 0, canUndo: false, canRedo: false, online: false },
 };
 
@@ -77,10 +79,10 @@ const newId = () => Math.random().toString(36).slice(2, 10);
 
 // ---------- The server copy and its history ----------
 
-type Doc = { summary?: string; theme?: ThemeSpec; workspaces: WorkspaceDef[]; layouts?: Record<string, SerializedDockview | undefined> };
+type Doc = { summary?: string; theme?: ThemeSpec; workspaces: WorkspaceDef[]; layouts?: Record<string, SerializedDockview | undefined>; splits?: AppState["splits"] };
 type ServerState = { rev: number; unchanged?: boolean; cursor: number; canUndo: boolean; canRedo: boolean; entry?: VersionEntry; doc?: Doc };
 
-const docOf = (s: AppState): Doc => ({ summary: s.summary, theme: s.theme, workspaces: s.workspaces, layouts: s.layouts });
+const docOf = (s: AppState): Doc => ({ summary: s.summary, theme: s.theme, workspaces: s.workspaces, layouts: s.layouts, splits: s.splits });
 
 let pendingCommit: { label: string; by: Author; who?: string; coalesce: boolean } | null = null;
 let commitTimer: number | undefined;
@@ -124,9 +126,10 @@ function applyDoc(doc: Doc, opts: { instant?: boolean; kind?: "setup" | "theme" 
   run(() => setApp((s) => {
     const workspaces = doc.workspaces.map((w) => ({ ...w, id: w.id || newId() }));
     const active = workspaces.some((w) => w.id === s.active) ? s.active : workspaces[0]?.id ?? null;
+    // Split sizes are read live by each SplitView, so a change to them alone doesn't remount panels.
     const themeOnly = JSON.stringify(workspaces) === JSON.stringify(s.workspaces) && JSON.stringify(doc.layouts ?? {}) === JSON.stringify(s.layouts);
     return {
-      theme: doc.theme ?? s.theme, workspaces, active, layouts: doc.layouts ?? {}, summary: doc.summary,
+      theme: doc.theme ?? s.theme, workspaces, active, layouts: doc.layouts ?? {}, splits: doc.splits ?? {}, summary: doc.summary,
       onboarded: s.onboarded || workspaces.length > 0,
       ...(themeOnly ? {} : { docRev: s.docRev + 1, revealAt: Date.now() }),
     };
@@ -197,7 +200,7 @@ export function applySetup(setup: Setup, label: string, opts: { instant?: boolea
   (opts.instant ? (f: () => void) => f() : withTransition)(() => setApp((s) => ({
     theme: setup.theme ?? s.theme,
     workspaces, active: workspaces[0]?.id ?? null,
-    layouts: {}, summary: setup.summary, onboarded: true, revealAt: Date.now(), docRev: s.docRev + 1,
+    layouts: {}, splits: {}, summary: setup.summary, onboarded: true, revealAt: Date.now(), docRev: s.docRev + 1,
   })));
   commit(label, { by: opts.by ?? "composer" });
 }
@@ -244,7 +247,8 @@ export function removeWorkspace(id: string) {
   setApp((s) => {
     const workspaces = s.workspaces.filter((w) => w.id !== id);
     const { [id]: _l, ...layouts } = s.layouts;
-    return { workspaces, layouts, active: s.active === id ? workspaces[0]?.id ?? null : s.active };
+    const { [id]: _s, ...splits } = s.splits ?? {};
+    return { workspaces, layouts, splits, active: s.active === id ? workspaces[0]?.id ?? null : s.active };
   });
   commit(`Removed ${name}`);
 }
@@ -255,6 +259,20 @@ export function saveLayout(workspaceId: string, layout: SerializedDockview) {
   save(); // no re-render: dockview already shows it
   if (before && JSON.stringify(before) !== JSON.stringify(layout) && !pendingCommit) commit("Rearranged panels", { coalesce: true, delay: 1500 });
   else if (pendingCommit) commit(pendingCommit.label, { ...pendingCommit, delay: 600 }); // carry the new layout along
+}
+
+/**
+ * Save one SplitView's state (sizes, collapsed panes, tabs) into the workspace, so it syncs to
+ * other devices and joins the undo history like any other layout change. Drags and key presses
+ * coalesce into one version; collapsing or switching a tab records its own.
+ */
+export function saveSplit(workspaceId: string, key: string, next: SplitSaved, label: string, opts: { coalesce?: boolean } = {}) {
+  const ws = state.splits?.[workspaceId] ?? {};
+  if (JSON.stringify(ws[key] ?? {}) === JSON.stringify(next)) return;
+  const nextWs = { ...ws };
+  if (Object.keys(next).length) nextWs[key] = next; else delete nextWs[key];
+  setApp((s) => ({ splits: { ...(s.splits ?? {}), [workspaceId]: nextWs } }));
+  commit(label, opts.coalesce ? { coalesce: true, delay: 1200 } : { delay: 300 });
 }
 
 /** Shared json-render state for every panel, so blocks in different panels can talk:

@@ -16,6 +16,7 @@ import { ActivityChart, ChartBlock, HostCharts, ProjectActivity, Pulse, Subscrip
 import { AgentMap, ThreadTree } from "../blocks/tree";
 import { Access, CodeEditor, FileExplorer, Terminal } from "../blocks/ide";
 import { LeadChat, WorkspaceHistory } from "../blocks/history";
+import { SplitPaneBlock, SplitViewBlock } from "../blocks/split";
 
 const n = <T,>(v: T | null | undefined) => (v === null ? undefined : v);
 
@@ -30,6 +31,8 @@ export const { registry, handlers } = defineRegistry(catalog, {
       return <Tabs label={props.label} tabs={props.labels.map((l, i) => ({ id: String(i), label: l, content: <div style={{ paddingTop: 12 }}>{kids[i]}</div> }))} />;
     },
     Divider: () => <Divider />,
+    SplitView: ({ props, children }) => <SplitViewBlock id={n(props.id)} label={n(props.label)} contentMinWidth={n(props.contentMinWidth)} stackBelow={n(props.stackBelow)}>{children}</SplitViewBlock>,
+    SplitPane: ({ props, children }) => <SplitPaneBlock {...props}>{children}</SplitPaneBlock>,
     Heading: ({ props }) => <Heading level={props.level ?? 2}>{props.text}</Heading>,
     Text: ({ props }) => <div className="ds-text" data-tone={props.tone ?? "default"} data-size={props.size ?? "md"}><Markdown text={String(props.text ?? "")} /></div>,
     Eyebrow: ({ props }) => <Eyebrow>{props.text}</Eyebrow>,

@@ -92,6 +92,36 @@ export const STARTERS: { id: string; name: string; description: string; setup: S
           host: { title: "Host", icon: "server", spec: block("HostMonitor", {}) },
         },
       }, {
+        name: "Browse",
+        layout: "browse",
+        panels: {
+          browse: {
+            title: "Browse", icon: "sidebarLeft",
+            spec: spec({
+              type: "SplitView", props: { id: "browse", label: "Threads, conversation and details" },
+              children: [
+                {
+                  type: "SplitPane",
+                  props: { title: "Threads", tabs: ["List", "Tree"], actions: [{ icon: "plus", label: "New thread", action: { action: "openBlock", params: { block: "NewThread", title: "New thread" } } }] },
+                  children: [{ type: "ThreadList", props: { filter: "active", compact: true } }, { type: "ThreadTree", props: {} }],
+                },
+                {
+                  type: "SplitPane",
+                  props: {
+                    title: "Conversation",
+                    actions: [{ icon: "dots", label: "More", menu: [
+                      { label: "Open the agent map", icon: "layout", action: { action: "openBlock", params: { block: "AgentMap", title: "Agent map" } } },
+                      { label: "Workspace history", icon: "history", action: { action: "openBlock", params: { block: "WorkspaceHistory", title: "History" } } },
+                    ] }],
+                  },
+                  children: [{ type: "Chat", props: {} }],
+                },
+                { type: "SplitPane", props: { title: "Details", tabs: ["Info", "Files"], width: 300 }, children: [{ type: "ThreadInfo", props: {} }, { type: "FileExplorer", props: {} }] },
+              ],
+            }),
+          },
+        },
+      }, {
         name: "Map",
         layout: { split: "row", sizes: [62, 38], children: ["map", { split: "column", sizes: [62, 38], children: ["chat", "info"] }] },
         panels: {

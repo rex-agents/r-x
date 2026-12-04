@@ -13,6 +13,7 @@ import { CommandBar } from "../shell/CommandBar";
 import { Onboarding } from "../shell/Onboarding";
 import { layoutPanels } from "../shell/setup";
 import { openBlockIn, Workspace } from "../shell/Workspace";
+import { PanelContext } from "../shell/panelContext";
 import { dismissRun, runAgent, useAgentRun } from "./agentRun";
 import { startLiveSampler, useThreads } from "./api";
 import { authorName, commit, getApp, redo, setApp, startWorkspaceSync, uiState, undo, useApp } from "./store";
@@ -115,7 +116,9 @@ function MobileWorkspace() {
   return (
     <div className="mobile">
       <main className="mobile-content" id="main" aria-label={def.title}>
-        <div className="panel-body"><Renderer key={current} spec={def.spec} registry={registry} /></div>
+        <div className="panel-body">
+          <PanelContext.Provider value={{ workspaceId: ws.id, panelId: current }}><Renderer key={current} spec={def.spec} registry={registry} /></PanelContext.Provider>
+        </div>
       </main>
       <nav className="tabbar" aria-label={`${ws.name} panels`}>
         {order.slice(0, 5).map((p) => (

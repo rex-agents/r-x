@@ -9,6 +9,8 @@ import {
   Spinner, Stack, Switch, Tabs, TextBlock, TextField,
 } from "../ds/components";
 import { FONTS } from "../ds/fonts";
+import { SplitPane, SplitView } from "../ds/splitview";
+import type { SplitSaved } from "../ds/splitModel";
 import { resolveTheme, THEME_PRESETS, type ThemeSpec } from "../ds/theme";
 
 function useMoreContrast() {
@@ -129,6 +131,30 @@ export function AskUI({ placeholder }: { placeholder?: string }) {
   );
 }
 
+/** A small SplitView with every header feature, for the gallery. Resizing stays in the gallery. */
+function SplitDemo() {
+  const [saved, setSaved] = useState<SplitSaved>({});
+  const [pick, setPick] = useState("inbox");
+  const items = [{ id: "inbox", primary: "Inbox", secondary: "12 threads" }, { id: "review", primary: "Review", secondary: "3 waiting" }, { id: "done", primary: "Done", secondary: "Archived" }];
+  return (
+    <div className="split-demo">
+      <SplitView label="Split view example" saved={saved} onSave={(n) => setSaved(n)} contentMinWidth={200} stackBelow={420}>
+        <SplitPane title="Library" width={180} minWidth={140} actions={[{ icon: "plus", label: "New folder", onPress: () => undefined }]}>
+          <List label="Folders" items={items.map((i) => ({ ...i, textValue: i.primary }))} selected={pick} onSelect={setPick} />
+        </SplitPane>
+        <SplitPane title={items.find((i) => i.id === pick)?.primary} tabs={["List", "Board"]} padding={3}
+          actions={[{ icon: "filter", label: "Filter", onPress: () => undefined }, { icon: "dots", label: "More", menu: [{ id: "r", label: "Refresh", icon: "refresh", onAction: () => undefined }, { id: "d", label: "Delete", icon: "trash", tone: "danger", separatorBefore: true, onAction: () => undefined }] }]}>
+          <TextBlock tone="muted">Drag a divider, double-click it to reset, or focus it and use the arrow keys. Enter collapses.</TextBlock>
+          <TextBlock tone="muted">A board view, switched by the segmented control.</TextBlock>
+        </SplitPane>
+        <SplitPane title="Inspector" width={200} minWidth={160} padding={3}>
+          <Stack gap={2}><Badge tone="success" dot>Working</Badge><TextBlock size="sm" tone="muted">Details of the selection.</TextBlock></Stack>
+        </SplitPane>
+      </SplitView>
+    </div>
+  );
+}
+
 export function BlockGallery() {
   const [on, setOn] = useState(true);
   const [v, setV] = useState(40);
@@ -147,6 +173,7 @@ export function BlockGallery() {
           <Meter label="Memory" value={v} />
         </Stack>
       </Card>
+      <Card title="Split view" padding={0}><SplitDemo /></Card>
       <Card title="Type">
         <Stack gap={2}><Heading level={1}>Heading one</Heading><Heading level={2}>Heading two</Heading><Heading level={3}>Heading three</Heading><TextBlock>Body text sets the rhythm. <code>inline code</code> follows the mono font.</TextBlock><TextBlock tone="muted" size="sm">Muted small text, still 4.5:1.</TextBlock></Stack>
       </Card>
