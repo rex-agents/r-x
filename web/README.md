@@ -26,7 +26,20 @@ Served by `rux serve` at `/next/`; the classic app at `/` is unchanged.
 cd web && npm ci
 npm run dev        # http://localhost:5173/next/, API proxied to a running rux serve on :7700
 npm run build      # writes ../internal/rux/web/next (commit it); or `make web` from the repo root
+npm test           # unit tests (src/**/*.test.ts, node:test via esbuild)
 ```
+
+`npm run build` also writes `guide.json`: the agent's guide, the block names and every block's props
+as JSON Schema, which `rux workspace` uses to check what the lead writes.
+
+## SplitView
+
+`SplitView` (src/ds/splitview.tsx) is an Apple-style split view: 2-3 `SplitPane` children (sidebar,
+content, inspector), each with an optional header (title, actions and menus, a collapse toggle,
+segmented tabs). Side panes resize by drag, double-click (reset) or arrow keys on the divider, and
+collapse; below `stackBelow` px it becomes a navigation stack with the inspector as a sheet. Sizes
+and collapsed panes save in the workspace (`splits`, per workspace, panel and SplitView id), so they
+sync across devices and undo like any layout change.
 
 Links: `?starter=command-center|focus|ops` loads a starter and `?thread=<id>` selects a thread.
 Dev only: `#dev-setup` loads `public/dev-setup.txt` (raw agent output) through the real parser, and

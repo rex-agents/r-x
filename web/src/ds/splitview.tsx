@@ -287,8 +287,8 @@ function PaneHeader({ role, title, actions, tabs, collapsible, tabsLabel }: {
     ? <MenuButton key={`a${i}`} label={a.label} icon={a.icon} items={a.menu} onAction={(id) => a.menu!.find((m) => m.id === id)?.onAction()} />
     : <Button key={`a${i}`} size="sm" variant="ghost" icon={a.icon} label={a.label} onPress={a.onPress} />);
   // Inline tabs sit in the content header's middle (or in a side header that has no title);
-  // otherwise they take a second row, like a sidebar's scope bar.
-  const inline = !!tabs && (role === "content" || !title);
+  // otherwise, and on phones where the back button needs the room, they take a second row.
+  const inline = !!tabs && ((role === "content" && !c.stacked) || !title);
   const seg = tabs && (
     <TabList className="ds-segmented" aria-label={tabsLabel}>
       {tabs.map((t, i) => <Tab key={i} id={String(i)} className="ds-segment">{t}</Tab>)}
@@ -356,8 +356,9 @@ export function SplitPane({ role: roleProp, title, actions, tabs, collapsible: c
     const shown = role === "sidebar" ? c.nav === "root" : c.nav === "content";
     return (
       <section className="ds-split-pane" data-role={role} id={id} aria-label={label} hidden={!shown} data-pushed={role === "content" && c.panes.sidebar ? true : undefined}
-        onPointerUp={role === "sidebar" ? c.noteSidebarInteraction : undefined}
-        onKeyUp={role === "sidebar" ? (e) => { if (e.key === "Enter" || e.key === " ") c.noteSidebarInteraction(); } : undefined}>
+        onPointerDownCapture={role === "sidebar" ? c.noteSidebarInteraction : undefined}
+        onPointerUpCapture={role === "sidebar" ? c.noteSidebarInteraction : undefined}
+        onKeyDownCapture={role === "sidebar" ? (e) => { if (e.key === "Enter" || e.key === " ") c.noteSidebarInteraction(); } : undefined}>
         {withTabs}
       </section>
     );

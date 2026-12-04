@@ -329,7 +329,7 @@ function sample() {
     working: ts ? ts.filter((t) => !t.archived && (t.status === "running" || t.status === "working")).length : last?.working ?? 0,
     waiting: ts ? ts.filter((t) => !t.archived && t.status === "idle" && t.connected).length : last?.waiting ?? 0,
     load: ov ? Math.round((ov.host.load?.[0] ?? 0) * 10) / 10 : last?.load ?? 0,
-    guests: ov ? ov.guests.filter((g) => g.phase === "running").length : last?.guests ?? 0,
+    guests: ov ? (ov.guests ?? []).filter((g) => g.phase === "running").length : last?.guests ?? 0,
   };
   if (last && p.t - last.t < 4000) live[live.length - 1] = p; else live = [...live, p].slice(-180);
   try { sessionStorage.setItem("rux-next:live", JSON.stringify(live)); } catch { /* fine */ }
