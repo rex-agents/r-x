@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: checklist thread</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Caveat:wght@600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shell.css">
+<style>
+.wrap { max-width: 760px; margin: 0 auto; padding: 4px 16px 28px; }
+.prog { display: flex; align-items: center; gap: 16px; padding: 18px 0 8px; }
+.ring { width: 64px; height: 64px; flex-shrink: 0; }
+.prog h2 { margin: 0; font-size: 20px; color: var(--bright); }
+.prog p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+.group { margin-top: 18px; }
+.group h3 { margin: 0 0 6px; padding: 0 4px; font-size: 13px; font-weight: 600; color: var(--muted); display: flex; justify-content: space-between; }
+.list { border-radius: 12px; background: var(--panel); overflow: hidden; }
+.item { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 8px 14px; border-bottom: 1px solid rgba(255,255,255,.05); }
+.item:last-child { border-bottom: 0; }
+.box { width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--line3); flex-shrink: 0; display: grid; place-items: center; font-size: 14px; font-weight: 700; }
+.box.done { background: var(--ok); border-color: var(--ok); color: var(--bg); }
+.box.run { border-color: var(--accent); }
+.box.run::after { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--accent); border-right-color: transparent; animation: spin 1s linear infinite; }
+.box.you { border-color: var(--warn); color: var(--warn); }
+@keyframes spin { to { transform: rotate(360deg); } }
+.item .t { flex: 1; min-width: 0; }
+.item .t div:first-child { font-size: 15px; }
+.item.done .t div:first-child { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line3); }
+.item .s { font-size: 12.5px; color: var(--faint); }
+.item.you { background: rgba(255,200,97,.05); }
+.item .btn { height: 34px; font-size: 14px; padding: 0 12px; }
+</style></head>
+<body><div class="app">
+<aside class="side">
+  <div class="brand"><i></i>rux</div>
+  <div class="sec">TODAY SO FAR</div>
+  <div class="th"><span class="ic i-board"></span>Auth flow redesign<span class="dot"></span></div>
+  <div class="th on"><span class="ic i-check"></span>Release v0.14<span class="dot"></span></div>
+  <div class="th"><span class="ic i-decide"></span>Cache strategy<span class="dot warn"></span></div>
+  <div class="th"><span class="ic i-play"></span>Deploy staging<span class="dot"></span></div>
+  <div class="th"><span class="ic i-chat"></span>Fix flaky e2e</div>
+</aside>
+<main class="pane">
+  <header class="nav">
+    <a class="back">‹ Today</a>
+    <div class="title"><b>Release v0.14</b><span>Codex · checklist · working</span></div>
+    <div class="right"><div class="seg"><button class="on"><span class="sic"></span>Checklist</button><button>Chat</button></div><span class="pill warn hide-m">1 needs you</span></div>
+  </header>
+  <div class="mseg"><div class="seg"><button class="on"><span class="sic"></span>Checklist</button><button>Chat</button></div></div>
+  <div class="surface">
+    <div class="wrap">
+      <div class="prog">
+        <svg class="ring" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.5" fill="none" stroke="#3c322b" stroke-width="3.5"/><circle cx="18" cy="18" r="15.5" fill="none" stroke="#83c98d" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="58.4 97.4" transform="rotate(-90 18 18)"/><text x="18" y="21.5" text-anchor="middle" font-size="9" font-weight="700" fill="#ede6df" font-family="system-ui">7/12</text></svg>
+        <div><h2>Release v0.14</h2><p>Preflight is green. Waiting on you to approve the changelog; then I'll draft the tag notes (you tag).</p></div>
+      </div>
+      <div class="group"><h3>Preflight <span>4/4</span></h3><div class="list">
+        <div class="item done"><span class="box done"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><div class="t"><div>gofmt, go vet, go mod tidy -diff</div><div class="s">clean · 2m ago</div></div></div>
+        <div class="item done"><span class="box done"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><div class="t"><div>go test ./...</div><div class="s">1,284 passed · 3m 12s</div></div></div>
+        <div class="item done"><span class="box done"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><div class="t"><div>Build rux and rox (narrow)</div><div class="s">linux/arm64, darwin/arm64</div></div></div>
+        <div class="item done"><span class="box done"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><div class="t"><div>Merged PRs since v0.13 collected</div><div class="s">23 PRs</div></div></div>
+      </div></div>
+      <div class="group"><h3>Notes <span>3/5</span></h3><div class="list">
+        <div class="item done"><span class="box done"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><div class="t"><div>Group PRs by area</div></div></div>
+        <div class="item done"><span class="box done"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><div class="t"><div>Call out breaking changes</div><div class="s">zoning: host is off by default</div></div></div>
+        <div class="item done"><span class="box done"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><div class="t"><div>Draft CHANGELOG.md</div></div></div>
+        <div class="item you"><span class="box you">!</span><div class="t"><div>Approve the changelog</div><div class="s">needs you · 1 open question</div></div><button class="btn primary">Review</button></div>
+        <div class="item"><span class="box run"></span><div class="t"><div>Check the Homebrew cask template</div><div class="s">running · reading .goreleaser.yaml</div></div></div>
+      </div></div>
+      <div class="group"><h3>Hand-off <span>0/3</span></h3><div class="list">
+        <div class="item"><span class="box"></span><div class="t"><div>Draft tag notes</div></div></div>
+        <div class="item"><span class="box"></span><div class="t"><div>Open the release PR</div></div></div>
+        <div class="item"><span class="box"></span><div class="t"><div>You tag v0.14.0</div><div class="s">only you tag or release</div></div></div>
+      </div></div>
+    </div>
+    <span class="via hide-m">Checklist · rux-ui/2 native · state rev 41</span>
+  </div>
+  <footer class="composer"><span class="att"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 3v10M3 8h10"/></svg></span><span class="ph">Reply to Release v0.14…</span><span class="send">↑</span></footer>
+</main></div></body></html>

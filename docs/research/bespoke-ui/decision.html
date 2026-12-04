@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: multiple-choice decision</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Caveat:wght@600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shell.css">
+<style>
+.wrap { max-width: 980px; margin: 0 auto; padding: 8px 16px 28px; }
+.q { padding: 18px 2px 4px; }
+.q h2 { margin: 0; font-size: 21px; color: var(--bright); line-height: 1.3; }
+.q p { margin: 6px 0 0; color: var(--muted); font-size: 14.5px; }
+.opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+.opt { position: relative; border-radius: 14px; background: var(--panel); border: 1.5px solid rgba(255,255,255,.07); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.opt.sel { border-color: var(--accent); background: linear-gradient(180deg, rgba(240,150,95,.08), var(--panel) 60%); }
+.opt .hd { display: flex; align-items: center; gap: 10px; }
+.radio { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line3); flex-shrink: 0; display: grid; place-items: center; }
+.opt.sel .radio { border-color: var(--accent); }
+.opt.sel .radio::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+.opt h3 { margin: 0; font-size: 16px; flex: 1; }
+.opt .sum { color: var(--muted); font-size: 13.5px; }
+.pc { display: grid; gap: 4px; font-size: 13px; margin: 0; padding: 0; list-style: none; }
+.pc li::before { margin-right: 6px; font-weight: 700; }
+.pc .p::before { content: "+"; color: var(--ok); } .pc .c::before { content: "−"; color: var(--err); }
+.metrics { display: flex; gap: 14px; padding-top: 8px; border-top: 1px solid var(--line2); margin-top: auto; }
+.metrics div { font-size: 11.5px; color: var(--faint); } .metrics b { display: block; font-size: 15px; color: var(--text); font-weight: 600; }
+.foot { display: flex; align-items: center; gap: 12px; margin-top: 18px; padding: 14px 16px; border-radius: 14px; background: var(--panel); }
+.foot textarea { flex: 1; background: transparent; border: 0; color: var(--text); font: inherit; resize: none; height: 22px; outline: none; }
+.foot textarea::placeholder { color: var(--faint); }
+.native { font-size: 12px; color: var(--faint); margin-top: 10px; text-align: center; }
+@media (max-width: 720px) { .opts { grid-template-columns: 1fr; } .opt .sum, .metrics { display: none; } .opt.sel .sum, .opt.sel .metrics { display: flex; } .opt.sel .sum { display: block; } .foot { flex-wrap: wrap; } .foot .btn { flex: 1; } }
+</style></head>
+<body><div class="app">
+<aside class="side">
+  <div class="brand"><i></i>rux</div>
+  <div class="sec">TODAY SO FAR</div>
+  <div class="th"><span class="ic i-board"></span>Auth flow redesign<span class="dot"></span></div>
+  <div class="th"><span class="ic i-check"></span>Release v0.14<span class="dot"></span></div>
+  <div class="th on"><span class="ic i-decide"></span>Cache strategy<span class="dot warn"></span></div>
+  <div class="th"><span class="ic i-play"></span>Deploy staging<span class="dot"></span></div>
+  <div class="th"><span class="ic i-chat"></span>Fix flaky e2e</div>
+</aside>
+<main class="pane">
+  <header class="nav">
+    <a class="back">‹ Today</a>
+    <div class="title"><b>Cache strategy</b><span>Claude · decision · waiting on you</span></div>
+    <div class="right"><div class="seg"><button class="on"><span class="sic"></span>Decide</button><button>Chat <span class="n">1</span></button></div><span class="pill warn hide-m">needs you</span></div>
+  </header>
+  <div class="mseg"><div class="seg"><button class="on"><span class="sic"></span>Decide</button><button>Chat <span class="n">1</span></button></div></div>
+  <div class="surface">
+    <div class="wrap">
+      <div class="q"><h2>How should the authority cache guest capability reports?</h2>
+        <p>I benchmarked all three against the placement tests. Pick one and I'll implement it on a branch.</p></div>
+      <div class="opts">
+        <div class="opt"><div class="hd"><span class="radio"></span><h3>No cache</h3></div>
+          <div class="sum">Ask each host on every placement.</div>
+          <ul class="pc"><li class="p">Always fresh</li><li class="c">+180 ms per placement</li><li class="c">Fails when a host is slow</li></ul>
+          <div class="metrics"><div><b>412 ms</b>p95 place</div><div><b>0</b>lines</div></div></div>
+        <div class="opt sel"><div class="hd"><span class="radio"></span><h3>Cache + push</h3><span class="badge acc">recommended</span></div>
+          <div class="sum">Hosts push changes; the authority keeps the last report.</div>
+          <ul class="pc"><li class="p">Fast and fresh</li><li class="p">Fits "zoned skips unreported"</li><li class="c">New push message</li></ul>
+          <div class="metrics"><div><b>38 ms</b>p95 place</div><div><b>~240</b>lines</div></div></div>
+        <div class="opt"><div class="hd"><span class="radio"></span><h3>TTL cache</h3></div>
+          <div class="sum">Keep each report for 60 s.</div>
+          <ul class="pc"><li class="p">Small change</li><li class="c">Up to 60 s stale</li><li class="c">Flags threads late</li></ul>
+          <div class="metrics"><div><b>41 ms</b>p95 place</div><div><b>~60</b>lines</div></div></div>
+      </div>
+      <div class="foot"><textarea placeholder="Add a note for Claude (optional)"></textarea><button class="btn">Ask a question</button><button class="btn primary">Choose “Cache + push”</button></div>
+      <div class="native">Native buttons: an answer here can approve work. A code view can never send an approval.</div>
+    </div>
+    <span class="via hide-m">Decision · rux-ui/2 native</span>
+  </div>
+  <footer class="composer"><span class="att"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 3v10M3 8h10"/></svg></span><span class="ph">Reply to Cache strategy…</span><span class="send">↑</span></footer>
+</main></div></body></html>
