@@ -63,6 +63,8 @@ func runNextTUI(args []string) {
 			o.Workspace = strings.TrimSpace(strings.Join([]string{o.Workspace, a}, " "))
 		}
 	}
+	// Bare tui-next (and bare rux with RUX_TUI=next) opens on the void, the lead's home.
+	o.Void = o.Workspace == "" && o.File == ""
 	url, err := ensureAuthority() // live blocks need it, even for a workspace from a file
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "rux: %v\n", err)
