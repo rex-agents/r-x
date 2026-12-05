@@ -5,17 +5,17 @@ C you  what’s blocking the release?
 
 ◉ lead One decision is blocking it.
        ? Decision · rox-macos manager · 3d
+
        Trust the new signing certificate for auto-update?
+
           1  trust it and ship build 412
           2  show the certificate diff
           0  not now
-       opening a PR is safe · nothing merges · 1-2 answer · 0 declines
+
+       opening a PR is safe · nothing merges
 
 ● splitview  testing at 1920×1080 ⠋   r-x · $0.31
 ✕ docs site  failed in the build step   rex/docs
-
-
-
 
 
 ╭──────────────────────────────────────────────────────────────────────────────╮

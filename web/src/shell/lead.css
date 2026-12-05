@@ -51,8 +51,8 @@
 .lead-pop {
   width: 360px; max-width: 100%; max-height: calc(100dvh - 32px); display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box;
   border-radius: 20px; border: 1px solid var(--border); color: var(--text);
-  background: color-mix(in srgb, var(--surface) 94%, transparent); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, .45), 0 0 0 4px color-mix(in srgb, var(--lead) 5%, transparent);
+  background: var(--material-popover); -webkit-backdrop-filter: blur(var(--material-popover-blur)); backdrop-filter: blur(var(--material-popover-blur));
+  box-shadow: var(--shadow-popover), var(--ring-lead);
   transform-origin: 100% 100%; animation: lead-pop 220ms cubic-bezier(.2, .8, .2, 1);
 }
 @keyframes lead-pop { from { opacity: 0; transform: scale(.94) translate(8px, 8px); } }
@@ -70,8 +70,17 @@
 .lead-kbd:hover, .lead-pop-foot button:not(:disabled):hover { color: var(--text); }
 .lead-pop button:focus-visible, .lead-pop input:focus-visible { outline: none; box-shadow: var(--focus-ring, 0 0 0 2px var(--focus)); }
 
-/* The waiting decision: the shared Decision card (ds/signals), inset in the popup. */
-.lead-decision { margin: 0 16px 8px; }
+/* The waiting decision: the shared Decision card (ds/signals), inset and compact: pill options with
+   their labels only (the details are in the thread), the no-merge line in mono. */
+.lead-decision { margin: 0 16px 4px; }
+.lead-decision .sig-decision { padding: 14px; gap: 10px; border-radius: 14px; background: transparent; }
+.lead-decision .sig-decision-head { font-size: 12px; }
+.lead-decision .sig-decision-q { font-size: 15px; }
+.lead-decision .sig-decision-options { gap: 6px; }
+.lead-decision .sig-option { min-height: 32px; padding: 3px 12px 3px 4px; gap: 6px; font-size: 13px; font-weight: 600; }
+.lead-decision .sig-key { width: 22px; height: 22px; font-size: 11px; }
+.lead-decision :is(.sig-option-detail, .sig-option-note) { display: none; }
+.lead-decision .sig-decision-foot { font: 11px/1.5 var(--font-mono); }
 
 .lead-pop-talk { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 4px; overflow-y: auto; max-height: 260px; min-height: 0; flex: 0 1 auto; }
 .lead-pop-talk .bubble { max-width: 92%; }
@@ -92,7 +101,9 @@
 .lead-pop-ask button:disabled { background: var(--surface); color: var(--muted); cursor: default; }
 .lead-pop-err { margin: 6px 16px 0; font-size: 12px; color: var(--danger); }
 
-.lead-pop-actions { display: flex; gap: 8px; padding: 12px 16px 16px; flex-wrap: wrap; }
+.lead-pop-actions { display: flex; gap: 8px; padding: 12px 16px 16px; }
+.lead-kbd + .lead-kbd { margin-left: 0; }
+.lead-kbd.lead-convo { display: inline-grid; place-items: center; width: 24px; padding: 0; }
 .lead-pop-actions button {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 38px; padding: 0 14px; border-radius: 19px; cursor: pointer;
   border: 1px solid var(--border-strong, var(--border)); background: transparent; color: var(--text); font: inherit; font-size: 13px; white-space: nowrap;

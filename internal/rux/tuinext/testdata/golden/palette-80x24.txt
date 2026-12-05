@@ -1,0 +1,24 @@
+  rux  next                                                            ◉ jarvis
+
+
+  ╭──────────────────────────────────────────────────────────────────────────╮
+  │ ›    Ask your lead, or jump anywhere…                                    │
+  │                                                                          │
+  │ NEEDS YOU                                                                │
+  │  ? Decision: Trust the new signing certificate?  jarvis                  │
+  │  ✕ Rebuild docs site                          docs · failed              │
+  │                                                                          │
+  │ GO TO                                                                    │
+  │  ◎ The void                                   home · just you and your … │
+  │  TD Today                                      Today · alt+1             │
+  │  LD Lead                                       Fleet · Lead · alt+2      │
+  │  PR Projects                                   Chat · Projects · Thread… │
+  │  TR Tree                                       Chat · Agents · alt+4     │
+  │  MN Monitor                                    Activity · Host · Load ·… │
+  │  ST Settings                                   Versions · Theme · alt+6  │
+  │                                                                          │
+  │ 9 of 9 · ⏎ open  ⌃⏎ ask lead  ↑↓ move  esc                               │
+  ╰──────────────────────────────────────────────────────────────────────────╯
+
+ ? 1 decision · lead · ctrl+k
+ ⏎ ask  ↑↓ pick  1–9 run  @ workspace  ctrl+k palette  q quit

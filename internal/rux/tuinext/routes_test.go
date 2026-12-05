@@ -39,11 +39,11 @@ func TestTUINextOpensARouteAndMovesAbout(t *testing.T) {
 	}
 	// navigate fills :thread from the route; ".." closes a presented route.
 	m.actions([]termui.Action{{Name: "navigate", Params: map[string]any{"to": "/t/:thread/info"}}})
-	if out = screen(m); !strings.Contains(out, "Details  esc closes") {
+	if out = screen(m); !strings.Contains(out, "Messages /t/t1/info · dialog") {
 		t.Fatalf("the info dialog:\n%s", out)
 	}
 	m.actions([]termui.Action{{Name: "navigate", Params: map[string]any{"to": ".."}}})
-	if out = screen(m); strings.Contains(out, "esc closes") || !strings.Contains(out, "Messages /t/t1 ") {
+	if out = screen(m); strings.Contains(out, "· linkable") || !strings.Contains(out, "Messages /t/t1 ") {
 		t.Fatalf("closed the dialog:\n%s", out)
 	}
 	// ctrl+g lists where to go.

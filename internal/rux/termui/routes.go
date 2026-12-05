@@ -73,10 +73,15 @@ func (c *Ctx) RouteWorkspace(appTheme json.RawMessage, ws wsspec.Workspace, rs *
 	type layer struct {
 		id string
 		o  wsspec.Overlay
+		f  OverlayFrame
 	}
 	var layers []layer
+	var toasts []wsspec.Overlay
 	if r.Content != nil {
-		layers = append(layers, layer{"route", wsspec.Overlay{Kind: kindOfPresent(r.Present), Title: r.Content.Title, Spec: r.Content.Spec}})
+		kind := kindOfPresent(r.Present)
+		// A presented route is linkable: its tag is the workspace and path, its footer says so.
+		layers = append(layers, layer{"route", wsspec.Overlay{Kind: kind, Title: r.Content.Title, Spec: r.Content.Spec},
+			OverlayFrame{Tag: strings.TrimSpace(ws.Name+" "+r.Path) + " · " + kind, Path: r.Path, Esc: "esc cancel"}})
 	}
 	open := rs.Open[:0:0]
 	for _, id := range rs.Open {
@@ -90,9 +95,10 @@ func (c *Ctx) RouteWorkspace(appTheme json.RawMessage, ws wsspec.Workspace, rs *
 		open = append(open, id)
 		if o.Kind == "toast" {
 			rs.Toast = ToastText(o)
+			toasts = append(toasts, o)
 			continue
 		}
-		layers = append(layers, layer{id, o})
+		layers = append(layers, layer{id, o, OverlayFrame{Tag: o.Title + " · " + o.Kind, Esc: "esc close"}})
 	}
 	rs.Open = open
 
@@ -108,7 +114,7 @@ func (c *Ctx) RouteWorkspace(appTheme json.RawMessage, ws wsspec.Workspace, rs *
 	}
 	lines := c.Workspace(appTheme, sw, bw, h, termDark)
 	if drawer != nil {
-		col := c.overlayBox(drawer.id, drawer.o, w-bw, h)
+		col := c.overlayBox(drawer.id, drawer.o, drawer.f, w-bw, h)
 		if drawer.o.Anchor == "start" {
 			lines = side([][]string{col, lines[:]}, []int{w - bw, bw}, 0)
 		} else {
@@ -125,12 +131,26 @@ func (c *Ctx) RouteWorkspace(appTheme json.RawMessage, ws wsspec.Workspace, rs *
 		}
 		top = l.id
 		bx, by, bwid, bh := placeOverlay(l.o, len(l.o.Spec.Elements), w, h)
-		box := c.overlayBox(l.id, l.o, bwid, bh)
+		box := c.overlayBox(l.id, l.o, l.f, bwid, bh)
 		lines = spliceBox(lines, box, bx, by)
 	}
-	// A decision from the thread this route is about: the Decision card in a centered box, on top.
+	// Toasts: the kit's toast box at the bottom right (and rs.Toast for a host's status line).
+	for i := len(toasts) - 1; i >= 0 && h >= 6; i-- {
+		o := toasts[i]
+		text := strings.TrimPrefix(ToastText(o), o.Title+": ")
+		if text == o.Title {
+			text = ""
+		}
+		tw := min(48, w-2)
+		box := c.ToastBox(o.Title, "just now", text, "", [][2]string{{"esc", "dismiss"}}, tw)
+		lines = spliceBox(lines, box, max(w-tw-2, 0), max(h-len(box)-2, 0)) // inside the surface's frame
+		break                                                               // the newest only
+	}
+	// A decision from the thread this route is about: the Decision card in a centered box, on top,
+	// unless the surface already draws that decision in place (a Decision block on that thread, or
+	// its AgentSession): one or the other, never both (web/src/shell/routes.ts decisionOwner).
 	rs.Decision, rs.DecisionThread = nil, ""
-	if id := r.Params["thread"]; id != "" && c.Data != nil {
+	if id := r.Params["thread"]; id != "" && c.Data != nil && !SurfaceShowsDecision(sw, id) {
 		for _, t := range c.Data.Threads() {
 			if t.ID == id && t.Decision != nil && t.Decision.ID != rs.Dismissed {
 				rs.Decision, rs.DecisionThread = t.Decision, id
@@ -213,20 +233,66 @@ func placeOverlay(o wsspec.Overlay, n, w, h int) (int, int, int, int) {
 }
 
 // overlayBox draws an overlay's spec in a framed box (its elements are "ov-<id>/<key>").
-func (c *Ctx) overlayBox(id string, o wsspec.Overlay, w, h int) []string {
+//
+// Dialogs, sheets and drawers get the overlay frame (MessagesNew, Routes): the route tag in the
+// top edge ("Messages /new · sheet"), the title, the content, and a footer bar with what links
+// to it ("/new · linkable") and how to leave ("esc cancel"). Popovers and menus are lists: the
+// tag and the content only.
+func (c *Ctx) overlayBox(id string, o wsspec.Overlay, f OverlayFrame, w, h int) []string {
 	pid := OverlayPrefix + id
-	title := o.Title
-	if o.Kind != "popover" && o.Kind != "menu" {
-		title += "  esc closes"
+	if f.Tag == "" {
+		f.Tag = o.Title
 	}
 	if w < 6 || h < 3 {
 		return box(nil, w, h)
 	}
-	body := c.mark("p:"+pid, c.Panel(pid, wsspec.Panel{Title: o.Title, Spec: o.Spec}, w-4, h-2), w-4)
+	framed := o.Kind != "popover" && o.Kind != "menu" && h >= 8
+	ph := h - 2
+	if framed {
+		ph -= 4 // the title and a blank under it; a blank and the footer
+	}
+	body := c.mark("p:"+pid, c.Panel(pid, wsspec.Panel{Title: o.Title, Spec: o.Spec}, w-4, ph), w-4)
 	for i, l := range body {
 		body[i] = " " + l
 	}
-	return c.frame(title, body, w, h, true)
+	if framed {
+		body = append([]string{" " + c.bold(ansi.Truncate(o.Title, w-4, "…")), ""}, box(body, w-2, ph)...)
+		left := ""
+		if f.Path != "" {
+			left = f.Path + " · linkable"
+		}
+		body = append(body, "", " "+spread(c.muted(left), c.muted(cmpOr(f.Esc, "esc close")), w-4))
+	}
+	return c.frame(f.Tag, body, w, h, true)
+}
+
+// OverlayFrame is what an overlay's frame says: its route tag (in the top edge), the path that
+// links to it (a presented route's; "" for an overlay) and the key that leaves it.
+type OverlayFrame struct{ Tag, Path, Esc string }
+
+// SurfaceShowsDecision is whether a route's surface draws a thread's decision in place: a
+// Decision block on that thread (or following the selection, which the route's :thread sets) or
+// the thread's AgentSession. Then the route doesn't also open it as a dialog: a decision shows
+// one way or the other (web/src/shell/routes.ts decisionOwner). The terminal's Chat doesn't draw
+// decisions, so it doesn't count.
+func SurfaceShowsDecision(sw wsspec.Workspace, thread string) bool {
+	for _, p := range sw.Panels {
+		for _, el := range p.Spec.Elements {
+			switch el.Type {
+			case "Decision":
+				t, _ := el.Props["thread"].(string)
+				_, static := el.Props["question"].(string)
+				if !static && (t == "" || t == "selected" || t == thread) {
+					return true
+				}
+			case "AgentSession":
+				if a, _ := el.Props["agent"].(string); a == "thread/"+thread {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // spliceBox draws box over lines at column x, row y.

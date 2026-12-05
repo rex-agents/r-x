@@ -1,9 +1,6 @@
  rux   1 Today   2 Activity   3 TV   4 Wiki    ◉ lead · watching 3 folders, 4 services                     ● jarvis  v89
 
 ╭─ lead ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│          Your new TV workspace is after Today and Activity. It uses the                                              │
-│          standard components for now:                                                                                │
-│          • top strip: agents working, waiting on you, host load                                                      │
 │          • left: the live map of your lead, projects and threads                                                     │
 │          • middle: running threads with your usage below                                                             │
 │          • right: the last 24 hours, ranked by project                                                               │
@@ -16,11 +13,14 @@
 │ 22:44  ◉ lead                                                                                                        │
 │          One decision is blocking it. (rox-macos manager · 3d)                                                       │
 │          ? Decision · rox-macos manager · 3d                                                                         │
+│                                                                                                                      │
 │          Trust the new signing certificate for auto-update?                                                          │
+│                                                                                                                      │
 │             1  trust it and ship build 412                                                                           │
 │             2  show the diff                                                                                         │
 │             0  not now                                                                                               │
-│          opening a PR is safe · nothing merges · 1-2 answer · 0 declines                                             │
+│                                                                                                                      │
+│          opening a PR is safe · nothing merges                                                                       │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ you ────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ › /approve rox-macos                                                                                                 │

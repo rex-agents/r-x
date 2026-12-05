@@ -1,0 +1,24 @@
+  rux  next                                                            ◉ jarvis
+
+
+  ╭──────────────────────────────────────────────────────────────────────────╮
+  │ › proj                                                                   │
+  │                                                                          │
+  │  ◉ Ask your lead: “proj”   ⏎                                             │
+  │                                                                          │
+  │ GO TO                                                                    │
+  │  PR Projects                Chat · Projects · Threads · alt+3            │
+  │                                                                          │
+  │ 2 of 9 · ⏎ open  ⌃⏎ ask lead  ↑↓ move  esc                               │
+  ╰──────────────────────────────────────────────────────────────────────────╯
+                       2  Why did Rebuild docs site fail?
+                             3  Review the open PRs
+                        4  Why did the last build fail?
+                     5  Summarize what my threads did today
+                            6  Update the docs for…
+
+
+
+
+ ? 1 decision · lead · ctrl+k
+ ⏎ ask  ↑↓ pick  1–9 run  @ workspace  ctrl+k palette  q quit

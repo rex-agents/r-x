@@ -2,6 +2,7 @@ package termui
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -98,13 +99,17 @@ func TestDecisionCard(t *testing.T) {
 		Created: now.Add(-72 * 60 * 60 * 1e9).Format("2006-01-02T15:04:05Z07:00"),
 		Options: []authapi.DecisionOption{{ID: "ship", Label: "Trust it and ship build 412", Action: &authapi.DecisionAction{Type: "open_pr"}}, {ID: "diff", Label: "Show me the certificate diff"}}}
 	got := strings.Join(c.Decision(DecisionCard{Decision: d, Source: "rox-macos manager", Age: DecisionAge(d, now)}, 70), "\n")
+	// TUIKit 08: blank lines between the head, the question, the options and the footnote.
 	want := strings.Join([]string{
 		"? Decision · rox-macos manager · 3d",
+		"",
 		"Trust the new signing certificate for auto-update?",
+		"",
 		"   1  Trust it and ship build 412 (suggested) · opens a PR",
 		"   2  Show me the certificate diff",
 		"   0  Not now",
-		"opening a PR is safe · nothing merges · 1-2 answer · 0 declines",
+		"",
+		"opening a PR is safe · nothing merges",
 	}, "\n")
 	if got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
@@ -118,12 +123,75 @@ func TestDecisionCard(t *testing.T) {
 	if s := DecisionSource(authapi.ThreadSummary{Kind: "manager", Project: "r-x"}, c.Data.Projects()); s != "r-x manager" {
 		t.Errorf("source %q", s)
 	}
-	// The variant API: every variant draws the card for now; the body goes under the question.
+	// Every variant but row draws the body under the question.
 	for _, v := range DecisionVariants {
 		lines := c.Decision(DecisionCard{Decision: d, Source: "rox-macos manager", Age: DecisionAge(d, now), Variant: v, Body: []string{"- old", "+ new"}}, 70)
-		if len(lines) < 4 || lines[1] != "Trust the new signing certificate for auto-update?" || lines[2] != "- old" || lines[3] != "+ new" {
-			t.Errorf("variant %s: %q", v, lines)
+		out := ansi.Strip(strings.Join(lines, "\n"))
+		if v != "row" && !strings.Contains(out, "auto-update?\n- old\n+ new") && !strings.Contains(out, "- old") {
+			t.Errorf("variant %s lacks its body:\n%s", v, out)
 		}
+	}
+}
+
+// The Decision variants (INVENTORY S4) at a card's width and at 80×24's.
+func TestDecisionVariants(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.Ascii)
+	c := NewCtx(fixtureData(), nil)
+	d := &authapi.Decision{ID: "d1", Question: "Trust the new signing certificate for auto-update?",
+		Options: []authapi.DecisionOption{{ID: "ship", Label: "Trust it and ship build 412"}, {ID: "diff", Label: "Show me the certificate diff"}}}
+	short := &authapi.Decision{ID: "d2", Question: "Trust the signing certificate?",
+		Options: []authapi.DecisionOption{{ID: "a", Label: "trust"}, {ID: "b", Label: "diff"}}}
+	perm := &authapi.Decision{ID: "p", Question: PermissionQuestion("home-lab manager"),
+		Options: []authapi.DecisionOption{{ID: "1", Label: "Allow once"}, {ID: "2", Label: "Always allow"}}}
+	var b strings.Builder
+	for _, w := range []int{60, 40} {
+		for _, tc := range []struct {
+			name string
+			dc   DecisionCard
+		}{
+			{"card", DecisionCard{Decision: d, Source: "rox-macos manager", Age: "3d"}},
+			{"inline", DecisionCard{Decision: short, Source: "rox-macos manager", Age: "3d", Variant: "inline"}},
+			{"row", DecisionCard{Decision: d, Source: "rox-macos", Variant: "row"}},
+			{"permission", DecisionCard{Decision: perm, Source: "home-lab manager", Variant: "permission", Decline: "Deny",
+				Tool: "proxmox.node.reboot", Args: []DecisionArg{{"node", "pve-2"}, {"delay", "300s"}}, Risk: "This restarts a machine on your network."}},
+			{"tv", DecisionCard{Decision: d, Source: "rox-macos manager", Age: "3d", Variant: "tv"}},
+			{"answered row", DecisionCard{Decision: short, Variant: "row", Answered: "Answered: trust."}},
+		} {
+			lines := c.Decision(tc.dc, w)
+			fmt.Fprintf(&b, "── %s · %d ──\n", tc.name, w)
+			for _, l := range lines {
+				if lw := ansi.StringWidth(l); lw > w {
+					t.Errorf("%s at %d: a line is %d wide: %q", tc.name, w, lw, ansi.Strip(l))
+				}
+				b.WriteString(strings.TrimRight(ansi.Strip(l), " ") + "\n")
+			}
+			if tc.name == "row" && len(lines) != 1 {
+				t.Errorf("a row is one line: %q", lines)
+			}
+		}
+	}
+	golden(t, "decision-variants", b.String())
+}
+
+// A static permission names a tool, and answers 1 once, 2 always, 0 deny.
+func TestPermissionDecisionBlock(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.Ascii)
+	c := NewCtx(fixtureData(), nil)
+	ws := signalDoc(t, `{"root":{"type":"Decision","props":{"variant":"permission","source":"home-lab manager","tool":"proxmox.node.reboot",
+	  "args":[{"name":"node","value":"pve-2"}],"risk":"This restarts a machine."},"on":{"answer":{"action":"askAgent","params":{"prompt":"ok"}}}}}`)
+	out := ansi.Strip(strings.Join(c.Workspace(nil, ws, 80, 20, true), "\n"))
+	for _, want := range []string{"╭─ permission", "◆ hl home-lab wants to call a tool", "proxmox.node.reboot", "node: pve-2", "This restarts a machine.", "1  allow once   2  always allow   0  deny"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	c.Focus = c.Focusables()[0]
+	ok, acts := c.Key("2")
+	if !ok || len(acts) != 1 || acts[0].Name != "askAgent" {
+		t.Fatalf("2 always: %v %v", ok, acts)
+	}
+	if out := ansi.Strip(strings.Join(c.Workspace(nil, ws, 80, 20, true), "\n")); !strings.Contains(out, "answered: Always allow") {
+		t.Errorf("answered:\n%s", out)
 	}
 }
 
@@ -206,5 +274,13 @@ func TestStaticDecisionDeclines(t *testing.T) {
 	ok, acts := c.Key("0")
 	if !ok || len(acts) != 1 || acts[0].Name != "askAgent" {
 		t.Fatalf("decline: %v %v", ok, acts)
+	}
+}
+
+func TestMonogramDomains(t *testing.T) {
+	for in, want := range map[string]string{"chrisdmacrae.com": "CM", "rux.dev": "RU", "my-site.io": "MS", "rox-macos": "RM", "r-x": "RX", "home-lab": "HL"} {
+		if got := Monogram(in); got != want {
+			t.Errorf("Monogram(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

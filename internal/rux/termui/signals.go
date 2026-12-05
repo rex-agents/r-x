@@ -24,6 +24,7 @@ package termui
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -174,18 +175,26 @@ type DecisionCard struct {
 	Decision *authapi.Decision
 	Source   string // who asks: "rox-macos manager", "lead", a thread's title
 	Age      string // how long it has waited: "3d" (DecisionAge)
-	Decline  string // the 0 option's label; "Not now" when empty
-	Hint     string // the key hint at the bottom; "1-N answer · 0 declines" when empty
+	Decline  string // the 0 option's label; "Not now" when empty ("Deny" for a permission)
+	Hint     string // keys added after the footnote ("esc later"); none when empty
 	Answered string // what the answer did; replaces the options
-	Rule     bool   // a --needs rule above it (when it sits under other content)
+	Rule     bool   // a --needs rule above it, and no blank lines (it sits under other content)
 	// Variant is the frame (web/src/ds/signals.tsx DecisionVariant): "card" (or ""), "inline"
-	// (in a conversation), "row" (a one-line notice), "permission" (a tool asking to run) or
-	// "tv". Today every variant draws the card; stream D fills them in.
+	// (in a conversation: the options on one row), "row" (a one-line notice), "permission" (a
+	// tool asking to run: TUIKit 16's warning box) or "tv" (the card: the terminal has no
+	// 10-foot form).
 	Variant string
 	// Body is drawn between the question and the options, already styled and at most w wide: a
-	// suggested edit's diff, a permission's tool and arguments.
+	// suggested edit's diff, a permission's extra detail.
 	Body []string
+	// A permission's request: the tool, its arguments and what it does (drawn in --needs).
+	Tool string
+	Args []DecisionArg
+	Risk string
 }
+
+// DecisionArg is a permission's argument.
+type DecisionArg struct{ Name, Value string }
 
 // DecisionVariants are the Variant values.
 var DecisionVariants = []string{"card", "inline", "row", "permission", "tv"}
@@ -236,45 +245,81 @@ func DecisionKey(k string, d *authapi.Decision) (option string, decline, ok bool
 	return d.Options[n-1].ID, false, true
 }
 
-// Decision draws the one decision treatment: "? Decision · source · age", the question, the
-// options numbered 1-9 (the suggested one, else the first, highlighted), 0 to decline, and the
-// footnote with the keys.
+// Decision draws a decision in its variant's frame (DecisionCard.Variant): the one treatment,
+// "? Decision · source · age", the question, the options numbered 1-9 (the suggested one, else
+// the first, highlighted) and 0 to decline. Nothing ever merges from a decision.
 func (c *Ctx) Decision(dc DecisionCard, w int) []string {
-	d := dc.Decision
-	if d == nil {
+	if dc.Decision == nil {
 		return nil
 	}
 	w = max(w, 12)
-	needs := c.fg(c.Theme.Needs)
-	var out []string
-	if dc.Rule {
-		out = append(out, needs.Render(strings.Repeat("─", w)))
+	switch dc.Variant {
+	case "inline":
+		return c.decisionInline(dc, w)
+	case "row":
+		return []string{c.decisionRow(dc, w)}
+	case "permission":
+		return c.decisionPermission(dc, w)
 	}
-	head := needs.Render("?") + " " + c.bold("Decision")
+	return c.decisionCard(dc, w)
+}
+
+// decisionPrimary is the highlighted option: the suggested one, else the first.
+func decisionPrimary(d *authapi.Decision) int {
+	for i, o := range d.Options {
+		if o.ID == d.Default && i < 9 {
+			return i
+		}
+	}
+	return 0
+}
+
+// keyCell is a numbered option's key, " 1 ": on the selection fill when it's the highlighted
+// one (reverse video when the theme's colors aren't known).
+func (c *Ctx) keyCell(k string, hi bool) string {
+	st := lipgloss.NewStyle().Bold(true)
+	if hi {
+		if c.Theme.Selection != nil {
+			st = st.Foreground(c.Theme.Text).Background(c.Theme.Selection)
+		} else {
+			st = st.Reverse(true)
+		}
+	}
+	return st.Render(" " + k + " ")
+}
+
+func (c *Ctx) decisionHead(dc DecisionCard, w int) string {
+	head := c.fg(c.Theme.Needs).Render("?") + " " + c.bold("Decision")
 	if meta := strings.Join(nonEmpty(dc.Source, dc.Age), " · "); meta != "" {
 		head += " " + c.muted("· "+meta)
 	}
-	out = append(out, ansi.Truncate(head, w, "…"))
+	return ansi.Truncate(head, w, "…")
+}
+
+// decisionCard is the card (TUIKit 08): the head, the question, one option a line, then the
+// footnote, with a blank line between (none when Rule: under other content).
+func (c *Ctx) decisionCard(dc DecisionCard, w int) []string {
+	d := dc.Decision
+	gap := func(out []string) []string {
+		if dc.Rule {
+			return out
+		}
+		return append(out, "")
+	}
+	var out []string
+	if dc.Rule {
+		out = append(out, c.fg(c.Theme.Needs).Render(strings.Repeat("─", w)))
+	}
+	out = gap(append(out, c.decisionHead(dc, w)))
 	out = append(out, wrap(c.bold(d.Question), w)...)
 	for _, l := range dc.Body {
 		out = append(out, ansi.Truncate(l, w, "…"))
 	}
+	out = gap(out)
 	if dc.Answered != "" {
 		return append(out, wrap(c.muted(dc.Answered), w)...)
 	}
-	primary := 0
-	for i, o := range d.Options {
-		if o.ID == d.Default && i < 9 {
-			primary = i
-		}
-	}
-	chip := func(k string, hi bool) string {
-		st := lipgloss.NewStyle().Bold(true)
-		if hi {
-			st = st.Reverse(true)
-		}
-		return st.Render(" " + k + " ")
-	}
+	primary := decisionPrimary(d)
 	n := min(len(d.Options), 9)
 	for i := 0; i < n; i++ {
 		o := d.Options[i]
@@ -285,21 +330,232 @@ func (c *Ctx) Decision(dc DecisionCard, w int) []string {
 		if o.Action != nil && o.Action.Type == "open_pr" {
 			label += c.muted(" · opens a PR")
 		}
-		out = append(out, "  "+chip(fmt.Sprint(i+1), i == primary)+" "+ansi.Truncate(label, w-6, "…"))
+		out = append(out, "  "+c.keyCell(fmt.Sprint(i+1), i == primary)+" "+ansi.Truncate(label, w-6, "…"))
 	}
 	if extra := len(d.Options) - n; extra > 0 {
 		out = append(out, c.muted(fmt.Sprintf("  (%d more in the conversation)", extra)))
 	}
-	out = append(out, "  "+chip("0", false)+" "+c.muted(cmpOr(dc.Decline, "Not now")))
-	hint := dc.Hint
-	if hint == "" {
-		keys := "1"
-		if n > 1 {
-			keys = fmt.Sprintf("1-%d", n)
-		}
-		hint = keys + " answer · 0 declines"
+	out = append(out, "  "+c.keyCell("0", false)+" "+c.muted(cmpOr(dc.Decline, "Not now")))
+	foot := DecisionFootnote
+	if dc.Hint != "" {
+		foot += " · " + dc.Hint
 	}
-	return append(out, c.muted(ansi.Truncate(DecisionFootnote+" · "+hint, w, "…")))
+	return append(gap(out), c.muted(ansi.Truncate(foot, w, "…")))
+}
+
+// decisionInline is a decision in a conversation's stream (TUIChat): no frame, the options on
+// one row ("1 trust  2 diff  0 not now"), wrapped when they don't fit.
+func (c *Ctx) decisionInline(dc DecisionCard, w int) []string {
+	d := dc.Decision
+	out := []string{c.decisionHead(dc, w)}
+	out = append(out, wrap(c.bold(d.Question), w)...)
+	for _, l := range dc.Body {
+		out = append(out, ansi.Truncate(l, w, "…"))
+	}
+	if dc.Answered != "" {
+		return append(out, wrap(c.muted(dc.Answered), w)...)
+	}
+	primary := decisionPrimary(d)
+	var parts []string
+	for i, o := range d.Options {
+		if i >= 9 {
+			break
+		}
+		parts = append(parts, c.keyCell(fmt.Sprint(i+1), i == primary)+" "+o.Label)
+	}
+	parts = append(parts, c.keyCell("0", false)+" "+c.muted(cmpOr(dc.Decline, "Not now")))
+	return append(out, optionRows(parts, w)...)
+}
+
+// optionRows lays numbered options out in a row, two spaces apart, wrapping when they don't fit.
+func optionRows(parts []string, w int) []string {
+	var out []string
+	line := ""
+	for _, p := range parts {
+		switch {
+		case line == "":
+			line = p
+		case ansi.StringWidth(line)+2+ansi.StringWidth(p) > w:
+			out = append(out, ansi.Truncate(line, w, "…"))
+			line = p
+		default:
+			line += "  " + p
+		}
+	}
+	return append(out, ansi.Truncate(line, w, "…"))
+}
+
+// decisionRow is a decision as one line (a notice): "? question · source   1 option  0 not now".
+func (c *Ctx) decisionRow(dc DecisionCard, w int) string {
+	d := dc.Decision
+	lead := c.fg(c.Theme.Needs).Render("?") + " "
+	if dc.Answered != "" {
+		return ansi.Truncate(lead+d.Question+c.muted(" · "+dc.Answered), w, "…")
+	}
+	// The suggested option with its label and the decline, else only their keys: whichever leaves
+	// the question room.
+	decline := c.keyCell("0", false) + " " + c.muted(cmpOr(dc.Decline, "Not now"))
+	rights := []string{decline, c.keyCell("0", false)}
+	if len(d.Options) > 0 {
+		p := decisionPrimary(d)
+		k := c.keyCell(fmt.Sprint(p+1), true)
+		rights = []string{k + " " + d.Options[p].Label + "  " + decline, k + " " + d.Options[p].Label, k + " " + c.keyCell("0", false)}
+	}
+	q := d.Question
+	if dc.Source != "" {
+		q += c.muted(" · " + dc.Source)
+	}
+	want := min(ansi.StringWidth(q), 24)
+	right := rights[len(rights)-1]
+	for _, r := range rights {
+		if w-2-ansi.StringWidth(r)-2 >= want {
+			right = r
+			break
+		}
+	}
+	room := w - 2 - ansi.StringWidth(right) - 2
+	if room < 6 {
+		return ansi.Truncate(lead+q, w, "…")
+	}
+	q = ansi.Truncate(q, room, "…")
+	return lead + q + strings.Repeat(" ", max(w-2-ansi.StringWidth(q)-ansi.StringWidth(right), 2)) + right
+}
+
+// askerMark is the mark and name of who asks, from its source: "◆ hl", "home-lab" for
+// "home-lab manager"; "◉", "lead" for the lead; a waiting thread's mark otherwise.
+func (c *Ctx) askerMark(source string) (mark, who string) {
+	switch {
+	case source == "lead" || source == "":
+		return c.AgentMark(LevelLead, ""), cmpOr(source, "lead")
+	case strings.HasSuffix(source, " manager"):
+		name := strings.TrimSuffix(source, " manager")
+		return c.AgentMark(LevelManager, "") + " " + c.fg(c.agentColor()).Render(strings.ToLower(Monogram(name))), name
+	}
+	return c.AgentMark(LevelThread, StatusWaiting), source
+}
+
+func (c *Ctx) agentColor() lipgloss.TerminalColor {
+	if c.Theme.Agent != nil {
+		return c.Theme.Agent
+	}
+	return c.Theme.Success
+}
+
+var domainTLD = regexp.MustCompile(`\.[a-z]{2,6}$`)
+
+// Monogram is a name's two letters: "home-lab" → "HL", "rox-macos" → "RM", "r-x" → "RX". A
+// domain drops its TLD, and a long one-word domain takes its first and middle letters:
+// "chrisdmacrae.com" → "CM" (web/src/ds/signalsModel.ts monogram is the same rule).
+func Monogram(name string) string {
+	f := strings.FieldsFunc(name, func(r rune) bool { return r == '-' || r == '_' || r == ' ' || r == '.' || r == '/' })
+	if domainTLD.MatchString(strings.ToLower(strings.TrimSpace(name))) && len(f) > 1 {
+		f = f[:len(f)-1]
+		if w := []rune(f[0]); len(f) == 1 && len(w) >= 8 {
+			return strings.ToUpper(string([]rune{w[0], w[len(w)/2]}))
+		}
+	}
+	var out []rune
+	for _, p := range f {
+		if r := []rune(p); len(r) > 0 {
+			out = append(out, r[0])
+		}
+		if len(out) == 2 {
+			break
+		}
+	}
+	if len(out) < 2 {
+		r := []rune(strings.Join(f, ""))
+		out = r[:min(2, len(r))]
+	}
+	return strings.ToUpper(string(out))
+}
+
+// PermissionQuestion is a permission's question when it has none of its own.
+func PermissionQuestion(source string) string {
+	return cmpOr(source, "An agent") + " wants to call a tool"
+}
+
+// PermissionOptions are a permission's answers when it names none (0 is "Deny").
+var PermissionOptions = []string{"Allow once", "Always allow"}
+
+// decisionPermission is a tool asking to run (TUIKit 16): a --needs box titled "permission",
+// who asks, the tool (a service), its arguments, what it does, then 1 once · 2 always · 0 deny.
+func (c *Ctx) decisionPermission(dc DecisionCard, w int) []string {
+	d := dc.Decision
+	needs := c.fg(c.Theme.Needs)
+	mark, who := c.askerMark(dc.Source)
+	iw := max(w-4, 8)
+	var body []string
+	if dc.Tool != "" {
+		body = append(body, ansi.Truncate(mark+" "+c.bold(who)+" wants to call a tool", iw, "…"))
+		if q := d.Question; q != "" && q != PermissionQuestion(dc.Source) {
+			body = append(body, wrap(c.bold(q), iw)...)
+		}
+		svc := c.Theme.Service
+		if svc == nil {
+			svc = c.Theme.Info
+		}
+		body = append(body, "", ansi.Truncate(c.fg(svc).Render(dc.Tool), iw, "…"))
+		aw := 0
+		for _, a := range dc.Args {
+			aw = max(aw, ansi.StringWidth(a.Name)+2)
+		}
+		for _, a := range dc.Args {
+			k := a.Name + ":"
+			body = append(body, ansi.Truncate(c.muted("  "+k+strings.Repeat(" ", aw-ansi.StringWidth(k)))+a.Value, iw, "…"))
+		}
+	} else {
+		body = append(body, ansi.Truncate(mark+" "+c.bold(who), iw, "…"))
+		body = append(body, wrap(c.bold(d.Question), iw)...)
+	}
+	for _, l := range dc.Body {
+		body = append(body, ansi.Truncate(l, iw, "…"))
+	}
+	if dc.Risk != "" {
+		body = append(body, "")
+		for _, l := range wrap(dc.Risk, iw) {
+			body = append(body, needs.Render(l))
+		}
+	}
+	body = append(body, "")
+	if dc.Answered != "" {
+		body = append(body, wrap(c.muted(dc.Answered), iw)...)
+	} else {
+		primary := decisionPrimary(d)
+		var parts []string
+		for i, o := range d.Options {
+			if i >= 9 {
+				break
+			}
+			parts = append(parts, c.keyCell(fmt.Sprint(i+1), i == primary)+" "+strings.ToLower(o.Label))
+		}
+		parts = append(parts, c.keyCell("0", false)+" "+strings.ToLower(cmpOr(dc.Decline, "Deny")))
+		body = append(body, optionRows(parts, iw)...)
+	}
+	return c.toneBox("permission", body, w, c.Theme.Needs)
+}
+
+// toneBox is a rounded box w wide in a color with its title set into the top edge, the kit's
+// Box (termui/kit imports termui, so the blocks here draw its look themselves). The body is w-4
+// wide: a space each side.
+func (c *Ctx) toneBox(title string, body []string, w int, col lipgloss.TerminalColor) []string {
+	if w < 6 {
+		return box(body, w, len(body))
+	}
+	if col == nil {
+		col = c.Theme.Border
+	}
+	edge := c.fg(col)
+	top := edge.Render("╭" + strings.Repeat("─", w-2) + "╮")
+	if title != "" {
+		t := ansi.Truncate(title, w-6, "…")
+		top = edge.Render("╭─ ") + edge.Bold(true).Render(t) + edge.Render(" "+strings.Repeat("─", max(w-5-ansi.StringWidth(t), 0))+"╮")
+	}
+	out := []string{top}
+	for _, l := range body {
+		out = append(out, edge.Render("│")+" "+fit(l, w-4)+" "+edge.Render("│"))
+	}
+	return append(out, edge.Render("╰"+strings.Repeat("─", w-2)+"╯"))
 }
 
 // ---- The catalog blocks ----
@@ -376,15 +632,46 @@ func renderAgentMark(c *Ctx, n *node, w, h int) []string {
 // decisionOf is the decision a Decision block shows: its own (question and options), or a live
 // thread's (thread: an id, "selected" or omitted, or "next", the oldest waiting anywhere).
 func (c *Ctx) decisionOf(n *node) (dc DecisionCard, thread string) {
-	if q := str(n.p, "question"); q != "" {
+	variant := str(n.p, "variant")
+	perm := variant == "permission"
+	var args []DecisionArg
+	if perm {
+		as, _ := n.p["args"].([]any)
+		for _, a := range as {
+			m, _ := a.(map[string]any)
+			args = append(args, DecisionArg{Name: str(m, "name"), Value: str(m, "value")})
+		}
+	}
+	look := func(dc DecisionCard) DecisionCard {
+		dc.Variant = variant
+		if perm {
+			dc.Tool, dc.Args, dc.Risk = str(n.p, "tool"), args, str(n.p, "risk")
+		}
+		return dc
+	}
+	tool := str(n.p, "tool")
+	if q := str(n.p, "question"); q != "" || (perm && tool != "") {
+		source := str(n.p, "source")
+		if q == "" {
+			q = PermissionQuestion(source)
+		}
 		d := &authapi.Decision{ID: "static", Question: q}
 		opts, _ := n.p["options"].([]any)
 		for i, o := range opts {
 			m, _ := o.(map[string]any)
 			d.Options = append(d.Options, authapi.DecisionOption{ID: fmt.Sprint(i + 1), Label: str(m, "label"), Detail: str(m, "detail")})
 		}
-		return DecisionCard{Decision: d, Source: str(n.p, "source"), Age: str(n.p, "age"), Decline: str(n.p, "declineLabel"),
-			Answered: c.State.Str("/decisions/" + sessionKey(n))}, ""
+		decline := str(n.p, "declineLabel")
+		if perm && len(d.Options) == 0 {
+			for i, l := range PermissionOptions {
+				d.Options = append(d.Options, authapi.DecisionOption{ID: fmt.Sprint(i + 1), Label: l})
+			}
+		}
+		if perm {
+			decline = cmpOr(decline, "Deny")
+		}
+		return look(DecisionCard{Decision: d, Source: source, Age: str(n.p, "age"), Decline: decline,
+			Answered: c.State.Str("/decisions/" + sessionKey(n))}), ""
 	}
 	var t authapi.ThreadSummary
 	var ok bool
@@ -401,7 +688,7 @@ func (c *Ctx) decisionOf(n *node) (dc DecisionCard, thread string) {
 	if c.Data != nil {
 		projects, now = c.Data.Projects(), c.Data.Now()
 	}
-	return DecisionCard{Decision: t.Decision, Source: DecisionSource(t, projects), Age: DecisionAge(t.Decision, now)}, t.ID
+	return look(DecisionCard{Decision: t.Decision, Source: DecisionSource(t, projects), Age: DecisionAge(t.Decision, now)}), t.ID
 }
 
 // nextDecision is the thread whose decision has waited longest.
@@ -453,7 +740,10 @@ func keyDecision(c *Ctx, n *node, k string) (bool, []Action) {
 	i := int(k[0] - '1')
 	c.State.Set(path, "answered: "+dc.Decision.Options[i].Label)
 	opts, _ := n.p["options"].([]any)
-	m, _ := opts[i].(map[string]any)
+	var m map[string]any
+	if i < len(opts) { // a permission's default answers have no actions
+		m, _ = opts[i].(map[string]any)
+	}
 	var acts []Action
 	if b, ok := m["action"].(map[string]any); ok {
 		if name, _ := b["action"].(string); name != "" {

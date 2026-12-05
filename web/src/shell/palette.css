@@ -1,0 +1,70 @@
+/* The ⌘K palette (CommandBar.tsx), after the Lead artboard: 680px on the popover material with
+   the lead's mint ring, over the shared scrim (ds/overlay.css .ov-scrim). Tokens only. */
+
+.pal-scrim { padding-top: max(10vh, 16px); }
+.pal {
+  outline: none; width: min(680px, 100%); max-height: calc(100dvh - 10vh - 32px); display: flex; flex-direction: column; box-sizing: border-box;
+  border-radius: 18px; overflow: hidden; color: var(--text);
+  background: var(--material-popover); border: 1px solid var(--border); box-shadow: var(--shadow-sheet), var(--ring-lead);
+  backdrop-filter: blur(var(--material-popover-blur)); -webkit-backdrop-filter: blur(var(--material-popover-blur));
+}
+.pal[data-entering] { animation: motion-toast-in 260ms cubic-bezier(.2, .8, .2, 1); }
+.pal-dialog { outline: none; display: flex; flex-direction: column; min-height: 0; flex: 1; }
+
+.pal-head { flex: none; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+.pal-head[data-mode="ask"] { align-items: flex-start; }
+.pal-head .ds-field { flex: 1; }
+.pal-head .ds-input, .pal-head .ds-textarea {
+  height: 36px; min-height: 36px; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: 17px; color: var(--text);
+}
+.pal-head .ds-textarea { height: auto; min-height: 72px; resize: none; padding-top: 6px; }
+.pal-head :is(.ds-input, .ds-textarea)[data-focused] { box-shadow: none; }
+.pal-esc {
+  flex: none; height: 28px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--border); background: transparent;
+  color: var(--muted); font: 11px/1 var(--font-mono); cursor: pointer;
+}
+.pal-esc:hover { color: var(--text); }
+
+.pal-body { flex: 1; min-height: 0; max-height: 520px; overflow-y: auto; padding: 8px; }
+.pal-eyebrow {
+  display: block; padding: 12px 12px 6px; color: var(--muted); font-size: 12px; letter-spacing: .05em; text-transform: var(--eyebrow-case, uppercase);
+}
+.pal-row {
+  display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 6px 12px; box-sizing: border-box; border-radius: 12px;
+  font-size: 15px; cursor: pointer;
+}
+.pal-row[data-active] { background: var(--hover); }
+.pal-row[data-kind="ask"] { min-height: 48px; }
+.pal-mark { flex: none; width: 28px; height: 28px; display: grid; place-items: center; }
+.pal-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pal-label { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pal-row[data-kind="ask"] .pal-label, .pal-row[data-kind="design"] .pal-label { font-weight: 400; }
+.pal-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pal-sub[data-mono] { font: 11px/1.5 var(--font-mono); }
+.pal-trail { flex: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.pal-row[data-kind="ask"] .pal-trail { font-family: var(--font-mono); }
+.pal-key { flex: none; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--border); color: var(--muted); font: 11px/1.4 var(--font-mono); }
+.pal-lead { width: 28px; height: 28px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--agent-ring); display: grid; place-items: center; }
+.pal-lead span { width: 8px; height: 8px; border-radius: 50%; background: var(--agent); }
+.pal-src { width: 28px; height: 28px; box-sizing: border-box; border-radius: 8px; border: 1px solid var(--border-strong); color: var(--muted); display: grid; place-items: center; }
+.pal-needs-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--needs); }
+.pal-empty { margin: 0; padding: 18px 12px; color: var(--muted); font-size: 14px; }
+
+.pal-agent { display: flex; flex-direction: column; gap: 6px; padding: 0 4px 6px; }
+.pal-agent .pal-eyebrow { padding-bottom: 0; }
+.pal-agent-by { display: flex; align-items: center; gap: 8px; padding: 0 12px; font-size: 12px; color: var(--muted); }
+.pal-agent-by b { color: var(--text); font-weight: 600; }
+.pal-agent-text {
+  margin: 0 12px; padding: 10px 14px; border-radius: var(--radius-bubble-tail, 6px) 16px 16px 16px; background: var(--surface-2); border: 1px solid var(--border);
+  font-size: 14px; line-height: 1.5; color: color-mix(in oklab, var(--text) 88%, var(--muted)); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+
+.pal-ask { padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 10px; }
+
+.pal-foot {
+  flex: none; display: flex; gap: 16px; padding: 10px 16px; border-top: 1px solid var(--border);
+  color: var(--muted); font: 11px/1.4 var(--font-mono); white-space: nowrap; overflow: hidden;
+}
+.pal-host { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+.pal-host-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--agent); }
+@media (max-width: 560px) { .pal-foot span:nth-child(n+3):not(.pal-host) { display: none; } }

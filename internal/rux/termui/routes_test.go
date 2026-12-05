@@ -34,7 +34,10 @@ func routeFrame(t *testing.T, c *Ctx, rs *RouteState, w, h int) string {
 func TestRoutesDrawTheirSurface(t *testing.T) {
 	lipgloss.SetColorProfile(termenv.Ascii)
 	c := NewCtx(fixtureData(), nil)
-	for _, tc := range []struct{ path, pattern string; want []string }{
+	for _, tc := range []struct {
+		path, pattern string
+		want          []string
+	}{
 		{"/", "/", []string{"No conversation open"}},
 		{"/t/t1", "/t/:thread", []string{"Conversation", "Fix the login bug"}},
 		{"/t/t1/files", "/t/:thread/files", []string{"Files", "Editor", "Shell"}},
@@ -63,7 +66,7 @@ func TestRouteOverlaysTakeTheirTerminalForms(t *testing.T) {
 	rs := &RouteState{Path: "/t/t1/info"}
 	out := routeFrame(t, c, rs, 140, 40)
 	routeFrame(t, c, rs, 140, 40)
-	if rs.Resolved.Present != "dialog" || !strings.Contains(out, "Details  esc closes") || !strings.Contains(out, "Conversation") {
+	if rs.Resolved.Present != "dialog" || !strings.Contains(out, "Messages /t/t1/info · dialog") || !strings.Contains(out, "/t/t1/info · linkable") || !strings.Contains(out, "esc cancel") || !strings.Contains(out, "Conversation") {
 		t.Fatalf("the info dialog over the conversation:\n%s", out)
 	}
 	for _, f := range c.Focusables() {
