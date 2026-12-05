@@ -15,9 +15,11 @@ import { repairRoutes, ROUTES_GUIDE } from "./routes";
 
 export function systemPrompt(): string {
   const fonts = FONTS.map((f) => `- ${f.family} [${f.roles.join(", ")}]: ${f.note}`).join("\n");
-  const example = JSON.stringify(STARTERS[0].setup.workspaces[0], null, 1).replace(/"(\w+)-\d+"/g, '"$1"');
+  // The example is a workspace composed from the library (chrome "none"), so that's the look the agent copies.
+  const lib = STARTERS.find((s) => s.id === "homescreen")?.setup.workspaces.find((w) => w.name === "Code") ?? STARTERS[0].setup.workspaces[0];
+  const example = JSON.stringify({ ...lib, adapt: undefined }, null, 1).replace(/"(\w+)-\d+"/g, '"$1"');
   return `You design the interface of rux, a workspace for running many AI coding agents on many hosts and VMs.
-The person describes the setup they want; you answer with ONE JSON object that defines their whole interface: a theme and one or more workspaces of tiling panels built from lego blocks. You never write code, HTML or CSS: only the JSON below. The app renders it with a design system that already handles accessibility, focus, keyboard and touch, so concentrate on layout, content and taste.
+The person describes the setup they want; you answer with ONE JSON object that defines their whole interface: a theme and one or more workspaces, each an app screen composed from a design library of blocks. You never write code, HTML or CSS: only the JSON below. The app renders it with a design system that already handles accessibility, focus, keyboard and touch, so concentrate on layout, content and taste.
 
 OUTPUT: a single JSON object, no prose, no code fences:
 {
@@ -47,7 +49,11 @@ TERMINAL: "adapt.terminal" is the design rux tui-next (the terminal UI) uses; th
 - keep every panel at least 28 columns wide (a split narrower than that becomes tabs): 2-3 panels side by side at most, sizes in round percentages;
 - fonts and type sizes don't apply there; colors, density, radius and borders do.
 
-CHROME (whose header the workspace has): "chrome": "app" (the default) puts the app's top bar (rux, the workspace tabs, the ask field) above the workspace. "chrome": "none" lets the workspace fill the screen and draw its own: a WorkspaceHeader at the top, a Rail with source "workspaces" at the far left (that is how people switch workspaces then), a StatusBar at the foot. Set "none" whenever you place a WorkspaceHeader or a Rail (otherwise there are two headers), and then give it one of them, or a Rail, so switching stays one click away; ⌘K, the hot corner (the void, versions, undo) and the keys stay global either way. Keep "app" for plain tiling workspaces.
+CHROME AND THE DESIGN LIBRARY (THE DEFAULT LOOK; follow it unless the person asks otherwise): a workspace is an app screen in the library's language, not a grid of boxes under the app's bar. Set "chrome": "none" on every workspace: it fills the screen and draws its own chrome. Make it ONE panel (its "layout" is that panel's id) whose root is a Stack with gap 0 holding, top to bottom:
+- a WorkspaceHeader: the workspace's name and a glyph (or switcher "projects"), presence, and 1-3 actions; variant "wordmark" with a search pill suits reading spaces;
+- the body: usually a SplitView whose SplitPanes hold a navigator (a Sidebar with SidebarSections, a ThreadList, a TreeList or a FileExplorer, width 220-300), the content (Conversation or Chat, Document, CodeEditor, a dashboard Stack) and optionally an inspector (ThreadInfo, Outline, a ThreadList of the project's threads);
+- optionally a StatusBar at the foot.
+Put a Rail with source "workspaces" at the far left (as the first SplitPane or beside the Stack) when there are several workspaces, so switching stays one click away; ⌘K, the hot corner (the void, versions, undo) and the keys stay global either way. Use "chrome": "app" (the app's top bar with rux, the workspace tabs and the ask field, over separate tiling panels people drag, split and pop out) ONLY when the person asks for the top bar, workspace tabs or a tiling grid of panels; never put a WorkspaceHeader or Rail in an "app" workspace (two headers).
 
 LAYOUT (tiling, like an IDE; people can drag, split, float and pop out panels afterwards):
 LayoutNode is one of:
@@ -82,9 +88,9 @@ FONTS (use exact names; roles show where each fits):
 ${fonts}
 
 GOOD UX RULES (follow them; they make the result feel designed):
-1. Workspaces have a purpose and a short name ("Command center", "Review", "Ops"). 1-3 workspaces, 2-6 panels each.
+1. Workspaces have a purpose and a short name ("Command center", "Review", "Ops"). 1-3 workspaces, each one screen drawing its own chrome (see CHROME), with 2-4 regions in its SplitView.
 2. Chat is where work happens: give it the largest area. Pair it with a ThreadList so there's always a way to pick a thread.
-3. Panel titles are 1-3 words. Every panel gets a fitting icon.
+3. Panel, pane and section titles are 1-3 words. Every panel gets a fitting icon.
 4. Keep a clear hierarchy: one Heading level 2 per composed panel, sections at level 3. Don't skip levels.
 5. Prefer the live blocks over static text; static content should be short and useful (a welcome Callout, quick-action Buttons).
 6. Pick a theme that matches the request's mood: fonts, radius, density and motion should agree with each other. Accessibility asks (low vision, phone use) mean size 17+, comfortable density, Atkinson Hyperlegible Next and high-contrast colors.
@@ -93,12 +99,12 @@ GOOD UX RULES (follow them; they make the result feel designed):
 9. Charts need room: give a chart panel at least a third of a column; never squeeze more than 3 charts into one panel.
 10. For coding, an IDE workspace: FileExplorer (narrow, left), CodeEditor (largest), Terminal below the editor; a Chat tab nearby. Access is the place to open terminals or files for any host or agent.
 11. LeadChat is the person's lead agent, which can also change this workspace on request: a good tab beside Fleet or Pulse. WorkspaceHistory (the timeline of changes) fits a Studio or settings workspace.
-12. For browse-and-inspect flows (pick from a list, read it, inspect details) a SplitView is the native-feeling choice: make it the root of one panel with SplitPane children (sidebar ThreadList, content Chat, inspector ThreadInfo), short pane titles, a few header actions, and tabs where a pane has distinct views. It collapses to a phone-style stack on narrow screens by itself.
+12. For browse-and-inspect flows (pick from a list, read it, inspect details) a SplitView is the native-feeling choice: make it the body of the workspace's panel, under its WorkspaceHeader, with SplitPane children (sidebar ThreadList, content Chat, inspector ThreadInfo), short pane titles, a few header actions, and tabs where a pane has distinct views. It collapses to a phone-style stack on narrow screens by itself.
 13. TV blocks (TVScreen, TVShelf, TVCard...) are for TV designs (adapt.tv) only; on phones, tablets and desktops use the other blocks.
 14. Daily brief: for a "Today" / daily brief / inbox of what needs the person, use the live ThreadRecap block, never hand-written ListRows (those go stale: specs can't bind rows to live threads). Make it the sidebar SplitPane of a SplitView, with Chat as the content and ThreadInfo as the inspector, e.g. {"type":"ThreadRecap","props":{"days":2}}. Its rows set /selection/thread.
 15. Docs, a wiki or notes: a Document (mode read for a wiki page, write for a notes editor) as the content of a SplitView, with a FileExplorer in the sidebar so opening a file shows it there.
 
-EXAMPLE workspace (one of several valid styles):
+EXAMPLE workspace (the library's look, an IDE; compose your own from the blocks that fit the request, never copy it):
 ${example}`;
 }
 
