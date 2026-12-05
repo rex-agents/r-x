@@ -11,6 +11,50 @@ way. What tui-next doesn't do yet is listed under [Not yet](#not-yet).
 Set `RUX_AUTHORITY_URL` to open it on an authority other than the local one. `--paint` fills the
 theme's own background instead of keeping the terminal's.
 
+## The void and the lead chat
+
+Bare `rux tui-next` (and bare `rux` with `RUX_TUI=next`) opens on **the void**, the terminal's
+home, rather than on a workspace. It's the terminal counterpart of the web home:
+
+- **Your agent**: the lead's presence line (awake, working, waiting on you, or asleep until your
+  first message), and the authority and workspace version at the top right.
+- **A composer** to message your agents: type and press `enter` to send it to the lead (your
+  first message starts one). Sending opens the lead chat.
+- **Suggestions** under it: `↑` `↓` pick one, `enter` (with nothing typed) or `1`-`9` runs it.
+  Ones about a failing or waiting thread come first.
+- **`@` picks a workspace**: type `@` and part of a name for an inline list of the workspaces
+  that match (`↑` `↓` move, `enter` or `tab` picks, `esc` closes). The picked workspace is the
+  message's subject ("Ask Code…"); `enter` with nothing typed opens it, and `backspace` drops it.
+  A name no workspace has offers **New workspace**: `enter` makes a starter workspace with that
+  name and opens the design chat on it.
+- **What needs you** at the bottom: decisions waiting (`ctrl+k` opens the first) and what failed.
+- On a big terminal your managers (◆ and their project's tag) and working threads orbit the
+  composer on two rings of dots; at 80×24 the rings go and fewer suggestions show.
+
+**The lead chat** is the conversation with the lead: in a frame titled lead, your composer
+(titled you) under it with @mentions of your projects, and on a wide terminal (150 columns and
+more) your threads, a health panel (working, waiting, load, threads by project) and the sources
+down the right. At 80×24 it's the conversation under a `‹ esc` back line, then your threads'
+latest lines and the composer. A question the lead asks shows in the conversation: `1`-`9`
+answers it (with the composer empty), `0` declines. `pgup` / `pgdn` (or the wheel) scroll.
+
+`esc` (with nothing typed) or `ctrl+h` goes back to the void; `ctrl+h` also comes back to it from
+any workspace. `alt+1`-`9` opens a workspace, `ctrl+e` opens the design chat on the workspace on
+screen, `q` (with nothing typed) quits.
+
+`rux tui-next NAME` and `rux tui-next --file PATH` still open that workspace directly.
+
+### The terminal kit
+
+The void and the lead chat are built from `internal/rux/termui/kit`, the terminal twins of the
+workspace components (`docs/design/agentic-os-homescreen/TUIKit.dc.html`): agent chat and
+composer, wizard, dashboard (stat cards, bars, sparklines), command palette, select,
+multi-select, table, diff viewer, log stream, progress, kanban, the agent states legend, process
+monitor, permission prompt, text input, tabs, toast, help, agent tree, form, markdown, heatmap,
+sources and the status line. Each is a value with a `Render` that returns lines of exactly the
+width asked for, colored by the theme's roles; the hierarchy marks (◉ lead, ◆ manager, ● thread,
+◦ sub-agent), status glyphs and decisions come from `termui`'s signals (`termui/signals.go`).
+
 ## The built-in workspaces
 
 Until you design your own, tui-next shows the classic TUI's screens as workspaces (they're
@@ -179,6 +223,7 @@ with `rux workspace`.
 | `1`-`9` (`alt+1`-`9` while typing) | Switch workspaces |
 | `esc` | Back out: let go of a chat or session (keys are commands again; `tab` or a click comes back), pop a stacked split view, close the design chat |
 | `ctrl+e` | Open or close the design chat |
+| `ctrl+h` | Back to the void (from a workspace, or the lead chat) |
 | `ctrl+z` / `ctrl+y` (or `u` / `U`) | Undo / redo the workspace (a version on the server; the browser follows) |
 | `ctrl+r` | Refresh now |
 | `q`, `ctrl+c` | Quit (`q` only when you aren't typing; in a Terminal, `ctrl+]` first) |

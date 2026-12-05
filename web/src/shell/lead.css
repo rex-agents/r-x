@@ -70,28 +70,8 @@
 .lead-kbd:hover, .lead-pop-foot button:not(:disabled):hover { color: var(--text); }
 .lead-pop button:focus-visible, .lead-pop input:focus-visible { outline: none; box-shadow: var(--focus-ring, 0 0 0 2px var(--focus)); }
 
-.lead-decision {
-  margin: 0 16px 8px; padding: 12px 14px; border-radius: 14px; display: flex; flex-direction: column; gap: 8px;
-  background: var(--surface-2, var(--surface)); border: 1px solid color-mix(in srgb, var(--lead-needs) 35%, transparent);
-}
-.lead-decision-meta { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
-.lead-decision-meta > span { width: 8px; height: 8px; border-radius: 50%; background: var(--lead-needs); }
-.lead-decision-meta b { color: var(--text); font-weight: 600; }
-.lead-decision p { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.4; }
-.lead-decision-opts { display: flex; gap: 6px; flex-wrap: wrap; }
-.lead-decision-opts button {
-  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 6px; border-radius: 16px; cursor: pointer;
-  border: 1px solid var(--border-strong, var(--border)); background: transparent; color: var(--text); font: inherit; font-size: 13px;
-}
-.lead-decision-opts button[data-default] { border-color: transparent; background: var(--text); color: var(--bg); font-weight: 600; }
-.lead-decision-opts button[data-decline] { color: var(--muted); }
-.lead-decision-opts button:disabled { opacity: .5; cursor: default; }
-.lead-decision-opts kbd {
-  width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
-  background: var(--surface-2, var(--surface)); color: var(--text); font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px;
-}
-.lead-decision-opts button[data-default] kbd { background: var(--bg); color: var(--text); }
-.lead-decision-src { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+/* The waiting decision: the shared Decision card (ds/signals), inset in the popup. */
+.lead-decision { margin: 0 16px 8px; }
 
 .lead-pop-talk { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 4px; overflow-y: auto; max-height: 260px; min-height: 0; flex: 0 1 auto; }
 .lead-pop-talk .bubble { max-width: 92%; }
@@ -111,7 +91,6 @@
 }
 .lead-pop-ask button:disabled { background: var(--surface); color: var(--muted); cursor: default; }
 .lead-pop-err { margin: 6px 16px 0; font-size: 12px; color: var(--danger); }
-.lead-decision .lead-pop-err { margin: 0; }
 
 .lead-pop-actions { display: flex; gap: 8px; padding: 12px 16px 16px; flex-wrap: wrap; }
 .lead-pop-actions button {

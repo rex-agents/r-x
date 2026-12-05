@@ -88,7 +88,7 @@
 .home :focus-visible { box-shadow: var(--focus-ring); outline: none; }
 .home-iconbtn:focus-visible, .home-agentbtn:focus-visible, .home-send:focus-visible, .home-chip-x:focus-visible { border-radius: 999px; }
 
-/* The agent's dot: glowing at rest, pinging while it listens. TODO(signals): the shared status glyph. */
+/* The agent's dot, in the shared --agent hue: glowing at rest, pinging while it listens. */
 .home-agent-dot { display: block; width: 10px; height: 10px; flex-shrink: 0; border-radius: 50%; background: var(--home-agent); box-shadow: var(--home-agent-glow); }
 .home-agent-dot-lg { width: 12px; height: 12px; }
 .home-agent-dot[data-state="glow"] { animation: home-glow 3.6s ease-in-out infinite; }

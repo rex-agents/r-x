@@ -292,7 +292,7 @@ export function App() {
           )}
           <CommandBar open={cmd} onOpenChange={setCmd} onOpenBlock={(b) => openBlock(b)} onResetLayout={resetLayout} onSetup={() => setSetup(true)} />
           {/* The system layer: only the lead is global, over every workspace. */}
-          {onboarded && !setup && <LeadCorner onPalette={() => setCmd(true)} onOpenBlock={openBlock} />}
+          {onboarded && !setup && <LeadCorner onPalette={() => setCmd(true)} onOpenBlock={openBlock} onHome={() => showHome(true)} />}
           <RunToast />
           <ChangeNotice />
         </ActionProvider>

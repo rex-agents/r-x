@@ -1,0 +1,272 @@
+
+── Agent chat ──
+◉ lead  · watching 3 folders, 4 services                                                            ● jarvis
+────────────────────────────────────────────────────────────────────────────────────────────────────────────
+C  you     what’s blocking the release?
+
+◉  lead    Two things need you:
+           ? rox-macos    approve a signing change          ~/Developer/rox-macos
+           ? home-lab     pick a reboot window for 2 nodes  proxmox ●
+           Everything else is moving. splitview is on its tvOS pass.
+
+◆ rx r-x     PR #97 is green on phone, tablet and desktop.                                   github · PR #97
+●  splitview running tests at 1920×1080 ⠋
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ › approve the signing change and open the diff first                                                     │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  /approve  /open  /threads  @r-x  @home-lab  ⇥ complete  ⏎ send  esc back
+
+── Wizard ──
+New project                            step 2 of 4
+
+●━━━━━━━●━━━━━━━○━━━━━━━○
+Folders  Services  Agent    Review
+
+Which services can this project agent use?
+
+ › [x] github         connected
+   [x] linear         needs sign-in
+   [ ] truenas        connected
+   [ ] proxmox        connected
+
+↑↓ move  space toggle  ⏎ next  ← back  esc cancel
+
+── Dashboard ──
+╭───────────────────────╮  ╭───────────────────────╮  ╭───────────────────────╮  ╭───────────────────────╮
+│ THREADS               │  │ NEEDS YOU             │  │ OPEN PRS              │  │ TESTS                 │
+│ 4 running             │  │ 2                     │  │ 3                     │  │ 98.4%                 │
+│ 1 done today          │  │ oldest 3d             │  │ r-x · ui-next         │  │ ? 1.2 since Mon       │
+╰───────────────────────╯  ╰───────────────────────╯  ╰───────────────────────╯  ╰───────────────────────╯
+
+threads by project                                                                                    jarvis
+r-x              ███████████████████░░░░░ 4         cpu   ▃▄▄▆█▇▅▄▃▄▆▇██▆▄▃▃▄▅▆▇▆▄▃ 31%
+home-lab         █████░░░░░░░░░░░░░░░░░░░ 1         mem   ████████████████░░░░░░░░░ 62%
+chrisdmacrae.com █████░░░░░░░░░░░░░░░░░░░ 1         disk  ██████████████████░░░░░░░ 72%
+rox-macos        █████░░░░░░░░░░░░░░░░░░░ 1         gpu   █████░░░░░░░░░░░░░░░░░░░░ 18%
+
+── Command palette ──
+╭────────────────────────────────────────────────╮
+│ › spl                                          │
+│                                                │
+│  SplitView.tsx         ~/Developer/r-x         │
+│  SplitView component   thread · r-x            │
+│  PR #97 · SplitView    github                  │
+│  /split  pane right    command                 │
+│                                                │
+│ 4 of 212 · ⏎ open  ⌃⏎ ask lead  esc            │
+╰────────────────────────────────────────────────╯
+
+── Select ──
+Open which workspace?
+
+  Messages      threads and projects
+› Code          r-x in an editor
+  Wiki          docs folders
+  Notebook      ~/Notes
+  Living Room   tv · jarvis
+
+↑↓ move  ⏎ select  type to filter
+
+── Diff viewer ──
+docs/workspaces.md  1 change · +2 −1 · uncommitted
+
+╭─ main ─────────────────────────────────────────────╮╭─ working tree ─────────────────────────────────────╮
+│ 12  ## Breakpoints                                 ││ 12  ## Breakpoints                                 │
+│ 13                                                 ││ 13                                                 │
+│ 14  Layouts are fluid in each range.               ││ 14  Layouts are fluid in each range.               │
+│ 15  On tv, rows keep the desktop                   ││ 15  On tv, every focusable row                     │
+│     height.                                        ││ 16  grows to 66pt and lifts.                       │
+│ 16                                                 ││ 17                                                 │
+│ 17  | phone   | < 600px  |                         ││ 18  | phone   | < 600px  |                         │
+╰────────────────────────────────────────────────────╯╰────────────────────────────────────────────────────╯
+]c next change  [c previous  s stage  w write  q quit
+
+── Decision ──
+? Decision · rox-macos manager · 3d
+Trust the new signing certificate for auto-update?
+   1  Trust it and ship build 412
+   2  Show me the certificate diff
+   0  Not now
+opening a PR is safe · nothing merges · 1-2 answe…
+
+── Table ──
+  ID    THREAD                       PROJECT           STATUS        AGE   TOKENS   COST
+  ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+› t-97  SplitView component          r-x               ● working     12m   48.2k    $0.31
+  t-98  tui-next: component TUI      r-x               ● working     2h    210k     $1.40
+  t-12  Decide: auto-update trust    rox-macos         ? waiting     3d    9.1k     $0.06
+  t-41  Green theme                  chrisdmacrae.com  ○ idle        5h    33k      $0.22
+  t-07  Stuck: Proxmox nodes         home-lab          ? waiting     3d    4.0k     $0.03
+  t-96  HIG component audit          r-x               ✓ done        1d    120k     $0.80
+
+sort: status ▾   s sort  / filter  ⏎ open  x stop                                                     6 of 6
+
+── Multi-select ──
+Which threads should I stop?            2 selected
+
+  [x] ● tui-next: component TUI  r-x
+› [x] ● SplitView component      r-x
+  [ ] ○ Green theme              cm
+  [ ] ? Stuck: Proxmox nodes     home-lab
+
+space toggle  a all  n none  ⏎ confirm
+
+── Log stream ──
+filter: project:r-x level:≥info   │  following ● live
+────────────────────────────────────────────────────────────────────────────────────────────────────────────
+22:41:02 info  splitview  ran `pnpm test SplitView --breakpoints tv`
+22:41:09 info  splitview  ✓ collapses to a sheet below 900px
+22:41:11 warn  splitview  row height 44 < 66 at breakpoint tv
+22:41:12 info  lead       read ~/Developer/r-x/packages/hig/panes.tsx
+22:41:20 error tui-next   renderer.ts:88 focus ring overflows cell
+
+── Progress ──
+Syncing project sources
+
+~/Developer/r-x   ██████████████████████ done
+~/Developer/ui-next █████████████░░░░░░░ 64%
+github            ████████░░░░░░░░░░░░░░ 35%
+linear            ░░░░░░░░░░░░░░░░░░░░░░ wait
+
+indexing 1,204 of 1,870 files · 12s left
+
+── Kanban ──
+╭─ working 2 ───────────╮  ╭─ waiting 2 ───────────╮  ╭─ idle 1 ──────────────╮  ╭─ done 1 ──────────────╮
+│ ● SplitView component │  │ ? auto-update trust   │  │ ○ Green theme         │  │ ✓ HIG component audit │
+│   r-x · 12m           │  │   rox-macos · 3d      │  │   chrisdmacrae.com    │  │   r-x · yesterday     │
+│                       │  │                       │  │                       │  │                       │
+│ ● tui-next renderer   │  │ ? Proxmox nodes       │  │                       │  │                       │
+│   r-x · 2h            │  │   home-lab · 3d       │  │                       │  │                       │
+╰───────────────────────╯  ╰───────────────────────╯  ╰───────────────────────╯  ╰───────────────────────╯
+←→ column  ↑↓ card  ⏎ open  m move  n new thread
+
+── Agent states ──
+◉ lead          your top-level agent
+◆ manager       a project’s own agent
+● working       thread is running
+◦ sub-agent     racing on a task
+· provisioning  guest is starting
+○ idle          finished its turn
+? waiting       a decision needs you
+✕ failed        stopped with an error
+✓ done          finished
+
+── Process monitor ──
+cpu █████████░░░░░░░░░░░░░░░░░░░░░ 31%   mem ███████████████████░░░░░░░░░░░ 62%   4 threads · 2 waiting
+
+  PID  AGENT        PROJECT    STATE      CPU   MEM    TOKENS/s  TOOL
+  4102 splitview    r-x        ● run      12%   210M   38        pnpm test --breakpoints tv
+  3981 lead         —          ● idle     1%    90M    0         —
+  2210 auto-update  rox-macos  ? wait     0%    40M    0         waiting on approval
+
+F5 tree  F6 sort  F9 stop  ⏎ attach  space pause
+
+── Permission ──
+╭─ permission ───────────────────────────────────╮
+│ ◆ hl home-lab wants to call a tool             │
+│                                                │
+│ proxmox.node.reboot                            │
+│   node:  pve-2                                 │
+│   delay: 300s                                  │
+│                                                │
+│ This restarts a machine on your network.       │
+│                                                │
+│  1  allow once  2 always  0 deny               │
+╰────────────────────────────────────────────────╯
+
+── Text input ──
+Name this project
+
+╭────────────────────────────────────────────────╮
+│ home lab                                       │
+╰────────────────────────────────────────────────╯
+? use lowercase and dashes, like home-lab
+
+suggestion: home-lab  ⇥ accept
+
+── Tabs ──
+ 1 Today   2 Activity   3 TV   4 Wiki
+──────────────────────────────────────────────────
+
+── Toast ──
+╭────────────────────────────────────╮
+│ ◉ lead · just now                  │
+│ SplitView passed at all four       │
+│ breakpoints. Merge after #96?      │
+│  m merge   o open  esc dismiss     │
+╰────────────────────────────────────╯
+
+── Help ──
+╭─ keys ─────────────────────────────────────────╮
+│ global                 threads                 │
+│ ctrl+k  palette        ⏎       open            │
+│ ctrl+h  the void       x       stop            │
+│ ?       this help      a       approve         │
+│ q       back / quit    /       filter          │
+│                                                │
+│ panes                  agent                   │
+│ ctrl+w v split right   @       mention         │
+│ ctrl+w s split below   /       command         │
+│ ctrl+w o only this     !       shell           │
+╰────────────────────────────────────────────────╯
+
+── Agent tree ──
+◉ lead                       jarvis
+├─ ◆ r-x manager             r-x · github
+│  ├─ ● splitview            working
+│  └─ ● tui-next renderer    working
+│     ├─ ◦ impl-claude       working
+│     └─ ◦ critic            waiting
+├─ ◆ rox-macos manager
+│  └─ ? auto-update trust    wait
+└─ ◆ home-lab manager        proxmox
+   └─ ✕ proxmox nodes        failed
+
+── Form ──
+Connect a service                       MCP server
+
+name       [ linear                           ]
+command    [ npx @linear/mcp                  ]
+scope      (•) r-x  ( ) all projects
+tools      [x] read  [x] comment  [ ] write
+token      [ ●●●●●●●●●●●●  from keychain      ]
+
+ connect    test   cancel    ⇥ next field
+
+── Markdown ──
+# Workspaces DSL
+
+A workspace is a routing paradigm, a set of HIG
+components and a token theme.
+
+## Example
+│ workspace "Messages" {
+│   route split(list, detail)
+│ }
+
+• maintained by ◆ r-x
+
+── Heatmap ──
+Agent activity · last 12 weeks
+
+Mon ░ ░ · ▓ ▒ ▒ ░ · · · ▒ ▒ ░ █ █ · ░ ▒ ▒ ░
+Wed ░ █ ░ █ · ░ ░ · █ ▓ █ ░ █ ░ ░ ░ ░ ░ ▓ █
+Fri
+Sun
+
+less · ░ ▒ ▓ █ more     412 threads · 38 days
+
+── Sources ──
+Sources                     2 folders · 3 services
+
+▸ ~/Developer/r-x           ● watching
+▸ ~/Notes                   ● watching
+› github                    ● connected
+› linear                    ● sign in again
+› truenas                   ● unreachable
+
+a add folder  c connect service  ⏎ details  r ret…
+
+── Status line ──
+ NORMAL  ● lead  ◆ r-x › ● splitview │ feat/splitview ±2 │ ~/Developer/r-x             ? 2  48k tok · jarvis

@@ -35,6 +35,7 @@ type Options struct {
 	File      string // run the workspace document in this file instead of the authority's
 	Paint     bool   // fill the theme's background instead of keeping the terminal's
 	Route     string // open the workspace at this route ("/t/97/files"; routes.go)
+	Void      bool   // open on the void (bare rux tui-next): the lead's home, not a workspace
 }
 
 // Run opens the TUI on the authority at url.
@@ -136,6 +137,9 @@ func New(api API, o Options) *Model {
 	m.only, m.file, m.startRoute = strings.TrimSpace(o.Workspace), o.File, o.Route
 	m.ctx = termui.NewCtx(dataAdapter{m}, g)
 	m.ctx.Zones, m.ctx.Paint = true, o.Paint
+	if o.Void {
+		startHome(m)
+	}
 	// Agents' replies draw /next specs inline, as widgets in the conversation.
 	transcript.InlineSpec = func(spec string, w int) (string, bool) {
 		if !termui.TakesInline([]byte(spec)) {
@@ -981,6 +985,9 @@ func (m *Model) render() []string {
 func (m *Model) View() string {
 	if m.w == 0 {
 		return ""
+	}
+	if out, ok := homeView(m); ok {
+		return out
 	}
 	body := m.render()
 	m.ctx.SettleFocus()
