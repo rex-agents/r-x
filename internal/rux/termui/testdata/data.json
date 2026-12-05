@@ -1,0 +1,452 @@
+{
+ "theme": {
+  "name": "Graphite",
+  "mode": "dark",
+  "colors": {
+   "background": "#0F1012",
+   "surface": "#1A1B1F",
+   "text": "#E4E4E7",
+   "muted": "#8C8D94",
+   "accent": "#8EA2FF",
+   "accentText": "#0B0B10",
+   "success": "#3EE0A0",
+   "agent": "#3EE0A0",
+   "sidebar": {
+    "background": "#121316"
+   },
+   "chrome": {
+    "background": "#131417"
+   },
+   "syntax": {
+    "keyword": "#C9A3FF",
+    "string": "#F2C97D",
+    "number": "#F59E7A",
+    "type": "#8EA2FF",
+    "tag": "#7FC8F8",
+    "comment": "#6B6C73"
+   }
+  },
+  "fonts": {
+   "sans": "Inter",
+   "display": "Inter",
+   "mono": "Geist Mono"
+  },
+  "type": {
+   "size": 14,
+   "headingWeight": 600
+  },
+  "selection": "tint",
+  "shape": {
+   "radius": 6,
+   "borderWidth": 1,
+   "gap": 0
+  },
+  "density": "compact",
+  "elevation": 0.3
+ },
+ "workspaces": [
+  {
+   "id": "fcode",
+   "name": "Data Code",
+   "theme": {
+    "name": "Graphite",
+    "mode": "dark",
+    "colors": {
+     "background": "#0F1012",
+     "surface": "#1A1B1F",
+     "text": "#E4E4E7",
+     "muted": "#8C8D94",
+     "accent": "#8EA2FF",
+     "accentText": "#0B0B10",
+     "success": "#3EE0A0",
+     "agent": "#3EE0A0",
+     "sidebar": {
+      "background": "#121316"
+     },
+     "chrome": {
+      "background": "#131417"
+     },
+     "syntax": {
+      "keyword": "#C9A3FF",
+      "string": "#F2C97D",
+      "number": "#F59E7A",
+      "type": "#8EA2FF",
+      "tag": "#7FC8F8",
+      "comment": "#6B6C73"
+     }
+    },
+    "fonts": {
+     "sans": "Inter",
+     "display": "Inter",
+     "mono": "Geist Mono"
+    },
+    "type": {
+     "size": 14,
+     "headingWeight": 600
+    },
+    "selection": "tint",
+    "shape": {
+     "radius": 6,
+     "borderWidth": 1,
+     "gap": 0
+    },
+    "density": "compact",
+    "elevation": 0.3
+   },
+   "layout": {
+    "split": "row",
+    "sizes": [
+     62,
+     38
+    ],
+    "children": [
+     {
+      "split": "column",
+      "sizes": [
+       64,
+       36
+      ],
+      "children": [
+       "diff",
+       "run"
+      ]
+     },
+     {
+      "split": "column",
+      "sizes": [
+       50,
+       50
+      ],
+      "children": [
+       "table",
+       "log"
+      ]
+     }
+    ]
+   },
+   "panels": {
+    "diff": {
+     "title": "Diff",
+     "icon": "code",
+     "spec": {
+      "root": "root",
+      "elements": {
+       "root": {
+        "type": "DiffView",
+        "props": {
+         "patch": "diff --git a/packages/hig/SplitView.tsx b/packages/hig/SplitView.tsx\n--- a/packages/hig/SplitView.tsx\n+++ b/packages/hig/SplitView.tsx\n@@ -10,9 +10,10 @@ type SplitViewProps = {\n // One split view, four breakpoints: phone, tablet, desktop, tv\n export function SplitView({ sidebar, detail, collapseBelow = 900 }: SplitViewProps) {\n   const bp = useBreakpoint();\n   const collapsed = bp.width < collapseBelow;\n-  const rowHeight = 44;\n+  const isTV = bp.name === 'tv';\n+  const rowHeight = isTV ? 66 : 44;\n\n   return (\n     <div className='split' data-breakpoint={bp.name}>\n-      <Detail minTarget={44}>{detail}</Detail>\n+      <Detail focusLift={isTV} minTarget={rowHeight}>{detail}</Detail>\n     </div>\ndiff --git a/docs/workspaces.md b/docs/workspaces.md\n--- a/docs/workspaces.md\n+++ b/docs/workspaces.md\n@@ -12,6 +12,7 @@\n ## Breakpoints\n\n Layouts are fluid in each range.\n-On tv, rows keep the desktop height.\n+On tv, every focusable row\n+grows to 66pt and lifts.\n\n | phone   | < 600px  |\n",
+         "mode": "split"
+        }
+       }
+      }
+     }
+    },
+    "run": {
+     "title": "Terminal",
+     "icon": "terminal",
+     "spec": {
+      "root": "root",
+      "elements": {
+       "root": {
+        "type": "LogStream",
+        "props": {
+         "source": "static",
+         "style": "run",
+         "lines": [
+          {
+           "source": "splitview",
+           "text": "pnpm test SplitView --breakpoints phone,tablet,desktop,tv"
+          },
+          {
+           "step": "ok",
+           "text": "collapses to a sheet below 900px",
+           "meta": "phone, tablet"
+          },
+          {
+           "step": "ok",
+           "text": "sidebar rows meet 44pt touch targets",
+           "meta": "desktop"
+          },
+          {
+           "step": "run",
+           "text": "focus lift and 66pt rows",
+           "meta": "tv 1920×1080"
+          }
+         ]
+        }
+       }
+      }
+     }
+    },
+    "table": {
+     "title": "Threads",
+     "icon": "threads",
+     "spec": {
+      "root": "root",
+      "elements": {
+       "root": {
+        "type": "Table",
+        "props": {
+         "source": "threads",
+         "sort": "status"
+        }
+       }
+      }
+     }
+    },
+    "log": {
+     "title": "Log",
+     "icon": "activity",
+     "spec": {
+      "root": "root",
+      "elements": {
+       "root": {
+        "type": "LogStream",
+        "props": {
+         "source": "static",
+         "lines": [
+          {
+           "time": "22:41:02",
+           "level": "info",
+           "source": "splitview",
+           "text": "ran `pnpm test SplitView --breakpoints tv`"
+          },
+          {
+           "time": "22:41:09",
+           "level": "info",
+           "source": "splitview",
+           "text": "✓ collapses to a sheet below 900px"
+          },
+          {
+           "time": "22:41:11",
+           "level": "warn",
+           "source": "splitview",
+           "text": "row height 44 < 66 at breakpoint tv"
+          },
+          {
+           "time": "22:41:12",
+           "level": "info",
+           "source": "lead",
+           "text": "read ~/Developer/r-x/packages/hig/panes.tsx"
+          },
+          {
+           "time": "22:41:18",
+           "level": "info",
+           "source": "splitview",
+           "text": "wrote packages/hig/SplitView.tsx (+1 -0)"
+          },
+          {
+           "time": "22:41:20",
+           "level": "error",
+           "source": "tui-next",
+           "text": "renderer.ts:88 focus ring overflows cell"
+          },
+          {
+           "time": "22:41:21",
+           "level": "info",
+           "source": "tui-next",
+           "text": "retrying with clipped ring"
+          },
+          {
+           "time": "22:41:24",
+           "level": "info",
+           "source": "splitview",
+           "text": "✓ sidebar rows meet 66pt on tv"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "fboard",
+   "name": "Data Board",
+   "theme": {
+    "name": "Graphite",
+    "mode": "dark",
+    "colors": {
+     "background": "#0F1012",
+     "surface": "#1A1B1F",
+     "text": "#E4E4E7",
+     "muted": "#8C8D94",
+     "accent": "#8EA2FF",
+     "accentText": "#0B0B10",
+     "success": "#3EE0A0",
+     "agent": "#3EE0A0",
+     "sidebar": {
+      "background": "#121316"
+     },
+     "chrome": {
+      "background": "#131417"
+     },
+     "syntax": {
+      "keyword": "#C9A3FF",
+      "string": "#F2C97D",
+      "number": "#F59E7A",
+      "type": "#8EA2FF",
+      "tag": "#7FC8F8",
+      "comment": "#6B6C73"
+     }
+    },
+    "fonts": {
+     "sans": "Inter",
+     "display": "Inter",
+     "mono": "Geist Mono"
+    },
+    "type": {
+     "size": 14,
+     "headingWeight": 600
+    },
+    "selection": "tint",
+    "shape": {
+     "radius": 6,
+     "borderWidth": 1,
+     "gap": 0
+    },
+    "density": "compact",
+    "elevation": 0.3
+   },
+   "layout": {
+    "split": "row",
+    "sizes": [
+     66,
+     34
+    ],
+    "children": [
+     {
+      "split": "column",
+      "sizes": [
+       55,
+       45
+      ],
+      "children": [
+       "board",
+       "top"
+      ]
+     },
+     {
+      "split": "column",
+      "sizes": [
+       55,
+       45
+      ],
+      "children": [
+       "health",
+       "sources"
+      ]
+     }
+    ]
+   },
+   "panels": {
+    "board": {
+     "title": "Board",
+     "icon": "grid",
+     "spec": {
+      "root": "root",
+      "elements": {
+       "root": {
+        "type": "Kanban",
+        "props": {
+         "group": "status"
+        }
+       }
+      }
+     }
+    },
+    "top": {
+     "title": "Processes",
+     "icon": "server",
+     "spec": {
+      "root": "root",
+      "elements": {
+       "root": {
+        "type": "ProcessMonitor",
+        "props": {}
+       }
+      }
+     }
+    },
+    "health": {
+     "title": "Health",
+     "icon": "activity",
+     "spec": {
+      "root": "root",
+      "elements": {
+       "root": {
+        "type": "HealthPanel",
+        "props": {
+         "stats": [
+          {
+           "label": "tests",
+           "value": "98.4%",
+           "tone": "agent",
+           "sub": "↑1.2"
+          },
+          {
+           "label": "open PRs",
+           "value": "3"
+          }
+         ]
+        }
+       }
+      }
+     }
+    },
+    "sources": {
+     "title": "Sources",
+     "icon": "folder",
+     "spec": {
+      "root": "root",
+      "elements": {
+       "root": {
+        "type": "SourcesPanel",
+        "props": {
+         "items": [
+          {
+           "name": "~/Developer/r-x",
+           "kind": "folder",
+           "state": "watching"
+          },
+          {
+           "name": "~/Developer/ui-next",
+           "kind": "folder",
+           "state": "watching"
+          },
+          {
+           "name": "~/Notes",
+           "kind": "folder",
+           "state": "watching"
+          },
+          {
+           "name": "github",
+           "kind": "service",
+           "state": "connected"
+          },
+          {
+           "name": "linear",
+           "kind": "service",
+           "state": "sign-in"
+          },
+          {
+           "name": "proxmox",
+           "kind": "service",
+           "state": "connected"
+          },
+          {
+           "name": "truenas",
+           "kind": "service",
+           "state": "unreachable"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ ]
+}

@@ -4,11 +4,15 @@
 
 import { Children, createContext, useContext, useMemo, type ReactNode } from "react";
 import { useActions, useBoundProp } from "@json-render/react";
-import { statusLabel, threadTone, useLive, useMetrics, useThreads, money, type Thread } from "../app/api";
+import { statusLabel, threadTone, useLive, useMetrics, useProjects, useThreads, money, type Thread } from "../app/api";
 import { useDevice } from "../app/device";
+import { useProjectRollup, type ProjectRollup } from "../app/rollup";
+import { monogram, threadLevel, threadStatus, type SignalThread } from "../ds/signalsModel";
 import {
-  TVAlert, TVButtonRow, TVCard, TVChart, TVHero, TVList, TVScreen, TVSection, TVShelf, TVStatTile, TVTabBar, type TvTone,
+  TVAlert, TVButtonRow, TVCard, TVChart, TVHero, TVList, TVScreen, TVSection, TVShelf, TVStatTile, TVTabBar, TVVoiceHint,
+  type TvCardStyle, type TvFeature, type TvTone,
 } from "../ds/tv";
+import { briefSummary, captionFor, projectFeature, projectLine, projectStatus, threadFeature, tintFor, TV_STATUS_WORD, type TvStatus } from "../ds/tvModel";
 
 type Binding = { action: string; params?: Record<string, unknown> };
 type Ctx = { props: Record<string, unknown>; children?: ReactNode; emit: (e: string) => void; bindings?: Record<string, string> };
@@ -45,48 +49,122 @@ function useThreadSource(on: boolean, filter?: string, project?: string, limit =
   return useMemo(() => (on && data ? filterThreads(data, filter, project).slice(0, limit) : []), [on, data, filter, project, limit]);
 }
 
+/** Project display names by id (the projects API), for "r-x" rather than "p-rx". */
+function useProjectNames(): Record<string, string> {
+  const { data } = useProjects();
+  return useMemo(() => Object.fromEntries((data ?? []).map((p) => [p.id, p.name])), [data]);
+}
+
+const projectName = (t: Thread, names: Record<string, string>) => (t.project ? names[t.project] ?? t.project.replace(/^[^/]+\//, "") : undefined);
+
+/** A live thread as an agent card's props: glyph, project, status, activity line, caption, hero feature. */
+export function agentCardOf(t: Thread, names: Record<string, string>) {
+  const project = projectName(t, names);
+  const status = threadStatus(t as SignalThread) as TvStatus;
+  const title = t.title || "Untitled thread";
+  const line = t.step || (status === "waiting" ? "Waiting on your answer" : TV_STATUS_WORD[status]);
+  const desc = (t as { last?: string }).last || t.prompt || undefined;
+  const glyph = project ? monogram(project) : undefined;
+  return { title, project, glyph, status, line, caption: captionFor(title, line), feature: threadFeature({ title, project, glyph, status, line, desc: desc && desc !== title ? desc : undefined }) };
+}
+
+/** A project rollup as a project card's props. */
+export function projectCardOf(r: ProjectRollup, desc?: string) {
+  const glyph = monogram(r.name);
+  const line = projectLine(r);
+  return { title: r.name, glyph, status: projectStatus(r), line, caption: captionFor(r.name, line), feature: projectFeature({ ...r, glyph, desc }) };
+}
+
+function filterProjects(rs: ProjectRollup[], filter: string | undefined): ProjectRollup[] {
+  switch (filter) {
+    case "working": return rs.filter((r) => r.working > 0);
+    case "waiting": return rs.filter((r) => r.waiting > 0 || r.failed > 0);
+    case "active": return rs.filter((r) => r.total > 0 || r.manager);
+    default: return rs;
+  }
+}
+
 // ----- Blocks -----
 
 export function TVScreenBlock(p: Ctx) {
   const full = useContext(TvFullScreenContext);
   const tv = useDevice().device === "tv";
-  return <TVScreen label={String(p.props.label ?? "TV")} title={u(p.props.title as string)} eyebrow={u(p.props.eyebrow as string)} fullScreen={full} autoFocus={full || tv}>{p.children}</TVScreen>;
+  const pr = p.props;
+  return (
+    <TVScreen label={String(pr.label ?? "TV")} title={u(pr.title as string)} subtitle={u(pr.subtitle as string)} eyebrow={u(pr.eyebrow as string)}
+      focusStyle={u(pr.focusStyle as "lift")} backdrop={u(pr.backdrop as "glow")} fullScreen={full} autoFocus={full || tv}>{p.children}</TVScreen>
+  );
 }
 
+type BarAction = { icon: string; label: string; action?: Binding | null };
+
 export function TVTabBarBlock(p: Ctx) {
+  const run = useRun();
   const tabs = (p.props.tabs as { label: string; icon?: string | null; badge?: string | number | null }[]) ?? [];
   const k = kids(p.children);
-  return <TVTabBar label={String(p.props.label ?? "Sections")} onChange={() => p.emit("change")}
+  const actions = (p.props.actions as BarAction[] | undefined) ?? [];
+  return <TVTabBar label={String(p.props.label ?? "Sections")} onChange={() => p.emit("change")} variant={u(p.props.variant as "glass")} avatar={u(p.props.avatar as string)}
+    actions={actions.map((a) => ({ icon: a.icon, label: a.label, onPress: () => { run(a.action); p.emit("press"); } }))}
     tabs={tabs.map((t, i) => ({ id: String(i), label: t.label, icon: u(t.icon), badge: u(t.badge), content: k[i] ?? null }))} />;
 }
 
 export function TVSectionBlock(p: Ctx) {
-  return <TVSection title={u(p.props.title as string)} columns={u(p.props.columns as number)}>{p.children}</TVSection>;
+  return <TVSection title={u(p.props.title as string)} caption={u(p.props.caption as string)} columns={u(p.props.columns as number)} gap={u(p.props.gap as "normal")}>{p.children}</TVSection>;
 }
 
 export function TVShelfBlock(p: Ctx) {
   const run = useRun();
-  const live = p.props.source === "threads";
-  const size = u(p.props.cardSize as "medium");
-  const ts = useThreadSource(live, u(p.props.filter as string), u(p.props.project as string), u(p.props.limit as number) ?? 12);
-  const empty = u(p.props.empty as string) ?? (live ? "No agents here right now" : undefined);
-  return (
-    <TVShelf title={u(p.props.title as string)} empty={empty}>
-      {live ? ts.map((t) => (
-        <TVCard key={t.id} title={t.title || "Untitled thread"} subtitle={subOf(t)} status={statusLabel(t)} tone={toneOf(t)} icon={iconOf(t)} size={size}
-          badge={t.cost ? money(t.cost) : undefined} onPress={() => { run({ action: "selectThread", params: { threadId: t.id } }); p.emit("press"); }} />
-      )) : p.children}
-    </TVShelf>
-  );
+  const pr = p.props;
+  const source = u(pr.source as "threads" | "projects");
+  const size = u(pr.cardSize as "medium");
+  const limit = u(pr.limit as number) ?? 12;
+  const names = useProjectNames();
+  const ts = useThreadSource(source === "threads", u(pr.filter as string), u(pr.project as string), 60);
+  const { rollups } = useProjectRollup();
+  const projects = useProjects().data;
+  const notes = useMemo(() => Object.fromEntries((projects ?? []).map((x) => [x.id, x.notes])), [projects]);
+  const style = (u(pr.cardStyle as TvCardStyle) ?? (source === "projects" ? "project-pill" : source === "threads" ? "agent" : undefined));
+  const empty = u(pr.empty as string) ?? (source === "projects" ? "No projects yet" : source ? "No agents here right now" : undefined);
+  const select = (threadId?: string) => { if (threadId) run({ action: "selectThread", params: { threadId } }); p.emit("press"); };
+  let cards: ReactNode = p.children;
+  if (source === "threads") {
+    // Agent cards are the threads: the lead (global) and the project managers (the project cards) aren't among them.
+    const list = (style === "agent" ? ts.filter((t) => { const l = threadLevel(t as SignalThread); return l !== "lead" && l !== "manager"; }) : ts).slice(0, limit);
+    cards = list.map((t) => style === "agent"
+      ? <TVCard key={t.id} style="agent" size={size} {...agentCardOf(t, names)} onPress={() => select(t.id)} />
+      : <TVCard key={t.id} title={t.title || "Untitled thread"} subtitle={subOf(t)} status={statusLabel(t)} tone={toneOf(t)} icon={iconOf(t)} size={size} style={style as "lockup"}
+          badge={t.cost ? money(t.cost) : undefined} caption={captionFor(t.title || "Untitled thread", t.step)} onPress={() => select(t.id)} />);
+  } else if (source === "projects") {
+    const list = filterProjects(rollups, u(pr.filter as string)).slice(0, limit);
+    const ps = style === "project-tile" ? "project-tile" : "project-pill";
+    cards = [
+      ...list.map((r, i) => <TVCard key={r.id} style={ps} tint={tintFor(i)} size={size} {...projectCardOf(r, notes[r.id])} onPress={() => select(r.manager?.id)} />),
+      ...(pr.create ? [<TVCard key="__create" style="create" title={u(pr.createLabel as string) ?? "New project"} caption="Point a project agent at a repo, folder or tools"
+        onPress={() => { run((pr.createAction as Binding | undefined) ?? { action: "openBlock", params: { block: "Projects", title: "Projects" } }); p.emit("press"); }} />] : []),
+    ];
+  }
+  return <TVShelf title={u(pr.title as string)} caption={u(pr.caption as string)} empty={empty} cards={style}>{cards}</TVShelf>;
 }
 
 export function TVCardBlock(p: Ctx) {
   const run = useRun();
   const pr = p.props;
+  const style = u(pr.style as TvCardStyle);
+  const title = String(pr.title ?? "");
+  const status = u(pr.status as string);
+  const line = u(pr.line as string);
+  const desc = u(pr.description as string);
+  const sig = (["provisioning", "working", "idle", "waiting", "failed", "done"] as const).find((s) => s === status);
+  const feature: TvFeature | undefined = style === "agent"
+    ? threadFeature({ title, project: u(pr.project as string), glyph: u(pr.glyph as string), status: sig, line, desc })
+    : style === "project-pill" || style === "project-tile"
+      ? { kind: "project", glyph: u(pr.glyph as string), eyebrow: "project agent", title, status: sig, statusWord: sig === "waiting" ? "Needs you" : sig ? TV_STATUS_WORD[sig] : "Project", line, desc, action: sig === "waiting" ? "Decide now" : "Open project" }
+      : undefined;
   return (
-    <TVCard title={String(pr.title ?? "")} subtitle={u(pr.subtitle as string)} icon={u(pr.icon as string)} tone={u(pr.tone as TvTone)} badge={u(pr.badge as string)}
-      status={u(pr.status as string)} progress={u(pr.progress as number)} size={u(pr.size as "medium")} style={u(pr.style as "lockup")} autoFocus={u(pr.autofocus as boolean)}
-      onPress={() => { run(pr.action as Binding | undefined); p.emit("press"); }} />
+    <TVCard title={title} subtitle={u(pr.subtitle as string)} icon={u(pr.icon as string)} tone={u(pr.tone as TvTone)} badge={u(pr.badge as string)}
+      status={status} progress={u(pr.progress as number)} size={u(pr.size as "medium")} style={style} autoFocus={u(pr.autofocus as boolean)}
+      glyph={u(pr.glyph as string)} project={u(pr.project as string)} line={line} tint={u(pr.tint as number)} caption={u(pr.caption as string) ?? (feature ? captionFor(title, line) : undefined)}
+      feature={feature} onPress={() => { run(pr.action as Binding | undefined); p.emit("press"); }} />
   );
 }
 
@@ -154,12 +232,14 @@ export function TVListBlock(p: Ctx) {
   return <TVList title={u(pr.title as string)} items={items} empty={u(pr.empty as string) ?? (live ? "No agents here right now" : undefined)} />;
 }
 
-type ButtonDef = { label: string; icon?: string | null; role?: "default" | "primary" | "destructive" | null; action?: Binding | null };
+type ButtonDef = { label: string; icon?: string | null; role?: "default" | "primary" | "destructive" | null; waveform?: boolean | null; agent?: boolean | null; action?: Binding | null };
 
 export function TVButtonRowBlock(p: Ctx) {
   const run = useRun();
   const buttons = (p.props.buttons as ButtonDef[] | undefined) ?? [];
-  return <TVButtonRow label={String(p.props.label ?? "Actions")} buttons={buttons.map((b) => ({ label: b.label, icon: u(b.icon), role: u(b.role), onPress: () => { run(b.action); p.emit("press"); } }))} />;
+  return <TVButtonRow label={String(p.props.label ?? "Actions")} buttons={buttons.map((b) => ({
+    label: b.label, icon: u(b.icon), role: u(b.role), waveform: u(b.waveform), agent: u(b.agent), onPress: () => { run(b.action); p.emit("press"); },
+  }))} />;
 }
 
 type AlertDef = { label: string; role?: "default" | "cancel" | "destructive" | null; action?: Binding | null };
@@ -176,7 +256,38 @@ export function TVAlertBlock(p: Ctx) {
   );
 }
 
+/** The brief's counts from the live threads: working, ready for review (idle), waiting, failed (the lead's own thread aside). */
+function useBrief(on: boolean): string | undefined {
+  const { data } = useThreads();
+  return useMemo(() => {
+    if (!on || !data) return undefined;
+    const c = { working: 0, idle: 0, waiting: 0, failed: 0 };
+    for (const t of data) {
+      if (t.archived || threadLevel(t as SignalThread) === "lead") continue;
+      const s = threadStatus(t as SignalThread);
+      if (s === "working" || s === "idle" || s === "waiting" || s === "failed") c[s]++;
+    }
+    return briefSummary(c);
+  }, [on, data]);
+}
+
 export function TVHeroBlock(p: Ctx) {
+  const run = useRun();
   const pr = p.props;
-  return <TVHero eyebrow={u(pr.eyebrow as string)} title={String(pr.title ?? "")} summary={u(pr.summary as string)} icon={u(pr.icon as string)} tone={u(pr.tone as TvTone)}>{kids(p.children).length ? p.children : undefined}</TVHero>;
+  const variant = u(pr.variant as "banner" | "focus") ?? "banner";
+  const brief = useBrief(pr.source === "brief" && !pr.summary);
+  const { rollups } = useProjectRollup();
+  const glyphs = useMemo(() => rollups.slice(0, 3).map((r) => monogram(r.name)), [rollups]);
+  const askAction = (pr.askAction as Binding | undefined) ?? { action: "openBlock", params: { block: "LeadChat", title: "Your agent" } };
+  return (
+    <TVHero variant={variant} eyebrow={u(pr.eyebrow as string)} title={u(pr.title as string)} summary={u(pr.summary as string) ?? brief} icon={u(pr.icon as string)}
+      tone={u(pr.tone as TvTone)} pages={u(pr.pages as number)} glyphs={pr.icon ? undefined : glyphs}
+      onAsk={() => { run(askAction); p.emit("ask"); }}>
+      {variant === "banner" && kids(p.children).length ? p.children : undefined}
+    </TVHero>
+  );
+}
+
+export function TVVoiceHintBlock(p: Ctx) {
+  return <TVVoiceHint label={u(p.props.label as string)} placement={u(p.props.placement as "corner")} />;
 }

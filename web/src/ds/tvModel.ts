@@ -122,24 +122,46 @@ export function backTarget(opts: { inModal: boolean; currentGroup?: string; tabB
   return { kind: "none" };
 }
 
-/** The focused look: lift (scale), a soft shadow, and a parallax tilt that follows the input. */
-export type FocusEffect = { scale: number; tiltX: number; tiltY: number; shine: boolean; shadow: "none" | "lifted"; transition: boolean };
+/** How a TV screen shows focus: the tvOS lift (scale, rise, shadow, parallax and sheen) or the
+ *  Fire TV ring (a solid ring in the text color, a small grow, a shadow; no tilt, no sheen). */
+export type TvFocusStyle = "lift" | "ring";
+export const TV_FOCUS_STYLES = ["lift", "ring"] as const satisfies readonly TvFocusStyle[];
+
+/** The screen's focus style: its own prop, else the theme's tvFocus, else lift. */
+export function resolveFocusStyle(prop?: string | null, theme?: string | null): TvFocusStyle {
+  if (prop === "lift" || prop === "ring") return prop;
+  return theme === "ring" ? "ring" : "lift";
+}
+
+/** The theme's tvFocus as its CSS tokens carry it: --tv-focus-sheen is "0" under the ring. */
+export function focusStyleFromTokens(sheen: string | null | undefined): TvFocusStyle | undefined {
+  const v = (sheen ?? "").trim();
+  return v === "0" ? "ring" : v === "1" ? "lift" : undefined;
+}
+
+/** The focused look: a scale, a rise (canvas units, negative is up), a shadow, and either a
+ *  parallax tilt with a sheen (lift) or a ring (ring). */
+export type FocusEffect = { scale: number; rise: number; tiltX: number; tiltY: number; shine: boolean; shadow: "none" | "lifted"; ring: boolean; transition: boolean };
 
 /**
- * The effect for a card. Focused: scaled up (lift) with a shadow, tilted a few degrees toward
- * where the input is (`pointer` is -1..1 on each axis, from a pointer or a remote's touch surface,
- * or the direction focus arrived from), with a moving sheen. Under reduce motion there's no
- * parallax, no sheen and no animation: a plain, slightly larger, highlighted card instead.
+ * The effect for a card. Lift (tvOS, the default): scaled up 1.1 and risen 8 canvas units with a
+ * shadow, tilted a few degrees toward where the input is (`pointer` is -1..1 on each axis, from a
+ * pointer or a remote's touch surface, or the direction focus arrived from), with a moving sheen.
+ * Ring (Fire TV): a ring and a small grow (1.06), no rise, tilt or sheen. Under reduce motion
+ * there's no parallax, no sheen and no animation: a plain, slightly larger, highlighted card.
  */
-export function focusEffect(o: { focused: boolean; reducedMotion: boolean; pointer?: { x: number; y: number }; size?: "small" | "medium" | "large" }): FocusEffect {
-  if (!o.focused) return { scale: 1, tiltX: 0, tiltY: 0, shine: false, shadow: "none", transition: !o.reducedMotion };
-  // Bigger cards lift less, so the scaled card stays within the shelf's spacing.
-  const lift = o.size === "large" ? 1.05 : o.size === "small" ? 1.1 : 1.08;
-  if (o.reducedMotion) return { scale: 1.04, tiltX: 0, tiltY: 0, shine: false, shadow: "lifted", transition: false };
+export function focusEffect(o: { focused: boolean; reducedMotion: boolean; pointer?: { x: number; y: number }; size?: "small" | "medium" | "large"; style?: TvFocusStyle }): FocusEffect {
+  const ring = o.style === "ring";
+  if (!o.focused) return { scale: 1, rise: 0, tiltX: 0, tiltY: 0, shine: false, shadow: "none", ring: false, transition: !o.reducedMotion };
+  if (o.reducedMotion) return { scale: 1.04, rise: 0, tiltX: 0, tiltY: 0, shine: false, shadow: "lifted", ring, transition: false };
+  // Bigger cards grow less, so the scaled card stays within the shelf's spacing.
+  if (ring) return { scale: o.size === "large" ? 1.04 : 1.06, rise: 0, tiltX: 0, tiltY: 0, shine: false, shadow: "lifted", ring: true, transition: true };
+  const scale = o.size === "large" ? 1.06 : 1.1;
+  const rise = o.size === "large" ? -6 : -8;
   const p = o.pointer ?? { x: 0, y: 0 };
   const clamp = (v: number) => Math.max(-1, Math.min(1, v));
   const MAX = 6; // degrees: subtle, as tvOS's parallax is
-  return { scale: lift, tiltX: Math.round(-clamp(p.y) * MAX * 10) / 10, tiltY: Math.round(clamp(p.x) * MAX * 10) / 10, shine: true, shadow: "lifted", transition: true };
+  return { scale, rise, tiltX: Math.round(-clamp(p.y) * MAX * 10) / 10, tiltY: Math.round(clamp(p.x) * MAX * 10) / 10, shine: true, shadow: "lifted", ring: false, transition: true };
 }
 
 /** The tilt focus arrives with: the card leans away from the side focus came from, then settles. */
@@ -160,4 +182,140 @@ export function orderTvAlertActions<T extends TvAlertAction>(actions: T[]): T[] 
   const list = (actions.length ? actions : [{ label: "OK" } as T]).slice(0, 3);
   const rank = (a: T) => (a.role === "cancel" ? 2 : a.role === "destructive" ? 1 : 0);
   return list.map((a, i) => [a, i] as const).sort((p, q) => rank(p[0]) - rank(q[0]) || p[1] - q[1]).map(([a]) => a);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Agents on a TV: what a card, a project pill or tile, the focus hero and a caption say. The
+// statuses are the six signal statuses (ds/signalsModel.ts); a status always shows as a shape and
+// a word, never a color alone.
+
+export type TvStatus = "provisioning" | "working" | "idle" | "waiting" | "failed" | "done";
+export const TV_STATUSES = ["provisioning", "working", "idle", "waiting", "failed", "done"] as const satisfies readonly TvStatus[];
+export const TV_STATUS_WORD: Record<TvStatus, string> = {
+  provisioning: "Provisioning", working: "Working", idle: "Idle", waiting: "Waiting for you", failed: "Failed", done: "Done",
+};
+
+/** What the focus hero shows for the focused card. */
+export type TvFeature = {
+  kind: "thread" | "project";
+  glyph?: string; eyebrow?: string; title: string;
+  status?: TvStatus; statusWord?: string; line?: string; desc?: string;
+  /** The primary button: "Decide now" for anything waiting, "Open project", else "Open thread". */
+  action: string;
+};
+
+/** The hero's primary button for a focused item. */
+export function featureAction(kind: "thread" | "project", status?: TvStatus): string {
+  if (status === "waiting") return "Decide now";
+  return kind === "project" ? "Open project" : "Open thread";
+}
+
+/** A thread card's feature: "r-x · thread", its title, status word and activity line. */
+export function threadFeature(t: { title: string; project?: string; glyph?: string; status?: TvStatus; line?: string; desc?: string }): TvFeature {
+  return {
+    kind: "thread", glyph: t.glyph, eyebrow: [t.project, "thread"].filter(Boolean).join(" · "), title: t.title,
+    status: t.status, statusWord: t.status ? TV_STATUS_WORD[t.status] : undefined, line: t.line, desc: t.desc, action: featureAction("thread", t.status),
+  };
+}
+
+/** The counts a project card needs (app/rollup.ts ProjectRollup has this shape). */
+export type TvProjectCounts = { name: string; total: number; waiting: number; working: number; failed: number };
+
+/** A project's one status: anything waiting, else failed, else working, else idle. */
+export function projectStatus(r: TvProjectCounts): TvStatus {
+  if (r.waiting > 0) return "waiting";
+  if (r.failed > 0) return "failed";
+  if (r.working > 0) return "working";
+  return "idle";
+}
+
+const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+
+/** A project's activity line: "2 threads working", "1 waiting for you · 1 failed", "No threads yet". */
+export function projectLine(r: TvProjectCounts): string {
+  const parts: string[] = [];
+  if (r.waiting) parts.push(`${r.waiting} waiting for you`);
+  if (r.failed) parts.push(`${r.failed} failed`);
+  if (r.working) parts.push(`${plural(r.working, "thread")} working`);
+  if (!parts.length) parts.push(r.total ? `${plural(r.total, "thread")}, none working` : "No threads yet");
+  return parts.join(" · ");
+}
+
+/** A project card's feature for the focus hero. */
+export function projectFeature(r: TvProjectCounts & { glyph?: string; desc?: string }): TvFeature {
+  const status = projectStatus(r);
+  return {
+    kind: "project", glyph: r.glyph, eyebrow: "project agent", title: r.name, status,
+    statusWord: status === "waiting" ? "Needs you" : status === "failed" ? "Failed" : status === "working" ? "Working" : "Project",
+    line: projectLine(r), desc: r.desc, action: featureAction("project", status),
+  };
+}
+
+/** A section caption for a focused card: "r-x · 2 threads working". */
+export function captionFor(title: string, line?: string): string {
+  return line ? `${title} · ${line}` : title;
+}
+
+/** The tile tint (1-4) for the nth project tile, cycling green, amber, blue, purple. */
+export function tintFor(i: number): 1 | 2 | 3 | 4 {
+  return ((((i % 4) + 4) % 4) + 1) as 1 | 2 | 3 | 4;
+}
+
+const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+const word = (n: number) => (n < WORDS.length ? WORDS[n] : String(n));
+
+/** The lead's brief in a sentence, from thread counts: "Two threads are running, one is ready for
+ *  review, and two need you." Failed threads need the person too. */
+export function briefSummary(c: { working: number; idle: number; waiting: number; failed: number }): string {
+  const need = c.waiting + c.failed;
+  const parts: string[] = [];
+  if (c.working) parts.push(`${word(c.working)} ${c.working === 1 ? "thread is" : "threads are"} running`);
+  if (c.idle) parts.push(`${word(c.idle)} ${c.idle === 1 ? "is" : "are"} ready for review`);
+  if (need) parts.push(`${word(need)} ${need === 1 ? "needs" : "need"} you`);
+  if (!parts.length) return "All quiet: nothing is running and nothing needs you.";
+  const s = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`;
+  return s[0].toUpperCase() + s.slice(1) + ".";
+}
+
+/** The lead TV bar's note: "· 1 waiting · 1 failed", or nothing when nothing needs you. */
+export function leadBarNote(needsLabel: string | undefined): string {
+  return needsLabel ? `· ${needsLabel}` : "";
+}
+
+/** A tiny store of the focus hero's subject: every agent card registers what it would feature,
+ *  focus picks one, and the hero (and the backdrop's halo) shows the focused one, else the last
+ *  focused, else the first registered. Pure: no DOM. */
+export class FeatureStore {
+  private items = new Map<string, TvFeature & { onPress?: () => void }>();
+  private focused: string | undefined;
+  private last: string | undefined;
+  private subs = new Set<() => void>();
+  private version = 0;
+  subscribe = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f); }; };
+  getVersion = () => this.version;
+  private emit() { this.version++; for (const f of this.subs) f(); }
+  set(id: string, f: TvFeature & { onPress?: () => void }) {
+    const had = this.items.get(id);
+    this.items.set(id, f);
+    if (!had || JSON.stringify({ ...had, onPress: 0 }) !== JSON.stringify({ ...f, onPress: 0 })) this.emit();
+  }
+  remove(id: string) {
+    if (!this.items.delete(id)) return;
+    if (this.focused === id) this.focused = undefined;
+    if (this.last === id) this.last = undefined;
+    this.emit();
+  }
+  focus(id: string | undefined) {
+    if (id === this.focused) return;
+    this.focused = id;
+    if (id) this.last = id;
+    this.emit();
+  }
+  /** The featured item: focused, else last focused, else the first registered. */
+  current(): (TvFeature & { onPress?: () => void }) | undefined {
+    const id = (this.focused && this.items.has(this.focused) ? this.focused : undefined)
+      ?? (this.last && this.items.has(this.last) ? this.last : undefined)
+      ?? this.items.keys().next().value;
+    return id ? this.items.get(id) : undefined;
+  }
 }

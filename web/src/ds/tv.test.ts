@@ -2,9 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod";
 import {
-  arrivalPointer, backTarget, findNext, focusEffect, FocusMemory, initialFocus, isBackKey, isSelectKey, keyToDir, move,
-  orderTvAlertActions, type FocusNode,
+  arrivalPointer, backTarget, briefSummary, captionFor, FeatureStore, featureAction, findNext, focusEffect, FocusMemory, focusStyleFromTokens,
+  initialFocus, isBackKey, isSelectKey, keyToDir, leadBarNote, move, orderTvAlertActions, projectFeature, projectLine, projectStatus,
+  resolveFocusStyle, threadFeature, tintFor, type FocusNode,
 } from "./tvModel";
+import { resolveTheme } from "./theme";
+import { WORKSPACE_PRESETS } from "./presets";
 import { BLOCKS, describeCatalog } from "../render/catalog";
 import { TV_BLOCK_NAMES, TV_BLOCKS } from "../render/catalogTv";
 import { parseSetup } from "../shell/compose";
@@ -95,13 +98,14 @@ test("focus effect: a focused card lifts, casts a shadow and tilts toward the in
   const rest = focusEffect({ focused: false, reducedMotion: false });
   assert.deepEqual([rest.scale, rest.tiltX, rest.tiltY, rest.shadow], [1, 0, 0, "none"]);
   const f = focusEffect({ focused: true, reducedMotion: false, pointer: { x: 1, y: -1 } });
-  assert.equal(f.scale, 1.08);
+  assert.equal(f.scale, 1.1); // the artboard's lift: 1.1 and 8 units up
+  assert.equal(f.rise, -8);
   assert.equal(f.shadow, "lifted");
-  assert.ok(f.shine && f.transition);
+  assert.ok(f.shine && f.transition && !f.ring);
   assert.equal(f.tiltY, 6);
   assert.equal(f.tiltX, 6);
   assert.equal(focusEffect({ focused: true, reducedMotion: false, pointer: { x: 9, y: 0 } }).tiltY, 6); // clamped
-  assert.equal(focusEffect({ focused: true, reducedMotion: false, size: "large" }).scale, 1.05);
+  assert.equal(focusEffect({ focused: true, reducedMotion: false, size: "large" }).scale, 1.06);
   assert.equal(focusEffect({ focused: true, reducedMotion: false, size: "small" }).scale, 1.1);
   // Focus arriving from the left leans the card right, then it settles.
   assert.ok(focusEffect({ focused: true, reducedMotion: false, pointer: arrivalPointer("right") }).tiltY > 0);
@@ -111,9 +115,83 @@ test("focus effect: a focused card lifts, casts a shadow and tilts toward the in
 test("reduce motion: no parallax, no sheen, no animation; a highlighted, slightly larger card instead", () => {
   for (const pointer of [undefined, { x: 1, y: 1 }, arrivalPointer("left")]) {
     const f = focusEffect({ focused: true, reducedMotion: true, pointer, size: "small" });
-    assert.deepEqual(f, { scale: 1.04, tiltX: 0, tiltY: 0, shine: false, shadow: "lifted", transition: false });
+    assert.deepEqual(f, { scale: 1.04, rise: 0, tiltX: 0, tiltY: 0, shine: false, shadow: "lifted", ring: false, transition: false });
   }
   assert.equal(focusEffect({ focused: false, reducedMotion: true }).transition, false);
+  assert.equal(focusEffect({ focused: true, reducedMotion: true, style: "ring" }).ring, true); // the ring stays: it's not motion
+});
+
+test("focus style ring (Fire TV): a small grow and a ring, no rise, tilt or sheen, whatever the input", () => {
+  for (const pointer of [undefined, { x: 1, y: -1 }, arrivalPointer("right")]) {
+    const f = focusEffect({ focused: true, reducedMotion: false, pointer, style: "ring" });
+    assert.deepEqual([f.scale, f.rise, f.tiltX, f.tiltY, f.shine, f.ring], [1.06, 0, 0, 0, false, true]);
+  }
+  assert.equal(focusEffect({ focused: true, reducedMotion: false, style: "ring", size: "large" }).scale, 1.04);
+  assert.equal(focusEffect({ focused: false, reducedMotion: false, style: "ring" }).ring, false);
+});
+
+test("focus style: the screen's prop wins, else the theme's tvFocus (read from its tokens), else lift", () => {
+  assert.equal(resolveFocusStyle("ring", "lift"), "ring");
+  assert.equal(resolveFocusStyle(undefined, "ring"), "ring");
+  assert.equal(resolveFocusStyle(null, undefined), "lift");
+  assert.equal(resolveFocusStyle("bogus", "bogus"), "lift");
+  assert.equal(focusStyleFromTokens(" 0"), "ring");
+  assert.equal(focusStyleFromTokens("1"), "lift");
+  assert.equal(focusStyleFromTokens(""), undefined);
+  // The presets carry it: cinema lifts, ember rings.
+  const cinema = resolveTheme(WORKSPACE_PRESETS.cinema).vars, ember = resolveTheme(WORKSPACE_PRESETS.ember).vars;
+  assert.equal(resolveFocusStyle(undefined, focusStyleFromTokens(cinema["--tv-focus-sheen"])), "lift");
+  assert.equal(resolveFocusStyle(undefined, focusStyleFromTokens(ember["--tv-focus-sheen"])), "ring");
+});
+
+test("agents on a TV: the hero's action, project status and lines, captions, tints", () => {
+  assert.equal(featureAction("thread", "working"), "Open thread");
+  assert.equal(featureAction("thread", "waiting"), "Decide now");
+  assert.equal(featureAction("project", "idle"), "Open project");
+  assert.equal(featureAction("project", "waiting"), "Decide now");
+  const f = threadFeature({ title: "SplitView component", project: "r-x", glyph: "rx", status: "working", line: "Making rows 66pt" });
+  assert.deepEqual([f.eyebrow, f.statusWord, f.action], ["r-x · thread", "Working", "Open thread"]);
+  const r = { name: "r-x", total: 3, waiting: 0, working: 2, failed: 0 };
+  assert.equal(projectStatus(r), "working");
+  assert.equal(projectLine(r), "2 threads working");
+  assert.equal(projectStatus({ ...r, failed: 1 }), "failed");
+  assert.equal(projectStatus({ ...r, waiting: 1, failed: 1 }), "waiting"); // waiting outranks
+  assert.equal(projectLine({ ...r, waiting: 1, failed: 1, working: 1 }), "1 waiting for you · 1 failed · 1 thread working");
+  assert.equal(projectLine({ name: "x", total: 0, waiting: 0, working: 0, failed: 0 }), "No threads yet");
+  assert.equal(projectStatus({ name: "x", total: 1, waiting: 0, working: 0, failed: 0 }), "idle");
+  const p = projectFeature({ ...r, waiting: 1, glyph: "rx" });
+  assert.deepEqual([p.eyebrow, p.statusWord, p.action, p.kind], ["project agent", "Needs you", "Decide now", "project"]);
+  assert.equal(captionFor("r-x", "2 threads working"), "r-x · 2 threads working");
+  assert.equal(captionFor("r-x"), "r-x");
+  assert.deepEqual([0, 1, 2, 3, 4, -1].map(tintFor), [1, 2, 3, 4, 1, 4]);
+  assert.equal(leadBarNote("1 waiting · 1 failed"), "· 1 waiting · 1 failed");
+  assert.equal(leadBarNote(""), "");
+});
+
+test("the brief in a sentence, from thread counts", () => {
+  assert.equal(briefSummary({ working: 2, idle: 1, waiting: 1, failed: 1 }), "Two threads are running, one is ready for review, and two need you.");
+  assert.equal(briefSummary({ working: 1, idle: 0, waiting: 0, failed: 0 }), "One thread is running.");
+  assert.equal(briefSummary({ working: 0, idle: 0, waiting: 1, failed: 0 }), "One needs you.");
+  assert.equal(briefSummary({ working: 0, idle: 0, waiting: 0, failed: 0 }), "All quiet: nothing is running and nothing needs you.");
+});
+
+test("the focus hero follows focus: focused, else last focused, else the first card", () => {
+  const s = new FeatureStore();
+  let n = 0;
+  s.subscribe(() => n++);
+  assert.equal(s.current(), undefined);
+  s.set("a", threadFeature({ title: "A" }));
+  s.set("b", threadFeature({ title: "B" }));
+  assert.equal(s.current()?.title, "A");
+  s.focus("b");
+  assert.equal(s.current()?.title, "B");
+  s.focus(undefined); // focus went to the hero's buttons: it keeps showing B
+  assert.equal(s.current()?.title, "B");
+  const before = n;
+  s.set("b", threadFeature({ title: "B" })); // unchanged: no update
+  assert.equal(n, before);
+  s.remove("b");
+  assert.equal(s.current()?.title, "A");
 });
 
 test("TV alerts: default on top, destructive next, Cancel at the bottom, at most three", () => {
@@ -133,6 +211,21 @@ test("the TV blocks are a catalog group with typed schemas", () => {
   assert.ok(!(BLOCKS.TVButtonRow.props as z.ZodType).safeParse({ label: "x", buttons: [] }).success);
   assert.ok(!(BLOCKS.TVAlert.props as z.ZodType).safeParse({ title: "x", actions: [{ label: "a" }, { label: "b" }, { label: "c" }, { label: "d" }] }).success);
   assert.ok(!(BLOCKS.TVSection.props as z.ZodType).safeParse({ columns: 7 }).success);
+  // The library's TV variants (INVENTORY §2.8 T1-T7).
+  assert.ok((BLOCKS.TVScreen.props as z.ZodType).safeParse({ label: "Den", focusStyle: "ring", backdrop: "orbit", subtitle: "on jarvis" }).success);
+  assert.ok(!(BLOCKS.TVScreen.props as z.ZodType).safeParse({ label: "Den", focusStyle: "glow" }).success);
+  assert.ok((BLOCKS.TVTabBar.props as z.ZodType).safeParse({ label: "x", variant: "bar", avatar: "C", tabs: [{ label: "Home" }, { label: "Find", icon: "search" }], actions: [{ icon: "gear", label: "Settings" }] }).success);
+  assert.ok(!(BLOCKS.TVTabBar.props as z.ZodType).safeParse({ label: "x", variant: "bar", avatar: "Chris", tabs: [{ label: "a" }, { label: "b" }] }).success);
+  assert.ok((BLOCKS.TVHero.props as z.ZodType).safeParse({ variant: "focus" }).success);
+  assert.ok((BLOCKS.TVHero.props as z.ZodType).safeParse({ title: "Tonight's brief", source: "brief", pages: 3 }).success);
+  assert.ok((BLOCKS.TVShelf.props as z.ZodType).safeParse({ source: "projects", cardStyle: "project-tile", create: true, caption: "Each tile is a project agent" }).success);
+  assert.ok(!(BLOCKS.TVShelf.props as z.ZodType).safeParse({ source: "files" }).success);
+  assert.ok(card.safeParse({ title: "SplitView", style: "agent", glyph: "rx", project: "r-x", status: "working", line: "Making rows", progress: 0.8 }).success);
+  assert.ok(card.safeParse({ title: "r-x", style: "project-tile", glyph: "rx", tint: 2, status: "waiting" }).success);
+  assert.ok(!card.safeParse({ title: "r-x", style: "project-tile", tint: 5 }).success);
+  assert.ok((BLOCKS.TVButtonRow.props as z.ZodType).safeParse({ label: "x", buttons: [{ label: "Listen to brief", role: "primary", waveform: true }, { label: "Ask your agent", agent: true }] }).success);
+  assert.ok((BLOCKS.TVVoiceHint.props as z.ZodType).safeParse({ placement: "inline" }).success);
+  assert.ok(!(BLOCKS.TVVoiceHint.props as z.ZodType).safeParse({ placement: "top" }).success);
   const guide = describeCatalog();
   assert.match(guide, /TV BLOCKS \(ONLY inside a workspace's adapt\.tv design/);
   assert.match(guide, /- TVShelf \{/);

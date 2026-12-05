@@ -4,6 +4,10 @@ package termui
 // (/api/overview), sampled history (/api/next/metrics), live samples the host takes while the
 // TUI is open, and the workspace's version history. The host provides them through Insights;
 // without it (a test, an inline widget with no connection) the blocks say they're waiting.
+//
+// Bars, meters, the activity heatmap and the subscription windows (a multi-row progress) are
+// drawn by the terminal kit (TUIKit.dc.html: Dashboard 03, Progress 12, Heatmap 25) through
+// kitPainter (blocks_data.go); without the kit linked they fall back to this file's own drawing.
 
 import (
 	"fmt"
@@ -39,6 +43,7 @@ type Guest struct {
 
 // Point is one bucket of agent turns.
 type Point struct {
+	Date  string `json:"date,omitempty"` // a day's date (YYYY-MM-DD), for the heatmap's weekdays
 	Label string `json:"label"`
 	Turns int    `json:"turns"`
 }
@@ -172,8 +177,12 @@ func renderHostMonitor(c *Ctx, n *node, w, h int) []string {
 		parts = append(parts, bytesStr(ov.Host.MemBytes))
 	}
 	info := c.muted(strings.Join(parts, " · "))
+	loadLine := c.meter(fmt.Sprintf("Load %.1f", load), fmt.Sprintf("%.0f%%", frac*100), frac, w, c.toneFor(frac))
+	if kitPainter != nil {
+		loadLine = kitPainter.Bars(c.Theme, KitBars{Bars: []KitBar{{Label: fmt.Sprintf("load %.1f", load), Frac: frac, Value: fmt.Sprintf("%.0f%%", frac*100), Tone: loadTone(frac, "agent")}}}, w)[0]
+	}
 	out := []string{spread(c.bold(ov.Host.Name), info, w),
-		c.meter(fmt.Sprintf("Load %.1f", load), fmt.Sprintf("%.0f%%", frac*100), frac, w, c.toneFor(frac)),
+		loadLine,
 		fmt.Sprintf("%s %s   %s %s", c.bold(fmt.Sprint(running)), c.muted("guests running"), c.bold(fmt.Sprint(len(ov.Guests))), c.muted("in all"))}
 	if _, ok := n.p["showGuests"]; ok && !boolp(n.p, "showGuests") {
 		return out
@@ -225,11 +234,20 @@ func renderUsage(c *Ctx, n *node, w, h int) []string {
 	}
 	sort.SliceStable(ts, func(i, j int) bool { return ts[i].cost > ts[j].cost })
 	out := []string{fmt.Sprintf("%s %s   %s %s", c.bold(money(total)), c.muted("all threads"), c.bold(money(today)), c.muted("today")), ""}
+	var kb KitBars
 	for i, t := range ts {
 		if i == 6 {
 			break
 		}
+		if kitPainter != nil {
+			kb.Bars = append(kb.Bars, KitBar{Label: t.title, Frac: t.cost / ts[0].cost, Value: money(t.cost), Tone: "accent"})
+			continue
+		}
 		out = append(out, c.meter(t.title, money(t.cost), t.cost/ts[0].cost, w, c.Theme.Accent))
+	}
+	if len(kb.Bars) > 0 {
+		kb.LabelW = min(w/2, 24)
+		out = append(out, kitPainter.Bars(c.Theme, kb, w)...)
 	}
 	if len(ts) == 0 {
 		out = append(out, c.muted("No spend reported yet."))
@@ -345,6 +363,11 @@ func renderActivity(c *Ctx, n *node, w, h int) []string {
 	ch := max(min(h-4, 8), 2)
 	switch str(n.p, "kind") {
 	case "heat":
+		if kitPainter != nil {
+			if hm, ok := weekdayHeat(pts, total); ok {
+				return kitPainter.Heatmap(c.Theme, hm, w)
+			}
+		}
 		return append(out, c.heat(data, w), c.muted(axis(labels, w)))
 	case "area":
 		out = append(out, c.braille([]series{{"turns", data}}, w-6, ch, "", true)...)
@@ -372,6 +395,20 @@ func renderProjectActivity(c *Ctx, n *node, w, h int) []string {
 	out := []string{c.bold("Turns by project"), c.muted("all time")}
 	if len(data) == 0 {
 		return append(out, c.muted("no data yet"))
+	}
+	if kitPainter != nil {
+		top := 0.0
+		for _, d := range data {
+			top = math.Max(top, d)
+		}
+		var kb KitBars
+		for i, d := range data {
+			if i == 8 {
+				break
+			}
+			kb.Bars = append(kb.Bars, KitBar{Label: labels[i], Frac: d / math.Max(top, 1), Value: fmt.Sprint(int(d)), Tone: "agent"})
+		}
+		return append(out[:1:1], kitPainter.Bars(c.Theme, KitBars{Title: "all time", Bars: kb.Bars}, w)...)
 	}
 	return append(out, c.rankBars(labels, data, "", w)...)
 }
@@ -420,6 +457,9 @@ func renderSubscription(c *Ctx, n *node, w, h int) []string {
 	now := time.Now()
 	if c.Data != nil {
 		now = c.Data.Now()
+	}
+	if kitPainter != nil {
+		return kitPainter.Progress(c.Theme, subscriptionProgress(m, now), w)
 	}
 	var out []string
 	for _, win := range m.Usage.Windows {
@@ -533,4 +573,67 @@ func spread(left, right string, w int) string {
 		return ansi.Truncate(left+" "+right, w, "…")
 	}
 	return left + strings.Repeat(" ", gap) + right
+}
+
+// subscriptionProgress is the subscription's windows as a multi-row progress (TUIKit 12): a bar
+// each in the agents' green (amber over 70%, red over 90%), and when each resets under them.
+func subscriptionProgress(m *Metrics, now time.Time) KitProgress {
+	p := KitProgress{Title: "Subscription limits"}
+	var resets []string
+	for _, win := range m.Usage.Windows {
+		label := windowNames[win.Name]
+		if label == "" {
+			label = strings.ReplaceAll(win.Name, "_", " ")
+		}
+		f := math.Max(0, math.Min(1, win.Pct/100))
+		p.Steps = append(p.Steps, KitStep{Label: label, Frac: f, Tone: map[string]string{"agent": "good", "needs": "warn", "danger": "bad"}[loadTone(f, "agent")]})
+		if t, err := time.Parse(time.RFC3339, win.Resets); err == nil && t.After(now) {
+			hrs := int(math.Round(t.Sub(now).Hours()))
+			when := fmt.Sprintf("%dh", hrs)
+			if hrs >= 24 {
+				when = fmt.Sprintf("%dd", int(math.Round(float64(hrs)/24)))
+			}
+			resets = append(resets, strings.ToLower(label)+" resets in "+when)
+		}
+	}
+	p.Footer = strings.Join(resets, " · ")
+	return p
+}
+
+// weekdayHeat lays daily turns out as weekday rows by week columns (TUIKit 25), scaled to the
+// busiest day; false when the days carry no dates.
+func weekdayHeat(days []Point, total int) (KitHeatmap, bool) {
+	type cell struct {
+		week, wd int
+		turns    int
+	}
+	var cells []cell
+	var first time.Time
+	hi := 0
+	for _, d := range days {
+		t, err := time.Parse("2006-01-02", d.Date)
+		if err != nil {
+			return KitHeatmap{}, false
+		}
+		if first.IsZero() {
+			first = t.AddDate(0, 0, -((int(t.Weekday()) + 6) % 7)) // that week's Monday
+		}
+		cells = append(cells, cell{week: int(t.Sub(first).Hours()/24) / 7, wd: (int(t.Weekday()) + 6) % 7, turns: d.Turns})
+		hi = max(hi, d.Turns)
+	}
+	if len(cells) == 0 {
+		return KitHeatmap{}, false
+	}
+	weeks := cells[len(cells)-1].week + 1
+	hm := KitHeatmap{Title: "Agent activity", Range: fmt.Sprintf("last %d days", len(days)), Summary: fmt.Sprintf("%d turns", total),
+		Rows: []string{"Mon", "", "Wed", "", "Fri", "", "Sun"}, Values: make([][]float64, 7)}
+	for i := range hm.Values {
+		hm.Values[i] = make([]float64, weeks)
+	}
+	for _, c := range cells {
+		if hi > 0 {
+			hm.Values[c.wd][c.week] = float64(c.turns) / float64(hi)
+		}
+	}
+	return hm, true
 }

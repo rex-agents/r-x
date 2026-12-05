@@ -18,6 +18,7 @@ import { sendToLead } from "../blocks/history";
 import { ThreadDecision, type DecisionThread } from "../blocks/signals";
 import { AgentNote, Bubble, LeadDot, PRESENCE_LABEL, type PresenceState } from "../ds/presence";
 import { Icon } from "../ds/icons";
+import { LeadTVBar } from "../ds/tv";
 import { useReducedMotion, useShortcut } from "../ds/sizeClass";
 import { formatShortcut } from "../ds/sizeModel";
 import { shortcutAria } from "../ds/components";
@@ -129,7 +130,7 @@ export function LeadCorner({ onPalette, onOpenBlock, onHome }: {
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const swiped = useRef(false);
 
-  if (device === "tv") return null;
+  if (device === "tv") return <LeadTVBar needs={needs.label} state={presence.state} onOpen={onPalette} onHome={onHome} />; // TV: the lead bar (stream E, ds/tv.tsx)
   return (
     <div className="lead-layer" data-touch={touch || undefined} data-reduced={reduced || undefined}>
       <div ref={leak} className="lead-leak" aria-hidden="true" data-needs={needs.total > 0 || undefined} data-open={open || undefined} />

@@ -122,6 +122,7 @@ export const { registry, handlers } = defineRegistry(catalog, {
     TVButtonRow: (c) => <Tv.TVButtonRowBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Tv.TVButtonRowBlock>,
     TVAlert: (c) => <Tv.TVAlertBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Tv.TVAlertBlock>,
     TVHero: (c) => <Tv.TVHeroBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Tv.TVHeroBlock>,
+    TVVoiceHint: (c) => <Tv.TVVoiceHintBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings} />,
     // ----- The daily brief (blocks/recap.tsx) -----
     ThreadRecap: ({ props }) => <ThreadRecap days={n(props.days)} project={n(props.project)} showFinished={n(props.showFinished)} />,
     // ----- Documents (blocks/doc.tsx) -----
