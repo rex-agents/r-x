@@ -273,6 +273,17 @@ export type ComposeAgent = { id: string; name: string; available: boolean };
 
 export const listAgents = () => getJSON<{ agents: ComposeAgent[] }>("/api/next/agents").then((r) => r.agents);
 
+// ---------- The design conversation (server-side composer; docs/rux/tui-next.md) ----------
+
+export type DesignTurn = { role: "user" | "agent"; text?: string; problems?: string[]; version?: number; scope?: "workspace" | "all" | "bar"; error?: string };
+export type DesignConversation = { id: string; title: string; status: "composing" | "idle"; phase?: string; workspace?: string; turns: DesignTurn[] };
+
+/** Ask the composer on the authority; it answers at once with the conversation's id. */
+export const startDesign = (req: { prompt: string; conversation?: string; workspace?: string; agent?: string; client: { kind: "web"; device?: string } }) =>
+  postJSON<{ conversation: string }>("/api/next/design", req).then((r) => r.conversation);
+export const getDesign = (id: string) => getJSON<DesignConversation>(`/api/next/design/${encodeURIComponent(id)}`);
+
+/** The browser-side compose call (kept for tests and tools; the app uses the design conversation). */
 export const composeWithAgent = (req: { agent: string; system: string; prompt: string; model?: string }) =>
   postJSON<{ text: string }>("/api/next/compose", req).then((r) => r.text);
 

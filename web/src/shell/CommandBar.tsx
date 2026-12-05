@@ -6,7 +6,7 @@
 // applies to the workspace on screen; "All workspaces" and "Top bar" have to be asked for.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, Heading as AriaHeading, Modal, ModalOverlay, ToggleButton, ToggleButtonGroup } from "react-aria-components";
-import { runAgent } from "../app/agentRun";
+import { newConversation, runAgent, useAgentRun } from "../app/agentRun";
 import { addWorkspace, getApp, redo, setApp, setAppTheme, setWorkspaceTheme, undo, useApp } from "../app/store";
 import { useThreads } from "../app/api";
 import { leadOf, sendToLead } from "../blocks/history";
@@ -31,6 +31,7 @@ export function CommandBar({ open, onOpenChange, onOpenBlock, onResetLayout, onS
   const agent = useApp((s) => s.agent);
   const lead = leadOf(useThreads().data);
   const device = useDevice();
+  const conversation = useAgentRun().conversation;
   const inputRef = useRef<HTMLDivElement>(null);
   const close = () => { onOpenChange(false); setQ(""); setMode("search"); setScope("auto"); };
   const ask = (text = q) => { if (!text.trim() || !agent) return; close(); runAgent(text.trim(), { scope }); };
@@ -44,6 +45,7 @@ export function CommandBar({ open, onOpenChange, onOpenBlock, onResetLayout, onS
     const list: Command[] = [];
     if (q.trim() && agent) list.push({ id: "ask", label: `Ask the agent: “${q.trim()}”`, hint: activeName ? `changes ${activeName}` : "rebuilds the interface", icon: "sparkle", run: () => runAgent(q.trim()) });
     if (agent) list.push({ id: "ask-mode", label: "Design with the agent: write a longer prompt", hint: "multi-line · Shift+Enter", icon: "sparkle", run: () => setMode("ask") });
+    if (agent && conversation) list.push({ id: "design-new", label: "New design conversation", hint: "the agent forgets earlier requests", icon: "plus", run: newConversation });
     if (q.trim()) list.push({ id: "lead", label: `Tell your lead: “${q.trim()}”`, hint: lead ? "it can change your workspace too" : "starts today's lead", icon: "crown", run: () => { sendToLead(q.trim()).catch(() => undefined); onOpenBlock("LeadChat"); } });
     for (const w of workspaces) list.push({ id: "ws:" + w.id, label: `Go to ${w.name}`, hint: "workspace", icon: "layout", run: () => setApp({ active: w.id }) });
     for (const [name, def] of Object.entries(BLOCKS)) {
@@ -68,7 +70,7 @@ export function CommandBar({ open, onOpenChange, onOpenBlock, onResetLayout, onS
     if (device.preview) list.push({ id: "device:off", label: `Stop previewing (back to this ${device.detected === "tv" ? "TV" : device.detected})`, icon: "close", run: () => previewDevice(null) });
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     return words.length ? list.filter((c) => c.id === "ask" || c.id === "lead" || words.every((w) => `${c.label} ${c.hint ?? ""}`.toLowerCase().includes(w))) : list;
-  }, [q, workspaces, agent, lead, onOpenBlock, onResetLayout, onSetup, activeName, device]);
+  }, [q, workspaces, agent, lead, onOpenBlock, onResetLayout, onSetup, activeName, device, conversation]);
 
   const runCmd = (id: string) => {
     const c = commands.find((x) => x.id === id);

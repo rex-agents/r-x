@@ -179,6 +179,25 @@ export function startWorkspaceSync() {
   return () => { stopped = true; polling = false; };
 }
 
+/**
+ * Send any pending local change, then fetch the server's version now (after the composer
+ * committed one) instead of waiting for the next poll.
+ */
+export async function syncNow() {
+  clearTimeout(commitTimer);
+  if (pendingCommit) await flushCommit();
+  inflight++;
+  try {
+    const r = await api<ServerState>("GET", `/api/next/workspace?rev=${state.sync.rev}`);
+    if (!r.unchanged && r.doc && r.rev !== state.sync.rev) applyDoc(r.doc, { kind: r.entry && r.entry.label.toLowerCase().includes("theme") ? "theme" : "setup" });
+    syncFrom(r);
+  } catch {
+    setApp((s) => ({ sync: { ...s.sync, online: false } }));
+  } finally {
+    inflight--;
+  }
+}
+
 /** Undo, redo, or jump to any version in the timeline. */
 export async function moveTo(op: "undo" | "redo" | "restore", v = 0) {
   clearTimeout(commitTimer);
