@@ -203,3 +203,6 @@ classic one. Missing: making projects, thread actions (archive, delete, rename, 
 picking where a new thread runs (placement, size, vault), the daily recaps, the authority's name
 and mascot, sub-agents' own conversations, and the pack's other authorities and nodes. Use
 `rux --classic` (or bare `rux`) for those.
+
+
+
