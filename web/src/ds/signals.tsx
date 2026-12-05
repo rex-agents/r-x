@@ -1,0 +1,174 @@
+// Signals: how an agent, a status and a decision look, the same in every surface
+// (docs/design/agentic-os-homescreen/Signals.dc.html). Presentational only; the rules (statuses
+// from API data, the decision's header and keys) are in signalsModel.ts, and the live, catalog
+// forms (a thread's status, a thread's decision answered through the API) in blocks/signals.tsx.
+//
+//   <AgentMark level="lead" />                         the filled, glowing agent dot
+//   <AgentMark level="manager" label="rox-macos" />    an outlined tile with the project's monogram
+//   <AgentMark level="thread" status="working" />      the thread's status shape
+//   <AgentMark level="subagent" status="waiting" />    hollow
+//   <StatusBadge status="waiting" />                   shape + word ("Waiting for you")
+//   <StatusBadge status="failed" compact />            shape only; the word stays for screen readers
+//   <Decision decision={d} source="rox-macos manager" now={Date.now()} onAnswer={(a) => …} />
+//
+// Colors come from the theme's signal tokens (--agent, --needs, --needs-border; ds/signalTokens.ts).
+// Status is never color alone: every status has its own shape, and the word is always there.
+
+import { useEffect, useId, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { Button as AriaButton } from "react-aria-components";
+import {
+  DECISION_FOOTNOTE, decisionKey, decisionView, LEVEL_LOOK, monogram, STATUS_LOOK,
+  type AgentLevel, type DecisionAnswer, type DecisionData, type DecisionView, type SignalStatus,
+} from "./signalsModel";
+import "./signals.css";
+
+export type { AgentLevel, DecisionAnswer, DecisionData, SignalStatus } from "./signalsModel";
+
+/** A status's shape: dashed ring (provisioning), a dot in a turning arc (working), a ring (idle),
+ *  an amber pinging dot (waiting), ✕ (failed), ✓ (done). Decorative: the word goes beside it. */
+export function StatusShape({ status, size = 16 }: { status: SignalStatus; size?: number }) {
+  return (
+    <span className="sig-shape" data-status={status} style={{ "--sig-size": `${size}px` } as CSSProperties} aria-hidden="true">
+      {status === "working" && <span className="sig-arc" />}
+      {status === "failed" ? "✕" : status === "done" ? "✓" : null}
+    </span>
+  );
+}
+
+export function StatusBadge({ status, label, compact }: {
+  status: SignalStatus;
+  /** Replaces the word ("Waiting for you"); keep it a status word. */
+  label?: string;
+  /** Shape only; the word stays for screen readers and as a tooltip. */
+  compact?: boolean;
+}) {
+  const word = label || STATUS_LOOK[status].label;
+  return (
+    <span className="sig-badge" data-status={status} data-compact={compact || undefined} title={compact ? word : undefined}>
+      <StatusShape status={status} size={compact ? 12 : 14} />
+      <span className={compact ? "sr-only" : "sig-word"}>{word}</span>
+    </span>
+  );
+}
+
+/** An agent's mark by level. With `label` it reads as "Manager rox-macos" to screen readers;
+ *  `showLabel` also prints the name beside it, with `detail` muted after it. */
+export function AgentMark({ level, status, label, detail, showLabel, size = 28 }: {
+  level: AgentLevel; status?: SignalStatus; label?: string; detail?: ReactNode; showLabel?: boolean; size?: number;
+}) {
+  const look = LEVEL_LOOK[level];
+  const st = level === "thread" || level === "subagent" ? status : undefined;
+  const name = [look.label, label, st ? STATUS_LOOK[st].label.toLowerCase() : undefined].filter(Boolean).join(", ");
+  const mark = (
+    <span className="sig-mark" data-level={level} data-status={st} role="img" aria-label={name} title={showLabel ? undefined : name}
+      style={{ "--sig-mark": `${size}px` } as CSSProperties}>
+      {level === "lead" && <span className="sig-lead-dot" />}
+      {level === "manager" && <span className="sig-mono">{monogram(label)}</span>}
+      {level === "thread" && <StatusShape status={st ?? "idle"} size={Math.round(size * 0.5)} />}
+      {level === "subagent" && <span className="sig-hollow" />}
+    </span>
+  );
+  if (!showLabel) return mark;
+  return (
+    <span className="sig-agent" data-level={level}>
+      {mark}
+      {label && <span className="sig-agent-name">{label}</span>}
+      {detail && <span className="sig-agent-detail">{detail}</span>}
+    </span>
+  );
+}
+
+export type DecisionProps = {
+  decision: DecisionData;
+  /** Who asks: "rox-macos manager", "lead", a thread's title. */
+  source?: string;
+  /** How long it has waited ("3d"); computed from decision.created with `now` when omitted. */
+  age?: string;
+  now?: number;
+  declineLabel?: string;
+  onAnswer: (a: DecisionAnswer) => void;
+  /** An answer is on its way: options are disabled. */
+  busy?: boolean;
+  error?: string;
+  /** What the answer did, once given ("Opened PR #97"). Replaces the options. */
+  answered?: string;
+  /** Number keys answer it from anywhere on the page, not only when focus is inside it. Give
+   *  this to one decision at a time (the one the screen is about). */
+  globalKeys?: boolean;
+};
+
+const typingIn = (el: EventTarget | null) =>
+  typeof HTMLElement !== "undefined" && el instanceof HTMLElement &&
+  (el.isContentEditable || el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT");
+
+type KeyLike = Pick<globalThis.KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "target" | "preventDefault">;
+
+/** Answers with a number key: 1-9 an option, 0 declines. True when the key answered. */
+export function answerByKey(e: KeyLike, v: Pick<DecisionView, "options">, onAnswer: (a: DecisionAnswer) => void): boolean {
+  if (e.metaKey || e.ctrlKey || e.altKey || typingIn(e.target)) return false;
+  const a = decisionKey(e.key, v);
+  if (!a) return false;
+  e.preventDefault();
+  onAnswer(a);
+  return true;
+}
+
+/** The one decision treatment: header, question, numbered options (1-9), 0 declines. Number keys
+ *  answer it while focus is inside it (anywhere on the page with globalKeys). */
+export function Decision(p: DecisionProps) {
+  const { decision, source, age, now, declineLabel, busy, answered, globalKeys } = p;
+  const v = decisionView(decision, { source, age, now: now ?? Date.now(), declineLabel });
+  const qid = useId();
+  const live = !busy && !answered;
+  const onKey = useRef<(e: KeyLike) => void>(() => undefined);
+  onKey.current = (e) => { if (live) answerByKey(e, v, p.onAnswer); };
+  useEffect(() => {
+    if (!globalKeys) return;
+    const h = (e: globalThis.KeyboardEvent) => { if (!e.defaultPrevented) onKey.current(e); };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [globalKeys]);
+  return <DecisionCard {...p} view={v} qid={qid} onKeyDown={globalKeys ? undefined : (e) => onKey.current(e)} />;
+}
+
+/** The card itself, with no hooks of its own (so tests can render and press it). */
+export function DecisionCard({ decision, view: v, qid, onAnswer, busy, error, answered, onKeyDown }: DecisionProps & {
+  view: DecisionView; qid: string; onKeyDown?: (e: KeyboardEvent) => void;
+}) {
+  return (
+    <section className="sig-decision" role="group" aria-labelledby={qid} aria-busy={busy || undefined} onKeyDown={onKeyDown}>
+      <header className="sig-decision-head">
+        <span className="sig-needs-dot" aria-hidden="true" />
+        <strong>Decision</strong>
+        {v.source && <span className="sig-muted">· {v.source}</span>}
+        {v.age && <span className="sig-muted">· <time dateTime={decision.created}>{v.age}</time></span>}
+      </header>
+      <p className="sig-decision-q" id={qid}>{v.question}</p>
+      {answered ? (
+        <p className="sig-decision-done" role="status">{answered}</p>
+      ) : (
+        <div className="sig-decision-options">
+          {v.options.map((o, i) => (
+            <AriaButton key={o.id} className="sig-option" data-primary={(o.suggested || (!v.options.some((x) => x.suggested) && i === 0)) || undefined}
+              aria-keyshortcuts={o.key} isDisabled={busy} onPress={() => onAnswer({ option: o.id, index: i })}>
+              <span className="sig-key" aria-hidden="true">{o.key}</span>
+              <span className="sig-option-text">
+                <span className="sr-only">{o.key}: </span>{o.label}
+                {o.suggested && <span className="sig-option-note"> (suggested)</span>}
+                {(o.detail || o.opensPR) && <span className="sig-option-detail">{o.detail ?? "Opens a pull request"}</span>}
+              </span>
+            </AriaButton>
+          ))}
+          <AriaButton className="sig-option" data-decline aria-keyshortcuts="0" isDisabled={busy} onPress={() => onAnswer({ decline: true })}>
+            <span className="sig-key" aria-hidden="true">0</span>
+            <span className="sig-option-text"><span className="sr-only">0: </span>{v.decline.label}</span>
+          </AriaButton>
+        </div>
+      )}
+      {v.hidden > 0 && <span className="sig-muted">{v.hidden} more option{v.hidden === 1 ? "" : "s"} can't be numbered; answer in the conversation.</span>}
+      <span className="sig-decision-foot">{DECISION_FOOTNOTE}{!answered && ` Press ${v.options.length > 1 ? `1–${v.options.length}` : "1"} to answer, 0 to decline.`}</span>
+      {error && <span className="sig-decision-error" role="alert">{error}</span>}
+      {busy && <span className="sr-only" role="status">Sending your answer…</span>}
+    </section>
+  );
+}

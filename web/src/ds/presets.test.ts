@@ -36,6 +36,8 @@ test("each workspace theme passes the contrast floors as drawn: no color is chan
     assert.equal(r.vars["--muted"].toLowerCase(), colors.muted.toLowerCase(), `${n} muted`);
     assert.equal(r.vars["--accent"].toLowerCase(), colors.accent.toLowerCase(), `${n} accent`);
     assert.equal(r.mode, spec.mode, `${n} mode`);
+    if (colors.agent) assert.equal(r.vars["--agent"].toLowerCase(), colors.agent.toLowerCase(), `${n} agent`);
+    if (colors.needs) assert.equal(r.vars["--needs"].toLowerCase(), colors.needs.toLowerCase(), `${n} needs`);
   }
 });
 

@@ -5,13 +5,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStateBinding } from "@json-render/react";
 import {
-  ago, createThread, interruptThread, money, sendMessage, statusLabel, threadTone,
+  ago, createThread, interruptThread, money, sendMessage,
   useConversation, useProjects, useThread, useThreads, type ChatItem, type FileRef, type Thread,
 } from "../app/api";
 import { Badge, Button, Card, Empty, Heading, List, Row, Select, Spinner, Stack, TextBlock, TextField } from "../ds/components";
 import { Icon } from "../ds/icons";
 import { Markdown, ZoomImage } from "./md";
 import { ThreadUICard } from "./threadui";
+import { AgentMark, StatusBadge, StatusShape } from "../ds/signals";
+import { STATUS_LOOK, threadLevel, threadStatus } from "../ds/signalsModel";
+import { ThreadDecision, type DecisionThread } from "./signals";
 
 function fmtSize(n?: number) {
   if (!n) return "";
@@ -91,9 +94,9 @@ export function ThreadList({ filter = "active", project, compact, title }: { fil
             empty={query ? "No threads match" : "No threads yet. Start one from a New thread block."}
             items={threads.map((t) => ({
               id: t.id, textValue: t.title || t.id,
-              leading: <span className="ds-text" data-tone={threadTone(t)} aria-hidden="true"><span className="ds-dot" data-pulse={t.status === "running" || undefined} style={{ display: "block" }} /></span>,
+              leading: <span aria-hidden="true" style={{ display: "flex" }}><AgentMark level={threadLevel(t)} status={threadStatus(t)} label={threadLevel(t) === "manager" ? t.project : undefined} size={20} /></span>,
               primary: t.title || t.id,
-              secondary: compact ? undefined : <>{statusLabel(t)}{t.project ? ` · ${t.project.replace(/^[^-]+-/, "")}` : ""} · {ago(t.updated)}</>,
+              secondary: compact ? undefined : <>{STATUS_LOOK[threadStatus(t)].label.toLowerCase()}{t.project ? ` · ${t.project.replace(/^[^-]+-/, "")}` : ""} · {ago(t.updated)}</>,
               trailing: compact ? undefined : t.parent ? <Badge>sub</Badge> : undefined,
             }))} />
         )}
@@ -207,7 +210,7 @@ export function Chat({ threadId, showTools = true, beforeSend }: {
       <header className="chat-head">
         <div style={{ minWidth: 0 }}>
           <div className="chat-title">{thread?.title ?? id}</div>
-          {thread && <Row gap={1.5}><Badge tone={threadTone(thread)} dot pulse={working}>{statusLabel(thread)}</Badge>{thread.cost ? <Badge>{money(thread.cost)}</Badge> : null}</Row>}
+          {thread && <Row gap={1.5}><StatusBadge status={threadStatus(thread)} />{thread.cost ? <Badge>{money(thread.cost)}</Badge> : null}</Row>}
         </div>
         {working && <Button size="sm" variant="ghost" icon="stop" onPress={() => interruptThread(id)}>Stop</Button>}
       </header>
@@ -218,6 +221,7 @@ export function Chat({ threadId, showTools = true, beforeSend }: {
         {shown.map((it, i) => <Bubble key={it.key} item={it} threadId={id} live={working && i === shown.length - 1} />)}
         {working && <div className="chat-working" role="status"><Spinner label="Agent is working" /><span>Working…</span></div>}
       </div>
+      {thread && (thread as DecisionThread).decision && <div className="chat-decision"><ThreadDecision thread={thread as DecisionThread} /></div>}
       {away && <button type="button" className="chat-jump" onClick={() => { const el = scroller.current; if (el) { el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }); pinned.current = true; setAway(false); } }}><Icon name="chevronDown" />Latest</button>}
       <form className="chat-composer" onSubmit={(e) => { e.preventDefault(); send(); }}>
         <TextField label="Message" hideLabel multiline placeholder={thread?.status === "asleep" ? "Message wakes it up…" : "Message the agent…"} value={draft} onChange={setDraft} onSubmit={send}
@@ -234,7 +238,7 @@ export function ThreadInfo({ threadId }: { threadId?: string | null }) {
   if (!id) return <Empty>Pick a thread to see its details.</Empty>;
   if (!t) return <Row justify="center" style={{ padding: 24 }}><Spinner /></Row>;
   const rows: [string, React.ReactNode][] = [
-    ["Status", <Badge tone={threadTone(t)} dot>{statusLabel(t)}</Badge>],
+    ["Status", <StatusBadge status={threadStatus(t)} />],
     ["Project", t.project ?? "—"], ["Repo", t.repo ? t.repo.replace(/^https:\/\/github.com\//, "").replace(/\.git$/, "") : "—"],
     ["Branch", t.branch ?? "—"], ["Guest", t.guest ?? "—"], ["Spend", money(t.cost)],
     ["Started", t.created ? new Date(t.created).toLocaleString() : "—"], ["Last activity", ago(t.updated) || "—"],
@@ -296,7 +300,7 @@ function ChatEmpty() {
       <div className="chat-empty-recent">
         {recent.map((t) => (
           <Button key={t.id} variant="ghost" onPress={() => setSel(t.id)}>
-            <span className="ds-text" data-tone={threadTone(t)}><span className="ds-dot" data-pulse={t.status === "running" || undefined} style={{ display: "block" }} /></span>
+            <StatusShape status={threadStatus(t)} size={12} />
             <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{t.title}</span>
           </Button>
         ))}

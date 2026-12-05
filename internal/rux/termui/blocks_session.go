@@ -93,9 +93,19 @@ func renderSession(c *Ctx, n *node, w, h int) []string {
 		who = cmpOr(t.Title, id)
 	}
 	// The status line: who, status, step, model, spend.
-	head := c.accent("◆ ") + c.bold(ansi.Truncate(who, max(w/2, 8), "…"))
+	// The mark by level (signals.go): ◉ the lead, ◆ a manager, else the thread's status glyph.
+	level, status := LevelThread, StatusIdle
+	switch {
+	case known:
+		level, status = ThreadLevel(t), ThreadStatus(t)
+	case agent == "lead":
+		level = LevelLead
+	case strings.HasPrefix(agent, "project/"):
+		level = LevelManager
+	}
+	head := c.AgentMark(level, status) + " " + c.bold(ansi.Truncate(who, max(w/2, 8), "…"))
 	if known {
-		head += " " + c.fg(c.statusColor(t.Status)).Render("● "+t.Status)
+		head += " " + c.StatusBadge(status)
 	}
 	var right []string
 	if known {
@@ -107,7 +117,7 @@ func renderSession(c *Ctx, n *node, w, h int) []string {
 	}
 	var dec []string
 	if known && t.Decision != nil {
-		dec = c.decision(t.Decision, w)
+		dec = c.decision(t, w)
 	}
 	bodyH := h - len(out) - len(dec)
 	if id == "" {
@@ -165,20 +175,18 @@ func (c *Ctx) sessionIntro(n *node, agent string, w, h int) []string {
 	return append(out, bar, "> "+ansi.Truncate(shown, w-2, "…"))
 }
 
-// decision draws the question an agent asked: numbered options, 1-9 to answer.
-func (c *Ctx) decision(d *authapi.Decision, w int) []string {
-	out := []string{c.fg(c.Theme.Warning).Render(strings.Repeat("─", max(w, 1))), c.fg(c.Theme.Warning).Render("? ") + c.bold(ansi.Truncate(d.Question, w-2, "…"))}
-	for i, o := range d.Options {
-		if i == 9 {
-			break
-		}
-		label := o.Label
-		if o.ID == d.Default {
-			label += c.muted(" (suggested)")
-		}
-		out = append(out, fmt.Sprintf("  %s %s", c.accent(fmt.Sprintf("%d", i+1)), ansi.Truncate(label, w-4, "…")))
+// decision draws the question a session's agent asked as the Decision card (signals.go).
+func (c *Ctx) decision(t authapi.ThreadSummary, w int) []string {
+	var projects []Project
+	if c.Data != nil {
+		projects = c.Data.Projects()
 	}
-	return append(out, c.muted("  1-9 answers (with an empty composer) · 0 declines"))
+	age := ""
+	if c.Data != nil {
+		age = DecisionAge(t.Decision, c.Data.Now())
+	}
+	return c.Decision(DecisionCard{Decision: t.Decision, Source: DecisionSource(t, projects), Age: age, Rule: true,
+		Hint: "1-9 answer (with an empty composer) · 0 declines"}, w)
 }
 
 // SessionDecision is the decision waiting in the focused AgentSession, and its thread.

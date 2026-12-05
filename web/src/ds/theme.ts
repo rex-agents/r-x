@@ -7,6 +7,7 @@ import { z } from "zod";
 import { contrast, ensureContrast, mix, parseHex, rgba, toHex, toOklch, withLightness, type RGB } from "./color";
 import { FONT_NAMES, fontDef, fontStack, loadFonts } from "./fonts";
 import { WORKSPACE_PRESETS } from "./presets";
+import { signalVars } from "./signalTokens";
 
 const hex = z.string().regex(/^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, "a hex color like #1a2b3c");
 const font = z.enum(FONT_NAMES);
@@ -22,6 +23,10 @@ export const themeSpecSchema = z.object({
     accent: hex.optional().describe("Brand/interactive color: focus rings, primary buttons, selection"),
     accentText: hex.optional().describe("Text on accent-filled controls; derived when omitted"),
     success: hex.optional(), warning: hex.optional(), danger: hex.optional(), info: hex.optional(),
+    // Signal hues (signalTokens.ts): the agents' own, separate from accent, and what needs the person.
+    agent: hex.optional().describe("The agents' hue: lead, managers, working threads. Separate from accent, which stays the person's"),
+    needs: hex.optional().describe("Decisions and anything waiting for the person; the one colored border"),
+    you: hex.optional().describe("The person's own cursor, bubbles and avatar; the accent when omitted"),
   }).partial().optional(),
   fonts: z.object({
     sans: font.optional().describe("Body and UI text"),
@@ -240,6 +245,8 @@ export function resolveTheme(spec: ThemeSpec, opts: { moreContrast?: boolean; pr
     "--dur": motion === "none" ? "0ms" : motion === "lively" ? "220ms" : "140ms",
     "--ease": motion === "lively" ? "cubic-bezier(.2,.9,.25,1.15)" : "cubic-bezier(.2,.7,.2,1)",
     "color-scheme": mode,
+    // Signals: --agent, --needs and their kin (signalTokens.ts), contrast-checked like the roles above.
+    ...signalVars({ dark, more, elevation, bg, surface, text, accent, seeds: c, uiFloor: f.ui, seed, pass }),
     // Chart series: the validated categorical palette (dataviz reference), stepped per mode.
     ...Object.fromEntries((dark ? SERIES_DARK : SERIES_LIGHT).map((c, i) => [`--series-${i + 1}`, c])),
   };

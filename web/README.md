@@ -114,3 +114,28 @@ in a thread's workspace: `mode: "read"` renders it as a page with an On this pag
 "write"` is a plain writing editor with a word count, Save (⌘S) and Preview. Without `path` it shows
 the file opened in a FileExplorer. The server checks it in `internal/rux/next_validate_doc.go`; in
 the terminal it draws the page and edits with the CodeEditor's editor (`termui/blocks_doc.go`).
+
+## Signals
+
+`src/ds/signals.tsx` (+ `signals.css`, pure rules in `signalsModel.ts`) draws agents, statuses and
+decisions one way everywhere (the design canvas's Signals artboard,
+`docs/design/agentic-os-homescreen/Signals.dc.html`):
+
+- `AgentMark level` (`lead` filled mint dot, `manager` outlined tile with the project's monogram,
+  `thread` its status shape, `subagent` hollow), optionally with `label`, `status` and `detail`.
+- `StatusBadge status`: `provisioning`, `working`, `idle`, `waiting` (for you), `failed`, `done`.
+  Never color alone: each has its own shape, and the word is always there (`compact` keeps it for
+  screen readers). `threadStatus(t)` maps the API's `status`, `needs_input` and `decision` to one.
+- `Decision decision onAnswer`: "Decision · source · age", the question, options numbered 1-9,
+  0 declines; number keys answer while focus is inside it (`globalKeys` for anywhere). Options may
+  open a PR; nothing ever merges from a decision. `ThreadDecision` (`src/blocks/signals.tsx`)
+  answers a thread's decision through `POST /api/threads/{id}/decision`; Chat shows it above the
+  composer.
+
+They're catalog blocks too (`src/render/catalogSignals.ts`: AgentMark, StatusBadge, Decision; a
+Decision is live, `thread: "selected" | "next" | ID`, or static with `question` and `options`), and
+the server checks them (`internal/rux/next_validate_signals.go`). Theme tokens: `--agent`
+(+ `-text`, `-soft`, `-glow`), the agents' hue, separate from `--accent`; `--needs` (+ `-soft`,
+`-border`, the one colored border allowed, on waiting cards); `--material-leak`,
+`--backdrop-orbit` and `--you`. `colors.agent`, `colors.needs` and `colors.you` seed them, with the
+same contrast enforcement as the other roles (`src/ds/signalTokens.ts`).

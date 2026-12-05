@@ -2,13 +2,13 @@
 ╭─ ⑂ Agents ───────────────────────────────────────────────────────────────────╮
 │ ◉ lead                                                                       │
 │ ▸├─ (no project)                                                             │
-│  │  └─ ● jarvis                                                              │
-│  ├─ r-x                                                                      │
+│  │  └─ ◉ jarvis                                                              │
+│  ├─ ◆ r-x                                                                    │
 │  │  ├─ ● Fix the login bug                                                   │
 │  │  │  └─ ◦ scout-1                                                          │
-│  │  └─ ● Write the release notes                                             │
-│  └─ web                                                                      │
-│     └─ ● Landing page copy                                                   │
+│  │  └─ ? Write the release notes                                             │
+│  └─ ◆ web                                                                    │
+│     └─ ○ Landing page copy                                                   │
 │                                                                              │
 │                                                                              │
 │                                                                              │
