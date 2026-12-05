@@ -36,12 +36,30 @@ type Theme struct {
 	// and Needs, for decisions and anything waiting for the person.
 	Agent lipgloss.TerminalColor
 	Needs lipgloss.TerminalColor
+	// Library roles (TUIKit; web/src/ds/libraryTokens.ts): Service is connectors and services
+	// (cyan in the kit; the info hue), Selection the fill of a selected row or cell (the accent
+	// mixed into the background, the artboards' #1F2633 on graphite; nil when the theme's colors
+	// aren't known, then use reverse video), and Syntax the code colors.
+	Service   lipgloss.TerminalColor
+	Selection lipgloss.TerminalColor
+	Syntax    Syntax
 
 	Rounded bool // shape.radius > 0
 	Borders bool // shape.borderWidth > 0
 	Thick   bool // shape.borderWidth >= 2
 	Upper   bool // type.headingCase uppercase
 	Density int  // 0 compact, 1 cozy, 2 comfortable
+}
+
+// Syntax is the code colors (colors.syntax in a theme spec; ds/libraryTokens.ts --syn-*).
+type Syntax struct {
+	Keyword, String, Number, Function, Type, Property, Tag, Comment lipgloss.TerminalColor
+}
+
+// syntaxDefaults are TUIKit's palette per mode (graphite's on dark, paper's on light).
+var syntaxDefaults = map[string]map[string]string{
+	"dark":  {"keyword": "#c9a3ff", "string": "#f2c97d", "number": "#f59e7a", "function": "#7fc8f8", "type": "#8ea2ff", "property": "#e4e4e7", "tag": "#7fc8f8", "comment": "#6b6c73"},
+	"light": {"keyword": "#8a3fd1", "string": "#a15c00", "number": "#c2410c", "function": "#0b6ba8", "type": "#2f55d4", "property": "#2f55d4", "tag": "#0b6ba8", "comment": "#6b6b73"},
 }
 
 // The defaults per mode (ds/theme.ts seeds), used where the spec gives no color.
@@ -112,6 +130,23 @@ func ResolveTheme(spec map[string]any, termDark bool) Theme {
 	t.Info = hue("info", "6")
 	t.Agent = hue("agent", "2")
 	t.Needs = hue("needs", "3")
+	t.Service = t.Info
+	syn, _ := colors["syntax"].(map[string]any)
+	synHue := func(role, ansi string) lipgloss.TerminalColor {
+		hex, _ := syn[role].(string)
+		c, ok := parseHex(hex)
+		if !ok {
+			c, _ = parseHex(syntaxDefaults[mode][role])
+		}
+		if !matches || contrast(c, against) < 3 {
+			c = lift(c, against, 3)
+		}
+		return complete(c, ansi)
+	}
+	t.Syntax = Syntax{
+		Keyword: synHue("keyword", "5"), String: synHue("string", "3"), Number: synHue("number", "1"), Function: synHue("function", "6"),
+		Type: synHue("type", "4"), Property: synHue("property", ""), Tag: synHue("tag", "6"), Comment: synHue("comment", "8"),
+	}
 	ac, _ := parseHex(color("accent"))
 	if luminance(ac) > 0.45 {
 		t.AccentText = lipgloss.Color("#000000")
@@ -121,6 +156,9 @@ func ResolveTheme(spec map[string]any, termDark bool) Theme {
 	t.Border = t.Muted
 	bgc, _ := parseHex(color("background"))
 	t.Background = complete(bgc, "")
+	if ac, ok := t.Accent.(lipgloss.CompleteColor); ok {
+		t.Selection = lipgloss.Color(mix(bgc, mustHex(ac.TrueColor), 0.18).hex())
+	}
 	if shape, ok := spec["shape"].(map[string]any); ok {
 		if r, ok := shape["radius"].(float64); ok {
 			t.Rounded = r > 0

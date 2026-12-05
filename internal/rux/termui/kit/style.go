@@ -5,9 +5,9 @@
 // however it likes; nothing here reads the network or the clock.
 //
 // Colors come from a termui.Theme through roles the artboards use: text, strong (bold text),
-// muted, dim (rules and frames), accent (links, the composer, the selected path), the lead's
-// green (success: the lead, working agents, done steps), warning (anything waiting on you),
-// danger, info (services) and a selection fill.
+// muted, dim (rules and frames), accent (links, the composer, the selected path), the agents'
+// green (Theme.Agent: the lead, working agents, done steps), warning (anything waiting on you),
+// danger, info (services) and a selection fill (Theme.Selection).
 package kit
 
 import (
@@ -32,14 +32,19 @@ type Style struct {
 func NewStyle(t termui.Theme) Style {
 	c := termui.NewCtx(nil, nil)
 	c.Theme = t
-	return Style{T: t, sel: selection(t), c: c}
+	sel := t.Selection
+	if sel == nil {
+		sel = selection(t)
+	}
+	return Style{T: t, sel: sel, c: c}
 }
 
 // DefaultStyle is the kit on the default dark theme.
 func DefaultStyle() Style { return NewStyle(termui.ResolveTheme(nil, true)) }
 
-// selection is the fill of a selected row: the accent mixed into the background (the artboards'
-// #1F2633 on graphite), or nothing when the theme's colors aren't known (reverse video then).
+// selection is the fill of a selected row for a Theme built without ResolveTheme (no Selection):
+// the accent mixed into the background (the artboards' #1F2633 on graphite), or nothing when the
+// theme's colors aren't known (reverse video then).
 func selection(t termui.Theme) lipgloss.TerminalColor {
 	bg, ok1 := t.Background.(lipgloss.CompleteColor)
 	ac, ok2 := t.Accent.(lipgloss.CompleteColor)
@@ -89,11 +94,19 @@ func (s Style) Dim(x string) string { return s.fg(s.T.Border).Faint(true).Render
 // Accent is links, the composer's frame, mentions.
 func (s Style) Accent(x string) string { return s.fg(s.T.Accent).Render(x) }
 
-// Good is the lead's green: working, done steps, connected.
-func (s Style) Good(x string) string { return s.fg(s.T.Success).Render(x) }
+// Good is the agents' green (Theme.Agent): working, done steps, connected.
+func (s Style) Good(x string) string { return s.fg(s.agent()).Render(x) }
 
 // GoodBold is the lead's mark.
-func (s Style) GoodBold(x string) string { return s.fg(s.T.Success).Bold(true).Render(x) }
+func (s Style) GoodBold(x string) string { return s.fg(s.agent()).Bold(true).Render(x) }
+
+// agent is Theme.Agent, or Success for a Theme built without ResolveTheme.
+func (s Style) agent() lipgloss.TerminalColor {
+	if s.T.Agent != nil {
+		return s.T.Agent
+	}
+	return s.T.Success
+}
 
 // Warn is anything waiting on you.
 func (s Style) Warn(x string) string { return s.fg(s.T.Warning).Render(x) }
