@@ -1,7 +1,8 @@
 // The router for the active workspace: which route each workspace is on, which of its overlays
 // are open, and the address bar (#/<workspace>/<route path>, so a route, including a dialog or
 // sheet that is a route, can be linked to and shared). Route params mirror shared state both
-// ways: /t/97 selects thread 97, and picking a thread in a ThreadList goes to /t/<id>.
+// ways: /t/97 selects thread 97, and picking a thread in a ThreadList goes to /t/<id>. Only a
+// new pick moves the route; Back from /t/97 to a route without :thread clears the selection.
 // The pure rules live in routes.ts; this module holds the state and talks to the browser.
 
 import { useSyncExternalStore } from "react";
@@ -84,24 +85,43 @@ export function back() {
 
 // ---------- Params ↔ shared state ----------
 
-/** The route's params go to shared state (/route, and :thread to /selection/thread). */
+// The selection values the router last saw, so only a new pick moves the route, never one that
+// is merely still set (the bounce: Back to "/" with a thread selected went straight back to it).
+const seen: Record<string, unknown> = {};
+// Each workspace's params at its last sync, to tell when a route leaves a param behind.
+const lastParams: Record<string, Record<string, string>> = {};
+
+/**
+ * The route's params go to shared state (/route, and :thread to /selection/thread). Leaving a
+ * route for one without its param (Back from /t/97 to /) clears that selection, so the list
+ * shows nothing picked and picking the same thread again opens it again.
+ */
 function syncParams(ws: WorkspaceDef) {
   const r = current(ws);
-  uiState.set("/route", { path: r.path, pattern: r.pattern, params: r.params });
-  for (const [k, v] of Object.entries(r.params)) {
-    const at = PARAM_STATE[k];
-    if (at && uiState.get(at) !== v) uiState.set(at, v);
+  const before = lastParams[ws.id] ?? {};
+  lastParams[ws.id] = r.params;
+  for (const [k, at] of Object.entries(PARAM_STATE)) {
+    const v = r.params[k];
+    if (v !== undefined) { seen[k] = v; if (uiState.get(at) !== v) uiState.set(at, v); }
+    else if (before[k] !== undefined && uiState.get(at) === before[k]) { seen[k] = null; uiState.set(at, null); }
   }
+  uiState.set("/route", { path: r.path, pattern: r.pattern, params: r.params });
 }
 
-/** A selection made by a block (a ThreadList) moves the route to that thread. */
+/** A new selection made by a block (a ThreadList, a Graph, selectThread) moves the route to it. */
 function onSelection() {
-  const ws = activeWs();
-  if (!ws || !isRouted(ws)) return;
-  const r = current(ws);
+  const picked: [string, string][] = [];
   for (const [key, at] of Object.entries(PARAM_STATE)) {
     const v = uiState.get(at);
-    if (typeof v !== "string" || !v || r.params[key] === v) continue;
+    if (v === seen[key]) continue;
+    seen[key] = v;
+    if (typeof v === "string" && v) picked.push([key, v]);
+  }
+  const ws = activeWs();
+  if (!picked.length || !ws || !isRouted(ws)) return;
+  const r = current(ws);
+  for (const [key, v] of picked) {
+    if (r.params[key] === v) continue;
     const to = pathForSelection(ws, r, key, v);
     if (to) { go(ws, to, false); return; }
   }
