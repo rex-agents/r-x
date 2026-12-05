@@ -101,7 +101,7 @@ func TestIDEBlocks(t *testing.T) {
 		t.Fatalf("enter on a file: %v, /ide/file %q", acts, c.State.Str("/ide/file"))
 	}
 	out = frame(t, c, d, 0, 160, 40)
-	for _, want := range []string{"cmd/rux/main.go", "  1 package main", "  3 func main() {", `  4     println("hi")`} {
+	for _, want := range []string{"main.go · 5 lines · go", "  1 package main", "  3 func main() {", `  4     println("hi")`} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("editor missing %q:\n%s", want, out)
 		}
@@ -178,7 +178,7 @@ func TestCodeEditorHighlightsAndCleans(t *testing.T) {
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	defer lipgloss.SetColorProfile(termenv.Ascii)
 	b := &FileBuf{Path: "x.go", Lines: []string{"package main // \x1b[31mred", "func f() {}"}}
-	hl := highlight(b, "x.go", false)
+	hl := highlight(b, "x.go", ResolveTheme(nil, true).Syntax)
 	if len(hl) != 2 {
 		t.Fatalf("lines: %d", len(hl))
 	}
