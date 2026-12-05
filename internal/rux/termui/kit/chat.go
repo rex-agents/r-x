@@ -7,6 +7,8 @@ package kit
 
 import (
 	"strings"
+
+	"github.com/rex-agents/r-x/internal/rux/termui"
 )
 
 // Message is one turn of a conversation.
@@ -230,6 +232,43 @@ func (c Composer) Render(s Style, w int) []string {
 	}
 	body := append([]string{line}, c.Below...)
 	return s.Box(c.Title, body, w, c.Tone, "accent")
+}
+
+// ---- the conversation blocks (termui/blocks_conversation.go) ----
+
+// termui can't import the kit (the kit imports termui), so the kit installs itself: the catalog's
+// Conversation, Chat, LeadChat, AgentSession, Composer, AttachmentCard and ThreadInspector then
+// draw with Chat, Composer and Box.
+func init() { termui.Kit = blocksKit{} }
+
+type blocksKit struct{}
+
+func (blocksKit) Chat(t termui.Theme, turns []termui.ConvTurn, stacked bool, w int) []string {
+	c := Chat{Stacked: stacked, MarkW: 2, NameW: 8}
+	if w < 100 {
+		c.MarkW, c.NameW = 1, 5
+	}
+	for _, m := range turns {
+		msg := Message{Role: m.Role, Name: m.Name, Initial: m.Initial, Tag: m.Tag, Status: m.Status, At: m.At, Text: m.Text,
+			Aside: m.Aside, Source: m.Source, Quiet: m.Quiet, Spinner: m.Spinner}
+		for _, it := range m.Items {
+			item := Item{Kind: it.Kind, Text: it.Text, Status: it.Status, Verb: it.Verb, Target: it.Target, Note: it.Note, NoteTone: it.NoteTone, Decision: it.Decision}
+			for _, ch := range it.Chips {
+				item.Chips = append(item.Chips, Chip{Name: ch.Name, Service: ch.Service})
+			}
+			msg.Items = append(msg.Items, item)
+		}
+		c.Messages = append(c.Messages, msg)
+	}
+	return c.Render(NewStyle(t), w)
+}
+
+func (blocksKit) Composer(t termui.Theme, c termui.ConvComposer, w int) []string {
+	return Composer{Title: c.Title, Value: c.Value, Placeholder: c.Placeholder, Chip: c.Chip, Focused: c.Focused, Hint: c.Hint}.Render(NewStyle(t), w)
+}
+
+func (blocksKit) Box(t termui.Theme, title string, body []string, w int, tone string) []string {
+	return NewStyle(t).Box(title, body, w, tone, "")
 }
 
 // Completions is the muted line of slash commands and mentions under a composer.

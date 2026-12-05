@@ -1,0 +1,24 @@
+ SplitView component │ thread
+╭─ SplitView component ────────────────────────────────────────────────────────╮
+│ ◉ lead › ◆ rx r-x › ◦ SplitView component                       opus · $0.31 │
+│ [› ~/r-x] [› github · PR #97] feat/splitview · guest vm-3                    │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│ Y you  Does it follow HIG for the TV layout?                                 │
+│                                                                              │
+│ ◦ splitview ✓ read   docs/hig/tvos-focus.md                                  │
+│                                                                              │
+│        Mostly. Focus uses the system lift, but the sidebar rows are too      │
+│        small to hit on tvOS.                                                 │
+│                                                                              │
+│ ◦ splitview running npm run test:tv… ⠋                                       │
+│ ╭─ you ────────────────────────────────────────────────────────────────────╮ │
+│ │ ›  Message splitview…                                         enter send │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+╰──────────────────────────────────────────────────────────────────────────────╯

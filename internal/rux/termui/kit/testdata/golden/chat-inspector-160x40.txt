@@ -1,0 +1,40 @@
+╭─ SplitView component ────────────────────────────────────────────────────────────────────────╮╭─ thread ─────────────────────────────────────────────────────╮
+│ ◉ lead › ◆ rx r-x › ◦ SplitView component                                       opus · $0.31 ││ ◦ tui-next: component TUI                                    │
+│ [› ~/r-x] [› github · PR #97] feat/splitview · guest vm-3                                    ││   thread · r-x · working                                     │
+│                                                                                              ││ ──────────────────────────────────────────────────────────── │
+│                                                                                              ││ Started by r-x: tui-next: component TUI                      │
+│                                                                                              ││                                                              │
+│                                                                                              ││ Plan                                                         │
+│                                                                                              ││ ⠋ impl-claude  editing focus.go                              │
+│                                                                                              ││ ✓ impl-codex                                                 │
+│                                                                                              ││ ○ critic                                                     │
+│                                                                                              ││                                                              │
+│                                                                                              ││ Project r-x                                                  │
+│                                                                                              ││                                                              │
+│                                                                                              ││                                                              │
+│                                                                                              ││                                                              │
+│                                                                                              ││                                                              │
+│                                                                                              ││                                                              │
+│                                                                                              ││                                                              │
+│                                                                                              ││                                                              │
+│                                                                                              ││                                                              │
+│                                                                                              ││                                                              │
+│                                                                                              ││                                                              │
+│                                                                                              ││                                                              │
+│                                                                                              ││                                                              │
+│                                                                                              ││                                                              │
+│ 22:20  Y you                                                                                 ││                                                              │
+│          Does it follow HIG for the TV layout?                                               ││                                                              │
+│                                                                                              ││                                                              │
+│ 22:21  ◦ splitview                                                                           ││                                                              │
+│          ✓ read   docs/hig/tvos-focus.md                                                     ││                                                              │
+│                                                                                              ││                                                              │
+│          Mostly. Focus uses the system lift, but the sidebar rows are too                    ││                                                              │
+│          small to hit on tvOS.                                                               ││                                                              │
+│                                                                                              ││                                                              │
+│        ◦ splitview                                                                           ││                                                              │
+│          running npm run test:tv… ⠋                                                          ││                                                              │
+│ ╭─ you ────────────────────────────────────────────────────────────────────────────────────╮ ││ ╭──────────────────────────────────────────────────────────╮ │
+│ │ ›  Message splitview…                                                         enter send │ ││ │ ›  Reply to tui-next (in its conversation)               │ │
+│ ╰──────────────────────────────────────────────────────────────────────────────────────────╯ ││ ╰──────────────────────────────────────────────────────────╯ │
+╰──────────────────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────╯

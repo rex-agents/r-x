@@ -336,8 +336,8 @@ func (c *Ctx) Typing() bool {
 	switch c.FocusedType() {
 	case "TextField", "SearchField":
 		return true
-	case "Chat":
-		return c.ChatThread() != "" // an empty Chat has no composer
+	case "Chat", "Conversation":
+		return c.ChatThread() != "" // an empty one has no composer
 	case "AgentSession", "LeadChat", "NewThread":
 		return true // its chat's composer, or its own
 	}
