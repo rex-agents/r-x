@@ -185,7 +185,8 @@ export function CodeEditor({ thread, path, presence = true }: { thread?: string;
 
   return (
     <div className="ide-editor">
-      <FileTabs tabs={tabs} active={cur} onSelect={(k) => void show(k)} onClose={close} />
+      {/* A tab carries the agent's dot while an agent is editing that file (the composer's presence on the open one, or a live edit). */}
+      <FileTabs tabs={tabs.map((t) => ({ ...t, agent: presence !== false && ((!!given && t.key === cur) || (live?.key === t.key && ownerWorking)) }))} active={cur} onSelect={(k) => void show(k)} onClose={close} />
       {current && !quiet && (
         <div className="ide-bar">
           <span className="ide-path" title={current.path}>{current.path}</span>

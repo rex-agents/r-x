@@ -97,6 +97,11 @@ test("the dials: selection fill, glow focus (a ring again under more contrast), 
   const v = resolveTheme(WORKSPACE_PRESETS.daylight).vars;
   assert.equal(v["--sel-bg"], v["--accent"]);
   assert.equal(v["--sel-text"], v["--accent-text"]);
+  // A fill theme keeps the fill inside its regions; a tint theme uses the region's own active tint.
+  assert.equal(v["--sidebar-sel-bg"], v["--accent"]);
+  const dusk = resolveTheme(WORKSPACE_PRESETS.dusk).vars;
+  assert.equal(dusk["--sidebar-sel-bg"], dusk["--sidebar-active"]);
+  assert.equal(dusk["--sidebar-sel-text"], dusk["--sidebar-text"]);
   assert.equal(v["--radius-control"], "999px");
   assert.match(resolveTheme({ focus: "glow" }).vars["--focus-ring"], /^0 0 0 4px rgb/);
   assert.match(resolveTheme({ focus: "glow" }, { moreContrast: true }).vars["--focus-ring"], /^0 0 0 2px #/);

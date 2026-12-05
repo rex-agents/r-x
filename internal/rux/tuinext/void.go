@@ -202,9 +202,6 @@ func voidKey(m *Model, h *homeState, k tea.KeyMsg) tea.Cmd {
 	case "ctrl+u":
 		h.value = ""
 		return nil
-	case "ctrl+k":
-		// What needs you: the lead's question in the lead chat, else the asking thread.
-		return m.openNeeds(h)
 	}
 	if h.value == "" && !open {
 		switch {
@@ -305,23 +302,6 @@ func (m *Model) askLead(h *homeState, text string) tea.Cmd {
 	}, m.fetchEvents(id))
 }
 
-// openNeeds opens what's waiting on you: the lead chat when the lead asks, else the first
-// thread that asks, where the selection shows.
-func (m *Model) openNeeds(h *homeState) tea.Cmd {
-	if t, ok := m.threadByID(m.leadThread()); ok && t.Decision != nil {
-		h.show, h.scroll = showLead, 0
-		return nil
-	}
-	for _, t := range m.threads {
-		if t.Decision != nil || t.Status == "waiting" {
-			m.ctx.State.Set("/selection/thread", t.ID)
-			h.leave(m)
-			return m.fetchEvents(t.ID)
-		}
-	}
-	return nil
-}
-
 func leadKey(m *Model, h *homeState, k tea.KeyMsg) tea.Cmd {
 	s := k.String()
 	id := m.leadThread()
@@ -359,8 +339,6 @@ func leadKey(m *Model, h *homeState, k tea.KeyMsg) tea.Cmd {
 	case "pgdown", "down":
 		h.scroll = max(h.scroll-5, 0)
 		return nil
-	case "ctrl+k":
-		return m.openNeeds(h)
 	}
 	if t := typed(k); t != "" {
 		h.draft += t

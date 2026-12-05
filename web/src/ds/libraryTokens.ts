@@ -9,6 +9,8 @@
 //
 // Regions (colors.sidebar, colors.rail, colors.chrome). Each gives the region its own tones:
 //   --{r}-bg --{r}-text --{r}-muted --{r}-line --{r}-active --{r}-agent   (r = sidebar|rail|chrome)
+//   --{r}-sel-bg --{r}-sel-text --{r}-sel-muted --{r}-sel-border  (the theme's selection inside the
+//   region: accent fill when selection is "fill", else the region's active tint)
 //   --chrome is an alias of --chrome-bg.
 //   Defaults: sidebar on the surface, rail on the sidebar, chrome on the background; text, muted,
 //   line and agent are the main ones when they read on the region, else derived for it; active
@@ -129,6 +131,11 @@ export function libraryVars(i: LibraryInputs): Record<string, string> {
       [`--${name}-bg`]: toHex(rbg), [`--${name}-text`]: toHex(rtext), [`--${name}-muted`]: toHex(rmuted),
       [`--${name}-line`]: toHex(line), [`--${name}-active`]: active, [`--${name}-agent`]: toHex(ragent),
     });
+    // The region's selection: a "fill" theme keeps accent-filled rows in every region; a tint
+    // theme uses the region's own active tint under the region's text.
+    Object.assign(out, spec.selection === "fill"
+      ? { [`--${name}-sel-bg`]: toHex(accent), [`--${name}-sel-text`]: toHex(accentText), [`--${name}-sel-muted`]: rgba(accentText, 0.85), [`--${name}-sel-border`]: toHex(accentText) }
+      : { [`--${name}-sel-bg`]: active, [`--${name}-sel-text`]: toHex(rtext), [`--${name}-sel-muted`]: toHex(rmuted), [`--${name}-sel-border`]: toHex(accent) });
     return rbg;
   };
   const sidebarBg = region("sidebar", c.sidebar, surface);

@@ -77,12 +77,6 @@
 .toast details { color: var(--muted); }
 .toast details ul { margin: 4px 0 0; padding-left: 1.2em; max-height: 160px; overflow: auto; }
 
-/* ---------- Command bar ---------- */
-.cmd { display: flex; flex-direction: column; min-height: 0; outline: none; max-height: inherit; }
-.cmd-input { padding: calc(var(--u) * 3); border-bottom: var(--bw) solid var(--border); }
-.cmd-input .ds-input { font-size: var(--step-1); border: 0; background: transparent; box-shadow: none !important; padding-left: 4px; }
-.cmd-list { padding: var(--u); max-height: 56vh; }
-.cmd-list .ds-list-item svg { color: var(--muted); flex: none; }
 
 /* ---------- Mobile ---------- */
 .mobile { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -122,9 +116,7 @@ html[data-preview] body { background: var(--surface-2); }
 html[data-device="tv"] { --touch: 56px; --focus-ring: 0 0 0 3px var(--bg), 0 0 0 7px var(--focus); }
 html[data-device="tv"] :focus-visible:not(.tv-screen *) { transform: scale(1.02); transition: transform var(--dur) var(--ease); }
 
-/* ---------- Command bar: asking the agent ---------- */
-.cmd-input[data-mode="ask"] .ds-textarea { min-height: calc(var(--control) * 2.6); max-height: 45vh; }
-.cmd-ask { display: flex; flex-direction: column; gap: calc(var(--u) * 2); padding: calc(var(--u) * 2) calc(var(--u) * 3) calc(var(--u) * 3); }
+/* ---------- ⌘K palette: the ask mode's scope switch (CommandBar.tsx; the rest is palette.css) ---------- */
 .cmd-scope { display: flex; gap: 2px; padding: 2px; border-radius: calc(var(--radius-sm) + 2px); background: var(--press); align-self: flex-start; max-width: 100%; overflow-x: auto; }
 .cmd-scope .ds-segment { border: 0; background: none; font: inherit; font-size: var(--step--1); }
 .cmd-scope .ds-segment[data-selected] { background: var(--surface-2); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / .18), 0 0 0 .5px var(--border-strong); }

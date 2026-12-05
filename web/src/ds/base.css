@@ -28,17 +28,17 @@
 [data-region="sidebar"] {
   --bg: var(--sidebar-bg); --surface: var(--sidebar-bg); --text: var(--sidebar-text); --label: var(--sidebar-text);
   --muted: var(--sidebar-muted); --label-secondary: var(--sidebar-muted); --border: var(--sidebar-line); --separator: var(--sidebar-line);
-  --agent: var(--sidebar-agent); --agent-text: var(--sidebar-agent); --sel-bg: var(--sidebar-active); --sel-text: var(--sidebar-text); --sel-muted: var(--sidebar-muted);
+  --agent: var(--sidebar-agent); --agent-text: var(--sidebar-agent); --sel-bg: var(--sidebar-sel-bg); --sel-text: var(--sidebar-sel-text); --sel-muted: var(--sidebar-sel-muted); --sel-border: var(--sidebar-sel-border);
 }
 [data-region="rail"] {
   --bg: var(--rail-bg); --surface: var(--rail-bg); --text: var(--rail-text); --label: var(--rail-text);
   --muted: var(--rail-muted); --label-secondary: var(--rail-muted); --border: var(--rail-line); --separator: var(--rail-line);
-  --agent: var(--rail-agent); --agent-text: var(--rail-agent); --sel-bg: var(--rail-active); --sel-text: var(--rail-text); --sel-muted: var(--rail-muted);
+  --agent: var(--rail-agent); --agent-text: var(--rail-agent); --sel-bg: var(--rail-sel-bg); --sel-text: var(--rail-sel-text); --sel-muted: var(--rail-sel-muted); --sel-border: var(--rail-sel-border);
 }
 [data-region="chrome"] {
   --bg: var(--chrome-bg); --surface: var(--chrome-bg); --text: var(--chrome-text); --label: var(--chrome-text);
   --muted: var(--chrome-muted); --label-secondary: var(--chrome-muted); --border: var(--chrome-line); --separator: var(--chrome-line);
-  --agent: var(--chrome-agent); --agent-text: var(--chrome-agent); --sel-bg: var(--chrome-active); --sel-text: var(--chrome-text); --sel-muted: var(--chrome-muted);
+  --agent: var(--chrome-agent); --agent-text: var(--chrome-agent); --sel-bg: var(--chrome-sel-bg); --sel-text: var(--chrome-sel-text); --sel-muted: var(--chrome-sel-muted); --sel-border: var(--chrome-sel-border);
 }
 
 *, *::before, *::after { box-sizing: border-box; }

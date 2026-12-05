@@ -100,22 +100,6 @@
 .dv-diff-file b { font: 600 13px var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dv-diff-view { flex: 1; min-height: 0; overflow: auto; outline: none; }
 .dv-diff-view:focus-visible { box-shadow: inset var(--focus-ring); }
-.dv-diff { width: 100%; border-collapse: collapse; table-layout: fixed; font: 13px/22px var(--font-mono); tab-size: 2; }
-.dv-col-ln { width: 46px; }
-.dv-col-sign { width: 16px; }
-.dv-diff td { padding: 0 10px; vertical-align: top; }
-.dv-ln { text-align: right; color: var(--muted); opacity: .7; user-select: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.dv-sign { padding: 0 2px !important; color: var(--muted); user-select: none; }
-.dv-code { white-space: pre-wrap; word-break: break-word; color: var(--text); }
-.dv-hunk td { padding: 3px 12px; color: var(--muted); background: var(--surface); font-size: 12px; }
-.dv-diff tr[data-t="add"] td, .dv-code[data-t="add"] { background: color-mix(in oklab, var(--agent), transparent 88%); }
-.dv-diff tr[data-t="add"] .dv-sign, .dv-diff tr[data-t="add"] .dv-code, .dv-code[data-t="add"] { color: var(--agent); }
-.dv-diff tr[data-t="add"] td:first-child { box-shadow: inset 3px 0 0 var(--agent); }
-.dv-diff tr[data-t="del"] td, .dv-code[data-t="del"] { background: color-mix(in oklab, var(--danger), transparent 88%); }
-.dv-diff tr[data-t="del"] .dv-sign, .dv-diff tr[data-t="del"] .dv-code, .dv-code[data-t="del"] { color: var(--danger); }
-.dv-diff tr[data-t="del"] td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
-.dv-code[data-t="empty"] { background: var(--surface); }
-.dv-diff[data-mode="split"] tr > td:nth-child(3) { border-left: 1px solid var(--border); }
 .dv-hints { display: flex; gap: 8px; align-items: center; padding: 6px 12px; border-top: 1px solid var(--border); color: var(--muted); font: 11.5px var(--font-mono); }
 .dv-hints kbd { font: inherit; color: var(--text); }
 

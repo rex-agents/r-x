@@ -1,6 +1,6 @@
 // Data views (catalog group Data, src/render/catalogData.ts): Table, Kanban, DiffView, LogStream,
 // HealthPanel, ProcessMonitor and SourcesPanel. Each is a presentational view (DataTable, Board,
-// DiffPane, LogView, HealthView, ProcessView, SourcesView) fed by a live block that reads the rux
+// DiffView, LogView, HealthView, ProcessView, SourcesView) fed by a live block that reads the rux
 // API; the rules are in dataModel.ts. Styled from tokens and atoms only (data.css). The terminal
 // twins are internal/rux/termui/blocks_data.go (drawn by termui/kit, as TUIKit.dc.html).
 
@@ -14,14 +14,13 @@ import { Spinner } from "../ds/components";
 import { Icon } from "../ds/icons";
 import { StatusShape } from "../ds/signals";
 import { STATUS_LOOK, type SignalStatus } from "../ds/signalsModel";
-// TODO(stream A): import { DiffView } from "./threadui" once A exports it, and draw DiffPane's
-// file body with it. Until then DiffPane draws the rows itself from parseDiff's files.
-import { parseDiff } from "./threadui";
+// The diff body is stream A's DiffView (diffView.tsx): syntax-highlighted, unified or split.
+import { DiffView, parseDiff, type DiffFile } from "./diffView";
 import {
   boardMove, bytesShort, filterLines, formatCell, guestRows, healthModel, lanesByProject, lanesByStatus, LOG_LEVELS, nextSort,
-  orderSources, parseSort, processModel, SOURCE_LOOK, sortRows, sourcesSummary, splitRows, staticLanes, staticLogLines, staticRows,
+  orderSources, parseSort, processModel, SOURCE_LOOK, sortRows, sourcesSummary, staticLanes, staticLogLines, staticRows,
   threadLogLines, threadRows, GUEST_COLUMNS, THREAD_COLUMNS,
-  type CellValue, type DiffLineT, type HealthModel, type HealthStat, type KanbanLane, type LogLevel, type LogLine, type ProcessModel,
+  type CellValue, type HealthModel, type HealthStat, type KanbanLane, type LogLevel, type LogLine, type ProcessModel,
   type SortSpec, type SourceItem, type TableColumn, type TableRow, type Tone,
 } from "./dataModel";
 import "./data.css";
@@ -234,30 +233,7 @@ export function KanbanBlock(p: {
 
 // ---------- DiffView ----------
 
-type DiffFile = ReturnType<typeof parseDiff>[number];
 const fileName = (f: DiffFile) => (f.status === "deleted" ? f.from : f.to);
-
-/** One file's changes, unified or side by side: line numbers, − in red, + in the agents' green. */
-export function DiffPane({ file, mode }: { file: DiffFile; mode: "unified" | "split" }) {
-  if (file.binary) return <div className="dv-empty">Binary file</div>;
-  const num = (v?: number) => <td className="dv-ln">{v ?? ""}</td>;
-  const text = (l?: DiffLineT, side?: "del" | "add") => <td className="dv-code" data-t={l ? (l.t === "ctx" ? "ctx" : side) : "empty"}>{l?.text ?? ""}</td>;
-  return (
-    <table className="dv-diff" data-mode={mode}>
-      <colgroup>{mode === "split" ? <><col className="dv-col-ln" /><col /><col className="dv-col-ln" /><col /></> : <><col className="dv-col-ln" /><col className="dv-col-sign" /><col /></>}</colgroup>
-      {file.hunks.map((h, i) => (
-        <tbody key={i} data-hunk={i}>
-          <tr className="dv-hunk"><td colSpan={mode === "split" ? 4 : 3}>{h.head}</td></tr>
-          {mode === "split"
-            ? splitRows(h.lines).map((r, j) => <tr key={j}>{num(r.left?.o)}{text(r.left, "del")}{num(r.right?.n)}{text(r.right, "add")}</tr>)
-            : h.lines.map((l, j) => (
-              <tr key={j} data-t={l.t}>{num(l.t === "add" ? l.n : l.o)}<td className="dv-sign" aria-label={l.t === "add" ? "added" : l.t === "del" ? "removed" : undefined}>{l.t === "add" ? "+" : l.t === "del" ? "−" : ""}</td><td className="dv-code">{l.text}</td></tr>
-            ))}
-        </tbody>
-      ))}
-    </table>
-  );
-}
 
 export function DiffViewBlock(p: { title?: string; patch?: string; src?: string; path?: string; mode?: "unified" | "split" }) {
   const [text, setText] = useState<string | null>(p.patch ?? null);
@@ -279,7 +255,7 @@ export function DiffViewBlock(p: { title?: string; patch?: string; src?: string;
   const add = f?.add ?? 0, del = f?.del ?? 0;
   const jump = (d: 1 | -1) => {
     const el = view.current; if (!el) return;
-    const marks = [...el.querySelectorAll<HTMLElement>("tbody[data-hunk]")];
+    const marks = [...el.querySelectorAll<HTMLElement>("tr.hunk")];
     const top = el.scrollTop + 4;
     const next = d > 0 ? marks.find((m) => m.offsetTop > top) : [...marks].reverse().find((m) => m.offsetTop < top - 8);
     if (next) el.scrollTo({ top: next.offsetTop, behavior: "smooth" });
@@ -315,7 +291,7 @@ export function DiffViewBlock(p: { title?: string; patch?: string; src?: string;
         <div className="dv-diff-main">
           <div className="dv-diff-file"><b>{name}</b><span className="dv-mono">{f.hunks.length} change{f.hunks.length === 1 ? "" : "s"} · <span className="dv-add">+{add}</span> <span className="dv-del">−{del}</span>{f.status !== "modified" ? ` · ${f.status}` : ""}</span></div>
           <div className="dv-diff-view ds-scroll" ref={view} tabIndex={0} role="region" aria-label={`Changes in ${name}`} onKeyDown={onKey}>
-            <DiffPane file={f} mode={mode} />
+            <DiffView file={f} split={mode === "split"} />
           </div>
           <div className="dv-hints" aria-hidden="true"><kbd>]c</kbd> next change <kbd>[c</kbd> previous</div>
         </div>

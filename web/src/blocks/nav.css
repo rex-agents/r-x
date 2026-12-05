@@ -8,11 +8,7 @@
 [data-ambience] { --nav-page: var(--bg); }
 
 /* ---------- shared row selection: the theme's fill or tint ---------- */
-/* A region remaps --sel-* to its active tint; a "fill" theme keeps accent-filled rows in it. */
-[data-region][data-selection="fill"] {
-  --sel-bg: var(--accent); --sel-text: var(--accent-text);
-  --sel-muted: color-mix(in srgb, var(--accent-text) 85%, transparent); --sel-border: var(--accent-text);
-}
+/* A region maps --sel-* to its own selection (base.css, libraryTokens.ts): fill or tint. */
 .tl-row, .nav-row, .tree2-row, .nav-option { outline: none; cursor: default; }
 .tl-row[data-hovered]:not([data-selected]), .nav-row[data-hovered]:not([data-selected]), .tree2-row[data-hovered]:not([data-selected]) { background: var(--hover); }
 .tl-row[data-selected], .nav-row[data-selected], .tree2-row[data-selected], .tree2-row[data-active] { background: var(--sel-bg); color: var(--sel-text); }

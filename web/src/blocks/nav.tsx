@@ -30,7 +30,6 @@ import { LeadDot, PresenceStack } from "../ds/presence";
 import { StatusShape } from "../ds/signals";
 import { monogram, STATUS_LOOK, threadLevel, threadStatus, type SignalStatus } from "../ds/signalsModel";
 import { openLead } from "../shell/LeadCorner";
-import { useAreaTheme } from "../shell/workspaceTheme";
 import { agentPath, filterOptions, matchParts, workspaceGlyph, type Crumb, type ListThread, type OptionItem } from "./navModel";
 import { useProjectNames, useSelectedThread } from "./threadList";
 import "./nav.css";
@@ -136,11 +135,8 @@ export function Sidebar({ title, subtitle, variant = "large", actions, search, r
   rail?: ReactNode; children?: ReactNode;
 }) {
   const acts = actions?.map((a, i) => <Button key={i} size="sm" variant="ghost" icon={a.icon} label={a.label} onPress={a.onPress} />);
-  // The region maps --sel-* to its own active tint; a theme whose selection is "fill" (daylight's
-  // accent-filled rows) keeps the fill in its sidebar too (nav.css [data-selection="fill"]).
-  const selection = useAreaTheme()?.spec.selection;
   return (
-    <Region region="sidebar" className="nav-sidebar" data-variant={variant} data-rail={rail ? true : undefined} data-selection={selection}>
+    <Region region="sidebar" className="nav-sidebar" data-variant={variant} data-rail={rail ? true : undefined}>
       {rail}
       <div className="nav-sidebar-col">
         {(title || acts?.length || search) && (

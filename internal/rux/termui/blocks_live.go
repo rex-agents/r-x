@@ -18,7 +18,6 @@ import (
 
 func init() {
 	register("ThreadList", block{render: renderThreadList, fill: true, focus: true, key: keyThreadList})
-	register("Chat", block{render: renderChat, fill: true, focus: true})
 	register("ThreadInfo", block{render: renderThreadInfo})
 	register("Fleet", block{render: renderFleet})
 	register("Projects", block{render: renderProjects, focus: true, key: keyProjects})
@@ -239,17 +238,6 @@ func (c *Ctx) threadByID(id string) (authapi.ThreadSummary, bool) {
 		}
 	}
 	return authapi.ThreadSummary{}, false
-}
-
-func renderChat(c *Ctx, n *node, w, h int) []string {
-	id := cmpOr(str(n.p, "threadId"), c.selected())
-	if id == "" {
-		return []string{c.muted("Pick a thread to see its conversation.")}
-	}
-	if c.Data == nil {
-		return []string{c.muted("(no connection)")}
-	}
-	return strings.Split(c.Data.Chat(id, w, h, c.Focus == n.id), "\n")
 }
 
 // ChatThread is the thread the focused Chat shows, or "".
