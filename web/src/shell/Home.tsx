@@ -19,6 +19,8 @@ import { motionOK } from "../ds/motion";
 import { Backdrop } from "../ds/backdrop";
 import { STARTERS, SUGGESTIONS, type WorkspaceDef } from "./setup";
 import { showHome } from "./homeState";
+import { Button as AriaButton, Menu, MenuItem, MenuTrigger, Popover } from "react-aria-components";
+import { Icon } from "../ds/icons";
 import { openLead } from "./LeadCorner";
 import {
   atQuery, autocompleteKey, dropAtQuery, firstRunIdeas, glyphOf, homeIdeas, ideaStyle, IDEA_ROW, leadMessage, matchWorkspaces, presenceLine,
@@ -54,9 +56,7 @@ function useDesignAgent(on: boolean): { agent?: ComposeAgent; none: boolean } {
   return { agent, none: agents !== null && !usable.length };
 }
 
-export function Home({ onOpenBlock, onNewWorkspace, design = false, onDesigned }: {
-  /** Open a block in the workspace on screen (and leave home), e.g. the lead's conversation. */
-  onOpenBlock: (block: string, title?: string) => void;
+export function Home({ onNewWorkspace, design = false, onDesigned }: {
   /** "New workspace from DSL…": describe a new workspace to the composer. */
   onNewWorkspace: (name?: string) => void;
   /** The first run, or starting over: messages describe a workspace to the composer agent. */
@@ -68,6 +68,7 @@ export function Home({ onOpenBlock, onNewWorkspace, design = false, onDesigned }
   const run = useAgentRun();
   const composing = run.status === "composing" || run.status === "repairing";
   const defs = useApp((s) => s.workspaces);
+  const activeId = useApp((s) => s.active ?? s.workspaces[0]?.id);
   const workspaces = useMemo(() => defs.map(toHome), [defs]);
   const threads = useThreads().data;
   const projects = useProjects().data;
@@ -172,16 +173,25 @@ export function Home({ onOpenBlock, onNewWorkspace, design = false, onDesigned }
     <div className="home">
       <Backdrop kind="orbit" glyphs={workspaces.map((w) => w.glyph)} center="calc(18vh + 178px)" />
       <header className="home-head">
-        <svg className="home-mark" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3.5" /></svg>
-        <div className="home-head-actions">
-          {defs.length > 0 && <button type="button" className="home-iconbtn" aria-label="All workspaces" onClick={() => showHome(false)}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" /></svg>
-          </button>}
-          {/* The same popup the hot corner opens: the lead lives in the system layer (once there's a workspace). */}
-          {defs.length > 0 && <button type="button" className="home-agentbtn" aria-label="Your agent: open the conversation" onClick={() => openLead("key")}>
-            <span className="home-agent-dot" data-state="glow" aria-hidden="true" />
-          </button>}
-        </div>
+        {/* The workspace switcher: every workspace, the one on screen checked; picking one opens it. */}
+        {defs.length > 0 && (
+          <MenuTrigger>
+            <AriaButton className="home-iconbtn" aria-label="Switch workspace">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" /></svg>
+            </AriaButton>
+            <Popover className="ds-popover ds-menu-popover home-switcher" offset={6} placement="bottom end">
+              <Menu className="ds-menu" aria-label="Workspaces" onAction={(k) => openWorkspace(String(k))}>
+                {workspaces.map((w) => (
+                  <MenuItem key={w.id} id={w.id} textValue={w.name} className="ds-option ds-menu-item home-switcher-item">
+                    <span className="home-tile home-tile-sm" aria-hidden="true">{w.glyph}</span>
+                    <span className="home-switcher-name">{w.name}</span>
+                    {w.id === activeId && <><Icon name="check" width={14} height={14} className="home-switcher-check" /><span className="sr-only">(current)</span></>}
+                  </MenuItem>
+                ))}
+              </Menu>
+            </Popover>
+          </MenuTrigger>
+        )}
       </header>
 
       <main className="home-main" id="main" aria-label="Home">
@@ -266,7 +276,8 @@ export function Home({ onOpenBlock, onNewWorkspace, design = false, onDesigned }
 
           {sent === "sent" && !open && value === "" && (
             <div className="home-after">
-              <button type="button" className="home-link" onClick={() => onOpenBlock("LeadChat", "Lead")}>Open the conversation</button>
+              {/* The lead's chat widget (the hot corner's popup), over the void; it doesn't leave home. */}
+              <button type="button" className="home-link" onClick={() => openLead("key")}>Open the conversation</button>
             </div>
           )}
 

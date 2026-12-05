@@ -103,7 +103,7 @@
 button.agent-note { cursor: pointer; }
 .agent-note-text { font-size: 15px; font-weight: 600; line-height: 1.35; letter-spacing: -.01em; }
 
-.bubble { max-width: 90%; padding: 10px 14px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
+.bubble { max-width: 90%; padding: 8px 12px; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-line; }
 .bubble.agent { border-radius: 6px 16px 16px 16px; background: var(--surface-2, var(--surface)); border: 1px solid var(--border); color: var(--text); }
 .bubble.you { align-self: flex-end; border-radius: 16px 16px 6px 16px; background: var(--lead-you-soft); border: 1px solid var(--lead-you-line); color: var(--text); }
 .bubble-agent { display: flex; flex-direction: column; gap: 6px; }

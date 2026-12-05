@@ -111,6 +111,8 @@ export function AgentNote({ when = "Just now", children, onPress }: { when?: str
 
 /** A chat bubble: the lead's (with its byline) or yours. */
 export function Bubble({ from, when, children }: { from: "agent" | "you"; when?: string; children: ReactNode }) {
-  if (from === "you") return <div className="bubble you">{children}</div>;
-  return <div className="bubble-agent"><AgentByline when={when} /><div className="bubble agent">{children}</div></div>;
+  // A message's leading and trailing blank lines aren't part of it (pre-line keeps the ones inside).
+  const body = typeof children === "string" ? children.trim() : children;
+  if (from === "you") return <div className="bubble you">{body}</div>;
+  return <div className="bubble-agent"><AgentByline when={when} /><div className="bubble agent">{body}</div></div>;
 }

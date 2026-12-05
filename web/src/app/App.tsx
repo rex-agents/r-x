@@ -21,7 +21,7 @@ import { CommandBar } from "../shell/CommandBar";
 import { LeadCorner } from "../shell/LeadCorner";
 import { Home } from "../shell/Home";
 import { showHome, useHome } from "../shell/homeState";
-import { barePanel, chromeOf, forDevice, layoutPanels, tvFullScreenPanel, type Device, type WorkspaceDef } from "../shell/setup";
+import { barePanel, forDevice, layoutPanels, tvFullScreenPanel, type Device, type WorkspaceDef } from "../shell/setup";
 import { TvFullScreenContext } from "../blocks/tv";
 import { layoutKey, openBlockIn, Workspace } from "../shell/Workspace";
 import { ThemedArea } from "../shell/workspaceTheme";
@@ -30,7 +30,7 @@ import { onActiveWorkspace, startRouter } from "../shell/router";
 import { getDevice, previewDevice, useDevice } from "./device";
 import { PanelContext } from "../shell/panelContext";
 import { dismissRun, newConversation, runAgent, useAgentRun } from "./agentRun";
-import { startLiveSampler, useThreads } from "./api";
+import { startLiveSampler } from "./api";
 import { authorName, commit, getApp, redo, setApp, startWorkspaceSync, uiState, undo, useApp } from "./store";
 
 function useMedia(q: string) {
@@ -93,33 +93,6 @@ function ChangeNotice() {
       <Button size="sm" variant="ghost" icon="undo" onPress={() => { undo(); setApp({ notice: undefined }); }}>Undo</Button>
       <Button size="sm" variant="ghost" icon="close" label="Dismiss" onPress={() => setApp({ notice: undefined })} />
     </div>
-  );
-}
-
-/** Undo and redo for the whole workspace, plus the timeline. */
-function HistoryButtons({ onHistory }: { onHistory: () => void }) {
-  const sync = useApp((s) => s.sync);
-  return (
-    <div className="hist-buttons" role="group" aria-label="Workspace history">
-      <Button size="sm" variant="ghost" icon="undo" label="Undo workspace change (⌘Z)" isDisabled={!sync.canUndo} onPress={() => undo()} />
-      <Button size="sm" variant="ghost" icon="redo" label="Redo (⇧⌘Z)" isDisabled={!sync.canRedo} onPress={() => redo()} />
-      <Button size="sm" variant="ghost" icon="history" label={sync.online ? "Workspace history" : "Workspace history (offline: changes stay in this browser)"} onPress={onHistory} />
-      {!sync.online && <span className="sync-dot" aria-hidden="true" title="offline" />}
-    </div>
-  );
-}
-
-/** How many agents are working right now, breathing while they do. Opens the agent map. */
-function LiveChip({ onPress }: { onPress: () => void }) {
-  const { data } = useThreads();
-  const working = (data ?? []).filter((t) => !t.archived && (t.status === "running" || t.status === "working")).length;
-  const waiting = (data ?? []).filter((t) => !t.archived && t.status === "idle" && t.connected).length;
-  return (
-    <button type="button" className="live-chip" data-on={working > 0 || undefined} onClick={onPress}
-      aria-label={`${working} agents working, ${waiting} waiting for you. Open the agent map.`}>
-      <span className="live-orb" aria-hidden="true" />
-      <span aria-hidden="true"><b>{working}</b> working{waiting ? <> · <b>{waiting}</b> waiting</> : null}</span>
-    </button>
   );
 }
 
@@ -224,7 +197,6 @@ export function App() {
   const home = useHome();
   const narrow = device === "phone";
   const tvPanel = device === "tv" && active ? tvFullScreenPanel(active) : null;
-  const bare = chromeOf(active) === "none";
   const barePid = active && !usesRoutes(active) ? barePanel(active, device) : null;
   const dock = useRef<DockviewApi | null>(null);
   const actionHandlers = useMemo(() => handlers(() => undefined, () => uiState.getSnapshot()), []);
@@ -284,39 +256,20 @@ export function App() {
       <VisibilityProvider>
         <ActionProvider handlers={actionHandlers}>
           <a className="skip-link" href="#main">Skip to content</a>
-          {onboarded && bare && !home && (
-            // No top bar here: the second skip link is the way to every workspace, the void and undo.
+          {onboarded && !home && (
+            // There's no app top bar (every workspace fills the screen and draws its own header): the
+            // second skip link is the way to every workspace, the void and undo.
             <button type="button" className="skip-link" onClick={() => setCmd(true)} aria-keyshortcuts="Meta+K Control+K">Workspaces and commands (⌘K)</button>
           )}
           {!onboarded || setup || home ? (
             // The void: home, and the first run (or starting over), where what you type designs a workspace.
-            <Home onOpenBlock={(b, t) => openBlock(b, t)} onNewWorkspace={() => setCmd(true)}
+            <Home onNewWorkspace={() => setCmd(true)}
               design={!onboarded || setup} onDesigned={() => { setSetup(false); showHome(false); }} />
           ) : tvPanel ? (
             <TvFullScreen panelId={tvPanel} />
           ) : (
-            <div className="app" data-chrome={bare ? "none" : undefined}>
-              {!bare && <header className="topbar">
-                <button type="button" className="logo logo-home" aria-label="Home" onClick={() => showHome(true)}>rux</button>
-                <nav className="ws-tabs" aria-label="Workspaces">
-                  {narrow ? (
-                    <select className="ds-input ws-select" aria-label="Workspace" value={active?.id} onChange={(e) => setApp({ active: e.target.value })}>
-                      {workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-                    </select>
-                  ) : workspaces.map((w) => (
-                    <button key={w.id} type="button" className="ws-tab" aria-current={w.id === active?.id ? "page" : undefined} onClick={() => setApp({ active: w.id })}>{w.name}</button>
-                  ))}
-                </nav>
-                <PreviewChip />
-                <LiveChip onPress={() => openBlock("AgentMap", "Agent map")} />
-                <button type="button" className="ask" onClick={() => setCmd(true)} aria-keyshortcuts="Meta+K Control+K">
-                  <Icon name="sparkle" width={16} height={16} /><span>{narrow ? "Ask or search" : "Ask the agent or search…"}</span>{!narrow && <kbd className="ds-kbd">⌘K</kbd>}
-                </button>
-                {!narrow && <HistoryButtons onHistory={() => openBlock("WorkspaceHistory", "History")} />}
-                <Button size="sm" variant="ghost" icon="crown" label="Talk to your lead" onPress={() => openBlock("LeadChat", "Lead")} />
-                <Button size="sm" variant="ghost" icon="palette" label="Theme" onPress={() => openBlock("ThemeStudio", "Theme")} />
-                <Button size="sm" variant="ghost" icon="plus" label="Add a block" onPress={() => setCmd(true)} />
-              </header>}
+            <div className="app" data-chrome="none">
+              <PreviewChip />
               {active && usesRoutes(active) ? (
                 <RouteView key={active.id} ws={active} device={device} layoutRev={`${wsKey}:${docRev}`} onApi={onApi} />
               ) : active && barePid ? (
@@ -330,7 +283,7 @@ export function App() {
           )}
           <CommandBar open={cmd} onOpenChange={setCmd} onOpenBlock={(b) => openBlock(b)} onResetLayout={resetLayout} onSetup={() => { setSetup(true); showHome(true); }} />
           {/* The system layer: only the lead is global, over every workspace. */}
-          {onboarded && <LeadCorner onPalette={() => setCmd(true)} onOpenBlock={openBlock} onHome={() => showHome(true)} />}
+          {onboarded && <LeadCorner onPalette={() => setCmd(true)} onHome={() => showHome(true)} />}
           <RunToast />
           <ChangeNotice />
         </ActionProvider>

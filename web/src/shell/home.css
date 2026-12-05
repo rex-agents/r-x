@@ -9,7 +9,7 @@
 }
 
 /* ---------- Header ---------- */
-.home-head { position: relative; display: flex; justify-content: space-between; align-items: center; padding: 18px 24px; padding-top: max(18px, env(safe-area-inset-top)); }
+.home-head { position: relative; display: flex; justify-content: flex-end; min-height: 40px; align-items: center; padding: 18px 24px; padding-top: max(18px, env(safe-area-inset-top)); }
 .home-mark { color: var(--muted); }
 .home-head-actions { display: flex; align-items: center; gap: 8px; }
 .home-iconbtn { width: 44px; height: 44px; border-radius: 22px; border: 0; background: transparent; color: var(--muted); display: flex; align-items: center; justify-content: center; cursor: pointer; }
@@ -139,3 +139,9 @@
 /* The top bar's logo is the way home. */
 .logo-home { border: 0; background: transparent; padding-top: 0; padding-bottom: 0; padding-left: 0; font: inherit; font-family: var(--font-display); font-weight: 800; font-size: var(--step-1); cursor: pointer; border-radius: var(--radius-sm); }
 .logo-home:hover { color: var(--accent); }
+
+/* The workspace switcher (the four squares): every workspace by glyph and name, the current one checked. */
+.home-switcher { min-width: 220px; max-height: min(60vh, 420px); overflow-y: auto; }
+.home-switcher-item { display: flex; align-items: center; gap: 10px; }
+.home-switcher-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-switcher-check { color: var(--accent); flex: none; }

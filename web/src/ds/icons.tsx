@@ -66,6 +66,8 @@ const paths: Record<string, string> = {
   chevronUp: "M6 15l6-6 6 6",
   grabber: "M5 9h14M5 15h14",
   house: "M4 11l8-7 8 7M6 9.5V20h12V9.5",
+  expand: "M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7",
+  collapse: "M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7",
   photo: "M4 5h16v14H4zM8.5 10a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM20 15l-5-5-8 9",
   tray: "M4 13l2.5-8h11L20 13v6H4zM4 13h4.5l1 2h5l1-2H20",
   // The design library's additions (INVENTORY.md §1.7): a pull request, a service plug, the mic

@@ -100,6 +100,7 @@ export function CommandBar({ open, onOpenChange, onOpenBlock, onResetLayout, onS
     list.push({ id: "undo", label: "Undo the last workspace change", hint: "⌘Z", icon: "undo", run: () => undo() });
     list.push({ id: "redo", label: "Redo", hint: "⇧⌘Z", icon: "redo", run: () => redo() });
     list.push({ id: "history", label: "Workspace history: every version", hint: "timeline", icon: "history", run: () => onOpenBlock("WorkspaceHistory") });
+    list.push({ id: "theme-studio", label: "Theme studio: this workspace's look", hint: "colors, type, shape", icon: "palette", run: () => onOpenBlock("ThemeStudio") });
     list.push({ id: "lead-chat", label: "Talk to your lead", hint: "conversation", icon: "crown", run: () => onOpenBlock("LeadChat") });
     list.push({ id: "lead-corner", label: "Open your agent", hint: `${formatShortcut(LEAD_SHORTCUT)} · or push into the bottom-right corner`, icon: "crown", run: () => openLead("key") });
     list.push({ id: "keys", label: "Keyboard shortcuts", hint: "?", icon: "key", run: () => setHelp(true) });

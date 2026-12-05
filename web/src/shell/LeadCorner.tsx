@@ -27,6 +27,7 @@ import {
   needsOf, shouldOpen, trackCorner, versionLine, type CornerTracker, type LeadThread,
 } from "./leadModel";
 import { useSystemTheme } from "./systemTheme";
+import { useHome } from "./homeState";
 import "./lead.css";
 
 /** ⌘. on Apple platforms, Ctrl+. elsewhere: open or close your agent from anywhere. */
@@ -59,15 +60,14 @@ function useMedia(q: string) {
   return m;
 }
 
-export function LeadCorner({ onPalette, onOpenBlock, onHome }: {
+export function LeadCorner({ onPalette, onHome }: {
   /** Open the full palette (⌘K). */
   onPalette: () => void;
-  /** Open a block in the workspace on screen (the full lead conversation). */
-  onOpenBlock: (block: string, title?: string) => void;
   /** Back to the void (the home screen), when the app has one. */
   onHome?: () => void;
 }) {
   const device = useDevice().device;
+  const home = useHome();
   const fine = useMedia("(hover: hover) and (pointer: fine)");
   const touch = !fine || device === "phone" || device === "tablet";
   const system = useSystemTheme();
@@ -139,9 +139,13 @@ export function LeadCorner({ onPalette, onOpenBlock, onHome }: {
       <button type="button" className="lead-corner-key" onClick={() => openLead("key")} aria-keyshortcuts={shortcutAria(LEAD_SHORTCUT)}>
         <LeadDot state={presence.state} size={8} />Your agent <kbd className="ds-kbd">{formatShortcut(LEAD_SHORTCUT)}</kbd>
       </button>
-      {touch && (
-        <button type="button" className="lead-touch" aria-label={`Your agent: ${PRESENCE_LABEL[presence.state]}. Tap, or swipe up from this corner.`}
-          onClick={() => { if (swiped.current) { swiped.current = false; return; } if (ui.open) closeLead(); else openLead("touch"); }}
+      {/* The corner itself: tap or swipe up on touch screens; on desktop, click the glow (pushing
+          the pointer into the very corner opens it too, but a windowed browser's corner is easy to overshoot). */}
+      {(
+        <button type="button" className="lead-touch" data-fine={!touch || undefined} tabIndex={touch ? undefined : -1}
+          aria-label={touch ? `Your agent: ${PRESENCE_LABEL[presence.state]}. Tap, or swipe up from this corner.` : `Your agent: ${PRESENCE_LABEL[presence.state]}`}
+          title={touch ? undefined : `Your agent (${formatShortcut(LEAD_SHORTCUT)})`}
+          onClick={() => { if (swiped.current) { swiped.current = false; return; } if (ui.open) closeLead(); else openLead(touch ? "touch" : "key"); }}
           onPointerDown={(e) => { swipe.current = { x: e.clientX, y: e.clientY }; swiped.current = false; e.currentTarget.setPointerCapture?.(e.pointerId); }}
           onPointerUp={(e) => { const s = swipe.current; swipe.current = null; if (s && isSwipeUp(s, { x: e.clientX, y: e.clientY })) { swiped.current = true; openLead("touch"); } }}>
           <LeadDot state={presence.state} size={8} />
@@ -150,8 +154,7 @@ export function LeadCorner({ onPalette, onOpenBlock, onHome }: {
       <LeadToast lead={lead} hidden={open} />
       {open && <LeadPopup via={via} lead={lead} threads={threads} presence={presence} needsLabel={needs.label}
         onPalette={() => { closeLead(); onPalette(); }}
-        onConversation={() => { closeLead(); onOpenBlock("LeadChat", "Lead"); }}
-        onHome={onHome ? () => { closeLead(); onHome(); } : undefined} />}
+        onHome={onHome && !home ? () => { closeLead(); onHome(); } : undefined} />}
     </div>
   );
 }
@@ -179,12 +182,13 @@ function LeadToast({ lead, hidden }: { lead: LeadThread | undefined; hidden: boo
   );
 }
 
-function LeadPopup({ via, lead, threads, presence, needsLabel, onPalette, onConversation, onHome }: {
+function LeadPopup({ via, lead, threads, presence, needsLabel, onPalette, onHome }: {
   via: Via; lead: LeadThread | undefined; threads: LeadThread[] | undefined;
   presence: { state: PresenceState; caption: string }; needsLabel: string;
-  onPalette: () => void; onConversation: () => void; onHome?: () => void;
+  onPalette: () => void; onHome?: () => void;
 }) {
   const here = useApp((s) => (s.workspaces.find((w) => w.id === s.active) ?? s.workspaces[0])?.name);
+  const inVoid = useHome();
   const sync = useApp((s) => s.sync);
   const host = useOverview().data?.host.name;
   const { items } = useConversation(lead?.id);
@@ -195,7 +199,9 @@ function LeadPopup({ via, lead, threads, presence, needsLabel, onPalette, onConv
   const input = useRef<HTMLInputElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const decision = firstDecision(threads);
-  const talk = items.filter((i) => i.kind === "user" || i.kind === "assistant").slice(-4);
+  // Expanded, the widget fills the screen with the whole conversation; collapsed, the last few lines.
+  const [full, setFull] = useState(false);
+  const talk = items.filter((i) => i.kind === "user" || i.kind === "assistant").slice(full ? 0 : -4);
 
   // Keys and touch put you in the input; a pointer opening leaves focus where it was.
   // (A frame later: opened from ⌘K, the closing modal hands focus back first.)
@@ -204,7 +210,7 @@ function LeadPopup({ via, lead, threads, presence, needsLabel, onPalette, onConv
     const raf = requestAnimationFrame(() => input.current?.focus());
     return () => cancelAnimationFrame(raf);
   }, [via]);
-  useEffect(() => { scroller.current?.scrollTo({ top: scroller.current.scrollHeight }); }, [talk.length]);
+  useEffect(() => { scroller.current?.scrollTo({ top: scroller.current.scrollHeight }); }, [talk.length, full]);
   // A press outside closes it (the corner's own controls toggle it themselves).
   useEffect(() => {
     const down = (e: PointerEvent) => {
@@ -224,25 +230,31 @@ function LeadPopup({ via, lead, threads, presence, needsLabel, onPalette, onConv
     catch (e) { setErr((e as Error).message); }
     finally { setBusy(false); }
   };
-  const onKey = (e: ReactKeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); closeLead(); } };
+  // Escape collapses a full-screen chat first, then closes it.
+  const onKey = (e: ReactKeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); if (full) setFull(false); else closeLead(); } };
   // Opened by the corner: moving away closes it, unless you've started typing or focused inside.
-  const onLeave = () => { if (via === "pointer" && !draft && !box.current?.contains(document.activeElement)) closeLead(); };
+  const onLeave = () => { if (via === "pointer" && !full && !draft && !box.current?.contains(document.activeElement)) closeLead(); };
 
   return (
-    <div className="lead-pop-wrap" onMouseLeave={onLeave}>
-      <div ref={box} className="lead-pop" role="dialog" aria-label="Your agent" onKeyDown={onKey}>
+    <div className="lead-pop-wrap" data-full={full || undefined} onMouseLeave={onLeave}>
+      <div ref={box} className="lead-pop" data-full={full || undefined} role="dialog" aria-label="Your agent" aria-modal={full || undefined} onKeyDown={onKey}>
         <div className="lead-pop-head">
           <LeadDot state={draft ? "listening" : presence.state} size={10} label={`Your agent: ${draft ? "listening" : presence.caption}`} />
           <b>Your agent</b>
-          {here && <span className="lead-pop-here">· in {here}</span>}
-          <button type="button" className="lead-kbd lead-convo" onClick={onConversation} aria-label="The whole conversation" title="The whole conversation"><Icon name="chat" width={12} height={12} /></button>
+          {here && !inVoid && <span className="lead-pop-here">· in {here}</span>}
+          {/* Home: back to the void (not shown in the void itself). Black on light themes, white on dark. */}
+          {onHome && <button type="button" className="lead-home-btn" onClick={onHome} aria-label="Home: back to the void" title="Home"><Icon name="house" width={13} height={13} /></button>}
+          <button type="button" className="lead-kbd lead-convo" onClick={() => setFull((f) => !f)} aria-pressed={full}
+            aria-label={full ? "Collapse the chat" : "Expand the chat to full screen"} title={full ? "Collapse" : "Full screen"}>
+            <Icon name={full ? "collapse" : "expand"} width={12} height={12} />
+          </button>
           <button type="button" className="lead-kbd" onClick={onPalette} aria-label={`Open the full palette (${formatShortcut("mod+k")})`} aria-keyshortcuts={shortcutAria("mod+k")}>
             {via === "touch" ? <Icon name="search" width={12} height={12} /> : formatShortcut("mod+k")}
           </button>
         </div>
         {decision && <div className="lead-decision"><ThreadDecision thread={decision as DecisionThread} /></div>}
         {/* With a decision waiting, it is the popup's subject; the conversation is a press away. */}
-        {!decision && <div ref={scroller} className="lead-pop-talk" aria-label="Conversation with your agent" role="log">
+        {(!decision || full) && <div ref={scroller} className="lead-pop-talk" aria-label="Conversation with your agent" role="log">
           {talk.length ? talk.map((i) => i.kind === "user"
             ? <Bubble key={i.key} from="you">{i.text}</Bubble>
             : <Bubble key={i.key} from="agent" when={ago(i.ts)}>{i.kind === "assistant" ? i.text : ""}</Bubble>)
@@ -255,12 +267,9 @@ function LeadPopup({ via, lead, threads, presence, needsLabel, onPalette, onConv
           <button type="submit" aria-label="Send" disabled={!draft.trim() || busy}><Icon name="send" width={14} height={14} /></button>
         </form>
         {err && <p id="lead-peek-err" className="lead-pop-err" role="alert">{err}</p>}
-        <div className="lead-pop-actions">
-          {onHome && <button type="button" className="lead-home" onClick={onHome}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3.5" /></svg>Back to the void
-          </button>}
-          {needsLabel && <button type="button" className="lead-needs" onClick={onPalette}><span aria-hidden="true" />{needsLabel}</button>}
-        </div>
+        {needsLabel && <div className="lead-pop-actions">
+          <button type="button" className="lead-needs" onClick={onPalette}><span aria-hidden="true" />{needsLabel}</button>
+        </div>}
         <div className="lead-pop-foot">
           <span className="lead-host" aria-hidden="true" />{host ?? "this host"}
           <span className="lead-pop-ver">

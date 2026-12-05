@@ -26,7 +26,7 @@ OUTPUT: a single JSON object, no prose, no code fences:
   "summary": "one or two sentences, addressed to the person, describing what you built and why",
   "scope": "workspace" | "all" | "bar",
   "theme": { ...ThemeSpec... },
-  "workspaces": [ { "name": "...", "chrome"?: "app" | "none", "layout": LayoutNode, "panels": { "<panelId>": { "title": "...", "icon": "<icon>", "spec": { "root": "<elementKey>", "elements": { "<elementKey>": { "type": "<Block>", "props": { ... }, "children": ["<elementKey>", ...] } } } } },
+  "workspaces": [ { "name": "...", "chrome": "none", "layout": LayoutNode, "panels": { "<panelId>": { "title": "...", "icon": "<icon>", "spec": { "root": "<elementKey>", "elements": { "<elementKey>": { "type": "<Block>", "props": { ... }, "children": ["<elementKey>", ...] } } } } },
                     "theme"?: { ...ThemeSpec, this workspace's own look... },
                     "adapt"?: { "phone"?: Variant, "tablet"?: Variant, "desktop"?: Variant, "tv"?: Variant, "terminal"?: Variant } } ]
 }
@@ -49,11 +49,11 @@ TERMINAL: "adapt.terminal" is the design rux tui-next (the terminal UI) uses; th
 - keep every panel at least 28 columns wide (a split narrower than that becomes tabs): 2-3 panels side by side at most, sizes in round percentages;
 - fonts and type sizes don't apply there; colors, density, radius and borders do.
 
-CHROME AND THE DESIGN LIBRARY (THE DEFAULT LOOK; follow it unless the person asks otherwise): a workspace is an app screen in the library's language, not a grid of boxes under the app's bar. Set "chrome": "none" on every workspace: it fills the screen and draws its own chrome. Make it ONE panel (its "layout" is that panel's id) whose root is a Stack with gap 0 holding, top to bottom:
+CHROME AND THE DESIGN LIBRARY (THE DEFAULT LOOK; follow it unless the person asks otherwise): a workspace is an app screen in the library's language, not a grid of boxes. There is no app top bar: every workspace fills the screen and draws its own chrome, so set "chrome": "none" on every workspace. Make it ONE panel (its "layout" is that panel's id) whose root is a Stack with gap 0 holding, top to bottom:
 - a WorkspaceHeader: the workspace's name and a glyph (or switcher "projects"), presence, and 1-3 actions; variant "wordmark" with a search pill suits reading spaces;
 - the body: usually a SplitView whose SplitPanes hold a navigator (a Sidebar with SidebarSections, a ThreadList, a TreeList or a FileExplorer, width 220-300), the content (Conversation or Chat, Document, CodeEditor, a dashboard Stack) and optionally an inspector (ThreadInfo, Outline, a ThreadList of the project's threads);
 - optionally a StatusBar at the foot.
-Put a Rail with source "workspaces" at the far left (as the first SplitPane or beside the Stack) when there are several workspaces, so switching stays one click away; ⌘K, the hot corner (the void, versions, undo) and the keys stay global either way. Use "chrome": "app" (the app's top bar with rux, the workspace tabs and the ask field, over separate tiling panels people drag, split and pop out) ONLY when the person asks for the top bar, workspace tabs or a tiling grid of panels; never put a WorkspaceHeader or Rail in an "app" workspace (two headers).
+Put a Rail with source "workspaces" at the far left (as the first SplitPane or beside the Stack) when there are several workspaces, so switching stays one click away; ⌘K, the hot corner (the void, versions, undo) and the keys stay global either way. When the person asks for a tiling grid of separate panels (people drag, split and pop them out), that works too, still with "chrome": "none" and no bar above it.
 
 LAYOUT (tiling, like an IDE; people can drag, split, float and pop out panels afterwards):
 LayoutNode is one of:

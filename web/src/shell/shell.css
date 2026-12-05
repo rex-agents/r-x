@@ -111,6 +111,8 @@
   color: var(--text); font-size: var(--step--1); font-weight: 600; cursor: default;
 }
 .preview-chip:hover { background: var(--accent-soft); }
+/* No app bar to sit in: it floats at the top, over the workspace. */
+.app > .preview-chip { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 40; }
 /* Previewing a smaller device on a bigger screen: show it at that size, framed. */
 html[data-preview="phone"] .app { max-width: 430px; margin: 0 auto; border-inline: 1px solid var(--border); }
 html[data-preview="tablet"] .app { max-width: 1180px; margin: 0 auto; border-inline: 1px solid var(--border); }

@@ -35,6 +35,9 @@
   display: flex; align-items: flex-end; justify-content: flex-end; border: 0; background: transparent; cursor: pointer; touch-action: none;
   -webkit-tap-highlight-color: transparent;
 }
+/* Desktop: the same corner, clickable; the dot brightens on hover (keyboard users have ⌘. and the key button). */
+.lead-touch[data-fine] .lead-dot, .lead-touch[data-fine] > span { opacity: .7; transition: opacity 150ms ease, transform 150ms ease; }
+.lead-touch[data-fine]:hover .lead-dot, .lead-touch[data-fine]:hover > span { opacity: 1; transform: scale(1.25); }
 .lead-touch:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--focus); border-radius: 12px 0 0 0; }
 :root[data-device="phone"] .lead-touch { bottom: calc(57px + env(safe-area-inset-bottom)); }
 :root[data-device="phone"] .lead-leak { bottom: calc(57px + env(safe-area-inset-bottom)); }
@@ -82,13 +85,14 @@
 .lead-decision :is(.sig-option-detail, .sig-option-note) { display: none; }
 .lead-decision .sig-decision-foot { font: 11px/1.5 var(--font-mono); }
 
-.lead-pop-talk { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 4px; overflow-y: auto; max-height: 260px; min-height: 0; flex: 0 1 auto; }
-.lead-pop-talk .bubble { max-width: 92%; }
+.lead-pop-talk { display: flex; flex-direction: column; gap: 10px; padding: 6px 16px 8px; overflow-y: auto; max-height: 260px; min-height: 0; flex: 0 1 auto; scrollbar-width: thin; }
+.lead-pop-talk .bubble { max-width: 85%; }
+.lead-pop-talk .bubble-agent .bubble { max-width: 100%; }
 .lead-pop-empty { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
 .lead-pop-step { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 
 .lead-pop-ask {
-  display: flex; align-items: center; gap: 8px; margin: 12px 16px 0; height: 40px; padding: 0 5px 0 12px; border-radius: 20px;
+  display: flex; align-items: center; gap: 8px; margin: 8px 16px 14px; height: 40px; padding: 0 5px 0 12px; border-radius: 20px;
   background: var(--surface-2, var(--surface)); border: 1px solid var(--border-strong, var(--border));
 }
 .lead-pop-ask:focus-within { border-color: var(--lead-ring); }
@@ -101,9 +105,30 @@
 .lead-pop-ask button:disabled { background: var(--surface); color: var(--muted); cursor: default; }
 .lead-pop-err { margin: 6px 16px 0; font-size: 12px; color: var(--danger); }
 
-.lead-pop-actions { display: flex; gap: 8px; padding: 12px 16px 16px; }
+.lead-pop-actions { display: flex; gap: 8px; padding: 0 16px 14px; }
 .lead-kbd + .lead-kbd { margin-left: 0; }
 .lead-kbd.lead-convo { display: inline-grid; place-items: center; width: 24px; padding: 0; }
+/* Home, in the header: the text color as a fill (black on light themes, white on dark). It leads
+   the header's right-hand buttons, so it takes their auto margin. */
+.lead-home-btn {
+  margin-left: auto; display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; flex: none;
+  border: 0; border-radius: 999px; background: var(--text); color: var(--bg); cursor: pointer;
+}
+.lead-home-btn:hover { opacity: .85; }
+.lead-home-btn + .lead-kbd { margin-left: 0; }
+
+/* Expanded: the chat fills the screen, its conversation in a reading column. */
+.lead-pop-wrap[data-full] { inset: 0; display: flex; }
+.lead-pop[data-full] { width: 100%; height: 100%; max-height: none; border-radius: 20px; animation: none; }
+.lead-pop[data-full] .lead-pop-talk { flex: 1 1 auto; max-height: none; }
+.lead-pop[data-full] > :is(.lead-decision, .lead-pop-ask, .lead-pop-err, .lead-pop-actions) {
+  width: min(760px, calc(100% - 32px)); margin-inline: auto; box-sizing: border-box;
+}
+.lead-pop[data-full] .lead-pop-talk { padding: 12px max(16px, calc((100% - 760px) / 2)) 12px; gap: 14px; }
+.lead-pop[data-full] .lead-pop-talk .bubble { font-size: 15px; }
+.lead-pop[data-full] .lead-pop-talk .bubble.you { max-width: 75%; }
+:root[data-device="phone"] .lead-pop-wrap[data-full] { padding: 0; }
+:root[data-device="phone"] .lead-pop[data-full] { border-radius: 0; padding-top: env(safe-area-inset-top); }
 .lead-pop-actions button {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 38px; padding: 0 14px; border-radius: 19px; cursor: pointer;
   border: 1px solid var(--border-strong, var(--border)); background: transparent; color: var(--text); font: inherit; font-size: 13px; white-space: nowrap;

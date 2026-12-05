@@ -80,7 +80,7 @@ test("the prompt names the workspace on screen and the scope", () => {
   assert.match(sys, /SCOPE/);
   assert.match(sys, /ADAPTIVE DESIGN/);
   // The library's look is the default: no app top bar, the workspace draws its own header.
-  assert.match(sys, /Set "chrome": "none" on every workspace/);
+  assert.match(sys, /There is no app top bar[^.]*set "chrome": "none" on every workspace/);
   const ex = JSON.parse(sys.slice(sys.indexOf("{", sys.indexOf("EXAMPLE workspace"))));
   assert.equal(ex.chrome, "none");
   assert.ok(JSON.stringify(ex).includes('"WorkspaceHeader"'));
