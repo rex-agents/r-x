@@ -12,6 +12,8 @@ import { registry, handlers } from "../render/registry";
 import { setShellHandlers } from "../render/actions";
 import { CommandBar } from "../shell/CommandBar";
 import { Onboarding } from "../shell/Onboarding";
+import { Home } from "../shell/Home";
+import { showHome, useHome } from "../shell/homeState";
 import { forDevice, layoutPanels, tvFullScreenPanel, type Device } from "../shell/setup";
 import { TvFullScreenContext } from "../blocks/tv";
 import { layoutKey, openBlockIn, Workspace } from "../shell/Workspace";
@@ -187,6 +189,7 @@ export function App() {
   const active = useApp((s) => s.workspaces.find((w) => w.id === s.active) ?? s.workspaces[0]);
   const [cmd, setCmd] = useState(false);
   const [setup, setSetup] = useState(false);
+  const home = useHome();
   const narrow = device === "phone";
   const tvPanel = device === "tv" && active ? tvFullScreenPanel(active) : null;
   const dock = useRef<DockviewApi | null>(null);
@@ -195,7 +198,15 @@ export function App() {
   const openBlock = useCallback((block: string, title?: string, props?: Record<string, unknown>) => {
     const ws = getApp().workspaces.find((w) => w.id === getApp().active) ?? getApp().workspaces[0];
     if (ws) openBlockIn(ws, block, title, props, getDevice().device);
+    showHome(false);
   }, []);
+  // Switching workspace from elsewhere (⌘K, your lead) leaves home; a whole new set of workspaces doesn't.
+  const prevActive = useRef(active?.id);
+  useEffect(() => {
+    const prev = prevActive.current;
+    prevActive.current = active?.id;
+    if (prev && active?.id && prev !== active.id && getApp().workspaces.some((w) => w.id === prev)) showHome(false);
+  }, [active?.id]);
   useEffect(() => setShellHandlers({ openBlock, askAgent: (p) => runAgent(p) }), [openBlock]);
 
   useEffect(() => {
@@ -238,12 +249,14 @@ export function App() {
           <a className="skip-link" href="#main">Skip to content</a>
           {!onboarded || setup ? (
             <Onboarding onDone={() => setSetup(false)} />
+          ) : home ? (
+            <Home onOpenBlock={(b, t) => openBlock(b, t)} onNewWorkspace={() => setCmd(true)} />
           ) : tvPanel ? (
             <TvFullScreen panelId={tvPanel} />
           ) : (
             <div className="app">
               <header className="topbar">
-                <span className="logo" aria-hidden="true">rux</span>
+                <button type="button" className="logo logo-home" aria-label="Home" onClick={() => showHome(true)}>rux</button>
                 <nav className="ws-tabs" aria-label="Workspaces">
                   {narrow ? (
                     <select className="ds-input ws-select" aria-label="Workspace" value={active?.id} onChange={(e) => setApp({ active: e.target.value })}>
