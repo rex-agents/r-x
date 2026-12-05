@@ -1,0 +1,23 @@
+/* File blocks (files.tsx): the explorer tree and the open-files tab strip. The shared bar,
+   filter, error and note rules stay in ide.css. */
+
+/* explorer */
+.ide-tree-wrap { padding: 2px 6px 8px; }
+.ide-row { min-height: max(28px, var(--touch)); gap: 6px; font-size: var(--step--1); }
+.ide-row .tree-title { font-family: var(--font-mono); font-size: .95em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ide-foldericon { color: var(--muted); flex: none; }
+.ide-filedot { width: 8px; height: 8px; border-radius: 2px; background: var(--border-strong); display: inline-block; flex: none; }
+
+/* open-files tabs */
+.ide-tabs { display: flex; overflow-x: auto; flex: none; border-bottom: var(--bw, 1px) solid var(--border); background: var(--surface); scrollbar-width: none; }
+.ide-tabs::-webkit-scrollbar { display: none; }
+.ide-tab { display: flex; align-items: center; border-right: var(--bw, 1px) solid var(--border); flex: none; position: relative; }
+.ide-tab[data-active] { background: var(--bg); }
+.ide-tab[data-active]::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--accent); }
+.ide-tab-btn { display: flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: var(--step--1); padding: 0 4px 0 12px; min-height: max(34px, var(--touch)); cursor: pointer; max-width: 220px; }
+.ide-tab-btn span:not(.ide-filedot):not(.ide-dirty) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-mono); }
+.ide-tab[data-active] .ide-tab-btn { color: var(--text); }
+.ide-tab-btn:focus-visible, .ide-tab-x:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--focus); }
+.ide-tab-x { border: 0; background: transparent; color: var(--muted); width: 28px; height: 28px; margin-right: 4px; border-radius: var(--radius-sm); display: grid; place-items: center; cursor: pointer; }
+.ide-tab-x:hover { background: var(--hover); color: var(--text); }
+.ide-dirty { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
