@@ -16,6 +16,7 @@
 /* Overlays (Overlays.tsx) draw dialogs, sheets and drawers in the shared frame (ds/overlay.css:
    scrim, radius 20, route tag, footer bar); these are the route-specific placements. */
 .route-frame-dialog { outline: none; display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.route-frame-dialog:focus-visible, .route-drawer:focus-visible { outline: none; box-shadow: none; }
 .ov-frame.route-modal[data-presentation="card"] { width: min(360px, 100%); }
 
 /* Drawers slide in from an edge of the workspace, over the same scrim. */

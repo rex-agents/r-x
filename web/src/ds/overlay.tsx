@@ -88,5 +88,5 @@ export function frameLayout({ title, routeTag, hint, onClose, footer = true, chi
 
 /** The route tag for an overlay: workspace, path and kind ("Messages /new · sheet"). */
 export function routeTag(workspace: string, path: string, kind: string): string {
-  return `${workspace} ${path} · ${kind}`;
+  return path === "/" ? `${workspace} · ${kind}` : `${workspace} ${path} · ${kind}`;
 }

@@ -62,6 +62,7 @@ test("Backdrop: decorative, a kind and tone, glyph tiles on the orbits; none dra
 test("overlay frames: route tag, title, close, footer hint and an actions slot", () => {
   const f = html(createElement(OverlayFrame, { title: "New thread", routeTag: routeTag("Messages", "/new", "sheet"), hint: "/new · linkable", onClose: () => undefined }, "body"));
   assert.match(f, /Messages \/new · sheet/);
+  assert.equal(routeTag("Routes", "/", "dialog"), "Routes · dialog");
   assert.match(f, /New thread/);
   assert.match(f, /aria-label="Close"/);
   assert.match(f, /\/new · linkable/);

@@ -160,3 +160,18 @@
 
 /* Where blocks place a Decision: under a conversation (blocks/threads.tsx Chat). */
 .chat-decision { padding: 8px 12px 0; }
+
+/* Narrow columns (an inspector, a ~300px side panel): the question steps down so the card stays
+   light. Only the frames that fill their column are containers (containment would collapse a
+   shrink-to-fit inline bubble or row); inline and row already use small type. */
+.sig-decision:is([data-variant="card"], [data-variant="permission"], [data-variant="tv"], :not([data-variant])) { container-type: inline-size; container-name: decision; }
+@container decision (max-width: 380px) {
+  .sig-decision-q { font-size: 15px; line-height: 1.35; }
+  .sig-decision-head, .sig-option { font-size: 12px; }
+  .sig-option { min-height: 32px; padding: 3px 12px 3px 4px; }
+  .sig-key { width: 22px; height: 22px; font-size: 11px; }
+  .sig-decision-foot { font-size: 11px; }
+}
+@container decision (max-width: 640px) {
+  .sig-decision[data-variant="tv"] .sig-decision-q { font-size: 26px; }
+}
