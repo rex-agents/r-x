@@ -23,7 +23,8 @@ export function ThemedArea({ ws, device, className, children, ...rest }: {
   const app = useApp((s) => s.theme);
   const spec = useMemo(() => effectiveTheme(app, ws, device), [app, ws, device]);
   const more = typeof matchMedia !== "undefined" && matchMedia("(prefers-contrast: more)").matches;
-  const theme = useMemo<AreaTheme>(() => { const r = resolveTheme(spec, { moreContrast: more }); return { vars: r.vars, mode: r.mode, spec }; }, [spec, more]);
+  const prefersDark = typeof matchMedia !== "undefined" && matchMedia("(prefers-color-scheme: dark)").matches;
+  const theme = useMemo<AreaTheme>(() => { const r = resolveTheme(spec, { moreContrast: more, prefersDark }); return { vars: r.vars, mode: r.mode, spec }; }, [spec, more, prefersDark]);
   useEffect(() => loadThemeFonts(spec), [spec]);
   const style = useMemo(() => {
     const st: Record<string, string> = { ...theme.vars, background: "var(--bg)", color: "var(--text)", fontFamily: "var(--font-sans)", fontSize: "var(--text-size)" };

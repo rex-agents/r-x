@@ -7,6 +7,7 @@ import { schema } from "@json-render/react/schema";
 import { z } from "zod";
 import { ICON_NAMES } from "../ds/icons";
 import { THEME_PRESETS } from "../ds/theme";
+import { HIG_BLOCKS } from "./catalogHig";
 
 const tone = z.enum(["default", "muted", "accent", "success", "warning", "danger", "info"]);
 const gap = z.number().min(0).max(12).optional().describe("Spacing in theme units (0-12)");
@@ -65,7 +66,7 @@ export const BLOCKS = {
       id: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/, "letters, digits, - and _ (1-32)").optional().describe("Names this split within its panel; give one when a panel has two SplitViews. Sizes and collapsed panes are saved per workspace, panel and id"),
       label: z.string().max(60).optional().describe("Accessible name for the whole split"),
       contentMinWidth: z.number().min(200).max(1200).optional().describe("The content pane never gets narrower than this (px, default 320)"),
-      stackBelow: z.number().min(0).max(1200).optional().describe("Below this width (px, default 600) the panes become a navigation stack: sidebar list, content pushed with a back button, inspector as a sheet. 0 = never"),
+      stackBelow: z.number().min(0).max(1200).optional().describe("Below this width (px) the panes become a navigation stack: sidebar list, content pushed with a back button (or an edge swipe), inspector as a sheet with detents. Unset: stack in the compact size class (a phone, or the SplitView 720 px or narrower). 0 = never"),
     }),
     description: "Apple-style split view (like Mail, Finder, Xcode): 2-3 SplitPane children side by side, a sidebar, the content, and an optional inspector. Side panes resize by dragging the divider (double-click resets, arrow keys on it), collapse with a toggle that stays reachable in the content header, and remember their sizes in the workspace. Make it the root of its own panel. Children must be SplitPane elements, in order sidebar, content, inspector.",
   },
@@ -116,8 +117,13 @@ export const BLOCKS = {
   },
   Button: {
     group: "content",
-    props: z.object({ label: z.string(), variant: z.enum(["default", "primary", "ghost", "danger"]).optional(), icon: z.enum(ICON_NAMES).optional() }),
-    description: "A button. Wire it with on.press to an action, e.g. {\"press\": {\"action\": \"openBlock\", \"params\": {\"block\": \"NewThread\"}}}.",
+    props: z.object({
+      label: z.string(), variant: z.enum(["default", "primary", "tinted", "ghost", "danger"]).optional(), icon: z.enum(ICON_NAMES).optional(),
+      // HIG additions (ui-next-hig): sizes, roles and shortcuts.
+      size: z.enum(["sm", "md", "lg"]).optional(), role: z.enum(["destructive", "cancel"]).optional().describe("destructive is red; cancel is a lighter weight"),
+      shortcut: z.string().regex(/^((mod|shift|alt)\+)*([a-z0-9]|enter|escape)$/i, 'like "mod+s"').optional().describe('Keyboard shortcut, e.g. "mod+s" (⌘ on Apple devices, Ctrl elsewhere)'),
+    }),
+    description: "A button. primary = the one prominent action, tinted = secondary emphasis, ghost = borderless. Wire it with on.press to an action, e.g. {\"press\": {\"action\": \"openBlock\", \"params\": {\"block\": \"NewThread\"}}}.",
   },
 
   // ----- Live rux blocks -----
@@ -189,6 +195,9 @@ export const BLOCKS = {
     }),
     description: "A chart of data you provide (or bind with $state). Use for small custom dashboards; prefer the live chart blocks for rux data.",
   },
+
+  // ----- HIG components (src/render/catalogHig.ts) -----
+  ...HIG_BLOCKS,
 } as const;
 
 export const ACTIONS = {
@@ -253,6 +262,7 @@ export function describeCatalog(): string {
   return [
     "LAYOUT BLOCKS (take children):\n" + groups.layout.join("\n"),
     "CONTENT BLOCKS:\n" + groups.content.join("\n"),
+    "CONTROLS (bind value with {\"$bindState\": \"/path\"}; they adapt to phone, tablet and desktop):\n" + groups.controls.join("\n"),
     "LIVE RUX BLOCKS (connected to real data; most fill their panel):\n" + groups.rux.join("\n"),
     "ACTIONS (for on.press etc.; setState/pushState/removeState are also built in):\n" + actions,
   ].join("\n\n");

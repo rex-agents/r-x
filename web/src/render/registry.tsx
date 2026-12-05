@@ -18,6 +18,7 @@ import { Access, CodeEditor, FileExplorer, Terminal } from "../blocks/ide";
 import { LeadChat, WorkspaceHistory } from "../blocks/history";
 import { SplitPaneBlock, SplitViewBlock } from "../blocks/split";
 import { AgentSession } from "../blocks/session";
+import * as Hig from "../blocks/hig";
 
 const n = <T,>(v: T | null | undefined) => (v === null ? undefined : v);
 
@@ -46,7 +47,7 @@ export const { registry, handlers } = defineRegistry(catalog, {
       </div>
     ),
     KeyValue: ({ props }) => <dl className="kv">{props.items.map((it, i) => <div key={i}><dt>{it.label}</dt><dd>{it.value}</dd></div>)}</dl>,
-    Button: ({ props, emit }) => <Button variant={n(props.variant)} icon={n(props.icon)} onPress={() => emit("press")}>{props.label}</Button>,
+    Button: ({ props, emit }) => <Button variant={n(props.variant)} icon={n(props.icon)} size={n(props.size)} role={n(props.role)} shortcut={n(props.shortcut)} onPress={() => emit("press")}>{props.label}</Button>,
     ThreadList: ({ props }) => <ThreadList filter={n(props.filter)} project={n(props.project)} compact={n(props.compact)} title={n(props.title)} />,
     Chat: ({ props }) => <Chat threadId={n(props.threadId)} showTools={props.showTools ?? true} />,
     ThreadInfo: ({ props }) => <ThreadInfo threadId={n(props.threadId)} />,
@@ -73,6 +74,31 @@ export const { registry, handlers } = defineRegistry(catalog, {
     LeadChat: () => <LeadChat />,
     AgentSession: ({ props }) => <AgentSession agent={props.agent} prompt={n(props.prompt)} model={n(props.model)} project={n(props.project)} widgets={n(props.widgets)} />,
     Chart: ({ props }) => <ChartBlock kind={n(props.kind)} title={n(props.title)} subtitle={n(props.subtitle)} labels={props.labels} series={props.series} unit={n(props.unit)} height={n(props.height)} />,
+    // ----- HIG components (blocks/hig.tsx) -----
+    TabView: (c) => <Hig.TabViewBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.TabViewBlock>,
+    NavigationStack: (c) => <Hig.NavigationStackBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.NavigationStackBlock>,
+    Toolbar: (c) => <Hig.ToolbarBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.ToolbarBlock>,
+    Sheet: (c) => <Hig.SheetBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.SheetBlock>,
+    Alert: (c) => <Hig.AlertBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.AlertBlock>,
+    ConfirmationDialog: (c) => <Hig.ConfirmationDialogBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.ConfirmationDialogBlock>,
+    ContextMenu: (c) => <Hig.ContextMenuBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.ContextMenuBlock>,
+    DisclosureGroup: (c) => <Hig.DisclosureGroupBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.DisclosureGroupBlock>,
+    PageView: (c) => <Hig.PageViewBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.PageViewBlock>,
+    ListSection: (c) => <Hig.ListSectionBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.ListSectionBlock>,
+    ListRow: (c) => <Hig.ListRowBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.ListRowBlock>,
+    Collection: (c) => <Hig.CollectionBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.CollectionBlock>,
+    SegmentedControl: (c) => <Hig.SegmentedControlBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.SegmentedControlBlock>,
+    Toggle: (c) => <Hig.ToggleBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.ToggleBlock>,
+    Slider: (c) => <Hig.SliderBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.SliderBlock>,
+    Stepper: (c) => <Hig.StepperBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.StepperBlock>,
+    Picker: (c) => <Hig.PickerBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.PickerBlock>,
+    DatePicker: (c) => <Hig.DatePickerBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.DatePickerBlock>,
+    TextField: (c) => <Hig.TextFieldBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.TextFieldBlock>,
+    SearchField: (c) => <Hig.SearchFieldBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.SearchFieldBlock>,
+    MenuButton: (c) => <Hig.MenuButtonBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.MenuButtonBlock>,
+    Progress: (c) => <Hig.ProgressBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.ProgressBlock>,
+    Gauge: (c) => <Hig.GaugeBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.GaugeBlock>,
+    Label: (c) => <Hig.LabelBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.LabelBlock>,
   },
   actions: blockActions,
 });

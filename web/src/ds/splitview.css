@@ -6,6 +6,9 @@
   position: relative; display: flex; flex-direction: row; align-items: stretch;
   width: 100%; height: 100%; min-height: 0; min-width: 0; overflow: hidden;
   background: var(--bg); isolation: isolate;
+  /* Its width comes from its container, never from the panes' minimums: in a narrow card or grid
+     cell it measures narrow and stacks instead of pushing the card wider. */
+  contain: inline-size;
 }
 /* No layout jump on first paint: pane widths settle once the container is measured. */
 .ds-split:not([data-measured]) { visibility: hidden; }
@@ -29,24 +32,25 @@
 .ds-split-pane[data-collapsed] .ds-split-inner { opacity: 0; transition: opacity var(--dur) var(--ease); }
 .ds-split-pane:not([data-collapsed]) .ds-split-inner { opacity: 1; transition: opacity var(--dur) var(--ease) calc(var(--dur) * .4); }
 
-/* Vibrancy: the theme's translucent, blurred material (--material) over a faint accent wash, what
-   shows through a macOS sidebar. Flat themes (elevation 0) set a solid material and no blur, and
-   people who ask for less transparency get a solid fill. */
+/* Vibrancy: the theme's regular material (--material-regular, translucent and blurred) over a
+   faint accent wash, what shows through a macOS sidebar. Flat themes (elevation 0) set a solid
+   material and no blur, and people who ask for less transparency get a solid fill. */
 .ds-split-pane[data-role="sidebar"] {
+  --sb-material: var(--material-regular, var(--material, var(--surface-2)));
   background:
-    linear-gradient(var(--material, var(--surface-2)), var(--material, var(--surface-2))),
+    linear-gradient(var(--sb-material), var(--sb-material)),
     radial-gradient(120% 60% at 0% 0%, var(--accent-softer), transparent 70%),
     var(--bg);
-  -webkit-backdrop-filter: blur(var(--material-blur, 0px)) saturate(1.5);
-  backdrop-filter: blur(var(--material-blur, 0px)) saturate(1.5);
+  -webkit-backdrop-filter: blur(var(--material-regular-blur, var(--material-blur, 0px))) saturate(1.5);
+  backdrop-filter: blur(var(--material-regular-blur, var(--material-blur, 0px))) saturate(1.5);
 }
-@media (prefers-reduced-transparency: reduce) {
-  .ds-split-pane[data-role="sidebar"] { background: var(--surface-2); backdrop-filter: none; -webkit-backdrop-filter: none; }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .ds-split-pane[data-role="sidebar"] { background: var(--bg-elevated, var(--surface-2)); backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
 
 /* ----- The divider: 1px, with a 9px invisible grip; accent while hovered, focused or dragged ----- */
 .ds-split-handle {
-  position: relative; flex: none; width: 1px; background: var(--border); z-index: 2;
+  position: relative; flex: none; width: 1px; background: var(--separator, var(--border)); z-index: 2;
   cursor: col-resize; touch-action: none; outline: none;
   transition: background var(--dur) var(--ease);
 }
@@ -65,7 +69,7 @@
 
 /* ----- Headers: title left, actions right, native-feeling height ----- */
 .ds-split-tabs { display: flex; flex-direction: column; min-height: 0; flex: 1; }
-.ds-split-header { flex: none; border-bottom: 1px solid var(--border); }
+.ds-split-header { flex: none; border-bottom: 1px solid var(--separator, var(--border)); }
 .ds-split-pane[data-role="sidebar"] .ds-split-header { border-bottom-color: transparent; }
 .ds-split-bar {
   display: flex; align-items: center; gap: calc(var(--u) * 1); min-height: var(--split-header);
@@ -78,7 +82,7 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto;
 }
 .ds-split-pane[data-role="sidebar"] .ds-split-title, .ds-split-pane[data-role="inspector"] .ds-split-title {
-  font-size: var(--step--1); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 650; font-family: var(--font-sans);
+  font-size: var(--step--1); color: var(--label-secondary, var(--muted)); text-transform: uppercase; letter-spacing: .06em; font-weight: 650; font-family: var(--font-sans);
 }
 .ds-split-spacer { flex: 1; }
 .ds-split-segwrap { flex: 1; display: flex; min-width: 0; padding: 0 calc(var(--u) * 1); }
@@ -126,6 +130,16 @@
 .ds-split-back svg { width: 20px; height: 20px; flex: none; }
 .ds-split-back:hover { background: var(--hover); }
 
+/* Swipe from the left edge to go back: the list shows underneath, slightly behind (iOS parallax),
+   and the content follows the finger with a shadow on its leading edge. */
+.ds-split[data-stacked] { overscroll-behavior-x: none; }
+.ds-split[data-stacked] .ds-split-pane[data-role="content"] { touch-action: pan-y; }
+.ds-split[data-swiping] .ds-split-pane[data-role="sidebar"][hidden] {
+  display: flex; position: absolute; inset: 0; z-index: 0; transform: translateX(-24%); opacity: .7;
+}
+.ds-split[data-swiping] .ds-split-pane[data-role="content"] { z-index: 1; box-shadow: -8px 0 24px rgb(0 0 0 / .18); }
+.ds-split[data-stacked]:not([data-swiping]) .ds-split-pane[data-role="content"] { transition: transform calc(var(--dur) * 1.6) var(--ease); }
+
 /* The inspector as a sheet that rises from the bottom. */
 .ds-sheet-overlay {
   position: fixed; inset: 0; z-index: 1000; display: flex; align-items: flex-end; justify-content: center;
@@ -134,20 +148,40 @@
 .ds-sheet-overlay[data-entering] { animation: ds-sheet-fade calc(var(--dur) * 2) var(--ease); }
 .ds-sheet-overlay[data-exiting] { animation: ds-sheet-fade calc(var(--dur) * 1.5) var(--ease) reverse; }
 .ds-sheet {
-  width: 100%; max-width: 640px; max-height: 88vh; height: 72vh; outline: none;
-  background: var(--surface); border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  border: 1px solid var(--border); border-bottom: 0; box-shadow: var(--shadow-2);
-  padding-bottom: env(safe-area-inset-bottom);
+  width: 100%; max-width: 640px; outline: none;
+  background: var(--bg-elevated, var(--surface)); border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  border: 1px solid var(--separator, var(--border)); border-bottom: 0; box-shadow: var(--shadow-2);
 }
 .ds-sheet[data-entering] { animation: ds-sheet-rise calc(var(--dur) * 2.2) var(--ease); }
 .ds-sheet[data-exiting] { animation: ds-sheet-rise calc(var(--dur) * 1.5) var(--ease) reverse; }
 @keyframes ds-sheet-rise { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes ds-sheet-fade { from { opacity: 0; } to { opacity: 1; } }
-.ds-sheet-dialog { height: 100%; display: flex; flex-direction: column; outline: none; position: relative; }
-.ds-sheet-grabber { width: 36px; height: 5px; border-radius: 3px; background: var(--border-strong); margin: 6px auto 0; flex: none; }
+.ds-sheet-dialog:focus-visible, .ds-sheet:focus-visible { box-shadow: none; outline: none; }
+.ds-sheet-dialog { display: flex; flex-direction: column; outline: none; position: relative; }
+/* Detents: medium (half the screen) and large; the height animates between them. */
+.ds-sheet-body {
+  display: flex; flex-direction: column; min-height: 0; max-height: 96dvh; position: relative;
+  padding-bottom: var(--safe-bottom, env(safe-area-inset-bottom)); transition: height calc(var(--dur) * 1.8) var(--ease);
+}
+.ds-sheet-body[data-dragging] { transition: none; }
+.ds-sheet-grabber {
+  flex: none; display: flex; justify-content: center; align-items: center; height: 22px; padding: 0;
+  border: 0; background: none; cursor: grab; touch-action: none; outline: none; border-radius: 6px;
+}
+.ds-sheet-grabber span { width: 36px; height: 5px; border-radius: 3px; background: var(--label-tertiary, var(--border-strong)); }
+.ds-sheet-grabber:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
 .ds-sheet-close { position: absolute; top: 8px; right: 8px; z-index: 1; }
 .ds-sheet .ds-split-pane { flex: 1; min-height: 0; }
 .ds-sheet .ds-split-bar { padding-right: calc(var(--touch) + var(--u) * 4); }
+
+/* Reduce motion: the stack's push and pop and the sheet's rise become a short dissolve, and the
+   detent and swipe transitions only fade. */
+@keyframes ds-split-dissolve { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .ds-split[data-stacked] .ds-split-pane:not([hidden]), .ds-sheet, .ds-sheet-overlay { animation: ds-split-dissolve 150ms ease-out !important; }
+  .ds-sheet-body, .ds-split-pane { transition-property: opacity !important; }
+}
+:root[data-motion="none"] :is(.ds-split[data-stacked] .ds-split-pane:not([hidden]), .ds-sheet, .ds-sheet-overlay) { animation: ds-split-dissolve 120ms ease-out !important; }
 
 /* The gallery's example: a framed, fixed-height split. */
 .split-demo { height: 320px; border-radius: inherit; overflow: hidden; }

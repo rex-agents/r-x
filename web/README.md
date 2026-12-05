@@ -44,3 +44,17 @@ sync across devices and undo like any layout change.
 Links: `?starter=command-center|focus|ops` loads a starter and `?thread=<id>` selects a thread.
 Dev only: `#dev-setup` loads `public/dev-setup.txt` (raw agent output) through the real parser, and
 `#nolive` skips the live event stream (for headless screenshots).
+
+## HIG layer
+
+`src/ds/hig.tsx` (+ `hig.css`) adds components after Apple's Human Interface Guidelines, all in the
+catalog (`src/render/catalogHig.ts`) with typed schemas the server checks: TabView,
+NavigationStack, Toolbar, SearchField, Sheet, Alert, ConfirmationDialog, ContextMenu,
+ListSection/ListRow, Collection, SegmentedControl, Toggle, Slider, Stepper, Picker, DatePicker,
+TextField, Progress, Gauge, Label, MenuButton, DisclosureGroup and PageView. They adapt by size
+class (`src/ds/sizeClass.tsx`): compact, regular, desktop and tv, from the device detector
+(`src/app/device.ts`), and compact again when their container is phone-narrow. Theme tokens add
+semantic color roles (`--label-*`, `--fill-*`, `--separator`, `--bg-grouped*`, `--bg-elevated`),
+rem text styles (`--ts-*`, `.ts-*`), materials (`.material-*`) and a system appearance mode.
+The audit is `docs/research/next-ui-hig-audit.md`; the Gallery workspace shows everything with a
+size-class switcher. Links: `&appearance=light|dark|system`, `&device=phone|tablet|desktop|tv`.

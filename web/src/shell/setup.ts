@@ -210,6 +210,11 @@ export const STARTERS: { id: string; name: string; description: string; setup: S
           studio: { title: "Theme", icon: "palette", spec: block("ThemeStudio", {}) },
           history: { title: "History", icon: "history", spec: block("WorkspaceHistory", {}) },
         },
+      }, {
+        // Every component at full width, with a size-class switcher (HIG gallery).
+        name: "Gallery",
+        layout: "gallery",
+        panels: { gallery: { title: "Gallery", icon: "grid", spec: block("BlockGallery", {}) } },
       }],
     },
   },

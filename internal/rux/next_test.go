@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fakeAgent puts a `claude` on PATH that records its arguments and echoes its stdin back.
@@ -105,4 +106,59 @@ func TestNextAppIsEmbedded(t *testing.T) {
 		t.Fatal("next/index.html has an inline script, which the CSP blocks")
 	}
 	_ = http.StatusOK
+}
+
+// pollCompose polls an async compose run until it finishes.
+func pollCompose(t *testing.T, s *server, id string) map[string]string {
+	t.Helper()
+	for i := 0; i < 200; i++ {
+		r := httptest.NewRequest("GET", "/api/next/compose/"+id, nil)
+		r.SetPathValue("id", id)
+		w := httptest.NewRecorder()
+		s.handleNextComposeJob(w, r)
+		var got map[string]string
+		json.Unmarshal(w.Body.Bytes(), &got)
+		if w.Code != 200 {
+			t.Fatalf("poll: %d %s", w.Code, w.Body)
+		}
+		if got["status"] != "running" {
+			return got
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("the compose run never finished")
+	return nil
+}
+
+func TestNextComposeAsyncAnswersAtOnceAndPolls(t *testing.T) {
+	fakeAgent(t)
+	s := &server{}
+	w := postCompose(t, s, map[string]any{"agent": "claude", "system": "be a designer", "prompt": "make it calm", "async": true})
+	var start struct{ Job string }
+	if json.Unmarshal(w.Body.Bytes(), &start); w.Code != 202 || start.Job == "" {
+		t.Fatalf("async start: %d %s", w.Code, w.Body)
+	}
+	if got := pollCompose(t, s, start.Job); got["status"] != "done" || got["text"] != "got: make it calm" {
+		t.Fatalf("async result: %v", got)
+	}
+	r := httptest.NewRequest("GET", "/api/next/compose/nope", nil)
+	r.SetPathValue("id", "nope")
+	nw := httptest.NewRecorder()
+	s.handleNextComposeJob(nw, r)
+	if nw.Code != 404 {
+		t.Fatalf("unknown job: %d", nw.Code)
+	}
+}
+
+func TestNextComposeAsyncReportsAgentErrors(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "claude"), []byte("#!/bin/sh\necho 'not signed in' >&2\nexit 1\n"), 0o755)
+	t.Setenv("PATH", dir+":/usr/bin:/bin")
+	s := &server{}
+	w := postCompose(t, s, map[string]any{"agent": "claude", "system": "s", "prompt": "p", "async": true})
+	var start struct{ Job string }
+	json.Unmarshal(w.Body.Bytes(), &start)
+	if got := pollCompose(t, s, start.Job); got["status"] != "error" || !strings.Contains(got["error"], "not signed in") {
+		t.Fatalf("want the agent's error, got %v", got)
+	}
 }
