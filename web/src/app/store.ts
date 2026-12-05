@@ -9,7 +9,7 @@ import type { SerializedDockview } from "dockview-react";
 import { createStateStore } from "@json-render/react";
 import type { ThemeSpec } from "../ds/theme";
 import { THEME_PRESETS } from "../ds/theme";
-import type { Setup, WorkspaceDef } from "../shell/setup";
+import { dropFromLayout, type Device, type Scope, type Setup, type WorkspaceDef } from "../shell/setup";
 import { withTransition } from "../ds/motion";
 import type { SplitSaved } from "../ds/splitModel";
 
@@ -205,6 +205,55 @@ export function applySetup(setup: Setup, label: string, opts: { instant?: boolea
   commit(label, { by: opts.by ?? "composer" });
 }
 
+/**
+ * Apply what the composer returned, within its scope:
+ * - "workspace" (the default): only the workspace on screen changes; a top-level theme becomes that
+ *   workspace's own theme, so the top bar and the other workspaces keep their look. New workspaces
+ *   (names that don't exist yet) are added.
+ * - "all": the whole interface is replaced, as at setup.
+ * - "bar": only the app theme changes; workspaces that followed it keep their current look.
+ */
+export function applyComposed(setup: Setup, scope: Scope, label: string) {
+  const cur = state.workspaces.find((w) => w.id === state.active) ?? state.workspaces[0];
+  if (scope === "all" || !cur) { applySetup(setup, label); return; }
+  if (scope === "bar") {
+    if (!setup.theme) return;
+    const theme = setup.theme;
+    withTransition(() => setApp((s) => ({ theme, workspaces: s.workspaces.map((w) => (w.theme ? w : { ...w, theme: s.theme })) })), "theme");
+    commit(label, { by: "composer" });
+    return;
+  }
+  const mine = setup.workspaces.find((w) => w.name === cur.name) ?? setup.workspaces.find((w) => !state.workspaces.some((x) => x.name === w.name)) ?? setup.workspaces[0];
+  const added = setup.workspaces.filter((w) => w !== mine && !state.workspaces.some((x) => x.name === w.name)).map((w) => ({ ...w, id: newId() }));
+  const next: WorkspaceDef | null = mine ? { ...mine, id: cur.id, theme: mine.theme ?? setup.theme ?? cur.theme } : setup.theme ? { ...cur, theme: setup.theme } : null;
+  if (!next && !added.length) return;
+  const reshaped = !!next && JSON.stringify([next.layout, next.panels, next.adapt]) !== JSON.stringify([cur.layout, cur.panels, cur.adapt]);
+  withTransition(() => setApp((s) => ({
+    workspaces: [...s.workspaces.map((w) => (w.id === cur.id && next ? next : w)), ...added],
+    // A reshaped workspace starts from its new layout tree on every device.
+    layouts: reshaped ? Object.fromEntries(Object.entries(s.layouts).filter(([k]) => k !== cur.id && !k.startsWith(cur.id + "@"))) : s.layouts,
+    summary: setup.summary ?? s.summary, revealAt: Date.now(), docRev: s.docRev + (reshaped || added.length ? 1 : 0),
+  })), reshaped ? "setup" : "theme");
+  commit(label, { by: "composer" });
+}
+
+/** Restyle one workspace (or, with undefined, go back to the app theme). The top bar stays as it is. */
+export function setWorkspaceTheme(workspaceId: string, theme: ThemeSpec | undefined, record = false) {
+  const name = state.workspaces.find((w) => w.id === workspaceId)?.name ?? "workspace";
+  const apply = () => setApp((s) => ({ workspaces: s.workspaces.map((w) => (w.id === workspaceId ? { ...w, theme } : w)) }));
+  if (record) { withTransition(apply, "theme"); commit(theme ? `${name} theme: ${theme.name ?? "custom"}` : `${name} follows the app theme`); return; }
+  apply();
+  commit(`Adjusted ${name}'s theme`, { coalesce: true, delay: 1200 });
+}
+
+/** Restyle the whole app: the top bar and every workspace, which drop their own themes. */
+export function setAppTheme(theme: ThemeSpec, record = false) {
+  const apply = () => setApp((s) => ({ theme, workspaces: s.workspaces.some((w) => w.theme) ? s.workspaces.map(({ theme: _t, ...w }) => w) : s.workspaces }));
+  if (record) { withTransition(apply, "theme"); commit(`Theme: ${theme.name ?? "custom"}`); return; }
+  apply();
+  commit("Adjusted the theme", { coalesce: true, delay: 1200 });
+}
+
 export function setTheme(theme: ThemeSpec, record = false) {
   if (record) { withTransition(() => setApp({ theme }), "theme"); commit(`Theme: ${theme.name ?? "custom"}`); return; }
   setApp({ theme });
@@ -215,19 +264,35 @@ export function currentSetup(): Setup {
   return { summary: state.summary, theme: state.theme, workspaces: state.workspaces.map(({ id: _id, ...w }) => w) };
 }
 
-export function addPanel(workspaceId: string, panelId: string, def: WorkspaceDef["panels"][string]) {
+/** Add a panel. While a device's own layout is showing, it joins that design rather than the base one. */
+export function addPanel(workspaceId: string, panelId: string, def: WorkspaceDef["panels"][string], device?: Device) {
   setApp((s) => ({
-    workspaces: s.workspaces.map((w) => (w.id === workspaceId ? { ...w, panels: { ...w.panels, [panelId]: def } } : w)),
+    workspaces: s.workspaces.map((w) => {
+      if (w.id !== workspaceId) return w;
+      const v = device ? w.adapt?.[device] : undefined;
+      if (device && v?.layout) {
+        return { ...w, adapt: { ...w.adapt, [device]: { ...v, panels: { ...(v.panels ?? {}), [panelId]: def }, layout: { split: "row" as const, children: [v.layout, panelId] } } } };
+      }
+      return { ...w, panels: { ...w.panels, [panelId]: def } };
+    }),
   }));
   commit(`Added ${def.title}`, { delay: 600 }); // after dockview places it and saves the layout
 }
 
-export function removePanel(workspaceId: string, panelId: string) {
-  const title = state.workspaces.find((w) => w.id === workspaceId)?.panels[panelId]?.title;
-  if (!title) return;
+/** Close a panel. In a device's own design it leaves only that design. */
+export function removePanel(workspaceId: string, panelId: string, device?: Device) {
+  const ws = state.workspaces.find((w) => w.id === workspaceId);
+  const v = device ? ws?.adapt?.[device] : undefined;
+  const title = v?.panels?.[panelId]?.title ?? ws?.panels[panelId]?.title;
+  if (!ws || !title) return;
   setApp((s) => ({
     workspaces: s.workspaces.map((w) => {
       if (w.id !== workspaceId) return w;
+      if (device && v && (v.layout || v.panels?.[panelId])) {
+        const { [panelId]: _g, ...vp } = v.panels ?? {};
+        const layout = v.layout ? dropFromLayout(v.layout, panelId) ?? undefined : undefined;
+        return { ...w, adapt: { ...w.adapt, [device]: { ...v, panels: vp, ...(v.layout ? { layout } : {}) } } };
+      }
       const { [panelId]: _gone, ...panels } = w.panels;
       return { ...w, panels };
     }),
@@ -246,7 +311,7 @@ export function removeWorkspace(id: string) {
   const name = state.workspaces.find((w) => w.id === id)?.name ?? "workspace";
   setApp((s) => {
     const workspaces = s.workspaces.filter((w) => w.id !== id);
-    const { [id]: _l, ...layouts } = s.layouts;
+    const layouts = Object.fromEntries(Object.entries(s.layouts).filter(([k]) => k !== id && !k.startsWith(id + "@")));
     const { [id]: _s, ...splits } = s.splits ?? {};
     return { workspaces, layouts, splits, active: s.active === id ? workspaces[0]?.id ?? null : s.active };
   });

@@ -48,6 +48,25 @@ export const themeSpecSchema = z.object({
 
 export type ThemeSpec = z.infer<typeof themeSpecSchema>;
 
+/** Layer theme specs: later ones win, group by group (colors, fonts, type, shape) and dial by dial. */
+export function mergeTheme(...specs: (ThemeSpec | undefined)[]): ThemeSpec {
+  const out: ThemeSpec = {};
+  for (const s of specs) {
+    if (!s) continue;
+    for (const [k, v] of Object.entries(s) as [keyof ThemeSpec, unknown][]) {
+      if (v === undefined) continue;
+      // A new background starts a new palette: text, surface and muted from an older one would clash.
+      if (k === "colors" && (v as { background?: string }).background) out.colors = { ...(v as object) };
+      else if (v && typeof v === "object" && !Array.isArray(v)) (out as Record<string, unknown>)[k] = { ...((out[k] as object) ?? {}), ...(v as object) };
+      else (out as Record<string, unknown>)[k] = v;
+    }
+  }
+  // A workspace that picks a background but not a mode follows the background, not the app's mode.
+  const last = [...specs].reverse().find((s) => s?.colors?.background);
+  if (last && !last.mode) delete out.mode;
+  return out;
+}
+
 export type ThemeFix = { token: string; message: string };
 
 export type ResolvedTheme = {
@@ -180,6 +199,17 @@ export function resolveTheme(spec: ThemeSpec, opts: { moreContrast?: boolean } =
   };
   return { spec, mode, vars, fixes, checks };
 }
+
+/** Load the fonts a theme uses. */
+export function loadThemeFonts(spec: ThemeSpec) {
+  loadFonts([fontDef(spec.fonts?.sans, "sans"), fontDef(spec.fonts?.display ?? spec.fonts?.sans, "display"), fontDef(spec.fonts?.mono, "mono")]);
+}
+
+/** What each kind of screen gets on top of the theme unless a design says otherwise: TVs are read
+ *  from across the room, so bigger type and roomier controls. */
+export const DEVICE_THEME: Partial<Record<"phone" | "tablet" | "desktop" | "tv", ThemeSpec>> = {
+  tv: { type: { size: 20, lineHeight: 1.45 }, density: "comfortable" },
+};
 
 /** Apply a resolved theme to the document and load its fonts. */
 export function applyTheme(t: ResolvedTheme, el: HTMLElement = document.documentElement) {

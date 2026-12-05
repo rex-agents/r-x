@@ -2,6 +2,9 @@ package rux
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -146,5 +149,67 @@ func TestNextWorkspaceSplitsFollowWorkspaces(t *testing.T) {
 	id := next.Workspaces[0].ID
 	if id == "a" || len(next.Splits) != 1 || !strings.Contains(string(next.Splits[id]), `"width":300`) {
 		t.Fatalf("splits after change: id %s %v", id, next.Splits)
+	}
+}
+
+func TestNextWorkspaceAdaptiveDesigns(t *testing.T) {
+	g := realGuide(t)
+	chat := `{"title":"Chat","spec":{"root":"c","elements":{"c":{"type":"Chat","props":{}}}}}`
+	mapP := `{"title":"Map","spec":{"root":"m","elements":{"m":{"type":"AgentMap","props":{}}}}}`
+	good := `[{"name":"Main","layout":"chat","panels":{"chat":` + chat + `},"theme":{"colors":{"accent":"#ff0000"}},
+	  "adapt":{"tv":{"layout":{"split":"row","children":["map","chat"]},"panels":{"map":` + mapP + `},"theme":{"type":{"size":20}}},"phone":{"theme":{"density":"comfortable"}}}}]`
+	next, probs, err := mergeAgentDoc(wsDoc{}, map[string]json.RawMessage{"workspaces": json.RawMessage(good)}, g)
+	if err != nil || len(probs) > 0 {
+		t.Fatalf("a good adaptive workspace was refused: %v %v", err, probs)
+	}
+	if !strings.Contains(string(next.Workspaces[0].Theme), "#ff0000") || !strings.Contains(string(next.Workspaces[0].Adapt), `"tv"`) {
+		t.Fatalf("workspace theme or adapt lost: %s / %s", next.Workspaces[0].Theme, next.Workspaces[0].Adapt)
+	}
+	bad := `[{"name":"Main","layout":"chat","panels":{"chat":` + chat + `},
+	  "adapt":{"watch":{},"tv":{"layout":["nope"],"colour":1},"phone":{"layout":"ghost","panels":{"x":{"title":"X","spec":{"root":"b","elements":{"b":{"type":"Bogus","props":{}}}}}}}}}]`
+	_, probs, _ = mergeAgentDoc(wsDoc{}, map[string]json.RawMessage{"workspaces": json.RawMessage(bad)}, g)
+	all := strings.Join(probs, "\n")
+	for _, want := range []string{`"watch" isn't a device`, `Main › tv: unknown key "colour"`, `Main › tv: a layout node is`, `Main › phone: the layout names panel "ghost"`, `Main › phone/x: element "b" has unknown block type "Bogus"`} {
+		if !strings.Contains(all, want) {
+			t.Errorf("missing %q in:\n%s", want, all)
+		}
+	}
+}
+
+func TestNextWorkspaceKeepsDeviceLayoutsAndThemeOnlyChanges(t *testing.T) {
+	var cur wsDoc
+	json.Unmarshal(wsDocJSON(t, "Midnight", "A"), &cur)
+	cur.Layouts = map[string]json.RawMessage{"a": json.RawMessage(`{"grid":1}`), "a@tv": json.RawMessage(`{"grid":2}`)}
+	// The lead restyles workspace A only: its own theme; same shape, so its arrangements stay.
+	in := `[{"name":"A","layout":"p","theme":{"name":"Paper"},"panels":{"p":{"title":"Chat","spec":{"root":"c","elements":{"c":{"type":"Chat","props":{}}}}}}}]`
+	next, probs, err := mergeAgentDoc(cur, map[string]json.RawMessage{"workspaces": json.RawMessage(in)}, &nextGuideFile{Blocks: []string{"Chat"}})
+	if err != nil || len(probs) > 0 {
+		t.Fatal(err, probs)
+	}
+	if next.Workspaces[0].ID != "a" || len(next.Layouts) != 2 || !strings.Contains(string(next.Workspaces[0].Theme), "Paper") || !strings.Contains(string(next.Theme), "Midnight") {
+		t.Fatalf("theme-only change: %+v layouts %v app theme %s", next.Workspaces[0], next.Layouts, next.Theme)
+	}
+}
+
+func TestNextWorkspaceViewing(t *testing.T) {
+	dir := dataTempDir(t)
+	s := &server{threads: map[string]*thread{}, dataDir: dir}
+	th, err := openThread(filepath.Join(dir, "threads", "lead1"), &threadMeta{ID: "lead1", Token: "tok", Status: "idle", Kind: "lead"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.threads["lead1"] = th
+	s.workspaceStore().commit(wsDocJSON(t, "Midnight", "A", "B"), "starter", "", "Start", false)
+	w := httptest.NewRecorder()
+	s.handleWorkspaceViewing(w, httptest.NewRequest("POST", "/api/next/workspace/viewing", strings.NewReader(`{"name":"B","device":"tv"}`)))
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("viewing: %d %s", w.Code, w.Body)
+	}
+	r := httptest.NewRequest("GET", "/workspace?thread=lead1", nil)
+	r.Header.Set("Authorization", "Bearer tok")
+	w = httptest.NewRecorder()
+	s.handleWorkspaceGuest(w, r)
+	if !strings.Contains(w.Body.String(), `"viewing":{"device":"tv"`) || !strings.Contains(w.Body.String(), `"workspace":"B"`) {
+		t.Fatalf("the lead should see what's on screen: %s", w.Body)
 	}
 }
