@@ -1,3 +1,6 @@
 dist/
 /rox
 /rix
+
+# The built web app (make web builds it; the Go binary embeds it). Not committed.
+/internal/rux/web/next/

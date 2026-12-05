@@ -7,7 +7,7 @@ INSTALLED := rox rix rox-rex rux rux-linux-arm64 rux-linux-amd64
 
 .PHONY: install uninstall build test vet web dev dev-tui dev-install rox-simd rox-simd-test
 
-install:
+install: web
 	mkdir -p $(BIN)
 	go build -ldflags "$(LDFLAGS)" -o $(BIN)/rox ./cmd/rox
 	go build -ldflags "$(LDFLAGS)" -o $(BIN)/rix ./cmd/rix
@@ -28,10 +28,15 @@ uninstall:
 	fi
 	@echo "A running authority keeps the old build until you run rux authority stop, then start it with its usual flags"
 
-# The next-generation web app (web/), built into internal/rux/web/next, which the Go binary embeds.
-# The built files are committed, so install and go build don't need Node; run this after changing web/.
-web:
-	cd web && npm ci && npm run build
+# The web app (web/), built into internal/rux/web/next, which the Go binary embeds and the Go tests
+# read (guide.json). The build isn't committed: install, test and vet build it first, and so do CI
+# and goreleaser. npm ci runs only when package-lock.json is newer than node_modules.
+web: web/node_modules
+	cd web && npm run build
+
+web/node_modules: web/package-lock.json
+	cd web && npm ci
+	@touch web/node_modules
 
 # A development authority from this checkout, beside the installed release: its own home
 # (~/.rux-dev) and ports (:7800 for the web app), live-reloading (/next/ from Vite's dev server,
@@ -51,10 +56,10 @@ dev-install:
 	cd web && npm install
 	@echo "Installed gow (in GOBIN, else GOPATH/bin); make dev finds it there even if that isn't on PATH"
 
-test:
+test: web
 	go test ./...
 
-vet:
+vet: web
 	go vet ./...
 
 # rox-simd, the iOS Simulator helper for macOS Xcode guests (tools/rox-simd). Needs Xcode; the Xcode

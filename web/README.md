@@ -39,8 +39,8 @@ different groups never touches the same file.
 | Its terminal twin | `internal/rux/termui/blocks_x.go`: `register("Name", block{render: …})` in `init()`, drawing with `termui/kit` where a kit twin exists |
 
 `catalog.ts`, `registry.tsx` and `next_validate.go` only spread or run the groups: don't add blocks
-to them. `guide.json` and `internal/rux/web/next` are build outputs, rebuilt once after merging
-(`npm run build`), never committed from a stream.
+to them. `guide.json` and `internal/rux/web/next` are build outputs and aren't committed: `make web`
+(also run by make install, test and vet, CI and goreleaser) builds them.
 
 **Tokens.** Style only from theme tokens (`src/ds/theme.ts`, `signalTokens.ts`,
 `libraryTokens.ts`, which documents each one); never hard-code a color. Besides the base roles
@@ -82,7 +82,7 @@ another stream's files; import what they export, and ask for a change instead of
 ```sh
 cd web && npm ci
 npm run dev        # http://localhost:5173/next/, API proxied to a running rux serve on :7700
-npm run build      # writes ../internal/rux/web/next (commit it); or `make web` from the repo root
+npm run build      # writes ../internal/rux/web/next (not committed; make install/test build it); or `make web`
 npm test           # unit tests (src/**/*.test.ts, node:test via esbuild)
 ```
 
