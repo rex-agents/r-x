@@ -20,7 +20,7 @@ import (
 var tvBlocks = []string{"TVScreen", "TVTabBar", "TVSection", "TVShelf", "TVCard", "TVStatTile", "TVChart", "TVList", "TVButtonRow", "TVAlert", "TVHero"}
 
 // notOnTV are blocks too dense for a TV screen (catalogTv.ts NOT_ON_TV).
-var notOnTV = []string{"TextField", "SearchField", "Slider", "Toggle", "Stepper", "DatePicker", "Picker", "MenuButton", "SegmentedControl", "Chat", "CodeEditor", "Terminal", "FileExplorer", "NewThread", "ThemeStudio", "AskUI", "SplitView"}
+var notOnTV = []string{"TextField", "SearchField", "Slider", "Toggle", "Stepper", "DatePicker", "Picker", "MenuButton", "SegmentedControl", "Chat", "CodeEditor", "Terminal", "FileExplorer", "Document", "NewThread", "ThemeStudio", "AskUI", "SplitView"}
 
 func checkTVBlocks(where, root string, els map[string]specElement, tv bool) []string {
 	var probs []string

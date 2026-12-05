@@ -41,7 +41,7 @@ collapse; below `stackBelow` px it becomes a navigation stack with the inspector
 and collapsed panes save in the workspace (`splits`, per workspace, panel and SplitView id), so they
 sync across devices and undo like any layout change.
 
-Links: `?starter=command-center|focus|ops` loads a starter and `?thread=<id>` selects a thread.
+Links: `?starter=command-center|focus|ops|homescreen` loads a starter and `?thread=<id>` selects a thread.
 Dev only: `#dev-setup` loads `public/dev-setup.txt` (raw agent output) through the real parser, and
 `#nolive` skips the live event stream (for headless screenshots).
 
@@ -80,6 +80,40 @@ server refuses them, `internal/rux/next_validate_tv.go`).
 - **Full screen.** On a TV, a workspace whose TV design is one TVScreen panel fills the screen with
   no app chrome. The command-center starter's **TV** workspace is a sample fleet dashboard. Link:
   `?starter=command-center&workspace=TV&device=tv`.
+
+## Workspace themes and the homescreen starter
+
+The homescreen canvas (`docs/design/agentic-os-homescreen`, "Workspaces: one language, a token
+theme each") gives every workspace the same agents and blocks and its own token theme. Its seven
+themes are presets in `src/ds/presets.ts`, spread into `THEME_PRESETS`, so they're in ⌘K, the
+theme studio, `applyThemePreset`, `guide.json` and tui-next's Settings (whose built-in copy is
+`termui.Presets`):
+
+| Preset | Artboard | Look |
+| --- | --- | --- |
+| `daylight` | Messages | white, grey sidebar, blue accent; Inter |
+| `dusk` | Team | white, soft grey panels, indigo accent |
+| `graphite` | Code | near-black, periwinkle accent, mint agent green; compact |
+| `paper` | Wiki | white pages, Newsreader titles, a reading measure |
+| `ink` | Notebook | dark writing room, Source Serif titles, sky-blue links |
+| `cinema` | Living Room (tvOS) | deep blue-black, glass cards, lively motion |
+| `ember` | Den (Fire TV style) | warm plum-black, peach accent, Plus Jakarta Sans |
+
+Each is copied from its artboard's token table and passes the contrast floors as drawn
+(`presets.test.ts`); three seeds were nudged a hair to get there (noted in the file). The warm
+editorial theme that used to be `paper` is now `parchment`.
+
+`?starter=homescreen` loads the canvas's workspaces from catalog blocks, each with its preset as
+its own theme: Messages (a SplitView of threads, chat and details), Team (channels, the lead's
+channel and the open thread), Code (explorer, editor over a terminal, threads and chat), Wiki and
+Notebook (a FileExplorer beside a **Document**), and Living Room and Den, which are full-screen
+TVScreens on a TV (`&device=tv`) and live panels elsewhere.
+
+**Document** (`src/blocks/doc.tsx`, catalog `src/render/catalogDocs.ts`) is a markdown or text file
+in a thread's workspace: `mode: "read"` renders it as a page with an On this page outline, `mode:
+"write"` is a plain writing editor with a word count, Save (⌘S) and Preview. Without `path` it shows
+the file opened in a FileExplorer. The server checks it in `internal/rux/next_validate_doc.go`; in
+the terminal it draws the page and edits with the CodeEditor's editor (`termui/blocks_doc.go`).
 
 ## Signals
 

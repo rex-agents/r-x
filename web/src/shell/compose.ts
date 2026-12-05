@@ -91,6 +91,7 @@ GOOD UX RULES (follow them; they make the result feel designed):
 12. For browse-and-inspect flows (pick from a list, read it, inspect details) a SplitView is the native-feeling choice: make it the root of one panel with SplitPane children (sidebar ThreadList, content Chat, inspector ThreadInfo), short pane titles, a few header actions, and tabs where a pane has distinct views. It collapses to a phone-style stack on narrow screens by itself.
 13. TV blocks (TVScreen, TVShelf, TVCard...) are for TV designs (adapt.tv) only; on phones, tablets and desktops use the other blocks.
 14. Daily brief: for a "Today" / daily brief / inbox of what needs the person, use the live ThreadRecap block, never hand-written ListRows (those go stale: specs can't bind rows to live threads). Make it the sidebar SplitPane of a SplitView, with Chat as the content and ThreadInfo as the inspector, e.g. {"type":"ThreadRecap","props":{"days":2}}. Its rows set /selection/thread.
+15. Docs, a wiki or notes: a Document (mode read for a wiki page, write for a notes editor) as the content of a SplitView, with a FileExplorer in the sidebar so opening a file shows it there.
 
 EXAMPLE workspace (one of several valid styles):
 ${example}`;

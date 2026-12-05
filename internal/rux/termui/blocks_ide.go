@@ -294,7 +294,7 @@ func (c *Ctx) Captures() bool {
 	switch n.el.Type {
 	case "Terminal":
 		return true
-	case "CodeEditor":
+	case "CodeEditor", "Document": // a Document edits with the CodeEditor's editor (blocks_doc.go)
 		return c.editing(n)
 	}
 	return false

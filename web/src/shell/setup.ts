@@ -5,6 +5,7 @@
 import { z } from "zod";
 import type { Spec } from "@json-render/core";
 import { themeSpecSchema, type ThemeSpec } from "../ds/theme";
+import { homescreenStarter } from "./starterHomescreen";
 
 export type LayoutNode = string | { tabs: string[] } | { split: "row" | "column"; sizes?: number[]; children: LayoutNode[] };
 
@@ -325,7 +326,7 @@ export const STARTERS: { id: string; name: string; description: string; setup: S
     description: "One big conversation with a slim thread rail. Calm, few distractions.",
     setup: {
       summary: "A focused layout: a slim thread rail and one large conversation.",
-      theme: { name: "Paper", mode: "light", colors: { background: "#f6f3ee", text: "#1d1b18", accent: "#b4441c" }, fonts: { sans: "Source Serif 4", display: "Fraunces", mono: "IBM Plex Mono" }, type: { size: 16, scale: 1.25, lineHeight: 1.6 }, shape: { radius: 4, gap: 8 }, density: "comfortable", elevation: 0.2 },
+      theme: { name: "Parchment", mode: "light", colors: { background: "#f6f3ee", text: "#1d1b18", accent: "#b4441c" }, fonts: { sans: "Source Serif 4", display: "Fraunces", mono: "IBM Plex Mono" }, type: { size: 16, scale: 1.25, lineHeight: 1.6 }, shape: { radius: 4, gap: 8 }, density: "comfortable", elevation: 0.2 },
       workspaces: [{
         name: "Focus",
         layout: { split: "row", sizes: [22, 78], children: ["threads", "chat"] },
@@ -356,6 +357,8 @@ export const STARTERS: { id: string; name: string; description: string; setup: S
       }],
     },
   },
+  // The homescreen canvas's workspaces, a theme preset each (starterHomescreen.ts).
+  homescreenStarter(),
 ];
 
 export const SUGGESTIONS = [

@@ -1,0 +1,47 @@
+/* The Document block: a wiki page (read) or a writing editor (write). Tokens from ds/base.css; the
+   page's look comes from the theme (paper: Newsreader titles; ink: Source Serif titles). */
+
+.doc { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; container-type: inline-size; }
+.doc-bar { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 12px; min-height: 36px; border-bottom: var(--bw, 1px) solid var(--border); flex: none; min-width: 0; }
+.doc-path { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: var(--step--1); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.doc-path svg { flex: none; }
+.doc-status, .doc-words { font-size: var(--step--1); color: var(--muted); white-space: nowrap; }
+.doc-error { margin: 8px; padding: 8px 10px; border-radius: var(--radius-sm); color: var(--danger); background: var(--danger-soft); font-size: var(--step--1); overflow-wrap: anywhere; }
+.doc-empty { align-items: center; justify-content: center; gap: 10px; color: var(--muted); padding: 24px; text-align: center; font-size: var(--step--1); }
+.doc-empty p { margin: 0; max-width: 34ch; }
+.doc-scroll { flex: 1; min-height: 0; overflow: auto; }
+
+/* read: a reading measure, and the outline beside it when the panel is wide */
+.doc-page { display: grid; grid-template-columns: minmax(0, 72ch); justify-content: center; gap: calc(var(--u) * 10); padding: calc(var(--u) * 8) calc(var(--u) * 6) calc(var(--u) * 16); }
+@container (min-width: 900px) { .doc-page[data-outline] { grid-template-columns: minmax(0, 72ch) 200px; } }
+.doc-article { min-width: 0; line-height: var(--line); }
+.doc-article .md { gap: calc(var(--u) * 4); }
+.doc-article .md-h { margin-top: calc(var(--u) * 4); scroll-margin-top: calc(var(--u) * 4); }
+.doc-article .md-h:first-child { margin-top: 0; }
+.doc-article h2.md-h, .doc-title { font-size: var(--step-3); letter-spacing: calc(var(--tracking) - .02em); }
+.doc-article h3.md-h { font-size: var(--step-2); }
+.doc-article h4.md-h { font-size: var(--step-1); }
+.doc-title { font-family: var(--font-display); font-weight: var(--weight-heading); line-height: 1.15; margin: 0 0 calc(var(--u) * 4); }
+.doc-article .md-h:focus { outline: none; }
+.doc-article .md-quote { padding: calc(var(--u) * 2) calc(var(--u) * 4); border-left-color: var(--accent); background: var(--accent-softer); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; color: var(--text); }
+.doc-article .md-pre { max-height: none; }
+.doc-plain { margin: 0; font-family: var(--font-mono); font-size: .9em; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.doc-outline { display: none; position: sticky; top: 0; align-self: start; flex-direction: column; gap: 2px; font-size: var(--step--1); }
+@container (min-width: 900px) { .doc-outline { display: flex; } }
+.doc-outline h2 { margin: 0 0 6px; font-size: var(--ts-caption-1, .75rem); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.doc-outline button { border: 0; background: transparent; color: var(--muted); font: inherit; text-align: left; padding: 4px 8px; border-radius: var(--radius-sm); cursor: pointer; min-height: 28px; }
+.doc-outline button[data-level="3"], .doc-outline button[data-level="4"] { padding-left: 20px; }
+.doc-outline button:hover { color: var(--text); background: var(--hover); }
+.doc-outline button:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--focus); color: var(--text); }
+
+/* write: a plain, calm editor on the reading measure */
+.doc[data-mode="write"] .doc-scroll { display: flex; justify-content: center; }
+.doc-editor {
+  flex: 1; width: 100%; max-width: 76ch; min-height: 100%; box-sizing: border-box; resize: none; border: 0; outline: none;
+  padding: calc(var(--u) * 8) calc(var(--u) * 6) calc(var(--u) * 16); background: transparent; color: var(--text);
+  font: var(--weight) var(--text-size)/var(--line) var(--font-sans); letter-spacing: var(--tracking); caret-color: var(--accent); tab-size: 2;
+}
+.doc-editor::selection { background: var(--accent-soft); }
+.doc-editor:focus-visible { box-shadow: inset 3px 0 0 var(--accent); }
+@media (pointer: coarse) { .doc-editor { font-size: max(16px, var(--text-size)); } } /* no zoom-on-focus on iOS */

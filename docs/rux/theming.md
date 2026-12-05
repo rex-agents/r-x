@@ -21,6 +21,12 @@ A theme is a **preset** plus optional **overrides** for single colors. The prese
 | `ocean` | deep blue with cyan |
 | `paper` | light: warm white with magenta |
 
+These are the authority's themes. The workspace app at `/next/` and `rux tui-next` have their own
+theme presets, and each workspace there can take one: Midnight, Parchment, Terminal, Soft,
+Hyperlegible, and the homescreen canvas's workspace themes Daylight, Dusk, Graphite, Paper, Ink,
+Cinema and Ember (`web/src/ds/presets.ts`; see `web/README.md`). Their `paper` and `ember` are not
+these.
+
 The colors a theme sets are its **tokens**:
 
 | Token | Colors |
