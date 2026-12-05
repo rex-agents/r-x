@@ -13,6 +13,7 @@ import { leadOf, sendToLead } from "../blocks/history";
 import { motionOK } from "../ds/motion";
 import type { WorkspaceDef } from "./setup";
 import { showHome } from "./homeState";
+import { openLead } from "./LeadCorner";
 import {
   atQuery, autocompleteKey, dropAtQuery, glyphOf, homeIdeas, ideaStyle, IDEA_ROW, leadMessage, matchWorkspaces, presenceLine,
   type HomeWorkspace, type Idea,
@@ -137,8 +138,8 @@ export function Home({ onOpenBlock, onNewWorkspace }: {
           <button type="button" className="home-iconbtn" aria-label="All workspaces" onClick={() => showHome(false)}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" /></svg>
           </button>
-          {/* TODO(lead kit): the shared lead presence / hot corner replaces this local dot. */}
-          <button type="button" className="home-agentbtn" aria-label="Your agent: open the conversation" onClick={() => onOpenBlock("LeadChat", "Lead")}>
+          {/* The same popup the hot corner opens: the lead lives in the system layer. */}
+          <button type="button" className="home-agentbtn" aria-label="Your agent: open the conversation" onClick={() => openLead("key")}>
             <span className="home-agent-dot" data-state="glow" aria-hidden="true" />
           </button>
         </div>

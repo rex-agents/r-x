@@ -10,18 +10,19 @@
 // the presence shows are pure functions in leadModel.ts.
 
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { postJSON, refreshThreads, sendMessage, useConversation, useOverview, useThreads, ago } from "../app/api";
+import { sendMessage, useConversation, useOverview, useThreads, ago } from "../app/api";
 import { useDevice } from "../app/device";
 import { undo, useApp } from "../app/store";
 import { useAgentRun } from "../app/agentRun";
 import { sendToLead } from "../blocks/history";
+import { ThreadDecision, type DecisionThread } from "../blocks/signals";
 import { AgentNote, Bubble, LeadDot, PRESENCE_LABEL, type PresenceState } from "../ds/presence";
 import { Icon } from "../ds/icons";
 import { useReducedMotion, useShortcut } from "../ds/sizeClass";
 import { formatShortcut } from "../ds/sizeModel";
 import { shortcutAria } from "../ds/components";
 import {
-  CORNER_IDLE, decisionKey, disarm, firstDecision, freshMessage, isSwipeUp, leadPresence, leadThread, leakGeometry, leaveWindow,
+  CORNER_IDLE, disarm, firstDecision, freshMessage, isSwipeUp, leadPresence, leadThread, leakGeometry, leaveWindow,
   needsOf, shouldOpen, trackCorner, versionLine, type CornerTracker, type LeadThread,
 } from "./leadModel";
 import "./lead.css";
@@ -235,7 +236,7 @@ function LeadPopup({ via, lead, threads, presence, needsLabel, onPalette, onConv
             {via === "touch" ? <Icon name="search" width={12} height={12} /> : formatShortcut("mod+k")}
           </button>
         </div>
-        {decision && <DecisionCard thread={decision} />}
+        {decision && <div className="lead-decision"><ThreadDecision thread={decision as DecisionThread} /></div>}
         <div ref={scroller} className="lead-pop-talk" aria-label="Conversation with your agent" role="log">
           {talk.length ? talk.map((i) => i.kind === "user"
             ? <Bubble key={i.key} from="you">{i.text}</Bubble>
@@ -268,40 +269,3 @@ function LeadPopup({ via, lead, threads, presence, needsLabel, onPalette, onConv
   );
 }
 
-/**
- * The decision waiting, answered right here: numbered options (1-9), 0 declines. Nothing merges.
- * A minimal local version: the signals branch builds the shared Decision component; swap it in.
- */
-function DecisionCard({ thread }: { thread: LeadThread }) {
-  const d = thread.decision!;
-  const opts = d.options ?? [];
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string>();
-  const answer = async (a: { option: string } | { decline: true }) => {
-    if (busy) return;
-    setBusy(true); setErr(undefined);
-    try { await postJSON(`/api/threads/${encodeURIComponent(thread.id)}/decision`, { id: d.id, ...a }); refreshThreads(); }
-    catch (e) { setErr((e as Error).message); setBusy(false); }
-  };
-  const onKey = (e: ReactKeyboardEvent) => {
-    if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).tagName === "INPUT") return;
-    const a = decisionKey(e.key, opts);
-    if (a) { e.preventDefault(); answer(a); }
-  };
-  const where = [thread.title, thread.kind === "manager" ? "manager" : ""].filter(Boolean).join(" ");
-  return (
-    <section className="lead-decision" aria-label={`Decision: ${d.question}`} onKeyDown={onKey}>
-      <div className="lead-decision-meta"><span aria-hidden="true" /><b>Decision</b>{where && <>· {where}</>}{d.created && <> · {ago(d.created)}</>}</div>
-      <p>{d.question}</p>
-      <div className="lead-decision-opts" role="group" aria-label="Answers (press 1 to 9, or 0 for not now)">
-        {opts.slice(0, 9).map((o, i) => (
-          <button key={o.id} type="button" data-default={(d.default ? d.default === o.id : i === 0) || undefined} disabled={busy}
-            title={o.does || o.detail} aria-keyshortcuts={String(i + 1)} onClick={() => answer({ option: o.id })}><kbd>{i + 1}</kbd>{o.label}</button>
-        ))}
-        <button type="button" data-decline disabled={busy} aria-keyshortcuts="0" onClick={() => answer({ decline: true })}><kbd>0</kbd>Not now</button>
-      </div>
-      <span className="lead-decision-src">{[thread.repo, thread.branch, "nothing merges"].filter(Boolean).join(" · ")}</span>
-      {err && <span className="lead-pop-err" role="alert">{err}</span>}
-    </section>
-  );
-}
