@@ -229,6 +229,19 @@ export function SplitView({ label, saved, onSave, contentMinWidth = 320, stackBe
   }, [stacked, onSelectionSignal, panes.sidebar]);
   useEffect(() => { if (!stacked) { setNav("root"); setSheetOpen(false); setSwipe(null); } }, [stacked]);
 
+  // A touch that starts at the left edge while the content is pushed is ours: cancel the browser's
+  // own edge gesture (history back), which would otherwise take it first.
+  const canSwipe = stacked && !!panes.sidebar && nav === "content";
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !canSwipe) return;
+    const f = (e: TouchEvent) => {
+      if (e.touches.length === 1 && isEdgeStart(e.touches[0].clientX, el.getBoundingClientRect().left)) e.preventDefault();
+    };
+    el.addEventListener("touchstart", f, { passive: false });
+    return () => el.removeEventListener("touchstart", f);
+  }, [canSwipe]);
+
   // Swipe from the left edge to go back (stack mode, content shown): the content follows the
   // finger over the list and either completes the pop or springs back.
   const onSwipeStart = useCallback((e: ReactPointerEvent<HTMLElement>) => {

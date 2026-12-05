@@ -132,6 +132,7 @@
 
 /* Swipe from the left edge to go back: the list shows underneath, slightly behind (iOS parallax),
    and the content follows the finger with a shadow on its leading edge. */
+.ds-split[data-stacked] { overscroll-behavior-x: none; }
 .ds-split[data-stacked] .ds-split-pane[data-role="content"] { touch-action: pan-y; }
 .ds-split[data-swiping] .ds-split-pane[data-role="sidebar"][hidden] {
   display: flex; position: absolute; inset: 0; z-index: 0; transform: translateX(-24%); opacity: .7;
@@ -155,6 +156,7 @@
 .ds-sheet[data-exiting] { animation: ds-sheet-rise calc(var(--dur) * 1.5) var(--ease) reverse; }
 @keyframes ds-sheet-rise { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes ds-sheet-fade { from { opacity: 0; } to { opacity: 1; } }
+.ds-sheet-dialog:focus-visible, .ds-sheet:focus-visible { box-shadow: none; outline: none; }
 .ds-sheet-dialog { display: flex; flex-direction: column; outline: none; position: relative; }
 /* Detents: medium (half the screen) and large; the height animates between them. */
 .ds-sheet-body {
