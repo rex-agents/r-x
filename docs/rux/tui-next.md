@@ -5,8 +5,25 @@ draws the same **workspaces** as the `/next` web app (a theme, plus workspaces o
 built from catalog blocks) using terminal components. You change it by asking: a workspace
 designed in `/next` shows up in the terminal, and a change made in the terminal shows up in the
 browser. It's a preview: bare `rux` stays the classic TUI until tui-next covers every screen.
+Set `RUX_TUI=next` to make bare `rux` open tui-next; `rux --classic` opens the classic TUI either
+way. What tui-next doesn't do yet is listed under [Not yet](#not-yet).
 
-Set `RUX_AUTHORITY_URL` to open it on an authority other than the local one.
+Set `RUX_AUTHORITY_URL` to open it on an authority other than the local one. `--paint` fills the
+theme's own background instead of keeping the terminal's.
+
+## The built-in workspaces
+
+Until you design your own, tui-next shows the classic TUI's screens as workspaces (they're
+ordinary workspace documents, so `/next` draws them too, and you can change them by asking):
+
+| Workspace | What's in it |
+| --- | --- |
+| **Today** | Your active threads beside the selected one's conversation and details |
+| **Lead** | Your lead as an agent session (with inline widgets), beside the fleet |
+| **Projects** | Projects; picking one filters the thread list beside it; the chat |
+| **Tree** | The lead, projects, threads and sub-agents as an outline, beside the chat |
+| **Monitor** | The host and its guests; tabs for live tiles, activity, host load and spend |
+| **Settings** | Theme presets (`enter` applies one everywhere) and the workspace's versions (`enter` restores one) |
 
 ## Named workspaces, and apps from files
 
@@ -52,10 +69,36 @@ blocks included). Specs made of `rux ui` components are drawn as before.
   light from `COLORFGBG` and assumes dark without it.
 - **Blocks**: layout (Stack, Row, Grid, Card, Tabs, SplitView), content (Heading, Text, Badge,
   Metric, Callout, KeyValue, Button, Chart in braille and block characters), controls (Toggle,
-  TextField, Picker, Progress, ListRow, …) and live rux blocks (ThreadList, Chat, ThreadInfo, Fleet,
-  Projects, ThreadTree; AgentMap shows as the same outline tree). Blocks without a terminal form
-  yet (the IDE blocks, HostMonitor, the chart blocks with live data, ThemeStudio, …) show as a
-  card that says where to open them.
+  TextField, Picker, Progress, ListRow, …), live rux blocks (ThreadList, Chat, ThreadInfo, Fleet,
+  Projects, ThreadTree; AgentMap shows as the same outline tree), agent sessions (AgentSession,
+  LeadChat, NewThread), the monitor's blocks (HostMonitor, Pulse, Usage, ActivityChart,
+  ProjectActivity, HostCharts, SubscriptionUsage), WorkspaceHistory and ThemeStudio (the presets).
+  Access and BlockGallery show as a card that says where to open them.
+- **A `terminal` design**: when a workspace's `adapt` has one, tui-next uses it at every size
+  instead of the phone, tablet or desktop design.
+- **Long panels scroll**: a panel whose content is taller than it ends with a "↓ more" line;
+  `pgdn` / `pgup` (or the wheel) scroll it.
+
+## Agent sessions
+
+An `AgentSession` panel is a whole conversation with an agent, the way Claude Code is one: a
+status line (the agent, its status, its model and spend, and the tool it's running), the
+transcript with tool calls and inline widgets, and a composer. `agent` picks who: `lead`,
+`project/NAME` (the project's manager), `thread/ID`, or `new`, which starts a thread (in
+`project`, with `prompt` before your first message) when you press `enter`. With `widgets` set,
+the first message you send in a run tells the agent this terminal draws json-render specs.
+
+When the agent asks you something (`request_decision`), the question and its options show under
+the conversation: press `1`-`9` to pick one (with the composer empty), `0` to decline. Agent
+links in the transcript (`rux:thread/ID`) open that thread where the selection shows. `LeadChat`
+and `NewThread` are sessions for `lead` and `new`.
+
+## The mouse
+
+Click a row, a tab, a button or a workspace in the top bar to focus and press it; click a chat
+to type in it. The wheel scrolls lists, chats and long panels. Drag the edge between two panels
+to resize them: the new sizes are saved into the workspace (a new version, so `ctrl+z` puts
+them back), and `/next` uses them too.
 
 Changes made anywhere show up within two seconds: in `/next`, by the composer, or by the lead
 with `rux workspace`.
@@ -68,6 +111,8 @@ with `rux workspace`.
 | `↑` `↓` / `j` `k`, `enter` | Move in a list; `enter` selects a thread (Chat and ThreadInfo follow it) or presses a button |
 | `←` `→` / `h` `l` | Switch tabs, segmented controls and pickers |
 | `[` / `]` | Switch the tab group the focus is in (on a compact terminal: the panels) |
+| `pgdn` / `pgup` | Scroll a long panel (in a list: move by ten) |
+| `1`-`9`, `0` | In an agent session with a question waiting: answer it, or decline |
 | `1`-`9` | Switch workspaces |
 | `esc` | Back out: leave a chat's composer, pop a stacked split view, close the design chat |
 | `ctrl+e` | Open or close the design chat |
@@ -120,3 +165,11 @@ The web app's composer (the command bar's Ask, AskUI, the setup screen) uses thi
   `prompt` (prefilled first message), `model` and `project`; `widgets` (`true`, or a short list of
   blocks) tells the agent, with the first message, that it may answer with json-render widgets.
   On the web, `new` shows a composer whose first message starts the thread.
+
+## Not yet
+
+tui-next doesn't yet do everything the classic TUI does, which is why bare `rux` still opens the
+classic one. Missing: making projects, thread actions (archive, delete, rename, a guest's shell),
+picking where a new thread runs (placement, size, vault), the daily recaps, the authority's name
+and mascot, sub-agents' own conversations, and the pack's other authorities and nodes. Use
+`rux --classic` (or bare `rux`) for those.

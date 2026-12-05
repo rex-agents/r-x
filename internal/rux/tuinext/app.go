@@ -104,6 +104,7 @@ type Model struct {
 	want       map[string]bool // insight sources the last frame used
 	shown      map[string]bool // threads whose chat the last frame drew
 	drag       *dragState
+	briefed    map[string]bool // threads told about widgets this run
 	insightN   int
 
 	// The design chat.
@@ -126,7 +127,7 @@ func New(api API, o Options) *Model {
 	ta.ShowLineNumbers = false
 	ta.SetHeight(3)
 	ta.CharLimit = 4000
-	m := &Model{api: api, chats: map[string]*chatState{}, want: map[string]bool{}, shown: map[string]bool{}, input: ta, termDark: true, doc: termui.Default(), local: true}
+	m := &Model{api: api, chats: map[string]*chatState{}, want: map[string]bool{}, shown: map[string]bool{}, briefed: map[string]bool{}, input: ta, termDark: true, doc: termui.Default(), local: true}
 	m.only, m.file = strings.TrimSpace(o.Workspace), o.File
 	m.ctx = termui.NewCtx(dataAdapter{m}, g)
 	m.ctx.Zones, m.ctx.Paint = true, o.Paint
@@ -593,6 +594,11 @@ func (m *Model) chatAction(id string, a chatview.Action) tea.Cmd {
 	switch a.Kind {
 	case chatview.Send:
 		text := a.Text
+		// An AgentSession with widgets tells its agent once per run that this terminal draws specs.
+		if p := m.ctx.FocusedProps(); p != nil && m.ctx.FocusedType() == "AgentSession" && p["widgets"] != nil && p["widgets"] != false && p["widgets"] != "" && !m.briefed[id] {
+			m.briefed[id] = true
+			text = termui.WidgetBrief + "\n\n" + text
+		}
 		return func() tea.Msg {
 			if err := m.api.Send(id, text); err != nil {
 				return flashMsg("not sent: " + errText(err))
