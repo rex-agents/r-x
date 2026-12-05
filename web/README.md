@@ -21,6 +21,51 @@ Served by `rux serve` at `/next/`; the classic app at `/` is unchanged.
 - `src/shell/`: workspaces (dockview), onboarding, command bar, the compose prompt and validation.
 - `src/app/`: API client, app state (localStorage), the shared agent run.
 
+## Library conventions
+
+The homescreen canvas is becoming a design library: catalog blocks plus one visual language, from
+which workspaces are composed on the web and in the terminal
+(`docs/design/agentic-os-homescreen/INVENTORY.md`). Each catalog group has its own files, so work on
+different groups never touches the same file.
+
+**Where a new block goes** (group `X` = Nav, Conversation, Data, System, …):
+
+| Piece | File |
+| --- | --- |
+| The component (presentational; data hooks in a live block) | `src/ds/<thing>.tsx` + `.css`, or `src/blocks/<thing>.tsx` for a live block |
+| Its catalog entry `{ group, props, description }` (`BlockDef`) | `src/render/catalogX.ts` (`X_BLOCKS`) |
+| How it renders | `src/render/registryX.tsx` (`X_COMPONENTS`; typecheck fails if one is missing) |
+| What its schema can't check | `internal/rux/next_validate_x.go`, registered from `init()` with `registerBlockCheck("x", func(s blockScope) []string {…})` (`s.Where`, `s.Root`, `s.Elements`, `s.Device`) |
+| Its terminal twin | `internal/rux/termui/blocks_x.go`: `register("Name", block{render: …})` in `init()`, drawing with `termui/kit` where a kit twin exists |
+
+`catalog.ts`, `registry.tsx` and `next_validate.go` only spread or run the groups: don't add blocks
+to them. `guide.json` and `internal/rux/web/next` are build outputs, rebuilt once after merging
+(`npm run build`), never committed from a stream.
+
+**Tokens.** Style only from theme tokens (`src/ds/theme.ts`, `signalTokens.ts`,
+`libraryTokens.ts`, which documents each one); never hard-code a color. Besides the base roles
+(`--bg`, `--surface`, `--text`, `--muted`, `--accent`, `--border`, …) and the signals (`--agent`,
+`--agent-ink`, `--agent-ring`, `--agent-line`, `--needs`, `--you`, …) there are: regions
+(`--sidebar-*`, `--rail-*`, `--chrome-*`), selection (`--sel-bg/-text/-muted/-border`), focus
+(`--focus-ring`, `--focus-border`, `--tv-focus-*`), code (`--syn-*`), `--link`/`--link-line`,
+reading (`--font-reading`, `--measure`), radii (`--radius-pill`, `--radius-bubble(-tail)`,
+`--radius-control`), `--scrim(-blur)`, `--material-popover(-blur)`, `--shadow-rest/-popover/-sheet`,
+`--ring-lead`, `--tint-1…4`, `--needs-ink`, `--danger-ink`, `--eyebrow-*` and `--ambience-*`. A
+part of a workspace in a region's tones is `<Region region="sidebar">` (or `data-region`): the
+base roles inside it become the region's, so blocks in it need no changes. Every preset in
+`src/ds/presets.ts` must pass `presets.test.ts` with no fixes.
+
+**Atoms** (`src/ds/atoms.tsx`): `GlyphTile`, `CountBadge`, `Chip`, `KeyHints`, `Surface`,
+`SectionHeader`, `Region`; `Button` (`src/ds/components.tsx`) has `variant` inverted|needs and
+`shape` pill|round|control. Loops come from `src/ds/motion.css` (`.m-glow`, `.m-ping`, `.m-spin`,
+`.m-spin-slow`, `.m-blink`, `.m-drift`, `.m-breathe`, `.m-toast-in`), which stop under reduced
+motion. Project counts come from `useProjectRollup()` (`src/app/rollup.ts`; the terminal's is
+`termui.ProjectRollups`). A decision is always `Decision`/`DecisionCard` (`src/ds/signals.tsx`)
+with a `variant` and an optional `body`.
+
+**Ownership.** Each parallel stream owns the files listed for it in INVENTORY.md §4. Don't edit
+another stream's files; import what they export, and ask for a change instead of making it.
+
 ## Develop
 
 ```sh
