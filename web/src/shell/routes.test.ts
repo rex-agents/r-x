@@ -109,12 +109,23 @@ test("each overlay kind adapts to phones", () => {
   assert.equal(presentationFor("popover", "desktop"), "popover");
 });
 
-test("decisions: this route's thread is the workspace's own; the rest go to the lead's system layer", () => {
+test("decisions show in one place: inline when the route draws it, else the workspace's dialog, else the lead's", () => {
+  // /t/97 shows a Chat that follows the route's thread: the decision is already in the conversation, no dialog.
   const conv = resolveRoute(ws, "/t/97", "desktop");
-  assert.equal(decisionOwner(conv, "97"), "workspace");
+  assert.equal(decisionOwner(conv, "97"), "inline");
   assert.equal(decisionOwner(conv, "12"), "system");
+  // Its dialog over the same conversation (/t/97/info) sits on that surface: still inline.
+  assert.equal(decisionOwner(resolveRoute(ws, "/t/97/info", "desktop"), "97"), "inline");
+  // Without the surface (older callers), or a surface that doesn't draw it: the workspace's dialog.
+  assert.equal(decisionOwner({ params: { thread: "97" } }, "97"), "workspace");
   assert.equal(decisionOwner(resolveRoute(ws, "/", "desktop"), "12", { selected: "12" }), "workspace");
   assert.equal(decisionOwner(resolveRoute(ws, "/", "desktop"), "12", { shown: ["3", "12"] }), "workspace");
+  // A Chat or Decision pinned to another thread doesn't draw this one; one pinned to it does.
+  const pinned = (spec: ReturnType<typeof one>) => ({ ...ws, routes: { "/t/:thread": { title: "T", scene: spec } } }) as WorkspaceDef;
+  assert.equal(decisionOwner(resolveRoute(pinned(one("Chat", { threadId: "5" })), "/t/97", "desktop"), "97"), "workspace");
+  assert.equal(decisionOwner(resolveRoute(pinned(one("Decision", { thread: "97", variant: "row" })), "/t/97", "desktop"), "97"), "inline");
+  assert.equal(decisionOwner(resolveRoute(pinned(one("Decision", { question: "Static?", options: [{ label: "x" }] })), "/t/97", "desktop"), "97"), "workspace");
+  assert.equal(decisionOwner(resolveRoute(pinned(one("AgentSession", { agent: "thread/97" })), "/t/97", "desktop"), "97"), "inline");
 });
 
 test("the composer's routes are repaired like its panels", () => {

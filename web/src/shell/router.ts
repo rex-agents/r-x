@@ -159,14 +159,15 @@ let systemLayer: SystemLayer | null = null;
 export function setSystemLayer(l: SystemLayer | null) { systemLayer = l; }
 
 /**
- * Show an agent's decision where it belongs: as this workspace's own dialog when the thread is
+ * Show an agent's decision where it belongs, in one place only: nowhere new when the route
+ * already draws it inline (its conversation), as this workspace's own dialog when the thread is
  * the one this route is about, otherwise through the lead's system layer. Returns where it went.
  */
-export function presentDecision(d: DecisionRequest, shown?: Iterable<string>): "workspace" | "system" {
+export function presentDecision(d: DecisionRequest, shown?: Iterable<string>): "inline" | "workspace" | "system" {
   const ws = activeWs();
   const owner = ws ? decisionOwner(current(ws), d.threadId, { selected: uiState.get("/selection/thread") as string | null, shown }) : "system";
   if (owner === "workspace") set({ decision: d });
-  else systemLayer?.presentDecision(d);
+  else if (owner === "system") systemLayer?.presentDecision(d);
   return owner;
 }
 

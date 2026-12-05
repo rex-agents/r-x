@@ -349,13 +349,42 @@ export function findWorkspaceBySlug<W extends { name: string }>(workspaces: W[],
 
 // ---------- Decisions: this workspace's own, or the lead's system layer ----------
 
+/** The specs a surface draws (a scene, or each panel's). */
+function surfaceSpecs(s: Surface): Spec[] {
+  return s.kind === "scene" ? [s.spec] : Object.values(s.panels).map((p) => p.spec);
+}
+
 /**
- * Who shows an agent's decision: the workspace, as its own dialog, when it comes from a thread
- * this route is about (its :thread, the selected thread, or one the route shows); otherwise the
- * lead's system layer (the hot corner), which is global.
+ * Whether a route's surface already draws a thread's waiting decision in place: a Chat on that
+ * thread (threadId omitted follows the selection), a Decision on it (thread omitted or
+ * "selected" follows the selection) or an AgentSession on "thread/<id>". `followed` is the
+ * thread the selection (or the route's :thread) points at.
  */
-export function decisionOwner(r: Pick<Resolved, "params">, threadId: string, opts: { selected?: string | null; shown?: Iterable<string> } = {}): "workspace" | "system" {
-  if (r.params.thread === threadId || (opts.selected && opts.selected === threadId)) return "workspace";
-  for (const id of opts.shown ?? []) if (id === threadId) return "workspace";
-  return "system";
+export function surfaceShowsDecision(s: Surface, threadId: string, followed: string | null | undefined): boolean {
+  const follows = followed === threadId;
+  for (const spec of surfaceSpecs(s)) {
+    for (const el of Object.values(spec.elements ?? {})) {
+      const p = (el.props ?? {}) as Record<string, unknown>;
+      if (el.type === "Chat" && (p.threadId ? p.threadId === threadId : follows)) return true;
+      if (el.type === "Decision" && !p.question && (!p.thread || p.thread === "selected" ? follows : p.thread === threadId)) return true;
+      if (el.type === "AgentSession" && p.agent === `thread/${threadId}`) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Who shows an agent's decision, exactly one of three (never two at once):
+ * - "inline": the route's surface already draws it (a Chat or Decision on that thread), so
+ *   nothing more opens: a dialog over the same conversation would show it twice;
+ * - "workspace": the workspace's own dialog, when it comes from a thread this route is about
+ *   (its :thread, the selected thread, or one the route shows) but nothing on screen draws it;
+ * - "system": otherwise the lead's system layer (the hot corner), which is global.
+ */
+export function decisionOwner(r: Pick<Resolved, "params"> & Partial<Pick<Resolved, "surface">>, threadId: string, opts: { selected?: string | null; shown?: Iterable<string> } = {}): "inline" | "workspace" | "system" {
+  const followed = r.params.thread ?? opts.selected ?? null;
+  const ours = r.params.thread === threadId || (!!opts.selected && opts.selected === threadId) || [...(opts.shown ?? [])].includes(threadId);
+  if (!ours) return "system";
+  if (r.surface && surfaceShowsDecision(r.surface, threadId, followed)) return "inline";
+  return "workspace";
 }
