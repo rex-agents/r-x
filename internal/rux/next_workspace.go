@@ -485,7 +485,8 @@ func checkPanel(where string, raw json.RawMessage, known map[string]bool, g *nex
 			}
 		}
 	}
-	return append(probs, checkSplitViews(where, p.Spec.Elements)...)
+	probs = append(probs, checkSplitViews(where, p.Spec.Elements)...)
+	return append(probs, checkHIGBlocks(where, p.Spec.Elements)...)
 }
 
 // nextDevices are the screens a workspace can have its own design for ("adapt").

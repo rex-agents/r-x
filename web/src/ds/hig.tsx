@@ -15,11 +15,14 @@ import {
   Switch, Tab, TabList, TabPanel, Tabs, ToggleButton, ToggleButtonGroup, Toolbar as AriaToolbar,
   type Key, type Selection,
 } from "react-aria-components";
-import { parseDate, parseDateTime, type CalendarDate, type CalendarDateTime } from "@internationalized/date";
+import { parseDate } from "@internationalized/date";
 import { Badge, Button, MenuButton, MenuItems, Select, type ButtonProps, type MenuEntry } from "./components";
 import { Icon } from "./icons";
-import { useSizeClass, useViewportSizeClass, type SizeClass } from "./sizeClass";
+import { useSizeClass, useViewportSizeClass } from "./sizeClass";
+import { orderAlertActions, parseISO, resolvePresentation, snapDetent, type AlertAction, type Detent, type Presentation } from "./higModel";
 import "./hig.css";
+
+export * from "./higModel";
 
 type Tone = "default" | "accent" | "success" | "warning" | "danger" | "info";
 export type ActionItem = { id?: string; label: string; icon?: string; tone?: "default" | "danger"; shortcut?: string; separatorBefore?: boolean; onPress?: () => void };
@@ -45,7 +48,7 @@ export function TabView({ label, tabs, selected, onChange, style = "automatic" }
   const cur = selected ?? own;
   const layout = style === "sidebar" ? (sc === "compact" ? "bottom" : "sidebar")
     : style === "tabBar" ? (sc === "compact" ? "bottom" : "top")
-    : sc === "compact" ? "bottom" : sc === "regular" ? "top" : "sidebar";
+    : sc === "compact" ? "bottom" : sc === "regular" || sc === "tv" ? "top" : "sidebar"; // tvOS: tab bar at the top
   return (
     <div ref={ref} className="hig-tabview" data-layout={layout} data-size-class={sc}>
       <Tabs className="hig-tabs" selectedKey={cur} orientation={layout === "sidebar" ? "vertical" : "horizontal"}
@@ -178,24 +181,6 @@ export function SearchField({ label, placeholder, value, onChange, onSubmit }: {
 // Modality
 // =============================================================================================
 
-export type Detent = "medium" | "large";
-export type Presentation = "automatic" | "sheet" | "formSheet" | "popover" | "fullScreen";
-
-/** What `automatic` becomes: a sheet with detents on compact, a form sheet on regular, a popover on desktop. */
-export function resolvePresentation(p: Presentation, sc: SizeClass): Exclude<Presentation, "automatic"> {
-  if (p !== "automatic") return p === "popover" && sc === "compact" ? "sheet" : p;
-  return sc === "compact" ? "sheet" : sc === "regular" ? "formSheet" : "popover";
-}
-
-/** Snap a dragged sheet height (fraction of the viewport) to a detent, or dismiss. */
-export function snapDetent(fraction: number, detents: Detent[]): Detent | "dismiss" {
-  const h = { medium: 0.5, large: 0.92 } as const;
-  const options = detents.length ? detents : ["large" as Detent];
-  const lowest = Math.min(...options.map((d) => h[d]));
-  if (fraction < lowest * 0.6) return "dismiss";
-  return options.reduce((best, d) => (Math.abs(h[d] - fraction) < Math.abs(h[best] - fraction) ? d : best), options[0]);
-}
-
 function SheetBody({ title, close, detents, children }: { title: string; close: () => void; detents: Detent[]; children?: ReactNode }) {
   const [detent, setDetent] = useState<Detent>(detents[0] ?? "large");
   const [drag, setDrag] = useState<number | null>(null);
@@ -280,15 +265,6 @@ export function Sheet({ trigger, title, presentation = "automatic", detents = ["
   );
 }
 
-export type AlertAction = { label: string; role?: "default" | "cancel" | "destructive"; onPress?: () => void };
-
-/** Orders alert buttons: cancel leads on iPhone/iPad, the default (last non-cancel) trails on desktop. */
-export function orderAlertActions(actions: AlertAction[], sc: SizeClass): AlertAction[] {
-  const cancel = actions.filter((a) => a.role === "cancel");
-  const rest = actions.filter((a) => a.role !== "cancel");
-  return sc === "desktop" ? [...cancel, ...rest] : actions.length === 2 ? [...cancel, ...rest] : [...rest, ...cancel];
-}
-
 /**
  * Alert: a short, important message with 1-3 buttons. Escape or the cancel button dismisses.
  * Two buttons sit side by side; three stack (compact). Desktop: right-aligned, default trailing.
@@ -299,7 +275,7 @@ export function Alert({ trigger, title, message, actions }: {
   const sc = useViewportSizeClass();
   const [open, setOpen] = useState(false);
   const acts = orderAlertActions(actions.length ? actions : [{ label: "OK" }], sc);
-  const stacked = sc !== "desktop" && acts.length > 2;
+  const stacked = sc === "tv" || (sc !== "desktop" && acts.length > 2); // tvOS stacks alert buttons
   return (
     <DialogTrigger isOpen={open} onOpenChange={setOpen}>
       <Button {...trigger} />
@@ -347,8 +323,8 @@ export function ConfirmationDialog({ trigger, title, message, actions, cancelLab
   return (
     <DialogTrigger isOpen={open} onOpenChange={setOpen}>
       <Button {...trigger} />
-      {sc === "compact" ? (
-        <ModalOverlay className="hig-modal-overlay" data-kind="actionSheet" isDismissable>
+      {sc === "compact" || sc === "tv" ? (
+        <ModalOverlay className="hig-modal-overlay" data-kind="actionSheet" data-size-class={sc} isDismissable>
           <Modal className="hig-action-sheet">
             <Dialog className="hig-action-dialog" aria-label={title ?? "Choose an action"}>
               <div className="hig-action-group material-thick">{head}{buttons}</div>
@@ -618,12 +594,6 @@ function WheelPicker({ label, options, value, onChange }: { label: string; optio
       </div>
     </div>
   );
-}
-
-/** Parses an ISO date ("2026-12-05") or date-time ("2026-12-05T09:30"); null if empty or bad. */
-export function parseISO(v: string | undefined, withTime: boolean): CalendarDate | CalendarDateTime | null {
-  if (!v) return null;
-  try { return withTime ? parseDateTime(v.length === 10 ? `${v}T00:00` : v.slice(0, 16)) : parseDate(v.slice(0, 10)); } catch { return null; }
 }
 
 /** DatePicker: compact = a field with a calendar popover; graphical = an inline calendar. Value is ISO. */

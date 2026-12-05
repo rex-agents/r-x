@@ -183,7 +183,8 @@ export function parseSetup(text: string): ComposeResult {
     else problems.push(`${w.name}: nothing valid left; skipped it`);
   }
   const scope = parsed.data.scope;
-  if (!workspaces.length && !(scope === "bar" && parsed.data.theme)) throw new Error("None of the workspaces had valid panels.\n" + problems.slice(0, 6).join("\n"));
+  // Only a theme (restyling without reshaping) is a valid answer; otherwise something must be left.
+  if (!workspaces.length && !parsed.data.theme) throw new Error("None of the workspaces had valid panels.\n" + problems.slice(0, 6).join("\n"));
   return { setup: { summary: parsed.data.summary, theme: parsed.data.theme, scope, workspaces }, problems };
 }
 

@@ -11,6 +11,10 @@
 [data-size-class="compact"] { --margin: 16px; --gutter: 12px; --bar: 44px; --row: max(44px, var(--hit)); }
 [data-size-class="regular"] { --margin: 20px; --gutter: 16px; --bar: 50px; --row: max(44px, var(--hit)); }
 [data-size-class="desktop"] { --margin: 20px; --gutter: 20px; --bar: 52px; --row: max(32px, var(--hit)); --row-radius: 8px; }
+/* TV (tvOS HIG): overscan-safe margins (60pt top and bottom, 80pt at the sides), big focusable
+   rows, no hover; focus is the only cursor, so the focused item lifts and scales. */
+[data-size-class="tv"] { --margin: 80px; --gutter: 40px; --bar: 68px; --row: 66px; --hit: 66px; --row-radius: 12px; --tv-safe-y: 60px; }
+:root[data-size-class="tv"] .app { padding: var(--tv-safe-y) 0; }
 
 /* ---------- Text styles (rem: they follow the person's preferred text size) ---------- */
 .ts-large-title { font: var(--ts-large-title-weight) var(--ts-large-title)/var(--ts-large-title-line) var(--font-display); letter-spacing: -.01em; }
@@ -469,3 +473,20 @@
 .hig-page-dot span { width: 7px; height: 7px; border-radius: 50%; background: var(--label-quaternary); transition: background var(--dur) var(--ease); }
 .hig-page-dot[aria-current="page"] span { background: var(--label); }
 .hig-page-dot:focus-visible { box-shadow: var(--focus-ring); }
+
+/* ---------- TV: focus-driven, 10-foot UI ---------- */
+[data-size-class="tv"] :is(.hig-row, .hig-tile, .hig-tabbar-item, .ds-button, .hig-action-button, .hig-alert-button, .ds-segment, .hig-back, .hig-disclosure-trigger) {
+  transition: transform calc(var(--dur) * 1.4) var(--ease), box-shadow calc(var(--dur) * 1.4) var(--ease), background var(--dur) var(--ease);
+}
+[data-size-class="tv"] :is(.hig-row, .hig-tile, .hig-tabbar-item, .ds-button, .hig-action-button, .hig-alert-button, .ds-segment, .hig-back, .hig-disclosure-trigger):is([data-focus-visible], [data-focused]:not(.ds-segment), :focus-visible) {
+  transform: scale(1.06); box-shadow: 0 14px 34px rgb(0 0 0 / .4), 0 0 0 3px var(--focus); background: var(--bg-elevated); position: relative; z-index: 3;
+}
+[data-size-class="tv"] .hig-tabview[data-layout="top"] .hig-tabbar-item { min-height: 56px; padding: 0 28px; font-size: var(--ts-title-3); }
+[data-size-class="tv"] .hig-row-title { font-size: var(--ts-title-3); }
+[data-size-class="tv"] .hig-section[data-style="insetGrouped"] .hig-rows { overflow: visible; }
+[data-size-class="tv"] .hig-alert { width: min(640px, 100%); }
+[data-size-class="tv"] .hig-alert-button { min-height: 66px; font-size: var(--ts-title-3); }
+.hig-modal-overlay[data-kind="actionSheet"][data-size-class="tv"] { align-items: center; }
+@media (prefers-reduced-motion: reduce) {
+  [data-size-class="tv"] :is(.hig-row, .hig-tile, .hig-tabbar-item, .ds-button):is([data-focus-visible], :focus-visible) { transform: none; }
+}

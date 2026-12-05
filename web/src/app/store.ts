@@ -11,6 +11,13 @@ import type { ThemeSpec } from "../ds/theme";
 import { THEME_PRESETS } from "../ds/theme";
 import { dropFromLayout, type Device, type Scope, type Setup, type WorkspaceDef } from "../shell/setup";
 import { withTransition } from "../ds/motion";
+
+/** Run a state change as a view transition, then record it. The browser runs the change later (in
+ *  the transition's callback), so recording must follow it there or the commit sends the old state. */
+function changeThenCommit(update: () => void, kind: "setup" | "theme", record: () => void, instant = false) {
+  if (instant) { update(); record(); return; }
+  withTransition(() => { update(); record(); }, kind);
+}
 import type { SplitSaved } from "../ds/splitModel";
 
 export type Author = "you" | "composer" | "starter" | "lead";
@@ -197,12 +204,11 @@ export const authorName = (e: { by: Author; who?: string }) => (e.by === "lead" 
 /** Replace the interface with a setup (from the agent or a starter). */
 export function applySetup(setup: Setup, label: string, opts: { instant?: boolean; by?: Author } = {}) {
   const workspaces = setup.workspaces.map((w) => ({ ...w, id: newId() }));
-  (opts.instant ? (f: () => void) => f() : withTransition)(() => setApp((s) => ({
+  changeThenCommit(() => setApp((s) => ({
     theme: setup.theme ?? s.theme,
     workspaces, active: workspaces[0]?.id ?? null,
     layouts: {}, splits: {}, summary: setup.summary, onboarded: true, revealAt: Date.now(), docRev: s.docRev + 1,
-  })));
-  commit(label, { by: opts.by ?? "composer" });
+  })), "setup", () => commit(label, { by: opts.by ?? "composer" }), opts.instant);
 }
 
 /**
@@ -215,12 +221,12 @@ export function applySetup(setup: Setup, label: string, opts: { instant?: boolea
  */
 export function applyComposed(setup: Setup, scope: Scope, label: string) {
   const cur = state.workspaces.find((w) => w.id === state.active) ?? state.workspaces[0];
+  if ((scope === "all" || !cur) && !setup.workspaces.length) { if (setup.theme) setAppTheme(setup.theme, true); return; } // a whole-app restyle
   if (scope === "all" || !cur) { applySetup(setup, label); return; }
   if (scope === "bar") {
     if (!setup.theme) return;
     const theme = setup.theme;
-    withTransition(() => setApp((s) => ({ theme, workspaces: s.workspaces.map((w) => (w.theme ? w : { ...w, theme: s.theme })) })), "theme");
-    commit(label, { by: "composer" });
+    changeThenCommit(() => setApp((s) => ({ theme, workspaces: s.workspaces.map((w) => (w.theme ? w : { ...w, theme: s.theme })) })), "theme", () => commit(label, { by: "composer" }));
     return;
   }
   const mine = setup.workspaces.find((w) => w.name === cur.name) ?? setup.workspaces.find((w) => !state.workspaces.some((x) => x.name === w.name)) ?? setup.workspaces[0];
@@ -228,20 +234,19 @@ export function applyComposed(setup: Setup, scope: Scope, label: string) {
   const next: WorkspaceDef | null = mine ? { ...mine, id: cur.id, theme: mine.theme ?? setup.theme ?? cur.theme } : setup.theme ? { ...cur, theme: setup.theme } : null;
   if (!next && !added.length) return;
   const reshaped = !!next && JSON.stringify([next.layout, next.panels, next.adapt]) !== JSON.stringify([cur.layout, cur.panels, cur.adapt]);
-  withTransition(() => setApp((s) => ({
+  changeThenCommit(() => setApp((s) => ({
     workspaces: [...s.workspaces.map((w) => (w.id === cur.id && next ? next : w)), ...added],
     // A reshaped workspace starts from its new layout tree on every device.
     layouts: reshaped ? Object.fromEntries(Object.entries(s.layouts).filter(([k]) => k !== cur.id && !k.startsWith(cur.id + "@"))) : s.layouts,
     summary: setup.summary ?? s.summary, revealAt: Date.now(), docRev: s.docRev + (reshaped || added.length ? 1 : 0),
-  })), reshaped ? "setup" : "theme");
-  commit(label, { by: "composer" });
+  })), reshaped ? "setup" : "theme", () => commit(label, { by: "composer" }));
 }
 
 /** Restyle one workspace (or, with undefined, go back to the app theme). The top bar stays as it is. */
 export function setWorkspaceTheme(workspaceId: string, theme: ThemeSpec | undefined, record = false) {
   const name = state.workspaces.find((w) => w.id === workspaceId)?.name ?? "workspace";
   const apply = () => setApp((s) => ({ workspaces: s.workspaces.map((w) => (w.id === workspaceId ? { ...w, theme } : w)) }));
-  if (record) { withTransition(apply, "theme"); commit(theme ? `${name} theme: ${theme.name ?? "custom"}` : `${name} follows the app theme`); return; }
+  if (record) { changeThenCommit(apply, "theme", () => commit(theme ? `${name} theme: ${theme.name ?? "custom"}` : `${name} follows the app theme`)); return; }
   apply();
   commit(`Adjusted ${name}'s theme`, { coalesce: true, delay: 1200 });
 }
@@ -249,13 +254,13 @@ export function setWorkspaceTheme(workspaceId: string, theme: ThemeSpec | undefi
 /** Restyle the whole app: the top bar and every workspace, which drop their own themes. */
 export function setAppTheme(theme: ThemeSpec, record = false) {
   const apply = () => setApp((s) => ({ theme, workspaces: s.workspaces.some((w) => w.theme) ? s.workspaces.map(({ theme: _t, ...w }) => w) : s.workspaces }));
-  if (record) { withTransition(apply, "theme"); commit(`Theme: ${theme.name ?? "custom"}`); return; }
+  if (record) { changeThenCommit(apply, "theme", () => commit(`Theme: ${theme.name ?? "custom"}`)); return; }
   apply();
   commit("Adjusted the theme", { coalesce: true, delay: 1200 });
 }
 
 export function setTheme(theme: ThemeSpec, record = false) {
-  if (record) { withTransition(() => setApp({ theme }), "theme"); commit(`Theme: ${theme.name ?? "custom"}`); return; }
+  if (record) { changeThenCommit(() => setApp({ theme }), "theme", () => commit(`Theme: ${theme.name ?? "custom"}`)); return; }
   setApp({ theme });
   commit("Adjusted the theme", { coalesce: true, delay: 1200 });
 }

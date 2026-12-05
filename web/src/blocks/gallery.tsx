@@ -13,7 +13,7 @@ import { SizeClassScope, useSizeClass, type SizeClass } from "../ds/sizeClass";
 import { TEXT_STYLES } from "../ds/theme";
 import "./gallery.css";
 
-const FRAME: Record<SizeClass, number> = { compact: 390, regular: 834, desktop: 1280 };
+const FRAME: Record<SizeClass, number> = { compact: 390, regular: 834, desktop: 1280, tv: 1920 };
 
 /** The size-class switcher and a frame that forces the chosen class on everything inside. */
 export function SizeClassGallery({ children }: { children: ReactNode }) {
@@ -23,7 +23,7 @@ export function SizeClassGallery({ children }: { children: ReactNode }) {
     <div ref={ref} className="gal-root">
       <div className="gal-switch">
         <SegmentedControl label="Preview size class" value={pick} onChange={(v) => setPick(v as "auto" | SizeClass)}
-          options={[{ id: "auto", label: "Auto" }, { id: "compact", label: "Compact" }, { id: "regular", label: "Regular" }, { id: "desktop", label: "Desktop" }]} />
+          options={[{ id: "auto", label: "Auto" }, { id: "compact", label: "Compact" }, { id: "regular", label: "Regular" }, { id: "desktop", label: "Desktop" }, { id: "tv", label: "TV" }]} />
         <span className="ds-help" role="status">{pick === "auto" ? `This panel is ${live}` : `Forced ${pick} · ${FRAME[pick]}px frame`}</span>
       </div>
       {pick === "auto" ? children : (
