@@ -1,0 +1,24 @@
+╭─ Team ───────────────────────────────────────────────────────────────────────╮
+│   1 MS Messages   2 TM Team   3 CD Code   4 WK Wiki                          │
+│                                                                              │
+│  Team                                                                        │
+│  / Search                                                                    │
+│                                                                              │
+│  ◉ Lead  ◆ rx r-x  ◆ rm rox-macos  ◆ cc chrisdmacrae.com                     │
+│                                                                              │
+│   ◉ Lead                                                       all context   │
+│                                                                              │
+│  PROJECTS                                                                    │
+│   ◆ rx r-x                                                                   │
+│   ◆ rm rox-macos                                                             │
+│   ◆ cc chrisdmacrae.com                                                      │
+│                                                                              │
+│  THREADS                                                                     │
+│  ● SplitView component  r-x                                                  │
+│  ◆ rox-macos manager  rox-macos                                              │
+│  ● tui-next  r-x                                                             │
+│  ✕ Rebuild the docs site  chrisdmacrae.com                                   │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯

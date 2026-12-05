@@ -8,13 +8,13 @@ import {
   Badge, Button, Card, Divider, Eyebrow, Grid, Heading, Metric, Row, Stack, Tabs,
 } from "../ds/components";
 import { Markdown } from "../blocks/md";
-import { Chat, NewThread, ThreadInfo, ThreadList } from "../blocks/threads";
+import { Chat, NewThread, ThreadInfo } from "../blocks/threads";
 import { Fleet, HostMonitor, Projects, Usage } from "../blocks/ops";
 import { AskUI, BlockGallery, ThemeStudio } from "../blocks/studio";
 import { blockActions } from "./actions";
 import { ActivityChart, ChartBlock, HostCharts, ProjectActivity, Pulse, SubscriptionUsage } from "../blocks/insights";
 import { AgentMap, ThreadTree } from "../blocks/tree";
-import { Access, FileExplorer } from "../blocks/ide";
+import { Access } from "../blocks/ide";
 import { LeadChat, WorkspaceHistory } from "../blocks/history";
 import { SplitPaneBlock, SplitViewBlock } from "../blocks/split";
 import { AgentSession } from "../blocks/session";
@@ -55,8 +55,12 @@ export const { registry, handlers } = defineRegistry(catalog, {
       </div>
     ),
     KeyValue: ({ props }) => <dl className="kv">{props.items.map((it, i) => <div key={i}><dt>{it.label}</dt><dd>{it.value}</dd></div>)}</dl>,
-    Button: ({ props, emit }) => <Button variant={n(props.variant)} icon={n(props.icon)} size={n(props.size)} role={n(props.role)} shortcut={n(props.shortcut)} onPress={() => emit("press")}>{props.label}</Button>,
-    ThreadList: ({ props }) => <ThreadList filter={n(props.filter)} project={n(props.project)} compact={n(props.compact)} title={n(props.title)} />,
+    Button: ({ props, emit }) => {
+      // A round button is icon-only: its label is the accessible name (and tooltip).
+      const round = props.shape === "round" && !!props.icon;
+      return <Button variant={n(props.variant)} shape={n(props.shape)} icon={n(props.icon)} size={n(props.size)} role={n(props.role)} shortcut={n(props.shortcut)} label={round ? props.label : undefined} onPress={() => emit("press")}>{round ? undefined : props.label}</Button>;
+    },
+    // ThreadList, TreeList and FileExplorer: registryNav.tsx.
     Chat: ({ props }) => <Chat threadId={n(props.threadId)} showTools={props.showTools ?? true} />,
     ThreadInfo: ({ props }) => <ThreadInfo threadId={n(props.threadId)} />,
     NewThread: ({ props }) => <NewThread project={n(props.project)} />,
@@ -74,7 +78,6 @@ export const { registry, handlers } = defineRegistry(catalog, {
     ProjectActivity: () => <ProjectActivity />,
     HostCharts: ({ props }) => <HostCharts host={n(props.host)} />,
     SubscriptionUsage: () => <SubscriptionUsage />,
-    FileExplorer: ({ props }) => <FileExplorer thread={props.thread} />,
     Access: () => <Access />,
     WorkspaceHistory: () => <WorkspaceHistory />,
     LeadChat: () => <LeadChat />,
