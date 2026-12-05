@@ -8,6 +8,7 @@ import { z } from "zod";
 import { ICON_NAMES } from "../ds/icons";
 import { THEME_PRESETS } from "../ds/theme";
 import { HIG_BLOCKS } from "./catalogHig";
+import { RECAP_BLOCKS } from "./catalogRecap";
 
 const tone = z.enum(["default", "muted", "accent", "success", "warning", "danger", "info"]);
 const gap = z.number().min(0).max(12).optional().describe("Spacing in theme units (0-12)");
@@ -187,6 +188,9 @@ export const BLOCKS = {
 
   // ----- HIG components (src/render/catalogHig.ts) -----
   ...HIG_BLOCKS,
+
+  // ----- The daily brief (src/render/catalogRecap.ts) -----
+  ...RECAP_BLOCKS,
 } as const;
 
 export const ACTIONS = {

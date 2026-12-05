@@ -18,6 +18,7 @@ import { Access, CodeEditor, FileExplorer, Terminal } from "../blocks/ide";
 import { LeadChat, WorkspaceHistory } from "../blocks/history";
 import { SplitPaneBlock, SplitViewBlock } from "../blocks/split";
 import * as Hig from "../blocks/hig";
+import { ThreadRecap } from "../blocks/recap";
 
 const n = <T,>(v: T | null | undefined) => (v === null ? undefined : v);
 
@@ -97,6 +98,8 @@ export const { registry, handlers } = defineRegistry(catalog, {
     Progress: (c) => <Hig.ProgressBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.ProgressBlock>,
     Gauge: (c) => <Hig.GaugeBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.GaugeBlock>,
     Label: (c) => <Hig.LabelBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.LabelBlock>,
+    // ----- The daily brief (blocks/recap.tsx) -----
+    ThreadRecap: ({ props }) => <ThreadRecap days={n(props.days)} project={n(props.project)} showFinished={n(props.showFinished)} />,
   },
   actions: blockActions,
 });
