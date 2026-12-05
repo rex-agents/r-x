@@ -108,6 +108,20 @@ links in the transcript (`rux:thread/ID`) open that thread where the selection s
 and `NewThread` are sessions for `lead` and `new`. A workspace whose only focusable block is a session (Lead)
 opens with nothing focused, so `1`-`9` still switch workspaces: press `tab` (or click it) to talk.
 
+## Signals: agents, statuses and decisions
+
+The same signals as `/next` (`internal/rux/termui/signals.go`), in single-width glyphs: `◉` the
+lead, `◆` a manager (a project), a thread's status glyph, `◦` a sub-agent. Statuses are `·`
+provisioning, `●` working, `○` idle, `?` waiting for you, `✕` failed, `✓` done; never color alone,
+and badges add the word. The agents' hue and the waiting hue are the theme's `colors.agent` and
+`colors.needs` (mint and amber by default), separate from the accent.
+
+Every decision is drawn one way: `? Decision · source · age`, the question, options numbered
+`1`-`9` and `0 Not now`, with "opening a PR is safe · nothing merges" under it. In a session press
+the number with the composer empty. A `Decision` block (live: `thread` is an id, `selected` or
+`next`, the oldest waiting; or static with `question` and `options`) takes focus with `tab`, and
+while it has it `1`-`9` answer instead of switching workspaces.
+
 ## Files, the editor and a shell
 
 The IDE blocks work on a thread's workspace (the selected thread, or the one in their `thread`

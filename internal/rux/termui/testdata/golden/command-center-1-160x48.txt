@@ -2,8 +2,8 @@
 │  Threads         [New thread] │ Conversation                                                                          │ Details                              │
 │   List   Tree                 │───────────────────────────────────────────────────────────────────────────────────────│  Info   Files                        │
 │  ▌ ● Fix the login bug     2m │ you: what's the status of t1?                                                         │ Fix the login bug                    │
-│    ● Write the releas…    30m │ agent: tests pass; opening the PR.                                                    │                                      │
-│    ● Landing page copy     5h │                                                                                       │ Status   ● working                   │
+│    ? Write the releas…    30m │ agent: tests pass; opening the PR.                                                    │                                      │
+│    ○ Landing page copy     5h │                                                                                       │ Status   ● working                   │
 │                               │                                                                                       │ Project  r-x                         │
 │                               │                                                                                       │ Branch   fix/login                   │
 │                               │                                                                                       │ Model    opus                        │
