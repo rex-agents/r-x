@@ -362,7 +362,7 @@ func renderEditor(c *Ctx, n *node, w, h int) []string {
 	}
 	bodyH := max(h-1, 1)
 	gw := gutterW(len(b.Lines))
-	tw := max(w-gw-1, 1)
+	tw := max(w-gw, 1)
 	row, col := c.cursor(n, b)
 	top := c.Local[n.id+"#top"]
 	if edit {
@@ -384,7 +384,7 @@ func renderEditor(c *Ctx, n *node, w, h int) []string {
 	hl := highlight(b, p, c.Theme.Mode == "light")
 	gut := c.fg(c.Theme.Muted)
 	for i := top; i < len(b.Lines) && i < top+bodyH; i++ {
-		num := fmt.Sprintf("%*d ", gw-1, i+1)
+		num := fmt.Sprintf("%*d", gw-1, i+1)
 		if edit && i == row {
 			num = c.accent(num)
 		} else {
