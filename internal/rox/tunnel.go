@@ -23,6 +23,9 @@ type TunnelJSON struct {
 	Guest string `json:"guest"`
 	Port  int    `json:"port"`
 	Local int    `json:"local"`
+	// Up says, in rox tunnel ls, whether the tunnel's ssh is running (its control socket answers).
+	// That's all rox can tell: an ssh whose connection to the guest died answers until it notices.
+	Up *bool `json:"up,omitempty"`
 }
 
 // portLocal is the local port an existing tunnel or exposure of the guest port already uses.
@@ -164,7 +167,8 @@ func ListTunnels(name string, asJSON bool) error {
 	var rows [][]string
 	for _, g := range guests {
 		for _, t := range g.Tunnels {
-			lines = append(lines, TunnelJSON{g.Name, t.Port, t.Local})
+			up := exposureTunnelUp(g, t)
+			lines = append(lines, TunnelJSON{Guest: g.Name, Port: t.Port, Local: t.Local, Up: &up})
 			rows = append(rows, []string{ui.Accent(fmt.Sprintf("127.0.0.1:%d", t.Local)), strconv.Itoa(t.Port), g.Name})
 		}
 	}
@@ -238,7 +242,7 @@ func tunnelCommand() *cobra.Command {
 				return err
 			}
 			if asJSON {
-				RecordJSON(TunnelJSON{args[0], port, l})
+				RecordJSON(TunnelJSON{Guest: args[0], Port: port, Local: l})
 				return nil
 			}
 			ui.Done("%s %s port %d on %s", ui.Accent(fmt.Sprintf("http://127.0.0.1:%d", l)), ui.Muted("→"), port, args[0])

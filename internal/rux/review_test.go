@@ -300,10 +300,11 @@ func TestReviewUpstreamPlacement(t *testing.T) {
 	}
 	rig.s.threads["t2"] = host
 	tunnels := len(rig.tunnels)
+	devPort := strings.TrimPrefix(rig.dev.URL, "http://127.0.0.1:")
 	var hv reviewView
-	rcall(t, http.DefaultClient, "POST", rig.app.URL+"/review?thread=t2", map[string]string{"Authorization": "Bearer tok2"}, `{"port":3000}`, &hv)
+	rcall(t, http.DefaultClient, "POST", rig.app.URL+"/review?thread=t2", map[string]string{"Authorization": "Bearer tok2"}, `{"port":`+devPort+`}`, &hv)
 	u, err := h.Upstream(context.Background(), hv.ID)
-	if hv.Placement != "host" || err != nil || u.Host != "127.0.0.1:3000" || len(rig.tunnels) != tunnels {
+	if hv.Placement != "host" || err != nil || u.Host != "127.0.0.1:"+devPort || len(rig.tunnels) != tunnels {
 		t.Errorf("host placement %+v %v %v", hv, u, err)
 	}
 }

@@ -91,8 +91,9 @@ programs on this machine can reach it. rux's [review host](../rux/review.md) use
 Tunnels are saved with the guest and come back on start, reconnect and with the service, like serves and
 funnels. They also share their SSH tunnel and local port with any serve or funnel of the same guest port.
 If the old local port is taken after a restart, the tunnel moves to a new one, and its serves and funnels
-move with it. `rox tunnel ls --json` shows where it is now. Adding a tunnel that exists returns the same
-local port.
+move with it. `rox tunnel ls --json` shows where it is now, and `"up"`, which says whether its SSH is running
+(its control socket answers). An SSH whose connection to the guest died still counts as up until it notices.
+Adding a tunnel that exists returns the same local port, after reopening its SSH if it isn't running.
 
 `rox tunnel` works on guests of this machine only, since the local port is on the machine that runs the
 guest. For a one-off tunnel in the foreground, use [`rox forward`](shell-and-files.md#rox-forward).

@@ -60,6 +60,45 @@ type Review struct {
 	Kind       string
 	Device     string
 	DeviceName string
+	// Where says where the app runs, for error pages: "guest NAME", or "this machine".
+	Where string
+}
+
+// UpstreamReporter is a Reviews that wants to hear when a request through the upstream
+// Upstream gave failed, so it checks (and reopens) its way to the app before the next one.
+type UpstreamReporter interface {
+	UpstreamFailed(id string, err error)
+}
+
+// ProxyTracker is a Reviews that wants to know which reviews have requests running through the
+// proxy (so it doesn't tear down a tunnel that carries them). ProxyStarted returns the func to
+// call when the request ends.
+type ProxyTracker interface {
+	ProxyStarted(id string) (done func())
+}
+
+// Proxy timeouts: connecting to the upstream (a local tunnel, normally instant), and waiting
+// for the app's response headers. The second is long, so slow requests (a 45-second POST, a
+// page compiled on first load) pass; it's there so a tunnel whose far end is gone ends in a page
+// that says so rather than a tab that loads forever. Once headers arrive nothing is timed, so
+// streams (server-sent events, long downloads) last as long as the app keeps them open.
+var (
+	ProxyDialTimeout   = 10 * time.Second
+	ProxyHeaderTimeout = 5 * time.Minute
+)
+
+// unreachable is the error page's text for an app the proxy couldn't reach.
+func unreachable(rv Review, err error) string {
+	where := cmpOrStr(rv.Where, "the agent's guest")
+	if !strings.HasPrefix(where, "this ") {
+		where = "in " + where
+	} else {
+		where = "on " + where
+	}
+	if ne := net.Error(nil); errors.As(err, &ne) && ne.Timeout() && strings.Contains(err.Error(), "awaiting response headers") {
+		return fmt.Sprintf("The app on port %d %s sent no response within %s, the review host's limit for one request. This page tries again every few seconds.", rv.AppPort, where, ProxyHeaderTimeout)
+	}
+	return fmt.Sprintf("Can't reach port %d %s: %v. The agent may be restarting its dev server; this page tries again every few seconds.", rv.AppPort, where, err)
 }
 
 // IsSim reports whether the review is of an iOS simulator.
@@ -132,12 +171,29 @@ func (h *Host) init() {
 				panic(err)
 			}
 		}
+		// Not http.DefaultTransport: it has no response timeout, so a tunnel whose far end is
+		// gone (an ssh forward still listening here) would leave the reviewer's tab loading forever.
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		transport.DialContext = (&net.Dialer{Timeout: ProxyDialTimeout, KeepAlive: 30 * time.Second}).DialContext
+		transport.ResponseHeaderTimeout = ProxyHeaderTimeout
 		h.proxy = &httputil.ReverseProxy{
 			Rewrite:        h.rewrite,
 			ModifyResponse: h.modify,
+			Transport:      transport,
 			ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-				log.Printf("review: proxying %s: %v", r.URL.Path, err)
-				page(w, r, http.StatusBadGateway, "The app isn't answering", "The dev server didn't answer. The agent may be restarting it; this page tries again every few seconds.", true)
+				st, _ := r.Context().Value(ctxKey{}).(*proxyState)
+				var rv Review
+				if st != nil {
+					rv = st.review
+					if rep, ok := h.Reviews.(UpstreamReporter); ok {
+						rep.UpstreamFailed(rv.ID, err)
+					}
+				}
+				log.Printf("review %s: proxying %s: %v", rv.ID, r.URL.Path, err)
+				if errors.Is(err, context.Canceled) && r.Context().Err() != nil {
+					return // the reviewer went away
+				}
+				page(w, r, http.StatusBadGateway, "The app isn't answering", unreachable(rv, err), true)
 			},
 		}
 	})
@@ -240,6 +296,9 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// elsewhere doesn't get to change anything or open a socket through it.
 		http.Error(w, "cross-origin request refused", http.StatusForbidden)
 		return
+	}
+	if tr, ok := h.Reviews.(ProxyTracker); ok {
+		defer tr.ProxyStarted(rv.ID)()
 	}
 	ctx := context.WithValue(r.Context(), ctxKey{}, st)
 	h.proxy.ServeHTTP(w, r.WithContext(ctx))
