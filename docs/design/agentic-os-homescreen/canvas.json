@@ -1,0 +1,263 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Home · Dark",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Light.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Home · Light",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Autocomplete.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Workspace autocomplete (@)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "AgentKit.dc.html",
+      "x": 0,
+      "y": 1400,
+      "w": 1440,
+      "h": 1240,
+      "title": "Lead agent · presence kit"
+    },
+    {
+      "file": "Workspace.dc.html",
+      "x": 1520,
+      "y": 1400,
+      "w": 1440,
+      "h": 900,
+      "title": "Lead agent in a workspace",
+      "expand": "fill"
+    },
+    {
+      "file": "Messages.dc.html",
+      "x": 0,
+      "y": 2960,
+      "w": 1440,
+      "h": 900,
+      "title": "Messages · theme: daylight",
+      "expand": "fill"
+    },
+    {
+      "file": "MessagesPhone.dc.html",
+      "x": 1520,
+      "y": 2960,
+      "w": 390,
+      "h": 844,
+      "title": "Messages · phone (adaptive)"
+    },
+    {
+      "file": "Team.dc.html",
+      "x": 1990,
+      "y": 2960,
+      "w": 1440,
+      "h": 900,
+      "title": "Team · theme: dusk",
+      "expand": "fill"
+    },
+    {
+      "file": "Code.dc.html",
+      "x": 3510,
+      "y": 2960,
+      "w": 1440,
+      "h": 900,
+      "title": "Code · theme: graphite",
+      "expand": "fill"
+    },
+    {
+      "file": "Wiki.dc.html",
+      "x": 5030,
+      "y": 2960,
+      "w": 1440,
+      "h": 900,
+      "title": "Wiki · theme: paper",
+      "expand": "fill"
+    },
+    {
+      "file": "TV.dc.html",
+      "x": 6550,
+      "y": 2960,
+      "w": 1920,
+      "h": 1080,
+      "title": "Living Room · tvOS · theme: cinema",
+      "is_interactive": true
+    },
+    {
+      "file": "FireTV.dc.html",
+      "x": 6550,
+      "y": 4160,
+      "w": 1920,
+      "h": 1080,
+      "title": "Den · Fire TV style · theme: ember",
+      "is_interactive": true
+    },
+    {
+      "file": "Notebook.dc.html",
+      "x": 0,
+      "y": 4160,
+      "w": 1440,
+      "h": 900,
+      "title": "Notebook · text editor · theme: ink",
+      "expand": "fill"
+    },
+    {
+      "file": "LeadOpen.dc.html",
+      "x": 3580,
+      "y": 1400,
+      "w": 1440,
+      "h": 900,
+      "title": "Lead · hot corner (open)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Lead.dc.html",
+      "x": 5100,
+      "y": 1400,
+      "w": 440,
+      "h": 520,
+      "title": "Lead · shared component (hot corner)",
+      "is_interactive": true
+    },
+    {
+      "file": "TUIChat.dc.html",
+      "x": 0,
+      "y": 5600,
+      "w": 1440,
+      "h": 900,
+      "title": "Terminal · rux lead chat"
+    },
+    {
+      "file": "TUIKit.dc.html",
+      "x": 1520,
+      "y": 5600,
+      "w": 1480,
+      "h": 4025,
+      "title": "Terminal · 27 components"
+    },
+    {
+      "file": "Surfaces.dc.html",
+      "x": 4560,
+      "y": 0,
+      "w": 1440,
+      "h": 1180,
+      "title": "Surfaces, not panels"
+    },
+    {
+      "file": "Signals.dc.html",
+      "x": 5620,
+      "y": 1400,
+      "w": 1440,
+      "h": 1100,
+      "title": "Signals · hierarchy, statuses, decision, tokens"
+    },
+    {
+      "file": "TUICompact.dc.html",
+      "x": 0,
+      "y": 6620,
+      "w": 720,
+      "h": 560,
+      "title": "Terminal · 80×24 compact"
+    },
+    {
+      "file": "Routes.dc.html",
+      "x": 6080,
+      "y": 0,
+      "w": 1440,
+      "h": 1180,
+      "title": "Routes, sub-pages and local overlays"
+    },
+    {
+      "file": "MessagesNew.dc.html",
+      "x": 1520,
+      "y": 4160,
+      "w": 1440,
+      "h": 900,
+      "title": "Messages /new · sheet + popover (workspace-owned)",
+      "expand": "fill"
+    },
+    {
+      "file": "TUIVoid.dc.html",
+      "x": 3080,
+      "y": 5600,
+      "w": 1440,
+      "h": 900,
+      "title": "Terminal · the void (rux, no arguments)"
+    },
+    {
+      "file": "TUIVoidCompact.dc.html",
+      "x": 3080,
+      "y": 6620,
+      "w": 720,
+      "h": 560,
+      "title": "Terminal · the void, 80×24"
+    }
+  ],
+  "annotations": [
+    {
+      "id": "title",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 7520,
+      "text": "Homescreen — the void, suggestions, and @workspaces",
+      "kind": "title1"
+    },
+    {
+      "id": "agentTitle",
+      "x": 0,
+      "y": 1100,
+      "w": 240,
+      "maxW": 7060,
+      "text": "The lead agent — one presence everywhere",
+      "kind": "title1"
+    },
+    {
+      "id": "wsTitle",
+      "x": 0,
+      "y": 2660,
+      "w": 240,
+      "maxW": 8000,
+      "text": "Workspaces — one language, a token theme each",
+      "kind": "title1"
+    },
+    {
+      "id": "hierarchy",
+      "x": 3040,
+      "y": 1400,
+      "w": 420,
+      "text": "Agent hierarchy, everywhere:\n● Lead — filled mint dot (terminal ◉). Sees all context.\n▢ Manager — outlined tile per project (terminal ◆).\n· Thread — status dot; runs in a guest on a branch with a model and spend (terminal ●).\n◦ Sub-agent — hollow; races on a task (impl-claude, impl-codex, critic).\n\nStatuses: provisioning, working, idle, waiting for you, failed, done. Anything waiting is a Decision with numbered options (1–9, 0 declines); nothing merges.\n\nWorkspaces are trees of routes. Each route is a surface: backdrop, scene, optional panels, and its own overlays (dialogs, sheets, popovers, drawers, toasts). Only the lead is global: the system layer with the hot corner, ⌘K, versions + undo. Host = your authority (jarvis).",
+      "fill": "green"
+    },
+    {
+      "id": "tuiTitle",
+      "x": 0,
+      "y": 5300,
+      "w": 240,
+      "maxW": 4520,
+      "text": "Terminal — rux TUI and its components",
+      "kind": "title1"
+    }
+  ],
+  "launch": {
+    "view": "canvas"
+  }
+}

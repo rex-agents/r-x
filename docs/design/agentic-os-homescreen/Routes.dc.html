@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Workspace routes and overlays</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#8EA2FF}a:hover{color:#B8C4FF}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1180px; box-sizing: border-box; padding: 56px 64px; background: #08080A; color: #EDEDEF; font-family: 'Geist', system-ui, sans-serif; display: flex; flex-direction: column; gap: 34px">
+<header style="display: flex; flex-direction: column; gap: 10px">
+<p style="margin: 0; font-family: 'Geist Mono', monospace; font-size: 13px; color: #3EE0A0">workspace · Messages</p>
+<h1 style="margin: 0; font-size: 44px; font-weight: 600; letter-spacing: -0.02em">Routes, sub-pages and local overlays</h1>
+<p style="margin: 0; max-width: 980px; font-size: 17px; line-height: 1.5; color: #A1A1A9">A workspace is a tree of routes. Each route can design its own scene, panels and overlays, and inherits the rest from its parent. Overlays belong to the workspace that draws them; only the lead lives in the global system layer.</p>
+</header>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 48px">
+<section style="display: flex; flex-direction: column; gap: 6px">
+<h2 style="margin: 0 0 10px; font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: #8B8B93">Route tree</h2>
+<div style="display: flex; align-items: center; gap: 14px; min-height: 96px">
+<span aria-hidden="true" style="position: relative; flex-shrink: 0; width: 132px; height: 84px; border-radius: 10px; background: #141418; border: 1px solid #2A2A30; overflow: hidden"><span style="background: #26262B; border-radius: 3px; position: absolute; left: 6px; top: 6px; width: 34px; bottom: 6px"></span><span style="position: absolute; left: 70px; top: 30px; width: 40px; height: 6px; border-radius: 3px; background: #33333A"></span><span style="position: absolute; left: 76px; top: 42px; width: 28px; height: 5px; border-radius: 3px; background: #26262B"></span></span>
+<span style="display: flex; flex-direction: column; gap: 6px; min-width: 0">
+<span style="display: flex; align-items: center; gap: 10px"><span style="font-family: 'Geist Mono', monospace; font-size: 15px; color: #F2C97D">/</span><span style="height: 22px; padding: 0 8px; border-radius: 6px; background: rgba(142,162,255,0.12); color: #8EA2FF; font-family: 'Geist Mono', monospace; font-size: 11px; display: inline-flex; align-items: center">page</span></span>
+<span style="font-size: 14px; color: #A1A1A9">Thread list beside an empty state</span>
+</span>
+</div>
+<div style="display: flex; align-items: center; gap: 14px; min-height: 96px">
+<span aria-hidden="true" style="flex-shrink: 0; width: 24px; align-self: stretch; border-left: 1px solid #2A2A30; margin-left: 8px"></span><span aria-hidden="true" style="position: relative; flex-shrink: 0; width: 132px; height: 84px; border-radius: 10px; background: #141418; border: 1px solid #2A2A30; overflow: hidden"><span style="background: #26262B; border-radius: 3px; position: absolute; left: 6px; top: 6px; width: 34px; bottom: 6px"></span><span style="background: #26262B; border-radius: 3px; position: absolute; left: 48px; top: 10px; width: 50px; height: 9px"></span><span style="background: rgba(142,162,255,0.45); border-radius: 3px; position: absolute; right: 8px; top: 28px; width: 40px; height: 9px"></span><span style="background: #26262B; border-radius: 3px; position: absolute; left: 48px; top: 46px; width: 60px; height: 9px"></span><span style="background: #26262B; border-radius: 3px; position: absolute; left: 48px; right: 8px; bottom: 6px; height: 10px; background: #1F1F25"></span></span>
+<span style="display: flex; flex-direction: column; gap: 6px; min-width: 0">
+<span style="display: flex; align-items: center; gap: 10px"><span style="font-family: 'Geist Mono', monospace; font-size: 15px; color: #F2C97D">/t/:thread</span><span style="height: 22px; padding: 0 8px; border-radius: 6px; background: rgba(142,162,255,0.12); color: #8EA2FF; font-family: 'Geist Mono', monospace; font-size: 11px; display: inline-flex; align-items: center">page</span></span>
+<span style="font-size: 14px; color: #A1A1A9">List beside the conversation</span>
+</span>
+</div>
+<div style="display: flex; align-items: center; gap: 14px; min-height: 96px">
+<span aria-hidden="true" style="flex-shrink: 0; width: 48px; align-self: stretch; border-left: 1px solid #2A2A30; margin-left: 8px"></span><span aria-hidden="true" style="position: relative; flex-shrink: 0; width: 132px; height: 84px; border-radius: 10px; background: #141418; border: 1px solid #2A2A30; overflow: hidden"><span style="background: #26262B; border-radius: 3px; position: absolute; left: 6px; top: 6px; width: 30px; bottom: 30px"></span><span style="background: #26262B; border-radius: 3px; position: absolute; left: 40px; top: 6px; right: 6px; bottom: 30px; background: #1C1C22"></span><span style="background: rgba(62,224,160,0.35); border-radius: 3px; position: absolute; left: 46px; top: 16px; width: 50px; height: 4px"></span><span style="background: #26262B; border-radius: 3px; position: absolute; left: 46px; top: 26px; width: 66px; height: 4px"></span><span style="background: #26262B; border-radius: 3px; position: absolute; left: 6px; right: 6px; bottom: 6px; height: 20px; background: #0E0E11; border: 1px solid #2A2A30"></span></span>
+<span style="display: flex; flex-direction: column; gap: 6px; min-width: 0">
+<span style="display: flex; align-items: center; gap: 10px"><span style="font-family: 'Geist Mono', monospace; font-size: 15px; color: #F2C97D">/t/:thread/files</span><span style="height: 22px; padding: 0 8px; border-radius: 6px; background: rgba(201,163,255,0.12); color: #C9A3FF; font-family: 'Geist Mono', monospace; font-size: 11px; display: inline-flex; align-items: center">panels</span></span>
+<span style="font-size: 14px; color: #A1A1A9">Files, editor and a shell in the guest</span>
+</span>
+</div>
+<div style="display: flex; align-items: center; gap: 14px; min-height: 96px">
+<span aria-hidden="true" style="flex-shrink: 0; width: 48px; align-self: stretch; border-left: 1px solid #2A2A30; margin-left: 8px"></span><span aria-hidden="true" style="position: relative; flex-shrink: 0; width: 132px; height: 84px; border-radius: 10px; background: #141418; border: 1px solid #2A2A30; overflow: hidden"><span style="background: #26262B; border-radius: 3px; position: absolute; left: 6px; top: 6px; width: 34px; bottom: 6px; opacity: 0.4"></span><span style="background: #26262B; border-radius: 3px; position: absolute; left: 48px; top: 10px; width: 50px; height: 9px; opacity: 0.4"></span><span style="position: absolute; inset: 0; background: rgba(0,0,0,0.45)"></span><span style="position: absolute; left: 34px; top: 22px; width: 64px; height: 40px; border-radius: 8px; background: #22222A; border: 1px solid #3A3A42"></span><span style="background: #26262B; border-radius: 3px; position: absolute; left: 42px; top: 32px; width: 48px; height: 6px; background: #3A3A42"></span><span style="background: #8EA2FF; border-radius: 3px; position: absolute; left: 68px; top: 48px; width: 22px; height: 7px"></span></span>
+<span style="display: flex; flex-direction: column; gap: 6px; min-width: 0">
+<span style="display: flex; align-items: center; gap: 10px"><span style="font-family: 'Geist Mono', monospace; font-size: 15px; color: #F2C97D">/t/:thread/rename</span><span style="height: 22px; padding: 0 8px; border-radius: 6px; background: rgba(127,200,248,0.12); color: #7FC8F8; font-family: 'Geist Mono', monospace; font-size: 11px; display: inline-flex; align-items: center">dialog</span></span>
+<span style="font-size: 14px; color: #A1A1A9">Opens over the thread; can be linked to</span>
+</span>
+</div>
+<div style="display: flex; align-items: center; gap: 14px; min-height: 96px">
+<span aria-hidden="true" style="flex-shrink: 0; width: 24px; align-self: stretch; border-left: 1px solid #2A2A30; margin-left: 8px"></span><span aria-hidden="true" style="position: relative; flex-shrink: 0; width: 132px; height: 84px; border-radius: 10px; background: #141418; border: 1px solid #2A2A30; overflow: hidden"><span style="background: #26262B; border-radius: 3px; position: absolute; left: 6px; top: 6px; width: 34px; bottom: 6px; opacity: 0.4"></span><span style="position: absolute; inset: 0; background: rgba(0,0,0,0.45)"></span><span style="position: absolute; left: 22px; right: 22px; top: 12px; bottom: 0; border-radius: 10px 10px 0 0; background: #22222A; border: 1px solid #3A3A42"></span><span style="background: #26262B; border-radius: 3px; position: absolute; left: 32px; top: 24px; width: 40px; height: 6px; background: #3A3A42"></span><span style="background: #26262B; border-radius: 3px; position: absolute; left: 32px; top: 36px; right: 32px; height: 18px; background: #2C2C33"></span><span style="background: #8EA2FF; border-radius: 3px; position: absolute; right: 32px; bottom: 8px; width: 26px; height: 8px"></span></span>
+<span style="display: flex; flex-direction: column; gap: 6px; min-width: 0">
+<span style="display: flex; align-items: center; gap: 10px"><span style="font-family: 'Geist Mono', monospace; font-size: 15px; color: #F2C97D">/new</span><span style="height: 22px; padding: 0 8px; border-radius: 6px; background: rgba(127,200,248,0.12); color: #7FC8F8; font-family: 'Geist Mono', monospace; font-size: 11px; display: inline-flex; align-items: center">sheet</span></span>
+<span style="font-size: 14px; color: #A1A1A9">New thread, over the list</span>
+</span>
+</div>
+<div style="display: flex; align-items: center; gap: 14px; min-height: 96px">
+<span aria-hidden="true" style="flex-shrink: 0; width: 24px; align-self: stretch; border-left: 1px solid #2A2A30; margin-left: 8px"></span><span aria-hidden="true" style="position: relative; flex-shrink: 0; width: 132px; height: 84px; border-radius: 10px; background: #141418; border: 1px solid #2A2A30; overflow: hidden"><span style="background: #26262B; border-radius: 3px; position: absolute; left: 6px; top: 6px; width: 34px; bottom: 6px"></span><span style="position: absolute; left: 48px; top: 8px; width: 14px; height: 14px; box-sizing: border-box; border-radius: 4px; border: 1.5px solid rgba(62,224,160,0.6)"></span><span style="background: #26262B; border-radius: 3px; position: absolute; left: 66px; top: 12px; width: 36px; height: 6px"></span><span style="background: #26262B; border-radius: 3px; position: absolute; left: 48px; top: 30px; width: 36px; height: 22px; background: #1F1F25"></span><span style="background: #26262B; border-radius: 3px; position: absolute; left: 88px; top: 30px; width: 36px; height: 22px; background: #1F1F25"></span><span style="background: #26262B; border-radius: 3px; position: absolute; left: 48px; top: 56px; width: 36px; height: 22px; background: #1F1F25"></span></span>
+<span style="display: flex; flex-direction: column; gap: 6px; min-width: 0">
+<span style="display: flex; align-items: center; gap: 10px"><span style="font-family: 'Geist Mono', monospace; font-size: 15px; color: #F2C97D">/p/:project</span><span style="height: 22px; padding: 0 8px; border-radius: 6px; background: rgba(142,162,255,0.12); color: #8EA2FF; font-family: 'Geist Mono', monospace; font-size: 11px; display: inline-flex; align-items: center">page</span></span>
+<span style="font-size: 14px; color: #A1A1A9">One project: its manager and threads</span>
+</span>
+</div>
+
+<p style="margin: 14px 0 0; font-family: 'Geist Mono', monospace; font-size: 12px; color: #8B8B93">$ rux ws Messages /t/97/files</p>
+</section>
+<section style="display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: #8B8B93">Overlays a workspace can own</h2>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: #0F0F12; border: 1px solid #222228">
+<span aria-hidden="true" style="position: relative; flex-shrink: 0; width: 132px; height: 84px; border-radius: 10px; background: #141418; border: 1px solid #2A2A30; overflow: hidden"><span style="position: absolute; inset: 0; background: rgba(0,0,0,0.4)"></span><span style="position: absolute; border-radius: 8px; background: #22222A; border: 1px solid #3A3A42; left: 34px; top: 20px; width: 64px; height: 44px"></span></span>
+<span style="font-size: 15px; font-weight: 600">Dialog</span>
+<span style="font-size: 13px; line-height: 1.45; color: #A1A1A9">A short task or question for this workspace: rename, confirm, a local decision.</span>
+<span style="font-family: 'Geist Mono', monospace; font-size: 11px; line-height: 1.6; color: #8B8B93">phone → centered card<br>terminal → centered box</span>
+</div><div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: #0F0F12; border: 1px solid #222228">
+<span aria-hidden="true" style="position: relative; flex-shrink: 0; width: 132px; height: 84px; border-radius: 10px; background: #141418; border: 1px solid #2A2A30; overflow: hidden"><span style="position: absolute; inset: 0; background: rgba(0,0,0,0.4)"></span><span style="position: absolute; border-radius: 8px; background: #22222A; border: 1px solid #3A3A42; left: 18px; right: 18px; top: 14px; bottom: -2px; border-radius: 10px 10px 0 0"></span></span>
+<span style="font-size: 15px; font-weight: 600">Sheet</span>
+<span style="font-size: 13px; line-height: 1.45; color: #A1A1A9">A bigger task over a page, like starting a thread. Can be a route.</span>
+<span style="font-family: 'Geist Mono', monospace; font-size: 11px; line-height: 1.6; color: #8B8B93">phone → bottom sheet<br>terminal → full-screen box</span>
+</div><div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: #0F0F12; border: 1px solid #222228">
+<span aria-hidden="true" style="position: relative; flex-shrink: 0; width: 132px; height: 84px; border-radius: 10px; background: #141418; border: 1px solid #2A2A30; overflow: hidden"><span style="position: absolute; left: 20px; top: 54px; width: 30px; height: 12px; border-radius: 6px; background: #33333A"></span><span style="position: absolute; border-radius: 8px; background: #22222A; border: 1px solid #3A3A42; left: 16px; top: 10px; width: 76px; height: 38px"></span></span>
+<span style="font-size: 15px; font-weight: 600">Popover</span>
+<span style="font-size: 13px; line-height: 1.45; color: #A1A1A9">Small choices anchored to what you tapped: branch, model, guest size.</span>
+<span style="font-family: 'Geist Mono', monospace; font-size: 11px; line-height: 1.6; color: #8B8B93">phone → sheet<br>terminal → inline list</span>
+</div><div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: #0F0F12; border: 1px solid #222228">
+<span aria-hidden="true" style="position: relative; flex-shrink: 0; width: 132px; height: 84px; border-radius: 10px; background: #141418; border: 1px solid #2A2A30; overflow: hidden"><span style="position: absolute; border-radius: 8px; background: #22222A; border: 1px solid #3A3A42; right: 0; top: 0; bottom: 0; width: 46px; border-radius: 0"></span></span>
+<span style="font-size: 15px; font-weight: 600">Drawer</span>
+<span style="font-size: 13px; line-height: 1.45; color: #A1A1A9">Filters or an inspector sliding in from an edge of this workspace.</span>
+<span style="font-family: 'Geist Mono', monospace; font-size: 11px; line-height: 1.6; color: #8B8B93">phone → full-height sheet<br>terminal → side column</span>
+</div><div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: #0F0F12; border: 1px solid #222228">
+<span aria-hidden="true" style="position: relative; flex-shrink: 0; width: 132px; height: 84px; border-radius: 10px; background: #141418; border: 1px solid #2A2A30; overflow: hidden"><span style="position: absolute; border-radius: 8px; background: #22222A; border: 1px solid #3A3A42; right: 8px; bottom: 8px; width: 70px; height: 22px"></span><span style="position: absolute; right: 66px; bottom: 16px; width: 6px; height: 6px; border-radius: 3px; background: #3EE0A0"></span></span>
+<span style="font-size: 15px; font-weight: 600">Toast</span>
+<span style="font-size: 13px; line-height: 1.45; color: #A1A1A9">Workspace news: a thread finished, a test failed. Slides in, then away.</span>
+<span style="font-family: 'Geist Mono', monospace; font-size: 11px; line-height: 1.6; color: #8B8B93">phone → top banner<br>terminal → status-line message</span>
+</div><div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: #0F0F12; border: 1px solid #222228">
+<span aria-hidden="true" style="position: relative; flex-shrink: 0; width: 132px; height: 84px; border-radius: 10px; background: #141418; border: 1px solid #2A2A30; overflow: hidden"><span style="position: absolute; left: 8px; right: 8px; top: 12px; height: 12px; border-radius: 3px; background: #2C2C33"></span><span style="position: absolute; border-radius: 8px; background: #22222A; border: 1px solid #3A3A42; left: 52px; top: 22px; width: 66px; height: 54px"></span></span>
+<span style="font-size: 15px; font-weight: 600">Context menu</span>
+<span style="font-size: 13px; line-height: 1.45; color: #A1A1A9">Actions for one row: archive, rename, open shell, race sub-agents.</span>
+<span style="font-family: 'Geist Mono', monospace; font-size: 11px; line-height: 1.6; color: #8B8B93">phone → action sheet<br>terminal → menu box</span>
+</div>
+</div>
+<div style="display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 14px; background: #0F0F12; border: 1px solid rgba(245,185,74,0.35)">
+<span style="width: 9px; height: 9px; flex-shrink: 0; margin-top: 5px; border-radius: 5px; background: #F5B94A"></span>
+<span style="font-size: 14px; line-height: 1.5; color: #C9C9CF">Decisions follow the same rule. One raised by a thread in this workspace opens as this workspace’s own dialog. One from somewhere else arrives through the lead’s system layer.</span>
+</div>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1180}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Code workspace</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#8EA2FF}a:hover{color:#B8C4FF}
+button{font:inherit;cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes glow{0%,100%{opacity:.8}50%{opacity:1}}
+@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+.spin{animation:spin 1.6s linear infinite}
+.glow{animation:glow 3.6s ease-in-out infinite}
+.blink{animation:blink 1.05s steps(1) infinite}
+.arc{-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1.5px));mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1.5px))}
+@media (prefers-reduced-motion: reduce){.spin,.glow,.blink{animation:none!important}}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column">
+<dc-import name="Lead" mode="corner" here="Code" here-glyph="CD" toast="SplitView passed at all four breakpoints." hint-size="0px,0px"></dc-import>
+<div style="flex: 1 0 auto; background: {{k.bg}}; color: {{k.fg}}; font-family: 'Inter', system-ui, sans-serif; display: flex; flex-direction: column">
+<header style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 14px; background: {{k.chrome}}; border-bottom: 1px solid {{k.border}}">
+<div style="display: flex; align-items: center; gap: 10px">
+<button style="display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid {{k.border}}; background: {{k.surface}}; color: {{k.fg}}; font-size: 13px; font-weight: 600">
+<span style="width: 18px; height: 18px; box-sizing: border-box; border-radius: 5px; border: 1.5px solid {{k.agentRing}}; color: {{k.agentText}}; font-family: 'Geist Mono', monospace; font-size: 8px; display: flex; align-items: center; justify-content: center">rx</span>r-x
+<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+</button>
+<span style="font-family: 'Geist Mono', monospace; font-size: 12px; color: {{k.muted}}">feat/splitview</span>
+</div>
+<div style="display: flex; align-items: center; gap: 12px">
+<div style="display: flex; align-items: center">
+<span title="Lead" style="position: relative; z-index: 3; width: 28px; height: 28px; box-sizing: border-box; border-radius: 14px; border: 1.5px solid {{k.agentRing}}; background: {{k.chrome}}; display: flex; align-items: center; justify-content: center"><span class="glow" style="width: 9px; height: 9px; border-radius: 5px; background: {{k.agent}}; box-shadow: {{k.agentGlow}}"></span></span>
+<span title="r-x project agent" style="position: relative; z-index: 2; margin-left: -6px; width: 28px; height: 28px; box-sizing: border-box; border-radius: 8px; border: 1.5px solid {{k.agentRing}}; background: {{k.chrome}}; color: {{k.agentText}}; font-family: 'Geist Mono', monospace; font-size: 9px; display: flex; align-items: center; justify-content: center">rx</span>
+<span title="splitview thread" style="position: relative; z-index: 1; margin-left: -6px; width: 28px; height: 28px; box-sizing: border-box; border-radius: 14px; background: {{k.chrome}}; border: 1px solid {{k.border}}; display: flex; align-items: center; justify-content: center"><span style="position: relative; width: 12px; height: 12px; display: flex; align-items: center; justify-content: center"><span class="arc spin" style="position: absolute; inset: 0; border-radius: 6px; background: conic-gradient(from 0deg, transparent 0deg, transparent 200deg, {{k.agent}} 360deg)"></span><span style="width: 5px; height: 5px; border-radius: 3px; background: {{k.agent}}"></span></span></span>
+<span title="You" style="margin-left: 6px; width: 28px; height: 28px; box-sizing: border-box; border-radius: 14px; border: 1.5px solid {{k.accent}}; background: {{k.accentSoft}}; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center">C</span>
+</div>
+<button style="display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 8px; border: 0; background: {{k.accent}}; color: {{k.accentFg}}; font-size: 13px; font-weight: 600">
+<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"></path></svg>Run
+</button>
+</div>
+</header>
+<div style="flex: 1; display: flex; flex-wrap: wrap; min-height: 0">
+<nav aria-label="Explorer" style="flex: 1 1 230px; max-width: 100%; box-sizing: border-box; background: {{k.sidebar}}; border-right: 1px solid {{k.border}}; padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; font-size: 13px">
+<h2 style="margin: 0 0 8px; padding: 0 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: {{k.muted}}">Explorer</h2>
+<sc-for list="{{tree}}" as="f" hint-placeholder-count="10">
+<button style="display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 {{f.pad}}px; border: 0; border-radius: 6px; background: {{f.bg}}; color: {{f.fg}}; font-family: 'Geist Mono', monospace; font-size: 12.5px; text-align: left">
+<sc-if value="{{f.isDir}}" hint-placeholder-val="{{ false }}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></sc-if>
+<sc-if value="{{f.isFile}}" hint-placeholder-val="{{ true }}"><span style="width: 12px"></span></sc-if>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.name}}</span>
+<sc-if value="{{f.agentEditing}}" hint-placeholder-val="{{ false }}"><span style="width: 7px; height: 7px; border-radius: 4px; background: {{k.agent}}; box-shadow: {{k.agentGlow}}"></span></sc-if>
+<sc-if value="{{f.agentChanged}}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; color: {{k.agentText}}">M</span></sc-if>
+</button>
+</sc-for>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; background: {{k.bg}}">
+<div role="tablist" style="display: flex; align-items: stretch; height: 40px; background: {{k.chrome}}; border-bottom: 1px solid {{k.border}}; overflow-x: auto">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="3">
+<button role="tab" aria-selected="{{t.selected}}" style="display: flex; align-items: center; gap: 8px; padding: 0 16px; border: 0; border-right: 1px solid {{k.border}}; background: {{t.bg}}; color: {{t.fg}}; font-family: 'Geist Mono', monospace; font-size: 12.5px; box-shadow: {{t.line}}; white-space: nowrap">
+{{t.name}}
+<sc-if value="{{t.agent}}" hint-placeholder-val="{{ false }}"><span style="width: 7px; height: 7px; border-radius: 4px; background: {{k.agent}}; box-shadow: {{k.agentGlow}}"></span></sc-if>
+</button>
+</sc-for>
+</div>
+<div style="flex: 1; overflow: auto; padding: 14px 0 20px; font-family: 'Geist Mono', monospace; font-size: 13.5px; line-height: 22px">
+<sc-for list="{{lines}}" as="l" hint-placeholder-count="24">
+<div style="display: flex; min-height: 22px; background: {{l.bg}}">
+<span style="flex-shrink: 0; width: 3px; background: {{l.mark}}"></span>
+<span style="flex-shrink: 0; width: 44px; padding-right: 14px; text-align: right; color: {{k.lineNo}}">{{l.n}}</span>
+<span style="position: relative; white-space: pre"><sc-for list="{{l.segs}}" as="s" hint-placeholder-count="4"><span style="color: {{s.c}}">{{s.t}}</span></sc-for><sc-if value="{{l.hasCursor}}" hint-placeholder-val="{{ false }}"><span class="blink" style="display: inline-block; width: 2px; height: 18px; margin-left: 1px; vertical-align: -4px; background: {{k.agent}}"></span><span aria-hidden="true" style="position: relative; display: inline-block; width: 0; height: 0; vertical-align: top">
+<svg width="18" height="20" viewBox="0 0 20 22" style="position: absolute; left: 2px; top: 10px; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.5))"><path d="M2.5 1.5 L2.5 17.5 L7 13.3 L10.2 20 L12.9 18.8 L9.8 12.2 L16 12.2 Z" fill="{{k.agent}}" stroke="{{k.agentInk}}" stroke-width="1.3" stroke-linejoin="round"></path></svg>
+<span style="position: absolute; left: 16px; top: 27px; white-space: nowrap; font-size: 12px; font-weight: 500; line-height: 1.4; padding: 2px 10px; border-radius: 999px; background: {{k.agent}}; color: {{k.agentInk}}; box-shadow: {{k.agentGlow}}">splitview · editing</span>
+</span></sc-if></span>
+</div>
+</sc-for>
+</div>
+<section aria-label="Terminal" style="border-top: 1px solid {{k.border}}; background: {{k.chrome}}">
+<div style="display: flex; align-items: center; gap: 16px; height: 34px; padding: 0 14px; border-bottom: 1px solid {{k.border}}; font-size: 12px">
+<span style="font-weight: 600">Terminal</span>
+<span style="display: inline-flex; align-items: center; gap: 6px; font-family: 'Geist Mono', monospace; color: {{k.agentText}}"><span style="width: 7px; height: 7px; border-radius: 4px; background: {{k.agent}}"></span>splitview</span>
+<span style="font-family: 'Geist Mono', monospace; color: {{k.muted}}">zsh</span>
+</div>
+<div style="padding: 10px 16px 14px; font-family: 'Geist Mono', monospace; font-size: 12.5px; line-height: 20px; color: {{k.fgSoft}}">
+<div><span style="color: {{k.agentText}}">splitview</span> <span style="color: {{k.muted}}">$</span> pnpm test SplitView --breakpoints phone,tablet,desktop,tv</div>
+<div><span style="color: {{k.agentText}}">✓</span> collapses to a sheet below 900px <span style="color: {{k.muted}}">phone, tablet</span></div>
+<div><span style="color: {{k.agentText}}">✓</span> sidebar rows meet 44pt touch targets <span style="color: {{k.muted}}">desktop</span></div>
+<div style="display: flex; align-items: center; gap: 8px"><span style="position: relative; width: 12px; height: 12px; display: inline-flex; align-items: center; justify-content: center"><span class="arc spin" style="position: absolute; inset: 0; border-radius: 6px; background: conic-gradient(from 0deg, transparent 0deg, transparent 200deg, {{k.agent}} 360deg)"></span><span style="width: 5px; height: 5px; border-radius: 3px; background: {{k.agent}}"></span></span>focus lift and 66pt rows <span style="color: {{k.muted}}">tv 1920×1080</span></div>
+</div>
+</section>
+</main>
+<aside aria-label="Project agent" style="flex: 1 1 300px; min-width: 0; background: {{k.sidebar}}; border-left: 1px solid {{k.border}}; display: flex; flex-direction: column">
+<header style="display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid {{k.border}}">
+<span style="width: 30px; height: 30px; box-sizing: border-box; border-radius: 9px; border: 1.5px solid {{k.agentRing}}; color: {{k.agentText}}; font-family: 'Geist Mono', monospace; font-size: 11px; font-weight: 500; display: flex; align-items: center; justify-content: center">rx</span>
+<span style="display: flex; flex-direction: column">
+<span style="font-size: 14px; font-weight: 600">r-x</span>
+<span style="display: flex; gap: 5px; flex-wrap: wrap; margin-top: 4px"><span style="display: inline-flex; align-items: center; gap: 5px; height: 21px; padding: 0 8px; border-radius: 6px; border: 1px solid {{k.border}}; background: {{k.surface}}; color: {{k.muted}}; font-family: 'Geist Mono', monospace; font-size: 11px; white-space: nowrap"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"></path></svg>r-x<span style="width: 6px; height: 6px; border-radius: 3px; background: {{k.agent}}"></span></span><span style="display: inline-flex; align-items: center; gap: 5px; height: 21px; padding: 0 8px; border-radius: 6px; border: 1px solid {{k.border}}; background: {{k.surface}}; color: {{k.muted}}; font-family: 'Geist Mono', monospace; font-size: 11px; white-space: nowrap"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"></path></svg>ui-next<span style="width: 6px; height: 6px; border-radius: 3px; background: {{k.agent}}"></span></span><span style="display: inline-flex; align-items: center; gap: 5px; height: 21px; padding: 0 8px; border-radius: 6px; border: 1px solid {{k.border}}; background: {{k.surface}}; color: {{k.muted}}; font-family: 'Geist Mono', monospace; font-size: 11px; white-space: nowrap"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7V3M15 7V3"></path><path d="M7 7h10v4a5 5 0 0 1-10 0Z"></path><path d="M12 16v5"></path></svg>github<span style="width: 6px; height: 6px; border-radius: 3px; background: {{k.agent}}"></span></span></span>
+</span>
+</header>
+<div style="padding: 14px 12px 6px; display: flex; flex-direction: column; gap: 6px">
+<h2 style="margin: 0 4px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: {{k.muted}}">Threads</h2>
+<sc-for list="{{threads}}" as="t" hint-placeholder-count="3">
+<button style="display: flex; align-items: flex-start; gap: 10px; padding: 10px 10px; border-radius: 10px; border: 1px solid {{t.border}}; background: {{t.bg}}; color: {{k.fg}}; text-align: left">
+<span style="width: 14px; height: 18px; display: flex; align-items: center; justify-content: center; flex-shrink: 0">
+<sc-if value="{{t.isRunning}}" hint-placeholder-val="{{ true }}"><span style="position: relative; width: 12px; height: 12px; display: flex; align-items: center; justify-content: center"><span class="arc spin" style="position: absolute; inset: 0; border-radius: 6px; background: conic-gradient(from 0deg, transparent 0deg, transparent 200deg, {{k.agent}} 360deg)"></span><span style="width: 5px; height: 5px; border-radius: 3px; background: {{k.agent}}"></span></span></sc-if>
+<sc-if value="{{t.isDone}}" hint-placeholder-val="{{ false }}"><span style="width: 8px; height: 8px; border-radius: 4px; background: {{k.muted}}; opacity: 0.6"></span></sc-if>
+</span>
+<span style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+<span style="font-size: 13px; font-weight: 600">{{t.title}}</span>
+<span style="font-size: 12px; color: {{k.muted}}">{{t.sub}}</span>
+</span>
+</button>
+</sc-for>
+</div>
+<div style="flex: 1; padding: 10px 16px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px; font-size: 12px"><span style="width: 7px; height: 7px; border-radius: 4px; background: {{k.agent}}"></span><span style="font-weight: 600">splitview</span><span style="color: {{k.muted}}">· just now</span></div>
+<div style="padding: 10px 12px; border-radius: 6px 14px 14px 14px; background: {{k.surface}}; border: 1px solid {{k.border}}; font-size: 13px; line-height: 1.5">Raising sidebar rows to 66pt when the breakpoint is tv. Phone and desktop stay at 44.</div>
+</div>
+<div style="padding: 12px 14px 16px">
+<div style="display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 5px 0 12px; border-radius: 20px; border: 1px solid {{k.border}}; background: {{k.surface}}">
+<span style="width: 8px; height: 8px; flex-shrink: 0; border-radius: 4px; background: {{k.agent}}; box-shadow: {{k.agentGlow}}"></span>
+<label for="ask-rx" class="sr">Ask r-x</label>
+<input id="ask-rx" placeholder="Ask r-x, or @ a thread" style="flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: {{k.fg}}; font: inherit; font-size: 13px">
+<button aria-label="Send" style="width: 30px; height: 30px; border: 0; border-radius: 15px; background: {{k.chrome}}; color: {{k.muted}}; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"></path></svg></button>
+</div>
+</div>
+</aside>
+</div>
+<footer style="display: flex; align-items: center; gap: 18px; flex-wrap: wrap; min-height: 28px; padding: 0 14px; background: {{k.chrome}}; border-top: 1px solid {{k.border}}; font-family: 'Geist Mono', monospace; font-size: 11.5px; color: {{k.muted}}">
+<span style="display: inline-flex; align-items: center; gap: 6px; color: {{k.agentText}}"><span class="glow" style="width: 7px; height: 7px; border-radius: 4px; background: {{k.agent}}"></span>r-x · 2 threads working</span>
+<span>feat/splitview</span>
+<span>watching ~/Developer/r-x</span>
+<span style="margin-left: auto">Ln 19, Col 61</span>
+<span>TSX</span>
+<span>breakpoint: desktop</span>
+</footer>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["graphite","daylight"],"default":"graphite"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const THEMES = {
+      graphite: { bg: '#0F1012', chrome: '#131417', sidebar: '#121316', surface: '#1A1B1F', fg: '#E4E4E7', fgSoft: '#C4C4CA', muted: '#8C8D94', lineNo: '#5C5D64', border: '#24252A', accent: '#8EA2FF', accentFg: '#0B0B10', accentSoft: 'rgba(142,162,255,0.14)', selBg: 'rgba(142,162,255,0.12)', agent: '#3EE0A0', agentInk: '#052B1C', agentText: '#3EE0A0', agentRing: 'rgba(62,224,160,0.6)', agentGlow: '0 0 10px rgba(62,224,160,0.55)', agentLine: 'rgba(62,224,160,0.08)', kw: '#C9A3FF', str: '#F2C97D', tag: '#7FC8F8', num: '#F59E7A', type: '#8EA2FF', comment: '#6B6C73' },
+      daylight: { bg: '#FFFFFF', chrome: '#F5F5F7', sidebar: '#F7F7F8', surface: '#FFFFFF', fg: '#1D1D1F', fgSoft: '#3A3A40', muted: '#6B6B70', lineNo: '#A1A1A6', border: '#E2E2E6', accent: '#2F6BFF', accentFg: '#FFFFFF', accentSoft: 'rgba(47,107,255,0.10)', selBg: 'rgba(47,107,255,0.08)', agent: '#1FC488', agentInk: '#03261A', agentText: '#0B7A50', agentRing: 'rgba(16,150,100,0.55)', agentGlow: '0 0 8px rgba(31,196,136,0.45)', agentLine: 'rgba(31,196,136,0.10)', kw: '#8A3FD1', str: '#A15C00', tag: '#0B6BA8', num: '#C2410C', type: '#2F55D4', comment: '#8E8E93' }
+    };
+    const k = THEMES[this.props.theme ?? 'graphite'] || THEMES.graphite;
+    const src = [
+      "import { useBreakpoint } from '@rx/hig';",
+      "import { Sidebar, Sheet, Detail } from './panes';",
+      "",
+      "type SplitViewProps = {",
+      "  sidebar: React.ReactNode;",
+      "  detail: React.ReactNode;",
+      "  collapseBelow?: number;",
+      "};",
+      "",
+      "// One split view, four breakpoints: phone, tablet, desktop, tv",
+      "export function SplitView({ sidebar, detail, collapseBelow = 900 }: SplitViewProps) {",
+      "  const bp = useBreakpoint();",
+      "  const collapsed = bp.width < collapseBelow;",
+      "  const isTV = bp.name === 'tv';",
+      "",
+      "  return (",
+      "    <div className='split' data-breakpoint={bp.name}>",
+      "      {collapsed ? <Sheet>{sidebar}</Sheet> : <Sidebar>{sidebar}</Sidebar>}",
+      "      <Detail focusLift={isTV} minTarget={isTV ? 66 : 44}>",
+      "        {detail}",
+      "      </Detail>",
+      "    </div>",
+      "  );",
+      "}"
+    ];
+    const KW = { import: 1, from: 1, export: 1, function: 1, const: 1, return: 1, type: 1 };
+    const re = /(\/\/.*$|'[^']*'|<\/?[A-Za-z][A-Za-z.]*|\b(?:import|from|export|function|const|return|type)\b|\b\d+\b|\b[A-Z][A-Za-z]+\b)/g;
+    const color = (t) => {
+      if (t.startsWith('//')) return k.comment;
+      if (t[0] === "'") return k.str;
+      if (t[0] === '<') return k.tag;
+      if (KW[t]) return k.kw;
+      if (/^\d+$/.test(t)) return k.num;
+      if (/^[A-Z]/.test(t)) return k.type;
+      return k.fg;
+    };
+    const edited = { 14: 1, 19: 1 };
+    const lines = src.map((line, i) => {
+      const n = i + 1;
+      const segs = line.split(re).filter((x) => x !== undefined && x !== '').map((t) => ({ t, c: color(t) }));
+      return { n, segs, hasCursor: n === 19, bg: n === 19 ? k.agentLine : (edited[n] ? k.agentLine : 'transparent'), mark: edited[n] ? k.agent : 'transparent' };
+    });
+    const tree = [
+      { name: 'r-x', dir: true, depth: 0 },
+      { name: 'packages', dir: true, depth: 1 },
+      { name: 'hig', dir: true, depth: 2 },
+      { name: 'SplitView.tsx', depth: 3, active: true, editing: true },
+      { name: 'panes.tsx', depth: 3, changed: true },
+      { name: 'tokens.ts', depth: 3 },
+      { name: 'breakpoints.ts', depth: 3 },
+      { name: 'tui-next', dir: true, depth: 2 },
+      { name: 'renderer.ts', depth: 3, changed: true },
+      { name: 'workspaces', dir: true, depth: 1 },
+      { name: 'code.workspace', depth: 2 },
+      { name: 'messages.workspace', depth: 2 }
+    ].map((f) => ({ ...f, isDir: !!f.dir, isFile: !f.dir, agentEditing: !!f.editing, agentChanged: !!f.changed, pad: 8 + f.depth * 12, bg: f.active ? k.selBg : 'transparent', fg: f.active ? k.fg : (f.dir ? k.fgSoft : k.muted) }));
+    const tabs = [
+      { name: 'SplitView.tsx', selected: true, agent: true },
+      { name: 'panes.tsx' },
+      { name: 'code.workspace' }
+    ].map((t) => ({ ...t, selected: !!t.selected, agent: !!t.agent, bg: t.selected ? k.bg : 'transparent', fg: t.selected ? k.fg : k.muted, line: t.selected ? 'inset 0 2px 0 ' + k.accent : 'none' }));
+    const threads = [
+      { title: 'SplitView component', sub: 'Editing SplitView.tsx · PR #97', status: 'running', active: true },
+      { title: 'tui-next: component TUI', sub: 'Building the renderer core', status: 'running' },
+      { title: 'HIG component audit', sub: 'Merged into ui-next', status: 'done' }
+    ].map((t) => ({ ...t, isRunning: t.status === 'running', isDone: t.status === 'done', bg: t.active ? k.surface : 'transparent', border: t.active ? k.agentRing : 'transparent' }));
+    return { k, lines, tree, tabs, threads };
+  }
+}
+</script>
+</body>
+</html>

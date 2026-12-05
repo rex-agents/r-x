@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Den workspace, Fire TV style</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;family=Geist+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#FFB07A}a:hover{color:#FFC9A3}
+button{font:inherit;cursor:pointer}
+button:focus{outline:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes glow{0%,100%{opacity:.8}50%{opacity:1}}
+@keyframes pingAmber{0%{box-shadow:0 0 0 0 rgba(245,185,74,.6)}100%{box-shadow:0 0 0 10px rgba(245,185,74,0)}}
+@keyframes wave{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
+.spin{animation:spin 1.6s linear infinite}
+.glow{animation:glow 3.6s ease-in-out infinite}
+.pingAmber{animation:pingAmber 1.4s ease-out infinite}
+.wave{animation:wave 1.1s ease-in-out infinite;transform-origin:center}
+.arc{-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px))}
+@media (prefers-reduced-motion: reduce){.spin,.glow,.pingAmber,.wave{animation:none!important}}
+</style>
+</helmet>
+<div style="position: relative; width: 1920px; height: 1080px; overflow: hidden; background: {{k.bg}}; color: {{k.fg}}; font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif">
+
+<header style="position: absolute; left: 80px; right: 80px; top: 36px; height: 84px; display: flex; align-items: center; gap: 18px">
+<span title="You" style="width: 56px; height: 56px; box-sizing: border-box; border-radius: 28px; border: 3px solid {{k.you}}; background: {{k.surface}}; font-size: 24px; font-weight: 700; display: flex; align-items: center; justify-content: center; margin-right: 18px">C</span>
+<sc-for list="{{nav}}" as="n" hint-placeholder-count="5">
+<button onFocus="{{n.focus}}" onMouseEnter="{{n.focus}}" style="display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 24px; border: 0; border-radius: 12px; background: {{n.bg}}; color: {{n.fg}}; font-size: 25px; font-weight: 700; box-shadow: {{n.ring}}">
+<sc-if value="{{n.isSearch}}" hint-placeholder-val="{{ false }}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg></sc-if>
+{{n.name}}
+<sc-if value="{{n.current}}" hint-placeholder-val="{{ false }}"><span style="width: 8px; height: 8px; border-radius: 4px; background: {{k.accent}}"></span></sc-if>
+</button>
+</sc-for>
+<div style="margin-left: auto"><dc-import name="Lead" mode="tv" here="Den" here-glyph="DN" hint-size="420px,76px"></dc-import></div>
+<button onFocus="{{focusSettings}}" onMouseEnter="{{focusSettings}}" aria-label="Settings" style="width: 60px; height: 60px; border: 0; border-radius: 12px; background: {{settings.bg}}; color: {{settings.fg}}; box-shadow: {{settings.ring}}; display: flex; align-items: center; justify-content: center">
+<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"></path></svg>
+</button>
+</header>
+
+<section aria-label="Featured" style="position: absolute; left: 80px; right: 80px; top: 150px; height: 420px; border-radius: 24px; overflow: hidden; background: {{k.hero}}; box-shadow: {{heroRing}}">
+<div aria-hidden="true" style="position: absolute; right: 120px; top: 50%; width: 520px; height: 520px; margin-top: -260px; box-sizing: border-box; border-radius: 50%; border: 2px solid {{k.heroLine}}"></div>
+<div aria-hidden="true" style="position: absolute; right: 250px; top: 50%; width: 260px; height: 260px; margin-top: -130px; box-sizing: border-box; border-radius: 50%; border: 2px dashed {{k.heroLine}}"></div>
+<div aria-hidden="true" class="glow" style="position: absolute; right: 362px; top: 50%; width: 36px; height: 36px; margin-top: -18px; border-radius: 18px; background: {{k.agent}}; box-shadow: 0 0 60px 14px rgba(62,224,160,0.45)"></div>
+<div aria-hidden="true" style="position: absolute; right: 220px; top: 128px; width: 76px; height: 46px; box-sizing: border-box; border-radius: 14px; border: 2px solid {{k.agentRing}}; background: {{k.bg}}; color: {{k.agent}}; font-family: 'Geist Mono', monospace; font-size: 18px; display: flex; align-items: center; justify-content: center">rx</div>
+<div aria-hidden="true" style="position: absolute; right: 540px; top: 250px; width: 76px; height: 46px; box-sizing: border-box; border-radius: 14px; border: 2px solid {{k.agentRing}}; background: {{k.bg}}; color: {{k.agent}}; font-family: 'Geist Mono', monospace; font-size: 18px; display: flex; align-items: center; justify-content: center">hl</div>
+<div aria-hidden="true" style="position: absolute; right: 160px; top: 290px; width: 76px; height: 46px; box-sizing: border-box; border-radius: 14px; border: 2px solid {{k.agentRing}}; background: {{k.bg}}; color: {{k.agent}}; font-family: 'Geist Mono', monospace; font-size: 18px; display: flex; align-items: center; justify-content: center">rm</div>
+<div style="position: absolute; left: 64px; top: 56px; width: 860px; display: flex; flex-direction: column; gap: 18px">
+<span style="display: inline-flex; align-items: center; gap: 12px; font-size: 22px; font-weight: 700; color: {{k.accent}}; letter-spacing: 0.04em; text-transform: uppercase">From your lead agent · on jarvis</span>
+<h1 style="margin: 0; font-size: 76px; font-weight: 800; letter-spacing: -0.025em; line-height: 1">Tonight’s brief</h1>
+<p style="margin: 0; font-size: 28px; line-height: 1.4; color: {{k.fgSoft}}">Two threads are running, one is ready for review, and two need you: a signing choice and a reboot window.</p>
+<div style="display: flex; gap: 18px; margin-top: 10px">
+<button onFocus="{{focusListen}}" onMouseEnter="{{focusListen}}" style="display: inline-flex; align-items: center; gap: 16px; height: 72px; padding: 0 36px 0 28px; border: 0; border-radius: 14px; background: {{listen.bg}}; color: {{listen.fg}}; font-size: 26px; font-weight: 800; box-shadow: {{listen.ring}}; transform: {{listen.transform}}; transition: transform 140ms ease">
+<span aria-hidden="true" style="display: inline-flex; align-items: center; gap: 4px; height: 26px">
+<span class="wave" style="width: 5px; height: 26px; border-radius: 3px; background: currentColor"></span>
+<span class="wave" style="width: 5px; height: 26px; border-radius: 3px; background: currentColor; animation-delay: -0.3s"></span>
+<span class="wave" style="width: 5px; height: 26px; border-radius: 3px; background: currentColor; animation-delay: -0.6s"></span>
+</span>
+Listen to brief
+</button>
+<button onFocus="{{focusReview}}" onMouseEnter="{{focusReview}}" style="height: 72px; padding: 0 36px; border: 0; border-radius: 14px; background: {{review.bg}}; color: {{review.fg}}; font-size: 26px; font-weight: 800; box-shadow: {{review.ring}}; transform: {{review.transform}}; transition: transform 140ms ease">Review the 2 that need you</button>
+</div>
+</div>
+<div aria-hidden="true" style="position: absolute; left: 64px; bottom: 30px; display: flex; gap: 10px">
+<span style="width: 34px; height: 8px; border-radius: 4px; background: {{k.fg}}"></span>
+<span style="width: 8px; height: 8px; border-radius: 4px; background: {{k.dim}}"></span>
+<span style="width: 8px; height: 8px; border-radius: 4px; background: {{k.dim}}"></span>
+</div>
+</section>
+
+<section aria-label="Projects" style="position: absolute; left: 0; right: 0; top: 612px">
+<div style="display: flex; align-items: baseline; gap: 18px; margin: 0 80px 20px">
+<h2 style="margin: 0; font-size: 30px; font-weight: 800">Your projects</h2>
+<span style="font-size: 22px; color: {{k.muted}}">{{projCaption}}</span>
+</div>
+<div style="display: flex; gap: 30px; padding: 0 80px">
+<sc-for list="{{projects}}" as="p" hint-placeholder-count="5">
+<button onFocus="{{p.focus}}" onMouseEnter="{{p.focus}}" aria-label="{{p.name}}" style="position: relative; flex-shrink: 0; width: 300px; height: 168px; padding: 0; border: 0; border-radius: 16px; background: {{p.tile}}; color: {{k.fg}}; box-shadow: {{p.ring}}; transform: {{p.transform}}; transition: transform 140ms ease; z-index: {{p.z}}">
+<sc-if value="{{p.isNew}}" hint-placeholder-val="{{ false }}">
+<span style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: {{k.muted}}; font-size: 22px; font-weight: 700"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>New project</span>
+</sc-if>
+<sc-if value="{{p.isProject}}" hint-placeholder-val="{{ true }}">
+<span style="position: absolute; left: 50%; top: 34px; margin-left: -36px; width: 72px; height: 72px; box-sizing: border-box; border-radius: 20px; border: 2.5px solid {{k.agentRing}}; background: {{k.bg}}; color: {{k.agent}}; font-family: 'Geist Mono', monospace; font-size: 24px; font-weight: 500; display: flex; align-items: center; justify-content: center">{{p.glyph}}</span>
+<span style="position: absolute; left: 0; right: 0; bottom: 18px; text-align: center; font-size: 22px; font-weight: 700">{{p.name}}</span>
+<sc-if value="{{p.hasNeeds}}" hint-placeholder-val="{{ false }}"><span class="pingAmber" style="position: absolute; right: 16px; top: 16px; width: 16px; height: 16px; border-radius: 8px; background: {{k.amber}}"></span></sc-if>
+<sc-if value="{{p.hasRunning}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; right: 14px; top: 14px; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center"><span class="arc spin" style="position: absolute; inset: 0; border-radius: 11px; background: conic-gradient(from 0deg, transparent 0deg, transparent 200deg, {{k.agent}} 360deg)"></span><span style="width: 8px; height: 8px; border-radius: 4px; background: {{k.agent}}"></span></span></sc-if>
+</sc-if>
+</button>
+</sc-for>
+</div>
+</section>
+
+<section aria-label="Threads" style="position: absolute; left: 0; right: 0; top: 880px">
+<div style="display: flex; align-items: baseline; gap: 18px; margin: 0 80px 20px">
+<h2 style="margin: 0; font-size: 30px; font-weight: 800">Threads</h2>
+<span style="font-size: 22px; color: {{k.muted}}">{{threadCaption}}</span>
+</div>
+<div style="display: flex; gap: 30px; padding: 0 80px">
+<sc-for list="{{threads}}" as="c" hint-placeholder-count="5">
+<button onFocus="{{c.focus}}" onMouseEnter="{{c.focus}}" aria-label="{{c.title}}" style="position: relative; flex-shrink: 0; width: 400px; height: 225px; padding: 0; border: 0; border-radius: 16px; background: {{k.surface}}; color: {{k.fg}}; text-align: left; overflow: hidden; box-shadow: {{c.ring}}; transform: {{c.transform}}; transition: transform 140ms ease; z-index: {{c.z}}">
+<span style="position: absolute; left: 24px; top: 22px; display: flex; align-items: center; gap: 12px">
+<sc-if value="{{c.isRunning}}" hint-placeholder-val="{{ true }}"><span style="position: relative; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center"><span class="arc spin" style="position: absolute; inset: 0; border-radius: 12px; background: conic-gradient(from 0deg, transparent 0deg, transparent 200deg, {{k.agent}} 360deg)"></span><span style="width: 9px; height: 9px; border-radius: 5px; background: {{k.agent}}"></span></span></sc-if>
+<sc-if value="{{c.isNeeds}}" hint-placeholder-val="{{ false }}"><span style="width: 14px; height: 14px; margin: 5px; border-radius: 7px; background: {{k.amber}}"></span></sc-if>
+<sc-if value="{{c.isReview}}" hint-placeholder-val="{{ false }}"><span style="width: 14px; height: 14px; margin: 5px; box-sizing: border-box; border-radius: 7px; border: 2.5px solid {{k.agent}}"></span></sc-if>
+<span style="font-family: 'Geist Mono', monospace; font-size: 18px; color: {{k.muted}}">{{c.project}}</span>
+</span>
+<span style="position: absolute; left: 24px; right: 24px; top: 70px; font-size: 30px; font-weight: 800; line-height: 1.15">{{c.title}}</span>
+</button>
+</sc-for>
+</div>
+</section>
+
+<p aria-hidden="true" style="position: absolute; right: 80px; top: 886px; margin: 0; display: flex; align-items: center; gap: 12px; font-size: 20px; color: {{k.muted}}">
+<span style="width: 34px; height: 34px; box-sizing: border-box; border-radius: 17px; border: 2px solid {{k.muted}}; display: flex; align-items: center; justify-content: center"><svg width="14" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg></span>
+Press and hold the voice button to ask your agent
+</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["ember","void"],"default":"ember"},"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const THEMES = {
+      ember: { bg: '#141017', surface: '#221C26', hero: '#2A1E24', heroLine: 'rgba(255,176,122,0.18)', fg: '#FBF6F2', fgSoft: '#E2D8D2', muted: '#B3A7A2', dim: 'rgba(251,246,242,0.35)', line: 'rgba(255,255,255,0.10)', accent: '#FFB07A', accentInk: '#2A1407', focus: '#FFFFFF', you: '#8EA2FF', agent: '#3EE0A0', agentRing: 'rgba(62,224,160,0.6)', amber: '#F5B94A', tiles: ['#1D3530', '#3A2C1C', '#1E2742', '#33213E'], tileNew: '#1C171F' },
+      void: { bg: '#07070A', surface: '#121215', hero: '#101014', heroLine: 'rgba(255,255,255,0.08)', fg: '#EDEDEF', fgSoft: '#C9C9CF', muted: '#8B8B93', dim: 'rgba(237,237,239,0.3)', line: 'rgba(255,255,255,0.08)', accent: '#8EA2FF', accentInk: '#0B0B10', focus: '#FFFFFF', you: '#8EA2FF', agent: '#3EE0A0', agentRing: 'rgba(62,224,160,0.6)', amber: '#F5B94A', tiles: ['#121A18', '#1A1712', '#12141C', '#18131C'], tileNew: '#0E0E11' }
+    };
+    const k = THEMES[this.props.theme ?? 'ember'] || THEMES.ember;
+    const st = this.state || {};
+    const focus = st.focus ?? 'listen';
+    const set = (id) => () => { if (focus !== id) this.setState({ focus: id }); };
+    const ring = (on) => on ? '0 0 0 5px ' + k.focus + ', 0 24px 50px rgba(0,0,0,0.55)' : 'none';
+    const grow = (on, s) => on ? 'scale(' + s + ')' : 'none';
+
+    const navNames = [{ name: 'Home', current: true }, { name: 'Find', isSearch: true }, { name: 'Threads' }, { name: 'Projects' }, { name: 'Library' }];
+    const nav = navNames.map((n, i) => {
+      const id = 'n' + i;
+      const on = focus === id;
+      return { name: n.name, current: !!n.current, isSearch: !!n.isSearch, bg: on ? k.focus : 'transparent', fg: on ? k.bg : (n.current ? k.fg : k.muted), ring: 'none', focus: set(id) };
+    });
+    const btn = (id) => {
+      const on = focus === id;
+      const primary = id === 'listen';
+      return { bg: on ? k.focus : (primary ? k.accent : 'rgba(255,255,255,0.12)'), fg: on ? k.bg : (primary ? k.accentInk : k.fg), ring: on ? '0 0 0 4px ' + k.accent : 'none', transform: grow(on, 1.05) };
+    };
+
+    const P = [
+      { id: 'p1', name: 'r-x', glyph: 'rx', running: true, cap: 'r-x · 2 threads working · rex-agents/r-x, ui-next' },
+      { id: 'p2', name: 'rox-macos', glyph: 'rm', needs: true, cap: 'rox-macos · needs your signing choice' },
+      { id: 'p3', name: 'home-lab', glyph: 'hl', needs: true, cap: 'home-lab · needs a reboot window' },
+      { id: 'p4', name: 'chrisdmacrae.com', glyph: 'cm', cap: 'chrisdmacrae.com · 1 thread in review' },
+      { id: 'p5', name: 'New project', isNew: true, cap: 'Point a project agent at a repo, folder or MCP tools' }
+    ];
+    const projects = P.map((p, i) => {
+      const on = focus === p.id;
+      return { ...p, isNew: !!p.isNew, isProject: !p.isNew, hasNeeds: !!p.needs, hasRunning: !!p.running, tile: p.isNew ? k.tileNew : k.tiles[i % 4], ring: ring(on), transform: grow(on, 1.06), z: on ? 2 : 1, focus: set(p.id) };
+    });
+    const T = [
+      { id: 't1', title: 'SplitView component', project: 'r-x', status: 'running', cap: 'Making sidebar rows 66pt on tvOS' },
+      { id: 't2', title: 'tui-next: component TUI', project: 'r-x', status: 'running', cap: 'Building the renderer core' },
+      { id: 't3', title: 'Decision: auto-update trust', project: 'rox-macos', status: 'needs', cap: 'Waiting on your signing choice' },
+      { id: 't4', title: 'Green theme', project: 'chrisdmacrae.com', status: 'review', cap: 'Ready for review on feat/green-theme' },
+      { id: 't5', title: 'Stuck: Proxmox nodes', project: 'home-lab', status: 'needs', cap: 'Two nodes stuck starting' }
+    ];
+    const threads = T.map((t) => {
+      const on = focus === t.id;
+      return { ...t, isRunning: t.status === 'running', isNeeds: t.status === 'needs', isReview: t.status === 'review', ring: ring(on), transform: grow(on, 1.06), z: on ? 2 : 1, focus: set(t.id) };
+    });
+    const fp = P.find((p) => p.id === focus);
+    const ft = T.find((t) => t.id === focus);
+    const sOn = focus === 'settings';
+    return {
+      k, nav, projects, threads,
+      listen: btn('listen'), review: btn('review'),
+      focusListen: set('listen'), focusReview: set('review'),
+      settings: { bg: sOn ? k.focus : 'transparent', fg: sOn ? k.bg : k.muted, ring: 'none' },
+      focusSettings: set('settings'),
+      heroRing: (focus === 'listen' || focus === 'review') ? '0 0 0 2px ' + k.line : 'none',
+      projCaption: fp ? fp.cap : 'Each tile is a project agent',
+      threadCaption: ft ? ft.title + ' · ' + ft.cap : 'Agents working for your projects'
+    };
+  }
+}
+</script>
+</body>
+</html>
