@@ -34,7 +34,10 @@ const USAGE = `node scripts/shot.mjs [options]
   --size WxH             viewport (default: --device's, else the artboard's canvas size, else 1440x900)
   --device phone|tv      phone = 390x844, tv = 1920x1080; adds &device= to the app URL
   --appearance light|dark  adds &appearance= to the app URL
-  --doc FILE|empty|starter:<id>   the mock's workspace document (default starter:homescreen)
+  --doc FILE|empty|starter:<id>   the mock's workspace document (default starter:homescreen); a FILE
+                         may carry fixture files as its top-level "files" (see --files)
+  --files FILE           seed the mock's files: {"<thread id|project id|rx|cm|rm>": {"<path>": "<text>"}}
+  --workspace NAME       open this workspace (adds &workspace= to the app URL; works with --doc)
   --lead                 open the lead's hot corner in the app (sends ⌘. / Ctrl+.)
   --key COMBO            send a key to the app, e.g. mod+k, Escape (repeatable)
   --click SELECTOR       click an element in the app (repeatable; after keys)
@@ -61,6 +64,8 @@ function parseArgs(argv) {
       case "--device": o.device = val(); break;
       case "--appearance": o.appearance = val(); break;
       case "--doc": o.doc = val(); break;
+      case "--files": o.files = val(); break;
+      case "--workspace": o.workspace = val(); break;
       case "--lead": o.keys.push("mod+."); break;
       case "--key": o.keys.push(val()); break;
       case "--click": o.clicks.push(val()); break;
@@ -156,8 +161,9 @@ function shotPlugin() {
   };
 }
 
-async function startServers(doc) {
-  const mock = await startMockApi({ port: await freePort(), doc, quiet: true });
+async function startServers(doc, filesPath) {
+  const files = filesPath ? JSON.parse(fs.readFileSync(path.resolve(filesPath), "utf8")) : undefined;
+  const mock = await startMockApi({ port: await freePort(), doc, files, quiet: true });
   const apiURL = `http://127.0.0.1:${mock.port}`;
   const { createServer } = await import(path.join(WEB, "node_modules/vite/dist/node/index.js"));
   const vite = await createServer({
@@ -223,7 +229,7 @@ figure{margin:0}figcaption{height:${head}px;line-height:${head}px}.img{overflow:
 async function main() {
   const o = parseArgs(process.argv.slice(2));
   if (o.serve) {
-    const s = await startServers(o.doc);
+    const s = await startServers(o.doc, o.files);
     console.log(`shot: servers up (mock doc: ${o.doc})
   app        ${s.origin}/next/
   artboards  ${s.origin}/__shot/artboards/Main.dc.html
@@ -244,7 +250,7 @@ Reuse them: node scripts/shot.mjs --origin ${s.origin} …   (Ctrl+C to stop)`);
   const out = path.resolve(o.out);
   fs.mkdirSync(out, { recursive: true });
 
-  const servers = o.origin ? { origin: o.origin, close: async () => undefined } : await startServers(o.doc);
+  const servers = o.origin ? { origin: o.origin, close: async () => undefined } : await startServers(o.doc, o.files);
   const frame = (src, acts = [], hold = 0) => `${servers.origin}/__shot/frame.html?${new URLSearchParams({ src, w: String(size.w), h: String(size.h), acts: JSON.stringify(acts), after: "2500", hold: String(hold) })}`;
   let failed = false;
   try {
@@ -258,6 +264,7 @@ Reuse them: node scripts/shot.mjs --origin ${s.origin} …   (Ctrl+C to stop)`);
       const u = new URL(o.app, "http://x");
       if (o.appearance && !u.searchParams.has("appearance")) u.searchParams.set("appearance", o.appearance);
       if (o.device && !u.searchParams.has("device")) u.searchParams.set("device", o.device);
+      if (o.workspace && !u.searchParams.has("workspace")) u.searchParams.set("workspace", o.workspace);
       const src = u.pathname + u.search + u.hash;
       const acts = [...o.keys.map((key) => ({ key })), ...o.clicks.map((click) => ({ click }))];
       const png = path.join(out, `${name}-app.png`);

@@ -78,6 +78,28 @@ export function setApp(update: Partial<AppState> | ((s: AppState) => Partial<App
 }
 
 export const getApp = () => state;
+/** Call f on every change to the app state; returns the unsubscribe. */
+export function subscribeApp(f: () => void): () => void { subs.add(f); return () => { subs.delete(f); }; }
+
+/**
+ * Open the workspace with this name (case-insensitive), now or as soon as it exists: a link's
+ * &workspace= is read before the server's document has loaded, so it waits for that, keeping the
+ * choice through the first sync (which replaces the workspaces), then lets go. Stops after 30 s.
+ */
+export function openWorkspaceNamed(name: string): () => void {
+  const want = name.toLowerCase();
+  const pick = () => {
+    const w = state.workspaces.find((x) => x.name.toLowerCase() === want);
+    if (w && state.active !== w.id) setApp({ active: w.id });
+    return !!w;
+  };
+  let stop = () => undefined as void;
+  const done = () => { stop(); clearTimeout(timer); };
+  const timer = window.setTimeout(done, 30_000);
+  if (pick() && state.sync.online) { clearTimeout(timer); return () => undefined; }
+  stop = subscribeApp(() => { if (pick() && state.sync.online) done(); });
+  return done;
+}
 export function useApp<T>(select: (s: AppState) => T): T {
   return useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => select(state));
 }

@@ -25,11 +25,13 @@ console errors are also printed (`--strict` makes them fail the run).
 | Messages, thread open | `--artboard Messages --app "/next/?starter=homescreen#/messages/t/t-splitview"` |
 | Messages on a phone | `--artboard MessagesPhone --device phone --app "/next/?starter=homescreen#/messages/t/t-splitview"` |
 | Lead hot corner open | `--artboard LeadOpen --app "/next/?starter=homescreen&workspace=Code" --lead --name Lead` |
-| Any workspace | `--app "/next/?starter=homescreen&workspace=Team"` (Code, Wiki, Notebook, Living Room, Den) |
+| Any workspace | `--workspace Team --app "/next/#nolive"` (Release Room, Messages, Code, Wiki, Notebook, Living Room, Den) |
+| Your own document | `--doc my-doc.json --workspace Team --app "/next/?thread=t-tuinext"` (the file may carry `"files"`) |
 | TV | `--artboard TV --device tv --app "/next/?starter=homescreen&workspace=Living%20Room"` |
-| Terminal artboards | `--artboard TUIChat --artboard-only` (the app has no terminal view) |
+| Terminal artboards | `--artboard TUIChat --artboard-only`, then pair a frame with `term-shot.mjs` (below) |
 
-App URL knobs (from `src/main.tsx`): `?starter=<id>`, `&workspace=<name>`, `&thread=<id>`,
+App URL knobs (from `src/main.tsx`): `?starter=<id>`, `&workspace=<name>` (applied once the
+mock's document has loaded, so it works with any `--doc`), `&thread=<id>`,
 `&appearance=light|dark`, `&device=phone|tablet|desktop|tv`, `&home=1`; a hash route such as
 `#/messages/t/<thread id>` opens a route of a routed workspace. `#nolive` skips the event stream.
 
@@ -37,7 +39,10 @@ App URL knobs (from `src/main.tsx`): `?starter=<id>`, `&workspace=<name>`, `&thr
 
 `--size WxH` (default: the artboard's canvas size), `--device phone|tv`, `--appearance light|dark`,
 `--doc empty|starter:<id>|FILE` (the mock's starting workspace document; default
-`starter:homescreen`), `--lead` (sends ⌘. to open the lead), `--key COMBO` / `--click SELECTOR`
+`starter:homescreen`; a FILE may carry fixture files as its top-level `"files"`), `--files FILE`
+(seed the mock's files: `{"<thread id | project id | rx | cm | rm>": {"<path>": "<text>"}}`, added
+to that project's tree, which FileExplorer, Document and CodeEditor read), `--workspace NAME`
+(adds `&workspace=`), `--lead` (sends ⌘. to open the lead), `--key COMBO` / `--click SELECTOR`
 (sent into the app 2.5 s after load, repeatable), `--wait MS` (default 6000), `--name`,
 `--artboard-only`, `--app-only`, `--strict`. `node scripts/shot.mjs --help` lists them.
 
@@ -52,6 +57,17 @@ Threads: `lead-today`, `mgr-rx`, `mgr-rm` (decision: trust the signing certifica
 `t-impl-claude`, `t-impl-codex`, `t-critic` (provisioning), `t-docs` (failed), `t-green` (idle),
 `t-notary`, `t-hig` (done, archived). Projects: `p-rx` r-x, `p-rm` rox-macos,
 `p-cm` chrisdmacrae.com. Times are relative to when the mock started.
+
+## Terminal frames
+
+`node scripts/term-shot.mjs IN.ansi OUT.png COLS ROWS [ARTBOARD.png[@Y0:H[:W]]]` renders an ANSI
+frame (a `rux tui-next` frame: a golden from `internal/rux/*/testdata/golden` (plain text) or an ANSI capture) as a PNG, and with
+an artboard shot beside it, as a pair. `@Y0:H` crops the artboard (one card of TUIKit), `:W` scales it.
+
+```sh
+node scripts/shot.mjs --artboard TUIChat --artboard-only --out /tmp/shots
+node scripts/term-shot.mjs ../internal/rux/tuinext/testdata/golden/palette-160x40.txt /tmp/shots/palette-term.png 160 40 /tmp/shots/TUIChat-artboard.png
+```
 
 ## Running the app by hand
 

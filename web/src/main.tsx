@@ -5,7 +5,7 @@ import "./ds/base.css";
 import "./shell/shell.css";
 import "./shell/magic.css";
 import { App } from "./app/App";
-import { applySetup, getApp, setApp, setAppTheme, uiState } from "./app/store";
+import { applySetup, getApp, openWorkspaceNamed, setAppTheme, uiState } from "./app/store";
 import { STARTERS } from "./shell/setup";
 import { previewDevice } from "./app/device";
 
@@ -13,9 +13,9 @@ import { previewDevice } from "./app/device";
 const params = new URLSearchParams(location.search);
 const starter = STARTERS.find((s) => s.id === params.get("starter"));
 if (starter) applySetup(starter.setup, starter.name, { instant: true });
-// &workspace=<name> opens that workspace.
+// &workspace=<name> opens that workspace, now or once the server's document has it.
 const wsName = params.get("workspace");
-if (wsName) { const w = getApp().workspaces.find((x) => x.name.toLowerCase() === wsName.toLowerCase()); if (w) setApp({ active: w.id }); }
+if (wsName) openWorkspaceNamed(wsName);
 // &appearance=light|dark|system sets the app theme's mode (demos, screenshots); background seeds give way to it.
 const appearance = params.get("appearance");
 if (appearance === "light" || appearance === "dark" || appearance === "system") {

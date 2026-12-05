@@ -3,12 +3,15 @@
 // with deterministic fixture data shaped like the homescreen artboards
 // (docs/design/agentic-os-homescreen). No dependencies; nothing touches a real authority.
 //
-//   node scripts/mock-api.mjs [--port 7790] [--doc FILE|empty|starter:<id>] [--quiet]
+//   node scripts/mock-api.mjs [--port 7790] [--doc FILE|empty|starter:<id>] [--files FILE] [--quiet]
 //   RUX_API=http://127.0.0.1:7790 npm run dev     # then open http://localhost:5173/next/
 //
 // --doc picks the workspace document the server starts with: empty (the default: no workspaces,
 // the first run), starter:<id> (a starter from src/shell/setup.ts, e.g. starter:homescreen,
 // compiled with the esbuild vite already ships) or a JSON file ({workspaces, theme?, ...}).
+// --files FILE seeds fixture files: {"<thread id | project id | rx | cm | rm>": {"<path>": "<text>"}},
+// added to (or replacing) the files of that thread's project; a --doc file may carry the same map
+// as its top-level "files".
 // State (workspace versions, messages, decisions) lives in memory and resets on restart.
 // Times are relative to when the server started, so "2m ago" stays "2m ago" in every run.
 
@@ -32,9 +35,11 @@ function parseArgs(argv) {
     else if (a.startsWith("--port=")) o.port = Number(a.slice(7));
     else if (a === "--doc") o.doc = v();
     else if (a.startsWith("--doc=")) o.doc = a.slice(6);
+    else if (a === "--files") o.files = JSON.parse(fs.readFileSync(path.resolve(v()), "utf8"));
+    else if (a.startsWith("--files=")) o.files = JSON.parse(fs.readFileSync(path.resolve(a.slice(8)), "utf8"));
     else if (a === "--host") o.host = v();
     else if (a === "--quiet") o.quiet = true;
-    else if (a === "-h" || a === "--help") { console.log("node scripts/mock-api.mjs [--port 7790] [--doc FILE|empty|starter:<id>] [--quiet]"); process.exit(0); }
+    else if (a === "-h" || a === "--help") { console.log("node scripts/mock-api.mjs [--port 7790] [--doc FILE|empty|starter:<id>] [--files FILE] [--quiet]"); process.exit(0); }
     else { console.error(`mock-api: unknown argument ${a}`); process.exit(2); }
   }
   return o;
@@ -251,6 +256,16 @@ const filesFor = (thread) => {
   return p === "p-cm" ? FILES.cm : p === "p-rm" ? FILES.rm : FILES.rx;
 };
 
+const PROJECT_FILES = { "p-rx": "rx", "p-cm": "cm", "p-rm": "rm" };
+/** Seed fixture files: {"<thread id | project id | rx | cm | rm>": {"<path>": "<text>"}}. */
+function seedFiles(map) {
+  for (const [key, files] of Object.entries(map ?? {})) {
+    const bucket = FILES[key] ?? FILES[PROJECT_FILES[key]] ?? (byId(key) ? filesFor(key) : null);
+    if (!bucket) throw new Error(`mock-api: --files: "${key}" is no thread, project or rx/cm/rm`);
+    Object.assign(bucket.files, files);
+  }
+}
+
 // ---------- the workspace document (next_workspace.go, in memory) ----------
 
 const ws = { rev: 0, cursor: 0, next: 1, entries: [], docs: new Map(), viewing: null };
@@ -324,7 +339,9 @@ async function loadInitialDoc(spec) {
   }
   const doc = JSON.parse(fs.readFileSync(path.resolve(spec), "utf8"));
   const d = doc.doc ?? doc.setup ?? doc; // a GET /api/next/workspace answer, a setup or a doc
-  wsCommit(docFromSetup(d), "you", "", `Loaded ${path.basename(spec)}`, false);
+  if (doc.files) seedFiles(doc.files);
+  const { files: _files, ...rest } = d;
+  wsCommit(docFromSetup(rest), "you", "", `Loaded ${path.basename(spec)}`, false);
 }
 
 // ---------- design / compose (canned) ----------
@@ -627,6 +644,7 @@ function route(o) {
 export async function startMockApi(opts = {}) {
   const o = { port: 7790, doc: "empty", quiet: true, host: "127.0.0.1", ...opts };
   await loadInitialDoc(o.doc);
+  if (o.files) seedFiles(o.files);
   const server = http.createServer(route(o));
   server.on("upgrade", (req, socket) => {
     const u = new URL(req.url, "http://x");
