@@ -51,6 +51,7 @@ func TestTUINextDragResizesAndSaves(t *testing.T) {
 	  "b":{"title":"B","spec":{"root":"x","elements":{"x":{"type":"Text","props":{"text":"b"}}}}}}}]}`), &d)
 	m.doc = d
 	z := zoneOf(t, m, "s:ws:W:0")
+	zoneOf(t, m, "s:ws:W:1") // the drag measures every pane of the split: wait for both zones (bubblezone scans in the background)
 	y := z.StartY + 3
 	run(m, click(z.EndX, y))
 	if m.drag == nil {
