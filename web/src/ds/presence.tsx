@@ -7,6 +7,7 @@
 // else the kit's own mint and amber (presence.css).
 
 import type { ReactNode } from "react";
+import "./motion.css";
 import "./presence.css";
 
 /** Ready (glows), listening (pings), thinking (an arc spins), working (a dashed ring turns),

@@ -1,0 +1,47 @@
+/* The backdrop (backdrop.tsx): the void's art, as a reusable layer. Colors from the theme's
+   --ambience-* tokens and the signal tokens; loops from motion.css. */
+
+.bd { position: absolute; inset: 0; pointer-events: none; overflow: hidden; --bd-tint: var(--agent); }
+.bd[data-fixed] { position: fixed; }
+.bd[data-tone="needs"] { --bd-tint: var(--needs); }
+.bd[data-tone="calm"] { --bd-tint: var(--muted); }
+.bd[data-tone="focus"] { --bd-tint: var(--accent); }
+
+.bd-grid {
+  position: absolute; inset: 0; background-image: radial-gradient(var(--ambience-grid) 1px, transparent 1.4px); background-size: 28px 28px;
+  -webkit-mask-image: radial-gradient(ellipse 60% 62% at 50% 36%, #000 0%, transparent 100%); mask-image: radial-gradient(ellipse 60% 62% at 50% 36%, #000 0%, transparent 100%);
+}
+.bd-center { position: absolute; left: 50%; top: var(--bd-center, 50%); width: 0; height: 0; }
+.bd-halo {
+  position: absolute; left: -460px; top: -460px; width: 920px; height: 920px; border-radius: 50%; background: var(--ambience-halo);
+  animation: motion-breathe 9s ease-in-out infinite;
+}
+/* Tones other than agent tint the halo themselves (the agent halo is the theme's own). */
+.bd:not([data-tone="agent"]) .bd-halo {
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--bd-tint) 11%, transparent), color-mix(in oklab, var(--bd-tint) 4%, transparent) 55%, transparent);
+}
+.bd-ring, .bd-comet { position: absolute; left: -190px; top: -190px; width: 380px; height: 380px; border-radius: 50%; }
+.bd-ring { border: 1px solid var(--ambience-line-strong); }
+.bd-comet {
+  background: conic-gradient(from 0deg, transparent 0deg, transparent 230deg, color-mix(in oklab, var(--bd-tint) 85%, transparent) 360deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  animation: motion-spin 11s linear infinite;
+}
+.bd-orbit { position: absolute; border-radius: 50%; border: 1px solid var(--ambience-line); box-sizing: border-box; }
+.bd-orbit[data-dashed] { border-style: dashed; }
+.bd-spin { position: absolute; animation-name: motion-spin; animation-timing-function: linear; animation-iteration-count: infinite; }
+.bd-unspin { left: 0; top: 0; width: 0; height: 0; }
+.bd-body { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.bd-body > div { position: absolute; left: 0; top: 0; }
+.bd-tile {
+  position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; box-sizing: border-box; border-radius: 10px;
+  background: var(--ambience-tile-bg); border: 1px solid var(--ambience-line-strong); color: var(--muted); box-shadow: var(--ambience-tile-shadow);
+  font-family: var(--font-mono); font-size: 10px; font-weight: 500; display: flex; align-items: center; justify-content: center;
+}
+.bd-dot { position: absolute; left: -2px; top: -2px; width: 4px; height: 4px; border-radius: 50%; background: var(--ambience-dim); }
+.bd-dot[data-accent] { left: -3px; top: -3px; width: 6px; height: 6px; background: var(--bd-tint); box-shadow: 0 0 10px 2px color-mix(in oklab, var(--bd-tint) 50%, transparent); }
+.bd-grain { position: absolute; inset: 0; width: 100%; height: 100%; opacity: var(--ambience-grain); mix-blend-mode: var(--ambience-blend); }
+.bd-fade { position: absolute; inset: auto 0 0 0; height: 45%; background: linear-gradient(to bottom, transparent, var(--bg)); }
+
+@media (prefers-reduced-motion: reduce) { .bd :is(.bd-halo, .bd-comet, .bd-spin) { animation: none !important; } }
+:root[data-motion="none"] .bd :is(.bd-halo, .bd-comet, .bd-spin) { animation: none !important; }

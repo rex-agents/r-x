@@ -12,13 +12,14 @@
      .m-toast-in    a toast or notification arriving: 420ms rise and fade
 
    Everything stops under prefers-reduced-motion and on themes with motion "none"
-   (data-motion="none" on the root). Older copies of these loops still live in presence.css,
-   signals.css and home.css; their owners move onto these. */
+   (data-motion="none" on the root). presence.css, signals.css and the Backdrop use these
+   keyframes (motion-glow, motion-ping, …) directly; --ping-color, --ping-size and --ping-glow
+   (a steady shadow kept under the ring, e.g. the lead's glow) tune the ping. */
 
 @keyframes motion-glow { 0%, 100% { opacity: .8; } 50% { opacity: 1; } }
 @keyframes motion-ping {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ping-color, var(--needs)) 60%, transparent); }
-  100% { box-shadow: 0 0 0 var(--ping-size, 8px) transparent; }
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ping-color, var(--needs)) 60%, transparent), var(--ping-glow, 0 0 0 0 transparent); }
+  100% { box-shadow: 0 0 0 var(--ping-size, 8px) transparent, var(--ping-glow, 0 0 0 0 transparent); }
 }
 @keyframes motion-spin { to { transform: rotate(360deg); } }
 @keyframes motion-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }

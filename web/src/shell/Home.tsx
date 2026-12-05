@@ -16,6 +16,7 @@ import { runAgent, useAgentRun } from "../app/agentRun";
 import { applySetup, setApp, useApp } from "../app/store";
 import { leadOf, sendToLead } from "../blocks/history";
 import { motionOK } from "../ds/motion";
+import { Backdrop } from "../ds/backdrop";
 import { STARTERS, SUGGESTIONS, type WorkspaceDef } from "./setup";
 import { showHome } from "./homeState";
 import { openLead } from "./LeadCorner";
@@ -169,7 +170,7 @@ export function Home({ onOpenBlock, onNewWorkspace, design = false, onDesigned }
 
   return (
     <div className="home">
-      <Backdrop glyphs={workspaces.map((w) => w.glyph)} />
+      <Backdrop kind="orbit" glyphs={workspaces.map((w) => w.glyph)} center="calc(18vh + 178px)" />
       <header className="home-head">
         <svg className="home-mark" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3.5" /></svg>
         <div className="home-head-actions">
@@ -296,56 +297,6 @@ export function Home({ onOpenBlock, onNewWorkspace, design = false, onDesigned }
         {design ? <span><kbd>↵</kbd> design it</span> : <span><kbd>@</kbd> open a workspace</span>}
         <span><kbd>scroll</kbd> more ideas</span>
       </footer>
-    </div>
-  );
-}
-
-// ---------- The backdrop: a dot grid, a breathing halo and orbits with your workspaces on them ----------
-
-type Body = { angle: number; dot?: "accent" | "dim"; tile?: true };
-const ORBITS: { size: number; dur: number; reverse: boolean; dashed: boolean; delay: number; bodies: Body[] }[] = [
-  { size: 640, dur: 90, reverse: false, dashed: false, delay: -20, bodies: [{ angle: 40, dot: "accent" }, { angle: 215, dot: "dim" }] },
-  { size: 960, dur: 150, reverse: true, dashed: true, delay: -60, bodies: [{ angle: 70, tile: true }, { angle: 190, tile: true }, { angle: 300, tile: true }] },
-  { size: 1340, dur: 220, reverse: false, dashed: false, delay: -110, bodies: [{ angle: 20, tile: true }, { angle: 130, dot: "accent" }, { angle: 245, tile: true }, { angle: 330, tile: true }] },
-  { size: 1800, dur: 320, reverse: true, dashed: false, delay: -40, bodies: [{ angle: 160, dot: "dim" }, { angle: 285, dot: "accent" }] },
-];
-
-/** Decorative: hidden from assistive tech. Tiles carry your workspaces' glyphs; spare slots are dots. */
-function Backdrop({ glyphs }: { glyphs: string[] }) {
-  let next = 0;
-  return (
-    <div className="home-void" aria-hidden="true">
-      <div className="home-grid" />
-      <div className="home-center">
-        <div className="home-halo" />
-        <div className="home-ring" />
-        <div className="home-comet" />
-        {ORBITS.map((o, oi) => {
-          const box = { left: -o.size / 2, top: -o.size / 2, width: o.size, height: o.size } as CSSProperties;
-          const spin = { ...box, animationDuration: `${o.dur}s`, animationDelay: `${o.delay}s`, animationDirection: o.reverse ? "reverse" : "normal" } as CSSProperties;
-          return (
-            <div key={oi}>
-              <div className="home-orbit" data-dashed={o.dashed || undefined} style={box} />
-              <div className="home-spin" style={spin}>
-                {o.bodies.map((b, bi) => {
-                  const glyph = b.tile ? glyphs[next++] : undefined;
-                  return (
-                    <div key={bi} className="home-body" style={{ transform: `rotate(${b.angle}deg) translateY(-${o.size / 2}px)` }}>
-                      <div style={{ transform: `rotate(${-b.angle}deg)` }}>
-                        <div className="home-spin home-unspin" style={{ animationDuration: `${o.dur}s`, animationDelay: `${o.delay}s`, animationDirection: o.reverse ? "normal" : "reverse" }}>
-                          {glyph ? <div className="home-orbit-tile" style={{ opacity: oi > 1 ? 0.7 : 0.9 }}>{glyph}</div>
-                            : <div className="home-orbit-dot" data-accent={b.dot !== "dim" || undefined} />}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      <svg className="home-grain"><filter id="home-grain"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" stitchTiles="stitch" /><feColorMatrix type="saturate" values="0" /></filter><rect width="100%" height="100%" filter="url(#home-grain)" /></svg>
     </div>
   );
 }

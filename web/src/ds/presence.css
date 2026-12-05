@@ -21,16 +21,16 @@
   --lead-you-line: color-mix(in srgb, var(--lead-you) 28%, transparent);
 }
 
-@keyframes lead-ping { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--lead) 55%, transparent), var(--lead-glow); } 100% { box-shadow: 0 0 0 9px transparent, var(--lead-glow); } }
-@keyframes lead-ping-needs { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--lead-needs) 60%, transparent); } 100% { box-shadow: 0 0 0 9px transparent; } }
-@keyframes lead-glow { 0%, 100% { opacity: .8; } 50% { opacity: 1; } }
-@keyframes lead-spin { to { transform: rotate(360deg); } }
+
+
+
+
 
 .lead-dot { --d: 12px; position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--d); height: var(--d); vertical-align: middle; }
 .lead-dot-core { width: 100%; height: 100%; border-radius: 50%; background: var(--lead); box-shadow: var(--lead-glow); }
-.lead-dot[data-state="ready"] .lead-dot-core { animation: lead-glow 3.6s ease-in-out infinite; }
-.lead-dot[data-state="listening"] .lead-dot-core { animation: lead-ping 1.8s ease-out infinite; }
-.lead-dot[data-state="needs"] .lead-dot-core { background: var(--lead-needs); box-shadow: none; animation: lead-ping-needs 1.4s ease-out infinite; }
+.lead-dot[data-state="ready"] .lead-dot-core { animation: motion-glow 3.6s ease-in-out infinite; }
+.lead-dot[data-state="listening"] .lead-dot-core { --ping-color: var(--lead); --ping-size: 9px; --ping-glow: var(--lead-glow); animation: motion-ping 1.8s ease-out infinite; }
+.lead-dot[data-state="needs"] .lead-dot-core { background: var(--lead-needs); box-shadow: none; --ping-color: var(--lead-needs); --ping-size: 9px; animation: motion-ping 1.4s ease-out infinite; }
 .lead-dot[data-state="asleep"] .lead-dot-core { box-sizing: border-box; background: transparent; border: 1.5px solid var(--lead-ring); box-shadow: none; }
 /* Thinking and working: the dot sits in a ring twice its size. */
 .lead-dot[data-state="thinking"], .lead-dot[data-state="working"] { width: calc(var(--d) * 2); height: calc(var(--d) * 2); }
@@ -40,9 +40,9 @@
   background: conic-gradient(from 0deg, transparent 0deg, transparent 200deg, var(--lead) 360deg);
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
   mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
-  animation: lead-spin 1.6s linear infinite;
+  animation: motion-spin 1.6s linear infinite;
 }
-.lead-dot[data-state="working"] .lead-dot-ring { box-sizing: border-box; border: 1.5px dashed var(--lead-ring); animation: lead-spin 6s linear infinite; }
+.lead-dot[data-state="working"] .lead-dot-ring { box-sizing: border-box; border: 1.5px dashed var(--lead-ring); animation: motion-spin 6s linear infinite; }
 
 .helper-dot { --d: 8px; display: inline-block; flex: none; box-sizing: border-box; width: var(--d); height: var(--d); border-radius: 50%; border: 1.5px solid var(--lead-text); }
 
