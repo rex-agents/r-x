@@ -148,7 +148,11 @@ func (t *Renderer) Card(l Link, info authapi.AgentLink, known bool, w int, sel b
 	default:
 		pill = t.statusPill(info.Status)
 	}
-	head := lipgloss.NewStyle().Foreground(Violet).Render(KindIcon(kind)+" "+kind) + "  "
+	label := kind
+	if kind == "worker" { // a thread of its own (one a manager or the lead started, too): never a sub-agent
+		label = "thread"
+	}
+	head := lipgloss.NewStyle().Foreground(Violet).Render(KindIcon(kind)+" "+label) + "  "
 	tw := inner - lipgloss.Width(head) - lipgloss.Width(pill) - 2
 	tst := StBold
 	if dead {

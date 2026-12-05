@@ -65,7 +65,7 @@ func workspaceDie(err any) {
 
 func runWorkspace(args []string) {
 	usage := usageLine("workspace")
-	label := ""
+	label, dry, wsName, wait := "", false, "", true
 	var rest []string
 	for i := 0; i < len(args); i++ {
 		switch a := args[i]; a {
@@ -74,6 +74,16 @@ func runWorkspace(args []string) {
 			return
 		case "--catalog":
 			rest = append([]string{"--catalog"}, rest...)
+		case "--dry-run", "-n":
+			dry = true
+		case "--no-wait":
+			wait = false
+		case "-w", "--workspace":
+			i++
+			if i >= len(args) {
+				usageExit(usage)
+			}
+			wsName = args[i]
 		case "-m", "--label":
 			i++
 			if i >= len(args) {
@@ -175,7 +185,7 @@ func runWorkspace(args []string) {
 		if !json.Valid(b) {
 			workspaceDie("that isn't valid JSON")
 		}
-		resp, code, err := workspaceCall("POST", nil, map[string]any{"setup": json.RawMessage(b), "label": label})
+		resp, code, err := workspaceCall("POST", nil, map[string]any{"setup": json.RawMessage(b), "label": label, "dryRun": dry})
 		if err != nil {
 			workspaceDie(err)
 		}
@@ -183,6 +193,10 @@ func runWorkspace(args []string) {
 		case 200:
 			var out struct{ Version int }
 			json.Unmarshal(resp, &out)
+			if dry {
+				fmt.Println("valid: rux workspace set without --dry-run applies it")
+				return
+			}
 			fmt.Printf("applied as version %d: the user's app changes now, and they can undo it\n", out.Version)
 		case 422:
 			var out struct{ Problems []string }
@@ -195,6 +209,11 @@ func runWorkspace(args []string) {
 		default:
 			workspaceDie(strings.TrimSpace(string(resp)))
 		}
+	case "design":
+		if len(rest) < 2 {
+			usageExit(usage)
+		}
+		workspaceDesign(strings.Join(rest[1:], " "), wsName, wait)
 	default:
 		usageExit(usage)
 	}
@@ -209,3 +228,44 @@ change is a version they can undo (rux workspace history, undo, redo, restore N)
 The reference below is the app composer's own brief: the same format, blocks and rules.
 ----------------------------------------------------------------------------------------------
 `
+
+// workspaceDesign asks the app's composer for a change (next_design.go) and, with wait, prints
+// its answer when it's done.
+func workspaceDesign(prompt, ws string, wait bool) {
+	b, code, err := workspaceCall("POST", nil, map[string]any{"design": map[string]any{"prompt": prompt, "workspace": ws}})
+	if err != nil || code != 202 {
+		workspaceDie(cmpOr(strings.TrimSpace(string(b)), fmt.Sprint(err)))
+	}
+	var start struct{ Conversation string }
+	json.Unmarshal(b, &start)
+	if !wait {
+		fmt.Printf("the composer is working on it (conversation %s); rux workspace history shows the result\n", start.Conversation)
+		return
+	}
+	deadline := time.Now().Add(composeTimeout + 30*time.Second)
+	for time.Now().Before(deadline) {
+		time.Sleep(2 * time.Second)
+		b, code, err := workspaceCall("GET", url.Values{"design": {start.Conversation}}, nil)
+		if err != nil || code != 200 {
+			continue
+		}
+		var c designConv
+		json.Unmarshal(b, &c)
+		if c.Status == "composing" || len(c.Turns) == 0 {
+			continue
+		}
+		t := c.Turns[len(c.Turns)-1]
+		if t.Error != "" {
+			workspaceDie("the composer failed: " + t.Error)
+		}
+		fmt.Println(t.Text)
+		for _, p := range t.Problems {
+			fmt.Println("  repaired:", p)
+		}
+		if t.Version > 0 {
+			fmt.Printf("applied as version %d (scope %s); the user can undo it\n", t.Version, t.Scope)
+		}
+		return
+	}
+	workspaceDie("the composer took too long")
+}

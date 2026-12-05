@@ -27,7 +27,13 @@ func Main(version string, args []string) int {
 	os.Args = append([]string{"rux"}, args...)
 	switch {
 	case len(args) == 0:
-		tuiFn()
+		// RUX_TUI=next opens tui-next as bare rux (rux --classic still opens this TUI); the
+		// default stays the classic TUI until tui-next has all of its screens.
+		if os.Getenv("RUX_TUI") == "next" {
+			nextTUIFn(nil)
+		} else {
+			tuiFn()
+		}
 		return 0
 	case isHelpFlag(args[0]):
 		return rootCmd.helpPath(args[1:])
@@ -56,6 +62,7 @@ func isTTY(w io.Writer) bool {
 var (
 	tuiFn       = runAuthorityTUI
 	simpleTUIFn = runSimpleTUI
+	nextTUIFn   = runNextTUI
 	agentChatFn = runAgentChatCmd
 	agentCmdFn  = runAgentCmd
 )

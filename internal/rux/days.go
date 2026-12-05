@@ -226,8 +226,8 @@ func buildDays(in []dayThreadInput, leads map[string]*authapi.DayLead, projects 
 		if boss(s.Kind) {
 			continue
 		}
-		if p, ok := byID[s.Parent]; ok && !boss(p.Kind) {
-			continue // a thread's sub-agent: it shows under that thread
+		if p, ok := byID[s.Parent]; ok && !boss(p.Kind) && !s.Worker {
+			continue // a task's agent: it shows under that task
 		}
 		for date, last := range activeDays(x.created, x.updated, x.acts, loc) {
 			if date > today {

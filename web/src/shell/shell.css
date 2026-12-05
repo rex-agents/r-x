@@ -169,7 +169,7 @@ html[data-preview="tablet"] .app { max-width: 1180px; margin: 0 auto; border-inl
 html[data-preview] body { background: var(--surface-2); }
 /* TVs: seen from across the room and driven by a remote, so focus must be unmistakable. */
 html[data-device="tv"] { --touch: 56px; --focus-ring: 0 0 0 3px var(--bg), 0 0 0 7px var(--focus); }
-html[data-device="tv"] :focus-visible { transform: scale(1.02); transition: transform var(--dur) var(--ease); }
+html[data-device="tv"] :focus-visible:not(.tv-screen *) { transform: scale(1.02); transition: transform var(--dur) var(--ease); }
 
 /* ---------- Command bar: asking the agent ---------- */
 .cmd-input[data-mode="ask"] .ds-textarea { min-height: calc(var(--control) * 2.6); max-height: 45vh; }

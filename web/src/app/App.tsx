@@ -5,18 +5,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DockviewApi } from "dockview-react";
 import { ActionProvider, Renderer, StateProvider, VisibilityProvider } from "@json-render/react";
 import { applyTheme, DEVICE_THEME, mergeTheme, resolveTheme } from "../ds/theme";
+import { useRootSizeClass } from "../ds/sizeClass";
 import { Button, Spinner } from "../ds/components";
 import { Icon } from "../ds/icons";
 import { registry, handlers } from "../render/registry";
 import { setShellHandlers } from "../render/actions";
 import { CommandBar } from "../shell/CommandBar";
 import { Onboarding } from "../shell/Onboarding";
-import { forDevice, layoutPanels, type Device } from "../shell/setup";
+import { forDevice, layoutPanels, tvFullScreenPanel, type Device } from "../shell/setup";
+import { TvFullScreenContext } from "../blocks/tv";
 import { layoutKey, openBlockIn, Workspace } from "../shell/Workspace";
 import { ThemedArea } from "../shell/workspaceTheme";
 import { getDevice, previewDevice, useDevice } from "./device";
 import { PanelContext } from "../shell/panelContext";
-import { dismissRun, runAgent, useAgentRun } from "./agentRun";
+import { dismissRun, newConversation, runAgent, useAgentRun } from "./agentRun";
 import { startLiveSampler, useThreads } from "./api";
 import { authorName, commit, getApp, redo, setApp, startWorkspaceSync, uiState, undo, useApp } from "./store";
 
@@ -30,7 +32,9 @@ function useMedia(q: string) {
 function useThemeEffect(device: Device) {
   const theme = useApp((s) => s.theme);
   const more = useMedia("(prefers-contrast: more)");
-  useEffect(() => { applyTheme(resolveTheme(mergeTheme(theme, DEVICE_THEME[device]), { moreContrast: more })); }, [theme, more, device]);
+  const prefersDark = useMedia("(prefers-color-scheme: dark)");
+  useRootSizeClass();
+  useEffect(() => { applyTheme(resolveTheme(mergeTheme(theme, DEVICE_THEME[device]), { moreContrast: more, prefersDark })); }, [theme, more, device, prefersDark]);
 }
 
 function RunToast() {
@@ -45,11 +49,13 @@ function RunToast() {
         <strong>{busy ? (run.status === "repairing" ? "Fixing the agent's answer…" : "Composing your interface…") : run.status === "error" ? "The agent couldn't do that"
           : run.scope === "bar" ? "Top bar updated" : run.scope === "workspace" ? `${activeName ?? "Workspace"} updated` : "Interface updated"}</strong>
         <span>{busy ? run.prompt : run.status === "error" ? run.error : run.summary}</span>
+        {!busy && run.turns > 1 && <span className="toast-meta">{run.turns} requests in this conversation: the next one follows on.</span>}
         {run.status === "done" && run.problems.length > 0 && <details><summary>{run.problems.length} thing(s) fixed up</summary><ul>{run.problems.map((p, i) => <li key={i}>{p}</li>)}</ul></details>}
       </div>
       {!busy && (<>
         {run.status === "done" && <Button size="sm" variant="ghost" icon="undo" onPress={() => { undo(); dismissRun(); }}>Undo</Button>}
         {run.status === "error" && run.prompt && <Button size="sm" onPress={() => runAgent(run.prompt!, { scope: run.choice })}>Retry</Button>}
+        {run.conversation && <Button size="sm" variant="ghost" icon="plus" onPress={newConversation}>New conversation</Button>}
         <Button size="sm" variant="ghost" icon="close" label="Dismiss" onPress={dismissRun} />
       </>)}
     </div>
@@ -141,7 +147,23 @@ function MobileWorkspace() {
   );
 }
 
-const DEVICE_NAMES: Record<Device, string> = { phone: "phone", tablet: "tablet", desktop: "desktop", tv: "TV" };
+/** TVs: a TV design that is one TVScreen fills the screen, with no top bar, tabs or panel headers (tvOS HIG). ⌘K still works. */
+function TvFullScreen({ panelId }: { panelId: string }) {
+  const base = useApp((s) => s.workspaces.find((w) => w.id === s.active) ?? s.workspaces[0]);
+  const def = base ? forDevice(base, "tv").panels[panelId] : undefined;
+  if (!base || !def) return null;
+  return (
+    <div className="app tv-app">
+      <ThemedArea ws={base} device="tv" className="tv-main" id="main" aria-label={base.name}>
+        <TvFullScreenContext.Provider value={true}>
+          <PanelContext.Provider value={{ workspaceId: base.id, panelId }}><Renderer key={base.id + panelId} spec={def.spec} registry={registry} /></PanelContext.Provider>
+        </TvFullScreenContext.Provider>
+      </ThemedArea>
+    </div>
+  );
+}
+
+const DEVICE_NAMES: Record<Device, string> = { phone: "phone", tablet: "tablet", desktop: "desktop", tv: "TV", terminal: "terminal" };
 
 /** While previewing another device, say so, with a way back. */
 function PreviewChip() {
@@ -166,6 +188,7 @@ export function App() {
   const [cmd, setCmd] = useState(false);
   const [setup, setSetup] = useState(false);
   const narrow = device === "phone";
+  const tvPanel = device === "tv" && active ? tvFullScreenPanel(active) : null;
   const dock = useRef<DockviewApi | null>(null);
   const actionHandlers = useMemo(() => handlers(() => undefined, () => uiState.getSnapshot()), []);
 
@@ -215,6 +238,8 @@ export function App() {
           <a className="skip-link" href="#main">Skip to content</a>
           {!onboarded || setup ? (
             <Onboarding onDone={() => setSetup(false)} />
+          ) : tvPanel ? (
+            <TvFullScreen panelId={tvPanel} />
           ) : (
             <div className="app">
               <header className="topbar">

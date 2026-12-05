@@ -82,6 +82,26 @@ func TestMainDispatch(t *testing.T) {
 	}
 }
 
+// TestTUISwitch: RUX_TUI=next makes bare rux open tui-next; rux --classic always opens the
+// classic TUI.
+func TestTUISwitch(t *testing.T) {
+	got, _ := stubEntryPoints(t)
+	sNext := nextTUIFn
+	t.Cleanup(func() { nextTUIFn = sNext })
+	nextTUIFn = func(a []string) { *got = "next" }
+	t.Setenv("RUX_TUI", "next")
+	for args, want := range map[string]string{"": "next", "--classic": "tui", "--next": "next"} {
+		*got = ""
+		var a []string
+		if args != "" {
+			a = []string{args}
+		}
+		if _, _, code := runMain(t, a...); code != 0 || *got != want {
+			t.Errorf("RUX_TUI=next rux %q → %q, want %q", args, *got, want)
+		}
+	}
+}
+
 // TestHarnessRoutesGone: rux PROMPT and rux --model were the harness; now they're unknown commands.
 func TestHarnessRoutesGone(t *testing.T) {
 	got, _ := stubEntryPoints(t)

@@ -162,13 +162,31 @@ An older member that sends no `nodes` simply contributes none.
 
 ## Threads on other authorities
 
-Any authority's web app, TUI and API read the threads that run on another authority of the pack, over the quorum link (`/quorum/proxy/`): the thread, its events and pages, assets and images, its sub-agents' events, and a task's agents, diffs, results, usage and timeline. **Acting on a thread is done on the authority that runs it**: messages, interrupts, answers, picks, budgets, sharing, archive, destroy and guest actions sent through another authority are refused with a message naming the one to use. The web app says so up front: on such a thread its message box is locked with "this thread runs on HOST · read it here, and open rux on HOST to message or act on it". Its menu actions, and the TUI, show the refusal's message. The owning authority can't tell its owner's request from a member's own, so it doesn't take either. What another authority answers is served as data, or sandboxed like the owning authority's own assets (and as a download unless it's an image, audio or video), without cookies.
+Any authority's web app, TUI and API read the threads that run on another authority of the pack, over the quorum link (`/quorum/proxy/`): the thread, its events and pages, assets and images, its sub-agents' events, and a task's agents, diffs, results, usage and timeline. What another authority answers is served as data, or sandboxed like the owning authority's own assets (and as a download unless it's an image, audio or video), without cookies.
 
-A sub-agent's wake-ups reach its parent on another authority only if that parent started it there, and a parent's tools reach only the sub-agents it started.
+**Acting on a thread is done on the authority that runs it, or on the pack leader.**
+
+- **On the pack leader**, the web app, TUI and API act on any member's thread as on their own: messages, interrupts, wake, sleep, restarting the guest, budgets, decisions and answers to a thread's questions, settings, archive and unarchive, and removing the guest. The leader sends each to the member that runs the thread (`/quorum/act/`), which carries it out. A project's manager or the lead on the leader reaches threads in its scope on other members with its tools (`send_message`, `interrupt_thread`, `remove_thread`, `read_thread`, `view_file`) the same way, over `/quorum/mcp`.
+- **On another member**, a thread on a third authority is read-only. Actions are refused with a message naming the owner and the leader: "Open rux on b, or on the pack leader a, to do that". The web app says so up front. On such a thread its message box is locked ("read-only · act on b or a"), and its menu and details card offer no actions. The TUI's composer is locked with the same hint. A manager's tool call gets an error that names both authorities.
+- **Only on the owner:** sharing a thread with a person, friends' feedback, reviews, native sessions, guest actions and deleting an archived thread for good.
+
+The member that runs the thread accepts an action from the leader only if all of these hold:
+
+- it's authenticated with the leader's own member credential on the quorum listener;
+- it carries the term the leader leads in (`X-Rux-Leader-Term`), and in the member's own raft that member is the leader in exactly that term. A term the pack has moved past is refused, so an authority that used to lead can't act. Before it forwards anything, the leader also confirms with a quorum of the pack that it still leads;
+- it's one of the actions above, on a thread that runs on the member.
+
+Each action, carried out or refused, is appended to `~/.rux/quorum-leader-acts.jsonl` on the member that runs the thread, and logged there. An entry records the time, the leader, the term, the thread, the action (`POST /api/threads/ID/archive`, or `mcp remove_thread` with the manager or lead it was for), the status, and any error.
+
+A tool call on another authority gives up after 15 seconds. The error names the authority and its quorum address, so one that's down or unreachable doesn't leave a manager waiting.
+
+A sub-agent's wake-ups reach its parent on another authority only if that parent started it there. A parent's tools reach only the sub-agents it started, wherever the parent runs.
 
 ## Trust between members
 
 Every member holds its own credential, and a member that runs modified code still can't read more than the vault host's policy allows it. It can't move leadership by asking, put words in another authority's threads, run work on another authority beyond a sandboxed thread of its own, or wake a thread that didn't start one of its sub-agents.
+
+The pack leader acts on members' threads for its user (see above). That doesn't add an authority you have to trust. The leader already decides membership, confirms every placement and can move the vault host, and leadership moves only when the operator runs `rux quorum promote`. A member takes these actions only from the leader its own raft follows, in that leader's current term, and only with the leader's own credential. So another member's credential, a guest's thread token, or a request relayed by a member can't get an action through. Neither can an authority that has stopped leading. The list of actions is fixed on the member, and every one is audited there.
 
 Raft itself trusts its voters to follow the protocol, so a member that runs modified code can disrupt elections. The leader decides membership: a leader that isn't yours could add members, which get the default allowance, or move the vault host, whose new host then takes the policy only from the old one (or from the pack's copy when the old one can't be reached). Leave such an authority out of the pack.
 

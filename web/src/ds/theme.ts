@@ -12,7 +12,7 @@ const font = z.enum(FONT_NAMES);
 
 export const themeSpecSchema = z.object({
   name: z.string().max(60).optional().describe("A short name for the theme"),
-  mode: z.enum(["dark", "light"]).optional().describe("Overall lightness; colors are derived to suit it"),
+  mode: z.enum(["dark", "light", "system"]).optional().describe("Overall lightness; colors are derived to suit it. system follows the device's light/dark setting (then omit background, surface and text, or they pin one look)"),
   colors: z.object({
     background: hex.optional().describe("The canvas behind everything"),
     surface: hex.optional().describe("Panels and cards; derived from background when omitted"),
@@ -90,11 +90,33 @@ export function floors(more: boolean) {
 const SERIES_LIGHT = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"];
 const SERIES_DARK = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#0ca30c", "#9085e9", "#e66767"];
 
-export function resolveTheme(spec: ThemeSpec, opts: { moreContrast?: boolean } = {}): ResolvedTheme {
+/** Apple-style text styles: [name, size relative to body, line height relative to size, weight]. Body is the theme's text size. */
+export const TEXT_STYLES = [
+  ["large-title", 34 / 17, 41 / 34, "heading"], ["title-1", 28 / 17, 34 / 28, "heading"], ["title-2", 22 / 17, 28 / 22, "heading"],
+  ["title-3", 20 / 17, 25 / 20, "heading"], ["headline", 1, 22 / 17, "600"], ["body", 1, 22 / 17, "body"],
+  ["callout", 16 / 17, 21 / 16, "body"], ["subheadline", 15 / 17, 20 / 15, "body"], ["footnote", 13 / 17, 18 / 13, "body"],
+  ["caption-1", 12 / 17, 16 / 12, "body"], ["caption-2", 11 / 17, 13 / 11, "body"],
+] as const;
+export type TextStyle = (typeof TEXT_STYLES)[number][0];
+
+/** px to rem against the browser's 16px default, so sizes follow the person's own font size. */
+const rem = (px: number) => `${(px / 16).toFixed(4)}rem`;
+
+export function resolveTheme(spec: ThemeSpec, opts: { moreContrast?: boolean; prefersDark?: boolean } = {}): ResolvedTheme {
   const fixes: ThemeFix[] = [];
   const checks: ResolvedTheme["checks"] = [];
   const f = floors(!!opts.moreContrast);
-  const c = spec.colors ?? {};
+  let c = spec.colors ?? {};
+  // System appearance: the device picks light or dark; seeds that pin the other look are dropped.
+  if (spec.mode === "system") {
+    const want = opts.prefersDark ? "dark" : "light";
+    const pinned = c.background ? parseHex(c.background) : null;
+    if (pinned && (toOklch(pinned).l < 0.6 ? "dark" : "light") !== want) {
+      fixes.push({ token: "mode", message: `system appearance is ${want}; the ${want === "dark" ? "light" : "dark"} background, surface and text were set aside` });
+      c = { ...c, background: undefined, surface: undefined, text: undefined, muted: undefined };
+    }
+    spec = { ...spec, mode: want };
+  }
   const seed = (v: string | undefined, d: string, token: string): RGB => {
     if (v && !parseHex(v)) fixes.push({ token, message: `"${v}" isn't a hex color; used the default` });
     return parseHex(v ?? "") ?? parseHex(d)!;
@@ -102,7 +124,7 @@ export function resolveTheme(spec: ThemeSpec, opts: { moreContrast?: boolean } =
 
   // Mode follows the background when one is given, else the stated mode, else dark.
   const bgSeed = c.background ? parseHex(c.background) : null;
-  const mode: "dark" | "light" = bgSeed ? (toOklch(bgSeed).l < 0.6 ? "dark" : "light") : spec.mode ?? "dark";
+  const mode: "dark" | "light" = bgSeed ? (toOklch(bgSeed).l < 0.6 ? "dark" : "light") : spec.mode === "light" ? "light" : "dark";
   if (bgSeed && spec.mode && spec.mode !== mode) fixes.push({ token: "mode", message: `background reads as ${mode}, so mode is ${mode}` });
   const dark = mode === "dark";
 
@@ -139,6 +161,13 @@ export function resolveTheme(spec: ThemeSpec, opts: { moreContrast?: boolean } =
   const info = status("info", dark ? "#6cc4ff" : "#0b6bcb");
   const border = mix(surface, text, dark ? 0.16 : 0.14);
   const borderStrong = mix(surface, text, dark ? 0.3 : 0.28);
+  const more = !!opts.moreContrast;
+  // Semantic roles (Apple's dynamic system colors, derived from this theme's seeds).
+  const label2 = muted;
+  const label3 = pass("label3", mix(text, bg, more ? 0.4 : 0.52), [bg, surface], f.ui, "tertiary label contrast");
+  const groupedBg = dark ? bg : withLightness(bg, toOklch(bg).l - 0.03);
+  const groupedCell = dark ? surface : withLightness(bg, Math.min(1, toOklch(bg).l + 0.03));
+  const elevated = withLightness(surface, toOklch(surface).l + (dark ? 0.03 : 0));
 
   // Type and shape dials, clamped.
   const t = spec.type ?? {};
@@ -177,12 +206,23 @@ export function resolveTheme(spec: ThemeSpec, opts: { moreContrast?: boolean } =
     "--border": toHex(border), "--border-strong": toHex(borderStrong),
     "--hover": rgba(text, dark ? 0.07 : 0.05), "--press": rgba(text, dark ? 0.12 : 0.09),
     "--focus": toHex(accent),
+    // Semantic roles: labels by emphasis, fills by size of the thing filled, separators, grouped backgrounds.
+    "--label": toHex(text), "--label-secondary": toHex(label2), "--label-tertiary": toHex(label3), "--label-quaternary": rgba(text, dark ? 0.28 : 0.24),
+    "--fill": rgba(text, dark ? 0.2 : 0.14), "--fill-secondary": rgba(text, dark ? 0.16 : 0.1), "--fill-tertiary": rgba(text, dark ? 0.12 : 0.07), "--fill-quaternary": rgba(text, dark ? 0.08 : 0.045),
+    "--separator": more ? toHex(borderStrong) : rgba(text, dark ? 0.16 : 0.13), "--separator-opaque": toHex(more ? borderStrong : border),
+    "--bg-grouped": toHex(groupedBg), "--bg-grouped-cell": toHex(groupedCell), "--bg-elevated": toHex(elevated),
+    "--tint": toHex(accent), "--link": toHex(accent), "--placeholder": toHex(label3), "--destructive": toHex(danger),
     "--font-sans": fontStack(fs), "--font-display": fontStack(fd), "--font-mono": fontStack(fm),
-    "--text-size": `${size}px`, "--line": String(lineHeight), "--weight": String(weight),
+    "--text-size": rem(size), "--line": String(lineHeight), "--weight": String(weight),
     "--weight-heading": String(headingWeight), "--tracking": `${tracking}em`,
     "--heading-case": t.headingCase ?? "none",
-    "--step-1": `${(size * scale).toFixed(2)}px`, "--step-2": `${(size * scale ** 2).toFixed(2)}px`,
-    "--step-3": `${(size * scale ** 3).toFixed(2)}px`, "--step--1": `${Math.max(12, size / scale).toFixed(2)}px`,
+    "--step-1": rem(size * scale), "--step-2": rem(size * scale ** 2),
+    "--step-3": rem(size * scale ** 3), "--step--1": rem(Math.max(12, size / scale)),
+    // Text styles in rem: they grow with the person's preferred text size, like Dynamic Type.
+    ...Object.fromEntries(TEXT_STYLES.flatMap(([name, k, lh, w]) => [
+      [`--ts-${name}`, rem(Math.max(11, size * k))], [`--ts-${name}-line`, lh.toFixed(3)],
+      [`--ts-${name}-weight`, w === "heading" ? String(headingWeight) : w === "body" ? String(weight) : w],
+    ])),
     "--radius": `${radius}px`, "--radius-sm": `${Math.round(radius * 0.6)}px`, "--radius-lg": `${Math.round(radius * 1.5)}px`,
     "--bw": `${borderWidth}px`, "--gap": `${gap}px`,
     "--u": `${unit}px`, "--control": `${control}px`,
@@ -191,6 +231,11 @@ export function resolveTheme(spec: ThemeSpec, opts: { moreContrast?: boolean } =
     // Vibrancy for sidebars: a translucent, blurred material; flat themes (elevation 0) get a solid one.
     "--material": elevation ? `color-mix(in oklab, ${toHex(surface)} 74%, transparent)` : toHex(surface2),
     "--material-blur": elevation ? "24px" : "0px",
+    // Materials, thinnest to thickest, plus chrome for bars. Flat themes get solid fills.
+    ...Object.fromEntries(([["ultrathin", 45, 12], ["thin", 62, 18], ["regular", 74, 24], ["thick", 86, 30], ["chrome", 80, 20]] as const).map(([n, pct, blur]) => [
+      [`--material-${n}`, elevation ? `color-mix(in oklab, ${toHex(n === "chrome" ? bg : surface)} ${pct}%, transparent)` : toHex(n === "chrome" ? bg : surface)],
+      [`--material-${n}-blur`, elevation ? `${blur}px` : "0px"],
+    ]).flat()),
     "--dur": motion === "none" ? "0ms" : motion === "lively" ? "220ms" : "140ms",
     "--ease": motion === "lively" ? "cubic-bezier(.2,.9,.25,1.15)" : "cubic-bezier(.2,.7,.2,1)",
     "color-scheme": mode,
@@ -207,7 +252,7 @@ export function loadThemeFonts(spec: ThemeSpec) {
 
 /** What each kind of screen gets on top of the theme unless a design says otherwise: TVs are read
  *  from across the room, so bigger type and roomier controls. */
-export const DEVICE_THEME: Partial<Record<"phone" | "tablet" | "desktop" | "tv", ThemeSpec>> = {
+export const DEVICE_THEME: Partial<Record<"phone" | "tablet" | "desktop" | "tv" | "terminal", ThemeSpec>> = {
   tv: { type: { size: 20, lineHeight: 1.45 }, density: "comfortable" },
 };
 
@@ -215,6 +260,7 @@ export const DEVICE_THEME: Partial<Record<"phone" | "tablet" | "desktop" | "tv",
 export function applyTheme(t: ResolvedTheme, el: HTMLElement = document.documentElement) {
   for (const [k, v] of Object.entries(t.vars)) el.style.setProperty(k, v);
   el.dataset.mode = t.mode;
+  el.dataset.motion = t.spec.motion ?? "subtle";
   const meta = document.querySelector('meta[name="theme-color"]') ?? Object.assign(document.createElement("meta"), { name: "theme-color" });
   meta.setAttribute("content", t.vars["--bg"]);
   if (!meta.parentNode) document.head.appendChild(meta);

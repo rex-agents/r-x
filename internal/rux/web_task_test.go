@@ -625,11 +625,9 @@ func TestWebPhoneWorkNavigation(t *testing.T) {
 	p.wait("the details toggle is the final Work toolbar action", `document.querySelector("#work-thread-tools").lastElementChild.matches(".work-details-toggle[aria-expanded=true]")`)
 	p.b.eval(`requestAnimationFrame(() => requestAnimationFrame(() => { window.openDetailsPainted = true; }))`, nil)
 	p.wait("painted open inspector", `window.openDetailsPainted`)
-	p.wait("Archived directly above the sidebar footer", `document.querySelector(".work-archived").nextElementSibling.matches(".daily-sidebar-footer") &&
-		!document.querySelector("#toptools input[type=checkbox]")`)
-	p.b.eval(`document.querySelector(".work-archived input").click()`, nil)
-	p.wait("the sidebar toggle stays checked after redraw", `document.querySelector(".work-archived input").checked`)
-	p.b.eval(`document.querySelector(".work-archived input").click()`, nil)
+	p.wait("no Archived toggle: the body sits right above the sidebar footer", `!document.querySelector(".work-archived") &&
+		document.querySelector(".pack-main .pack-body").nextElementSibling.matches(".daily-sidebar-footer") &&
+		!document.querySelector(".pack-main input[type=checkbox], #toptools input[type=checkbox]")`)
 	p.shot("desktop-details-open.png")
 	p.b.eval(`document.querySelector("#top .work-details-toggle").click()`, nil)
 	p.wait("the thread inspector collapses and the chat fills its column", `(() => {
@@ -811,10 +809,11 @@ func managerDemo(t *testing.T) *server {
 	mgr := mk(threadMeta{ID: "M", Kind: "manager", Title: "acme/shop", Branch: "main", Model: "opus", Effort: "high", Guest: "rux-mgr-acme",
 		Runtime: "container", CPUs: 4, Memory: "8G", Status: "idle", Created: now.Add(-time.Hour), Accounts: map[string]string{"anthropic": "work"},
 		Budget: &authapi.Budget{USD: 5}})
-	mk(threadMeta{ID: "W1", Title: "Fix the checkout totals", Parent: "M", Model: "opus", Status: "running", Created: now.Add(-30 * time.Minute)})
-	mk(threadMeta{ID: "W2", Title: "Update the price fixtures", Parent: "M", Model: "opus", Status: "idle", Created: now.Add(-20 * time.Minute)})
+	mk(threadMeta{ID: "W1", Title: "Fix the checkout totals", Parent: "M", Worker: true, Model: "opus", Status: "running", Created: now.Add(-30 * time.Minute)})
+	// W2 is a thread an older build's manager started with an agent name: still a thread, not an agent.
+	mk(threadMeta{ID: "W2", Title: "Update the price fixtures", Parent: "M", Name: "fixtures", Model: "opus", Status: "idle", Created: now.Add(-20 * time.Minute)})
 	appendAt(mgr, now.Add(-50*time.Minute), `{"type":"rux_user","text":"Fix the totals and update the fixtures."}`)
-	appendAt(mgr, now.Add(-49*time.Minute), `{"type":"assistant","message":{"content":[{"type":"text","text":"I've started two workers: one on the totals, one on the fixtures."}]}}`)
+	appendAt(mgr, now.Add(-49*time.Minute), `{"type":"assistant","message":{"content":[{"type":"text","text":"I've started two threads: [the totals](rux:thread/W1) and [the fixtures](rux:thread/M/fixtures)."}]}}`)
 	appendAt(mgr, now.Add(-48*time.Minute), `{"type":"result","subtype":"success","duration_ms":60000,"total_cost_usd":0.37,"usage":{"input_tokens":12000,"output_tokens":3000}}`)
 	for _, ev := range []string{
 		`{"type":"rux_asset","name":"plan.md","url":"/api/threads/M/assets/plan.md","mime":"text/markdown","size":2048,"caption":"the plan"}`,
@@ -832,7 +831,8 @@ func managerDemo(t *testing.T) *server {
 
 // The project manager's chat has a thread's details panel: the same toggle at the end of the Work
 // toolbar, the same collapse state and, on a phone, the same ⓘ sheet; it shows what the manager
-// runs, where, what it spent, its workers, what's queued and shared, and its actions.
+// runs, where, what it spent, what's queued and shared, and its actions. It doesn't list the threads
+// the manager started: they're in the sidebar.
 func TestWebManagerDetails(t *testing.T) {
 	s := managerDemo(t)
 	app, _ := s.routes()
@@ -843,12 +843,17 @@ func TestWebManagerDetails(t *testing.T) {
 		const text = card.innerText;
 		return ["acme/shop · manager", "opus · effort high", "claude-code", "work", "rux-mgr-acme", "container", "4 CPUs · 8G", "main",
 			"1 message waiting", "plan.md", "restart manager", "No reviews yet"].every(s => text.includes(s)) &&
-			card.querySelectorAll("section[aria-label=Workers] a").length === 2 &&
-			card.querySelector("section[aria-label=Workers] a").textContent.includes("Fix the checkout totals") &&
+			!card.querySelector("section[aria-label='Threads it started'], section[aria-label=Agents], section[aria-label=Workers], section[aria-label=Sub-agents], a[href*='/a/'], a[href*='/s/'], a[href^='#/t/W']") &&
+			!text.includes("with its") &&
 			!!card.querySelector(".akv") && card.querySelector(".akv").innerText.includes("budget") &&
 			card.getBoundingClientRect().left >= doc.querySelector("#main").getBoundingClientRect().right - 1;
 	})()`)
 	p.wait("the details toggle is the final Work toolbar action", `document.querySelector("#work-thread-tools").lastElementChild.matches(".work-details-toggle[aria-expanded=true][aria-label='Collapse manager details']")`)
+	p.wait("the manager's links to its threads are thread cards", `(() => {
+		const doc = document.querySelector(".apanel-f")?.contentDocument, cards = [...(doc?.querySelectorAll("#main .alink") || [])];
+		return cards.length === 2 && cards.every(c => c.querySelector(".al-k")?.textContent === "thread" && c.getAttribute("aria-disabled") === "false") &&
+			cards[1].innerText.includes("Update the price fixtures");
+	})()`)
 	p.noErrors()
 	p.shot("desktop-manager-details.png")
 	p.b.eval(`document.querySelector("#top .work-details-toggle").click()`, nil)
@@ -874,7 +879,7 @@ func TestWebManagerDetails(t *testing.T) {
 	p.wait("the manager's details sheet", `(() => {
 		const sheet = document.querySelector(".thread-sheet[open]");
 		return sheet?.querySelector("h2")?.textContent === "Manager details" && sheet.querySelector(".scard2")?.offsetWidth > 0 &&
-			sheet.querySelectorAll("section[aria-label=Workers] a").length === 2 && sheet.getBoundingClientRect().bottom <= innerHeight + 1;
+			!sheet.querySelector("section[aria-label='Threads it started'], a[href^='#/t/W']") && sheet.getBoundingClientRect().bottom <= innerHeight + 1;
 	})()`)
 	p.shot("phone-manager-details.png")
 	p.b.eval(`document.querySelector(".thread-sheet[open]").scrollTop = 99999`, nil)
@@ -905,6 +910,10 @@ func TestWebResultsGeneric(t *testing.T) {
 	// The round's result cards, after its timeline; Details in a dialog; Compare fields for the table.
 	p.wait("the result cards in the round", `[...document.querySelectorAll('.round[data-round="1"] .round-body > .res .rcard')].map(e => e.dataset.agent).join() === "scout-pg,scout-nats,scout-sqs" &&
 		document.querySelector('.round[data-round="1"] .round-body').lastElementChild.matches(".res")`)
+	// One question card, in its round: none left behind, hidden, in the view of what has no round.
+	if n := p.b.evalInt(`document.querySelectorAll(".pnote2.decide").length`); n != 1 || p.b.evalInt(`document.querySelectorAll('.round-body .pnote2.decide').length`) != 1 {
+		t.Errorf("%d decision cards, want one, in the round", n)
+	}
 	p.b.eval(`document.querySelector('.rcard[data-agent="scout-nats"] .result-open').click()`, nil)
 	p.wait("the NATS result's details", `document.querySelector("dialog.result-detail[open]")?.innerText.includes("JetStream works")`)
 	p.b.eval(`document.querySelector("dialog.result-detail[open] header button").click()`, nil)

@@ -36,7 +36,7 @@ func TestChatAgentLinks(t *testing.T) {
 	f := linkFake(t)
 	m := bootChat(t, f, Target{Thread: "m-web"})
 	v := chatView(m)
-	for _, want := range []string{"▸ worker", "fix the login bug", "↳ sub-agent", "tests", "archived", "not found", "web app", "open ›", "│ Looking at the auth handler", "finished a turn after 720s"} {
+	for _, want := range []string{"▸ thread", "fix the login bug", "↳ sub-agent", "tests", "archived", "not found", "web app", "open ›", "│ Looking at the auth handler", "finished a turn after 720s"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("manager conversation lacks %q\n%s", want, v)
 		}
@@ -101,7 +101,7 @@ func TestTUIAgentLinks(t *testing.T) {
 	runCmd(m, nil)
 	press(m, "ctrl+g", "esc") // nudge: the cards are drawn, the links asked about; esc lets go
 	v := plain(zone.Scan(m.View()))
-	for _, want := range []string{"▸ worker", "↳ sub-agent", "not found", "archived", "ctrl+g"} {
+	for _, want := range []string{"▸ thread", "↳ sub-agent", "not found", "archived", "ctrl+g"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("TUI conversation lacks %q\n%s", want, v)
 		}

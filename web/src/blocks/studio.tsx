@@ -12,6 +12,7 @@ import {
   Spinner, Stack, Switch, Tabs, TextBlock, TextField,
 } from "../ds/components";
 import { FONTS } from "../ds/fonts";
+import { HigSections, SizeClassGallery } from "./gallery";
 import { SplitPane, SplitView } from "../ds/splitview";
 import type { SplitSaved } from "../ds/splitModel";
 import { mergeTheme, resolveTheme, THEME_PRESETS, type ThemeSpec } from "../ds/theme";
@@ -49,7 +50,8 @@ export function ThemeStudio() {
   const theme = useMemo(() => (onWs ? mergeTheme(appTheme, ws!.theme) : appTheme), [onWs, appTheme, ws]);
   const shown = useMemo(() => (onWs ? effectiveTheme(appTheme, ws, device) : theme), [onWs, appTheme, ws, device, theme]);
   const more = useMoreContrast();
-  const resolved = useMemo(() => resolveTheme(shown, { moreContrast: more }), [shown, more]);
+  const prefersDark = useMemo(() => matchMedia("(prefers-color-scheme: dark)").matches, []);
+  const resolved = useMemo(() => resolveTheme(shown, { moreContrast: more, prefersDark }), [shown, more, prefersDark]);
   const setTheme = (t: ThemeSpec, record = false) => (onWs ? setWorkspaceTheme(ws!.id, t, record) : setAppTheme(t, record));
   const upd = (patch: (t: ThemeSpec) => ThemeSpec) => setTheme(patch(theme));
   const fonts = (role: "sans" | "display" | "mono") => FONTS.filter((f) => f.roles.includes(role)).map((f) => ({ id: f.family, label: f.family }));
@@ -74,8 +76,8 @@ export function ThemeStudio() {
       <Tabs label="Theme settings" tabs={[
         { id: "color", label: "Color", content: (
           <Stack gap={3} padding={1}>
-            <Select label="Mode" value={resolved.mode} onChange={(m) => upd((t) => ({ ...t, mode: m, colors: { ...t.colors, background: undefined, surface: undefined } }))}
-              options={[{ id: "dark", label: "Dark" }, { id: "light", label: "Light" }]} />
+            <Select label="Mode" value={theme.mode === "system" ? "system" : resolved.mode} onChange={(m) => upd((t) => ({ ...t, mode: m, colors: { ...t.colors, background: undefined, surface: undefined } }))}
+              options={[{ id: "system", label: "Match the device" }, { id: "dark", label: "Dark" }, { id: "light", label: "Light" }]} />
             <Grid minWidth={150} gap={3}>
               {(["background", "surface", "text", "muted", "accent", "accentText"] as const).map((k) => (
                 <ColorField key={k} label={k === "accentText" ? "Text on accent" : k[0].toUpperCase() + k.slice(1)} value={theme.colors?.[k]}
@@ -90,7 +92,7 @@ export function ThemeStudio() {
             <Select label="Body font" value={resolved.vars["--font-sans"].match(/"([^"]+)"/)?.[1] ?? "System"} onChange={(f) => upd((t) => ({ ...t, fonts: { ...t.fonts, sans: f } }))} options={fonts("sans")} />
             <Select label="Heading font" value={resolved.vars["--font-display"].match(/"([^"]+)"/)?.[1] ?? "System"} onChange={(f) => upd((t) => ({ ...t, fonts: { ...t.fonts, display: f } }))} options={fonts("display")} />
             <Select label="Code font" value={resolved.vars["--font-mono"].match(/"([^"]+)"/)?.[1] ?? "System Mono"} onChange={(f) => upd((t) => ({ ...t, fonts: { ...t.fonts, mono: f } }))} options={fonts("mono")} />
-            <Slider label="Text size" min={13} max={20} value={parseFloat(resolved.vars["--text-size"])} format={(v) => `${v}px`} onChange={(v) => upd((t) => ({ ...t, type: { ...t.type, size: v } }))} />
+            <Slider label="Text size" min={13} max={20} value={theme.type?.size ?? 15} format={(v) => `${v}px`} onChange={(v) => upd((t) => ({ ...t, type: { ...t.type, size: v } }))} />
             <Slider label="Heading scale" min={1.1} max={1.45} step={0.01} value={theme.type?.scale ?? 1.2} format={(v) => v.toFixed(2)} onChange={(v) => upd((t) => ({ ...t, type: { ...t.type, scale: v } }))} />
             <Slider label="Line height" min={1.3} max={1.8} step={0.05} value={parseFloat(resolved.vars["--line"])} format={(v) => v.toFixed(2)} onChange={(v) => upd((t) => ({ ...t, type: { ...t.type, lineHeight: v } }))} />
             <Slider label="Heading weight" min={400} max={850} step={50} value={parseFloat(resolved.vars["--weight-heading"])} onChange={(v) => upd((t) => ({ ...t, type: { ...t.type, headingWeight: v } }))} />
@@ -180,7 +182,8 @@ export function BlockGallery() {
   const [name, setName] = useState("");
   return (
     <Stack gap={4} padding={4} scroll grow>
-      <Stack gap={1}><Eyebrow>Design system</Eyebrow><Heading level={2}>The blocks</Heading><TextBlock tone="muted">Every brick the agent builds with, in the current theme.</TextBlock></Stack>
+      <Stack gap={1}><Eyebrow>Design system</Eyebrow><Heading level={2}>The blocks</Heading><TextBlock tone="muted">Every brick the agent builds with, in the current theme, at each size class.</TextBlock></Stack>
+      <SizeClassGallery><Stack gap={4}>
       <Card title="Buttons"><Row gap={2}><Button variant="primary" icon="sparkle">Primary</Button><Button>Default</Button><Button variant="ghost">Ghost</Button><Button variant="danger" icon="trash">Danger</Button><Button icon="plus" label="Add" /></Row></Card>
       <Card title="Status"><Row gap={2}><Badge>Default</Badge><Badge tone="accent">Accent</Badge><Badge tone="success" dot>Working</Badge><Badge tone="warning" dot>Waiting</Badge><Badge tone="danger" dot>Failed</Badge><Badge tone="info" dot pulse>Waking</Badge></Row></Card>
       <Grid minWidth={140}><Card variant="flat"><Metric label="Threads" value={12} delta="+3 today" tone="success" /></Card><Card variant="flat"><Metric label="Spend" value="$42.10" /></Card><Card variant="flat"><Metric label="Guests" value="5/8" /></Card></Grid>
@@ -198,6 +201,8 @@ export function BlockGallery() {
       </Card>
       <Divider />
       <div className="callout" data-tone="accent" role="note"><strong>Tip</strong><p className="md-p">Open the command bar with ⌘K and describe a change. The agent rebuilds the interface from these blocks.</p></div>
+      <HigSections />
+      </Stack></SizeClassGallery>
     </Stack>
   );
 }

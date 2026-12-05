@@ -406,16 +406,20 @@ the tailnet address). Without `~/.rux/quorum.json` it's a pack of one. `rux quor
 - A `GET` of a thread on another authority (the thread, events, events/page, assets, images, sub-agent
   events, and a task's agents, diffs, results, usage and timeline) is proxied over the quorum link
   (`/quorum/proxy/`, member credentials) to the owning authority, so any authority's API reads the whole pack.
-  Requests that act on a thread or guest (messages, interrupt, answers, pick, budget, share, archive, destroy,
-  guest actions) go to the authority that runs it: through another one they get 403 naming it. See
-  [quorum](quorum.md#threads-on-other-authorities).
+  Requests that act on a thread (messages, interrupt, wake, sleep, restart, answers, decisions, budget,
+  settings, archive, destroy) go to the authority that runs it, or through the pack leader, which forwards
+  them to that authority (`/quorum/act/`, the leader's credential and term), where they're carried out and
+  audited. Through another member they get 403 naming the owner and the leader. Sharing, guest actions and
+  deleting for good are done only on the owner. See [quorum](quorum.md#threads-on-other-authorities).
 - Model keys come from the `leader` vault source (the vault host, over the quorum link, with the policy
   and audit of `rux quorum policy`) unless the thread, `--vault` or `authority.json` says `local`. The
   audit names every thread that uses a key: a cached use is reported to the vault host once per thread per 10 minutes.
 
-Sub-agents a thread starts through `/mcp` are placed like any thread: anywhere in the pack unless
-`start_thread` is given an `authority`. The child records its parent and the parent's authority
-(`parent`, `parent_authority` in `ThreadSummary`, and `depth`). A parent's `subagents` include children on
+Threads a thread starts through `/mcp` (a task's agents, a manager's or the lead's workers) are placed like
+any thread: anywhere in the pack unless `start_thread` is given an `authority`. The child records who started
+it and where (`started_by`, `started_by_authority` in `ThreadSummary`, and `depth`; `parent` and
+`parent_authority` are the same, deprecated for workers and kept for one release), and a worker says so
+(`worker: true`). A parent's `subagents` include children on
 other authorities; `read_thread`, `send_message`, `interrupt_thread` and `remove_thread` reach them over
 the quorum link (`/quorum/mcp`), their wake-ups go back to the parent's authority (`/quorum/wake`, accepted only
 from an authority the parent started a sub-agent on), and
@@ -428,9 +432,12 @@ Every thread can start sub-agents, whatever its engine. The authority's guest `/
 any live thread's token and serves the same tools to all of them (`start_thread`, `list_threads`,
 `send_message`, `read_thread`, `view_file`, `interrupt_thread`, `remove_thread`, `thread_stats`,
 `get_project`, `update_notes`). A [project's manager](projects-and-managers.md) manages every worker in
-its project; any other thread manages the sub-agents it started. Sub-agents are threads too (own guest,
-repo checked out, `parent` set); they show up in the parent's `subagents` in `/api/pack`, the parent is
-woken when one finishes a turn, and they can nest three deep. A sub-agent inherits its parent's engine,
+its project; any other thread manages the agents it started. A manager's or the lead's workers are
+threads of their own in their projects, never its agents: they're listed in its `started_threads` (and,
+deprecated, for one release in its `subagents`), never in its `agents`, and are linked as
+`rux:thread/ID`. A task's agents are threads too, with `parent` set; they show up in the task's `agents`
+and `subagents` in `/api/pack`. Either way the starter is woken when one finishes a turn, and they can
+nest three deep. A sub-agent inherits its parent's engine,
 model and vault unless `start_thread` sets them; a thread that starts agents is a task (see
 [below](#tasks-and-the-mcp-tools)).
 
@@ -460,15 +467,17 @@ A **task** is a thread with **agents**: threads it started (`parent` = the task)
 guest, each in a workspace of its own
 ([tasks and their agents](lead-and-sub-agents.md#tasks-and-their-agents),
 [workspaces and access](lead-and-sub-agents.md#workspaces-and-access)). A project's manager and the lead
-start plain workers; any other thread's `start_thread` starts an agent of its task. Nothing in the tools
+start workers, threads of their own in the project (`worker: true`; `name`, `role`, `workspace` and
+`access` don't apply, and the reply links `rux:thread/ID`); any other thread's `start_thread` starts an
+agent of its task. Nothing in the tools
 assumes what the agents are for: workflows live in skills ([built-in skills](lead-and-sub-agents.md#built-in-skills)).
 
 | Tool | Does |
 | --- | --- |
 | `start_thread` | as before, plus `name` (unique in the task, `[a-z0-9-]`; picked from the role or title if not given), `role` (a display label only), `engine` (`claude-code`, `codex` or `harness`; the parent's by default), `model`, `account` (`PROVIDER@NAME` or `NAME`; pinned when the agent starts; one of the project's `accounts` for that provider, the one its parent runs on, or `default`), `budget` (`{"usd", "tokens", "minutes", "turns"}`: `usd`, estimated at list prices, and `tokens` are enforced at the model proxy, `minutes` and `turns` shown; see [spend and budgets](spend.md)), `workspace` (`worktree`, the default: its own worktree and branch of the task's checkout in the task's guest; `shared`: the task's checkout itself; `none`: an empty folder in the task's guest; `own-guest`: a guest of its own; the project's `agent_workspace_default` applies when it's not given) and `access` (`write`, the default, or `read`: no editing tools, pushes refused; never inferred from the role). Memory is advisory: past the guest's, the reply warns and the agent still starts. A CLI the task's guest lacks is installed there first. The reply links the agent as `rux:thread/TASK/NAME`, and a note goes into the task's transcript. The `placement` of earlier builds still works (`shared` = `worktree`, `own` = `own-guest`). |
-| `wait_agents` | waits until the listed agents (`names`, by name or id; default all of the caller's) end their turn or need input (`until`: `all`, the default, or `any`), or `timeout_s` passes (default 600, at most 1800). Returns each agent's state (`done`, `needs_input`, `failed`, `asleep`, `removed`, or `working` on a timeout), its last message and its result. |
+| `wait_agents` | waits until the listed agents (`names`, by name or id; default all of the caller's; for a manager or the lead, the threads it started, by thread id) end their turn or need input (`until`: `all`, the default, or `any`), or `timeout_s` passes (default 600, at most 1800). Returns each agent's state (`done`, `needs_input`, `failed`, `asleep`, `removed`, or `working` on a timeout), its last message and its result. |
 | `report_result` | an agent records its result: `summary` (required), and optionally `fields` (name → text, number or yes/no, in order; up to 40), `links` (`[{"title", "url"}]`), `files` (paths in its workspace, shared from its guest), `status` (free text) and `branch` (display only). Calling it again replaces the result. The orchestrator's next wake-up includes it. Results saved by earlier builds load with their old parts as fields (`tests`, `diff`, `risks`, `recommends`). |
-| `task_results` | the results as text: each agent's summary, status, fields, links, files, workspace and branch, rux's own diff, estimated cost, tokens and time; the task's PR; the question waiting or the last answer; and the task's spend against its limit |
+| `task_results` | a task's only (a manager or the lead gets its threads' results with their wake-ups, `list_threads` and `read_thread`): the results as text: each agent's summary, status, fields, links, files, workspace and branch, rux's own diff, estimated cost, tokens and time; the task's PR; the question waiting or the last answer; and the task's spend against its limit |
 | `request_decision` | the orchestrator only: `{"question", "options": [{"id", "label", "detail", "action"}], "default"}` (1–8 options; ids default to 1, 2, …) asks the user with a decision card and returns at once. `action` is `{"type": "open_pr", "agent"}` (the task's PR from the branch rux made for the agent; bound to its commit, head, base and repo as shown), `{"type": "stop_agents", "names"}` or `{"type": "none"}`. Only the owner's answer through the app counts ([who can answer](lead-and-sub-agents.md#who-can-answer)); rux runs the chosen action once and wakes the orchestrator with what the user chose and what happened. A new question replaces one waiting. |
 | `list_threads`, `read_thread` | show each agent's name, role, engine, budget and result, and a `spend:` line (estimate, plan, tokens by kind, budget used); `thread_id` also takes an agent's name |
 

@@ -566,6 +566,12 @@ body[data-work-panel][data-view="thread"] #ftr .composer-card { border-radius: 2
 .earlier-project { display: flex; gap: 8px; align-items: center; padding: 6px 12px 3px 35px; color: var(--muted); font-size: 12px; }
 .daily-earlier .earlier-project-threads { margin-inline-start: 42px; border-inline-start: 1px solid var(--line3); }
 .pack.daily .daily-earlier .lrow-w.earlier-thread { padding-inline-start: 13px; }
+/* an archived thread in Earlier (Earlier today, or its own day): listed, muted */
+.pack.daily .daily-earlier .lrow-w.archived .ln, .pack.daily .daily-earlier .lrow-w.archived .lm { color: var(--muted); }
+.pack.daily .daily-earlier .lrow-w.archived .ln { font-style: italic; }
+/* Earlier today: a heading like a day's row, always open, nothing to select */
+.pack.daily .lrow-w.lday.earlier-today .lrow { cursor: default; }
+.pack.daily .lrow-w.lday.earlier-today .lrow:hover { background: transparent; }
 @media (min-width: 900px) {
   body:has(.pack.split) { --work-sidebar-width: clamp(210px, var(--saved-work-sidebar-width, 264px), 40vw); }
   body:has(.pack.split) #top { min-height: 55px; margin-left: var(--work-sidebar-width); background: var(--bg); gap: 8px 12px; flex-wrap: nowrap; }
@@ -1450,16 +1456,32 @@ code, pre, kbd, .stamp, .row-sub, .lrow .lm, .scard2 > b { font-family: var(--mo
 }
 .thread-info { display: none; }
 .thread-phone-status { display: none; }
-@media (max-width: 599px) {
-  #hdr .thdr.thread-phone-header { display: grid; grid-template-columns: 64px minmax(0, 1fr) 64px; gap: 2px 6px; }
-  #hdr .thread-phone-header .back { grid-area: 1 / 1 / span 2; color: var(--accent); font-size: 15px; white-space: nowrap; }
-  #hdr .thread-phone-header .title { grid-area: 1 / 2; min-width: 0; text-align: center; font-size: 15px; }
-  .thread-phone-status { display: block; grid-area: 2 / 2; text-align: center; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #hdr .thread-phone-header .thread-info { grid-area: 1 / 3 / span 2; justify-self: end; justify-content: center; width: 44px; height: 44px; }
-  #hdr .thread-phone-header :is(.pill, .tproj) { display: none; }
-  #hdr .thread-phone-header .menu { grid-area: 3 / 3; justify-self: end; }
-  #hdr .thread-phone-header > a.btn { grid-area: 3 / 1 / 4 / 3; justify-self: start; align-self: center; white-space: nowrap; } /* a manager's + thread */
+.back-label { display: none; }
+/* A phone's or tablet's chat header (a thread, manager, lead or a task's agent): one row like a
+   native navigation bar. The back chevron and its label on the left, the title centred with its
+   status · branch under it, and ⋯ and ⓘ side by side on the right, 44px each. The two sides are
+   the same width, so the title stays centred and ends in … before it reaches either. Not in the
+   Work panel, whose agent chat keeps its own compact header. */
+@media (max-width: 899px) {
+  body:not([data-work-panel]) #hdr:has(> .thdr:is(.thread-phone-header, .agent-chat-header)) { min-height: 52px; max-width: none; padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right)); }
+  body:not([data-work-panel]) #hdr .thdr:is(.thread-phone-header, .agent-chat-header) { display: grid; grid-template-columns: 88px minmax(0, 1fr) 44px 44px; align-items: center; align-content: center; gap: 0; min-height: 52px; padding-block: 2px; }
+  body:not([data-work-panel]) #hdr .thdr:is(.thread-phone-header, .agent-chat-header) > .back { grid-area: 1 / 1 / span 2; justify-self: start; display: inline-flex; align-items: center; gap: 1px; width: auto; min-width: 44px; min-height: 44px; font-size: 17px; color: var(--accent); white-space: nowrap; }
+  body:not([data-work-panel]) #hdr .thdr:is(.thread-phone-header, .agent-chat-header) > .back svg { flex: none; margin-left: -4px; }
+  body:not([data-work-panel]) #hdr .thdr:is(.thread-phone-header, .agent-chat-header) .back-label { display: inline; }
+  body:not([data-work-panel]) #hdr .thread-phone-header > .title, body:not([data-work-panel]) #hdr .agent-chat-header .agent-identity { grid-area: 1 / 2; min-width: 0; margin-inline: 6px; }
+  body:not([data-work-panel]) #hdr .thdr:is(.thread-phone-header, .agent-chat-header) .title { display: block; text-align: center; font-size: 17px; font-weight: 600; line-height: 1.25; }
+  body:not([data-work-panel]) #hdr .thdr:is(.thread-phone-header, .agent-chat-header) .thread-phone-status { display: block; text-align: center; font-size: 12px; line-height: 1.3; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body:not([data-work-panel]) #hdr .thread-phone-header > .thread-phone-status { grid-area: 2 / 2; margin-inline: 6px; }
+  body:not([data-work-panel]) #hdr .thread-phone-header :is(.pill, .tproj, .guest-badge), body:not([data-work-panel]) #hdr .thread-phone-header > a.btn { display: none; } /* a manager's + thread is in ⋯ */
+  body:not([data-work-panel]) #hdr .thread-phone-header > .menu { grid-area: 1 / 3 / span 2; }
+  body:not([data-work-panel]) #hdr .thread-phone-header > .thread-info { grid-area: 1 / 4 / span 2; }
+  body:not([data-work-panel]) #hdr .thdr:is(.thread-phone-header, .agent-chat-header) :is(.menu > .icon-btn, .thread-info, .agent-details-toggle) { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; color: var(--accent); }
+  body:not([data-work-panel]) #hdr .thdr:is(.thread-phone-header, .agent-chat-header) .menu-pop { top: 44px; }
+  body:not([data-work-panel]) #hdr .agent-chat-header .agent-identity { display: block; }
+  body:not([data-work-panel]) #hdr .agent-chat-header .agent-identity-line { display: block; }
+  body:not([data-work-panel]) #hdr .agent-chat-header > :is(.agent-chat-actions, .guest-badge) { grid-area: 1 / 3 / span 2 / span 2; justify-self: end; gap: 0; margin: 0; }
 }
+@media (max-width: 359px) { body:not([data-work-panel]) #hdr .thdr:is(.thread-phone-header, .agent-chat-header) .back-label { display: none; } }
 .native-dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line3); border-radius: 14px; padding: 16px; margin: auto; width: min(520px, calc(100% - 24px)); }
 .native-dialog::backdrop { background: var(--scrim); }
 .native-dialog .scard2 { margin: 8px 0 0; }
@@ -1618,8 +1640,6 @@ body[data-work-panel] .pane > .basic-inspector:not([hidden]) { display: grid; po
 .daily-row-icon, .daily-row-count { display: none; }
 .work-tool-icon { display: none; }
 .daily-sidebar-footer { display: none; }
-.work-archived { display: flex; flex: none; align-items: center; gap: 8px; min-height: 34px; padding: 0 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; cursor: pointer; }
-.work-archived input { width: auto; margin: 0; accent-color: var(--accent); }
 .work-projects, .daily-earlier { display: contents; }
 .all-time-project-label { display: none; }
 @media (min-width: 900px) {
@@ -2167,6 +2187,7 @@ async function pollPack() {
   if (packFeedOn) return;
   try { packState = await api("GET", "/api/pack"); packLive = true; } catch { packLive = false; }
   drawStrip();
+  dispatchEvent(new Event("rux:pack")); // an open thread checks where it's acted on
 }
 if (FIXTURE) fetch("fixture.json").then(r => r.json()).then(f => { projects = f.projects || []; packState = f.pack; if (f.persona) { persona = f.persona; applyPersona(); if (!persona.setup) showSetup(); } drawStrip(); renderList(); }).catch(() => {});
 else { pollPack(); setInterval(pollPack, 10000); }
@@ -2955,7 +2976,7 @@ addEventListener("keydown", (e) => {
 // full client list). Wire types: internal/rux/authapi. `kind`, `guests` and `clients` are optional:
 // an older authority doesn't send them. `?fixture` renders web/fixture.json with no authority.
 const packDot = (s) => ({ up: "idle", running: "running", working: "running", idle: "idle", down: "failed", failed: "failed", joining: "starting", starting: "starting", provisioning: "provisioning", blocked: "provisioning", archived: "asleep", asleep: "asleep", destroyed: "failed" }[s] || "");
-let packSel = { project: null, host: null, kind: "leader", thread: null }, packArchived = false;
+let packSel = { project: null, host: null, kind: "leader", thread: null };
 const narrow = () => matchMedia("(max-width: 899px)").matches;
 const isWorking = (t) => t.status === "running" || t.status === "working";
 const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
@@ -2972,6 +2993,7 @@ function packApply(name, data) {
     if (a) { const i = (a.threads = a.threads || []).findIndex(t => t.id === data.id); if (i < 0) a.threads.push(data); else a.threads[i] = data; }
   } else if (name === "pack.clients") packState.clients = data || [];
   for (const t of name === "thread.status" ? [data] : name === "pack" ? allThreads(packState) : []) if ((t.agents || []).length && !t.kind) taskIds.add(t.id);
+  if (name === "pack") dispatchEvent(new Event("rux:pack"));
 }
 // Subscribe to the feed (or the fixture); onChange runs after every update. Returns a stop function.
 function packFeed(onChange, onLive) {
@@ -3134,9 +3156,7 @@ function showPack() {
   const sidebarCollapse = h("button", { type: "button", class: "icon-btn", title: "Collapse sidebar", "aria-label": "Collapse sidebar",
     onclick: () => toggleSidebar(true) }, ico("M4 4h16v16H4zM10 4v16m6-5-3-3 3-3", 17));
   const sidebarBrand = h("div", { class: "work-sidebar-brand" }, sidebarViews, sidebarCollapse);
-  const archived = h("input", { type: "checkbox", checked: packArchived, onchange: e => { packArchived = e.target.checked; draw(); } });
-  const sidebar = h("div", { class: "pack-main" }, sidebarBrand, sidebarSearch, bannerBox, todayHead, body,
-    h("label", { class: "work-archived" }, archived, "Archived"), sidebarFooter);
+  const sidebar = h("div", { class: "pack-main" }, sidebarBrand, sidebarSearch, bannerBox, todayHead, body, sidebarFooter);
   sidebar.append(paneResizer(sidebar, { label: "Resize sidebar", edge: "right", property: "--saved-work-sidebar-width",
     key: "rux.workSidebarWidth", min: 210, ratio: 0.4, onDone: () => { if (layout() === "tree") draw(); } }));
   const root = h("div", { class: "pack" }, sidebar, panelBox);
@@ -3257,7 +3277,9 @@ function showPack() {
   const stop = packFeed(() => { const k = allThreads(packState).map(t => t.id + t.status).join(); if (k !== statusKey) { if (statusKey) daysAfter(); statusKey = k; } draw(); }, (v) => { live = v; });
   const layout = () => packView;
   const open = (kind, id) => { location.hash = kind === "leader" ? "#/lead" : kind === "project" ? "#/p/" + encodeURIComponent(id) : "#/t/" + encodeURIComponent(id); };
-  const visible = (t) => packArchived || (t.status !== "archived" && !t.archived);
+  // Archived threads aren't the tree's or the all-time list's: the daily list keeps them in Earlier
+  // (today's under Earlier today), and the archive page lists them all.
+  const visible = (t) => t.status !== "archived" && !t.archived;
   const selKey = () => packSel.kind === "leader" ? "leader" : packSel.kind === "project" ? "p:" + packSel.project : packSel.kind === "day" ? "d:" + packSel.day
     : "t:" + packSel.thread + (daily() && packSel.day ? "@" + packSel.day : "");
   let keyNav = false; // a move by key replaces the route rather than adding to history
@@ -3346,7 +3368,7 @@ function showPack() {
     body.querySelector('.pcard[aria-pressed="true"], .lrow[aria-pressed="true"]')?.focus({ preventScroll: true });
   }
   addEventListener("keydown", onKey);
-  // A click on a control (layout, archived, zoom) leaves focus on it, and enter would press it again
+  // A click on a control (layout, zoom) leaves focus on it, and enter would press it again
   // rather than open the selection: give focus back.
   const onClickCtl = (e) => { if (e.target.closest?.("#toptools, .tzoom")) setTimeout(() => { if (!typingIn(document.activeElement)) document.activeElement?.blur?.(); }, 0); };
   addEventListener("click", onClickCtl);
@@ -3655,8 +3677,13 @@ function showPack() {
         sec("Projects");
         const projectStart = rows.length;
         if (!td.projects.length) rows.push(h("div", { class: "dnone" }, "nothing yet today · n starts a thread, or ask " + leadName));
-        for (const dp of td.projects) {
-          const g = groups.find(x => x.id === dp.id), ts = td.threads.filter(t => t.project === dp.id && (packArchived || !t.archived));
+        const todayLive = td.threads.filter(t => !dayArchived(t));
+        // Today lists only live threads: a project whose threads today are all archived is in Earlier
+        // today, unless its manager worked today too.
+        const todayProjects = td.projects.filter(dp => dp.manager_active || todayLive.some(t => t.project === dp.id) || !td.threads.some(t => t.project === dp.id));
+        if (!todayProjects.length && td.projects.length) rows.push(h("div", { class: "dnone" }, "nothing open today · n starts a thread, or ask " + leadName));
+        for (const dp of todayProjects) {
+          const g = groups.find(x => x.id === dp.id), ts = todayLive.filter(t => t.project === dp.id);
           const ms = g?.manager?.status || dp.manager;
           const mdot = ms ? packDot(ms) : "idle";
           row("p:" + dp.id, { kind: "project", project: dp.id }, "l1", k === "project" && packSel.project === dp.id, mdot, dp.name,
@@ -3672,10 +3699,40 @@ function showPack() {
           }
           rows.push(h("div", { class: "lgap" }));
         }
-        if (td.projects.length) rows.push(h("div", { class: "work-projects" }, ...rows.splice(projectStart)));
+        if (todayProjects.length) rows.push(h("div", { class: "work-projects" }, ...rows.splice(projectStart)));
+        // A day's threads by project, indented under the project's name. Archived ones stay, muted.
+        const dayThreadRows = (d, threads, past) => {
+          const projects = new Map();
+          for (const t of threads) {
+            if (!projects.has(t.project)) projects.set(t.project, []);
+            projects.get(t.project).push(t);
+          }
+          for (const [project, threads] of projects) {
+            rows.push(h("div", { class: "earlier-project" }, workIcon("folder", 14), projOf(d, project)));
+            const projectStart = rows.length;
+            for (const t of threads) {
+              const s = liveStatus(t), arch = dayArchived(t);
+              row("t:" + t.id + "@" + d.date, { kind: "thread", project, thread: t.id, day: d.date, parentKey: past ? "d:" + d.date : undefined }, "l2 earlier-thread" + (arch ? " archived" : ""), k === "thread" && packSel.thread === t.id && packSel.day === d.date,
+                arch || goneStatus(s) ? "" : packDot(s), t.title, arch ? "archived" : dayStatus(s, past),
+                () => phone ? open("thread", t.id) : select("thread", project, t.id, d.date));
+            }
+            rows.push(h("div", { class: "earlier-project-threads" }, ...rows.splice(projectStart)));
+          }
+        };
+        const todayArchived = td.threads.filter(dayArchived);
         const earlier = ds.days.filter(d => d.date !== today && (d.threads.length || d.lead));
-        if (earlier.length) { sec("Earlier"); rows[rows.length - 1].classList.add("rule"); }
+        if (earlier.length || todayArchived.length) { sec("Earlier"); rows[rows.length - 1].classList.add("rule"); }
         const earlierStart = rows.length;
+        if (todayArchived.length) { // Earlier today: today's archived threads, always open
+          const n = todayArchived.length, names = [...new Set(todayArchived.map(t => shortProj(projOf(td, t.project))))];
+          rows.push(h("div", { class: "lrow-w lday earlier-today" },
+            h("div", { class: "lrow" }, h("span", { class: "ln" }, h("b", {}, "Earlier today")),
+              h("span", { class: "lm" }, `${plural(n, "archived thread")} · ${names.join(", ")}`),
+              h("span", { class: "daily-row-icon", "aria-hidden": "true" }, workIcon("calendar")),
+              h("span", { class: "daily-row-count", title: plural(n, "archived thread") }, n))));
+          dayThreadRows(td, todayArchived, false);
+          rows.push(h("div", { class: "lgap" }));
+        }
         for (const d of earlier) {
           const shut = !daysOpen.has(d.date), names = [...new Set(d.projects.map(p => shortProj(p.name)))];
           row("d:" + d.date, { kind: "day", day: d.date }, "lday", k === "day" && packSel.day === d.date, null, [h("b", {}, d.label), h("span", {}, d.short)],
@@ -3686,25 +3743,10 @@ function showPack() {
               h("span", { class: "dcaret", "aria-hidden": "true", onclick: (e) => { e.stopPropagation(); toggleDay(d.date); } }, ico(shut ? ICON_RIGHT : ICON_DOWN, 13))]);
           if (shut) continue;
           if (phone) rows.push(h("a", { class: "dnone", href: "#/day/" + d.date, style: "color:var(--accent)" }, "open " + d.label + " ›"));
-          const projects = new Map();
-          for (const t of d.threads) {
-            if (!projects.has(t.project)) projects.set(t.project, []);
-            projects.get(t.project).push(t);
-          }
-          for (const [project, threads] of projects) {
-            rows.push(h("div", { class: "earlier-project" }, workIcon("folder", 14), projOf(d, project)));
-            const projectStart = rows.length;
-            for (const t of threads) {
-              const s = liveStatus(t);
-              row("t:" + t.id + "@" + d.date, { kind: "thread", project, thread: t.id, day: d.date, parentKey: "d:" + d.date }, "l2 earlier-thread", k === "thread" && packSel.thread === t.id && packSel.day === d.date,
-                goneStatus(s) ? "" : packDot(s), t.title, dayStatus(s, true),
-                () => phone ? open("thread", t.id) : select("thread", project, t.id, d.date));
-            }
-            rows.push(h("div", { class: "earlier-project-threads" }, ...rows.splice(projectStart)));
-          }
+          dayThreadRows(d, d.threads, true);
           rows.push(h("div", { class: "lgap" }));
         }
-        if (earlier.length) rows.push(h("div", { class: "daily-earlier" }, ...rows.splice(earlierStart)));
+        if (earlier.length || todayArchived.length) rows.push(h("div", { class: "daily-earlier" }, ...rows.splice(earlierStart)));
       }
       at = null;
       plist.replaceChildren(...rows);
@@ -3767,6 +3809,8 @@ function dayArrived(d) {
 }
 const shortProj = (name) => String(name || "scratch").split("/").pop();
 const goneStatus = (s) => s === "destroyed" || s === "destroying" || s === "archived";
+// dayArchived says a day's thread is archived, by the day's list or by the pack's (which moves first).
+function dayArchived(t) { const x = allThreads(packState).find(y => y.id === t.id); return !!(t.archived || t.status === "archived" || x?.archived || x?.status === "archived"); }
 const dayStatus = (s, past) => past && (s === "destroyed" || s === "archived") ? "done" : s;
 const projOf = (d, id) => (d?.projects || []).find(p => p.id === id)?.name || projName(id);
 const leadName = () => persona?.name || "jarvis";
@@ -5399,10 +5443,12 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const canReview = !sub && !isGuest(); // the queue is the owner's; friends leave feedback instead
   const rvPanel = canReview ? reviewPanel(id) : null;
   let rvTimer = 0, reviewOpened = false;
-  const back = ag ? h("a", { class: "back", href: "#/t/" + encodeURIComponent(ag.task), "aria-label": "Back to the task", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, "‹")
+  // On a phone or tablet: a chevron and where it goes back to, as a native navigation bar has.
+  const backLabel = (label) => [ico("M15 18l-6-6 6-6", 24, { "stroke-width": 2.2 }), h("span", { class: "back-label" }, label)];
+  const back = ag ? h("a", { class: "back", href: "#/t/" + encodeURIComponent(ag.task), "aria-label": "Back to the task", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, ...(!WORK_PANEL && narrow() ? backLabel("Task") : ["‹"]))
     : sub ? h("a", { class: "back", href: parentHref, "aria-label": "Back to parent thread", title: "Back to parent thread", onclick: e => { if (linkBack()) e.preventDefault(); } }, "‹")
     : BAR ? h("button", { type: "button", class: "back", "aria-label": "Back", onclick: () => { if (!linkBack()) parent.postMessage({ rux: "panel-back" }, location.origin); } }, "‹")
-    : h("a", { class: "back", href: "#/", "aria-label": "Back", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, details && narrow() ? "‹ Today" : "‹");
+    : h("a", { class: "back", href: "#/", "aria-label": "Back", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, ...(details && narrow() ? backLabel("Today") : ["‹"]));
   const crumb = ag ? h("a", { class: "crumb", href: "#/t/" + encodeURIComponent(ag.task), title: "the task" }, taskCache.get(ag.task)?.orchestrator?.title || "task") : null;
   if (ag) titleEl.textContent = ag.name;
   const agentBranch = ag ? h("span", { class: "agent-branch" }) : null;
@@ -5430,7 +5476,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
 
   function drawHead(m) {
     const st = sub ? "read only" : m.archived ? "archived" : m.kind === "lead.past" ? "read only" : m.status === "destroyed" ? "destroyed" : statusText(m);
-    phoneStatus.textContent = [st, m.branch, m.model ? agentModel(m) : null].filter(Boolean).join(" · ");
+    phoneStatus.textContent = [isGuest() ? "watching" : null, st, m.branch, m.model ? agentModel(m) : null].filter(Boolean).join(" · ");
     statusHolder.replaceChildren(...[h("span", { class: "pill " + threadStatusClass(m) }, h("span", { class: "dot " + (offline(m) ? "" : m.status) }), st),
       m.branch ? h("span", { class: "pill shrink", title: "branch" + (commit ? " · last pushed commit" : "") }, ico(ICON_BRANCH, 13), h("span", { class: "pt" }, m.branch + (commit ? " · " + commit : ""))) : null,
       m.account ? h("span", { class: "pill acct shrink", title: "model account (pinned when the thread started)" }, h("span", { class: "pt" }, accountLabel(m))) : null].filter(Boolean));
@@ -5453,13 +5499,16 @@ function showThread(id, proj = null, sub = null, opts = {}) {
     const links = (label, list, more = 0) => list.length ? h("section", { class: "thread-inspector-agents", "aria-label": label },
       h("h3", {}, label), ...list, more > 0 ? h("div", { class: "more" }, `+ ${more} more`) : null) : null;
     card.hidden = false;
-    const taskAgents = (m.agents || []).filter(a => a.name), named = new Set(taskAgents.map(a => a.id));
+    // A task's agents (threads it started in its guest, by name). A manager's or the lead's threads
+    // are never agents, and the card doesn't list them: they're in the sidebar already.
+    const boss = isBoss(m);
+    const taskAgents = boss ? [] : (m.agents || []).filter(a => a.name), named = new Set(taskAgents.map(a => a.id));
     const agentLinks = links("Agents", taskAgents.map(a => h("a", { href: agentHref(id, a.name) },
       h("span", { class: "dot " + packDot(a.status) }), h("b", {}, a.name), h("small", {}, a.status))));
-    // The threads it started (a manager's workers, a thread's sub-agents), working ones first.
-    const started = (m.subagents || []).filter(w => !named.has(w.id)).map(w => ({ ...w, ...(threads.find(t => t.id === w.id) || {}), status: w.status }))
+    // A task's sub-agents (its agents with no name), working ones first.
+    const started = (boss ? [] : m.subagents || []).filter(w => !named.has(w.id)).map(w => ({ ...w, ...(threads.find(t => t.id === w.id) || {}), status: w.status }))
       .filter(w => !w.archived).sort((a, b) => (b.status === "running") - (a.status === "running"));
-    const workerLinks = links(proj ? "Workers" : "Sub-agents", started.slice(0, 8).map(w => h("a", { href: "#/t/" + encodeURIComponent(w.id), title: w.authority && w.authority !== m.authority ? "on " + w.authority : "" },
+    const workerLinks = links("Sub-agents", started.slice(0, 8).map(w => h("a", { href: "#/t/" + encodeURIComponent(w.id), title: w.authority && w.authority !== m.authority ? "on " + w.authority : "" },
       h("span", { class: "dot " + packDot(w.status) }), h("b", {}, w.title || w.name || w.id), h("small", {}, statusText(w)))), started.length - 8);
     const taskPR = m.task_pr || m.pr;
     const prLink = taskPR?.pr_url && safeURL(taskPR.pr_url);
@@ -5468,8 +5517,9 @@ function showThread(id, proj = null, sub = null, opts = {}) {
     const filesBox = files.length ? h("section", { class: "thread-inspector-files", "aria-label": "Files" },
       h("h3", {}, "Files" + (sharedFiles.length > files.length ? ` · ${sharedFiles.length}` : "")),
       ...files.map(f => h("a", { href: f.url, target: "_blank", rel: "noopener", title: f.caption || f.name }, f.name))) : null;
-    const total = m.spend && (m.agents || []).length ? m.spend : null; // its own spend and its workers' together
-    const can = !isGuest() && !m.archived && m.status !== "destroyed" && m.kind !== "lead.past";
+    const total = m.spend && taskAgents.length ? m.spend : null; // a task's own spend and its agents' together
+    const ew = elsewhereOf(m);
+    const can = !isGuest() && !m.archived && m.status !== "destroyed" && m.kind !== "lead.past" && ew.acts;
     const act = (label, fn) => h("button", { type: "button", onclick: async (e) => {
       const b = e.currentTarget;
       b.disabled = true;
@@ -5480,7 +5530,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       m.status === "running" ? act("‖ interrupt", () => api("POST", `/api/threads/${id}/interrupt`)) : null,
       ["asleep", "sleeping"].includes(m.status) || (!m.connected && ["running", "idle"].includes(m.status) && m.guest && !m.shared_guest) ? act("wake", () => api("POST", `/api/threads/${id}/wake`)) : null,
       m.guest && !m.shared_guest && ["running", "idle", "failed", "asleep"].includes(m.status) ? act("restart guest", () => api("POST", `/api/threads/${id}/restart`)) : null,
-      h("button", { type: "button", onclick: () => openShare(id, meta?.title, refresh) }, (m.shared || []).length ? `share · ${m.shared.length}` : "share…"),
+      ew.where ? null : h("button", { type: "button", onclick: () => openShare(id, meta?.title, refresh) }, (m.shared || []).length ? `share · ${m.shared.length}` : "share…"),
       proj ? h("button", { type: "button", class: "danger", onclick: destroy }, "restart manager") : null,
     ].filter(Boolean) : [];
     card.replaceChildren(...[...(cardResize ? [cardResize] : []), agentLinks, workerLinks,
@@ -5497,7 +5547,7 @@ function showThread(id, proj = null, sub = null, opts = {}) {
       ...(prLink ? kv("pull request", h("a", { href: prLink, target: "_blank", rel: "noopener" }, taskPR.pr ? "#" + taskPR.pr : "Open pull request")) : []),
       wsRow,
       agentSpend(m, id, { turns: false }),
-      total ? h("div", { class: "akv" }, h("h3", {}, "with its " + (proj ? "workers" : "agents")), ...kv("cost", fmtUSD(total.usd)), ...kv("tokens", fmtTok(total.tokens)),
+      total ? h("div", { class: "akv" }, h("h3", {}, "with its agents"), ...kv("cost", fmtUSD(total.usd)), ...kv("tokens", fmtTok(total.tokens)),
         ...(total.limit ? [...kv("limit", budgetText(total.limit) + " · " + Math.round(total.pct || 0) + "% used" + (total.blocked ? " · reached" : "")), budgetBar(total.pct || 0, `${Math.round(total.pct || 0)}% of the limit`)] : [])) : null,
       filesBox,
       acts.length ? h("div", { class: "agacts", role: "group", "aria-label": Noun + " actions" }, ...acts) : null,
@@ -5603,11 +5653,12 @@ function showThread(id, proj = null, sub = null, opts = {}) {
     if (!ag && !proj) titleEl.textContent = sub ? (m.subagents || []).find(a => a.id === sub)?.name || "Sub-agent" : m.title;
     drawHead(m);
     drawHealth(m);
-    // A thread on another authority of the pack reads here; acting on it is done on that authority.
-    const here = (packState?.authorities || []).find(a => a.local)?.name, elsewhere = m.authority && here && m.authority !== here ? m.authority : "";
+    // A thread on another authority of the pack reads here; acting on it is done on that authority,
+    // or on the pack leader, which acts on any member's threads.
+    const ew = elsewhereOf(m), elsewhere = ew.acts ? "" : ew.where;
     if (!sub) comp.setDisabled(m.kind === "lead.past" ? "an earlier day's lead session is read-only · talk to today's lead"
-      : elsewhere ? `this thread runs on ${elsewhere} · read it here, and open the app on ${elsewhere} to message or act on it` : "",
-      m.kind === "lead.past" ? "past day's lead · read-only" : `runs on ${elsewhere} · read-only here`);
+      : elsewhere ? `this thread runs on ${elsewhere} · read it here, and open the app on ${elsewhere}${ew.leader && ew.leader !== elsewhere ? ` or on the pack leader, ${ew.leader},` : ""} to message or act on it` : "",
+      m.kind === "lead.past" ? "past day's lead · read-only" : ew.leader && ew.leader !== elsewhere ? `read-only · act on ${elsewhere} or ${ew.leader}` : `runs on ${elsewhere} · read-only here`);
     if (m.kind === "lead" && !isGuest()) comp.setPlaceholder("reply…", `Chat with ${leadName()}…`);
     working.hidden = !!sub || m.status !== "running";
     if (caughtUp && !document.hidden && !unseen.size) markSeen(m.id, m.replied);
@@ -5638,15 +5689,21 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   function toggleMenu() {
     const pop = $(".menu-pop", menu);
     if (pop) { pop.remove(); return; }
+    const ew = elsewhereOf(meta);
     menu.append(h("div", { class: "menu-pop", onclick: (e) => e.stopPropagation() },
       h("div", { class: "info" }, meta?.repo ? shortRepo(meta.repo) + (meta.branch ? "@" + meta.branch : "") : "blank workspace"),
       meta?.guest ? h("div", { class: "info" }, (proj ? "manager · " : "") + meta.guest) : null,
       meta?.cpus || meta?.memory ? h("div", { class: "info" }, guestSize(meta)) : null,
-      h("button", { onclick: () => { closeMenu(); openShare(id, meta?.title, refresh); } }, (meta?.shared || []).length ? `share · ${meta.shared.length}` : "share…"),
-      !proj && !meta?.archived ? h("button", { onclick: archive }, "archive") : null,
-      !proj && meta?.archived ? h("button", { onclick: () => setArchived(false) }, "unarchive") : null,
-      !proj && meta?.archived ? h("button", { class: "danger", onclick: deleteForever }, "delete forever") : null,
-      !meta?.archived && meta?.status !== "destroyed" ? h("button", { class: "danger", onclick: destroy }, proj ? "restart manager" : "remove guest") : null,
+      proj && !isGuest() && narrow() ? h("button", { onclick: () => { closeMenu(); location.hash = "#/new/p/" + encodeURIComponent(proj.id); } }, "new thread") : null, // the header's + thread, on a phone
+      // On another authority's thread: the pack leader archives and removes its guest there;
+      // sharing and deleting for good stay on that authority. Another member only reads it.
+      ew.where ? h("div", { class: "info menu-elsewhere" }, ew.acts ? `runs on ${ew.where} · acted on there, as the pack leader`
+        : `runs on ${ew.where} · read-only here: act on it on ${ew.where}${ew.leader && ew.leader !== ew.where ? ` or on the pack leader, ${ew.leader}` : ""}`) : null,
+      ew.where ? null : h("button", { onclick: () => { closeMenu(); openShare(id, meta?.title, refresh); } }, (meta?.shared || []).length ? `share · ${meta.shared.length}` : "share…"),
+      ew.acts && !proj && !meta?.archived ? h("button", { onclick: archive }, "archive") : null,
+      ew.acts && !proj && meta?.archived ? h("button", { onclick: () => setArchived(false) }, "unarchive") : null,
+      !ew.where && !proj && meta?.archived ? h("button", { class: "danger", onclick: deleteForever }, "delete forever") : null,
+      ew.acts && !meta?.archived && meta?.status !== "destroyed" ? h("button", { class: "danger", onclick: destroy }, proj ? "restart manager" : "remove guest") : null,
       proj ? h("button", { class: "danger", onclick: archiveProject }, "archive project") : null));
   }
   const closeMenu = () => $(".menu-pop", menu)?.remove();
@@ -6306,7 +6363,12 @@ function showThread(id, proj = null, sub = null, opts = {}) {
   const leave = () => { if (!restored) return; clearTimeout(posT); clearTimeout(seenT); const p = posNow(); putView({ ...(p || {}), seen: savedSeen }, true); };
   const onVis = () => { if (document.visibilityState === "visible") { refresh(); if (es && es.readyState === 2) connect(); } else leave(); };
   document.addEventListener("visibilitychange", onVis);
-  cleanup = () => { leave(); clearTimeout(rvTimer); if (embeddedDetails) card.remove(); stopAgFeed(); if (ag) { side.remove(); agentRail?.stop(); $("#tstrip").hidden = true; $("#tstrip-in").replaceChildren(); } main.removeEventListener("scroll", savePos); closed = true; es?.close(); olderIO.disconnect(); panel?.stop(); newReply?.remove(); io.disconnect(); document.removeEventListener("visibilitychange", onVisSeen); document.removeEventListener("click", closeMenu); document.removeEventListener("visibilitychange", onVis); removeEventListener("dragover", onDragOver); removeEventListener("dragleave", onDragLeave); removeEventListener("drop", onDrop); document.body.classList.remove("dropping"); };
+  // Where it's acted on (here, or on its authority) can change with the pack: its leader, or
+  // the pack view arriving after the thread.
+  let actsKey = JSON.stringify(elsewhereOf(meta));
+  const onPack = () => { const k = JSON.stringify(elsewhereOf(meta)); if (meta && k !== actsKey) { actsKey = k; setMeta(meta); } };
+  addEventListener("rux:pack", onPack);
+  cleanup = () => { removeEventListener("rux:pack", onPack); leave(); clearTimeout(rvTimer); if (embeddedDetails) card.remove(); stopAgFeed(); if (ag) { side.remove(); agentRail?.stop(); $("#tstrip").hidden = true; $("#tstrip-in").replaceChildren(); } main.removeEventListener("scroll", savePos); closed = true; es?.close(); olderIO.disconnect(); panel?.stop(); newReply?.remove(); io.disconnect(); document.removeEventListener("visibilitychange", onVisSeen); document.removeEventListener("click", closeMenu); document.removeEventListener("visibilitychange", onVis); removeEventListener("dragover", onDragOver); removeEventListener("dragleave", onDragLeave); removeEventListener("drop", onDrop); document.body.classList.remove("dropping"); };
 }
 
 
@@ -6373,6 +6435,17 @@ function agentState(a) {
 // plainMd is a line of markdown as plain text, for one-line places.
 const plainMd = (s) => String(s || "").replace(/\*\*|__|`/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
 const agentsOf = (r) => r ? [r.orchestrator, ...(r.agents || [])] : [];
+// elsewhereOf: the authority a thread runs on when it isn't this one (where), the pack leader, and
+// whether this app acts on the thread (acts): it runs here, or this authority leads the pack, whose
+// actions on a member's thread that member carries out (docs/rux/quorum.md).
+function elsewhereOf(m) {
+  const here = (packState?.authorities || []).find(a => a.local)?.name, leader = packState?.leader || "";
+  const where = m?.authority && here && m.authority !== here ? m.authority : "";
+  return { where, leader, acts: !where || leader === here };
+}
+// isBoss: a project's manager or the lead. The threads they start are threads of their own (started_by,
+// worker), in the sidebar; only a task has agents.
+const isBoss = (t) => ["manager", "lead", "lead.past"].includes(t?.kind);
 const agentHref = (task, name) => "#/t/" + encodeURIComponent(task) + "/a/" + encodeURIComponent(name);
 function switchTaskAgent(task, name, offset) {
   const agents = agentsOf(taskCache.get(task)), index = agents.findIndex(a => a.name === name);
@@ -6515,6 +6588,7 @@ function taskPill(r) {
 // …/decision {id, option} or {id, decline}; an option's action (open a PR, stop agents) runs only
 // then, once. The app never merges.
 const short = (sha) => (sha || "").slice(0, 7);
+const NO_RES = { columns: [], keys: [] }; // results with nothing in them: empties a view
 const prLabel = (p) => p.pr ? "PR #" + p.pr : "";
 const diffCell = (c) => {
   const d = c.diff;
@@ -6674,33 +6748,43 @@ function showTask(id) {
     const st = rs(n), res = resFor(n);
     st.view ||= resultsView(id, { onAnswer });
     st.view.el.hidden = !shows(res);
-    const key = JSON.stringify(res);
-    if (!st.view.el.hidden && key !== st.resKey) { st.resKey = key; st.view.set(res, meta); }
+    const key = st.view.el.hidden ? "" : JSON.stringify(res);
+    if (key !== st.resKey) { st.resKey = key; st.view.set(key ? res : NO_RES, meta); }
   }
+  // A hidden view is emptied too: a question it showed before the rounds loaded (all of it round 0
+  // then) moves to its round, and mustn't linger hidden here, where decisionEl would find it.
   function drawResults() {
     const res = resFor(0);
     rview.el.hidden = !shows(res);
-    if (!rview.el.hidden) rview.set(res, meta);
+    rview.set(rview.el.hidden ? NO_RES : res, meta);
     for (const r of rounds) drawRoundRes(r.n);
     if (rounds.length) drawTL(); // a round's summary and default fold follow its results
   }
   const decisionEl = () => document.querySelector(".pnote2.decide") || rview.el;
-  let resT = null, resLoading = false;
+  let resT = null, resLoad = null, resAgain = false;
   const loadResultsSoon = () => { clearTimeout(resT); resT = setTimeout(() => loadResults(), 300); };
-  async function loadResults() {
-    if (closed || resLoading) return;
-    resLoading = true;
-    try {
-      const r = await api("GET", `/api/threads/${encodeURIComponent(id)}/results`);
-      if (closed) return;
-      const key = JSON.stringify(r);
-      if (key !== JSON.stringify(resData)) {
-        resData = r;
-        drawResults();
-        drawHead();
-      }
-    } catch (err) { console.warn(err); }
-    resLoading = false;
+  // loadResults fetches the results once more. A call while a fetch is out runs another after it
+  // (that fetch may predate what the caller changed, such as an answer); its promise covers both.
+  function loadResults() {
+    if (resLoad) { resAgain = true; return resLoad; }
+    resLoad = (async () => {
+      do {
+        resAgain = false;
+        if (closed) break;
+        try {
+          const r = await api("GET", `/api/threads/${encodeURIComponent(id)}/results`);
+          if (closed) break;
+          const key = JSON.stringify(r);
+          if (key !== JSON.stringify(resData)) {
+            resData = r;
+            drawResults();
+            drawHead();
+          }
+        } catch (err) { console.warn(err); }
+      } while (resAgain);
+      resLoad = null;
+    })();
+    return resLoad;
   }
   const colEl = h("div", { class: "col" }, empty, tl, rview.el);
   main.replaceChildren(colEl);
@@ -6974,7 +7058,13 @@ async function showAgent(task, name) {
   if (!find()) { try { r = await api("GET", `/api/threads/${encodeURIComponent(task)}/agents`); taskCache.set(task, r); } catch {} }
   const a = find();
   if (location.hash !== agentHref(task, name) && decodeURIComponent(location.hash) !== decodeURIComponent(agentHref(task, name))) return; // gone elsewhere meanwhile
-  if (!a) { $("#main").replaceChildren(h("div", { class: "col" }, h("div", { class: "tx-empty" }, `no agent ${name} in this task`))); return; }
+  if (!a) {
+    // A manager's or the lead's threads are threads of their own, never its agents: an old
+    // MANAGER/a/NAME link opens the thread's own page.
+    const w = threads.find(t => (t.started_by || t.parent) === task && (t.id === name || t.name === name));
+    if (w) { location.replace("#/t/" + encodeURIComponent(w.id)); return; }
+    $("#main").replaceChildren(h("div", { class: "col" }, h("div", { class: "tx-empty" }, `no agent ${name} in this task`))); return;
+  }
   showThread(a.id, null, null, { agentOf: { task, name, roster: r } });
 }
 // agentSide is the side panel of an agent's page: who it is, where it runs, what it spent, its result.
@@ -7154,6 +7244,10 @@ function fixtureLink(ref) {
   if (kind === "project") { const m = liveManager(ts.filter(t => t.project === a), packState); return m ? { ref, state: "ok", kind: "manager", thread: m.id, title: projName(a) + " manager", project: a, project_name: projName(a), status: m.status, updated: m.updated } : { ref, state: "missing" }; }
   const t = ts.find(t => t.id === a);
   if (!t) return { ref, state: "missing" };
+  if (b && isBoss(t)) { // a manager's or the lead's thread: a thread of its own, not a sub-agent
+    const w = ts.find(x => (x.started_by || x.parent) === t.id && (x.id === b || x.name === b));
+    return w ? fixtureLink("thread/" + w.id) : { ref, state: "missing" };
+  }
   const s = b && (t.subagents || []).find(x => x.id === b || x.name === b);
   return { ref, state: t.archived || t.status === "archived" ? "archived" : "ok", kind: s ? "sub-agent" : t.kind === "manager" ? "manager" : "worker", thread: t.id, sub: s?.id || "",
     title: s ? s.name : t.title, project: t.project, project_name: projName(t.project), status: s ? s.status : t.status, updated: t.updated };
@@ -7197,9 +7291,9 @@ function drawLink(el) {
   const meta = [l?.project_name || l?.project, l?.title && l.title !== title ? l.title : "", !dead && l?.updated ? ago(l.updated) + " ago" : "", l?.state === "missing" ? el._ref : ""].filter(Boolean).join(" · ");
   el.classList.toggle("dead", dead);
   el.setAttribute("aria-disabled", dead || !known ? "true" : "false");
-  el.title = dead ? (l.state === "missing" ? "nothing matches " + el._ref : "archived") : "open " + kind + "'s conversation";
+  el.title = dead ? (l.state === "missing" ? "nothing matches " + el._ref : "archived") : "open " + (kind === "worker" ? "thread" : kind) + "'s conversation";
   el.replaceChildren(...[
-    h("div", { class: "al-h" }, h("span", { class: "al-k" }, ico(LINK_KIND[kind] || LINK_KIND.worker, 13), kind), h("b", { class: "al-t" }, title), pill),
+    h("div", { class: "al-h" }, h("span", { class: "al-k" }, ico(LINK_KIND[kind] || LINK_KIND.worker, 13), kind === "worker" ? "thread" : kind), h("b", { class: "al-t" }, title), pill),
     el._quote ? h("div", { class: "al-q" }, el._quote) : null,
     h("div", { class: "al-f" }, h("span", { class: "al-m" }, meta), dead ? null : h("span", { class: "al-o" }, known && !linkTarget(l) ? "not started" : "open ›"))].filter(Boolean));
 }

@@ -1,0 +1,48 @@
+{
+  "theme": {"name": "Paper", "mode": "light", "colors": {"background": "#f6f3ee", "text": "#1d1b18", "accent": "#b4441c"}},
+  "workspaces": [
+    {
+      "id": "db01", "name": "Overview",
+      "layout": {"split": "row", "sizes": [60, 40], "children": ["main", "side"]},
+      "panels": {
+        "main": {
+          "title": "Overview", "icon": "home",
+          "spec": {
+            "root": "root",
+            "elements": {
+              "root": {"type": "Stack", "props": {"gap": 3, "padding": 3}, "children": ["eyebrow", "title", "intro", "metrics", "chart", "actions"]},
+              "eyebrow": {"type": "Eyebrow", "props": {"text": "This week"}},
+              "title": {"type": "Heading", "props": {"text": "Agent overview", "level": 2}},
+              "intro": {"type": "Text", "props": {"text": "Three agents are **working**; one is waiting for you. See `rux thread list` or [the docs](https://example.com).", "tone": "muted"}},
+              "metrics": {"type": "Grid", "props": {"minWidth": 140, "gap": 2}, "children": ["m1", "m2", "m3"]},
+              "m1": {"type": "Metric", "props": {"label": "Working", "value": 3, "tone": "success"}},
+              "m2": {"type": "Metric", "props": {"label": "Spend today", "value": "$4.20", "delta": "+12%"}},
+              "m3": {"type": "Metric", "props": {"label": "Waiting", "value": {"$state": "/counts/waiting"}, "tone": "warning"}},
+              "chart": {"type": "Chart", "props": {"kind": "line", "title": "Turns", "labels": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], "series": [{"name": "turns", "data": [3, 8, 5, 12, 9, 14, 11]}, {"name": "errors", "data": [0, 1, 0, 2, 1, 0, 1]}], "height": 120}},
+              "actions": {"type": "Row", "props": {"gap": 2}, "children": ["b1", "b2"]},
+              "b1": {"type": "Button", "props": {"label": "New thread", "variant": "primary"}, "on": {"press": {"action": "openBlock", "params": {"block": "NewThread"}}}},
+              "b2": {"type": "Button", "props": {"label": "Calm theme"}, "on": {"press": {"action": "applyThemePreset", "params": {"preset": "midnight"}}}}
+            }
+          }
+        },
+        "side": {
+          "title": "Details", "icon": "info",
+          "spec": {
+            "root": "tabs",
+            "elements": {
+              "tabs": {"type": "Tabs", "props": {"labels": ["Notes", "Facts"], "label": "Details"}, "children": ["notes", "facts"]},
+              "notes": {"type": "Stack", "props": {"gap": 2}, "children": ["callout", "badges", "div", "rank"]},
+              "callout": {"type": "Callout", "props": {"title": "Welcome", "text": "Ask the agent to redesign this workspace with ctrl+e.", "tone": "accent"}},
+              "badges": {"type": "Row", "props": {"gap": 1}, "children": ["bg1", "bg2"]},
+              "bg1": {"type": "Badge", "props": {"text": "live", "tone": "success", "dot": true}},
+              "bg2": {"type": "Badge", "props": {"text": "beta", "tone": "info"}},
+              "div": {"type": "Divider", "props": {}},
+              "rank": {"type": "Chart", "props": {"kind": "rank", "labels": ["r-x", "web", "docs"], "series": [{"name": "turns", "data": [42, 17, 6]}]}},
+              "facts": {"type": "KeyValue", "props": {"items": [{"label": "Host", "value": "studio"}, {"label": "Guests", "value": "3 running"}]}}
+            }
+          }
+        }
+      }
+    }
+  ]
+}

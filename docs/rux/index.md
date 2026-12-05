@@ -31,6 +31,7 @@ phone (PWA) ──HTTPS (tailscale serve)──▶ rux serve        (Mac: web ap
 | Page | What it covers |
 | --- | --- |
 | [Authority TUI](authority-tui.md) | Bare `rux`: keys, views, creating threads, and the web app's matching pack view. |
+| [tui-next (preview)](tui-next.md) | `rux tui-next`: the /next workspaces drawn in the terminal, the design chat, the design conversation API. |
 | [Daily view](daily-view.md) | The list's Daily and All time views: days, the daily lead session, recaps, and `/api/days`. |
 | [Commands, help and `rux thread`](threads-cli.md) | `rux help`, per-command help, deprecated commands, and listing, opening, starting and archiving threads. |
 | [Lead and sub-agents](lead-and-sub-agents.md) | `rux agent`: who it talks to, the window and its keys. |

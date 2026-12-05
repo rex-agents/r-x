@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { COLLAPSE_PULL, DEFAULTS, dragTo, effectiveWidth, keyTo, mergeSaved, roomFor, sideSpec, splitKey } from "./splitModel";
+import { COLLAPSE_PULL, DEFAULTS, dragTo, effectiveWidth, isEdgeStart, keyTo, mergeSaved, roomFor, shouldStack, sideSpec, splitKey, swipeBackOutcome } from "./splitModel";
 
 const sb = sideSpec("sidebar", {});
 const insp = sideSpec("inspector", { width: 300, minWidth: 200, maxWidth: 400 });
@@ -63,4 +63,25 @@ test("saved state keeps only what differs from the spec", () => {
   assert.deepEqual(mergeSaved({}, "inspector", insp, { collapsed: false }, true), { inspector: { collapsed: false } });
   assert.equal(splitKey("browse", undefined), "browse/split");
   assert.equal(splitKey("browse", "mail"), "browse/mail");
+});
+
+test("a SplitView stacks by size class unless stackBelow is set", () => {
+  assert.equal(shouldStack(0, undefined, true), false); // not measured yet
+  assert.equal(shouldStack(390, undefined, true), true);
+  assert.equal(shouldStack(1194, undefined, false), false);
+  assert.equal(shouldStack(356, 420, false), true); // explicit threshold wins
+  assert.equal(shouldStack(500, 420, true), false);
+  assert.equal(shouldStack(390, 0, true), false); // 0 = never
+});
+
+test("edge swipe back: starts at the edge, goes back past a third or on a flick", () => {
+  assert.equal(isEdgeStart(10, 0), true);
+  assert.equal(isEdgeStart(40, 0), false);
+  assert.equal(isEdgeStart(110, 100), true); // a stack that isn't at the window's edge
+  assert.equal(isEdgeStart(90, 100), false);
+  assert.equal(swipeBackOutcome(140, 390, 0.1), "back");
+  assert.equal(swipeBackOutcome(80, 390, 0.1), "stay");
+  assert.equal(swipeBackOutcome(80, 390, 0.9), "back"); // flick
+  assert.equal(swipeBackOutcome(20, 390, 2), "stay"); // too short even for a flick
+  assert.equal(swipeBackOutcome(-50, 390, 1), "stay");
 });

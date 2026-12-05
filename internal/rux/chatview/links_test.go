@@ -30,7 +30,7 @@ func TestAgentLinkKeys(t *testing.T) {
 	v.SetSize(90, 40)
 	v.Set(Conv{Key: "m", Snap: Decode(evs).Snapshot("idle"), Links: func(r string) (authapi.AgentLink, bool) { l, ok := known[r]; return l, ok }})
 	out := render(v)
-	for _, want := range []string{"◂ tests", "finished a turn after 30s", "▸ worker", "web · 4m ago", "◆ manager", "the api manager", "│ it owns the rollout", "not found", "thread/x9", "open ›"} {
+	for _, want := range []string{"◂ tests", "finished a turn after 30s", "▸ thread", "web · 4m ago", "◆ manager", "the api manager", "│ it owns the rollout", "not found", "thread/x9", "open ›"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("lacks %q\n%s", want, out)
 		}

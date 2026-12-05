@@ -473,7 +473,7 @@ func TestDailyDump(t *testing.T) {
 	m = bootWith(t, dailyArchivedFixture)
 	selectRow(t, m, "day:2026-11-26")
 	press(m, "enter")
-	shot("5. archived counts on every day; thursday expanded, by project", m)
+	shot("5. today's archived thread under Earlier today; thursday expanded, archived threads dimmed", m)
 	m = bootWith(t, dailyManagersFixture)
 	selectRow(t, m, "day:2026-11-27")
 	press(m, "enter")
@@ -528,14 +528,19 @@ func bootWith(t *testing.T, fixture func() (authapi.Pack, authapi.Days)) *Model 
 	return m
 }
 
-// Every day counts its archived threads, today and each earlier day alike, and a lists them
-// when a day is expanded, as it does today's.
+// No archived toggle: today lists only its live threads, and today's archived ones are under
+// Earlier today, by project, first in EARLIER. An earlier day counts its archived threads and,
+// expanded, lists them under their projects after its live ones.
 func TestDailyArchivedCounts(t *testing.T) {
 	m := bootWith(t, dailyArchivedFixture)
+	today := m.today().Date
 	l := leftCol(m)
 	for _, want := range []string{
-		"manager idle · 3 threads · 1 archived",                 // today's r-x
-		"manager destroyed · 2 threads",                         // today's chrisdmacrae.com: none archived
+		"manager idle · 3 threads",                              // today's r-x: its archived one is in Earlier today
+		"manager destroyed · 2 threads",                         // today's chrisdmacrae.com
+		"Earlier today 1 archived thread",                       // Earlier today
+		"▭ rex-agents/r-x 1 archived",                           // its project
+		"archived a-today",                                      // and the thread itself
 		"3 threads · 2 archived · inreachxr",                    // yesterday
 		"3 threads · 3 archived · r-x, inreachxr, chrisdmacrae", // thursday
 		"1 thread · 1 archived · chrisdmacrae.com",              // last thursday
@@ -544,42 +549,61 @@ func TestDailyArchivedCounts(t *testing.T) {
 			t.Errorf("the list lacks %q", want)
 		}
 	}
-	if strings.Contains(l, "archived a-") {
-		t.Fatalf("archived threads listed with a off:\n%s", l)
+	if strings.Contains(l, "3 threads · 1 archived") {
+		t.Error("today's project counts its archived thread")
+	}
+	// Earlier today is first in EARLIER, before yesterday; a-today isn't among today's projects.
+	e, et, y := strings.Index(l, "EARLIER"), strings.Index(l, "Earlier today"), strings.Index(l, "yesterday")
+	if e < 0 || et < e || y < et || strings.Index(l, "archived a-today") < et {
+		t.Errorf("Earlier today isn't first in EARLIER:\n%s", l)
+	}
+	if strings.Contains(l, "archived a-y") || strings.Contains(l, "archived a-thu") {
+		t.Fatalf("a folded day lists its threads:\n%s", l)
 	}
 	if t.Failed() {
 		t.Fatal(l)
 	}
-	if v := plain(m.View()); !strings.Contains(v, "a  archived") {
-		t.Errorf("the footer has no a key:\n%s", v)
+	if v := plain(m.View()); strings.Contains(v, "a  archived") || strings.Contains(v, "hide archived") {
+		t.Errorf("the footer still has the a toggle:\n%s", v)
+	}
+	// a does nothing now.
+	press(m, "a")
+	if l2 := leftCol(m); l2 != l {
+		t.Errorf("a changed the list:\n%s", l2)
+	}
+	// Today's archived thread is a row to select (and open); ← doesn't fold Earlier today.
+	selectRow(t, m, "pa:"+today+":a-today")
+	press(m, "left")
+	if m.day.key != "pa:"+today+":a-today" {
+		t.Errorf("← on Earlier today moved to %q", m.day.key)
 	}
 
-	// Expanded with a off: each project counts its archived threads; one with only archived
-	// threads still shows, with its count.
+	// Expanded: each project counts its archived threads and lists them; one with only archived
+	// threads still shows.
 	selectRow(t, m, "day:2026-11-26")
 	press(m, "enter")
 	l = leftCol(m)
-	for _, want := range []string{"▭ chrisdmacrae/chrisdmacrae.com 1 archived", "▭ rex-agents/r-x 1 thread · 1 archived", "▭ up360inc/inreachxr 2 threads · 1 archived"} {
+	for _, want := range []string{"▭ chrisdmacrae/chrisdmacrae.com 1 archived", "▭ rex-agents/r-x 1 thread · 1 archived", "▭ up360inc/inreachxr 2 threads · 1 archived",
+		"archived a-thu-site", "archived a-thu-rux", "archived a-thu-inr"} {
 		if !strings.Contains(l, want) {
 			t.Errorf("expanded thursday lacks %q:\n%s", want, l)
 		}
 	}
-	// a: the archived threads are listed, under their projects, every day.
-	press(m, "a")
-	for m.day.key != "day:2026-11-27" {
-		press(m, "up")
+	// The past pane lists them too.
+	if v := plain(m.View()); !strings.Contains(v, "▭ up360inc/inreachxr 2 threads · 1 archived") || !strings.Contains(v, "archived a-thu-inr") {
+		t.Errorf("the past pane's project box:\n%s", v)
 	}
-	press(m, "enter")
-	l = leftCol(m)
-	for _, want := range []string{"archived a-thu-site", "archived a-thu-rux", "archived a-thu-inr", "archived a-y1", "archived a-y2", "archived a-today",
-		"6 threads · 3 archived", "5 threads · 2 archived · inreachxr", "▭ chrisdmacrae/chrisdmacrae.com 1 thread · 1 archived"} {
-		if !strings.Contains(l, want) {
-			t.Errorf("with a on, the list lacks %q:\n%s", want, l)
+	// A thread archived while selected under Today moves to Earlier today.
+	m = bootWith(t, dailyArchivedFixture)
+	selectRow(t, m, "t:t-tree")
+	for i := range m.day.days.Days[0].Threads {
+		if th := &m.day.days.Days[0].Threads[i]; th.ID == "t-tree" {
+			th.Archived, th.Status = true, "archived"
 		}
 	}
-	// The past pane counts them too.
-	if v := plain(m.View()); !strings.Contains(v, "▭ up360inc/inreachxr 5 threads · 2 archived") {
-		t.Errorf("the past pane's project box:\n%s", v)
+	m.fixDaySel()
+	if m.day.key != "pa:"+today+":t-tree" {
+		t.Errorf("the archived thread's selection is %q", m.day.key)
 	}
 }
 

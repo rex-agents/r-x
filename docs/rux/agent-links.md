@@ -5,9 +5,9 @@ sidebar:
 
 # Agent links
 
-A parent agent can point you down to a child's conversation from within chat: the lead to a project's manager ("here's what the project agent said, take a look"), a manager to a worker thread or one of its sub-agents. The web app and the TUI draw each link as a card:
+A parent agent can point you down to a child's conversation from within chat: the lead to a project's manager ("here's what the project agent said, take a look"), a manager to one of its threads (a worker: a thread of its own, never the manager's sub-agent), a task to one of its agents. The web app and the TUI draw each link as a card:
 
-- the agent's kind (lead, manager, worker, sub-agent) with its icon;
+- the agent's kind (lead, manager, thread, sub-agent) with its icon; a thread a manager or the lead started is a thread (`kind: "worker"` in the API);
 - the title and project;
 - a live status pill (running, idle, asleep, failed…);
 - the quote the parent points at, when there is one;
@@ -28,7 +28,7 @@ Here's what we did: [fix the login bug](rux:thread/k3f9a2 "pushed fix/login; tes
 | `lead` | today's lead |
 | `project/NAME` | a project's manager (by id, name or repo) |
 | `thread/ID` | a thread (by id, id prefix or title) |
-| `thread/ID/SUB` | a thread's sub-agent (by id, id prefix or name) |
+| `thread/ID/SUB` | a task's agent or a thread's sub-agent (by id, id prefix or name). Under a manager or the lead it opens the thread itself: their threads are threads |
 | anything else | what [`rux agent REF`](rux-agent.md) would open |
 
 The link reads as its text, and the cards follow the paragraph. GitHub pull request links get cards of their own: see [pull request cards](pull-requests.md). In a [rux ui](rich-ui.md) spec the same card is the `AgentLink` component: `{"type": "AgentLink", "props": {"ref": "thread/k3f9a2", "title": "…", "summary": "…"}}`.

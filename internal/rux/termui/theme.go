@@ -1,0 +1,342 @@
+package termui
+
+// Themes: a /next theme spec (ds/theme.ts ThemeSpec: colors, mode, shape, density, type) mapped
+// onto terminal roles. Every color is a lipgloss.CompleteColor so it degrades with the terminal:
+// truecolor uses the theme's hex, 256-color the nearest xterm color, and 16-color a semantic ANSI
+// color picked by hue (an accent that's blue stays blue) rather than the nearest by distance,
+// which on 16 colors is mostly grey.
+//
+// The terminal keeps its own background. When the theme's mode doesn't match the terminal's (a
+// light theme in a dark terminal), body text stays the terminal's own foreground and the hues
+// (accent and tones) are lifted to 3:1 contrast against the terminal's background.
+
+import (
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+
+	"github.com/charmbracelet/lipgloss"
+)
+
+// Theme is a resolved theme: terminal colors for each role, and the shape and density dials.
+type Theme struct {
+	Name, Mode string
+	Text       lipgloss.TerminalColor
+	Muted      lipgloss.TerminalColor
+	Accent     lipgloss.TerminalColor
+	AccentText lipgloss.TerminalColor // text on an accent fill
+	Border     lipgloss.TerminalColor
+	Success    lipgloss.TerminalColor
+	Warning    lipgloss.TerminalColor
+	Danger     lipgloss.TerminalColor
+	Info       lipgloss.TerminalColor
+	Background lipgloss.TerminalColor // the theme's own background, for --paint
+
+	Rounded bool // shape.radius > 0
+	Borders bool // shape.borderWidth > 0
+	Thick   bool // shape.borderWidth >= 2
+	Upper   bool // type.headingCase uppercase
+	Density int  // 0 compact, 1 cozy, 2 comfortable
+}
+
+// The defaults per mode (ds/theme.ts seeds), used where the spec gives no color.
+var defaults = map[string]map[string]string{
+	"dark":  {"background": "#0f1115", "text": "#e6e6e6", "muted": "#9aa0aa", "accent": "#7aa2ff", "success": "#4cc38a", "warning": "#e5b53c", "danger": "#ef6461", "info": "#5cb8e6"},
+	"light": {"background": "#fafaf9", "text": "#1d1b18", "muted": "#6b6660", "accent": "#3a5bd9", "success": "#1f8a4c", "warning": "#a46a00", "danger": "#c4302b", "info": "#1f6fa8"},
+}
+
+// ResolveTheme maps a merged theme spec (wsspec.MergeTheme) to terminal colors. termDark is
+// whether the terminal's background is dark (lipgloss.HasDarkBackground).
+func ResolveTheme(spec map[string]any, termDark bool) Theme {
+	colors, _ := spec["colors"].(map[string]any)
+	mode, _ := spec["mode"].(string)
+	if bg, ok := colors["background"].(string); ok {
+		if rgb, ok := parseHex(bg); ok {
+			mode = "light"
+			if luminance(rgb) < 0.4 {
+				mode = "dark"
+			}
+		}
+	}
+	if mode != "light" {
+		mode = "dark"
+	}
+	termMode := "light"
+	if termDark {
+		termMode = "dark"
+	}
+	against := rgb{0x10, 0x10, 0x10}
+	if !termDark {
+		against = rgb{0xf8, 0xf8, 0xf8}
+	}
+	color := func(role string) string {
+		if s, ok := colors[role].(string); ok {
+			if _, ok := parseHex(s); ok {
+				return s
+			}
+		}
+		return defaults[mode][role]
+	}
+	matches := mode == termMode
+	hue := func(role string, ansi string) lipgloss.TerminalColor {
+		hex := color(role)
+		c, _ := parseHex(hex)
+		if !matches || contrast(c, against) < 3 {
+			c = lift(c, against, 3)
+		}
+		return complete(c, ansi)
+	}
+	t := Theme{Mode: mode, Rounded: true, Borders: true, Density: 1}
+	t.Name, _ = spec["name"].(string)
+	if matches {
+		tc, _ := parseHex(color("text"))
+		t.Text = complete(lift(tc, against, 4.5), "")
+		mc, _ := parseHex(color("muted"))
+		if _, given := colors["muted"]; !given {
+			mc = mix(tc, mustHex(color("background")), 0.4)
+		}
+		t.Muted = complete(lift(mc, against, 3), "8")
+	} else {
+		t.Text = lipgloss.NoColor{}
+		t.Muted = lipgloss.ANSIColor(8)
+	}
+	t.Accent = hue("accent", "")
+	t.Success = hue("success", "2")
+	t.Warning = hue("warning", "3")
+	t.Danger = hue("danger", "1")
+	t.Info = hue("info", "6")
+	ac, _ := parseHex(color("accent"))
+	if luminance(ac) > 0.45 {
+		t.AccentText = lipgloss.Color("#000000")
+	} else {
+		t.AccentText = lipgloss.Color("#ffffff")
+	}
+	t.Border = t.Muted
+	bgc, _ := parseHex(color("background"))
+	t.Background = complete(bgc, "")
+	if shape, ok := spec["shape"].(map[string]any); ok {
+		if r, ok := shape["radius"].(float64); ok {
+			t.Rounded = r > 0
+		}
+		if b, ok := shape["borderWidth"].(float64); ok {
+			t.Borders, t.Thick = b > 0, b >= 2
+		}
+	}
+	if ty, ok := spec["type"].(map[string]any); ok {
+		t.Upper = ty["headingCase"] == "uppercase"
+	}
+	switch spec["density"] {
+	case "compact":
+		t.Density = 0
+	case "comfortable":
+		t.Density = 2
+	}
+	return t
+}
+
+// Tone is the color of a catalog tone (default, muted, accent, success, warning, danger, info).
+func (t Theme) Tone(tone string) lipgloss.TerminalColor {
+	switch tone {
+	case "muted":
+		return t.Muted
+	case "accent":
+		return t.Accent
+	case "success":
+		return t.Success
+	case "warning":
+		return t.Warning
+	case "danger":
+		return t.Danger
+	case "info":
+		return t.Info
+	}
+	return t.Text
+}
+
+// Border is the panel border style the theme asks for.
+func (t Theme) BorderStyle() lipgloss.Border {
+	switch {
+	case t.Thick:
+		return lipgloss.ThickBorder()
+	case t.Rounded:
+		return lipgloss.RoundedBorder()
+	}
+	return lipgloss.NormalBorder()
+}
+
+type rgb struct{ r, g, b uint8 }
+
+func parseHex(s string) (rgb, bool) {
+	s = strings.TrimPrefix(strings.TrimSpace(s), "#")
+	if len(s) == 3 {
+		s = string([]byte{s[0], s[0], s[1], s[1], s[2], s[2]})
+	}
+	if len(s) != 6 {
+		return rgb{}, false
+	}
+	n, err := strconv.ParseUint(s, 16, 32)
+	if err != nil {
+		return rgb{}, false
+	}
+	return rgb{uint8(n >> 16), uint8(n >> 8), uint8(n)}, true
+}
+
+func mustHex(s string) rgb { c, _ := parseHex(s); return c }
+
+func (c rgb) hex() string { return fmt.Sprintf("#%02x%02x%02x", c.r, c.g, c.b) }
+
+func lin(v uint8) float64 {
+	f := float64(v) / 255
+	if f <= 0.03928 {
+		return f / 12.92
+	}
+	return math.Pow((f+0.055)/1.055, 2.4)
+}
+
+func luminance(c rgb) float64 { return 0.2126*lin(c.r) + 0.7152*lin(c.g) + 0.0722*lin(c.b) }
+
+func contrast(a, b rgb) float64 {
+	la, lb := luminance(a), luminance(b)
+	if la < lb {
+		la, lb = lb, la
+	}
+	return (la + 0.05) / (lb + 0.05)
+}
+
+func mix(a, b rgb, t float64) rgb {
+	f := func(x, y uint8) uint8 { return uint8(math.Round(float64(x)*(1-t) + float64(y)*t)) }
+	return rgb{f(a.r, b.r), f(a.g, b.g), f(a.b, b.b)}
+}
+
+// lift moves c towards white (on a dark background) or black (on a light one) until it has
+// min contrast against bg, keeping its hue as long as it can.
+func lift(c, bg rgb, min float64) rgb {
+	if contrast(c, bg) >= min {
+		return c
+	}
+	to := rgb{255, 255, 255}
+	if luminance(bg) > 0.4 {
+		to = rgb{0, 0, 0}
+	}
+	for t := 0.05; t <= 1; t += 0.05 {
+		if m := mix(c, to, t); contrast(m, bg) >= min {
+			return m
+		}
+	}
+	return to
+}
+
+// complete is c at every color depth: its hex, the nearest xterm-256 color, and a semantic ANSI
+// color (ansi16 when given, else one picked by hue).
+func complete(c rgb, ansi16 string) lipgloss.TerminalColor {
+	if ansi16 == "" {
+		ansi16 = strconv.Itoa(ansiByHue(c))
+	}
+	return lipgloss.CompleteColor{TrueColor: c.hex(), ANSI256: strconv.Itoa(nearest256(c)), ANSI: ansi16}
+}
+
+// nearest256 is the closest color of the xterm-256 cube or grey ramp.
+func nearest256(c rgb) int {
+	levels := []int{0, 95, 135, 175, 215, 255}
+	idx := func(v uint8) int {
+		best, bd := 0, 1<<30
+		for i, l := range levels {
+			if d := abs(int(v) - l); d < bd {
+				best, bd = i, d
+			}
+		}
+		return best
+	}
+	ri, gi, bi := idx(c.r), idx(c.g), idx(c.b)
+	cube := 16 + 36*ri + 6*gi + bi
+	cd := dist(c, rgb{uint8(levels[ri]), uint8(levels[gi]), uint8(levels[bi])})
+	avg := (int(c.r) + int(c.g) + int(c.b)) / 3
+	gi2 := min(max((avg-8+5)/10, 0), 23)
+	gv := uint8(8 + 10*gi2)
+	if dist(c, rgb{gv, gv, gv}) < cd {
+		return 232 + gi2
+	}
+	return cube
+}
+
+func dist(a, b rgb) int {
+	dr, dg, db := int(a.r)-int(b.r), int(a.g)-int(b.g), int(a.b)-int(b.b)
+	return dr*dr + dg*dg + db*db
+}
+
+func abs(x int) int {
+	if x < 0 {
+		return -x
+	}
+	return x
+}
+
+// ansiByHue picks the ANSI color (0-15) that names c's hue: greys by lightness, then red,
+// yellow, green, cyan, blue or magenta, bright when c is light.
+func ansiByHue(c rgb) int {
+	r, g, b := float64(c.r)/255, float64(c.g)/255, float64(c.b)/255
+	mx, mn := math.Max(r, math.Max(g, b)), math.Min(r, math.Min(g, b))
+	l := (mx + mn) / 2
+	sat := 0.0
+	if mx != mn {
+		if l > 0.5 {
+			sat = (mx - mn) / (2 - mx - mn)
+		} else {
+			sat = (mx - mn) / (mx + mn)
+		}
+	}
+	if sat < 0.18 {
+		switch {
+		case l < 0.2:
+			return 0
+		case l < 0.55:
+			return 8
+		case l < 0.85:
+			return 7
+		}
+		return 15
+	}
+	var h float64
+	switch mx {
+	case r:
+		h = math.Mod((g-b)/(mx-mn), 6)
+	case g:
+		h = (b-r)/(mx-mn) + 2
+	default:
+		h = (r-g)/(mx-mn) + 4
+	}
+	h *= 60
+	if h < 0 {
+		h += 360
+	}
+	var base int
+	switch {
+	case h < 20 || h >= 335:
+		base = 1
+	case h < 70:
+		base = 3
+	case h < 165:
+		base = 2
+	case h < 195:
+		base = 6
+	case h < 260:
+		base = 4
+	default:
+		base = 5
+	}
+	if l > 0.6 {
+		base += 8
+	}
+	return base
+}
+
+// Presets are the web app's built-in themes (ds/theme.ts THEME_PRESETS), for applyThemePreset.
+// Follow-up: emit them into guide.json so this copy goes.
+var Presets = map[string]string{
+	"midnight": `{"name":"Midnight","mode":"dark","colors":{"background":"#0e1116","accent":"#7aa2ff"},"shape":{"radius":8,"borderWidth":1,"gap":4},"density":"cozy"}`,
+	"paper":    `{"name":"Paper","mode":"light","colors":{"background":"#f6f3ee","text":"#1d1b18","accent":"#b4441c"},"shape":{"radius":4,"borderWidth":1,"gap":8},"density":"comfortable"}`,
+	"terminal": `{"name":"Terminal","mode":"dark","colors":{"background":"#050805","text":"#c8f7c5","accent":"#4ce06b"},"type":{"headingCase":"uppercase"},"shape":{"radius":0,"borderWidth":1,"gap":2},"density":"compact"}`,
+	"soft":     `{"name":"Soft","mode":"light","colors":{"background":"#eef0f7","accent":"#6b5cff"},"shape":{"radius":18,"borderWidth":0,"gap":12},"density":"comfortable"}`,
+	"legible":  `{"name":"Hyperlegible","mode":"dark","colors":{"background":"#000000","text":"#ffffff","accent":"#ffd400"},"shape":{"radius":6,"borderWidth":2,"gap":6},"density":"comfortable"}`,
+}

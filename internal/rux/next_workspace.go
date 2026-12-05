@@ -313,7 +313,7 @@ type wsWorkspace struct {
 	Layout json.RawMessage            `json:"layout"`
 	Panels map[string]json.RawMessage `json:"panels"`
 	Theme  json.RawMessage            `json:"theme,omitempty"` // this workspace's own look, over the app theme (which also styles the top bar)
-	Adapt  json.RawMessage            `json:"adapt,omitempty"` // designs per device: {"phone"|"tablet"|"desktop"|"tv": {layout?, panels?, theme?}}
+	Adapt  json.RawMessage            `json:"adapt,omitempty"` // designs per device: {"phone"|"tablet"|"desktop"|"tv"|"terminal": {layout?, panels?, theme?}}
 }
 
 type wsDoc struct {
@@ -403,8 +403,8 @@ func layoutRefs(raw json.RawMessage, out *[]string, depth int) error {
 // itself. The app repairs small things too, but an agent learns more from a precise message.
 func checkAgentWorkspaces(ws []wsWorkspace, g *nextGuideFile) []string {
 	var probs []string
-	if len(ws) == 0 || len(ws) > 8 {
-		probs = append(probs, "give 1 to 8 workspaces")
+	if len(ws) == 0 || len(ws) > 12 {
+		probs = append(probs, "give 1 to 12 workspaces")
 	}
 	known := map[string]bool{}
 	if g != nil {
@@ -437,7 +437,7 @@ func checkAgentWorkspaces(ws []wsWorkspace, g *nextGuideFile) []string {
 			if !used[id] {
 				probs = append(probs, fmt.Sprintf("%s: panel %q isn't in the layout", name, id))
 			}
-			probs = append(probs, checkPanel(name+"/"+id, w.Panels[id], known, g)...)
+			probs = append(probs, checkPanel(name+"/"+id, w.Panels[id], known, g, "")...)
 		}
 		probs = append(probs, checkAdapt(name, w, known, g)...)
 	}
@@ -448,8 +448,9 @@ func checkAgentWorkspaces(ws []wsWorkspace, g *nextGuideFile) []string {
 }
 
 // checkPanel reports what's wrong with one panel: {title, icon, spec: {root, elements}}, each
-// element a known block with valid props and existing children.
-func checkPanel(where string, raw json.RawMessage, known map[string]bool, g *nextGuideFile) []string {
+// element a known block with valid props and existing children. device is the adapt design the
+// panel belongs to ("" for the workspace's base panels); TV blocks belong only in "tv".
+func checkPanel(where string, raw json.RawMessage, known map[string]bool, g *nextGuideFile, device string) []string {
 	var probs []string
 	var p struct {
 		Title string `json:"title"`
@@ -485,11 +486,14 @@ func checkPanel(where string, raw json.RawMessage, known map[string]bool, g *nex
 			}
 		}
 	}
-	return append(probs, checkSplitViews(where, p.Spec.Elements)...)
+	probs = append(probs, checkSplitViews(where, p.Spec.Elements)...)
+	probs = append(probs, checkRecapBlocks(where, p.Spec.Elements)...) // next_validate_recap.go
+	probs = append(probs, checkHIGBlocks(where, p.Spec.Elements)...)
+	return append(probs, checkTVBlocks(where, p.Spec.Root, p.Spec.Elements, device == "tv")...)
 }
 
 // nextDevices are the screens a workspace can have its own design for ("adapt").
-var nextDevices = []string{"phone", "tablet", "desktop", "tv"}
+var nextDevices = []string{"phone", "tablet", "desktop", "tv", "terminal"}
 
 // checkAdapt checks a workspace's per-device designs: known devices, each {layout?, panels?,
 // theme?}, layouts naming panels that exist (the workspace's or the variant's own).
@@ -499,7 +503,7 @@ func checkAdapt(name string, w wsWorkspace, known map[string]bool, g *nextGuideF
 	}
 	var adapt map[string]json.RawMessage
 	if err := json.Unmarshal(w.Adapt, &adapt); err != nil {
-		return []string{name + `: "adapt" is {"phone"|"tablet"|"desktop"|"tv": {layout?, panels?, theme?}}`}
+		return []string{name + `: "adapt" is {"phone"|"tablet"|"desktop"|"tv"|"terminal": {layout?, panels?, theme?}}`}
 	}
 	var probs []string
 	devs := make([]string, 0, len(adapt))
@@ -510,7 +514,7 @@ func checkAdapt(name string, w wsWorkspace, known map[string]bool, g *nextGuideF
 	for _, d := range devs {
 		where := name + " › " + d
 		if !slices.Contains(nextDevices, d) {
-			probs = append(probs, fmt.Sprintf("%s: %q isn't a device; use phone, tablet, desktop or tv", name, d))
+			probs = append(probs, fmt.Sprintf("%s: %q isn't a device; use phone, tablet, desktop, tv or terminal", name, d))
 			continue
 		}
 		var v struct {
@@ -535,7 +539,7 @@ func checkAdapt(name string, w wsWorkspace, known map[string]bool, g *nextGuideF
 		}
 		sort.Strings(ids)
 		for _, id := range ids {
-			probs = append(probs, checkPanel(where+"/"+id, v.Panels[id], known, g)...)
+			probs = append(probs, checkPanel(where+"/"+id, v.Panels[id], known, g, d)...)
 		}
 		if len(v.Layout) > 0 && string(v.Layout) != "null" {
 			var refs []string
@@ -775,6 +779,13 @@ func (s *server) handleWorkspaceGuest(w http.ResponseWriter, r *http.Request) {
 			io.WriteString(w, g.Guide)
 		case q.Get("history") != "":
 			writeJSONResp(w, 200, st.history())
+		case q.Get("design") != "":
+			c, ok := s.designStore().get(q.Get("design"))
+			if !ok {
+				http.Error(w, "no such conversation", 404)
+				return
+			}
+			writeJSONResp(w, 200, c)
 		default:
 			cur, err := st.state(0)
 			if err != nil {
@@ -808,13 +819,24 @@ func (s *server) handleWorkspaceGuest(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var req struct {
-			Op    string          `json:"op"`
-			V     int             `json:"v"`
-			Label string          `json:"label"`
-			Setup json.RawMessage `json:"setup"`
+			Op     string          `json:"op"`
+			V      int             `json:"v"`
+			Label  string          `json:"label"`
+			Setup  json.RawMessage `json:"setup"`
+			DryRun bool            `json:"dryRun"`
+			Design *designReq      `json:"design"`
 		}
 		if err := json.Unmarshal(body, &req); err != nil {
 			http.Error(w, "expected JSON", 400)
+			return
+		}
+		if req.Design != nil {
+			id, err := s.startDesign(*req.Design, cmpOr(s.personaName(), "your lead"))
+			if err != nil {
+				http.Error(w, err.Error(), 409)
+				return
+			}
+			writeJSONResp(w, 202, map[string]any{"conversation": id})
 			return
 		}
 		if req.Op != "" {
@@ -851,6 +873,10 @@ func (s *server) handleWorkspaceGuest(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(probs) > 0 {
 			writeJSONResp(w, 422, map[string]any{"problems": probs})
+			return
+		}
+		if req.DryRun {
+			writeJSONResp(w, 200, map[string]any{"ok": true, "dryRun": true})
 			return
 		}
 		doc, _ := json.Marshal(next)

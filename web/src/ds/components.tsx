@@ -15,6 +15,7 @@ import {
 } from "react-aria-components";
 import { Icon } from "./icons";
 import { Ticker } from "./motion";
+import { formatShortcut, useShortcut } from "./sizeClass";
 
 type Tone = "default" | "muted" | "accent" | "success" | "warning" | "danger" | "info";
 const gapOf = (g?: number) => (g === undefined ? undefined : `calc(var(--u) * ${g})`);
@@ -71,18 +72,26 @@ export function Card({ variant = "raised", padding, children, title, labelledBy 
 export function Divider() { return <hr className="ds-divider" />; }
 
 export type ButtonProps = Omit<AriaButtonProps, "children" | "className"> & {
-  variant?: "default" | "primary" | "ghost" | "danger"; size?: "sm" | "md"; icon?: string; children?: ReactNode; label?: string; tooltip?: string;
+  /** HIG styles: primary = bordered prominent, default = bordered, tinted, ghost = borderless, danger = destructive bordered. */
+  variant?: "default" | "primary" | "tinted" | "ghost" | "danger"; size?: "sm" | "md" | "lg"; icon?: string; children?: ReactNode; label?: string; tooltip?: string;
+  /** HIG roles: destructive tints the label red; cancel uses a regular weight. */
+  role?: "destructive" | "cancel";
+  /** A keyboard shortcut like "mod+s" (⌘ on Apple platforms, Ctrl elsewhere): pressing it presses the button. */
+  shortcut?: string;
 };
 
 /** A button. Icon-only buttons need `label`, which becomes the accessible name and the tooltip. */
-export function Button({ variant = "default", size = "md", icon, children, label, tooltip, ...rest }: ButtonProps) {
+export function Button({ variant = "default", size = "md", icon, children, label, tooltip, role, shortcut, ...rest }: ButtonProps) {
   const iconOnly = !children && !!icon;
+  useShortcut(rest.isDisabled ? undefined : shortcut, rest.onPress ? () => (rest.onPress as () => void)() : undefined);
   const btn = (
-    <AriaButton {...rest} className="ds-button" data-variant={variant} data-size={size} data-icon-only={iconOnly || undefined} aria-label={iconOnly ? label : rest["aria-label"]}>
+    <AriaButton {...rest} className="ds-button" data-variant={variant} data-size={size} data-role={role} data-icon-only={iconOnly || undefined}
+      aria-label={iconOnly ? label : rest["aria-label"]} aria-keyshortcuts={shortcut ? shortcutAria(shortcut) : undefined}>
       {icon && <Icon name={icon} />}{children}
     </AriaButton>
   );
-  const tip = tooltip ?? (iconOnly ? label : undefined);
+  const baseTip = tooltip ?? (iconOnly ? label : undefined);
+  const tip = baseTip && shortcut ? `${baseTip} (${formatShortcut(shortcut)})` : baseTip;
   if (!tip) return btn;
   return (
     <TooltipTrigger delay={500}>
@@ -92,9 +101,15 @@ export function Button({ variant = "default", size = "md", icon, children, label
   );
 }
 
-export function TextField({ label, value, onChange, placeholder, description, multiline, autoFocus, onSubmit, hideLabel, isRequired, errorMessage }: {
+/** aria-keyshortcuts wants "Meta+Shift+N" / "Control+Shift+N". */
+export function shortcutAria(s: string): string {
+  const mac = /Mac|iPhone|iPad/.test(typeof navigator === "undefined" ? "" : navigator.platform || navigator.userAgent);
+  return s.split("+").map((p) => { const k = p.trim().toLowerCase(); return k === "mod" ? (mac ? "Meta" : "Control") : k === "shift" ? "Shift" : k === "alt" ? "Alt" : k.length === 1 ? k.toUpperCase() : k; }).join("+");
+}
+
+export function TextField({ label, value, onChange, placeholder, description, multiline, autoFocus, onSubmit, hideLabel, isRequired, errorMessage, secure }: {
   label: string; value: string; onChange: (v: string) => void; placeholder?: string; description?: string; multiline?: boolean;
-  autoFocus?: boolean; onSubmit?: () => void; hideLabel?: boolean; isRequired?: boolean; errorMessage?: string;
+  autoFocus?: boolean; onSubmit?: () => void; hideLabel?: boolean; isRequired?: boolean; errorMessage?: string; secure?: boolean;
 }) {
   return (
     <AriaTextField className="ds-field" value={value} onChange={onChange} autoFocus={autoFocus} isRequired={isRequired} isInvalid={!!errorMessage}>
@@ -102,7 +117,7 @@ export function TextField({ label, value, onChange, placeholder, description, mu
       {multiline
         ? <AriaTextArea className="ds-textarea" placeholder={placeholder} rows={2}
             onKeyDown={(e) => { if (onSubmit && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); onSubmit(); } }} />
-        : <Input className="ds-input" placeholder={placeholder}
+        : <Input className="ds-input" placeholder={placeholder} type={secure ? "password" : undefined} autoComplete={secure ? "current-password" : undefined}
             onKeyDown={(e) => { if (onSubmit && e.key === "Enter") { e.preventDefault(); onSubmit(); } }} />}
       {description && <Text slot="description" className="ds-help">{description}</Text>}
       <FieldError className="ds-error">{errorMessage}</FieldError>
@@ -172,24 +187,35 @@ export function Tabs({ label, tabs, selected, onChange }: {
   );
 }
 
-export type MenuEntry = { id: string; label: string; icon?: string; tone?: "default" | "danger"; separatorBefore?: boolean };
+export type MenuEntry = { id: string; label: string; icon?: string; tone?: "default" | "danger"; separatorBefore?: boolean; shortcut?: string; isDisabled?: boolean };
 
-/** An icon button that opens a menu (React Aria: arrow keys, typeahead, Escape, focus return). */
-export function MenuButton({ label, icon = "dots", items, onAction, size = "sm" }: {
-  label: string; icon?: string; items: MenuEntry[]; onAction: (id: string) => void; size?: "sm" | "md";
+/** The items of a menu, with separators, icons and shortcut hints. */
+export function MenuItems({ label, items, onAction }: { label: string; items: MenuEntry[]; onAction: (id: string) => void }) {
+  return (
+    <Menu className="ds-menu" aria-label={label} onAction={(k) => onAction(String(k))} disabledKeys={items.filter((i) => i.isDisabled).map((i) => i.id)}>
+      {items.flatMap((it) => [
+        ...(it.separatorBefore ? [<Separator key={`${it.id}-sep`} className="ds-menu-sep" />] : []),
+        <MenuItem key={it.id} id={it.id} textValue={it.label} className="ds-option ds-menu-item" data-tone={it.tone === "danger" ? "danger" : undefined}>
+          {it.icon ? <Icon name={it.icon} /> : <span className="ds-menu-gutter" aria-hidden="true" />}<span>{it.label}</span>
+          {it.shortcut && <kbd className="ds-menu-shortcut" aria-hidden="true">{formatShortcut(it.shortcut)}</kbd>}
+        </MenuItem>,
+      ])}
+    </Menu>
+  );
+}
+
+/** A button that opens a menu (React Aria: arrow keys, typeahead, Escape, focus return). With
+ *  `title` it's a pull-down button (title and chevron); without, an icon button. */
+export function MenuButton({ label, icon = "dots", items, onAction, size = "sm", title, variant }: {
+  label: string; icon?: string; items: MenuEntry[]; onAction: (id: string) => void; size?: "sm" | "md" | "lg"; title?: string; variant?: ButtonProps["variant"];
 }) {
   return (
     <MenuTrigger>
-      <Button variant="ghost" size={size} icon={icon} label={label} />
+      {title
+        ? <Button variant={variant ?? "default"} size={size} aria-label={label === title ? undefined : label}>{title}<Icon name="chevronDown" className="ds-pulldown-chevron" /></Button>
+        : <Button variant={variant ?? "ghost"} size={size} icon={icon} label={label} />}
       <Popover className="ds-popover ds-menu-popover" offset={4} placement="bottom end">
-        <Menu className="ds-menu" aria-label={label} onAction={(k) => onAction(String(k))}>
-          {items.flatMap((it) => [
-            ...(it.separatorBefore ? [<Separator key={`${it.id}-sep`} className="ds-menu-sep" />] : []),
-            <MenuItem key={it.id} id={it.id} textValue={it.label} className="ds-option ds-menu-item" data-tone={it.tone === "danger" ? "danger" : undefined}>
-              {it.icon ? <Icon name={it.icon} /> : <span className="ds-menu-gutter" aria-hidden="true" />}<span>{it.label}</span>
-            </MenuItem>,
-          ])}
-        </Menu>
+        <MenuItems label={label} items={items} onAction={onAction} />
       </Popover>
     </MenuTrigger>
   );

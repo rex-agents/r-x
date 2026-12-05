@@ -32,8 +32,11 @@ export const panelSchema = z.object({
   spec: z.object({ root: z.string(), elements: z.record(z.string(), elementSchema) }),
 });
 
-/** The kinds of screen a workspace can adapt to. */
-export const DEVICES = ["phone", "tablet", "desktop", "tv"] as const;
+/**
+ * The kinds of screen a workspace can adapt to. "terminal" is rux tui-next's design: the web app
+ * never detects it, so it renders the desktop (base) design and ignores that variant.
+ */
+export const DEVICES = ["phone", "tablet", "desktop", "tv", "terminal"] as const;
 export type Device = (typeof DEVICES)[number];
 
 /** A workspace's design for one kind of screen: its own layout, extra or replacement panels, theme tweaks. */
@@ -48,7 +51,7 @@ export const workspaceSchema = z.object({
   layout: layoutNode,
   panels: z.record(z.string(), panelSchema),
   theme: themeSpecSchema.optional(),
-  adapt: z.object({ phone: variantSchema, tablet: variantSchema, desktop: variantSchema, tv: variantSchema }).partial().optional(),
+  adapt: z.object({ phone: variantSchema, tablet: variantSchema, desktop: variantSchema, tv: variantSchema, terminal: variantSchema }).partial().optional(),
 });
 
 /** What an agent's change applies to: the workspace on screen (the default), every workspace, or only the top bar. */
@@ -59,7 +62,7 @@ export const setupSchema = z.object({
   summary: z.string().max(400).optional(),
   scope: z.enum(SCOPES).optional(),
   theme: themeSpecSchema.optional(),
-  workspaces: z.array(workspaceSchema).max(8), // empty only for a top-bar change (parseSetup checks)
+  workspaces: z.array(workspaceSchema).max(12), // empty only for a top-bar change (parseSetup checks)
 });
 
 export type PanelDef = { title: string; icon?: string; spec: Spec };
@@ -79,13 +82,24 @@ export type Setup = { summary?: string; theme?: ThemeSpec; scope?: Scope; worksp
  * base panels of the same id.
  */
 export function forDevice(ws: WorkspaceDef, device: Device): { layout: LayoutNode; panels: Record<string, PanelDef>; theme?: ThemeSpec; adapted: boolean } {
-  const v = ws.adapt?.[device];
+  const v = device === "terminal" ? undefined : ws.adapt?.[device];
   if (!v) return { layout: ws.layout, panels: ws.panels, adapted: false };
   const all = { ...ws.panels, ...(v.panels ?? {}) };
   if (!v.layout) return { layout: ws.layout, panels: all, theme: v.theme, adapted: true };
   const panels: Record<string, PanelDef> = {};
   for (const id of layoutPanels(v.layout)) if (all[id]) panels[id] = all[id];
   return { layout: v.layout, panels, theme: v.theme, adapted: true };
+}
+
+/**
+ * The panel a TV shows full screen, with no app chrome (tvOS apps fill the screen): the TV design's
+ * one panel when its root is a TVScreen. Null when the TV design is a tiling layout.
+ */
+export function tvFullScreenPanel(ws: WorkspaceDef): string | null {
+  const v = forDevice(ws, "tv");
+  if (typeof v.layout !== "string") return null;
+  const p = v.panels[v.layout];
+  return p && p.spec.elements[p.spec.root]?.type === "TVScreen" ? v.layout : null;
 }
 
 /** A layout without one panel (null when nothing is left). */
@@ -121,6 +135,64 @@ export function spec(root: El): Spec {
   return { root: walk(root), elements };
 }
 const block = (type: string, props: Record<string, unknown> = {}) => spec({ type, props });
+
+const nightAlert = {
+  type: "TVAlert",
+  props: {
+    triggerLabel: "Night look", triggerIcon: "moon", title: "Switch to the night look?",
+    message: "A darker, dimmer theme for this workspace, for watching in a dark room. Change it back any time with ⌘K.",
+    actions: [{ label: "Switch", action: { action: "applyThemePreset", params: { preset: "midnight" } } }, { label: "Not now", role: "cancel" }],
+  },
+};
+
+/** The sample TV dashboard (agent fleet status): a tab bar, live stat tiles, shelves of thread cards, glanceable charts and an alert. */
+export const TV_DASHBOARD: Spec = spec({
+  type: "TVScreen", props: { label: "Agent fleet" },
+  children: [{
+    type: "TVTabBar",
+    props: { label: "Fleet", tabs: [{ label: "Overview", icon: "house" }, { label: "Threads", icon: "threads" }, { label: "Hosts", icon: "server" }] },
+    children: [
+      {
+        type: "TVSection", props: {},
+        children: [
+          {
+            type: "TVSection", props: { columns: 4 },
+            children: [
+              { type: "TVStatTile", props: { label: "Working", live: "working", icon: "bolt", tone: "success" } },
+              { type: "TVStatTile", props: { label: "Waiting for you", live: "waiting", icon: "bell", tone: "warning" } },
+              { type: "TVStatTile", props: { label: "Active threads", live: "threads", icon: "threads", tone: "accent" } },
+              { type: "TVStatTile", props: { label: "Guests running", live: "guests", icon: "server", tone: "info" } },
+            ],
+          },
+          { type: "TVShelf", props: { title: "Working now", source: "threads", filter: "working", empty: "No agents are working right now" } },
+          { type: "TVShelf", props: { title: "Waiting for you", source: "threads", filter: "waiting", empty: "Nobody's waiting on you" } },
+          {
+            type: "TVSection", props: { title: "Activity", columns: 2 },
+            children: [
+              { type: "TVChart", props: { title: "Turns per day", source: "turns14d", kind: "bar", tone: "accent" } },
+              { type: "TVChart", props: { title: "Last 24 hours", source: "turns24h", kind: "area", tone: "success" } },
+            ],
+          },
+          { type: "TVSection", props: { title: "This screen", columns: 1 }, children: [nightAlert] },
+        ],
+      },
+      { type: "TVList", props: { title: "Every active thread", source: "threads", filter: "active", limit: 12 } },
+      {
+        type: "TVSection", props: {},
+        children: [
+          { type: "TVHero", props: { eyebrow: "Fleet", title: "Hosts and guests", summary: "Load on the host and the VM guests your agents run in, sampled live.", icon: "server", tone: "info" } },
+          {
+            type: "TVSection", props: { columns: 2 },
+            children: [
+              { type: "TVChart", props: { title: "Host load", source: "load", kind: "line", tone: "info" } },
+              { type: "TVStatTile", props: { label: "Host load", live: "load", icon: "activity", tone: "info" } },
+            ],
+          },
+        ],
+      },
+    ],
+  }],
+});
 
 export const STARTERS: { id: string; name: string; description: string; setup: Setup }[] = [
   {
@@ -172,6 +244,27 @@ export const STARTERS: { id: string; name: string; description: string; setup: S
           },
         },
       }, {
+        // The daily brief: a live ThreadRecap sidebar drives the conversation and its details.
+        name: "Today",
+        layout: "today",
+        panels: {
+          today: {
+            title: "Today", icon: "calendar",
+            spec: spec({
+              type: "SplitView", props: { id: "today", label: "Daily brief, conversation and details" },
+              children: [
+                {
+                  type: "SplitPane",
+                  props: { title: "Today", width: 340, minWidth: 260, maxWidth: 460, actions: [{ icon: "plus", label: "New thread", action: { action: "openBlock", params: { block: "NewThread", title: "New thread" } } }] },
+                  children: [{ type: "ThreadRecap", props: { days: 2 } }],
+                },
+                { type: "SplitPane", props: { title: "Conversation" }, children: [{ type: "Chat", props: {} }] },
+                { type: "SplitPane", props: { title: "Details", width: 300, collapsed: true }, children: [{ type: "ThreadInfo", props: {} }] },
+              ],
+            }),
+          },
+        },
+      }, {
         name: "Map",
         layout: { split: "row", sizes: [62, 38], children: ["map", { split: "column", sizes: [62, 38], children: ["chat", "info"] }] },
         panels: {
@@ -207,6 +300,22 @@ export const STARTERS: { id: string; name: string; description: string; setup: S
           studio: { title: "Theme", icon: "palette", spec: block("ThemeStudio", {}) },
           history: { title: "History", icon: "history", spec: block("WorkspaceHistory", {}) },
         },
+      }, {
+        // A TV dashboard: on a TV it's one full-screen TVScreen driven by the remote (adapt.tv);
+        // elsewhere the same live data as ordinary panels.
+        name: "TV",
+        layout: { split: "row", sizes: [60, 40], children: ["map", { split: "column", children: ["pulse", "fleet"] }] },
+        panels: {
+          map: { title: "Agent map", icon: "layout", spec: block("AgentMap", {}) },
+          pulse: { title: "Pulse", icon: "activity", spec: block("Pulse", {}) },
+          fleet: { title: "Fleet", icon: "activity", spec: block("Fleet", {}) },
+        },
+        adapt: { tv: { layout: "tv", panels: { tv: { title: "Fleet on TV", icon: "window", spec: TV_DASHBOARD } } } },
+      }, {
+        // Every component at full width, with a size-class switcher (HIG gallery).
+        name: "Gallery",
+        layout: "gallery",
+        panels: { gallery: { title: "Gallery", icon: "grid", spec: block("BlockGallery", {}) } },
       }],
     },
   },

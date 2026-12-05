@@ -1,0 +1,48 @@
+ ☰ Threads │ ▦ Tree                   ╭─ ✉ Conversation ──────────────────────────────────────────────────────────────╮╭─ ↗ Pulse ─────────────────────────────╮
+╭─ ☰ Threads ────────────────────────╮│ you: what's the status of t1?                                                 ││ Agents working     Waiting for you    │
+│ ▸ ● Fix the login bug           2m ││ agent: tests pass; opening the PR.                                            ││ 1                  1                  │
+│     r-x · working · fix/login      ││                                                                               ││ ▅██▅               ▁███               │
+│   ● Write the release notes    30m ││                                                                               ││                                       │
+│     r-x · waiting                  ││                                                                               ││ Host load          Guests running     │
+│   ● Landing page copy           5h ││                                                                               ││ 4.2                2                  │
+│     web · idle                     ││                                                                               ││ ▃▅▆█               ▅███               │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││ Live since you opened rux · 4 sample… │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               │╰───────────────────────────────────────╯
+│                                    ││                                                                               │ ♛ Lead │ ↗ Fleet │ ▣ Host
+│                                    ││                                                                               │╭─ ♛ Lead ──────────────────────────────╮
+│                                    ││                                                                               ││ ◆ lead ● waiting         opus · $3.50 │
+│                                    ││                                                                               ││ you: what's the status of lead1?      │
+│                                    ││                                                                               ││ agent: tests pass; opening the PR.    │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││ > message…                            │
+│                                    ││                                                                               ││ ───────────────────────────────────── │
+│                                    ││                                                                               ││ ? Which branch should I keep?         │
+│                                    ││                                                                               ││   1 fix/login (tests pass) (suggeste… │
+│                                    ││                                                                               ││   2 fix/login-alt                     │
+│                                    ││ > message…                                                                    ││   1-9 answers (with an empty compose… │
+╰────────────────────────────────────╯╰───────────────────────────────────────────────────────────────────────────────╯╰───────────────────────────────────────╯

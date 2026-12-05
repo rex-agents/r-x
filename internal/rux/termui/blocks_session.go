@@ -1,0 +1,239 @@
+package termui
+
+// AgentSession: a whole agent conversation as a block, the way Claude Code is one: a status line
+// (who, what it's doing, its model and spend), the transcript with tool calls and inline
+// widgets, a question the agent asked (request_decision) as an inline prompt, and a composer.
+// LeadChat and NewThread are AgentSessions too (agent "lead", agent "new").
+//
+// agent is "lead", "project/NAME" (the project's manager), "thread/ID", or "new" (a composer
+// that starts a thread on the first message). With no thread yet the block draws its own
+// composer; the host starts the thread (action startSession) and records its id in state at
+// /sessions/NODE, so the block follows it from then on.
+
+import (
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/rex-agents/r-x/internal/rux/authapi"
+)
+
+// WidgetBrief is what an AgentSession with widgets tells its agent, ahead of the first message.
+const WidgetBrief = "You're talking to me in a terminal that draws json-render specs. When a table, chart, list of options or status is clearer than prose, " +
+	"reply with a fenced ```json-render block holding {root, elements} made of /next catalog blocks (rux workspace --catalog lists them), " +
+	"for example Metric, KeyValue, Chart, Callout, Badge, ListRow. Keep prose short around it."
+
+func init() {
+	for _, name := range []string{"AgentSession", "LeadChat", "NewThread"} {
+		register(name, block{render: renderSession, fill: true, focus: true, key: keySession})
+	}
+}
+
+// sessionAgent is the block's agent prop, from its type for LeadChat and NewThread.
+func sessionAgent(n *node) string {
+	switch n.el.Type {
+	case "LeadChat":
+		return "lead"
+	case "NewThread":
+		return "new"
+	}
+	return cmpOr(str(n.p, "agent"), "lead")
+}
+
+// sessionThread is the thread an AgentSession shows, or "" when it has none yet.
+func (c *Ctx) sessionThread(n *node) string {
+	agent := sessionAgent(n)
+	if id := c.State.Str("/sessions/" + sessionKey(n)); id != "" {
+		return id
+	}
+	if c.Data == nil {
+		return ""
+	}
+	switch {
+	case agent == "lead":
+		for _, t := range c.Data.Threads() {
+			if t.Kind == "lead" && !deadStatus(t.Status) {
+				return t.ID
+			}
+		}
+	case strings.HasPrefix(agent, "thread/"):
+		return strings.TrimPrefix(agent, "thread/")
+	case strings.HasPrefix(agent, "project/"):
+		p := strings.TrimPrefix(agent, "project/")
+		for _, t := range c.Data.Threads() {
+			if t.Kind == "manager" && (t.Project == p || strings.HasSuffix(t.Project, "/"+p)) && !deadStatus(t.Status) {
+				return t.ID
+			}
+		}
+	}
+	return ""
+}
+
+// sessionKey names a session in state: its node id, flattened.
+func sessionKey(n *node) string { return strings.NewReplacer("/", ".", "~", ".").Replace(n.id) }
+
+func deadStatus(s string) bool { return s == "destroyed" || s == "archived" }
+
+func (c *Ctx) draftPath(n *node) string { return "/drafts/" + sessionKey(n) }
+
+func renderSession(c *Ctx, n *node, w, h int) []string {
+	agent := sessionAgent(n)
+	id := c.sessionThread(n)
+	focused := c.Focus == n.id
+	t, known := c.threadByID(id)
+	who := agent
+	switch {
+	case agent == "lead":
+		who = "lead"
+	case agent == "new":
+		who = "new thread"
+	case known:
+		who = cmpOr(t.Title, id)
+	}
+	// The status line: who, status, step, model, spend.
+	head := c.accent("◆ ") + c.bold(ansi.Truncate(who, max(w/2, 8), "…"))
+	if known {
+		head += " " + c.fg(c.statusColor(t.Status)).Render("● "+t.Status)
+	}
+	var right []string
+	if known {
+		right = nonEmpty(t.Model, money0(t.Cost))
+	}
+	out := []string{spread(head, c.muted(strings.Join(right, " · ")), w)}
+	if known && t.Step != "" && t.Status == "working" {
+		out = append(out, c.muted("  ⎿ "+ansi.Truncate(t.Step, w-4, "…")))
+	}
+	var dec []string
+	if known && t.Decision != nil {
+		dec = c.decision(t.Decision, w)
+	}
+	bodyH := h - len(out) - len(dec)
+	if id == "" {
+		out = append(out, c.sessionIntro(n, agent, w, bodyH)...)
+		return append(out, dec...)
+	}
+	if c.Data == nil {
+		return append(out, c.muted("(no connection)"))
+	}
+	if bodyH >= 3 {
+		out = append(out, strings.Split(c.Data.Chat(id, w, bodyH, focused), "\n")...)
+	}
+	return append(out, dec...)
+}
+
+func money0(v float64) string {
+	if v <= 0 {
+		return ""
+	}
+	return money(v)
+}
+
+// sessionIntro is what a session with no thread yet shows: a line saying what sending does,
+// the prompt it was given, and its own composer.
+func (c *Ctx) sessionIntro(n *node, agent string, w, h int) []string {
+	var out []string
+	switch {
+	case agent == "lead":
+		out = append(out, "", c.muted("No lead yet. Your first message starts it."))
+	case agent == "new":
+		where := cmpOr(str(n.p, "project"), "a new thread")
+		out = append(out, "", c.muted(fmt.Sprintf("Describe the work; enter starts %s.", where)))
+	default:
+		out = append(out, "", c.muted("No such agent yet: "+agent))
+		return out
+	}
+	if p := str(n.p, "prompt"); p != "" {
+		out = append(out, c.muted("  "+ansi.Truncate(p, w-2, "…")))
+	}
+	draft := c.State.Str(c.draftPath(n))
+	shown := draft
+	if shown == "" {
+		shown = c.muted("Message…")
+	}
+	if c.Focus == n.id {
+		shown += c.accent("▏")
+	}
+	for len(out) < h-2 {
+		out = append(out, "")
+	}
+	bar := c.fg(c.Theme.Border).Render(strings.Repeat("─", max(w, 1)))
+	if c.Focus == n.id {
+		bar = c.accent(strings.Repeat("─", max(w, 1)))
+	}
+	return append(out, bar, "> "+ansi.Truncate(shown, w-2, "…"))
+}
+
+// decision draws the question an agent asked: numbered options, 1-9 to answer.
+func (c *Ctx) decision(d *authapi.Decision, w int) []string {
+	out := []string{c.fg(c.Theme.Warning).Render(strings.Repeat("─", max(w, 1))), c.fg(c.Theme.Warning).Render("? ") + c.bold(ansi.Truncate(d.Question, w-2, "…"))}
+	for i, o := range d.Options {
+		if i == 9 {
+			break
+		}
+		label := o.Label
+		if o.ID == d.Default {
+			label += c.muted(" (suggested)")
+		}
+		out = append(out, fmt.Sprintf("  %s %s", c.accent(fmt.Sprintf("%d", i+1)), ansi.Truncate(label, w-4, "…")))
+	}
+	return append(out, c.muted("  1-9 answers (with an empty composer) · 0 declines"))
+}
+
+// SessionDecision is the decision waiting in the focused AgentSession, and its thread.
+func (c *Ctx) SessionDecision() (string, *authapi.Decision) {
+	n := c.nodes[c.Focus]
+	if n == nil || !isSession(n.el.Type) {
+		return "", nil
+	}
+	id := c.sessionThread(n)
+	if t, ok := c.threadByID(id); ok && t.Decision != nil {
+		return id, t.Decision
+	}
+	return "", nil
+}
+
+func isSession(t string) bool { return t == "AgentSession" || t == "LeadChat" || t == "NewThread" }
+
+// keySession types into a session that has no thread yet; a session with a thread hands its
+// keys to the host's chat view (ChatThread).
+func keySession(c *Ctx, n *node, k string) (bool, []Action) {
+	if c.sessionThread(n) != "" {
+		return false, nil
+	}
+	agent := sessionAgent(n)
+	if agent != "lead" && agent != "new" {
+		return false, nil
+	}
+	p := c.draftPath(n)
+	val := c.State.Str(p)
+	switch k {
+	case "enter":
+		text := strings.TrimSpace(val)
+		if text == "" {
+			return true, nil
+		}
+		if pr := str(n.p, "prompt"); pr != "" {
+			text = pr + "\n\n" + text
+		}
+		if boolp(n.p, "widgets") || str(n.p, "widgets") != "" {
+			text = WidgetBrief + "\n\n" + text
+		}
+		c.State.Set(p, "")
+		return true, []Action{{Name: "startSession", Params: map[string]any{"agent": agent, "text": text, "project": str(n.p, "project"), "model": str(n.p, "model"), "key": sessionKey(n)}}}
+	case "backspace":
+		if val != "" {
+			r := []rune(val)
+			c.State.Set(p, string(r[:len(r)-1]))
+		}
+		return true, nil
+	case "space":
+		k = " "
+	}
+	if utf8.RuneCountInString(k) == 1 {
+		c.State.Set(p, val+k)
+		return true, nil
+	}
+	return false, nil
+}

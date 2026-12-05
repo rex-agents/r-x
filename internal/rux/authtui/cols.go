@@ -63,8 +63,10 @@ func isWorking(s string) bool { return s == "running" || s == "working" }
 // it is stepped into.
 func (m *Model) packCols() int { return numCols - 1 }
 
+// visible says a thread is the tree's and the all-time list's: archived ones aren't (the daily
+// list keeps them, today's under Earlier today).
 func (m *Model) visible(t authapi.ThreadSummary) bool {
-	return m.archived || (t.Status != "archived" && !t.Archived)
+	return t.Status != "archived" && !t.Archived
 }
 
 func (m *Model) allThreads() []authapi.ThreadSummary {
@@ -201,6 +203,9 @@ func (m *Model) column(c int) []node {
 			return nil
 		}
 		var out []node
+		if isBoss(t.th) {
+			return nil // the lead's or a manager's threads are threads, under their projects: not its sub-agents
+		}
 		if len(t.th.Agents) > 0 { // a task: its agents, each a thread of its own
 			for _, ag := range t.th.Agents {
 				out = append(out, m.agentNode(t.th, ag))
