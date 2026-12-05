@@ -255,6 +255,19 @@ The Today workspace is shaped so it also renders in `/next` (it's a valid catalo
 5. **Parity**: when the default workspaces cover every fixed screen, bare `rux` opens tui-next and
    the old TUI stays behind `rux --classic` for a release before it's removed.
 
+Status (2026-12-05, branch `tui-next`):
+
+- Phases 1–3 are done. In phase 2, decisions and agent links became part of `AgentSession`, not
+  separate blocks. The Rex pane and the native hand-off are not done: they drive the terminal
+  around the TUI, not a panel, and stay in the classic TUI.
+- In phase 4, drag-resizing and saving the sizes are done. They're written into the workspace's
+  layout (or its device variant), not the browser-only `splits`. The IDE panes are on their own
+  branch until they're merged.
+- Parity has the switch but not the default. `RUX_TUI=next` makes bare `rux` open tui-next, and
+  `rux --classic` always opens the classic TUI. Bare `rux` stays classic until the gaps listed in
+  docs/rux/tui-next.md ("Not yet") are closed: project creation, thread actions, placement for new
+  threads, daily recaps, persona settings, sub-agent conversations, pack nodes.
+
 ## 7. Agentic TUIs and named workspaces
 
 Two goals were added after the first plan: building full agentic TUIs like Claude Code from
