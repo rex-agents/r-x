@@ -130,7 +130,9 @@ export function TVShelfBlock(p: Ctx) {
   if (source === "threads") {
     // Agent cards are the threads: the lead (global), the project managers (the project cards) and
     // sub-agents (inside their thread) aren't among them, as on the TV artboards.
-    const list = (style === "agent" ? ts.filter((t) => threadLevel(t as SignalThread) === "thread") : ts).slice(0, limit);
+    const kinds = new Map(ts.map((t) => [t.id, (t as SignalThread).kind]));
+    const sub = (t: Thread) => !!t.parent && kinds.has(t.parent) && kinds.get(t.parent) !== "manager" && kinds.get(t.parent) !== "lead";
+    const list = (style === "agent" ? ts.filter((t) => { const l = threadLevel(t as SignalThread); return l !== "lead" && l !== "manager" && !sub(t); }) : ts).slice(0, limit);
     cards = list.map((t) => style === "agent"
       ? <TVCard key={t.id} style="agent" size={size} {...agentCardOf(t, names)} onPress={() => select(t.id)} />
       : <TVCard key={t.id} title={t.title || "Untitled thread"} subtitle={subOf(t)} status={statusLabel(t)} tone={toneOf(t)} icon={iconOf(t)} size={size} style={style as "lockup"}
