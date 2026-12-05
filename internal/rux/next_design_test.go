@@ -94,7 +94,9 @@ func TestDesignConversationComposesValidatesAndCommits(t *testing.T) {
 	var doc struct {
 		Workspaces []struct {
 			Name   string
-			Panels map[string]struct{ Spec struct{ Elements map[string]json.RawMessage } }
+			Panels map[string]struct {
+				Spec struct{ Elements map[string]json.RawMessage }
+			}
 		}
 	}
 	json.Unmarshal(st.Doc, &doc)

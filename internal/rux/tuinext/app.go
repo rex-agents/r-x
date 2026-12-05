@@ -132,7 +132,8 @@ type (
 	flashMsg string
 )
 
-func tick(kind string, d time.Duration) tea.Cmd {
+// tick schedules a poll (a variable so tests can run without waiting).
+var tick = func(kind string, d time.Duration) tea.Cmd {
 	return tea.Tick(d, func(time.Time) tea.Msg { return tickMsg{kind} })
 }
 
@@ -608,8 +609,8 @@ func (m *Model) change(label string, edit func(d *wsspec.Doc, active int)) tea.C
 type dataAdapter struct{ m *Model }
 
 func (d dataAdapter) Threads() []authapi.ThreadSummary { return d.m.threads }
-func (d dataAdapter) Projects() []termui.Project      { return d.m.projects }
-func (d dataAdapter) Now() time.Time                  { return time.Now() }
+func (d dataAdapter) Projects() []termui.Project       { return d.m.projects }
+func (d dataAdapter) Now() time.Time                   { return time.Now() }
 
 func (d dataAdapter) Chat(id string, w, h int, focused bool) string {
 	cs := d.m.chat(id)
@@ -821,4 +822,3 @@ func cmpOr(a, b string) string {
 	}
 	return b
 }
-
