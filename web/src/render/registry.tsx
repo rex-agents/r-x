@@ -21,6 +21,7 @@ import { AgentSession } from "../blocks/session";
 import * as Hig from "../blocks/hig";
 import * as Tv from "../blocks/tv";
 import { ThreadRecap } from "../blocks/recap";
+import { DocumentBlock } from "../blocks/doc";
 
 const n = <T,>(v: T | null | undefined) => (v === null ? undefined : v);
 
@@ -115,6 +116,8 @@ export const { registry, handlers } = defineRegistry(catalog, {
     TVHero: (c) => <Tv.TVHeroBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Tv.TVHeroBlock>,
     // ----- The daily brief (blocks/recap.tsx) -----
     ThreadRecap: ({ props }) => <ThreadRecap days={n(props.days)} project={n(props.project)} showFinished={n(props.showFinished)} />,
+    // ----- Documents (blocks/doc.tsx) -----
+    Document: ({ props }) => <DocumentBlock thread={n(props.thread)} path={n(props.path)} mode={n(props.mode)} outline={n(props.outline)} />,
   },
   actions: blockActions,
 });

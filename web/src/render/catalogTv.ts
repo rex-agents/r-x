@@ -22,7 +22,7 @@ const threadFilter = z.enum(["active", "working", "waiting", "all"]).optional()
 export const TV_BLOCK_NAMES = ["TVScreen", "TVTabBar", "TVSection", "TVShelf", "TVCard", "TVStatTile", "TVChart", "TVList", "TVButtonRow", "TVAlert", "TVHero"] as const;
 
 /** Blocks too dense for a TV (text entry, small controls, editors); never inside a TVScreen. */
-export const NOT_ON_TV = ["TextField", "SearchField", "Slider", "Toggle", "Stepper", "DatePicker", "Picker", "MenuButton", "SegmentedControl", "Chat", "CodeEditor", "Terminal", "FileExplorer", "NewThread", "ThemeStudio", "AskUI", "SplitView"] as const;
+export const NOT_ON_TV = ["TextField", "SearchField", "Slider", "Toggle", "Stepper", "DatePicker", "Picker", "MenuButton", "SegmentedControl", "Chat", "CodeEditor", "Terminal", "FileExplorer", "Document", "NewThread", "ThemeStudio", "AskUI", "SplitView"] as const;
 
 export const TV_BLOCKS = {
   TVScreen: {

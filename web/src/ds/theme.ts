@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { contrast, ensureContrast, mix, parseHex, rgba, toHex, toOklch, withLightness, type RGB } from "./color";
 import { FONT_NAMES, fontDef, fontStack, loadFonts } from "./fonts";
+import { WORKSPACE_PRESETS } from "./presets";
 
 const hex = z.string().regex(/^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, "a hex color like #1a2b3c");
 const font = z.enum(FONT_NAMES);
@@ -274,8 +275,9 @@ export const THEME_PRESETS: Record<string, ThemeSpec> = {
     fonts: { sans: "Inter", display: "Inter", mono: "JetBrains Mono" },
     shape: { radius: 8, borderWidth: 1, gap: 4 }, density: "cozy",
   },
-  paper: {
-    name: "Paper", mode: "light",
+  // The warm editorial look that was "paper" before the homescreen canvas's paper (presets.ts).
+  parchment: {
+    name: "Parchment", mode: "light",
     colors: { background: "#f6f3ee", text: "#1d1b18", accent: "#b4441c" },
     fonts: { sans: "Source Serif 4", display: "Fraunces", mono: "IBM Plex Mono" },
     type: { size: 16, scale: 1.25, lineHeight: 1.6 },
@@ -302,4 +304,6 @@ export const THEME_PRESETS: Record<string, ThemeSpec> = {
     type: { size: 18, lineHeight: 1.65, weight: 450 },
     shape: { radius: 6, borderWidth: 2, gap: 6 }, density: "comfortable", elevation: 0,
   },
+  // The homescreen canvas's workspace themes: daylight, dusk, graphite, paper, ink, cinema, ember.
+  ...WORKSPACE_PRESETS,
 };

@@ -280,7 +280,7 @@ func TestThemeColors(t *testing.T) {
 	}
 	// A light theme in a dark terminal: text follows the terminal, the accent is lifted to 3:1.
 	var paper map[string]any
-	json.Unmarshal([]byte(Presets["paper"]), &paper)
+	json.Unmarshal([]byte(Presets["parchment"]), &paper)
 	th := ResolveTheme(paper, true)
 	if _, ok := th.Text.(lipgloss.NoColor); !ok {
 		t.Errorf("light theme on a dark terminal should keep the terminal's text color, got %#v", th.Text)

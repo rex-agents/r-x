@@ -62,7 +62,7 @@ func TestPaintFillsTheBackground(t *testing.T) {
 	defer lipgloss.SetColorProfile(termenv.Ascii)
 	c := NewCtx(fixtureData(), nil)
 	var paper map[string]any
-	json.Unmarshal([]byte(Presets["paper"]), &paper)
+	json.Unmarshal([]byte(Presets["parchment"]), &paper)
 	c.Theme = ResolveTheme(paper, false)
 	out := c.PaintLines([]string{"hi \x1b[0mthere"}, 20)
 	if !strings.HasPrefix(out[0], "\x1b[48;2;246;243;238m") || strings.Count(out[0], "48;2;246;243;238") != 2 || ansi.StringWidth(out[0]) != 20 {
