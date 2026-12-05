@@ -258,17 +258,33 @@ reviewers can; no link was made
 
 **Checking the tunnel.** An open local port doesn't prove a tunnel works. An SSH forward accepts connections
 whether or not anything is still at the other end, and the port a dead tunnel left behind can be taken by
-another program. So whenever no request has got through in the last 15 seconds, the review host asks
-`rox tunnel add` for the tunnel again, which is idempotent: rox checks its SSH and reopens it, on a new
-local port if the old one is taken. Then it sends a request through the tunnel. If that gets no answer, it
-removes the tunnel and opens a new one, at most once every 10 seconds. A proxied request that fails makes
-the next one check again. When the thread is asleep, the first reviewer to open the link wakes its guest
-and sees a "waking the app" page that reloads by itself.
+another program. So:
+
+- The first time after rux starts, and after a proxied request fails, the review host asks
+  `rox tunnel add` for the tunnel. That command is idempotent: rox checks its SSH and reopens it, on a new
+  local port if the old one is taken. Then the review host sends a request through the tunnel.
+- Every 30 seconds it reads rox's record of the tunnel (`rox tunnel ls --json`, which runs no SSH). If the
+  tunnel moved or its SSH is gone (`"up": false`), it checks again as above.
+- If a request through the tunnel connects but gets no answer, the tunnel may be dead. The review host
+  removes it and opens a new one, at most once every 10 seconds, and **never while requests are running
+  through it**: the app may just be busy with them, as a single-threaded dev server in a long request is.
+  Tearing the tunnel down would cut those requests off.
+- If the request is refused or closed at once, the tunnel works and nothing listens behind it, so it's left
+  alone and the error says so.
+
+When the thread is asleep, the first reviewer to open the link wakes its guest and sees a "waking the app"
+page that reloads by itself.
+
+**Long requests and streams pass through.** The proxy gives up connecting after 10 seconds, and waits up to
+5 minutes for the app's response headers, so a 45-second POST or a slow first compile is fine. After the
+headers nothing is timed, so server-sent events and other streams last as long as the app keeps them open,
+and each event is passed on as it's sent. (HTML pages are the exception: they're read whole, up to their
+size limit, to add the overlay.)
 
 **When the app can't be reached**, the reviewer sees a page that reloads every few seconds and says why,
-for example "can't reach port 7820 in guest rv-app-1a2b3c4d5e6f: nothing answers there". It never loads
-forever: the proxy gives up on connecting after 10 seconds, and on the app's first response byte after
-90 seconds (dev servers can be slow to compile a page the first time).
+for example "can't reach port 7820 in guest rv-app-1a2b3c4d5e6f: nothing answers there". A request that
+reaches the 5-minute limit says that instead: "the app on port 7820 in guest … sent no response within
+5m0s, the review host's limit for one request".
 
 The proxy:
 

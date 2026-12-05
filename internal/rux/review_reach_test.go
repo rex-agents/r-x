@@ -8,7 +8,9 @@ package rux
 // reaching the guest.
 
 import (
+	"bufio"
 	"context"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -23,11 +25,17 @@ import (
 	"github.com/rex-agents/r-x/internal/review"
 )
 
-// devGuest is a dev server on the guest's loopback only, and the paths it was asked for.
+// devGuest is a dev server on the guest's loopback only, and the paths it was asked for. Like
+// many dev servers it handles one request at a time when serial is set (a busy single-threaded
+// server doesn't answer anything else until it's done). POST /slow takes slow to answer;
+// GET /sse streams events, one every 200ms.
 type devGuest struct {
-	srv   *httptest.Server
-	mu    sync.Mutex
-	paths []string
+	srv    *httptest.Server
+	mu     sync.Mutex
+	paths  []string
+	serial bool
+	slow   time.Duration
+	busy   sync.Mutex
 }
 
 func newDevGuest(t *testing.T) *devGuest {
@@ -35,7 +43,28 @@ func newDevGuest(t *testing.T) *devGuest {
 	g.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		g.mu.Lock()
 		g.paths = append(g.paths, r.URL.Path)
+		serial, slow := g.serial, g.slow
 		g.mu.Unlock()
+		if serial {
+			g.busy.Lock()
+			defer g.busy.Unlock()
+		}
+		switch r.URL.Path {
+		case "/slow":
+			io.Copy(io.Discard, r.Body)
+			time.Sleep(slow)
+			w.Header().Set("Content-Type", "application/json")
+			io.WriteString(w, `{"ok":true}`)
+			return
+		case "/sse":
+			w.Header().Set("Content-Type", "text/event-stream")
+			for i := 0; i < 5; i++ {
+				fmt.Fprintf(w, "data: %d\n\n", i)
+				w.(http.Flusher).Flush()
+				time.Sleep(200 * time.Millisecond)
+			}
+			return
+		}
 		w.Header().Set("Content-Type", "text/html")
 		io.WriteString(w, "<html><body><h1>guest app at "+r.URL.Path+"</h1></body></html>")
 	}))
@@ -64,10 +93,21 @@ func (g *devGuest) saw(path string) bool {
 // each connection to the guest. A dead one still accepts connections, like an ssh whose
 // connection to the guest is gone, but nothing comes back.
 type fakeForward struct {
-	ln   net.Listener
-	to   string
-	dead bool
-	mu   sync.Mutex
+	ln    net.Listener
+	to    string
+	dead  bool
+	mu    sync.Mutex
+	conns []net.Conn
+}
+
+// kill is ssh -O exit: the listener and every connection through it go.
+func (f *fakeForward) kill() {
+	f.ln.Close()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, c := range f.conns {
+		c.Close()
+	}
 }
 
 func startForward(t *testing.T, addr, to string) *fakeForward {
@@ -88,6 +128,7 @@ func startForward(t *testing.T, addr, to string) *fakeForward {
 			}
 			f.mu.Lock()
 			dead := f.dead
+			f.conns = append(f.conns, c)
 			f.mu.Unlock()
 			if dead {
 				go func() { time.Sleep(time.Minute); c.Close() }()
@@ -140,10 +181,16 @@ func newTunnelRig(t *testing.T) *tunnelRig {
 		rig.fwd, rig.roxThinks = startForward(t, addr, rig.guest.srv.Listener.Addr().String()), true
 		return rig.fwd.port(), nil
 	}
+	h.findTunnel = func(guest string, port int) (int, bool, error) {
+		if rig.fwd == nil {
+			return 0, false, nil
+		}
+		return rig.fwd.port(), rig.roxThinks, nil
+	}
 	h.closeTunnel = func(string, int) error {
 		rig.closes++
 		if rig.fwd != nil && rig.roxThinks {
-			rig.fwd.ln.Close()
+			rig.fwd.kill()
 		}
 		rig.roxThinks = false
 		return nil
@@ -233,9 +280,9 @@ func TestReviewStaleTunnelPortTakenIsReopened(t *testing.T) {
 	}
 	go other.Serve(ln)
 	t.Cleanup(func() { other.Close() })
-	rig.s.reviews.UpstreamFailed(v.ID, nil) // as if the trust window had passed
+	// No request has failed; the trust window just passed. rox's record says the ssh is gone.
 	rig.s.reviews.mu.Lock()
-	rig.s.reviews.reach[v.ID].ok = time.Time{}
+	rig.s.reviews.reach[v.ID].checked = time.Time{}
 	rig.s.reviews.mu.Unlock()
 	code, _, body := rig.get(t, c, rig.tailnetURL+"/next/")
 	if code != 200 || !strings.Contains(body, "guest app at /next/") || otherHits != 0 {
@@ -263,7 +310,7 @@ func TestReviewDeadTunnelIsReopenedNotHung(t *testing.T) {
 	rig.fwd.dead = true
 	rig.fwd.mu.Unlock()
 	rig.s.reviews.mu.Lock()
-	rig.s.reviews.reach[v.ID].ok = time.Time{}
+	rig.s.reviews.reach[v.ID].valid = false
 	rig.s.reviews.mu.Unlock()
 	opens, closes := rig.opens, rig.closes
 	start := time.Now()
@@ -299,7 +346,7 @@ func TestReviewPageSaysWhyAppIsUnreachable(t *testing.T) {
 	rig.guest.srv.CloseClientConnections()
 	rig.guest.srv.Listener.Close() // the dev server stops
 	rig.s.reviews.mu.Lock()
-	rig.s.reviews.reach[v.ID].ok = time.Time{}
+	rig.s.reviews.reach[v.ID].valid = false
 	rig.s.reviews.mu.Unlock()
 	code, _, body := rig.get(t, c, rig.tailnetURL+"/next/")
 	if code != http.StatusBadGateway || !strings.Contains(body, "can&#39;t reach port 7820 in guest rv-x-0123456789ab") ||
@@ -340,14 +387,115 @@ func TestReviewProxyTimesOut(t *testing.T) {
 	}
 	b, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusBadGateway || !strings.Contains(string(b), "Can&#39;t reach port 7820 in guest rv-x-0123456789ab") {
+	if resp.StatusCode != http.StatusBadGateway || !strings.Contains(string(b), "The app on port 7820 in guest rv-x-0123456789ab sent no response within 300ms, the review host&#39;s limit for one request") {
 		t.Fatalf("%d %q", resp.StatusCode, b)
 	}
 	// The next request checks the tunnel again rather than trusting it.
 	rig.s.reviews.mu.Lock()
-	ok := rig.s.reviews.reach[v.ID].ok
+	valid := rig.s.reviews.reach[v.ID].valid
 	rig.s.reviews.mu.Unlock()
-	if !ok.IsZero() {
+	if valid {
 		t.Error("a failed request didn't make the next one check the tunnel")
+	}
+}
+
+// post sends a POST through the review host as the reviewer's page would.
+func (rig *tunnelRig) post(t *testing.T, c *http.Client, u, body string) (int, string) {
+	t.Helper()
+	req, _ := http.NewRequest("POST", u, strings.NewReader(body))
+	req.Header.Set("Tailscale-User-Login", "me@x.com")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatalf("POST %s: %v", u, err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(b)
+}
+
+// A long request through a review isn't cut off by the review host checking its tunnel while
+// it runs, even when the dev server is too busy with it to answer the check.
+func TestReviewLongRequestSurvivesTunnelChecks(t *testing.T) {
+	defer func(a, b time.Duration) { reachTrust, probeTimeout = a, b }(reachTrust, probeTimeout)
+	reachTrust, probeTimeout = 50*time.Millisecond, 300*time.Millisecond
+	rig := newTunnelRig(t)
+	v, err := rig.register(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := jarClient()
+	if code, _, _ := rig.open(t, c, v.URL); code != 200 {
+		t.Fatal(code)
+	}
+	rig.guest.mu.Lock()
+	rig.guest.serial, rig.guest.slow = true, 2*time.Second
+	rig.guest.mu.Unlock()
+	closes := rig.closes
+	done := make(chan string, 1)
+	go func() {
+		req, _ := http.NewRequest("POST", rig.tailnetURL+"/slow", strings.NewReader(`{"q":1}`))
+		req.Header.Set("Tailscale-User-Login", "me@x.com")
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := c.Do(req)
+		if err != nil {
+			done <- err.Error()
+			return
+		}
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		done <- strconv.Itoa(resp.StatusCode) + " " + string(b)
+	}()
+	// While it runs, the page makes other requests (another tab, a poll, an asset).
+	for i := 0; i < 3; i++ {
+		time.Sleep(400 * time.Millisecond)
+		go func() {
+			req, _ := http.NewRequest("GET", rig.tailnetURL+"/next/", nil)
+			req.Header.Set("Tailscale-User-Login", "me@x.com")
+			if resp, err := jarClientWith(c).Do(req); err == nil {
+				resp.Body.Close()
+			}
+		}()
+	}
+	select {
+	case got := <-done:
+		if got != `200 {"ok":true}` {
+			t.Fatalf("long POST: %s", got)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("long POST hung")
+	}
+	if rig.closes != closes {
+		t.Errorf("the tunnel was torn down %d times under a running request", rig.closes-closes)
+	}
+}
+
+// jarClientWith is another client sharing c's cookies (another tab).
+func jarClientWith(c *http.Client) *http.Client { return &http.Client{Jar: c.Jar} }
+
+// Server-sent events come through as they're sent, not when the stream ends.
+func TestReviewStreamsServerSentEvents(t *testing.T) {
+	rig := newTunnelRig(t)
+	v, err := rig.register(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := jarClient()
+	if code, _, _ := rig.open(t, c, v.URL); code != 200 {
+		t.Fatal(code)
+	}
+	req, _ := http.NewRequest("GET", rig.tailnetURL+"/sse", nil)
+	req.Header.Set("Tailscale-User-Login", "me@x.com")
+	req.Header.Set("Accept", "text/event-stream")
+	start := time.Now()
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	line, err := bufio.NewReader(resp.Body).ReadString('\n')
+	if err != nil || line != "data: 0\n" || time.Since(start) > 600*time.Millisecond {
+		t.Fatalf("first event %q %v after %s (the stream takes 1s)", line, err, time.Since(start))
 	}
 }

@@ -70,12 +70,21 @@ type UpstreamReporter interface {
 	UpstreamFailed(id string, err error)
 }
 
-// Proxy timeouts: connecting to the upstream (a local tunnel, normally instant), and the
-// app's first response byte. Dev servers can take a while to compile a page on first load, so
-// the second is generous; it exists so a dead tunnel shows an error rather than a blank tab.
+// ProxyTracker is a Reviews that wants to know which reviews have requests running through the
+// proxy (so it doesn't tear down a tunnel that carries them). ProxyStarted returns the func to
+// call when the request ends.
+type ProxyTracker interface {
+	ProxyStarted(id string) (done func())
+}
+
+// Proxy timeouts: connecting to the upstream (a local tunnel, normally instant), and waiting
+// for the app's response headers. The second is long, so slow requests (a 45-second POST, a
+// page compiled on first load) pass; it's there so a tunnel whose far end is gone ends in a page
+// that says so rather than a tab that loads forever. Once headers arrive nothing is timed, so
+// streams (server-sent events, long downloads) last as long as the app keeps them open.
 var (
 	ProxyDialTimeout   = 10 * time.Second
-	ProxyHeaderTimeout = 90 * time.Second
+	ProxyHeaderTimeout = 5 * time.Minute
 )
 
 // unreachable is the error page's text for an app the proxy couldn't reach.
@@ -85,6 +94,9 @@ func unreachable(rv Review, err error) string {
 		where = "in " + where
 	} else {
 		where = "on " + where
+	}
+	if ne := net.Error(nil); errors.As(err, &ne) && ne.Timeout() && strings.Contains(err.Error(), "awaiting response headers") {
+		return fmt.Sprintf("The app on port %d %s sent no response within %s, the review host's limit for one request. This page tries again every few seconds.", rv.AppPort, where, ProxyHeaderTimeout)
 	}
 	return fmt.Sprintf("Can't reach port %d %s: %v. The agent may be restarting its dev server; this page tries again every few seconds.", rv.AppPort, where, err)
 }
@@ -284,6 +296,9 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// elsewhere doesn't get to change anything or open a socket through it.
 		http.Error(w, "cross-origin request refused", http.StatusForbidden)
 		return
+	}
+	if tr, ok := h.Reviews.(ProxyTracker); ok {
+		defer tr.ProxyStarted(rv.ID)()
 	}
 	ctx := context.WithValue(r.Context(), ctxKey{}, st)
 	h.proxy.ServeHTTP(w, r.WithContext(ctx))

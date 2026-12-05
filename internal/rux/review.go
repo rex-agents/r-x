@@ -29,6 +29,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/rex-agents/r-x/internal/review"
@@ -123,6 +124,8 @@ type reviewHub struct {
 	// listens there. A TCP connect isn't enough: an ssh forward accepts connections whether or
 	// not its far end is still there, and a port a dead tunnel left can be another program's.
 	probe func(ctx context.Context, addr string) error
+	// findTunnel reads rox's record of a guest port's tunnel without touching ssh (roxTunnelFind).
+	findTunnel func(guest string, port int) (local int, up bool, err error)
 	// simdAddr is this Mac's own rox-simd (host-sim reviews), and deleteDevice removes a
 	// simulator device the ios-sim action made.
 	simdAddr     string
@@ -155,6 +158,7 @@ func newReviewHub(s *server) (*reviewHub, error) {
 	h.deleteDevice = deleteSimDevice
 	h.reach, h.tunnelMus = map[string]*reachState{}, map[string]*sync.Mutex{}
 	h.probe = probeHTTP
+	h.findTunnel = h.roxTunnelFind
 	if data, err := os.ReadFile(h.path); err == nil {
 		if err := json.Unmarshal(data, &h.recs); err != nil {
 			return nil, fmt.Errorf("%s: %w", h.path, err)
@@ -472,26 +476,42 @@ func (r *reviewRec) where() string {
 
 // reachState is what the hub knows about reaching one review's app.
 type reachState struct {
-	ok       time.Time // when a probe or a proxied request last got through
-	reopened time.Time // when Upstream last reopened the tunnel
+	valid    bool      // a request got through the current way to the app (cleared when one fails)
+	checked  time.Time // when that way was last checked
+	reopened time.Time // when Upstream last tore down and reopened the tunnel
+	inflight int       // proxied requests running now (review.ProxyTracker)
 }
 
-// How long a good probe is trusted before the next request checks again, and how soon a tunnel
-// that was just reopened may be reopened again (a dev server that's down for a restart shouldn't
-// have its tunnel torn down on every reload of the reviewer's "not answering" page).
+// How long a checked way to the app is trusted before a request checks again (cheaply: rox's
+// record of the tunnel, no ssh), how soon a tunnel that was just reopened may be reopened again,
+// and how long a probe waits for the app to answer.
 var (
-	reachTrust   = 15 * time.Second
+	reachTrust   = 30 * time.Second
 	reopenPause  = 10 * time.Second
 	probeTimeout = 15 * time.Second
 )
 
 // UpstreamFailed is told when a proxied request failed (review.UpstreamReporter): the next
-// request checks the way to the app again, and reopens the tunnel if it has to.
+// request checks the way to the app properly, and reopens the tunnel if it has to.
 func (h *reviewHub) UpstreamFailed(id string, err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if st := h.reach[id]; st != nil {
-		st.ok = time.Time{}
+	h.reachOf(id).valid = false
+}
+
+// ProxyStarted counts a proxied request until it ends (review.ProxyTracker). A tunnel carrying
+// requests is never torn down: that would cut them off.
+func (h *reviewHub) ProxyStarted(id string) func() {
+	h.mu.Lock()
+	h.reachOf(id).inflight++
+	h.mu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			h.mu.Lock()
+			h.reachOf(id).inflight--
+			h.mu.Unlock()
+		})
 	}
 }
 
@@ -503,6 +523,15 @@ func (h *reviewHub) reachOf(id string) *reachState {
 	}
 	return st
 }
+
+// What a probe can find out. errAppDown: the connection was closed or refused at once, which
+// through a live ssh forward means nothing listens on the port in the guest (reopening the tunnel
+// won't help). errNoAnswer: the connection was taken but nothing answered, which is a dead
+// tunnel or an app too busy to answer (a single-threaded dev server in a long request).
+var (
+	errAppDown  = errors.New("nothing answers there (is the dev server running, and listening on 127.0.0.1 or 0.0.0.0?)")
+	errNoAnswer = errors.New("no answer")
+)
 
 // probeHTTP checks that an HTTP server answers at addr. Any response counts, an error page or
 // a 404 included: it's the server answering that matters, not what it says.
@@ -519,9 +548,10 @@ func probeHTTP(ctx context.Context, addr string) error {
 		var ne net.Error
 		switch {
 		case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()):
-			return fmt.Errorf("it accepted a connection but sent no HTTP response within %s", probeTimeout)
-		case errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || strings.Contains(err.Error(), "connection reset"):
-			return errors.New("nothing answers there (is the dev server running, and listening on 127.0.0.1 or 0.0.0.0?)")
+			return fmt.Errorf("%w: it took the connection but sent no HTTP response within %s", errNoAnswer, probeTimeout)
+		case errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) ||
+			errors.Is(err, syscall.ECONNREFUSED) || strings.Contains(err.Error(), "connection reset"):
+			return errAppDown
 		}
 		return err
 	}
@@ -530,9 +560,7 @@ func probeHTTP(ctx context.Context, addr string) error {
 }
 
 // Upstream is where the review's app answers now. For an app in a guest, that's its rox
-// tunnel, which is checked (with a request, not just a connect) and reopened when it doesn't
-// get through: the guest may have restarted, the tunnel's ssh may have died, or its old local
-// port may now be someone else's.
+// tunnel (see tunnel for how it's checked and reopened).
 func (h *reviewHub) Upstream(ctx context.Context, id string) (*url.URL, error) {
 	h.mu.Lock()
 	r := h.recLocked(id)
@@ -545,7 +573,7 @@ func (h *reviewHub) Upstream(ctx context.Context, id string) (*url.URL, error) {
 	switch rec.Placement {
 	case placementHost:
 		addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(rec.Port))
-		if err := h.checkReach(ctx, id, addr); err != nil {
+		if err := h.checkHost(ctx, id, addr); err != nil {
 			return nil, fmt.Errorf("can't reach port %d on this machine: %w", rec.Port, err)
 		}
 		return &url.URL{Scheme: "http", Host: addr}, nil
@@ -577,28 +605,45 @@ func (h *reviewHub) Upstream(ctx context.Context, id string) (*url.URL, error) {
 	return &url.URL{Scheme: "http", Host: net.JoinHostPort("127.0.0.1", strconv.Itoa(local))}, nil
 }
 
-// checkReach probes addr for review id, unless a probe or request got through moments ago.
-func (h *reviewHub) checkReach(ctx context.Context, id, addr string) error {
+// checkHost checks an app on this machine: with a request the first time and after a failure,
+// else with a connect (there's no tunnel in between, so a connect means the app is there). A busy
+// app that doesn't answer a probe while requests run is let through, for the proxy to wait on.
+func (h *reviewHub) checkHost(ctx context.Context, id, addr string) error {
 	h.mu.Lock()
-	fresh := time.Since(h.reachOf(id).ok) < reachTrust
+	st := h.reachOf(id)
+	valid, fresh, busy := st.valid, time.Since(st.checked) < reachTrust, st.inflight > 0
 	h.mu.Unlock()
-	if fresh {
+	if valid && fresh {
 		return nil
 	}
-	if err := h.probe(ctx, addr); err != nil {
-		return err
+	var err error
+	if valid {
+		var c net.Conn
+		if c, err = net.DialTimeout("tcp", addr, 2*time.Second); err == nil {
+			c.Close()
+		} else {
+			err = errAppDown
+		}
+	} else if err = h.probe(ctx, addr); errors.Is(err, errNoAnswer) && busy {
+		return nil
 	}
 	h.mu.Lock()
-	h.reachOf(id).ok = time.Now()
+	st.valid, st.checked = err == nil, time.Now()
 	h.mu.Unlock()
-	return nil
+	return err
 }
 
-// tunnel returns the local port of a review's rox tunnel once a request gets through it to
-// the app. The local port alone proves nothing: an ssh forward accepts connections whether or
-// not its far end is there, and the port a dead tunnel left can be another program's. So unless
-// a request got through moments ago, rox is asked for the tunnel again and a request is sent
-// through it; a tunnel that still doesn't get through is removed and opened afresh.
+// tunnel returns the local port of a review's rox tunnel, checked to reach the app. The local
+// port alone proves nothing: an ssh forward accepts connections whether or not its far end is
+// there, and the port a dead tunnel left can be another program's.
+//
+//   - First, and after a proxied request failed: rox is asked for the tunnel (rox tunnel add,
+//     which reopens a dead ssh, on a new local port if the old one was taken) and a request is
+//     sent through it.
+//   - Then, every reachTrust: rox's record is read (rox tunnel ls, no ssh): a tunnel that moved
+//     or whose ssh is gone is checked again as above.
+//   - A tunnel that takes the probe's connection but doesn't answer is torn down and reopened,
+//     but never while requests run through it: the app may just be busy with them.
 func (h *reviewHub) tunnel(ctx context.Context, id string) (int, error) {
 	h.mu.Lock()
 	r := h.recLocked(id)
@@ -624,43 +669,60 @@ func (h *reviewHub) tunnel(ctx context.Context, id string) (int, error) {
 	}
 	guest, port, old := r.Guest, r.Port, r.Local
 	st := h.reachOf(id)
-	fresh, recent := time.Since(st.ok) < reachTrust, time.Since(st.reopened) < reopenPause
+	valid, fresh := st.valid && old != 0, time.Since(st.checked) < reachTrust
 	h.mu.Unlock()
-	if fresh && old != 0 {
+	if valid && fresh {
 		return old, nil
+	}
+	setLocal := func(local int) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if r := h.recLocked(id); r != nil && r.Local != local {
+			r.Local = local
+			h.saveLocked()
+		}
+	}
+	if valid && h.findTunnel != nil {
+		if local, up, err := h.findTunnel(guest, port); err == nil && up && local == old {
+			h.mu.Lock()
+			st.checked = time.Now()
+			h.mu.Unlock()
+			return old, nil
+		}
 	}
 	fail := func(err error) (int, error) {
 		return 0, fmt.Errorf("can't reach port %d in guest %s: %w", port, guest, err)
 	}
-	// open asks rox for the tunnel (rox tunnel add is idempotent: it checks its ssh and opens
-	// it again, on a new local port if the old one was taken), then sends it a request.
-	open := func() (int, error) {
+	// check asks rox for the tunnel and sends a request through it.
+	check := func() (int, error) {
 		local, err := h.openTunnel(guest, port)
 		if err != nil {
 			return 0, fmt.Errorf("rox tunnel add: %w", err)
 		}
-		if local != old {
-			h.mu.Lock()
-			if r := h.recLocked(id); r != nil && r.Local != local {
-				r.Local = local
-				h.saveLocked()
-			}
-			h.mu.Unlock()
-		}
-		if err := h.probe(ctx, net.JoinHostPort("127.0.0.1", strconv.Itoa(local))); err != nil {
-			return 0, err
-		}
+		setLocal(local)
+		err = h.probe(ctx, net.JoinHostPort("127.0.0.1", strconv.Itoa(local)))
 		h.mu.Lock()
-		h.reachOf(id).ok = time.Now()
+		st.valid, st.checked = err == nil, time.Now()
 		h.mu.Unlock()
-		return local, nil
+		return local, err
 	}
-	local, err := open()
+	local, err := check()
 	if err == nil {
 		return local, nil
 	}
-	if recent {
-		return fail(err) // it was just reopened: the app itself isn't answering
+	h.mu.Lock()
+	busy, recent := st.inflight > 0, time.Since(st.reopened) < reopenPause
+	h.mu.Unlock()
+	switch {
+	case !errors.Is(err, errNoAnswer):
+		return fail(err) // the tunnel works and nothing listens behind it, or rox couldn't open it
+	case busy:
+		// Requests are running through this tunnel: the app is likely busy with them, and
+		// tearing the tunnel down would cut them off. Let this one through to wait its turn.
+		log.Printf("review %s: port %d in %s didn't answer a check while requests run through its tunnel; keeping it", id, port, guest)
+		return local, nil
+	case recent:
+		return fail(err)
 	}
 	// The tunnel's ssh may be up but its connection dead (the guest restarted or moved), which
 	// rox can't tell: remove the tunnel and open a new one.
@@ -669,12 +731,35 @@ func (h *reviewHub) tunnel(ctx context.Context, id string) (int, error) {
 		log.Printf("review %s: removing its tunnel: %v", id, cerr)
 	}
 	h.mu.Lock()
-	h.reachOf(id).reopened = time.Now()
+	st.reopened = time.Now()
 	h.mu.Unlock()
-	if local, err = open(); err != nil {
+	if local, err = check(); err != nil {
 		return fail(err)
 	}
 	return local, nil
+}
+
+// roxTunnelFind reads rox's record of a guest port's tunnel: its local port, and whether its
+// ssh is up (rox tunnel ls --json; an older rox doesn't say, which counts as up).
+func (h *reviewHub) roxTunnelFind(guest string, port int) (int, bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, cmpOr(h.s.roxBin, "rox"), "tunnel", "ls", guest, "--json").Output()
+	if err != nil {
+		return 0, false, err
+	}
+	var j struct {
+		Tunnels []rox.TunnelJSON `json:"tunnels"`
+	}
+	if err := json.Unmarshal(out, &j); err != nil {
+		return 0, false, err
+	}
+	for _, t := range j.Tunnels {
+		if t.Port == port {
+			return t.Local, t.Up == nil || *t.Up, nil
+		}
+	}
+	return 0, false, nil
 }
 
 func (h *reviewHub) roxTunnelAdd(guest string, port int) (int, error) {
@@ -918,7 +1003,7 @@ func (h *reviewHub) startReviewAt(t *thread, placement, guest string, port int, 
 		// Fail now, while the agent is there to read why, rather than on the reviewer's screen:
 		// check that a request from here, through the tunnel for a guest, gets an answer.
 		h.mu.Lock()
-		h.reachOf(rec.ID).ok = time.Time{}
+		h.reachOf(rec.ID).valid = false
 		h.mu.Unlock()
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 		_, err := h.Upstream(ctx, rec.ID)
