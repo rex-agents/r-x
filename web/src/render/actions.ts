@@ -3,6 +3,7 @@
 import { uiState } from "../app/store";
 import { getApp, setAppTheme, setWorkspaceTheme } from "../app/store";
 import { THEME_PRESETS } from "../ds/theme";
+import { closeOverlay, navigate, openOverlay } from "../shell/router";
 
 type ShellHandlers = {
   openBlock: (block: string, title?: string, props?: Record<string, unknown>) => void;
@@ -23,4 +24,8 @@ export const blockActions = {
     if (p.scope === "app" || !ws) setAppTheme(t, true); else setWorkspaceTheme(ws, t, true);
   },
   askAgent: async (p?: { prompt: string }) => { if (p?.prompt) shell.askAgent(p.prompt); },
+  // Routes and overlays (shell/router.ts): go to a route of this workspace, open or close one of its overlays.
+  navigate: async (p?: { to: string }) => { if (p?.to) navigate(p.to); },
+  openOverlay: async (p?: { id: string }) => { if (p?.id) openOverlay(p.id); },
+  closeOverlay: async (p?: { id?: string }) => { closeOverlay(p?.id); },
 };

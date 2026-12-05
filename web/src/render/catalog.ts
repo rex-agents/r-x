@@ -15,7 +15,7 @@ const tone = z.enum(["default", "muted", "accent", "success", "warning", "danger
 const gap = z.number().min(0).max(12).optional().describe("Spacing in theme units (0-12)");
 
 // Action names an element may bind to (ACTIONS below, plus json-render's built-in state actions).
-export const ACTION_NAMES = ["selectThread", "openBlock", "applyThemePreset", "askAgent", "setState", "pushState", "removeState"] as const;
+export const ACTION_NAMES = ["selectThread", "openBlock", "applyThemePreset", "askAgent", "navigate", "openOverlay", "closeOverlay", "setState", "pushState", "removeState"] as const;
 const actionBinding = z.object({
   action: z.enum(ACTION_NAMES).describe("An action name"),
   params: z.record(z.string(), z.unknown()).optional().describe("The action's params"),
@@ -218,6 +218,12 @@ export const ACTIONS = {
     description: "Switch to a built-in theme: the workspace on screen by default, or the whole app.",
   },
   askAgent: { params: z.object({ prompt: z.string() }), description: "Ask the UI agent to change the interface with this request." },
+  navigate: {
+    params: z.object({ to: z.string().describe('A route path of this workspace, e.g. "/t/:thread/files" (params fill from the current route), or ".." to go back') }),
+    description: "Go to a route of this workspace (see ROUTES AND OVERLAYS).",
+  },
+  openOverlay: { params: z.object({ id: z.string().describe("An overlay id of this workspace or route") }), description: "Open one of this workspace's overlays (a dialog, sheet, popover, drawer, toast or menu)." },
+  closeOverlay: { params: z.object({ id: z.string().optional() }), description: "Close an overlay (the top one without an id); closing a route shown as a dialog or sheet goes back." },
 } as const;
 
 export type BlockName = keyof typeof BLOCKS;

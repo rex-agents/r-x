@@ -5,6 +5,7 @@
 import { z } from "zod";
 import type { Spec } from "@json-render/core";
 import { themeSpecSchema, type ThemeSpec } from "../ds/theme";
+import { MESSAGES_STARTER } from "./starterMessages";
 
 export type LayoutNode = string | { tabs: string[] } | { split: "row" | "column"; sizes?: number[]; children: LayoutNode[] };
 
@@ -46,12 +47,43 @@ export const variantSchema = z.object({
   theme: themeSpecSchema.optional(),
 });
 
+// ---------- Routes and overlays (workspace document v2; the logic is in src/shell/routes.ts) ----------
+
+/** What a workspace or route can draw over its surface; each adapts by device (routes.ts ADAPT). */
+export const OVERLAY_KINDS = ["dialog", "sheet", "popover", "drawer", "toast", "menu"] as const;
+export type OverlayKind = (typeof OVERLAY_KINDS)[number];
+/** How a route opens: as a page of its own, or over the route under it (so a modal can be linked to). */
+export const PRESENTS = ["page", "dialog", "sheet", "drawer", "popover"] as const;
+export type Present = (typeof PRESENTS)[number];
+
+const specSchema = panelSchema.shape.spec;
+export const overlaySchema = z.object({
+  kind: z.enum(OVERLAY_KINDS),
+  title: z.string().min(1).max(40),
+  spec: specSchema,
+  anchor: z.enum(["center", "top", "bottom", "start", "end"]).optional(),
+  size: z.enum(["fit", "wide", "full"]).optional(),
+});
+export const routeSchema = z.object({
+  title: z.string().max(40).optional(),
+  present: z.enum(PRESENTS).optional(),
+  over: z.string().optional(),
+  scene: specSchema.optional(),
+  layout: layoutNode.optional(),
+  panels: z.record(z.string(), panelSchema).optional(),
+  backdrop: specSchema.optional(),
+  theme: themeSpecSchema.optional(),
+  overlays: z.record(z.string(), overlaySchema).optional(),
+});
+
 export const workspaceSchema = z.object({
   name: z.string().min(1).max(40),
   layout: layoutNode,
   panels: z.record(z.string(), panelSchema),
   theme: themeSpecSchema.optional(),
   adapt: z.object({ phone: variantSchema, tablet: variantSchema, desktop: variantSchema, tv: variantSchema, terminal: variantSchema }).partial().optional(),
+  routes: z.record(z.string(), routeSchema).optional(),
+  overlays: z.record(z.string(), overlaySchema).optional(),
 });
 
 /** What an agent's change applies to: the workspace on screen (the default), every workspace, or only the top bar. */
@@ -67,12 +99,28 @@ export const setupSchema = z.object({
 
 export type PanelDef = { title: string; icon?: string; spec: Spec };
 export type Variant = { layout?: LayoutNode; panels?: Record<string, PanelDef>; theme?: ThemeSpec };
+/** An overlay: a catalog-block spec drawn over the route as a dialog, sheet, popover, drawer, toast or menu. */
+export type OverlayDef = { kind: OverlayKind; title: string; spec: Spec; anchor?: "center" | "top" | "bottom" | "start" | "end"; size?: "fit" | "wide" | "full" };
+/**
+ * A route ("/t/:thread"): a surface (a scene spec, or a layout of panels) with its own backdrop,
+ * theme and overlays. It inherits what it doesn't name from its parent route. A route presented
+ * as a dialog, sheet, drawer or popover opens over `over` (default: its parent).
+ */
+export type RouteDef = {
+  title?: string; present?: Present; over?: string;
+  scene?: Spec; layout?: LayoutNode; panels?: Record<string, PanelDef>; backdrop?: Spec;
+  theme?: ThemeSpec; overlays?: Record<string, OverlayDef>;
+};
 export type WorkspaceDef = {
   id: string; name: string; layout: LayoutNode; panels: Record<string, PanelDef>;
   /** This workspace's own look, over the app theme (which also styles the top bar). */
   theme?: ThemeSpec;
   /** Designs for particular screens; a screen without one uses the base layout and panels. */
   adapt?: Partial<Record<Device, Variant>>;
+  /** v2: the workspace as a tree of routes (src/shell/routes.ts). The base layout and panels are the "/" route's. */
+  routes?: Record<string, RouteDef>;
+  /** v2: overlays every route of this workspace can open (the openOverlay action). */
+  overlays?: Record<string, OverlayDef>;
 };
 export type Setup = { summary?: string; theme?: ThemeSpec; scope?: Scope; workspaces: Omit<WorkspaceDef, "id">[] };
 
@@ -356,6 +404,7 @@ export const STARTERS: { id: string; name: string; description: string; setup: S
       }],
     },
   },
+  MESSAGES_STARTER, // a workspace as routes (starterMessages.ts)
 ];
 
 export const SUGGESTIONS = [
