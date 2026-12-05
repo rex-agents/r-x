@@ -2190,6 +2190,7 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("PUT /api/threads/{id}/share", s.handleShare)
 	app.HandleFunc("POST /api/threads/{id}/feedback/{fid}/send", s.handleFeedbackSend)
 	app.HandleFunc("GET /manifest.json", s.handleManifest)
+	app.HandleFunc("GET /next/manifest.json", s.handleNextManifest)
 	app.HandleFunc("GET /sw.js", s.handleServiceWorker)
 	app.HandleFunc("GET /icons/{file}", s.handleIcon)
 	app.HandleFunc("GET /apple-touch-icon.png", s.handleIcon)

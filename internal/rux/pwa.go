@@ -252,3 +252,24 @@ func block(img *image.NRGBA, cx, cy, hw, hh float64, c [3]float64) {
 		}
 	}
 }
+
+// handleNextManifest makes the next-generation app (/next/) installable as an app of its own,
+// beside the classic one: its own id and scope, the same mascot icons.
+func (s *server) handleNextManifest(w http.ResponseWriter, r *http.Request) {
+	const bg = "#0e1116" // the Midnight theme's background; the page sets theme-color live
+	name := s.authName()
+	m := map[string]any{
+		"id": "/next/", "name": name, "short_name": name,
+		"description": "Your agents, your workspace: threads, the lead, an IDE and a terminal.",
+		"start_url":   "/next/", "scope": "/next/", "display": "standalone", "orientation": "any",
+		"background_color": bg, "theme_color": bg,
+		"icons": []map[string]string{
+			{"src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+			{"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+			{"src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+		},
+	}
+	w.Header().Set("Content-Type", "application/manifest+json")
+	w.Header().Set("Cache-Control", "no-cache")
+	json.NewEncoder(w).Encode(m)
+}
