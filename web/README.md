@@ -125,8 +125,22 @@ server refuses them, `internal/rux/next_validate_tv.go`).
   Escape/Backspace/TV Back is Menu/Back: it cancels an alert, or returns focus to the selected tab.
   Shelves remember their last focused card. Initial focus is the first content item (or one marked
   `autofocus`), and focus that falls to the page comes back.
-- **Focus effect.** Focused cards lift, cast a shadow and tilt with a sheen that follows the
-  pointer, or the direction focus came from. Under reduce motion they show a highlight instead.
+- **Focus effect.** Two looks, from the theme's `tvFocus` (or TVScreen `focusStyle`): **lift**
+  (tvOS, cinema) cards rise 1.1× and 8 units with a deep shadow and tilt with a sheen that follows
+  the pointer or the direction focus came from, buttons are pills; **ring** (Fire TV, ember) a
+  solid ring and a 1.06× grow, no tilt or sheen, buttons are rounded with the primary in the accent.
+  Under reduce motion they show a highlight instead.
+- **Agents on a TV** (the homescreen canvas's TV and FireTV boards): TVCard styles `agent` (a
+  thread: glyph tile, mono project, status shape, title, activity line, progress edge),
+  `project-pill`, `project-tile` (tinted, `--tint-1…4`) and `create`; TVShelf `source: "projects"`
+  (from `useProjectRollup()`) and `cardStyle`; captions beside section titles that follow focus;
+  TVHero `variant: "focus"` (shows the focused agent card, with "Open thread" / "Decide now" /
+  "Open project" and "Ask your agent") or a `banner` (orbit art, pager, `source: "brief"`);
+  TVTabBar `variant: "bar"` (avatar, text tabs, settings); TVScreen `backdrop: "orbit"` (a halo in
+  the focused item's tone); TVVoiceHint. The pure rules are in `tvModel.ts`.
+- **The lead on a TV.** `LeadTVBar` ("● Your agent · 1 waiting · 1 failed", a way back to the void)
+  is drawn by `shell/LeadCorner.tsx` on TVs and sits in the TV screen's header slot, so the remote
+  reaches it; it opens the palette.
 - **Full screen.** On a TV, a workspace whose TV design is one TVScreen panel fills the screen with
   no app chrome. The command-center starter's **TV** workspace is a sample fleet dashboard. Link:
   `?starter=command-center&workspace=TV&device=tv`.
