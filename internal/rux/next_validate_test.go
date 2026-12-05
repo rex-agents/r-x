@@ -111,7 +111,7 @@ func TestNextValidateSchemaSubset(t *testing.T) {
 		var v any
 		json.Unmarshal([]byte(doc), &v)
 		var p []string
-		s.validate(v, "B", &p)
+		s.Validate(v, "B", &p)
 		return strings.Join(p, "\n")
 	}
 	if got := check(`{"n":2,"k":2,"xs":[{"a":"ok"}],"free":{"any":1}}`); got != "" {

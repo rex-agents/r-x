@@ -1,0 +1,42 @@
+{
+  "summary": "Ported from the /next starter 'Command center' (web/src/shell/setup.ts STARTERS[0]).",
+  "theme": {"name": "Midnight", "mode": "dark", "colors": {"background": "#0e1116", "accent": "#7aa2ff"}, "shape": {"radius": 8, "borderWidth": 1}, "density": "cozy"},
+  "workspaces": [
+    {
+      "id": "cc01", "name": "Command center",
+      "layout": {"split": "row", "sizes": [24, 50, 26], "children": [{"tabs": ["threads", "tree"]}, "chat", {"split": "column", "sizes": [40, 60], "children": ["pulse", {"tabs": ["lead", "fleet", "host"]}]}]},
+      "panels": {
+        "threads": {"title": "Threads", "icon": "threads", "spec": {"root": "threadlist-1", "elements": {"threadlist-1": {"type": "ThreadList", "props": {"filter": "active"}}}}},
+        "tree": {"title": "Tree", "icon": "layout", "spec": {"root": "threadtree-2", "elements": {"threadtree-2": {"type": "ThreadTree", "props": {}}}}},
+        "chat": {"title": "Conversation", "icon": "chat", "spec": {"root": "chat-3", "elements": {"chat-3": {"type": "Chat", "props": {}}}}},
+        "pulse": {"title": "Pulse", "icon": "activity", "spec": {"root": "pulse-4", "elements": {"pulse-4": {"type": "Pulse", "props": {}}}}},
+        "lead": {"title": "Lead", "icon": "crown", "spec": {"root": "leadchat-5", "elements": {"leadchat-5": {"type": "LeadChat", "props": {}}}}},
+        "fleet": {"title": "Fleet", "icon": "activity", "spec": {"root": "fleet-6", "elements": {"fleet-6": {"type": "Fleet", "props": {}}}}},
+        "host": {"title": "Host", "icon": "server", "spec": {"root": "hostmonitor-7", "elements": {"hostmonitor-7": {"type": "HostMonitor", "props": {}}}}}
+      }
+    },
+    {
+      "id": "br02", "name": "Browse",
+      "layout": "browse",
+      "panels": {
+        "browse": {
+          "title": "Browse", "icon": "sidebarLeft",
+          "spec": {
+            "root": "splitview-8",
+            "elements": {
+              "splitview-8": {"type": "SplitView", "props": {"id": "browse", "label": "Threads, conversation and details"}, "children": ["splitpane-9", "splitpane-12", "splitpane-14"]},
+              "splitpane-9": {"type": "SplitPane", "props": {"title": "Threads", "tabs": ["List", "Tree"], "actions": [{"icon": "plus", "label": "New thread", "action": {"action": "openBlock", "params": {"block": "NewThread", "title": "New thread"}}}]}, "children": ["threadlist-10", "threadtree-11"]},
+              "threadlist-10": {"type": "ThreadList", "props": {"filter": "active", "compact": true}},
+              "threadtree-11": {"type": "ThreadTree", "props": {}},
+              "splitpane-12": {"type": "SplitPane", "props": {"title": "Conversation"}, "children": ["chat-13"]},
+              "chat-13": {"type": "Chat", "props": {}},
+              "splitpane-14": {"type": "SplitPane", "props": {"title": "Details", "tabs": ["Info", "Files"], "width": 300}, "children": ["threadinfo-15", "fileexplorer-16"]},
+              "threadinfo-15": {"type": "ThreadInfo", "props": {}},
+              "fileexplorer-16": {"type": "FileExplorer", "props": {}}
+            }
+          }
+        }
+      }
+    }
+  ]
+}
