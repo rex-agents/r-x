@@ -38,7 +38,7 @@ const DefaultDoc = `{
       "name": "Lead",
       "layout": {"split": "row", "sizes": [70, 30], "children": ["lead", "fleet"]},
       "panels": {
-        "lead": {"title": "Lead", "icon": "crown", "spec": {"root": "l", "elements": {"l": {"type": "LeadChat", "props": {}}}}},
+        "lead": {"title": "Lead", "icon": "crown", "spec": {"root": "l", "elements": {"l": {"type": "AgentSession", "props": {"agent": "lead", "widgets": true}}}}},
         "fleet": {"title": "Fleet", "icon": "activity", "spec": {"root": "f", "elements": {"f": {"type": "Fleet", "props": {}}}}}
       }
     },
