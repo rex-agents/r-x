@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -22,12 +23,15 @@ import (
 	"github.com/rex-agents/r-x/internal/rux/authtui"
 	"github.com/rex-agents/r-x/internal/rux/chatview"
 	"github.com/rex-agents/r-x/internal/rux/termui"
+	"github.com/rex-agents/r-x/internal/rux/transcript"
 	"github.com/rex-agents/r-x/internal/rux/wsspec"
 )
 
 // Options configure the TUI.
 type Options struct {
-	Guide []byte // guide.json, the catalog's schemas (nil: props aren't checked)
+	Guide     []byte // guide.json, the catalog's schemas (nil: props aren't checked)
+	Workspace string // open only this workspace, as an app of its own
+	File      string // run the workspace document in this file instead of the authority's
 }
 
 // Run opens the TUI on the authority at url.
@@ -68,6 +72,9 @@ type Model struct {
 	termDark bool
 
 	doc      wsspec.Doc
+	only     string // the one workspace shown (rux tui-next NAME)
+	file     string // the workspace file (rux tui-next --file)
+	fileMod  time.Time
 	local    bool // showing the built-in defaults: the authority has no workspace yet
 	rev      int
 	version  int
@@ -102,7 +109,16 @@ func New(api API, o Options) *Model {
 	ta.SetHeight(3)
 	ta.CharLimit = 4000
 	m := &Model{api: api, chats: map[string]*chatState{}, input: ta, termDark: true, doc: termui.Default(), local: true}
+	m.only, m.file = strings.TrimSpace(o.Workspace), o.File
 	m.ctx = termui.NewCtx(dataAdapter{m}, g)
+	// Agents' replies draw /next specs inline, as widgets in the conversation.
+	transcript.InlineSpec = func(spec string, w int) (string, bool) {
+		if !termui.TakesInline([]byte(spec)) {
+			return "", false
+		}
+		out, err := m.ctx.Inline([]byte(spec), w)
+		return out, err == nil
+	}
 	return m
 }
 
@@ -175,7 +191,7 @@ func (m *Model) fetchDesign() tea.Cmd {
 
 // Init starts the polls.
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(m.fetchWorkspace(), m.fetchData(), tick("ws", 2*time.Second), tick("data", 3*time.Second), tick("chat", 1500*time.Millisecond))
+	return tea.Batch(m.fetchDoc(), m.fetchData(), tick("ws", 2*time.Second), tick("data", 3*time.Second), tick("chat", 1500*time.Millisecond))
 }
 
 // Update handles a message.
@@ -188,7 +204,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tickMsg:
 		switch msg.kind {
 		case "ws":
-			return m, tea.Batch(m.fetchWorkspace(), tick("ws", 2*time.Second))
+			return m, tea.Batch(m.fetchDoc(), tick("ws", 2*time.Second))
 		case "data":
 			return m, tea.Batch(m.fetchData(), tick("data", 3*time.Second))
 		case "chat":
@@ -202,6 +218,14 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, tea.Batch(m.fetchDesign(), tick("design", 1200*time.Millisecond))
 			}
 		}
+		return m, nil
+	case fileMsg:
+		if msg.err != nil {
+			m.flash, m.flashAt = msg.err.Error(), time.Now()
+			return m, nil
+		}
+		m.doc, m.fileMod = msg.doc, msg.mod
+		m.selectActive(m.workspace().Name)
 		return m, nil
 	case wsMsg:
 		if msg.err != nil || msg.st.Unchanged {
@@ -304,18 +328,19 @@ func (m *Model) applyState(st authtui.WorkspaceState) {
 	}
 	name := m.workspace().Name
 	m.doc, m.local = d, false
-	m.active = 0
-	for i, w := range d.Workspaces {
-		if w.Name == name {
-			m.active = i
-		}
-	}
+	m.selectActive(name)
 	if st.Entry != nil && st.Entry.By != "you" {
 		m.flash, m.flashAt = fmt.Sprintf("v%d: %s (%s)", st.Entry.V, st.Entry.Label, cmpOr(st.Entry.Who, st.Entry.By)), time.Now()
 	}
 }
 
 func (m *Model) workspace() wsspec.Workspace {
+	if m.only != "" {
+		if i := findWorkspace(m.doc, m.only); i >= 0 {
+			return m.doc.Workspaces[i]
+		}
+		return missingWorkspace(m.only)
+	}
 	if m.active < len(m.doc.Workspaces) {
 		return m.doc.Workspaces[m.active]
 	}
@@ -328,7 +353,7 @@ func (m *Model) workspace() wsspec.Workspace {
 func (m *Model) noteViewing() tea.Cmd {
 	name := m.workspace().Name
 	key := name + "@" + termui.Device(termui.SizeClass(m.w, m.h))
-	if name == "" || key == m.viewing || m.local {
+	if name == "" || key == m.viewing || m.local || m.file != "" {
 		return nil
 	}
 	m.viewing = key
@@ -397,7 +422,7 @@ func (m *Model) key(k tea.KeyMsg) tea.Cmd {
 			m.ctx.CycleTabs(1)
 			return nil
 		case "1", "2", "3", "4", "5", "6", "7", "8", "9":
-			if i := int(s[0] - '1'); i < len(m.doc.Workspaces) {
+			if i := int(s[0] - '1'); i < len(m.doc.Workspaces) && m.only == "" {
 				m.active, m.ctx.Focus = i, ""
 				return m.noteViewing()
 			}
@@ -509,6 +534,10 @@ func (m *Model) panelKey(k tea.KeyMsg) tea.Cmd {
 
 // ask sends a request to the composer.
 func (m *Model) ask(text string) tea.Cmd {
+	if m.file != "" {
+		m.panelErr = errFileMode.Error()
+		return nil
+	}
 	if m.conv.Status == "composing" || m.sending {
 		m.panelErr = "the composer is still working on your last request"
 		return nil
@@ -516,7 +545,7 @@ func (m *Model) ask(text string) tea.Cmd {
 	m.sending, m.panelErr = true, ""
 	m.conv.Turns = append(m.conv.Turns, authtui.DesignTurn{Role: "user", Text: text, At: time.Now()})
 	m.conv.Status = "composing"
-	conv, ws := m.convID, m.workspace().Name
+	conv, ws := m.convID, cmpOr(m.only, m.workspace().Name)
 	if m.local {
 		ws = ""
 	}
@@ -528,6 +557,9 @@ func (m *Model) ask(text string) tea.Cmd {
 }
 
 func (m *Model) move(op string) tea.Cmd {
+	if m.file != "" {
+		return func() tea.Msg { return flashMsg(errFileMode.Error()) }
+	}
 	return func() tea.Msg {
 		st, err := m.api.MoveWorkspace(op, 0)
 		if err != nil {
@@ -599,7 +631,16 @@ func (m *Model) change(label string, edit func(d *wsspec.Doc, active int)) tea.C
 		return nil
 	}
 	i := min(m.active, len(d.Workspaces)-1)
+	if m.only != "" {
+		if i = findWorkspace(d, m.only); i < 0 {
+			return nil
+		}
+	}
 	edit(&d, i)
+	if m.file != "" {
+		m.doc = d // a file's workspace changes here only; the file stays as it is
+		return nil
+	}
 	m.doc, m.local = d, false
 	out, _ := json.Marshal(d)
 	return func() tea.Msg {
@@ -690,6 +731,13 @@ func (m *Model) topBar() string {
 	brand := lipgloss.NewStyle().Bold(true).Foreground(t.Accent).Render(" rux ") + lipgloss.NewStyle().Foreground(t.Muted).Render("next ")
 	var tabs []string
 	for i, w := range m.doc.Workspaces {
+		if m.only != "" {
+			if !strings.EqualFold(w.Name, m.only) {
+				continue
+			}
+			tabs = append(tabs, lipgloss.NewStyle().Bold(true).Render(" "+w.Name+" "))
+			continue
+		}
 		label := fmt.Sprintf(" %d %s ", i+1, w.Name)
 		if i == m.active {
 			tabs = append(tabs, lipgloss.NewStyle().Bold(true).Foreground(t.AccentText).Background(t.Accent).Render(label))
@@ -698,7 +746,9 @@ func (m *Model) topBar() string {
 		}
 	}
 	right := "built-in workspace"
-	if !m.local {
+	if m.file != "" {
+		right = filepath.Base(m.file)
+	} else if !m.local {
 		right = fmt.Sprintf("v%d", m.version)
 	}
 	right = lipgloss.NewStyle().Foreground(t.Muted).Render(right + " · ctrl+e design ")
@@ -716,7 +766,10 @@ func (m *Model) statusLine() string {
 	if m.flash != "" && time.Since(m.flashAt) < 6*time.Second {
 		return fitW(" "+lipgloss.NewStyle().Foreground(t.Accent).Render(m.flash), m.w)
 	}
-	hints := []string{"tab focus", "[ ] tabs", "1-9 workspaces"}
+	hints := []string{"tab focus", "[ ] tabs"}
+	if m.only == "" && len(m.doc.Workspaces) > 1 {
+		hints = append(hints, "1-9 workspaces")
+	}
 	if m.canUndo {
 		hints = append(hints, "ctrl+z undo")
 	}

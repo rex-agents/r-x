@@ -276,7 +276,7 @@ func (t *Renderer) entry(snap harness.Snapshot, i int, e harness.Entry, w int, o
 		if last && snap.Status == harness.Working {
 			body = WrapText(text, w-2) // still streaming
 		} else {
-			body = t.markdown(text, w-2)
+			body = t.textWithWidgets(text, w-2)
 		}
 		out := HangIndent(strings.TrimLeft(body, " "), "  ", "  ")
 		if isReply(snap, i) {

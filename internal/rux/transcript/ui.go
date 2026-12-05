@@ -3,6 +3,7 @@ package transcript
 import (
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -21,6 +22,11 @@ import (
 
 // UI renders a spec w columns wide. open shows everything (long tables and code in full).
 func (t *Renderer) UI(spec string, w int, open bool) string {
+	if InlineSpec != nil {
+		if out, ok := InlineSpec(spec, max(w, 16)); ok {
+			return out
+		}
+	}
 	d, err := uispec.Parse([]byte(spec))
 	if err != nil {
 		return lipgloss.NewStyle().Foreground(Red).Render("✗ bad UI spec: " + err.Error())
@@ -1072,4 +1078,34 @@ func (r *uiRender) diff(title, patch string, w int) []string {
 		out = append(out, StFaint.Render(fmt.Sprintf("… %d more lines, click to open", len(lines)-limit)))
 	}
 	return out
+}
+
+// InlineSpec, when set, draws specs of another catalog inline (rux tui-next sets it to draw
+// /next workspace specs with its terminal components); ok is false for specs it doesn't take,
+// which then render as rux ui specs.
+var InlineSpec func(spec string, w int) (string, bool)
+
+// widgetFence is a fenced json-render spec in an agent's reply: ```json-render ... ```.
+var widgetFence = regexp.MustCompile("(?s)```(?:json-render|jsonrender|rux-ui)\\s*\\n(.*?)```")
+
+// textWithWidgets renders a reply's markdown, drawing each fenced json-render spec in it as an
+// inline widget (InlineSpec's catalog, else rux ui's) rather than as code.
+func (t *Renderer) textWithWidgets(text string, w int) string {
+	locs := widgetFence.FindAllStringSubmatchIndex(text, -1)
+	if len(locs) == 0 {
+		return t.markdown(text, w)
+	}
+	var parts []string
+	at := 0
+	for _, m := range locs {
+		if s := strings.TrimSpace(text[at:m[0]]); s != "" {
+			parts = append(parts, t.markdown(s, w))
+		}
+		parts = append(parts, t.UI(text[m[2]:m[3]], w, false))
+		at = m[1]
+	}
+	if s := strings.TrimSpace(text[at:]); s != "" {
+		parts = append(parts, t.markdown(s, w))
+	}
+	return strings.Join(parts, "\n")
 }

@@ -11,6 +11,8 @@ var RuxSpecs = map[string]Spec{
 	"agent":    {Args: "ref?", Custom: "rux_open"},
 	"tui":      {Title: "Rux: Open the Authority TUI"},
 	"--simple": {Skip: true}, // rux_tui simple=true
+	"--next":   {Skip: true}, // preview: rux tui-next
+	"tui-next": {Skip: true}, // preview until it reaches parity with the authority TUI
 	// rux parses these flags by hand, so they're declared here for the actions to pass them.
 	"claude": {Args: "prompt*", Flags: []string{"lead:bool", "project", "model"}, Title: "Rux: Claude Code as the Lead or This Project's Manager"},
 	"codex":  {Args: "prompt*", Flags: []string{"lead:bool", "project", "model"}, Title: "Rux: Codex as the Lead or This Project's Manager"},

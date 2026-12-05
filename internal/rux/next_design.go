@@ -301,7 +301,11 @@ func (s *server) runDesign(id string, req designReq, history []designTurn, by st
 			active = w.Name
 		}
 	}
-	base := wsspec.ComposePrompt(req.Prompt, &doc, active, designNote(req, history))
+	note := designNote(req, history)
+	if active != "" && !hasWorkspace(doc, active) && len(doc.Workspaces) > 0 {
+		note += fmt.Sprintf("\nThe workspace %q doesn't exist yet: create it, named exactly that, with scope \"workspace\"; keep the others as they are.", active)
+	}
+	base := wsspec.ComposePrompt(req.Prompt, &doc, active, note)
 	ctx, cancel := context.WithTimeout(context.Background(), composeTimeout)
 	defer cancel()
 	text, err := designRun(ctx, req.Agent, g.Guide, base, req.Model)
@@ -402,4 +406,13 @@ func (s *server) handleDesignList(w http.ResponseWriter, r *http.Request) {
 	st.mu.Unlock()
 	sort.Slice(out, func(i, j int) bool { return out[i].Updated.After(out[j].Updated) })
 	writeJSONResp(w, 200, map[string]any{"conversations": out})
+}
+
+func hasWorkspace(d wsspec.Doc, name string) bool {
+	for _, w := range d.Workspaces {
+		if w.Name == name || w.ID == name {
+			return true
+		}
+	}
+	return false
 }

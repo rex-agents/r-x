@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"strings"
 
 	"github.com/rex-agents/r-x/internal/rux/authtui"
 	"github.com/rex-agents/r-x/internal/rux/tuinext"
@@ -25,14 +26,45 @@ func runAuthorityTUI() {
 
 // runNextTUI is rux tui-next (rux --next): the authority's /next workspaces drawn in the
 // terminal (internal/rux/tuinext), on the same API as bare rux.
-func runNextTUI() {
-	url, err := ensureAuthority()
+func runNextTUI(args []string) {
+	var o tuinext.Options
+	list := false
+	for i := 0; i < len(args); i++ {
+		switch a := args[i]; {
+		case a == "--list":
+			list = true
+		case a == "--file" || a == "-f":
+			if i++; i >= len(args) {
+				usageExit(usageLine("tui-next"))
+			}
+			o.File = args[i]
+		case a == "-h" || a == "--help":
+			fmt.Println(usageLine("tui-next"))
+			return
+		case strings.HasPrefix(a, "-"):
+			usageExit(usageLine("tui-next"))
+		default:
+			o.Workspace = strings.TrimSpace(strings.Join([]string{o.Workspace, a}, " "))
+		}
+	}
+	url, err := ensureAuthority() // live blocks need it, even for a workspace from a file
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "rux: %v\n", err)
 		os.Exit(1)
 	}
-	guide, _ := fs.ReadFile(webFS, "web/next/guide.json")
-	if err := tuinext.Run(url, tuinext.Options{Guide: guide}); err != nil {
+	o.Guide, _ = fs.ReadFile(webFS, "web/next/guide.json")
+	if list {
+		names, err := tuinext.List(url, o.File)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "rux: %v\n", err)
+			os.Exit(1)
+		}
+		for _, n := range names {
+			fmt.Println(n)
+		}
+		return
+	}
+	if err := tuinext.Run(url, o); err != nil {
 		fmt.Fprintf(os.Stderr, "rux: %v\n", err)
 		os.Exit(1)
 	}

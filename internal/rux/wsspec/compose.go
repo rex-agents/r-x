@@ -274,6 +274,31 @@ func ApplyComposed(cur Doc, s Setup, active string, newID func() string) (Doc, b
 			ci = i
 		}
 	}
+	if ci < 0 && active != "" && len(cur.Workspaces) > 0 && scope == "workspace" && len(s.Workspaces) > 0 {
+		// A named workspace that doesn't exist yet (rux tui-next NAME): add it under that name.
+		out := cur
+		out.Workspaces = append([]Workspace{}, cur.Workspaces...)
+		if s.Summary != "" {
+			out.Summary = s.Summary
+		}
+		for i, w := range s.Workspaces {
+			if i == 0 {
+				w.Name = active
+			}
+			if len(w.Theme) == 0 && i == 0 {
+				w.Theme = s.Theme
+			}
+			dup := false
+			for _, x := range cur.Workspaces {
+				dup = dup || x.Name == w.Name
+			}
+			if !dup {
+				w.ID = newID()
+				out.Workspaces = append(out.Workspaces, w)
+			}
+		}
+		return out, len(out.Workspaces) > len(cur.Workspaces)
+	}
 	if ci < 0 && len(cur.Workspaces) > 0 {
 		ci = 0
 	}

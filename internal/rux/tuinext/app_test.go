@@ -2,6 +2,7 @@ package tuinext
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -12,8 +13,11 @@ import (
 	zone "github.com/lrstanley/bubblezone"
 	"github.com/muesli/termenv"
 
+	"github.com/rex-agents/r-x/internal/harness"
 	"github.com/rex-agents/r-x/internal/rux/authapi"
 	"github.com/rex-agents/r-x/internal/rux/authtui"
+	"github.com/rex-agents/r-x/internal/rux/termui"
+	"github.com/rex-agents/r-x/internal/rux/transcript"
 )
 
 type fakeAPI struct {
@@ -165,5 +169,89 @@ func TestTUINextButtonsCommitChanges(t *testing.T) {
 	run(m, key("enter"))
 	if len(api.commits) != 1 || !strings.Contains(string(api.st.Doc), `"Paper"`) {
 		t.Fatalf("the preset should be committed as a version: %v %s", api.commits, api.st.Doc)
+	}
+}
+
+func TestTUINextNamedWorkspaceInIsolation(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.Ascii)
+	zone.NewGlobal()
+	api := &fakeAPI{st: authtui.WorkspaceState{Rev: 1, Cursor: 1, Doc: json.RawMessage(`{"workspaces":[
+	  {"name":"Alpha","layout":"p","panels":{"p":{"title":"First","spec":{"root":"h","elements":{"h":{"type":"Heading","props":{"text":"alpha"}}}}}}},
+	  {"name":"Ops","layout":"p","panels":{"p":{"title":"Second","spec":{"root":"h","elements":{"h":{"type":"Heading","props":{"text":"ops board"}}}}}}}]}`)}}
+	m := New(api, Options{Workspace: "ops"})
+	run(m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	run(m, m.fetchWorkspace()())
+	out := screen(m)
+	if !strings.Contains(out, "ops board") || strings.Contains(out, "Alpha") || strings.Contains(out, "1-9") {
+		t.Fatalf("only Ops, without workspace tabs:\n%s", out)
+	}
+	run(m, key("1"))
+	if out := screen(m); !strings.Contains(out, "ops board") {
+		t.Fatalf("number keys don't leave it:\n%s", out)
+	}
+	run(m, key("ctrl+e"))
+	for _, r := range "darker" {
+		run(m, key(string(r)))
+	}
+	run(m, key("enter"))
+	if len(api.designed) != 1 || !strings.HasPrefix(api.designed[0], "darker|ops|") {
+		t.Fatalf("the design chat changes only that workspace: %v", api.designed)
+	}
+
+	// A name that doesn't exist yet says how to make it.
+	m = New(api, Options{Workspace: "Review"})
+	run(m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	run(m, m.fetchWorkspace()())
+	if out := screen(m); !strings.Contains(out, "No workspace called Review yet") {
+		t.Fatalf("missing workspace:\n%s", out)
+	}
+}
+
+func TestTUINextWorkspaceFromAFileReloads(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.Ascii)
+	zone.NewGlobal()
+	path := t.TempDir() + "/board.json"
+	os.WriteFile(path, []byte(`{"root":"h","elements":{"h":{"type":"Heading","props":{"text":"version one"}}}}`), 0o644)
+	api := &fakeAPI{}
+	m := New(api, Options{File: path})
+	run(m, tea.WindowSizeMsg{Width: 100, Height: 24})
+	run(m, m.fetchDoc()())
+	if out := screen(m); !strings.Contains(out, "version one") || !strings.Contains(out, "board.json") {
+		t.Fatalf("the file's spec:\n%s", out)
+	}
+	os.WriteFile(path, []byte(`{"root":"h","elements":{"h":{"type":"Heading","props":{"text":"version two"}}}}`), 0o644)
+	os.Chtimes(path, time.Now().Add(time.Second), time.Now().Add(time.Second))
+	run(m, m.fetchDoc()())
+	if out := screen(m); !strings.Contains(out, "version two") {
+		t.Fatalf("reloaded:\n%s", out)
+	}
+	run(m, tea.KeyMsg{Type: tea.KeyCtrlZ})
+	if len(api.moves) != 0 {
+		t.Fatal("a file's workspace has no server history")
+	}
+	names, err := List("", path)
+	if err != nil || len(names) != 1 || names[0] != "board" {
+		t.Fatalf("list: %v %v", names, err)
+	}
+}
+
+func TestInlineWidgetsInReplies(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.Ascii)
+	m := New(&fakeAPI{}, Options{})
+	_ = m // registers the inline hook
+	tr := transcript.New()
+	reply := "Here's the fleet:\n```json-render\n" + `{"root":"g","elements":{"g":{"type":"Grid","children":["a","b"]},"a":{"type":"Metric","props":{"label":"Working","value":3}},"b":{"type":"Metric","props":{"label":"Waiting","value":1}}}}` + "\n```\nAnything else?"
+	out := ansi.Strip(tr.Render(harness.Snapshot{Entries: []harness.Entry{{Kind: "text", Text: reply}}}, 80, false, nil, "t:"))
+	for _, want := range []string{"Here's the fleet", "Working", "Waiting", "Anything else?"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, `"Metric"`) {
+		t.Errorf("the spec should be drawn, not shown as code:\n%s", out)
+	}
+	// rux ui specs still render as rux ui cards.
+	if termui.TakesInline([]byte(`{"root":"t","elements":{"t":{"type":"Table","props":{"columns":["a"],"rows":[]}}}}`)) {
+		t.Error("a rux ui Table isn't a /next spec")
 	}
 }
