@@ -1,0 +1,24 @@
+ ▤ Release notes │ ♛ Lead
+╭─ ▤ Release notes ────────────────────────────────────────────────────────────╮
+│ release-notes/week-49.md                                   i edit · r reload │
+│ Release notes · Week 49                                                      │
+│ ───────────────────────                                                      │
+│                                                                              │
+│ Shipped                                                                      │
+│                                                                              │
+│ • Workspace autocomplete: type @ in any chat to jump into a workspace.       │
+│ • Orbit ambience on the home screen, with a motion toggle.                   │
+│ • Lead Chat shows sub-agents as outlined presence rings                      │
+│                                                                              │
+│ Fixed                                                                        │
+│                                                                              │
+│ • Activity no longer points at the old Lead panel.                           │
+│ • Undo restores the full workspace set after a partial save.                 │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│ • maintained by ◆ Your agent                                                 │
+╰──────────────────────────────────────────────────────────────────────────────╯

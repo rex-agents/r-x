@@ -14,7 +14,7 @@
 │   Parchment light                                                 ██████████ ││                                                                              │
 │   Soft light                                                      ██████████ ││                                                                              │
 │   Terminal dark                                                   ██████████ ││                                                                              │
-│                                                                              ││                                                                              │
+│   Void dark                                                       ██████████ ││                                                                              │
 │                                                                              ││                                                                              │
 │                                                                              ││                                                                              │
 │                                                                              ││                                                                              │

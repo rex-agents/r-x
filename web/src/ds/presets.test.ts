@@ -6,9 +6,9 @@ import { WORKSPACE_PRESETS } from "./presets";
 import { resolveTheme, themeSpecSchema, THEME_PRESETS } from "./theme";
 import { fontDef } from "./fonts";
 
-const NAMES = ["daylight", "dusk", "graphite", "paper", "ink", "cinema", "ember"];
+const NAMES = ["daylight", "dusk", "graphite", "paper", "ink", "cinema", "ember", "void"];
 
-test("the homescreen canvas's seven workspace themes are presets", () => {
+test("the homescreen canvas's workspace themes (seven examples and the void) are presets", () => {
   assert.deepEqual(Object.keys(WORKSPACE_PRESETS), NAMES);
   for (const n of NAMES) assert.equal(THEME_PRESETS[n], WORKSPACE_PRESETS[n as keyof typeof WORKSPACE_PRESETS], n);
   // The old warm paper is kept under another name.

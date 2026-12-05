@@ -1,0 +1,40 @@
+ • Tonight                                                                                       ▤ Projects
+ TODAY                                                                                           r-x                                              1 working · 3
+ ▸ ● Fix the login bug                                                                  Working    rex-agents/r-x
+     r-x                                                                                         web                                                  1 threads
+   ✓ Write the release notes                                                               Done
+     r-x
+   ✓ Landing page copy                                                                     Done
+     web
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

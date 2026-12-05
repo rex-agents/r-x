@@ -92,6 +92,17 @@ export const WORKSPACE_PRESETS = {
     shape: { radius: 14, borderWidth: 0, gap: 8, controls: "pill" }, density: "comfortable", elevation: 0.7, motion: "subtle",
     tvFocus: "ring",
   },
+  // Release Room (Workspace.dc.html) and the void: near-black with the mint agents, periwinkle
+  // you and the glow focus; Geist, as on the system boards.
+  void: {
+    name: "Void", mode: "dark",
+    colors: { background: "#08080A", surface: "#141418", text: "#EDEDEF", muted: "#8B8B93", accent: "#8EA2FF", accentText: "#0B0B10", success: "#3EE0A0", warning: "#F5B94A", agent: "#3EE0A0", needs: "#F5B94A", you: "#8EA2FF",
+      sidebar: { background: "#0B0B0E", line: "#1E1E23" }, chrome: { background: "#08080A", line: "#1E1E23" } },
+    fonts: { sans: "Geist", display: "Geist", mono: "Geist Mono" },
+    type: { size: 15, headingWeight: 700 },
+    shape: { radius: 14, borderWidth: 1, gap: 0, controls: "pill" }, density: "cozy", elevation: 0.5,
+    selection: "tint", focus: "glow",
+  },
 } satisfies Record<string, ThemeSpec>;
 
 export type WorkspacePreset = keyof typeof WORKSPACE_PRESETS;

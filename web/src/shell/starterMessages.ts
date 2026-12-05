@@ -1,17 +1,25 @@
 // The Messages starter: a workspace as a tree of routes (the workspace document v2, routes.ts),
-// after the Routes and MessagesNew artboards (docs/design/agentic-os-homescreen):
+// composed only from catalog blocks after the Messages, MessagesNew, MessagesPhone and Routes
+// artboards (docs/design/agentic-os-homescreen, INVENTORY.md §3.3), in the daylight preset with
+// accent-filled selection. It draws its own chrome (chrome "none": no app top bar):
 //
-//   /                 the thread list beside an empty state
-//   /t/:thread        the list beside the conversation (its own "more" menu and details popover)
+//   /                 Sidebar(large "Messages", compose → /new, search) › PinnedStrip + ThreadList(rich)
+//                     beside an empty state
+//   /t/:thread        the same sidebar beside Conversation(bubbles): its centred header (agent path
+//                     and source chips, info → /t/:thread/info), the stream with attachment cards,
+//                     the inline decision and the working line, and the pill composer
 //   /t/:thread/files  panels: files, the editor and a shell in the thread's guest
 //   /t/:thread/info   a dialog over the thread: its details (linkable)
-//   /new              a sheet over the list: start a thread (linkable)
-//   /p/:project       one project's threads
+//   /new              a sheet over the list: NewThread's form rows (linkable)
+//   /p/:project       one project's threads beside its conversation
 //
+// On a phone the SplitView stacks by itself (the list, then the thread pushed over it) and the
+// ThreadList turns flat; the terminal gets a list beside the conversation (adapt.terminal).
 // Picking a thread goes to /t/<id>; `rux ws Messages /t/97/files` opens the same view in the
 // terminal. It's plain data (no imports from setup.ts, which lists it in STARTERS).
 
 import type { Spec } from "@json-render/core";
+import { WORKSPACE_PRESETS } from "../ds/presets";
 import type { Setup, WorkspaceDef } from "./setup";
 
 type El = { type: string; props?: Record<string, unknown>; children?: El[]; on?: unknown };
@@ -31,17 +39,21 @@ const go = (to: string) => ({ action: "navigate", params: { to } });
 const open = (id: string) => ({ action: "openOverlay", params: { id } });
 const one = (type: string, props: Record<string, unknown> = {}) => spec({ type, props });
 
-/** The sidebar every page shares: the threads, a new-thread button and the filters drawer. */
+/** The sidebar every page shares: the large title with compose and filters, search, the pins and the threads. */
 const sidebar = (): El => ({
   type: "SplitPane",
-  props: {
-    title: "Messages", width: 320, minWidth: 260, maxWidth: 440,
-    actions: [
-      { icon: "plus", label: "New thread", action: go("/new") },
-      { icon: "filter", label: "Filters", action: open("filters") },
+  props: { width: 340, minWidth: 280, maxWidth: 440, collapsible: false },
+  children: [{
+    type: "Sidebar",
+    props: {
+      title: "Messages", variant: "large", search: "Search threads and projects",
+      actions: [{ icon: "pencil", label: "New thread", action: go("/new") }, { icon: "filter", label: "Filters", action: open("filters") }],
+    },
+    children: [
+      { type: "PinnedStrip", props: { source: "projects" } },
+      { type: "ThreadList", props: { variant: "rich", filter: { $state: "/ui/messages/filter" }, project: { $state: "/selection/project" } } },
     ],
-  },
-  children: [{ type: "ThreadList", props: { filter: { $state: "/ui/messages/filter" }, compact: true } }],
+  }],
 });
 
 const home: Spec = spec({
@@ -49,7 +61,7 @@ const home: Spec = spec({
   children: [
     sidebar(),
     {
-      type: "SplitPane", props: { title: "Messages" },
+      type: "SplitPane", props: {},
       children: [{
         type: "Stack", props: { padding: 4, gap: 3, align: "center" },
         children: [
@@ -67,16 +79,8 @@ const conversation: Spec = spec({
   children: [
     sidebar(),
     {
-      type: "SplitPane",
-      props: {
-        title: "Conversation",
-        actions: [
-          { icon: "folder", label: "Files", action: go("/t/:thread/files") },
-          { icon: "info", label: "Details", action: open("details") },
-          { icon: "dots", label: "More", action: open("more") },
-        ],
-      },
-      children: [{ type: "Chat", props: {} }],
+      type: "SplitPane", props: {},
+      children: [{ type: "Conversation", props: { thread: "selected", density: "bubbles", header: "centered", composer: "pill" }, on: { info: go("/t/:thread/info") } }],
     },
   ],
 });
@@ -93,7 +97,7 @@ const more: Spec = spec({
 const info: Spec = spec({
   type: "Stack", props: { gap: 3, padding: 1 },
   children: [
-    { type: "ThreadInfo", props: {} },
+    { type: "ThreadInspector", props: { sections: ["started", "plan", "details"] } },
     {
       type: "Row", props: { justify: "end" },
       children: [{ type: "Button", props: { label: "Done", variant: "primary" }, on: { press: go("..") } }],
@@ -117,40 +121,54 @@ const filters: Spec = spec({
   ],
 });
 
+
 export const MESSAGES_WORKSPACE: Omit<WorkspaceDef, "id"> = {
   name: "Messages",
-  theme: { name: "Daylight", mode: "light", colors: { background: "#ffffff", surface: "#f5f5f7", text: "#1d1d1f", accent: "#2f6bff" }, fonts: { sans: "Inter", display: "Inter", mono: "Geist Mono" }, shape: { radius: 10, gap: 0 }, density: "cozy" },
+  chrome: "none",
+  theme: WORKSPACE_PRESETS.daylight,
   // The "/" route: the list beside an empty state.
   layout: "messages",
   panels: { messages: { title: "Messages", icon: "chat", spec: home } },
+  // The terminal: the dense list beside the conversation (and its agent path).
+  adapt: {
+    terminal: {
+      layout: { split: "row", sizes: [34, 66], children: ["tlist", "tchat"] },
+      panels: {
+        tlist: { title: "Messages", icon: "chat", spec: one("ThreadList", { variant: "dense", filter: "active" }) },
+        tchat: { title: "Conversation", icon: "chat", spec: one("Conversation", { density: "bubbles" }) },
+      },
+    },
+  },
   routes: {
     "/t/:thread": {
       title: "Conversation",
       scene: conversation,
       overlays: {
         more: { kind: "menu", title: "More", spec: more },
-        details: { kind: "popover", title: "Details", spec: one("ThreadInfo") },
+        details: { kind: "popover", title: "Details", spec: one("ThreadInspector", { sections: ["details"] }) },
       },
     },
     "/t/:thread/files": {
       title: "Files",
       layout: { split: "row", sizes: [22, 78], children: ["files", { split: "column", sizes: [64, 36], children: ["editor", { tabs: ["term", "chat"] }] }] },
       panels: {
-        files: { title: "Files", icon: "folder", spec: one("FileExplorer") },
+        files: { title: "Files", icon: "folder", spec: one("TreeList", { source: "files", title: "Files" }) },
         editor: { title: "Editor", icon: "code", spec: one("CodeEditor") },
         term: { title: "Shell", icon: "terminal", spec: one("Terminal", { target: "thread" }) },
-        chat: { title: "Conversation", icon: "chat", spec: one("Chat", { showTools: false }) },
+        chat: { title: "Conversation", icon: "chat", spec: one("Conversation", { density: "bubbles", header: "none" }) },
       },
     },
     "/t/:thread/info": { title: "Details", present: "dialog", scene: info },
     "/new": { title: "New thread", present: "sheet", over: "/", scene: one("NewThread") },
     "/p/:project": {
       title: "Project",
-      layout: { split: "row", sizes: [34, 66], children: ["pthreads", "pchat"] },
-      panels: {
-        pthreads: { title: "Threads", icon: "threads", spec: one("ThreadList", { project: { $state: "/route/params/project" }, compact: true }) },
-        pchat: { title: "Conversation", icon: "chat", spec: one("Chat") },
-      },
+      scene: spec({
+        type: "SplitView", props: { id: "messages-project", label: "A project's threads and its agent" },
+        children: [
+          { type: "SplitPane", props: { title: "Threads", width: 340 }, children: [{ type: "ThreadList", props: { variant: "rich", project: { $state: "/route/params/project" } } }] },
+          { type: "SplitPane", props: {}, children: [{ type: "Conversation", props: { density: "bubbles" } }] },
+        ],
+      }),
     },
   },
   overlays: {

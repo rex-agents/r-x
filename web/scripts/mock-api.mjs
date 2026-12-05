@@ -11,7 +11,8 @@
 // compiled with the esbuild vite already ships) or a JSON file ({workspaces, theme?, ...}).
 // --files FILE seeds fixture files: {"<thread id | project id | rx | cm | rm>": {"<path>": "<text>"}},
 // added to (or replacing) the files of that thread's project; a --doc file may carry the same map
-// as its top-level "files".
+// as its top-level "files". scripts/fixtures/homescreen-files.json (the pages, note, release notes
+// and editor file the homescreen examples open) is always seeded first.
 // State (workspace versions, messages, decisions) lives in memory and resets on restart.
 // Times are relative to when the server started, so "2m ago" stays "2m ago" in every run.
 
@@ -643,6 +644,8 @@ function route(o) {
 
 export async function startMockApi(opts = {}) {
   const o = { port: 7790, doc: "empty", quiet: true, host: "127.0.0.1", ...opts };
+  // The homescreen examples' pages, note, release notes and editor file (scripts/fixtures), then --files.
+  seedFiles(JSON.parse(fs.readFileSync(path.join(HERE, "fixtures", "homescreen-files.json"), "utf8")));
   await loadInitialDoc(o.doc);
   if (o.files) seedFiles(o.files);
   const server = http.createServer(route(o));

@@ -1,44 +1,247 @@
-// The "homescreen" starter (?starter=homescreen): the workspaces of the Agentic OS homescreen
-// canvas (docs/design/agentic-os-homescreen, "Workspaces: one language, a token theme each"), each
-// built from catalog blocks with its artboard's theme preset (ds/presets.ts). Same agents and
-// blocks everywhere; only the routing and the tokens change.
+// The "homescreen" starter (?starter=homescreen): the example workspaces of the Agentic OS
+// homescreen canvas (docs/design/agentic-os-homescreen, INVENTORY.md §3), each composed ONLY from
+// catalog blocks with its artboard's theme preset (ds/presets.ts). They are examples of the design
+// library, not screens to copy: the same agents and blocks everywhere; the routing, the tokens and
+// the props change. Each that draws its own header or rail has chrome "none" (no app top bar);
+// each has a terminal design (adapt.terminal) for rux tui-next, and the TV rooms a TV design.
+//
+//   Release Room  void      WorkspaceHeader · Document + Checklist + Decision(row) + StatusPill · LeadChat
+//   Messages      daylight  routes: Sidebar › PinnedStrip + ThreadList(rich) · Conversation(bubbles); /new sheet
+//   Team          dusk      Sidebar(rail: workspaces) › lead, projects, ThreadList(dense) · channel · ThreadInspector
+//   Code          graphite  WorkspaceHeader · TreeList · CodeEditor + RunLog · project threads · StatusBar
+//   Wiki          paper     WorkspaceHeader(wordmark) · TreeList(docs) · Document(read) · Outline + SuggestedEdit
+//   Notebook      ink       Sidebar(rail: icons) › TreeList(notes) · TabStrip + Document(write) + StatusBar · Outline
+//   Living Room   cinema    TV: TVScreen(lift): TVHero(focus), agent cards, project pills, voice hint
+//   Den           ember     TV: TVScreen(ring): bar tabs, the brief banner, project tiles, thread cards
 //
 // A function, not a constant: setup.ts lists it in STARTERS, and this module uses setup.ts's spec
 // helper, so it's built when STARTERS is (after setup.ts has loaded), not at import.
 
 import type { Spec } from "@json-render/core";
 import { WORKSPACE_PRESETS } from "../ds/presets";
-import { spec, type Setup } from "./setup";
+import { spec, type PanelDef, type Setup } from "./setup";
 import { MESSAGES_WORKSPACE } from "./starterMessages";
 
+type El = Parameters<typeof spec>[0];
 const block = (type: string, props: Record<string, unknown> = {}) => spec({ type, props });
-const newThread = { icon: "plus", label: "New thread", action: { action: "openBlock", params: { block: "NewThread", title: "New thread" } } };
-const files = { type: "FileExplorer", props: {} };
+const panel = (title: string, icon: string, root: El): PanelDef => ({ title, icon, spec: spec(root) });
+const newThread = { action: "openBlock", params: { block: "NewThread", title: "New thread" } };
 
-/** Living Room (tvOS, cinema): the tab bar on top, live shelves of what's working and waiting, the numbers, the activity. */
-const LIVING_ROOM_TV: () => Spec = () => spec({
-  type: "TVScreen", props: { label: "Living Room" },
-  children: [{
-    type: "TVTabBar",
-    props: { label: "Living Room", tabs: [{ label: "Home", icon: "house" }, { label: "Threads", icon: "threads" }, { label: "Activity", icon: "activity" }] },
-    children: [
-      {
-        type: "TVSection", props: {},
-        children: [
-          { type: "TVShelf", props: { title: "Working now", source: "threads", filter: "working", cardSize: "large", empty: "No agents are working right now" } },
-          { type: "TVShelf", props: { title: "Waiting for you", source: "threads", filter: "waiting", empty: "Nothing's waiting on you" } },
-          {
-            type: "TVSection", props: { columns: 4 },
+// ---------- Release Room (Workspace.dc.html): an agent-written document with the lead beside it ----------
+
+const releaseRoom = (): El => ({
+  type: "Stack", props: { gap: 0 },
+  children: [
+    { type: "WorkspaceHeader", props: { variant: "bar", glyph: "RR", title: "Release Room", presence: true, you: "C" } },
+    {
+      type: "SplitView", props: { id: "room", label: "The release notes and your agent" },
+      children: [
+        {
+          type: "SplitPane", props: { role: "content" },
+          children: [{
+            type: "Stack", props: { gap: 4, padding: 6, scroll: true },
             children: [
-              { type: "TVStatTile", props: { label: "Working", live: "working", icon: "bolt", tone: "success" } },
-              { type: "TVStatTile", props: { label: "Waiting for you", live: "waiting", icon: "bell", tone: "warning" } },
-              { type: "TVStatTile", props: { label: "Active threads", live: "threads", icon: "threads", tone: "accent" } },
-              { type: "TVStatTile", props: { label: "Guests running", live: "guests", icon: "server", tone: "info" } },
+              { type: "Row", props: { justify: "end" }, children: [{ type: "Notification", props: { from: "Your agent", when: "Just now", title: "Changelog draft is ready for review." } }] },
+              { type: "Document", props: { mode: "read", path: "release-notes/week-49.md", outline: false, byline: { maintainer: "Your agent", reviewed: true } } },
+              { type: "Checklist", props: { title: "Before we ship", source: "markdown", variant: "checkbox", markdown: "- [x] Changelog reviewed\n- [x] Screenshots updated" } },
+              { type: "Decision", props: { variant: "row", question: "Approve the signing certificate", source: "Your agent needs you for this one", options: [{ label: "Approve" }] } },
+              { type: "StatusPill", props: { agent: "lead", caption: "Drafting release notes" } },
+            ],
+          }],
+        },
+        { type: "SplitPane", props: { role: "inspector", width: 340, minWidth: 280, collapsible: false }, children: [{ type: "LeadChat", props: { density: "byline", header: "lead", composer: "panel" } }] },
+      ],
+    },
+  ],
+});
+
+// ---------- Team (Team.dc.html): Slack-like channels with the workspace rail ----------
+
+const team = (): El => ({
+  type: "SplitView", props: { id: "team", label: "Channels, the project's channel and a thread" },
+  children: [
+    {
+      type: "SplitPane", props: { width: 318, minWidth: 260, collapsible: false },
+      children: [{
+        type: "Sidebar",
+        props: { title: "Team", variant: "compact", actions: [{ icon: "pencil", label: "New thread", action: newThread }], rail: { source: "workspaces", canAdd: true } },
+        children: [
+          { type: "SidebarSection", props: { source: "lead" } },
+          { type: "SidebarSection", props: { title: "Projects", source: "projects" } },
+          { type: "SidebarSection", props: { title: "Threads" }, children: [{ type: "ThreadList", props: { variant: "dense", nest: false, preview: false } }] },
+        ],
+      }],
+    },
+    {
+      type: "SplitPane", props: {},
+      children: [{ type: "Conversation", props: { thread: "project/r-x", density: "channel", header: "channel", composer: "boxed", placeholder: "Message #r-x, or @ a thread" } }],
+    },
+    {
+      type: "SplitPane", props: { width: 340, minWidth: 280, collapsible: false },
+      children: [{
+        type: "Stack", props: { gap: 0 },
+        children: [
+          { type: "ThreadInspector", props: { thread: "selected", sections: ["started", "plan", "latest"] } },
+          { type: "Composer", props: { variant: "inline", target: "selected" } },
+        ],
+      }],
+    },
+  ],
+});
+
+// ---------- Code (Code.dc.html): an IDE with the agents in it ----------
+
+const code = (): El => ({
+  type: "Stack", props: { gap: 0 },
+  children: [
+    { type: "WorkspaceHeader", props: { variant: "bar", switcher: "projects", branch: "selected", presence: true, you: "C", actions: [{ label: "Run", icon: "arrowRight", variant: "primary" }] } },
+    {
+      type: "SplitView", props: { id: "code", label: "Files, the editor and the project's threads" },
+      children: [
+        { type: "SplitPane", props: { width: 232, minWidth: 180, collapsible: false }, children: [{ type: "TreeList", props: { source: "files", title: "Explorer", group: "project", markers: true } }] },
+        {
+          type: "SplitPane", props: {},
+          children: [{
+            type: "Stack", props: { gap: 0 },
+            children: [
+              // The agent's lines and caret are given here (live presence needs a working thread's diff).
+              { type: "CodeEditor", props: { path: "packages/hig/SplitView.tsx", presence: { agent: "splitview", lines: [14, 19], cursor: { line: 19 }, state: "editing" } } },
+              {
+                type: "RunLog",
+                props: {
+                  owner: "splitview", command: "pnpm test SplitView --breakpoints phone,tablet,desktop,tv",
+                  steps: [
+                    { text: "collapses to a sheet below 900px", detail: "phone, tablet", status: "done" },
+                    { text: "sidebar rows meet 44pt touch targets", detail: "desktop", status: "done" },
+                    { text: "focus lift and 66pt rows", detail: "tv 1920×1080", status: "running" },
+                  ],
+                },
+              },
+            ],
+          }],
+        },
+        {
+          type: "SplitPane", props: { width: 300, minWidth: 260, collapsible: false },
+          children: [{
+            type: "Stack", props: { gap: 0 },
+            children: [
+              { type: "ConversationHeader", props: { variant: "project", subject: "project/r-x", presence: false } },
+              { type: "ThreadList", props: { variant: "cards", project: "p-rx", nest: false, title: "Threads" } },
+              { type: "Conversation", props: { thread: "selected", density: "byline", header: "none", limit: 1, decision: "none", composer: "pill", placeholder: "Ask r-x, or @ a thread" } },
+            ],
+          }],
+        },
+      ],
+    },
+    { type: "StatusBar", props: { right: [{ kind: "text", label: "Ln 19, Col 61" }, { kind: "text", label: "TSX" }, { kind: "text", label: "breakpoint: desktop" }] } },
+  ],
+});
+
+// ---------- Wiki (Wiki.dc.html): pages by project, a serif article, its outline and an agent's edit ----------
+
+const wiki = (): El => ({
+  type: "Stack", props: { gap: 0 },
+  children: [
+    { type: "WorkspaceHeader", props: { variant: "wordmark", title: "Wiki", search: { placeholder: "Search docs, or ask your agent", shortcut: "⌘K" }, you: "C" } },
+    {
+      type: "SplitView", props: { id: "wiki", label: "Pages, the page and its outline" },
+      children: [
+        { type: "SplitPane", props: { width: 248, minWidth: 200, collapsible: false }, children: [{ type: "TreeList", props: { source: "docs", group: "project", variant: "sans", markers: false } }] },
+        { type: "SplitPane", props: {}, children: [{ type: "Document", props: { mode: "read", path: "docs/workspaces.md" } }] },
+        {
+          type: "SplitPane", props: { width: 300, minWidth: 240, collapsible: false },
+          children: [{
+            type: "Stack", props: { gap: 5, padding: 4, scroll: true },
+            children: [
+              { type: "Outline", props: {} },
+              {
+                type: "SuggestedEdit",
+                props: {
+                  path: "docs/workspaces.md", section: "Breakpoints", from: "r-x", by: "splitview",
+                  reason: "PR #97 changed the tv row height, so this page is out of date. Here's the change I'd write:",
+                  before: "On tv, rows keep the desktop height.", after: "On tv, every focusable row grows to 66pt and lifts on focus.",
+                  consequence: "Leaves an uncommitted change in r-x",
+                },
+              },
+              { type: "Composer", props: { variant: "compact", target: "lead", placeholder: "Ask about this page", chip: "Wiki" } },
+            ],
+          }],
+        },
+      ],
+    },
+  ],
+});
+
+// ---------- Notebook (Notebook.dc.html): a ribbon, notes, a serif writing editor ----------
+
+const page = (label: string, extra: Record<string, unknown> = {}) => ({ label, ...extra });
+const notebook = (): El => ({
+  type: "SplitView", props: { id: "notebook", label: "Notes, the note and its outline" },
+  children: [
+    {
+      type: "SplitPane", props: { width: 300, minWidth: 240, collapsible: false },
+      children: [{
+        type: "Sidebar",
+        props: {
+          title: "Notebook", subtitle: "~/Notes", variant: "compact", actions: [{ icon: "pencil", label: "New note" }],
+          rail: { variant: "icons", lead: true, items: [{ label: "Files", icon: "folder", active: true }, { label: "Search", icon: "search" }, { label: "Graph", icon: "share" }, { label: "Daily", icon: "calendar" }] },
+        },
+        children: [{
+          type: "TreeList",
+          props: {
+            source: "notes", variant: "sans", value: "r-x/Workspaces as a DSL",
+            items: [
+              { label: "Daily", children: [page("2026-12-05", { status: "working" })] },
+              { label: "r-x", glyph: "rx", children: [page("Workspaces as a DSL"), page("Breakpoints"), page("Agent hierarchy", { status: "working" }), page("HIG components")] },
+              { label: "home-lab", glyph: "hl", children: [page("Proxmox runbook")] },
+              { label: "chrisdmacrae.com", glyph: "cm", children: [page("Theme ideas")] },
+              { label: "Inbox", children: [page("Ideas")] },
             ],
           },
+        }],
+      }],
+    },
+    {
+      type: "SplitPane", props: {},
+      children: [{
+        type: "Stack", props: { gap: 0 },
+        children: [
+          { type: "TabStrip", props: { variant: "document", tabs: [{ id: "dsl", label: "Workspaces as a DSL", agent: true }, { id: "daily", label: "2026-12-05" }, { id: "bp", label: "Breakpoints" }], value: "dsl" } },
+          {
+            type: "Document",
+            props: {
+              mode: "write", path: "notes/Workspaces as a DSL.md",
+              ghost: "stays put, so a workspace can look like paper, a cinema or a terminal while the lead agent, project tiles and thread dots read the same everywhere.",
+            },
+          },
+          { type: "StatusBar", props: { left: [{ kind: "agent", label: "lead · read + write", status: "working" }, { kind: "text", label: "3 backlinks" }], right: [{ kind: "text", label: "412 words" }, { kind: "path", label: "saved to ~/Notes/r-x" }] } },
+        ],
+      }],
+    },
+    { type: "SplitPane", props: { width: 260, minWidth: 220, collapsible: false }, children: [{ type: "Stack", props: { gap: 4, padding: 4 }, children: [{ type: "Outline", props: { title: "In this note" } }] }] },
+  ],
+});
+
+// ---------- TV rooms (TV.dc.html, FireTV.dc.html) ----------
+
+/** Living Room (tvOS, cinema): the hero follows focus over the thread shelf and the project pills. */
+const LIVING_ROOM_TV: () => Spec = () => spec({
+  type: "TVScreen", props: { label: "Living Room", title: "Living Room", subtitle: "on jarvis", backdrop: "orbit", focusStyle: "lift" },
+  children: [{
+    type: "TVTabBar",
+    props: { label: "Living Room", tabs: [{ label: "Home" }, { label: "Threads" }, { label: "Projects" }, { label: "Activity" }] },
+    children: [
+      {
+        type: "TVSection", props: { gap: "tight" },
+        children: [
+          { type: "TVHero", props: { variant: "focus", title: "Your agents" } },
+          { type: "TVShelf", props: { title: "Threads", source: "threads", filter: "active", cardStyle: "agent" } },
+          { type: "TVShelf", props: { source: "projects", cardStyle: "project-pill" } },
+          { type: "TVVoiceHint", props: {} },
         ],
       },
       { type: "TVList", props: { title: "Every active thread", source: "threads", filter: "active", limit: 12 } },
+      { type: "TVShelf", props: { title: "Projects", source: "projects", cardStyle: "project-tile", create: true } },
       {
         type: "TVSection", props: { title: "Activity", columns: 2 },
         children: [
@@ -50,30 +253,35 @@ const LIVING_ROOM_TV: () => Spec = () => spec({
   }],
 });
 
-/** Den (Fire TV style, ember): a featured brief up top, then rows of small tiles: what needs you and what's working. */
+/** Den (Fire TV, ember): a nav bar, tonight's brief as a banner, project tiles and thread cards. */
 const DEN_TV: () => Spec = () => spec({
-  type: "TVScreen", props: { label: "Den" },
+  type: "TVScreen", props: { label: "Den", backdrop: "none", focusStyle: "ring" },
   children: [{
     type: "TVTabBar",
-    props: { label: "Den", tabs: [{ label: "Home", icon: "house" }, { label: "Threads", icon: "threads" }, { label: "Library", icon: "bookmark" }] },
+    props: {
+      label: "Den", variant: "bar", avatar: "C",
+      tabs: [{ label: "Home" }, { label: "Find", icon: "search" }, { label: "Threads" }, { label: "Projects" }, { label: "Library" }],
+      actions: [{ icon: "gear", label: "Settings", action: { action: "openBlock", params: { block: "ThemeStudio", title: "Settings" } } }],
+    },
     children: [
       {
-        type: "TVSection", props: {},
+        type: "TVSection", props: { gap: "tight" },
         children: [
-          { type: "TVHero", props: { eyebrow: "From your lead agent", title: "Tonight's brief", summary: "What's running, what's ready for review and what needs you, live from your agents.", icon: "sparkle", tone: "accent" } },
           {
-            type: "TVSection", props: { columns: 3 },
-            children: [
-              { type: "TVStatTile", props: { label: "Working", live: "working", icon: "bolt", tone: "success" } },
-              { type: "TVStatTile", props: { label: "Need you", live: "waiting", icon: "bell", tone: "warning" } },
-              { type: "TVStatTile", props: { label: "Active threads", live: "threads", icon: "threads", tone: "accent" } },
-            ],
+            type: "TVHero", props: { eyebrow: "From your lead agent · on jarvis", title: "Tonight’s brief", source: "brief", pages: 3 },
+            children: [{
+              type: "TVButtonRow",
+              props: { label: "Brief", buttons: [{ label: "Listen to brief", role: "primary", waveform: true }, { label: "Review what needs you", action: { action: "openBlock", params: { block: "LeadChat", title: "Your agent" } } }] },
+            }],
           },
-          { type: "TVShelf", props: { title: "Needs you", source: "threads", filter: "waiting", cardSize: "small", empty: "Nothing needs you tonight" } },
-          { type: "TVShelf", props: { title: "Threads", source: "threads", filter: "working", cardSize: "small", empty: "No agents are working right now" } },
+          { type: "TVShelf", props: { title: "Your projects", caption: "Each tile is a project agent", source: "projects", cardStyle: "project-tile", create: true } },
+          { type: "TVVoiceHint", props: { placement: "inline", label: "Press and hold the voice button to ask your agent" } },
+          { type: "TVShelf", props: { title: "Threads", caption: "Agents working for your projects", source: "threads", cardStyle: "agent", cardSize: "small" } },
         ],
       },
-      { type: "TVList", props: { title: "Threads", source: "threads", filter: "active", limit: 12 } },
+      { type: "TVList", props: { title: "Find a thread", source: "threads", filter: "all" } },
+      { type: "TVShelf", props: { title: "Waiting for you", source: "threads", filter: "waiting", cardStyle: "agent" } },
+      { type: "TVShelf", props: { title: "Projects", source: "projects", cardStyle: "project-tile", create: true } },
       {
         type: "TVSection", props: { title: "Library", columns: 2 },
         children: [
@@ -85,101 +293,134 @@ const DEN_TV: () => Spec = () => spec({
   }],
 });
 
+// ---------- the starter ----------
+
 export function homescreenStarter(): { id: string; name: string; description: string; setup: Setup } {
   const P = WORKSPACE_PRESETS;
   return {
     id: "homescreen",
     name: "Homescreen",
-    description: "The homescreen canvas's workspaces, one theme each: Messages, Team, Code, Wiki, Notebook and two TV rooms.",
+    description: "The homescreen canvas's example workspaces, one theme each: Release Room, Messages, Team, Code, Wiki, Notebook and two TV rooms.",
     setup: {
-      summary: "Seven workspaces in one language, each with its own token theme: Messages (daylight), Team (dusk), Code (graphite), Wiki (paper), Notebook (ink), Living Room (cinema) and Den (ember).",
+      summary: "Eight workspaces composed from one design library, each with its own token theme: Messages (daylight), Release Room (void), Team (dusk), Code (graphite), Wiki (paper), Notebook (ink), Living Room (cinema) and Den (ember).",
       workspaces: [
-        // Messages: the routed workspace (starterMessages.ts: /, /t/:thread, /t/:thread/files, the /new
-        // sheet and the details dialog), in its artboard's daylight theme.
-        { ...MESSAGES_WORKSPACE, theme: P.daylight },
-      {
-        // Team: projects and threads as channels, the lead's channel in the middle, the thread open beside it.
-        name: "Team", theme: P.dusk,
-        layout: "team",
-        panels: {
-          team: {
-            title: "Team", icon: "user",
-            spec: spec({
-              type: "SplitView", props: { id: "team", label: "Channels, the lead's channel and a thread" },
-              children: [
-                { type: "SplitPane", props: { title: "Team", tabs: ["Threads", "Projects"], width: 280, actions: [newThread] }, children: [{ type: "ThreadList", props: { filter: "active", compact: true } }, { type: "Projects", props: {} }] },
-                { type: "SplitPane", props: { title: "Lead" }, children: [{ type: "LeadChat", props: {} }] },
-                { type: "SplitPane", props: { title: "Thread", tabs: ["Chat", "Details"], width: 380 }, children: [{ type: "Chat", props: { showTools: false } }, { type: "ThreadInfo", props: {} }] },
-              ],
-            }),
+        // Messages: the routed workspace (starterMessages.ts).
+        MESSAGES_WORKSPACE,
+        {
+          name: "Release Room", chrome: "none", theme: P.void,
+          layout: "room",
+          panels: { room: panel("Release Room", "file", releaseRoom()) },
+          adapt: {
+            terminal: {
+              layout: { split: "row", sizes: [64, 36], children: ["tdoc", "tlead"] },
+              panels: {
+                tdoc: { title: "Release notes", icon: "file", spec: block("Document", { mode: "read", path: "release-notes/week-49.md" }) },
+                tlead: { title: "Lead", icon: "crown", spec: block("LeadChat", {}) },
+              },
+            },
+            phone: { layout: "plead", panels: { plead: { title: "Lead", icon: "crown", spec: block("LeadChat", {}) } } },
           },
         },
-      }, {
-        // Code: explorer, editor over the terminal, the project's threads and conversation on the right.
-        name: "Code", theme: P.graphite,
-        layout: { split: "row", sizes: [18, 56, 26], children: ["files", { split: "column", sizes: [68, 32], children: ["editor", "term"] }, { split: "column", sizes: [36, 64], children: ["threads", "chat"] }] },
-        panels: {
-          files: { title: "Explorer", icon: "folder", spec: block("FileExplorer", {}) },
-          editor: { title: "Editor", icon: "code", spec: block("CodeEditor", {}) },
-          term: { title: "Terminal", icon: "terminal", spec: block("Terminal", { target: "thread" }) },
-          threads: { title: "Threads", icon: "threads", spec: block("ThreadList", { filter: "active", compact: true }) },
-          chat: { title: "Conversation", icon: "chat", spec: block("Chat", { showTools: false }) },
-        },
-      }, {
-        // Wiki: pages on the left, the page with its outline, your agent on demand.
-        name: "Wiki", theme: P.paper,
-        layout: "wiki",
-        panels: {
-          wiki: {
-            title: "Wiki", icon: "bookmark",
-            spec: spec({
-              type: "SplitView", props: { id: "wiki", label: "Pages, the page and your agent" },
-              children: [
-                { type: "SplitPane", props: { title: "Pages", width: 260 }, children: [files] },
-                { type: "SplitPane", props: {}, children: [{ type: "Document", props: { mode: "read" } }] },
-                { type: "SplitPane", props: { title: "Your agent", width: 320, collapsed: true }, children: [{ type: "LeadChat", props: {} }] },
-              ],
-            }),
+        {
+          name: "Team", chrome: "none", theme: P.dusk,
+          layout: "team",
+          panels: { team: panel("Team", "user", team()) },
+          adapt: {
+            terminal: {
+              layout: { split: "row", sizes: [28, 44, 28], children: ["tthreads", "tchannel", "tthread"] },
+              panels: {
+                tthreads: { title: "Team", icon: "threads", spec: block("ThreadList", { variant: "dense", filter: "active" }) },
+                tchannel: { title: "# r-x", icon: "chat", spec: block("Conversation", { thread: "project/r-x", density: "channel" }) },
+                tthread: { title: "Thread", icon: "info", spec: block("ThreadInspector", {}) },
+              },
+            },
           },
         },
-      }, {
-        // Notebook: notes on the left, a writing editor, the agent graph and your agent beside it.
-        name: "Notebook", theme: P.ink,
-        layout: "notebook",
-        panels: {
-          notebook: {
-            title: "Notebook", icon: "pencil",
-            spec: spec({
-              type: "SplitView", props: { id: "notebook", label: "Notes, the note and what links to it" },
-              children: [
-                { type: "SplitPane", props: { title: "Notebook", width: 260 }, children: [files] },
-                { type: "SplitPane", props: {}, children: [{ type: "Document", props: { mode: "write" } }] },
-                { type: "SplitPane", props: { title: "Linked", tabs: ["Graph", "Agent"], width: 320 }, children: [{ type: "AgentMap", props: {} }, { type: "LeadChat", props: {} }] },
-              ],
-            }),
+        {
+          name: "Code", chrome: "none", theme: P.graphite,
+          layout: "code",
+          panels: { code: panel("Code", "code", code()) },
+          adapt: {
+            terminal: {
+              layout: { split: "row", sizes: [24, 50, 26], children: ["tfiles", { split: "column", sizes: [70, 30], children: ["teditor", "trun"] }, "tthreads"] },
+              panels: {
+                tfiles: { title: "Explorer", icon: "folder", spec: block("TreeList", { source: "files" }) },
+                teditor: { title: "Editor", icon: "code", spec: block("CodeEditor", { path: "packages/hig/SplitView.tsx" }) },
+                trun: { title: "Run", icon: "terminal", spec: block("RunLog", { command: "pnpm test SplitView" }) },
+                tthreads: { title: "Threads", icon: "threads", spec: block("ThreadList", { variant: "dense", project: "p-rx" }) },
+              },
+            },
           },
         },
-      }, {
-        // Living Room: a tvOS screen on the TV; elsewhere the same live data as panels.
-        name: "Living Room", theme: P.cinema,
-        layout: { split: "row", sizes: [58, 42], children: ["threads", { split: "column", children: ["pulse", "activity"] }] },
-        panels: {
-          threads: { title: "Threads", icon: "threads", spec: block("ThreadList", { filter: "active" }) },
-          pulse: { title: "Pulse", icon: "activity", spec: block("Pulse", {}) },
-          activity: { title: "Activity", icon: "activity", spec: block("ActivityChart", { range: "14d" }) },
+        {
+          name: "Wiki", chrome: "none", theme: P.paper,
+          layout: "wiki",
+          panels: { wiki: panel("Wiki", "bookmark", wiki()) },
+          adapt: {
+            terminal: {
+              layout: { split: "row", sizes: [28, 72], children: ["tpages", "tpage"] },
+              panels: {
+                tpages: { title: "Pages", icon: "bookmark", spec: block("TreeList", { source: "docs" }) },
+                tpage: { title: "Page", icon: "file", spec: block("Document", { mode: "read", path: "docs/workspaces.md" }) },
+              },
+            },
+          },
         },
-        adapt: { tv: { layout: "tv", panels: { tv: { title: "Living Room", icon: "window", spec: LIVING_ROOM_TV() } } } },
-      }, {
-        // Den: a Fire TV-style screen on the TV (ember's warm tokens over the same TV blocks).
-        name: "Den", theme: P.ember,
-        layout: { split: "row", sizes: [58, 42], children: ["brief", { split: "column", children: ["fleet", "projects"] }] },
-        panels: {
-          brief: { title: "Tonight", icon: "calendar", spec: block("ThreadRecap", { days: 1 }) },
-          fleet: { title: "Fleet", icon: "activity", spec: block("Fleet", {}) },
-          projects: { title: "Projects", icon: "folder", spec: block("Projects", {}) },
+        {
+          name: "Notebook", chrome: "none", theme: P.ink,
+          layout: "notebook",
+          panels: { notebook: panel("Notebook", "pencil", notebook()) },
+          adapt: {
+            terminal: {
+              layout: { split: "row", sizes: [28, 72], children: ["tnotes", "tnote"] },
+              panels: {
+                tnotes: { title: "Notes", icon: "folder", spec: block("TreeList", { source: "files" }) },
+                tnote: { title: "Note", icon: "pencil", spec: block("Document", { mode: "write", path: "notes/Workspaces as a DSL.md" }) },
+              },
+            },
+          },
         },
-        adapt: { tv: { layout: "tv", panels: { tv: { title: "Den", icon: "window", spec: DEN_TV() } } } },
-      }],
+        {
+          // Living Room: a tvOS screen on the TV; elsewhere (and in the terminal) the same live data as panels.
+          name: "Living Room", theme: P.cinema,
+          layout: { split: "row", sizes: [58, 42], children: ["threads", { split: "column", children: ["projects", "activity"] }] },
+          panels: {
+            threads: { title: "Threads", icon: "threads", spec: block("ThreadList", { variant: "cards", filter: "active" }) },
+            projects: { title: "Projects", icon: "folder", spec: block("Projects", {}) },
+            activity: { title: "Activity", icon: "activity", spec: block("ActivityChart", { range: "14d" }) },
+          },
+          adapt: {
+            tv: { layout: "tv", panels: { tv: { title: "Living Room", icon: "window", spec: LIVING_ROOM_TV() } } },
+            terminal: {
+              layout: { split: "row", sizes: [60, 40], children: ["tthreads", "tpulse"] },
+              panels: {
+                tthreads: { title: "Threads", icon: "threads", spec: block("ThreadList", { variant: "dense", filter: "active" }) },
+                tpulse: { title: "Pulse", icon: "activity", spec: block("Pulse", {}) },
+              },
+            },
+          },
+        },
+        {
+          // Den: a Fire TV-style screen on the TV (ember's warm tokens over the same TV blocks).
+          name: "Den", theme: P.ember,
+          layout: { split: "row", sizes: [58, 42], children: ["brief", { split: "column", children: ["fleet", "projects"] }] },
+          panels: {
+            brief: { title: "Tonight", icon: "calendar", spec: block("ThreadRecap", { days: 1 }) },
+            fleet: { title: "Fleet", icon: "activity", spec: block("Fleet", {}) },
+            projects: { title: "Projects", icon: "folder", spec: block("Projects", {}) },
+          },
+          adapt: {
+            tv: { layout: "tv", panels: { tv: { title: "Den", icon: "window", spec: DEN_TV() } } },
+            terminal: {
+              layout: { split: "row", sizes: [60, 40], children: ["tbrief", "tprojects"] },
+              panels: {
+                tbrief: { title: "Tonight", icon: "calendar", spec: block("ThreadRecap", { days: 1 }) },
+                tprojects: { title: "Projects", icon: "folder", spec: block("Projects", {}) },
+              },
+            },
+          },
+        },
+      ],
     },
   };
 }

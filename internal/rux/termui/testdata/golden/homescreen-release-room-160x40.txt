@@ -1,0 +1,40 @@
+╭─ ▤ Release notes ───────────────────────────────────────────────────────────────────────────────────╮╭─ ♛ Lead ──────────────────────────────────────────────╮
+│ release-notes/week-49.md                                                          i edit · r reload ││ ◉ lead ? waiting                         opus · $3.50 │
+│ Release notes · Week 49                                                                             ││ you: what's the status of lead1?                      │
+│ ───────────────────────                                                                             ││ agent: tests pass; opening the PR.                    │
+│                                                                                                     ││                                                       │
+│ Shipped                                                                                             ││                                                       │
+│                                                                                                     ││                                                       │
+│ • Workspace autocomplete: type @ in any chat to jump into a workspace.                              ││                                                       │
+│ • Orbit ambience on the home screen, with a motion toggle.                                          ││                                                       │
+│ • Lead Chat shows sub-agents as outlined presence rings                                             ││                                                       │
+│                                                                                                     ││                                                       │
+│ Fixed                                                                                               ││                                                       │
+│                                                                                                     ││                                                       │
+│ • Activity no longer points at the old Lead panel.                                                  ││                                                       │
+│ • Undo restores the full workspace set after a partial save.                                        ││                                                       │
+│                                                                                                     ││                                                       │
+│                                                                                                     ││                                                       │
+│                                                                                                     ││                                                       │
+│                                                                                                     ││                                                       │
+│                                                                                                     ││                                                       │
+│                                                                                                     ││                                                       │
+│                                                                                                     ││                                                       │
+│                                                                                                     ││                                                       │
+│                                                                                                     ││                                                       │
+│                                                                                                     ││                                                       │
+│                                                                                                     ││                                                       │
+│                                                                                                     ││                                                       │
+│                                                                                                     ││                                                       │
+│                                                                                                     ││                                                       │
+│                                                                                                     ││                                                       │
+│                                                                                                     ││                                                       │
+│                                                                                                     ││ > message…                                            │
+│                                                                                                     ││ ───────────────────────────────────────────────────── │
+│                                                                                                     ││ ? Decision · lead                                     │
+│                                                                                                     ││ Which branch should I keep?                           │
+│                                                                                                     ││    1  fix/login (tests pass) (suggested)              │
+│                                                                                                     ││    2  fix/login-alt                                   │
+│                                                                                                     ││    0  Not now                                         │
+│ • maintained by ◆ Your agent                                                                        ││ opening a PR is safe · nothing merges · 1-9 answer (… │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────╯╰───────────────────────────────────────────────────────╯
