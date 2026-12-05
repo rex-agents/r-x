@@ -313,7 +313,7 @@ type wsWorkspace struct {
 	Layout json.RawMessage            `json:"layout"`
 	Panels map[string]json.RawMessage `json:"panels"`
 	Theme  json.RawMessage            `json:"theme,omitempty"` // this workspace's own look, over the app theme (which also styles the top bar)
-	Adapt  json.RawMessage            `json:"adapt,omitempty"` // designs per device: {"phone"|"tablet"|"desktop"|"tv": {layout?, panels?, theme?}}
+	Adapt  json.RawMessage            `json:"adapt,omitempty"` // designs per device: {"phone"|"tablet"|"desktop"|"tv"|"terminal": {layout?, panels?, theme?}}
 }
 
 type wsDoc struct {
@@ -489,7 +489,7 @@ func checkPanel(where string, raw json.RawMessage, known map[string]bool, g *nex
 }
 
 // nextDevices are the screens a workspace can have its own design for ("adapt").
-var nextDevices = []string{"phone", "tablet", "desktop", "tv"}
+var nextDevices = []string{"phone", "tablet", "desktop", "tv", "terminal"}
 
 // checkAdapt checks a workspace's per-device designs: known devices, each {layout?, panels?,
 // theme?}, layouts naming panels that exist (the workspace's or the variant's own).
@@ -499,7 +499,7 @@ func checkAdapt(name string, w wsWorkspace, known map[string]bool, g *nextGuideF
 	}
 	var adapt map[string]json.RawMessage
 	if err := json.Unmarshal(w.Adapt, &adapt); err != nil {
-		return []string{name + `: "adapt" is {"phone"|"tablet"|"desktop"|"tv": {layout?, panels?, theme?}}`}
+		return []string{name + `: "adapt" is {"phone"|"tablet"|"desktop"|"tv"|"terminal": {layout?, panels?, theme?}}`}
 	}
 	var probs []string
 	devs := make([]string, 0, len(adapt))
@@ -510,7 +510,7 @@ func checkAdapt(name string, w wsWorkspace, known map[string]bool, g *nextGuideF
 	for _, d := range devs {
 		where := name + " › " + d
 		if !slices.Contains(nextDevices, d) {
-			probs = append(probs, fmt.Sprintf("%s: %q isn't a device; use phone, tablet, desktop or tv", name, d))
+			probs = append(probs, fmt.Sprintf("%s: %q isn't a device; use phone, tablet, desktop, tv or terminal", name, d))
 			continue
 		}
 		var v struct {

@@ -32,8 +32,11 @@ export const panelSchema = z.object({
   spec: z.object({ root: z.string(), elements: z.record(z.string(), elementSchema) }),
 });
 
-/** The kinds of screen a workspace can adapt to. */
-export const DEVICES = ["phone", "tablet", "desktop", "tv"] as const;
+/**
+ * The kinds of screen a workspace can adapt to. "terminal" is rux tui-next's design: the web app
+ * never detects it, so it renders the desktop (base) design and ignores that variant.
+ */
+export const DEVICES = ["phone", "tablet", "desktop", "tv", "terminal"] as const;
 export type Device = (typeof DEVICES)[number];
 
 /** A workspace's design for one kind of screen: its own layout, extra or replacement panels, theme tweaks. */
@@ -48,7 +51,7 @@ export const workspaceSchema = z.object({
   layout: layoutNode,
   panels: z.record(z.string(), panelSchema),
   theme: themeSpecSchema.optional(),
-  adapt: z.object({ phone: variantSchema, tablet: variantSchema, desktop: variantSchema, tv: variantSchema }).partial().optional(),
+  adapt: z.object({ phone: variantSchema, tablet: variantSchema, desktop: variantSchema, tv: variantSchema, terminal: variantSchema }).partial().optional(),
 });
 
 /** What an agent's change applies to: the workspace on screen (the default), every workspace, or only the top bar. */
@@ -79,7 +82,7 @@ export type Setup = { summary?: string; theme?: ThemeSpec; scope?: Scope; worksp
  * base panels of the same id.
  */
 export function forDevice(ws: WorkspaceDef, device: Device): { layout: LayoutNode; panels: Record<string, PanelDef>; theme?: ThemeSpec; adapted: boolean } {
-  const v = ws.adapt?.[device];
+  const v = device === "terminal" ? undefined : ws.adapt?.[device];
   if (!v) return { layout: ws.layout, panels: ws.panels, adapted: false };
   const all = { ...ws.panels, ...(v.panels ?? {}) };
   if (!v.layout) return { layout: ws.layout, panels: all, theme: v.theme, adapted: true };

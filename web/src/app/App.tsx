@@ -141,7 +141,7 @@ function MobileWorkspace() {
   );
 }
 
-const DEVICE_NAMES: Record<Device, string> = { phone: "phone", tablet: "tablet", desktop: "desktop", tv: "TV" };
+const DEVICE_NAMES: Record<Device, string> = { phone: "phone", tablet: "tablet", desktop: "desktop", tv: "TV", terminal: "terminal" };
 
 /** While previewing another device, say so, with a way back. */
 function PreviewChip() {

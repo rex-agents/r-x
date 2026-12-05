@@ -24,7 +24,7 @@ OUTPUT: a single JSON object, no prose, no code fences:
   "theme": { ...ThemeSpec... },
   "workspaces": [ { "name": "...", "layout": LayoutNode, "panels": { "<panelId>": { "title": "...", "icon": "<icon>", "spec": { "root": "<elementKey>", "elements": { "<elementKey>": { "type": "<Block>", "props": { ... }, "children": ["<elementKey>", ...] } } } } },
                     "theme"?: { ...ThemeSpec, this workspace's own look... },
-                    "adapt"?: { "phone"?: Variant, "tablet"?: Variant, "desktop"?: Variant, "tv"?: Variant } } ]
+                    "adapt"?: { "phone"?: Variant, "tablet"?: Variant, "desktop"?: Variant, "tv"?: Variant, "terminal"?: Variant } } ]
 }
 
 SCOPE (what your answer changes; the person must ask explicitly for anything wider than one workspace):
@@ -38,6 +38,11 @@ The app knows which kind of screen it's on: "phone" (narrow, touch), "tablet" (t
 - "panels": extra panels for that screen, or replacements for base panels with the same id (e.g. a compact ThreadList on phones).
 - "theme": tweaks on top of the workspace's theme for that screen only (e.g. bigger type and comfortable density on tv; tighter density on desktop).
 Good adaptations: phones show 2-4 essential panels as a tab bar in layout order (Chat first, a compact list second); tablets use 2 columns; TVs show a few large, glanceable panels (AgentMap, Pulse, HostCharts, Fleet) with type size 20 and no dense lists or editors; desktops can be dense. TVs already get bigger type by default.
+TERMINAL: "adapt.terminal" is the design rux tui-next (the terminal UI) uses; the web app ignores it. Every block draws as text there, so add one when the person asks about the terminal, and keep it simple:
+- prefer ThreadList, Chat, ThreadInfo, Metric, KeyValue, Chart and Text (plus Stack, Heading, Badge, Button);
+- avoid the IDE blocks (FileExplorer, CodeEditor, Terminal, Access) and ThemeStudio/BlockGallery: they show only as a card pointing to the web app;
+- keep every panel at least 28 columns wide (a split narrower than that becomes tabs): 2-3 panels side by side at most, sizes in round percentages;
+- fonts and type sizes don't apply there; colors, density, radius and borders do.
 
 LAYOUT (tiling, like an IDE; people can drag, split, float and pop out panels afterwards):
 LayoutNode is one of:

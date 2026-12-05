@@ -207,7 +207,7 @@ export function loadThemeFonts(spec: ThemeSpec) {
 
 /** What each kind of screen gets on top of the theme unless a design says otherwise: TVs are read
  *  from across the room, so bigger type and roomier controls. */
-export const DEVICE_THEME: Partial<Record<"phone" | "tablet" | "desktop" | "tv", ThemeSpec>> = {
+export const DEVICE_THEME: Partial<Record<"phone" | "tablet" | "desktop" | "tv" | "terminal", ThemeSpec>> = {
   tv: { type: { size: 20, lineHeight: 1.45 }, density: "comfortable" },
 };
 
