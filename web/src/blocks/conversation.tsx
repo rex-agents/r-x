@@ -16,6 +16,8 @@ import {
 import { Button, Card, Empty, Heading, Row, Spinner, Stack, TextBlock } from "../ds/components";
 import { Icon } from "../ds/icons";
 import { PresenceStack } from "../ds/presence";
+import { helperOf } from "../ds/presenceModel";
+import { openLead } from "../shell/LeadCorner";
 import { Decision, StatusBadge, StatusShape } from "../ds/signals";
 import { decisionSource, monogram, STATUS_LOOK, threadStatus, type DecisionData } from "../ds/signalsModel";
 import { Markdown, ZoomImage } from "./md";
@@ -164,8 +166,9 @@ function headerProps(t: LiveThread | undefined, id: string, variant: HeaderVaria
     return { title: t?.title ?? id, status, path, chips };
   }
   if (variant === "channel" || variant === "project") {
-    const helpers = (threads ?? []).filter((x) => x.project === t?.project && x.kind !== "manager" && x.kind !== "lead" && (x.status === "running" || x.status === "working")).slice(0, 3).map((x) => agentName(x));
-    return { title: pname ?? t?.title ?? id, glyph: monogram(pname ?? t?.title), chips: chips.filter((c) => c.kind !== "plain"), presence: <PresenceStack state={t?.status === "running" ? "working" : "ready"} helpers={helpers} you="Y" /> };
+    const helpers = (threads ?? []).filter((x) => x.project === t?.project && x.kind !== "manager" && x.kind !== "lead" && (x.status === "running" || x.status === "working")).slice(0, 3)
+      .map((x) => helperOf({ ...x, title: agentName(x) }, projects?.find((p) => p.id === x.project || p.name === x.project)?.name ?? x.project));
+    return { title: pname ?? t?.title ?? id, glyph: monogram(pname ?? t?.title), chips: chips.filter((c) => c.kind !== "plain"), presence: <PresenceStack state={t?.status === "running" ? "working" : "ready"} helpers={helpers} you="Y" youFallback onLead={() => openLead("pointer")} /> };
   }
   if (variant === "lead") return { title: "Lead", meta: STATUS_LOOK[status].word };
   const role = agentRole({ ...t, projectName: pname });

@@ -99,6 +99,7 @@ export const CONVERSATION_BLOCKS = {
         health: z.enum(["ok", "needs", "off"]).optional(),
       })).max(8).optional().describe("Static chips instead of the derived ones"),
       presence: z.boolean().optional().describe("channel/project: show who's here (default true)"),
+      you: z.string().min(1).max(2).optional().describe('channel/project: your initial in presence ("C"); unset shows a stand-in "Y"'),
     }),
     description: "The top of a conversation on its own, for layouts that place the header apart from the stream (above a Conversation with header none, or over an inspector). Emits info (centered's ⓘ) and close (inspector) when bound: bind info to navigate to a details route or openOverlay. Takes no children.",
   },

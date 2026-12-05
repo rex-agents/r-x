@@ -5,7 +5,9 @@
 
 import { useEffect, useId, useState } from "react";
 import { useActions, useStateBinding } from "@json-render/react";
-import { useThreads } from "../app/api";
+import { useProjects, useThreads } from "../app/api";
+import { helperOf } from "../ds/presenceModel";
+import { openLead } from "../shell/LeadCorner";
 import { useApp } from "../app/store";
 import { Backdrop, type BackdropKind, type BackdropTone } from "../ds/backdrop";
 import { Button, Heading } from "../ds/components";
@@ -104,11 +106,13 @@ export function FormBlock({ props, emit }: Ctx) {
 
 export function PresenceStackBlock({ props }: Ctx) {
   const threads = useThreads().data;
+  const projects = useProjects().data;
   const lead = leadOf(threads);
   const working = (threads ?? []).filter((t) => !t.archived && t.kind !== "lead" && (t.status === "running" || t.status === "working"));
   const live: PresenceState = !lead ? "asleep" : lead.status === "running" || lead.status === "working" ? "working" : "ready";
   return <PresenceStack state={u(props.state as PresenceState | undefined) ?? live}
-    helpers={u(props.helpers as string[] | undefined) ?? working.slice(0, 3).map((t) => t.title ?? t.id)} you={u(props.you as string | undefined)} />;
+    helpers={u(props.helpers as string[] | undefined) ?? working.slice(0, 3).map((t) => helperOf(t, t.project ? projects?.find((p) => p.id === t.project || p.name === t.project)?.name ?? t.project : undefined))}
+    you={u(props.you as string | undefined)} onLead={() => openLead("pointer")} />;
 }
 
 export function SourceChipBlock({ props }: Ctx) {

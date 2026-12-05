@@ -6,7 +6,8 @@
 // Colors come from --agent and --needs when the theme has them (the signals branch adds them),
 // else the kit's own mint and amber (presence.css).
 
-import type { ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent as KeyboardEvent_, type MouseEvent as MouseEvent_, type PointerEvent as PointerEvent_, type ReactNode } from "react";
+import { presenceTip, type PresenceCircle, type PresenceHelper } from "./presenceModel";
 import "./motion.css";
 import "./presence.css";
 
@@ -51,14 +52,75 @@ export function AgentCursor({ kind = "lead", label }: { kind?: "lead" | "helper"
   );
 }
 
-/** Who's here: the lead, its helpers (hollow) and you. Labelled for screen readers as one list. */
-export function PresenceStack({ state = "ready", helpers = [], you }: { state?: PresenceState; helpers?: string[]; you?: string }) {
-  const label = ["Your agent", ...helpers.map((h) => `helper ${h}`), you ? "you" : ""].filter(Boolean).join(", ");
+/** Who's here: the lead, its helpers (hollow) and you. Each circle is focusable and explains
+ *  itself in a small popover on hover, a long press (touch) or keyboard focus (presenceTip). The
+ *  lead's circle is a button when onLead is given. Helpers may be bare names or { title, project,
+ *  status }; youFallback marks the initial as the stand-in, so its popover says where it comes from. */
+export function PresenceStack({ state = "ready", helpers = [], you, youFallback, leadName = "Your agent", onLead }: {
+  state?: PresenceState; helpers?: (string | PresenceHelper)[]; you?: string; youFallback?: boolean; leadName?: string; onLead?: () => void;
+}) {
+  const hs = helpers.map((h) => (typeof h === "string" ? { title: h } : h));
   return (
-    <span className="presence-stack" role="img" aria-label={label}>
-      <span className="presence-avatar lead"><LeadDot state={state} size={12} /></span>
-      {helpers.map((h) => <span key={h} className="presence-avatar helper" title={h}><HelperDot /></span>)}
-      {you && <span className="presence-avatar you">{you.slice(0, 1).toUpperCase()}</span>}
+    <span className="presence-stack" role="group" aria-label="Who's here">
+      <PresenceTip className="presence-avatar lead" circle={{ kind: "lead", name: leadName, status: PRESENCE_LABEL[state], pressable: !!onLead }} onPress={onLead}>
+        <LeadDot state={state} size={12} />
+      </PresenceTip>
+      {hs.map((h, i) => <PresenceTip key={`${h.title}-${i}`} className="presence-avatar helper" circle={{ kind: "helper", ...h }}><HelperDot /></PresenceTip>)}
+      {you && <PresenceTip className="presence-avatar you" circle={{ kind: "you", initial: you.slice(0, 1).toUpperCase(), fallback: youFallback }}>{you.slice(0, 1).toUpperCase()}</PresenceTip>}
+    </span>
+  );
+}
+
+const LONG_PRESS_MS = 500;
+
+/** One circle and its popover (role="tooltip", always in the DOM so aria-describedby resolves;
+ *  hidden while closed). Mouse hover and focus open it; a touch held ~500 ms opens it and the
+ *  press that follows doesn't count as a tap; Escape, blur, leaving or tapping elsewhere close it.
+ *  (Not React Aria's TooltipTrigger: it never opens on touch.) */
+function PresenceTip({ circle, className, onPress, children }: { circle: PresenceCircle; className: string; onPress?: () => void; children: ReactNode }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const longPressed = useRef(false);
+  const self = useRef<HTMLSpanElement>(null);
+  const [name, ...rest] = presenceTip(circle);
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const away = (e: PointerEvent) => { if (!self.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("keydown", key);
+    document.addEventListener("pointerdown", away);
+    return () => { document.removeEventListener("keydown", key); document.removeEventListener("pointerdown", away); };
+  }, [open]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const clear = () => { clearTimeout(timer.current); timer.current = undefined; };
+  const handlers = {
+    "aria-describedby": id,
+    onPointerEnter: (e: PointerEvent_) => { if (e.pointerType === "mouse") setOpen(true); },
+    onPointerLeave: (e: PointerEvent_) => { if (e.pointerType === "mouse") setOpen(false); clear(); },
+    onPointerDown: (e: PointerEvent_) => {
+      if (e.pointerType === "mouse") return;
+      longPressed.current = false; clear();
+      timer.current = setTimeout(() => { longPressed.current = true; setOpen(true); }, LONG_PRESS_MS);
+    },
+    onPointerUp: clear, onPointerCancel: clear,
+    onContextMenu: (e: MouseEvent_) => { if (longPressed.current || timer.current) e.preventDefault(); },
+    onFocus: () => setOpen(true),
+    onBlur: () => setOpen(false),
+    onKeyDown: (e: KeyboardEvent_) => { if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(false); } },
+  };
+  const tip = (
+    <span className="presence-tip" role="tooltip" id={id} hidden={!open} data-kind={circle.kind}>
+      <b>{name}</b>{rest.map((l, i) => <span key={i}>{l}</span>)}
+    </span>
+  );
+  return (
+    <span className="presence-circle" ref={self}>
+      {onPress
+        ? <button type="button" className={className} aria-label={name} {...handlers}
+            onClick={() => { if (longPressed.current) { longPressed.current = false; return; } setOpen(false); onPress(); }}>{children}</button>
+        : <span className={className} role="img" tabIndex={0} aria-label={name} {...handlers}>{children}</span>}
+      {tip}
     </span>
   );
 }

@@ -9,6 +9,8 @@ import { money, sendMessage, useConversation, useProjects, useThreads } from "..
 import { uiState } from "../app/store";
 import { Empty } from "../ds/components";
 import { PresenceStack, StatusPill, type PresenceState } from "../ds/presence";
+import { helperOf, youInitial } from "../ds/presenceModel";
+import { openLead } from "../shell/LeadCorner";
 import { monogram, STATUS_LOOK, threadStatus } from "../ds/signalsModel";
 import { LeadChat, leadOf, sendToLead } from "./history";
 import { Markdown } from "./md";
@@ -117,12 +119,14 @@ export function ConversationHeaderBlock(c: BlockCtx) {
     if (pname) path.push({ label: pname, level: "manager", glyph: monogram(pname) });
     if (t.kind !== "manager") path.push({ label: t.title, level: "thread", status });
   }
-  const helpers = (threads ?? []).filter((x) => x.project === t?.project && x.kind !== "manager" && (x.status === "running" || x.status === "working")).slice(0, 3).map((x) => agentName(x));
+  const helpers = (threads ?? []).filter((x) => x.project === t?.project && x.kind !== "manager" && (x.status === "running" || x.status === "working")).slice(0, 3)
+    .map((x) => helperOf({ ...x, title: agentName(x) }, projectOf(x, projects)?.name ?? x.project));
+  const you = youInitial(s(p.you));
   const meta = s(p.meta) ?? (variant === "lead" ? STATUS_LOOK[status].word : [agentRole({ ...t, projectName: pname }), STATUS_LOOK[status].word].filter(Boolean).join(" · "));
   return (
     <ConversationHeaderView variant={variant} title={title} glyph={variant === "channel" || variant === "project" ? s(p.glyph) ?? monogram(pname ?? title) : undefined}
       status={status} path={path} chips={variant === "channel" || variant === "project" ? chips.filter((x) => x.kind !== "plain") : chips} meta={meta}
-      presence={p.presence === false ? undefined : (variant === "channel" || variant === "project") ? <PresenceStack state={t?.status === "running" ? "working" : "ready"} helpers={helpers} you="Y" /> : undefined}
+      presence={p.presence === false ? undefined : (variant === "channel" || variant === "project") ? <PresenceStack state={t?.status === "running" ? "working" : "ready"} helpers={helpers} you={you.initial} youFallback={you.fallback} onLead={() => openLead("pointer")} /> : undefined}
       onInfo={bound(c, "info")} onClose={bound(c, "close")} />
   );
 }

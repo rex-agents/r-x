@@ -27,6 +27,7 @@ import { Button, Kbd, MenuButton } from "../ds/components";
 import { CountBadge, GlyphTile, KeyHints, Region, SectionHeader, type KeyHint } from "../ds/atoms";
 import { Icon } from "../ds/icons";
 import { LeadDot, PresenceStack } from "../ds/presence";
+import type { PresenceHelper } from "../ds/presenceModel";
 import { StatusShape } from "../ds/signals";
 import { monogram, STATUS_LOOK, threadLevel, threadStatus, type SignalStatus } from "../ds/signalsModel";
 import { openLead } from "../shell/LeadCorner";
@@ -59,7 +60,8 @@ export type WorkspaceHeaderProps = {
   /** A project switcher: the title opens a menu of these. */
   switcher?: { items: { id: string; label: string; glyph?: string }[]; onSelect: (id: string) => void };
   search?: { placeholder: string; shortcut?: string; onSubmit?: (text: string) => void };
-  presence?: { helpers: string[]; you?: string; state?: "ready" | "working" | "needs" };
+  /** Who's here; each circle explains itself in a popover. youFallback: you is the stand-in initial. */
+  presence?: { helpers: (string | PresenceHelper)[]; you?: string; youFallback?: boolean; state?: "ready" | "working" | "needs" };
   actions?: HeaderAction[];
 };
 
@@ -90,7 +92,7 @@ export function WorkspaceHeader({ variant = "bar", title, glyph, subtitle, switc
         </form>
       )}
       <div className="nav-header-trail">
-        {presence && <PresenceStack state={presence.state === "needs" ? "needs" : presence.state === "working" ? "working" : "ready"} helpers={presence.helpers} you={presence.you} />}
+        {presence && <PresenceStack state={presence.state === "needs" ? "needs" : presence.state === "working" ? "working" : "ready"} helpers={presence.helpers} you={presence.you} youFallback={presence.youFallback} onLead={() => openLead("pointer")} />}
         {actions?.map((a, i) => <Button key={i} size="sm" variant={a.variant ?? "default"} icon={a.icon} onPress={a.onPress}>{a.label}</Button>)}
       </div>
     </Region>

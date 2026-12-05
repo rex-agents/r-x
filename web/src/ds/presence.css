@@ -67,10 +67,10 @@
   position: relative; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; flex: none;
   width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--lead-ring); background: var(--surface); box-shadow: 0 0 0 2px var(--bg);
 }
-.presence-avatar + .presence-avatar { margin-left: -7px; }
+
 .presence-avatar.lead { width: 32px; height: 32px; z-index: 3; box-shadow: none; }
 .presence-avatar.helper { z-index: 2; }
-.presence-avatar.you { margin-left: 8px; width: 32px; height: 32px; border-color: var(--lead-you); background: var(--lead-you-soft); color: var(--text); font-size: 13px; font-weight: 500; box-shadow: none; }
+.presence-avatar.you { width: 32px; height: 32px; border-color: var(--lead-you); background: var(--lead-you-soft); color: var(--text); font-size: 13px; font-weight: 500; box-shadow: none; }
 
 .agent-pill {
   display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px 0 10px; border-radius: 999px;
@@ -112,3 +112,24 @@ button.agent-note { cursor: pointer; }
   .lead-dot *, .helper-dot { animation: none !important; }
 }
 :root[data-motion="none"] .lead-dot * { animation: none !important; }
+
+/* A circle's popover: the theme's popover material, a flat 1px border, under the circle and
+   aligned to its trailing edge (the stack sits at the end of a header). */
+.presence-circle { position: relative; display: inline-flex; }
+.presence-circle + .presence-circle { margin-left: -7px; }
+.presence-circle:has(> .presence-avatar.lead) { z-index: 3; }
+.presence-circle:has(> .presence-avatar.helper) { z-index: 2; }
+.presence-circle:has(> .presence-avatar.you) { margin-left: 8px; }
+button.presence-avatar { padding: 0; font: inherit; cursor: pointer; }
+.presence-avatar { -webkit-touch-callout: none; user-select: none; }
+.presence-avatar:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; }
+.presence-tip {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 50; display: flex; flex-direction: column; gap: 2px;
+  width: max-content; max-width: 240px; padding: 7px 10px; border-radius: var(--radius-sm, 8px);
+  background: var(--material-popover, var(--surface)); border: 1px solid var(--border); box-shadow: var(--shadow-popover, none);
+  backdrop-filter: blur(var(--material-popover-blur, 0px)); -webkit-backdrop-filter: blur(var(--material-popover-blur, 0px));
+  color: var(--muted); font-size: 12px; line-height: 1.35; font-weight: 400; text-align: left; white-space: normal; pointer-events: none;
+}
+.presence-tip[hidden] { display: none; }
+.presence-tip > b { color: var(--text); font-size: 13px; font-weight: 600; }
+@media (prefers-reduced-transparency: reduce) { .presence-tip { background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; } }

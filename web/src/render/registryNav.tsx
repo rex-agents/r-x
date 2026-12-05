@@ -17,6 +17,7 @@ import { ThreadList, useNavQuery, useProjectNames, useSelectedThread } from "../
 import { FileExplorer, TreeList } from "../blocks/files";
 import { useProjectRollup } from "../app/rollup";
 import { monogram, threadLevel, type SignalStatus } from "../ds/signalsModel";
+import { helperOf, youInitial } from "../ds/presenceModel";
 import type { ListThread, TreeItem } from "../blocks/navModel";
 
 type Binding = { action: string; params?: Record<string, unknown> };
@@ -147,14 +148,15 @@ function WorkspaceHeaderBlock({ props }: { props: Record<string, unknown> }) {
     ? { items: rollups.map((r) => ({ id: r.id, label: r.name, glyph: monogram(r.name) })), onSelect: (id: string) => { if (id !== sel) select(id); } }
     : undefined;
   const title = switcher && projectId ? names[projectId] ?? projectId : n(props.title as string);
-  const helpers = (ts ?? []).filter((x) => (x.status === "running" || x.status === "working") && (!projectId || x.project === projectId) && threadLevel(x) !== "lead").slice(0, 3).map((x) => x.title || x.id);
+  const helpers = (ts ?? []).filter((x) => (x.status === "running" || x.status === "working") && (!projectId || x.project === projectId) && threadLevel(x) !== "lead").slice(0, 3).map((x) => helperOf(x, x.project ? names[x.project] ?? x.project : undefined));
+  const you = youInitial(n(props.you as string));
   const actions = (props.actions as { label: string; icon?: string; variant?: "default"; action?: Binding }[] | undefined)?.map((a) => ({ label: a.label, icon: a.icon, variant: a.variant, onPress: a.action ? () => run(a.action) : undefined }));
   const search = props.search as { placeholder: string; shortcut?: string } | undefined;
   return (
     <WorkspaceHeader variant={n(props.variant as "bar")} title={title} glyph={n(props.glyph as string) ?? (switcher && title ? monogram(title) : undefined)}
       subtitle={props.branch === "selected" ? t?.branch : n(props.subtitle as string)} switcher={switcher}
       search={search ? { ...search, onSubmit: (text) => run({ action: "askAgent", params: { prompt: text } }) } : undefined}
-      presence={props.presence ? { helpers, you: n(props.you as string) ?? "Y" } : undefined} actions={actions} />
+      presence={props.presence ? { helpers, you: you.initial, youFallback: you.fallback } : undefined} actions={actions} />
   );
 }
 

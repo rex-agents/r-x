@@ -78,8 +78,8 @@ export const NAV_BLOCKS = {
         placeholder: z.string().max(60).describe('"Search docs, or ask your agent"'),
         shortcut: z.string().max(8).optional().describe('A key hint shown in the pill ("⌘K")'),
       }).optional().describe("A centred search-or-ask pill; what's typed goes to your agent (askAgent)"),
-      presence: z.boolean().optional().describe("The lead, its working helpers and you, on the right"),
-      you: z.string().max(2).optional().describe('Your initial for presence ("C")'),
+      presence: z.boolean().optional().describe("The lead, its working helpers and you, on the right; hovering, long-pressing or focusing a circle explains it (name, project, status)"),
+      you: z.string().max(2).optional().describe('Your initial for presence ("C"); unset shows a stand-in "Y" whose popover says to set this'),
       actions: z.array(z.object({
         label: z.string().min(1).max(24), icon: z.enum(ICON_NAMES).optional(),
         variant: z.enum(["default", "primary", "tinted", "ghost", "inverted"]).optional(),

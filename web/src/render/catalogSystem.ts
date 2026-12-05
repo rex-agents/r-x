@@ -98,7 +98,7 @@ export const SYSTEM_BLOCKS = {
       helpers: z.array(z.string().min(1).max(40)).max(6).optional().describe("Helpers' names, hollow mint (default: live: the working threads, up to 3)"),
       you: z.string().min(1).max(2).optional().describe("Your initial, in periwinkle"),
     }),
-    description: "Who's here: the lead (filled mint, its state), its helpers (hollow, overlapping) and you. Put it at the trailing end of a header. Takes no children.",
+    description: "Who's here: the lead (filled mint, its state), its helpers (hollow, overlapping) and you. Hovering, long-pressing or focusing a circle shows a popover: the lead's name and state (pressing it opens your agent), a helper's title, project and status, your initial. Put it at the trailing end of a header. Takes no children.",
   },
   SourceChip: {
     group: "content",

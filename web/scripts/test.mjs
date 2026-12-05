@@ -21,6 +21,8 @@ try {
     await build({
       entryPoints: [f], bundle: true, platform: "node", format: "esm", outfile: out, jsx: "automatic",
       logLevel: "error", loader: { ".css": "empty" }, define: { "import.meta.env.DEV": "false" },
+      // CommonJS packages that require node builtins (react-dom/server) need a require in ESM.
+      banner: { js: "import { createRequire as __cr } from \"node:module\"; const require = __cr(import.meta.url);" },
     });
     outs.push(out);
   }
