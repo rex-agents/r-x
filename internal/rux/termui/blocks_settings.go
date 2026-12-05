@@ -16,9 +16,21 @@ func init() {
 	register("ThemeStudio", block{render: renderThemeStudio, focus: true, key: keyThemeStudio})
 }
 
-func presetNames() []string {
+// ThemePresets is the theme presets: guide.json's, else the built-in copy.
+func (c *Ctx) ThemePresets() map[string]string {
+	if c.Guide == nil || len(c.Guide.Presets) == 0 {
+		return Presets
+	}
+	out := map[string]string{}
+	for k, v := range c.Guide.Presets {
+		out[k] = string(v)
+	}
+	return out
+}
+
+func presetNames(ps map[string]string) []string {
 	var ns []string
-	for n := range Presets {
+	for n := range ps {
 		ns = append(ns, n)
 	}
 	sort.Strings(ns)
@@ -26,13 +38,15 @@ func presetNames() []string {
 }
 
 func renderThemeStudio(c *Ctx, n *node, w, h int) []string {
-	ns := presetNames()
+	ps := c.ThemePresets()
+	ns := presetNames(ps)
 	cur := min(c.Local[n.id], len(ns)-1)
 	focused := c.Focus == n.id
+	c.rows(n, 3, 1, 0)
 	out := []string{c.bold("Theme presets"), c.muted(ansi.Truncate("enter applies one to every workspace · ctrl+e for anything finer", w, "…")), ""}
 	for i, name := range ns {
 		var spec map[string]any
-		json.Unmarshal([]byte(Presets[name]), &spec)
+		json.Unmarshal([]byte(ps[name]), &spec)
 		th := ResolveTheme(spec, true)
 		sw := ""
 		for _, col := range []lipgloss.TerminalColor{th.Accent, th.Text, th.Success, th.Warning, th.Danger} {
@@ -52,7 +66,7 @@ func renderThemeStudio(c *Ctx, n *node, w, h int) []string {
 }
 
 func keyThemeStudio(c *Ctx, n *node, k string) (bool, []Action) {
-	ns := presetNames()
+	ns := presetNames(c.ThemePresets())
 	cur, ok, enter := listKey(c.Local[n.id], len(ns), k)
 	c.Local[n.id] = cur
 	if enter {

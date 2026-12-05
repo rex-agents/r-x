@@ -24,9 +24,19 @@ const (
 // terminal's background is dark.
 func (c *Ctx) Workspace(appTheme json.RawMessage, ws wsspec.Workspace, w, h int, termDark bool) []string {
 	c.Size = SizeClass(w, h)
-	layout, panels, vt := ws.ForDevice(Device(c.Size))
+	device := Device(c.Size)
+	if _, ok := ws.Adapt["terminal"]; ok {
+		device = "terminal" // a design made for terminals wins over the one for the screen size
+	}
+	layout, panels, vt := ws.ForDevice(device)
 	c.Theme = ResolveTheme(wsspec.MergeTheme(appTheme, ws.Theme, vt), termDark)
 	c.focusables, c.nodes, c.Problems, c.panelOrder, c.groups, c.tabSets = nil, map[string]*node{}, nil, nil, map[string]string{}, nil
+	c.zoned, c.splits, c.device = nil, map[string]splitInfo{}, device
+	if c.Paint {
+		// Painting the theme's background: colors are chosen against it, not the terminal's.
+		th := ResolveTheme(wsspec.MergeTheme(appTheme, ws.Theme, vt), termDark)
+		termDark = th.Mode == "dark"
+	}
 	if c.Size == Compact {
 		// The phone design: every panel a tab, in layout order (the most important first).
 		layout = wsspec.Layout{Tabs: layout.Panels()}
@@ -56,13 +66,18 @@ func (c *Ctx) tile(n wsspec.Layout, panels map[string]wsspec.Panel, w, h int, pa
 	if !row {
 		total = h
 	}
-	sizes := shares(n.Sizes, len(kids), total, map[bool]int{true: minPanelW, false: minPanelH}[row])
+	want := n.Sizes
+	if s, ok := c.Sizes[path]; ok && len(s) == len(kids) {
+		want = s
+	}
+	sizes := shares(want, len(kids), total, map[bool]int{true: minPanelW, false: minPanelH}[row])
+	c.splits[path] = splitInfo{row: row, n: len(kids), total: total}
 	parts := make([][]string, len(kids))
 	for i, k := range kids {
 		if row {
-			parts[i] = c.tile(k, panels, sizes[i], h, path+"/"+itoa(i))
+			parts[i] = c.mark(splitZone(path, i), c.tile(k, panels, sizes[i], h, path+"/"+itoa(i)), sizes[i])
 		} else {
-			parts[i] = c.tile(k, panels, w, sizes[i], path+"/"+itoa(i))
+			parts[i] = c.mark(splitZone(path, i), c.tile(k, panels, w, sizes[i], path+"/"+itoa(i)), w)
 		}
 	}
 	if row {
@@ -122,14 +137,14 @@ func (c *Ctx) framePanel(id string, panels map[string]wsspec.Panel, w, h int) []
 		if focused {
 			head = head.Foreground(c.Theme.Accent)
 		}
-		body := c.Panel(id, p, w-2, h-1)
+		body := c.mark("p:"+id, c.Panel(id, p, w-2, h-1), w-2)
 		out := []string{" " + head.Render(title)}
 		for _, l := range body {
 			out = append(out, " "+l+" ")
 		}
 		return box(out, w, h)
 	}
-	body := c.Panel(id, p, w-4, h-2)
+	body := c.mark("p:"+id, c.Panel(id, p, w-4, h-2), w-4)
 	for i, l := range body {
 		body[i] = " " + l
 	}
@@ -172,6 +187,9 @@ func (c *Ctx) tabGroup(ids []string, panels map[string]wsspec.Panel, w, h int, p
 		} else {
 			tabs = append(tabs, c.muted(" "+label+" "))
 		}
+	}
+	for i := range tabs {
+		tabs[i] = c.mark("t:"+path+":"+itoa(i), []string{tabs[i]}, 0)[0]
 	}
 	strip := strings.Join(tabs, c.muted("│"))
 	return append([]string{fit(strip, w)}, c.framePanel(have[cur], panels, w, h-1)...)

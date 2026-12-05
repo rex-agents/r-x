@@ -33,6 +33,7 @@ type Options struct {
 	Guide     []byte // guide.json, the catalog's schemas (nil: props aren't checked)
 	Workspace string // open only this workspace, as an app of its own
 	File      string // run the workspace document in this file instead of the authority's
+	Paint     bool   // fill the theme's background instead of keeping the terminal's
 }
 
 // Run opens the TUI on the authority at url.
@@ -102,6 +103,7 @@ type Model struct {
 	live       []termui.LivePoint
 	want       map[string]bool // insight sources the last frame used
 	shown      map[string]bool // threads whose chat the last frame drew
+	drag       *dragState
 	insightN   int
 
 	// The design chat.
@@ -127,6 +129,7 @@ func New(api API, o Options) *Model {
 	m := &Model{api: api, chats: map[string]*chatState{}, want: map[string]bool{}, shown: map[string]bool{}, input: ta, termDark: true, doc: termui.Default(), local: true}
 	m.only, m.file = strings.TrimSpace(o.Workspace), o.File
 	m.ctx = termui.NewCtx(dataAdapter{m}, g)
+	m.ctx.Zones, m.ctx.Paint = true, o.Paint
 	// Agents' replies draw /next specs inline, as widgets in the conversation.
 	transcript.InlineSpec = func(spec string, w int) (string, bool) {
 		if !termui.TakesInline([]byte(spec)) {
@@ -379,13 +382,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		return m, m.key(msg)
 	case tea.MouseMsg:
-		if msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonWheelUp || msg.Button == tea.MouseButtonWheelDown {
-			if cs := m.focusedChat(); cs != nil {
-				cmd, _ := cs.view.Mouse(msg)
-				return m, cmd
-			}
-		}
-		return m, nil
+		return m, m.mouse(msg)
 	}
 	// Spinner and blink ticks for the chat views.
 	var cmds []tea.Cmd
@@ -564,6 +561,14 @@ func (m *Model) key(k tea.KeyMsg) tea.Cmd {
 	ok, acts := m.ctx.Key(s)
 	if !ok && s == "enter" && m.panel {
 		return m.input.Focus()
+	}
+	if !ok && (s == "pgdown" || s == "pgup") {
+		if panel, page := m.ctx.Page(); page > 0 {
+			if s == "pgup" {
+				page = -page
+			}
+			m.ctx.Scroll(panel, page)
+		}
 	}
 	return tea.Batch(m.actions(acts), m.syncFocus())
 }
@@ -785,7 +790,7 @@ func (m *Model) actions(acts []termui.Action) tea.Cmd {
 			}
 		case "applyThemePreset":
 			name, _ := a.Params["preset"].(string)
-			th, ok := termui.Presets[name]
+			th, ok := m.ctx.ThemePresets()[name]
 			if !ok {
 				cmds = append(cmds, func() tea.Msg { return flashMsg("no theme preset " + name) })
 				continue
@@ -931,6 +936,9 @@ func (m *Model) View() string {
 	}
 	out := append([]string{m.topBar()}, body...)
 	out = append(out, m.statusLine())
+	if m.ctx.Paint {
+		out = m.ctx.PaintLines(out, m.w)
+	}
 	return zone.Scan(strings.Join(out, "\n"))
 }
 
@@ -948,10 +956,11 @@ func (m *Model) topBar() string {
 		}
 		label := fmt.Sprintf(" %d %s ", i+1, w.Name)
 		if i == m.active {
-			tabs = append(tabs, lipgloss.NewStyle().Bold(true).Foreground(t.AccentText).Background(t.Accent).Render(label))
+			label = lipgloss.NewStyle().Bold(true).Foreground(t.AccentText).Background(t.Accent).Render(label)
 		} else {
-			tabs = append(tabs, lipgloss.NewStyle().Foreground(t.Muted).Render(label))
+			label = lipgloss.NewStyle().Foreground(t.Muted).Render(label)
 		}
+		tabs = append(tabs, zone.Mark("w:"+strconv.Itoa(i), label))
 	}
 	right := "built-in workspace"
 	if m.file != "" {

@@ -31,6 +31,7 @@ type Theme struct {
 	Warning    lipgloss.TerminalColor
 	Danger     lipgloss.TerminalColor
 	Info       lipgloss.TerminalColor
+	Background lipgloss.TerminalColor // the theme's own background, for --paint
 
 	Rounded bool // shape.radius > 0
 	Borders bool // shape.borderWidth > 0
@@ -112,6 +113,8 @@ func ResolveTheme(spec map[string]any, termDark bool) Theme {
 		t.AccentText = lipgloss.Color("#ffffff")
 	}
 	t.Border = t.Muted
+	bgc, _ := parseHex(color("background"))
+	t.Background = complete(bgc, "")
 	if shape, ok := spec["shape"].(map[string]any); ok {
 		if r, ok := shape["radius"].(float64); ok {
 			t.Rounded = r > 0

@@ -400,7 +400,7 @@ func init() {
 				run:     func(a []string) { nextTUIFn(a) }, args: true},
 			{name: "tui-next", hidden: true, group: groupOther, synopsis: "rux tui-next",
 				summary: "the next authority TUI: /next workspaces drawn in the terminal, designed by asking",
-				usage:   "rux tui-next [WORKSPACE] [--file PATH]\nrux tui-next --list",
+				usage:   "rux tui-next [WORKSPACE] [--file PATH] [--paint]\nrux tui-next --list",
 				long:    "Renders the same workspaces as the /next web app with terminal components. WORKSPACE opens only that workspace, as an app of its own; --file runs a workspace document from a file (reloaded when it changes); --list lists the workspaces. ctrl+e opens the design chat: ask the composer to change the workspace; ctrl+z / ctrl+y undo and redo. docs/rux/tui-next.md.",
 				run:     func(a []string) { nextTUIFn(a) }, args: true},
 			{name: "agent", group: groupTalk, synopsis: "rux agent [PROJECT|THREAD|THREAD/SUB]", args: true,

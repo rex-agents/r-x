@@ -139,6 +139,7 @@ func renderThreadList(c *Ctx, n *node, w, h int) []string {
 	}
 	rows := max((h-len(out))/per, 1)
 	start := scrollTo(cur, len(ts), rows)
+	c.rows(n, len(out), per, start)
 	now := time.Now()
 	if c.Data != nil {
 		now = c.Data.Now()
@@ -335,6 +336,7 @@ func renderProjects(c *Ctx, n *node, w, h int) []string {
 		per = 1
 	}
 	start := scrollTo(cur, len(ps), max(h/per, 1))
+	c.rows(n, 0, per, start)
 	for i, p := range ps {
 		if i < start || len(out) >= h {
 			continue
@@ -438,6 +440,7 @@ func renderTree(c *Ctx, n *node, w, h int) []string {
 	}
 	cur := min(c.Local[n.id], len(rows)-1)
 	start := scrollTo(cur, len(rows), h-1)
+	c.rows(n, 1, 1, start)
 	for i := start; i < len(rows) && i < start+h-1; i++ {
 		l := rows[i].line
 		if c.Focus == n.id && i == cur {

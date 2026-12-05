@@ -82,6 +82,10 @@ type Ctx struct {
 	Guide *wsspec.Guide
 	Focus string         // the focused element ("panel/key"); "" for none
 	Local map[string]int // per element: cursor, tab, scroll
+	// Zones marks the frame for the mouse (bubblezone); Paint fills the theme's background.
+	Zones, Paint bool
+	// Sizes are split sizes being dragged, by split path, over the layout's own.
+	Sizes map[string][]float64
 
 	// Filled by each frame.
 	Problems   []string
@@ -93,6 +97,9 @@ type Ctx struct {
 	groups     map[string]string // panel id → the tab group showing it
 	tabSets    []tabSet
 	curSplit   string
+	zoned      []string
+	splits     map[string]splitInfo
+	device     string
 }
 
 // NewCtx is a context with a default theme and empty state.
@@ -249,7 +256,28 @@ func (c *Ctx) Panel(id string, p wsspec.Panel, w, h int) []string {
 	if _, ok := p.Spec.Elements[p.Spec.Root]; !ok {
 		return box([]string{c.muted("(this panel has no root element)")}, w, h)
 	}
-	return box(c.el(p.Spec.Root, w, h, 0), w, h)
+	if c.fills(p.Spec.Root) {
+		return box(c.el(p.Spec.Root, w, h, 0), w, h)
+	}
+	// Content taller than the panel scrolls (pgup/pgdown, the wheel), with a line saying so.
+	lines := c.el(p.Spec.Root, w, 500, 0)
+	for len(lines) > 0 && strings.TrimSpace(ansi.Strip(lines[len(lines)-1])) == "" {
+		lines = lines[:len(lines)-1]
+	}
+	if len(lines) <= h || h < 3 {
+		c.Local["scroll:"+id] = 0
+		return box(lines, w, h)
+	}
+	maxOff := len(lines) - (h - 1)
+	off := min(max(c.Local["scroll:"+id], 0), maxOff)
+	c.Local["scroll:"+id] = off
+	c.Local["scrollpage:"+id] = h - 2
+	shown := append([]string{}, lines[off:off+h-1]...)
+	more := fmt.Sprintf("↓ %d more · pgdn", len(lines)-off-(h-1))
+	if off == maxOff {
+		more = "↑ pgup"
+	}
+	return box(append(shown, c.muted(more)), w, h)
 }
 
 // el renders the element key of the current spec into w columns and at most h rows.
@@ -273,11 +301,16 @@ func (c *Ctx) el(key string, w, h, depth int) []string {
 		c.Problems = append(c.Problems, fmt.Sprintf("%s: no terminal form for %q", n.id, e.Type))
 		return clip([]string{c.muted("‹" + e.Type + "›")}, w, h)
 	}
-	if b.focus || (e.On["press"] != nil) {
+	focusable := b.focus || (e.On["press"] != nil)
+	if focusable {
 		c.focusables = append(c.focusables, n.id)
 	}
 	c.nodes[n.id] = n
-	return clip(b.render(c, n, w, h), w, h)
+	out := clip(b.render(c, n, w, h), w, h)
+	if focusable {
+		out = c.mark("n:"+n.id, out, w)
+	}
+	return out
 }
 
 // fills reports whether an element takes all the height it's given.

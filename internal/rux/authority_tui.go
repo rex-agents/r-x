@@ -38,6 +38,8 @@ func runNextTUI(args []string) {
 				usageExit(usageLine("tui-next"))
 			}
 			o.File = args[i]
+		case a == "--paint":
+			o.Paint = true
 		case a == "-h" || a == "--help":
 			fmt.Println(usageLine("tui-next"))
 			return

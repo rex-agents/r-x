@@ -152,7 +152,7 @@ func (l Layout) Panels() []string {
 }
 
 // Devices are the screens a workspace can have its own design for.
-var Devices = []string{"phone", "tablet", "desktop", "tv"}
+var Devices = []string{"phone", "tablet", "desktop", "tv", "terminal"}
 
 // ForDevice is what a workspace shows on a device (setup.ts forDevice): the variant's layout (or
 // the base one) and its panels. A variant with its own layout shows only the panels that layout
@@ -188,6 +188,8 @@ type Guide struct {
 	Blocks  []string           `json:"blocks"`
 	Icons   []string           `json:"icons"`
 	Schemas map[string]*Schema `json:"schemas"`
+	// Presets are the theme presets (name → theme), from web/src/ds/theme.ts.
+	Presets map[string]json.RawMessage `json:"presets,omitempty"`
 }
 
 // ParseGuide reads guide.json.

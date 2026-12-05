@@ -461,6 +461,7 @@ func renderHistory(c *Ctx, n *node, w, h int) []string {
 	focused := c.Focus == n.id
 	rows := max(h, 1)
 	start := scrollTo(cur, len(es), rows)
+	c.rows(n, 0, 1, start)
 	var out []string
 	for i := start; i < len(es) && i < start+rows; i++ {
 		e := es[len(es)-1-i]
