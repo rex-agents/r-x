@@ -319,7 +319,7 @@ func TestTUINextLeadDecisionIsAnsweredWithADigit(t *testing.T) {
 	api := &fakeAPI{threads: []authapi.ThreadSummary{{ID: "lead1", Kind: "lead", Status: "waiting",
 		Decision: &authapi.Decision{ID: "d1", Question: "Keep which branch?", Options: []authapi.DecisionOption{{ID: "a", Label: "fix/login"}, {ID: "b", Label: "alt"}}}}}}
 	m := one(t, api, "LeadChat", `{}`)
-	if out := screen(m); !strings.Contains(out, "? Keep which branch?") || !strings.Contains(out, "2 alt") {
+	if out := screen(m); !strings.Contains(out, "? Decision · lead") || !strings.Contains(out, "Keep which branch?") || !strings.Contains(out, " 2  alt") {
 		t.Fatalf("decision:\n%s", out)
 	}
 	run(m, key("2"))

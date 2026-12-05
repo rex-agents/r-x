@@ -2,9 +2,9 @@
 ╭─ ☰ Threads ──────────────────────────────────────────────────────────────────╮
 │ ▸ ● Fix the login bug                                                     2m │
 │     r-x · working · fix/login                                                │
-│   ● Write the release notes                                              30m │
+│   ? Write the release notes                                              30m │
 │     r-x · waiting                                                            │
-│   ● Landing page copy                                                     5h │
+│   ○ Landing page copy                                                     5h │
 │     web · idle                                                               │
 │                                                                              │
 │                                                                              │
