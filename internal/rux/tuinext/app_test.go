@@ -349,3 +349,36 @@ func TestTUINextInsightsFetchOnlyWhatIsShown(t *testing.T) {
 		t.Fatalf("moves: %v", api.moves)
 	}
 }
+
+// Arriving on a workspace whose only focusable block takes typing (Lead) leaves keys as
+// commands: 1-9 still switch workspaces, and nothing is typed into the session.
+func TestTUINextDigitsLeaveATypingWorkspace(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.Ascii)
+	zone.NewGlobal()
+	api := &fakeAPI{}
+	m := New(api, Options{})
+	run(m, tea.WindowSizeMsg{Width: 160, Height: 40})
+	run(m, m.fetchData()())
+	m.View()
+	run(m, key("2"))
+	m.View()
+	if m.active != 1 || m.ctx.Typing() {
+		t.Fatalf("on Lead: active %d, typing %v (focus %q)", m.active, m.ctx.Typing(), m.ctx.Focus)
+	}
+	run(m, key("3"))
+	run(m, key("enter"))
+	if m.active != 2 || len(api.sent) != 0 {
+		t.Fatalf("3 should switch to Projects: active %d, sent %v", m.active, api.sent)
+	}
+	// tab focuses the session; esc lets go again; alt+1 switches even while typing.
+	run(m, key("2"))
+	m.View()
+	run(m, key("tab"))
+	if !m.ctx.Typing() {
+		t.Fatalf("tab should focus the session (focus %q)", m.ctx.Focus)
+	}
+	run(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("1"), Alt: true})
+	if m.active != 0 {
+		t.Fatalf("alt+1: active %d", m.active)
+	}
+}

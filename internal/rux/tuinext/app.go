@@ -505,6 +505,9 @@ func (m *Model) key(k tea.KeyMsg) tea.Cmd {
 	if m.panel && m.input.Focused() {
 		return m.panelKey(k)
 	}
+	if n, ok := strings.CutPrefix(s, "alt+"); ok && len(n) == 1 && n[0] >= '1' && n[0] <= '9' {
+		return m.switchTo(int(n[0] - '1')) // alt+1-9 switch workspaces even while typing
+	}
 	typing := m.ctx.Typing()
 	if !typing {
 		switch s {
@@ -521,10 +524,7 @@ func (m *Model) key(k tea.KeyMsg) tea.Cmd {
 			m.ctx.CycleTabs(1)
 			return nil
 		case "1", "2", "3", "4", "5", "6", "7", "8", "9":
-			if i := int(s[0] - '1'); i < len(m.doc.Workspaces) && m.only == "" {
-				m.active, m.ctx.Focus = i, ""
-				return m.noteViewing()
-			}
+			return m.switchTo(int(s[0] - '1'))
 		}
 	}
 	switch s {
@@ -543,7 +543,7 @@ func (m *Model) key(k tea.KeyMsg) tea.Cmd {
 	if cs := m.focusedChat(); cs != nil {
 		if s == "esc" && cs.view.Value() == "" && !cs.view.Working() {
 			if !m.ctx.Back() {
-				m.ctx.MoveFocus(-1)
+				m.ctx.Blur() // let go of the chat, so keys are commands again
 			}
 			return m.syncFocus()
 		}
@@ -553,6 +553,10 @@ func (m *Model) key(k tea.KeyMsg) tea.Cmd {
 	if s == "esc" {
 		if m.ctx.Back() {
 			return m.syncFocus()
+		}
+		if m.ctx.Typing() {
+			m.ctx.Blur()
+			return nil
 		}
 		if m.panel {
 			m.panel = false
@@ -572,6 +576,15 @@ func (m *Model) key(k tea.KeyMsg) tea.Cmd {
 		}
 	}
 	return tea.Batch(m.actions(acts), m.syncFocus())
+}
+
+// switchTo shows workspace i (not in a one-workspace app).
+func (m *Model) switchTo(i int) tea.Cmd {
+	if i >= len(m.doc.Workspaces) || m.only != "" {
+		return nil
+	}
+	m.active, m.ctx.Focus = i, ""
+	return tea.Batch(m.syncFocus(), m.noteViewing())
 }
 
 // syncFocus gives the focused chat's composer the keys, and takes them from the others.
@@ -624,7 +637,7 @@ func (m *Model) chatAction(id string, a chatview.Action) tea.Cmd {
 	case chatview.Quit:
 		return tea.Quit
 	case chatview.Back:
-		m.ctx.MoveFocus(-1)
+		m.ctx.Blur()
 		return m.syncFocus()
 	}
 	return nil

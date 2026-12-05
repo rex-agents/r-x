@@ -221,6 +221,21 @@ func (c *Ctx) CycleTabs(d int) bool {
 	return true
 }
 
+// Blurred is the focus when nothing is focused on purpose (esc out of a chat, a workspace
+// whose only focusable elements take typing): tab or a click focuses again.
+const Blurred = "-"
+
+// Blur lets go of focus.
+func (c *Ctx) Blur() { c.Focus = Blurred }
+
+func (c *Ctx) typingNode(id string) bool {
+	was := c.Focus
+	c.Focus = id
+	t := c.Typing()
+	c.Focus = was
+	return t
+}
+
 // FocusPanel puts focus on the first focusable element of a panel after the next frame (the
 // frame shows the panel when it's in a tab group).
 func (c *Ctx) FocusPanel(id string) { c.Focus = id + "/" }
@@ -228,10 +243,27 @@ func (c *Ctx) FocusPanel(id string) { c.Focus = id + "/" }
 // SettleFocus fixes focus after a frame: a panel-only focus ("panel/") moves to the panel's
 // first focusable element, and focus on something no longer on screen moves to the first one.
 func (c *Ctx) SettleFocus() {
+	if c.Focus == Blurred {
+		return
+	}
 	for _, f := range c.focusables {
 		if f == c.Focus {
 			return
 		}
+	}
+	if c.Focus == "" {
+		// Arriving on a workspace: focus the first element that doesn't take typing, so keys
+		// like 1-9 still switch workspaces; with only typing ones, focus nothing until tab.
+		for _, f := range c.focusables {
+			if !c.typingNode(f) {
+				c.Focus = f
+				return
+			}
+		}
+		if len(c.focusables) > 0 {
+			c.Focus = Blurred
+		}
+		return
 	}
 	if strings.HasSuffix(c.Focus, "/") {
 		for _, f := range c.focusables {

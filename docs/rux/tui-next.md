@@ -91,7 +91,8 @@ the first message you send in a run tells the agent this terminal draws json-ren
 When the agent asks you something (`request_decision`), the question and its options show under
 the conversation: press `1`-`9` to pick one (with the composer empty), `0` to decline. Agent
 links in the transcript (`rux:thread/ID`) open that thread where the selection shows. `LeadChat`
-and `NewThread` are sessions for `lead` and `new`.
+and `NewThread` are sessions for `lead` and `new`. A workspace whose only focusable block is a session (Lead)
+opens with nothing focused, so `1`-`9` still switch workspaces: press `tab` (or click it) to talk.
 
 ## The mouse
 
@@ -113,8 +114,8 @@ with `rux workspace`.
 | `[` / `]` | Switch the tab group the focus is in (on a compact terminal: the panels) |
 | `pgdn` / `pgup` | Scroll a long panel (in a list: move by ten) |
 | `1`-`9`, `0` | In an agent session with a question waiting: answer it, or decline |
-| `1`-`9` | Switch workspaces |
-| `esc` | Back out: leave a chat's composer, pop a stacked split view, close the design chat |
+| `1`-`9` (`alt+1`-`9` while typing) | Switch workspaces |
+| `esc` | Back out: let go of a chat or session (keys are commands again; `tab` or a click comes back), pop a stacked split view, close the design chat |
 | `ctrl+e` | Open or close the design chat |
 | `ctrl+z` / `ctrl+y` (or `u` / `U`) | Undo / redo the workspace (a version on the server; the browser follows) |
 | `ctrl+r` | Refresh now |
