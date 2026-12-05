@@ -243,7 +243,7 @@ The Today workspace is shaped so it also renders in `/next` (it's a valid catalo
    `set --dry-run`; the design chat driving it with live updates and undo/redo; the Today and
    Tree default workspaces (ThreadList + Chat + ThreadInfo, ThreadTree + Chat). Behind `rux tui-next` (and
    `rux --next`). Golden tests at 80×24 and 160×48, validation tests.
-2. **Phase 2**: the remaining live blocks (HostMonitor, Pulse, Usage, ActivityChart, HostCharts,
+2. **Phase 2**: the `AgentSession` block for Claude-Code-like agent TUIs (§7), the remaining live blocks (HostMonitor, Pulse, Usage, ActivityChart, HostCharts,
    WorkspaceHistory, NewThread, LeadChat), the other default workspaces (Projects, Monitor,
    Tree, Settings), today's TUI features that aren't blocks yet (Rex pane, decisions, agent links,
    the native hand-off) as blocks, and the web drawer adopting the design conversation API.
@@ -254,3 +254,52 @@ The Today workspace is shaped so it also renders in `/next` (it's a valid catalo
    splits with the mouse, saving the terminal's arrangement (sizes) per workspace.
 5. **Parity**: when the default workspaces cover every fixed screen, bare `rux` opens tui-next and
    the old TUI stays behind `rux --classic` for a release before it's removed.
+
+## 7. Agentic TUIs and named workspaces
+
+Two goals were added after the first plan: building full agentic TUIs like Claude Code from
+these components, with inline widgets for json-render answers; and named workspaces that open
+from the CLI on their own, not only as tabs of one TUI.
+
+**Named workspaces (phase 1, done).**
+- `rux tui-next NAME` opens one workspace as an app of its own. There are no workspace tabs, and
+  the design chat is scoped to that workspace. A name that doesn't exist yet is created by the
+  composer: the server tells it to, and `wsspec.ApplyComposed` adds it under that name instead of
+  changing another workspace.
+- `rux tui-next --file PATH` runs a document, workspace, panel or bare spec from a file and
+  reloads it when the file changes, so an agent can build a terminal app by writing JSON (and
+  check it with `rux workspace set --dry-run`).
+- `--list` lists the names.
+
+Later:
+- project-scoped workspaces (`rux tui-next NAME` inside a project directory prefers that
+  project's);
+- `rux tui-next new NAME "PROMPT"` to compose one from the shell;
+- `rux workspace` subcommands that address one workspace by name.
+
+**Inline widgets (phase 1, done).** The conversation renderer (`transcript`) has one hook,
+`transcript.InlineSpec`, that tui-next sets to `termui.Ctx.Inline`. A spec made of `/next`
+catalog blocks then draws inline at the conversation's width and its natural height (blocks that
+fill a panel get 12 rows). This works for a `rux ui` card and for a fenced ```` ```json-render ````
+block in an agent's reply. Specs that `rux ui` can draw on its own stay with it
+(`termui.TakesInline`). The classic TUI doesn't set the hook, so it's unchanged.
+
+**Agentic TUIs (phase 2).** A Claude-Code-like app is a workspace whose main panel is an
+**`AgentSession`** block. It is a new catalog block (web and terminal), a superset of Chat:
+- `agent`: `lead` | `project/NAME` | `thread/ID` | `new` (with `prompt`, `model`, `project`), so a
+  workspace can start its own agent;
+- the transcript with tool calls, thinking and inline widgets;
+- a composer with slash commands (`/model`, `/stop`, `/attach`, the host's commands);
+- a status line (model, spend, context, working state) and a todo/plan strip;
+- `request_decision` and permission prompts drawn as inline widgets with buttons, answered with
+  the keyboard;
+- `widgets`: the catalog blocks the agent may answer with. They're written into the agent's
+  brief, so its replies can carry json-render widgets that draw inline, and `on.press` actions
+  in a widget send their result back to the agent as a message.
+
+With it, `rux tui-next --file my-agent.json` (or a named workspace) is a custom agent TUI: a
+session in the middle, with whatever side panels the person wants (files, the thread list, a
+fleet chart). The composer can design one by request ("a Claude Code style session for the
+r-x project with a todo panel"). Most of the building blocks exist already: chatview's
+transcript and composer (Chat), the inline hook, and the thread APIs. The new parts are
+starting an agent from a block, decisions as widgets, and the `widgets` brief.

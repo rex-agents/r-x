@@ -8,6 +8,34 @@ browser. It's a preview: bare `rux` stays the classic TUI until tui-next covers 
 
 Set `RUX_AUTHORITY_URL` to open it on an authority other than the local one.
 
+## Named workspaces, and apps from files
+
+- `rux tui-next NAME` opens one workspace on its own, as an app: no workspace tabs, and the
+  design chat changes only that workspace. If no workspace has that name yet, describe it in the
+  design chat (`ctrl+e`) and the composer makes it under that name. `rux tui-next --list` lists the
+  names.
+- `rux tui-next --file PATH` runs a workspace from a JSON file instead of the authority's: a whole
+  document (`{workspaces: [...]}`), one workspace (`{name, layout, panels}`), one panel
+  (`{title, spec}`) or one spec (`{root, elements}`). The file reloads when it changes, so you (or
+  an agent) can build a terminal app by editing JSON. `rux workspace --catalog` lists the blocks.
+  Live blocks still show the authority's threads; undo and the design chat are for the
+  authority's workspaces only. Add `NAME` to pick one workspace of a file with several.
+
+## Inline widgets in conversations
+
+In tui-next, an agent's reply can carry a spec, and the conversation draws it as a widget,
+the way Claude Code shows a tool's output under the call. The spec can be a `rux ui` card, or a
+fenced block in the reply:
+
+    ```json-render
+    {"root": "g", "elements": {"g": {"type": "Grid", "children": ["a", "b"]},
+      "a": {"type": "Metric", "props": {"label": "Working", "value": 3}},
+      "b": {"type": "Metric", "props": {"label": "Waiting", "value": 1}}}}
+    ```
+
+Specs made of `/next` catalog blocks are drawn with tui-next's terminal components (live
+blocks included). Specs made of `rux ui` components are drawn as before.
+
 ## What you see
 
 - **The top bar** lists the workspaces (`1`-`9` switch between them) and the version in use.
