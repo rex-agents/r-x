@@ -5,7 +5,7 @@ LDFLAGS := -X main.version=$(VERSION)
 # Everything install puts in BIN, for uninstall.
 INSTALLED := rox rix rox-rex rux rux-linux-arm64 rux-linux-amd64
 
-.PHONY: install uninstall build test vet web rox-simd rox-simd-test
+.PHONY: install uninstall build test vet web dev dev-install rox-simd rox-simd-test
 
 install:
 	mkdir -p $(BIN)
@@ -32,6 +32,18 @@ uninstall:
 # The built files are committed, so install and go build don't need Node; run this after changing web/.
 web:
 	cd web && npm ci && npm run build
+
+# The authority on this host at :7700, live-reloading: /next/ from Vite's dev server (hot reload),
+# the Go side rebuilt and restarted by gow on every .go change. Stops a running authority first;
+# extra flags go to it: make dev ARGS="--listen 0.0.0.0:7700". See scripts/dev.sh.
+dev:
+	./scripts/dev.sh $(ARGS)
+
+# What make dev needs: gow (the Go file watcher) and the web app's packages.
+dev-install:
+	go install github.com/mitranim/gow@latest
+	cd web && npm install
+	@echo "Installed gow (in GOBIN, else GOPATH/bin); make dev finds it there even if that isn't on PATH"
 
 test:
 	go test ./...

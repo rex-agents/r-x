@@ -2183,6 +2183,9 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app = http.NewServeMux()
 	static, _ := fs.Sub(webFS, "web")
 	app.Handle("GET /", withCSP(s.withAppName(http.FileServerFS(static))))
+	if dev := nextDevProxy(); dev != nil {
+		app.Handle("GET /next/", dev) // make dev: the Vite dev server, hot-reloading (next_dev.go)
+	}
 	s.friendApp = s.guestApp(withCSP(s.withAppName(http.FileServerFS(static))))
 	app.HandleFunc("GET /api/me", s.handleMe)
 	app.HandleFunc("GET /api/members", s.handleMembers)
