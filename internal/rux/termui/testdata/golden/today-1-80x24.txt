@@ -1,5 +1,5 @@
- • Lead │ ↗ Fleet
-╭─ • Lead ─────────────────────────────────────────────────────────────────────╮
+ ♛ Lead │ ↗ Fleet
+╭─ ♛ Lead ─────────────────────────────────────────────────────────────────────╮
 │ ◆ lead ● waiting                                                opus · $3.50 │
 │ you: what's the status of lead1?                                             │
 │ agent: tests pass; opening the PR.                                           │

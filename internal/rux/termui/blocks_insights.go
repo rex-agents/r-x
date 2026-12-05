@@ -164,7 +164,14 @@ func renderHostMonitor(c *Ctx, n *node, w, h int) []string {
 			running++
 		}
 	}
-	info := c.muted(fmt.Sprintf("%d CPUs · %s", ov.Host.CPUs, bytesStr(ov.Host.MemBytes)))
+	var parts []string
+	if ov.Host.CPUs > 0 {
+		parts = append(parts, fmt.Sprintf("%d CPUs", ov.Host.CPUs))
+	}
+	if ov.Host.MemBytes > 0 {
+		parts = append(parts, bytesStr(ov.Host.MemBytes))
+	}
+	info := c.muted(strings.Join(parts, " · "))
 	out := []string{spread(c.bold(ov.Host.Name), info, w),
 		c.meter(fmt.Sprintf("Load %.1f", load), fmt.Sprintf("%.0f%%", frac*100), frac, w, c.toneFor(frac)),
 		fmt.Sprintf("%s %s   %s %s", c.bold(fmt.Sprint(running)), c.muted("guests running"), c.bold(fmt.Sprint(len(ov.Guests))), c.muted("in all"))}

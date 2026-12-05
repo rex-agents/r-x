@@ -320,6 +320,12 @@ func Icon(name string) string {
 		return "⌕"
 	case "plus":
 		return "+"
+	case "crown":
+		return "♛"
+	case "dollar":
+		return "$"
+	case "layout", "grid", "window":
+		return "▦"
 	}
 	return "•"
 }

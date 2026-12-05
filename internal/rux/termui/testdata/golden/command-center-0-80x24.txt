@@ -1,4 +1,4 @@
- ☰ Threads │ • Tree │ ✉ Conversation │ ↗ Pulse │ • Lead │ ↗ Fleet │ ▣ Host
+ ☰ Threads │ ▦ Tree │ ✉ Conversation │ ↗ Pulse │ ♛ Lead │ ↗ Fleet │ ▣ Host
 ╭─ ☰ Threads ──────────────────────────────────────────────────────────────────╮
 │ ▸ ● Fix the login bug                                                     2m │
 │     r-x · working · fix/login                                                │

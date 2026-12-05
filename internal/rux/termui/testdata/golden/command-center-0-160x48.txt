@@ -1,4 +1,4 @@
- ☰ Threads │ • Tree                   ╭─ ✉ Conversation ──────────────────────────────────────────────────────────────╮╭─ ↗ Pulse ─────────────────────────────╮
+ ☰ Threads │ ▦ Tree                   ╭─ ✉ Conversation ──────────────────────────────────────────────────────────────╮╭─ ↗ Pulse ─────────────────────────────╮
 ╭─ ☰ Threads ────────────────────────╮│ you: what's the status of t1?                                                 ││ Agents working     Waiting for you    │
 │ ▸ ● Fix the login bug           2m ││ agent: tests pass; opening the PR.                                            ││ 1                  1                  │
 │     r-x · working · fix/login      ││                                                                               ││ ▅██▅               ▁███               │
@@ -17,8 +17,8 @@
 │                                    ││                                                                               ││                                       │
 │                                    ││                                                                               ││                                       │
 │                                    ││                                                                               │╰───────────────────────────────────────╯
-│                                    ││                                                                               │ • Lead │ ↗ Fleet │ ▣ Host
-│                                    ││                                                                               │╭─ • Lead ──────────────────────────────╮
+│                                    ││                                                                               │ ♛ Lead │ ↗ Fleet │ ▣ Host
+│                                    ││                                                                               │╭─ ♛ Lead ──────────────────────────────╮
 │                                    ││                                                                               ││ ◆ lead ● waiting         opus · $3.50 │
 │                                    ││                                                                               ││ you: what's the status of lead1?      │
 │                                    ││                                                                               ││ agent: tests pass; opening the PR.    │
