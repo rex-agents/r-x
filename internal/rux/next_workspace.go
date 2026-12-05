@@ -437,7 +437,7 @@ func checkAgentWorkspaces(ws []wsWorkspace, g *nextGuideFile) []string {
 			if !used[id] {
 				probs = append(probs, fmt.Sprintf("%s: panel %q isn't in the layout", name, id))
 			}
-			probs = append(probs, checkPanel(name+"/"+id, w.Panels[id], known, g)...)
+			probs = append(probs, checkPanel(name+"/"+id, w.Panels[id], known, g, "")...)
 		}
 		probs = append(probs, checkAdapt(name, w, known, g)...)
 	}
@@ -448,8 +448,9 @@ func checkAgentWorkspaces(ws []wsWorkspace, g *nextGuideFile) []string {
 }
 
 // checkPanel reports what's wrong with one panel: {title, icon, spec: {root, elements}}, each
-// element a known block with valid props and existing children.
-func checkPanel(where string, raw json.RawMessage, known map[string]bool, g *nextGuideFile) []string {
+// element a known block with valid props and existing children. device is the adapt design the
+// panel belongs to ("" for the workspace's base panels); TV blocks belong only in "tv".
+func checkPanel(where string, raw json.RawMessage, known map[string]bool, g *nextGuideFile, device string) []string {
 	var probs []string
 	var p struct {
 		Title string `json:"title"`
@@ -486,7 +487,8 @@ func checkPanel(where string, raw json.RawMessage, known map[string]bool, g *nex
 		}
 	}
 	probs = append(probs, checkSplitViews(where, p.Spec.Elements)...)
-	return append(probs, checkHIGBlocks(where, p.Spec.Elements)...)
+	probs = append(probs, checkHIGBlocks(where, p.Spec.Elements)...)
+	return append(probs, checkTVBlocks(where, p.Spec.Root, p.Spec.Elements, device == "tv")...)
 }
 
 // nextDevices are the screens a workspace can have its own design for ("adapt").
@@ -536,7 +538,7 @@ func checkAdapt(name string, w wsWorkspace, known map[string]bool, g *nextGuideF
 		}
 		sort.Strings(ids)
 		for _, id := range ids {
-			probs = append(probs, checkPanel(where+"/"+id, v.Panels[id], known, g)...)
+			probs = append(probs, checkPanel(where+"/"+id, v.Panels[id], known, g, d)...)
 		}
 		if len(v.Layout) > 0 && string(v.Layout) != "null" {
 			var refs []string
