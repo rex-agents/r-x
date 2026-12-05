@@ -91,9 +91,11 @@ function useFocusEngine(root: React.RefObject<HTMLDivElement | null>, reduced: b
     return modals.length ? modals[modals.length - 1] : r;
   }, [root]);
 
-  const focusInitial = useCallback(() => {
+  const focusInitial = useCallback((fromTop = false) => {
     const s = scope();
     if (!s) return false;
+    // At launch the screen starts at its top (the tab bar and first row), whatever was focused first.
+    if (fromTop) s.querySelector<HTMLElement>(".tv-canvas")?.scrollTo({ top: 0 });
     const { nodes, els } = collect(s);
     const pref = s.querySelector<HTMLElement>("[data-tv-autofocus]");
     const tabbar = s.querySelector<HTMLElement>("[data-tv-tabbar]")?.dataset.tvGroup;
@@ -193,21 +195,37 @@ function useFocusEngine(root: React.RefObject<HTMLDivElement | null>, reduced: b
     return () => { r.removeEventListener("focusin", onIn); r.removeEventListener("focusout", onOut); };
   }, [root, memory, focusInitial]);
 
-  // Initial focus once content exists (live shelves fill in later); and arrow keys pressed while
-  // nothing has focus start focus here.
+  // Initial focus once content exists. Live shelves fill in after mount, so until the person
+  // presses a key or clicks, initial focus follows the content as it arrives (it settles on the
+  // first card rather than whatever existed first); after that, focus only moves on their input.
+  // Arrow keys pressed while nothing has focus start focus here.
   useEffect(() => {
     if (!autoFocus) return;
     const r = root.current;
     if (!r) return;
     const idle = () => !document.activeElement || document.activeElement === document.body;
-    let done = idle() ? focusInitial() : true;
-    const mo = done ? null : new MutationObserver(() => { if (!done && idle()) done = focusInitial(); if (done) mo?.disconnect(); });
-    mo?.observe(r, { childList: true, subtree: true });
+    let interacted = false;
+    const settle = () => {
+      if (interacted) return;
+      const a = document.activeElement;
+      if (idle() || (a && r.contains(a))) focusInitial(true);
+    };
+    settle();
+    let t: number | undefined;
+    const mo = new MutationObserver(() => { clearTimeout(t); t = window.setTimeout(settle, 60); });
+    mo.observe(r, { childList: true, subtree: true });
+    const stopAfter = window.setTimeout(() => mo.disconnect(), 8000);
+    const onInput = () => { interacted = true; mo.disconnect(); };
     const onKey = (e: KeyboardEvent) => {
       if (idle() && (keyToDir(e.key) || e.key === "Enter")) { e.preventDefault(); focusInitial(); }
+      onInput();
     };
-    window.addEventListener("keydown", onKey);
-    return () => { mo?.disconnect(); window.removeEventListener("keydown", onKey); };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("pointerdown", onInput, true);
+    return () => {
+      mo.disconnect(); clearTimeout(t); clearTimeout(stopAfter);
+      window.removeEventListener("keydown", onKey, true); window.removeEventListener("pointerdown", onInput, true);
+    };
   }, [root, autoFocus, focusInitial]);
 
   return { onKeyDown };

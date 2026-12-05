@@ -126,7 +126,8 @@
 /* Focused: lift, shadow, sheen; the caption moves down with the art, so the lockup grows as one. */
 .tv-card:focus .tv-card-art { box-shadow: var(--tv-shadow), inset 0 0 0 calc(3 * var(--u)) rgb(255 255 255 / .55); z-index: 2; }
 .tv-card:focus[data-shine] .tv-card-sheen { opacity: 1; }
-.tv-card:focus .tv-card-caption { transform: translateY(calc((var(--lift, 1) - 1) * var(--w) * .3)); }
+.tv-card:focus .tv-card-caption { transform: translateY(calc(var(--shift, 10) * var(--u))); }
+.tv-card[data-size="small"] { --shift: 8; } .tv-card[data-size="large"] { --shift: 12; }
 .tv-card:focus .tv-card-title { color: var(--text); }
 .tv-card:focus .tv-card-icon { transform: translate(calc(var(--ty, 0) * -1.2 * var(--u)), calc(var(--tx, 0) * 1.2 * var(--u))); }
 .tv-card-cell:has(.tv-card:focus) { z-index: 2; position: relative; }
@@ -161,7 +162,7 @@
 .tv-chart-value { font: 700 var(--tv-title-2)/1 var(--font-display); color: color-mix(in oklab, var(--tone) 75%, var(--text)); font-variant-numeric: tabular-nums; }
 .tv-chart-summary { grid-column: 1 / -1; font-size: var(--tv-caption-1); color: var(--label-secondary, var(--muted)); }
 .tv-chart-plot { width: 100%; flex: 1; min-height: calc(150 * var(--u)); overflow: visible; }
-.tv-chart-plot rect { fill: color-mix(in oklab, var(--tone) 45%, var(--bg)); }
+.tv-chart-plot rect { fill: color-mix(in oklab, var(--tone) 62%, var(--bg)); }
 .tv-chart-plot rect[data-last] { fill: var(--tone); }
 .tv-chart-line { fill: none; stroke: var(--tone); stroke-width: calc(6 * var(--u)); stroke-linejoin: round; stroke-linecap: round; }
 .tv-chart-area { fill: color-mix(in oklab, var(--tone) 22%, transparent); }
