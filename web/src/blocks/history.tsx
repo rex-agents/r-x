@@ -4,9 +4,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { authorName, moveTo, redo, undo, useApp, type Author, type VersionEntry } from "../app/store";
 import { postJSON, refreshThreads, useThreads, type Thread } from "../app/api";
-import { Badge, Button, Empty, Heading, Row, Slider, Spinner, Stack, TextBlock, TextField } from "../ds/components";
+import { Badge, Button, Empty, Row, Slider, Spinner, Stack } from "../ds/components";
 import { Icon } from "../ds/icons";
-import { Chat } from "./threads";
+import { Conversation } from "./conversation";
+import { Composer, ConversationHeaderView } from "./conversationParts";
+import type { ComposerVariant, Density, HeaderVariant } from "./conversationModel";
 import "./history.css";
 
 type History = { rev: number; cursor: number; lineage: number[]; entries: VersionEntry[] };
@@ -148,41 +150,45 @@ const LEAD_STARTERS = [
   "Add a review workspace with the agent map and a conversation",
 ];
 
-export function LeadChat() {
+export type LeadChatProps = {
+  /** byline (default: "Your agent · Just now" over bordered bubbles), bubbles or channel. */
+  density?: Density;
+  /** lead (default), another header variant, or none. */
+  header?: HeaderVariant | "auto" | "none";
+  /** panel (default), another composer variant, or none. */
+  composer?: ComposerVariant | "auto" | "none";
+  showTools?: boolean;
+};
+
+/** The conversation with your lead (Workspace's side panel): a Conversation in byline density
+ *  under the lead's header, with the panel composer. Before today's lead exists, the first
+ *  message starts it. */
+export function LeadChat({ density = "byline", header = "lead", composer = "panel", showTools = false }: LeadChatProps = {}) {
   const { data, error } = useThreads();
   const lead = leadOf(data);
-  const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string>();
+  const [draft, setDraft] = useState<string>();
   if (error && !data) return <Empty>Couldn't load threads: {error}</Empty>;
   if (!data) return <Row justify="center" style={{ padding: 24 }}><Spinner label="Finding your lead" /></Row>;
-  if (lead) return (
-    <div className="lead-chat">
-      <div className="lead-hint" role="note"><Icon name="crown" width={14} height={14} /> Your lead can change this workspace too: try “put a terminal under the editor”. Every change can be undone.</div>
-      <Chat threadId={lead.id} />
-    </div>
-  );
+  if (lead) return <Conversation threadId={lead.id} density={density} header={header} composer={composer} showTools={showTools} />;
   const go = async (t: string) => {
     if (!t.trim() || busy) return;
-    setBusy(true); setErr(undefined);
-    try { await sendToLead(t.trim()); setText(""); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+    setBusy(true);
+    try { await sendToLead(t.trim()); } finally { setBusy(false); }
   };
+  const cv = composer === "auto" ? "panel" : composer;
   return (
-    <Stack padding={4} gap={3} grow scroll>
-      <Row gap={2}><span className="lead-crown" aria-hidden="true"><Icon name="crown" width={20} height={20} /></span><Heading level={2}>Your lead</Heading></Row>
-      <TextBlock tone="muted">Your lead agent works across every project: it can start and steer threads, report how things are going, and reshape this workspace when you ask. Today's lead starts with your first message.</TextBlock>
-      <form onSubmit={(e) => { e.preventDefault(); go(text); }}>
-        <Stack gap={2}>
-          <TextField label="Message your lead" multiline value={text} onChange={setText} onSubmit={() => go(text)} placeholder="Ask anything, or describe a change to your workspace…" />
-          <Row justify="between">
-            <span role="status" aria-live="polite">{busy ? <Row gap={2}><Spinner label="" /><span>Starting your lead…</span></Row> : err ? <span className="ds-error">{err}</span> : null}</span>
-            <Button type="submit" variant="primary" icon="send" isDisabled={!text.trim() || busy}>Send</Button>
-          </Row>
-        </Stack>
-      </form>
-      <div className="suggestions">
-        {LEAD_STARTERS.map((s) => <button key={s} type="button" className="suggestion" disabled={busy} onClick={() => go(s)}><Icon name="crown" /><span>{s}</span></button>)}
+    <div className="conv" data-density={density}>
+      {header !== "none" && <ConversationHeaderView variant={header === "auto" ? "lead" : header} title="Lead" meta="asleep" />}
+      <div className="conv-log ds-scroll">
+        <div className="conv-col">
+          <p className="conv-lead-text">Your lead works across every project: it starts and steers threads, tells you how things are going, and reshapes this workspace when you ask. Today's lead starts with your first message, and every change it makes can be undone.</p>
+          <div className="conv-lead-starters" role="list" aria-label="Things to ask">
+            {LEAD_STARTERS.map((s) => <button key={s} role="listitem" type="button" className="conv-lead-starter" disabled={busy} onClick={() => setDraft(s)}>{s}</button>)}
+          </div>
+        </div>
       </div>
-    </Stack>
+      {cv !== "none" && <div className="conv-foot" data-variant={cv}><Composer variant={cv} value={draft} placeholder="Message your agent…" label="Message your lead" onSend={go} /></div>}
+    </div>
   );
 }

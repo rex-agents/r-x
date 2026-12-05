@@ -8,16 +8,15 @@ import {
   Badge, Button, Card, Divider, Eyebrow, Grid, Heading, Metric, Row, Stack, Tabs,
 } from "../ds/components";
 import { Markdown } from "../blocks/md";
-import { Chat, NewThread, ThreadInfo, ThreadList } from "../blocks/threads";
+import { NewThread, ThreadInfo, ThreadList } from "../blocks/threads";
 import { Fleet, HostMonitor, Projects, Usage } from "../blocks/ops";
 import { AskUI, BlockGallery, ThemeStudio } from "../blocks/studio";
 import { blockActions } from "./actions";
 import { ActivityChart, ChartBlock, HostCharts, ProjectActivity, Pulse, SubscriptionUsage } from "../blocks/insights";
 import { AgentMap, ThreadTree } from "../blocks/tree";
 import { Access, CodeEditor, FileExplorer, Terminal } from "../blocks/ide";
-import { LeadChat, WorkspaceHistory } from "../blocks/history";
+import { WorkspaceHistory } from "../blocks/history";
 import { SplitPaneBlock, SplitViewBlock } from "../blocks/split";
-import { AgentSession } from "../blocks/session";
 import * as Hig from "../blocks/hig";
 import * as Tv from "../blocks/tv";
 import { ThreadRecap } from "../blocks/recap";
@@ -57,7 +56,7 @@ export const { registry, handlers } = defineRegistry(catalog, {
     KeyValue: ({ props }) => <dl className="kv">{props.items.map((it, i) => <div key={i}><dt>{it.label}</dt><dd>{it.value}</dd></div>)}</dl>,
     Button: ({ props, emit }) => <Button variant={n(props.variant)} icon={n(props.icon)} size={n(props.size)} role={n(props.role)} shortcut={n(props.shortcut)} onPress={() => emit("press")}>{props.label}</Button>,
     ThreadList: ({ props }) => <ThreadList filter={n(props.filter)} project={n(props.project)} compact={n(props.compact)} title={n(props.title)} />,
-    Chat: ({ props }) => <Chat threadId={n(props.threadId)} showTools={props.showTools ?? true} />,
+    // Chat, LeadChat and AgentSession are in registryConversation.tsx.
     ThreadInfo: ({ props }) => <ThreadInfo threadId={n(props.threadId)} />,
     NewThread: ({ props }) => <NewThread project={n(props.project)} />,
     Fleet: ({ props }) => <Fleet title={n(props.title)} />,
@@ -79,8 +78,6 @@ export const { registry, handlers } = defineRegistry(catalog, {
     Terminal: ({ props }) => <Terminal target={props.target ?? "thread"} />,
     Access: () => <Access />,
     WorkspaceHistory: () => <WorkspaceHistory />,
-    LeadChat: () => <LeadChat />,
-    AgentSession: ({ props }) => <AgentSession agent={props.agent} prompt={n(props.prompt)} model={n(props.model)} project={n(props.project)} widgets={n(props.widgets)} />,
     Chart: ({ props }) => <ChartBlock kind={n(props.kind)} title={n(props.title)} subtitle={n(props.subtitle)} labels={props.labels} series={props.series} unit={n(props.unit)} height={n(props.height)} />,
     // ----- HIG components (blocks/hig.tsx) -----
     TabView: (c) => <Hig.TabViewBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.TabViewBlock>,

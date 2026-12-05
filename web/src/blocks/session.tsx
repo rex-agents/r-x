@@ -1,19 +1,30 @@
 // AgentSession: a whole agent session in one block (the main panel of a Claude-Code-style app).
 // It's the conversation with one agent: the lead, a project's manager, a thread, or a new thread
-// that starts with the first message. The terminal (rux tui-next) draws the same block.
+// that starts with the first message. It draws the library's Conversation (conversation.tsx) in
+// the density that suits the agent (the lead byline, a project's channel, a thread's bubbles)
+// unless told otherwise. The terminal (rux tui-next) draws the same block.
 
 import { useRef, useState } from "react";
 import { createThread, useProjects, useThreads, type Thread } from "../app/api";
-import { Button, Empty, Heading, Row, Spinner, Stack, TextBlock, TextField } from "../ds/components";
-import { Icon } from "../ds/icons";
+import { Empty, Row, Spinner } from "../ds/components";
 import { LeadChat, leadOf } from "./history";
-import { Chat } from "./threads";
+import { Conversation } from "./conversation";
+import { Composer, ConversationHeaderView } from "./conversationParts";
+import type { ComposerVariant, Density, HeaderVariant } from "./conversationModel";
 
 /** What the agent is told about answering with widgets, from the block's `widgets` prop. */
 export function widgetsBrief(widgets: boolean | string | undefined): string {
   if (!widgets) return "";
   const which = typeof widgets === "string" && widgets.trim() ? ` Use these blocks: ${widgets.trim()}.` : " Use the blocks from `rux workspace --catalog`.";
   return `(This conversation is shown in a rux AgentSession that draws widgets. Besides text, you may answer with json-render specs in a fenced \`\`\`json-render block ({"root", "elements"}); they draw inline in the conversation.${which} A button's press comes back to you as a message.)`;
+}
+
+/** The density an agent's session takes when the block doesn't say: the lead's byline, a
+ *  project's channel, a thread's bubbles. */
+export function sessionDensity(agent: string): Density {
+  if (agent === "lead") return "byline";
+  if (agent.startsWith("project/")) return "channel";
+  return "bubbles";
 }
 
 /** The manager thread of a project, matched by the project's id or name. */
@@ -23,7 +34,12 @@ function managerOf(threads: Thread[] | undefined, project: string, projects: { i
     .sort((a, b) => Date.parse(b.updated ?? "0") - Date.parse(a.updated ?? "0"))[0];
 }
 
-export function AgentSession({ agent, prompt, model, project, widgets }: { agent: string; prompt?: string; model?: string; project?: string; widgets?: boolean | string }) {
+export type AgentSessionProps = {
+  agent: string; prompt?: string; model?: string; project?: string; widgets?: boolean | string;
+  density?: Density; header?: HeaderVariant | "auto" | "none"; composer?: ComposerVariant | "auto" | "none"; showTools?: boolean;
+};
+
+export function AgentSession({ agent, prompt, model, project, widgets, density, header = "auto", composer = "auto", showTools = true }: AgentSessionProps) {
   const threads = useThreads();
   const projects = useProjects();
   const [started, setStarted] = useState<string>();
@@ -31,8 +47,9 @@ export function AgentSession({ agent, prompt, model, project, widgets }: { agent
   const briefed = useRef(false);
   const brief = widgetsBrief(widgets);
   const beforeSend = brief ? (text: string) => { if (briefed.current) return text; briefed.current = true; return `${text}\n\n${brief}`; } : undefined;
+  const d = density ?? sessionDensity(agent);
 
-  if (agent === "new" && !started) return <NewSession prompt={prompt} model={model} project={project} brief={brief} onStarted={(id) => { briefed.current = true; setStarted(id); }} />;
+  if (agent === "new" && !started) return <NewSession prompt={prompt} model={model} project={project} brief={brief} composer={composer} onStarted={(id) => { briefed.current = true; setStarted(id); }} />;
   let id = started;
   if (!id && agent.startsWith("thread/")) id = agent.slice("thread/".length);
   if (!id && (agent === "lead" || agent.startsWith("project/"))) {
@@ -40,7 +57,7 @@ export function AgentSession({ agent, prompt, model, project, widgets }: { agent
     if (!threads.data) return <Row justify="center" style={{ padding: 24 }}><Spinner label="Finding the agent" /></Row>;
     if (agent === "lead") {
       const lead = leadOf(threads.data);
-      if (!lead) return <LeadChat />; // it starts today's lead with the first message
+      if (!lead) return <LeadChat density={d} header={header} composer={composer} showTools={showTools} />; // it starts today's lead with the first message
       id = lead.id;
     } else {
       const name = agent.slice("project/".length);
@@ -50,37 +67,28 @@ export function AgentSession({ agent, prompt, model, project, widgets }: { agent
     }
   }
   if (!id) return <Empty>Not an agent: “{agent}”. Use lead, project/NAME, thread/ID or new.</Empty>;
-  return <Chat threadId={id} beforeSend={beforeSend} />;
+  return <Conversation threadId={id} density={d} header={header} composer={composer} showTools={showTools} beforeSend={beforeSend} />;
 }
 
 /** The composer of a session that doesn't exist yet: the first message starts the thread. */
-function NewSession({ prompt, model, project, brief, onStarted }: { prompt?: string; model?: string; project?: string; brief: string; onStarted: (id: string) => void }) {
-  const [text, setText] = useState(prompt ?? "");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string>();
-  const go = async () => {
-    const t = text.trim();
-    if (!t || busy) return;
-    setBusy(true); setErr(undefined);
-    try {
-      const r = await createThread({ prompt: brief ? `${t}\n\n${brief}` : t, project: project || undefined, model: model || undefined, title: t.split("\n")[0].slice(0, 80) });
-      if (!r.id) throw new Error("The thread didn't start.");
-      onStarted(r.id);
-    } catch (e) { setErr((e as Error).message); setBusy(false); }
+function NewSession({ prompt, model, project, brief, composer, onStarted }: {
+  prompt?: string; model?: string; project?: string; brief: string; composer: ComposerVariant | "auto" | "none"; onStarted: (id: string) => void;
+}) {
+  const go = async (t: string) => {
+    const r = await createThread({ prompt: brief ? `${t}\n\n${brief}` : t, project: project || undefined, model: model || undefined, title: t.split("\n")[0].slice(0, 80) });
+    if (!r.id) throw new Error("The thread didn't start.");
+    onStarted(r.id);
   };
+  const cv = composer === "auto" || composer === "none" ? "panel" : composer;
   return (
-    <Stack padding={4} gap={3} grow scroll>
-      <Row gap={2}><Icon name="sparkle" width={20} height={20} /><Heading level={2}>New session</Heading></Row>
-      <TextBlock tone="muted">Your first message starts a new agent{project ? ` in ${project}` : ""}{model ? ` on ${model}` : ""}.</TextBlock>
-      <form onSubmit={(e) => { e.preventDefault(); go(); }}>
-        <Stack gap={2}>
-          <TextField label="What should the agent do?" multiline value={text} onChange={setText} onSubmit={go} placeholder="Describe the task…" errorMessage={err} />
-          <Row justify="between">
-            <span role="status" aria-live="polite">{busy ? <Row gap={2}><Spinner label="" /><span>Starting…</span></Row> : null}</span>
-            <Button type="submit" variant="primary" icon="send" isDisabled={!text.trim() || busy}>Start</Button>
-          </Row>
-        </Stack>
-      </form>
-    </Stack>
+    <div className="conv" data-density="byline">
+      <ConversationHeaderView variant="inspector" title="New session" status="provisioning" meta={[project, model].filter(Boolean).join(" · ") || "a new thread"} />
+      <div className="conv-log ds-scroll">
+        <div className="conv-col">
+          <p className="conv-lead-text">Your first message starts a new agent{project ? ` in ${project}` : ""}{model ? ` on ${model}` : ""}. Describe the work; it gets its own guest and branch.</p>
+        </div>
+      </div>
+      <div className="conv-foot" data-variant={cv}><Composer variant={cv} initial={prompt} placeholder="Describe the task…" label="What should the agent do?" onSend={go} autoFocus /></div>
+    </div>
   );
 }
