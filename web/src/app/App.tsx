@@ -11,6 +11,7 @@ import { Icon } from "../ds/icons";
 import { registry, handlers } from "../render/registry";
 import { setShellHandlers } from "../render/actions";
 import { CommandBar } from "../shell/CommandBar";
+import { LeadCorner } from "../shell/LeadCorner";
 import { Onboarding } from "../shell/Onboarding";
 import { Home } from "../shell/Home";
 import { showHome, useHome } from "../shell/homeState";
@@ -284,6 +285,8 @@ export function App() {
             </div>
           )}
           <CommandBar open={cmd} onOpenChange={setCmd} onOpenBlock={(b) => openBlock(b)} onResetLayout={resetLayout} onSetup={() => setSetup(true)} />
+          {/* The system layer: only the lead is global, over every workspace. */}
+          {onboarded && !setup && <LeadCorner onPalette={() => setCmd(true)} onOpenBlock={openBlock} />}
           <RunToast />
           <ChangeNotice />
         </ActionProvider>
