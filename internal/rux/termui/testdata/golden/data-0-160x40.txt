@@ -1,0 +1,40 @@
+╭─ › Diff ─────────────────────────────────────────────────────────────────────────────────────────╮╭─ ☰ Threads ──────────────────────────────────────────────╮
+│ packages/hig/SplitView.tsx  1 change · +3 -2 · file 1 of 2                                       ││   THREAD                              STATUS       AGE   │
+│                                                                                                  ││   ────────────────────────────────────────────────────── │
+│ ╭─ before ─────────────────────────────────────╮╭─ after ──────────────────────────────────────╮ ││   SplitView component                 ● working   12m    │
+│ │ 10  // One split view, four breakpoints: ph… ││ 10  // One split view, four breakpoints: ph… │ ││   tui-next: component TUI             ● working   2h     │
+│ │ 11  export function SplitView({ sidebar, de… ││ 11  export function SplitView({ sidebar, de… │ ││   Decide: auto-update trust           ? waiting   3d     │
+│ │ 12    const bp = useBreakpoint();            ││ 12    const bp = useBreakpoint();            │ ││   Stuck: Proxmox nodes                ? waiting   3d     │
+│ │ 13    const collapsed = bp.width < collapse… ││ 13    const collapsed = bp.width < collapse… │ ││   Green theme                         ○ idle      5h     │
+│ │ 14    const rowHeight = 44;                  ││ 14    const isTV = bp.name === 'tv';         │ ││                                                          │
+│ │                                              ││ 15    const rowHeight = isTV ? 66 : 44;      │ ││ sort: status ▴   s sort  ⏎ open                   5 of 5 │
+│ │ 15    return (                               ││ 16    return (                               │ ││                                                          │
+│ │ 16      <div className='split' data-breakpo… ││ 17      <div className='split' data-breakpo… │ ││                                                          │
+│ │ 17        <Detail minTarget={44}>{detail}</… ││ 18        <Detail focusLift={isTV} minTarge… │ ││                                                          │
+│ │ 18      </div>                               ││ 19      </div>                               │ ││                                                          │
+│ ╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────╯ ││                                                          │
+│ ]c next change  [c previous  f next file                                                         ││                                                          │
+│                                                                                                  ││                                                          │
+│                                                                                                  ││                                                          │
+│                                                                                                  ││                                                          │
+│                                                                                                  │╰──────────────────────────────────────────────────────────╯
+│                                                                                                  │╭─ ↗ Log ──────────────────────────────────────────────────╮
+│                                                                                                  ││ filter: level:≥info   │  following ● live                │
+│                                                                                                  ││ ──────────────────────────────────────────────────────── │
+│                                                                                                  ││ 22:41:02 info  splitview  ran `pnpm test SplitView --br… │
+│                                                                                                  ││ 22:41:09 info  splitview  ✓ collapses to a sheet below … │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯│ 22:41:11 warn  splitview  row height 44 < 66 at breakpo… │
+╭─ › Terminal ─────────────────────────────────────────────────────────────────────────────────────╮│ 22:41:12 info  lead       read ~/Developer/r-x/packages… │
+│ splitview $ pnpm test SplitView --breakpoints phone,tablet,desktop,tv                            ││ 22:41:18 info  splitview  wrote packages/hig/SplitView.… │
+│ ✓ collapses to a sheet below 900px phone, tablet                                                 ││ 22:41:20 error tui-next   renderer.ts:88 focus ring ove… │
+│ ✓ sidebar rows meet 44pt touch targets desktop                                                   ││ 22:41:21 info  tui-next   retrying with clipped ring     │
+│ ● focus lift and 66pt rows tv 1920×1080                                                          ││ 22:41:24 info  splitview  ✓ sidebar rows meet 66pt on tv │
+│                                                                                                  ││                                                          │
+│                                                                                                  ││                                                          │
+│                                                                                                  ││                                                          │
+│                                                                                                  ││                                                          │
+│                                                                                                  ││                                                          │
+│                                                                                                  ││                                                          │
+│                                                                                                  ││                                                          │
+│                                                                                                  ││                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯
