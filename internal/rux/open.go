@@ -74,7 +74,7 @@ func packAgents(pack authapi.Pack, projects []authtui.Project, archived bool) []
 		switch {
 		case t.Kind == "lead" || t.Kind == "manager":
 			return t.Kind
-		case t.Parent == "" || isBoss(t.Parent):
+		case t.Parent == "" || t.Worker || isBoss(t.Parent):
 			return "worker"
 		}
 		if _, ok := all[t.Parent]; !ok {

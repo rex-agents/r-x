@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -58,8 +59,44 @@ func validAgentName(n string) error {
 	return nil
 }
 
-// childrenOf lists the local threads parent started, oldest first.
-func (s *server) childrenOf(parent *thread) []*thread {
+// bossKind says whether a thread of this kind starts project threads rather than agents: a
+// project's manager, or the lead (today's or an earlier day's).
+func bossKind(kind string) bool {
+	return kind == "manager" || kind == "lead" || kind == authapi.LeadPastKind
+}
+
+// isWorker says whether m is a thread a project's manager or the lead started (its "worker"): a
+// thread of its own in the project, linked to whoever started it (Parent, the started-by link),
+// never that thread's agent. Workers rux starts now say so (Worker); older ones are told by the
+// kind of the thread that started them, when it's here, else by having no agent name (a task's
+// agents always have one).
+func (s *server) isWorker(m *threadMeta) bool {
+	if m.Parent == "" || m.Kind != "" {
+		return false
+	}
+	if m.Worker {
+		return true
+	}
+	if m.ParentAuthority == "" || m.ParentAuthority == s.authName() {
+		if p := s.get(m.Parent); p != nil {
+			p.mu.Lock()
+			k := p.meta.Kind
+			p.mu.Unlock()
+			return bossKind(k)
+		}
+	}
+	return m.Name == ""
+}
+
+// isAgent says whether m is a task's agent: a thread another (non-manager, non-lead) thread
+// started in it with start_thread.
+func (s *server) isAgent(m *threadMeta) bool {
+	return m.Parent != "" && m.Kind == "" && !s.isWorker(m)
+}
+
+// startedBy lists the local threads parent started, oldest first: a task's agents, or a manager's
+// or the lead's threads.
+func (s *server) startedBy(parent *thread) []*thread {
 	s.mu.Lock()
 	var out []*thread
 	for _, t := range s.threads {
@@ -70,6 +107,24 @@ func (s *server) childrenOf(parent *thread) []*thread {
 	s.mu.Unlock()
 	sort.Slice(out, func(i, j int) bool { return out[i].meta.Created.Before(out[j].meta.Created) })
 	return out
+}
+
+// childrenOf lists a task's local agents, oldest first. A manager or the lead has none: the
+// threads it starts are threads of their own (startedBy lists them).
+func (s *server) childrenOf(parent *thread) []*thread {
+	parent.mu.Lock()
+	kind := parent.meta.Kind
+	parent.mu.Unlock()
+	if bossKind(kind) {
+		return nil
+	}
+	out := s.startedBy(parent)
+	return slices.DeleteFunc(out, func(t *thread) bool {
+		t.mu.Lock()
+		w := t.meta.Worker
+		t.mu.Unlock()
+		return w
+	})
 }
 
 // agentNameFor picks the name of a new agent of parent: the one asked for, which must be free, or
@@ -113,6 +168,9 @@ func (s *server) agentOfTask(parent *thread, ref string) *thread {
 		return nil
 	}
 	if t := s.get(ref); t != nil && t != parent && t.meta.Parent == parent.meta.ID {
+		if t.view().Worker || bossKind(parent.view().Kind) {
+			return nil // a manager's or the lead's thread is nobody's agent
+		}
 		return t
 	}
 	var found *thread
@@ -313,6 +371,9 @@ func (s *server) remoteAgents(ctx context.Context, taskID string) []authapi.Agen
 	if s.node == nil || !s.node.InPack() {
 		return nil
 	}
+	if t := s.get(taskID); t != nil && bossKind(t.view().Kind) {
+		return nil // a manager's or the lead's threads aren't its agents
+	}
 	p, err := s.packSource().Pack(ctx)
 	if err != nil {
 		return nil
@@ -323,7 +384,7 @@ func (s *server) remoteAgents(ctx context.Context, taskID string) []authapi.Agen
 			continue
 		}
 		for _, t := range a.Threads {
-			if t.Parent == taskID && cmpOr(t.ParentAuthority, a.Name) == s.authName() && s.remoteAgentOn(s.get(taskID), t.ID, a.Name) {
+			if t.Parent == taskID && !t.Worker && cmpOr(t.ParentAuthority, a.Name) == s.authName() && s.remoteAgentOn(s.get(taskID), t.ID, a.Name) {
 				out = append(out, agentFromSummary(t, a.Name))
 			}
 		}
@@ -861,8 +922,8 @@ func (s *server) noteDirectMessage(t *thread, text string) {
 	}
 	t.mu.Unlock()
 	p := s.get(parent)
-	if p == nil || !local || p.view().Kind != "" {
-		return // a manager's or the lead's worker isn't a task's agent
+	if p == nil || !local || bossKind(p.view().Kind) {
+		return // a manager's or the lead's thread isn't its agent
 	}
 	p.event(ruxEv("rux_agent", "op", "message", "from", "you", "to", cmpOr(name, id), "id", id, "text", clipText(text, 4000)))
 }
@@ -939,7 +1000,8 @@ func interruptTurn(t *thread) string {
 
 // agentState is an agent as wait_agents reports it.
 type agentState struct {
-	Name    string               `json:"name"`
+	Name    string               `json:"name,omitempty"`  // a task's agent's name
+	Title   string               `json:"title,omitempty"` // a manager's or the lead's thread's title
 	ID      string               `json:"id"`
 	State   string               `json:"state"`  // working, done, needs_input, failed, asleep, removed
 	Status  string               `json:"status"` // the thread's status
@@ -968,21 +1030,42 @@ func (t *thread) waitStateLocked() string {
 	return "done"
 }
 
+// waitAgents is wait_agents: for a task, its agents (by name or id); for a project's manager or
+// the lead, the threads it started (by thread id), which are threads of their own, not agents.
 func (s *server) waitAgents(ctx context.Context, task *thread, names []string, anyOne bool, timeout time.Duration) (string, error) {
+	boss := bossKind(task.view().Kind)
+	noun := "agent"
+	if boss {
+		noun = "thread"
+	}
 	var targets []*thread
 	if len(names) == 0 {
-		for _, c := range s.childrenOf(task) {
+		kids := s.childrenOf(task)
+		if boss {
+			kids = s.startedBy(task)
+		}
+		for _, c := range kids {
 			if v := c.view(); !v.Archived && v.Status != "destroyed" {
 				targets = append(targets, c)
 			}
 		}
 		if len(targets) == 0 {
+			if boss {
+				return "", errors.New("you have no threads to wait for (start_thread starts one; list_threads shows the project's)")
+			}
 			return "", errors.New("this task has no agents to wait for (start_thread starts one)")
 		}
 	}
 	for _, n := range names {
-		c := s.agentOfTask(task, n)
-		if c == nil {
+		var c *thread
+		if boss {
+			if t := s.get(strings.TrimSpace(n)); t != nil && s.inScope(task, t) {
+				c = t
+			}
+			if c == nil {
+				return "", fmt.Errorf("no thread %q you can wait for: use a thread id (list_threads shows them)", n)
+			}
+		} else if c = s.agentOfTask(task, n); c == nil {
 			return "", fmt.Errorf("no agent %q in this task (list_threads shows them)", n)
 		}
 		targets = append(targets, c)
@@ -1000,6 +1083,9 @@ func (s *server) waitAgents(ctx context.Context, task *thread, names []string, a
 		for _, c := range targets {
 			c.mu.Lock()
 			st := agentState{Name: cmpOr(c.meta.Name, c.meta.ID), ID: c.meta.ID, State: c.waitStateLocked(), Status: c.meta.Status, Result: c.meta.Result}
+			if boss {
+				st.Name, st.Title = "", c.meta.Title
+			}
 			last := c.lastText
 			if last == "" {
 				last = c.lastAssistantTextLocked()
@@ -1023,16 +1109,19 @@ func (s *server) waitAgents(ctx context.Context, task *thread, names []string, a
 		case <-tick.C:
 		}
 	}
-	head := fmt.Sprintf("All %d agents are done or waiting (%s).", len(states), time.Since(start).Round(time.Second))
+	head := fmt.Sprintf("All %d %ss are done or waiting (%s).", len(states), noun, time.Since(start).Round(time.Second))
 	switch {
 	case timedOut:
-		head = fmt.Sprintf("Timed out after %s; some agents are still working. Call wait_agents again to keep waiting.", timeout)
+		head = fmt.Sprintf("Timed out after %s; some %ss are still working. Call wait_agents again to keep waiting.", timeout, noun)
 	case anyOne && len(states) > 1:
-		head = fmt.Sprintf("An agent is done or waiting (%s).", time.Since(start).Round(time.Second))
+		head = fmt.Sprintf("%s is done or waiting (%s).", map[string]string{"agent": "An agent", "thread": "A thread"}[noun], time.Since(start).Round(time.Second))
 	}
 	b, _ := json.MarshalIndent(states, "", " ")
-	return head + " States: done (ended its turn), needs_input (asked something), failed, asleep, removed, working.\n" + string(b) +
-		"\nread_thread has an agent's full transcript; link one for the user as [name](rux:thread/" + task.meta.ID + "/NAME). task_results shows the results side by side.", nil
+	tail := "\nread_thread has an agent's full transcript; link one for the user as [name](rux:thread/" + task.meta.ID + "/NAME). task_results shows the results side by side."
+	if boss {
+		tail = "\nread_thread has a thread's full transcript; link one for the user as [title](rux:thread/ID)."
+	}
+	return head + " States: done (ended its turn), needs_input (asked something), failed, asleep, removed, working.\n" + string(b) + tail, nil
 }
 
 // reportResult records an agent's result on itself, and a note of it in its task's log.
@@ -1054,8 +1143,11 @@ func (s *server) reportResult(t *thread, res authapi.AgentResult) error {
 	t.appendLocked("rux", 0, evb)
 	s.rosterChanged(t)
 	parent, name, id := t.meta.Parent, cmpOr(t.meta.Name, t.meta.ID), t.meta.ID
+	m := t.meta
 	t.mu.Unlock()
-	if p := s.get(parent); p != nil {
+	// A task's log notes its agent's result. A manager's or the lead's thread isn't its agent: the
+	// result reaches it with the thread's next wake-up ("It reported its result: …").
+	if p := s.get(parent); p != nil && !s.isWorker(&m) {
 		p.event(ruxEv("rux_agent", "op", "result", "name", name, "id", id, "text", res.Summary))
 	}
 	return nil

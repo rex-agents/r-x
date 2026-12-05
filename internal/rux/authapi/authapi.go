@@ -147,7 +147,8 @@ type Placement struct {
 	Authority string `json:"authority,omitempty"` // pin to this authority
 }
 
-// SubAgentSummary is a sub-agent of a thread.
+// SubAgentSummary is a thread another thread started, in brief: a task's agent (ThreadSummary.SubAgents),
+// or a manager's or the lead's thread (ThreadSummary.StartedThreads).
 type SubAgentSummary struct {
 	ID     string `json:"id"`
 	Name   string `json:"name,omitempty"`
@@ -314,13 +315,26 @@ type ThreadSummary struct {
 	Branch  string `json:"branch,omitempty"`
 	Title   string `json:"title"`
 	// Status is the thread's status, or "archived" for an archived thread.
-	Status    string            `json:"status"`
-	Archived  bool              `json:"archived,omitempty"`
-	Authority string            `json:"authority"`
-	Guest     string            `json:"guest,omitempty"`
-	Placement Placement         `json:"placement"`
+	Status    string    `json:"status"`
+	Archived  bool      `json:"archived,omitempty"`
+	Authority string    `json:"authority"`
+	Guest     string    `json:"guest,omitempty"`
+	Placement Placement `json:"placement"`
+	// SubAgents are the threads it started: a task's agents. Deprecated for a project's manager and
+	// the lead, whose threads it still lists for one release: use StartedThreads.
 	SubAgents []SubAgentSummary `json:"subagents"`
-	// Parent is the thread that started this one as a sub-agent, on ParentAuthority.
+	// StartedThreads are the threads a project's manager or the lead started: threads of their
+	// own in their projects (each with StartedBy and Worker set), never its agents or sub-agents.
+	StartedThreads []SubAgentSummary `json:"started_threads,omitempty"`
+	// StartedBy is the thread that started this one, on StartedByAuthority: a task, whose agent it
+	// is, or a project's manager or the lead, when Worker is set.
+	StartedBy          string `json:"started_by,omitempty"`
+	StartedByAuthority string `json:"started_by_authority,omitempty"`
+	// Worker: a project's manager or the lead started it. It's a project thread of its own, linked
+	// as rux:thread/ID, not an agent of the thread that started it.
+	Worker bool `json:"worker,omitempty"`
+	// Parent and ParentAuthority are StartedBy and StartedByAuthority. Deprecated for a worker: they
+	// stay set for one release; from then on only a task's agents have them.
 	Parent          string  `json:"parent,omitempty"`
 	ParentAuthority string  `json:"parent_authority,omitempty"`
 	Cost            float64 `json:"cost"`
@@ -355,7 +369,7 @@ type ThreadSummary struct {
 	Result *AgentResult   `json:"result,omitempty"`
 	Step   string         `json:"step,omitempty"`   // as AgentSummary.Step
 	Tokens int64          `json:"tokens,omitempty"` // as AgentSummary.Tokens
-	Agents []AgentSummary `json:"agents,omitempty"` // a task's agents, oldest first: the threads it started
+	Agents []AgentSummary `json:"agents,omitempty"` // a task's agents, oldest first; never a manager's or the lead's threads
 	// Usage is its model use as the proxy metered it (as AgentSummary.Usage).
 	Usage *Usage `json:"usage,omitempty"`
 	// Health is set when something keeps the thread from working normally: its files can't be

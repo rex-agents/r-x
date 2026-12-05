@@ -14,8 +14,11 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -65,6 +68,7 @@ func (s *server) startQuorum(ctx context.Context, o quorumOptions) error {
 		mux := http.NewServeMux()
 		mux.Handle("/quorum/", node.Handler())
 		mux.HandleFunc("/quorum/proxy/", s.handleQuorumProxy)
+		mux.HandleFunc("/quorum/act/", s.handleQuorumAct)
 		mux.HandleFunc("POST /quorum/wake", s.handleQuorumWake)
 		mux.HandleFunc("POST /quorum/push", s.handleQuorumPush)
 		mux.HandleFunc("POST /quorum/mcp", s.handleQuorumMCP)
@@ -343,11 +347,26 @@ func (s *server) ownerOf(ctx context.Context, id string) string {
 }
 
 func (s *server) proxyTo(owner string, w http.ResponseWriter, r *http.Request) {
+	prefix, term := "/quorum/proxy", uint64(0)
 	if r.Method != http.MethodGet {
 		// The owning authority serves other members its threads to read, not to act on: a
-		// member's request can't carry its owner's say-so.
-		httpErr(w, 403, fmt.Sprintf("this runs on authority %s, which other authorities of the pack can read but not act on. Open rux on %s to do that", owner, owner))
-		return
+		// member's request can't carry its owner's say-so. The pack leader's can (leaderActAllowed,
+		// handleQuorumAct): the owner takes it from the leader it follows, in the leader's term.
+		if s.node == nil || !leaderActAllowed(r.Method, r.URL.Path) || !s.node.IsLeader() {
+			httpErr(w, 403, s.actElsewhere(owner))
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		t, err := s.node.LeaderTerm(ctx)
+		cancel()
+		if err != nil {
+			httpErr(w, 503, fmt.Sprintf("this authority couldn't confirm it still leads the pack (%v), so it doesn't act on authority %s's thread; try again", err, owner))
+			return
+		}
+		ctx, cancel = context.WithTimeout(r.Context(), leaderActTimeout)
+		defer cancel()
+		r = r.WithContext(ctx)
+		prefix, term = "/quorum/act", t
 	}
 	base, ok := s.node.MemberURL(owner)
 	if !ok {
@@ -363,16 +382,19 @@ func (s *server) proxyTo(owner string, w http.ResponseWriter, r *http.Request) {
 		ModifyResponse: proxiedResponse,
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
-			pr.Out.URL.Path = "/quorum/proxy" + r.URL.Path
+			pr.Out.URL.Path = prefix + r.URL.Path
 			pr.Out.URL.RawPath = ""
 			pr.Out.URL.RawQuery = r.URL.RawQuery
 			for k := range pr.Out.Header {
-				if strings.HasPrefix(k, "Tailscale-") || k == "Cookie" {
+				if strings.HasPrefix(k, "Tailscale-") || k == "Cookie" || k == quorum.LeaderTermHeader {
 					pr.Out.Header.Del(k)
 				}
 			}
 			for k, v := range s.node.AuthHeader() {
 				pr.Out.Header[k] = v
+			}
+			if term > 0 {
+				pr.Out.Header.Set(quorum.LeaderTermHeader, strconv.FormatUint(term, 10))
 			}
 		},
 		FlushInterval: -1,
@@ -434,6 +456,161 @@ func quorumProxyAllowed(method, path string) bool {
 		}
 	}
 	return false
+}
+
+// ---- the pack leader acts on a member's thread ----
+
+// leaderActTimeout bounds an action the leader forwards to a thread's authority, so a member
+// that's down or unreachable gets a clear error instead of a request that hangs.
+var leaderActTimeout = 15 * time.Second
+
+// leaderActRoutes are the actions the pack leader may take, for its user, on a thread another
+// member runs: what the web app, the TUI and a manager's or the lead's tools do to a thread.
+// Not sharing (it grants a person access on the owner), feedback, reviews, native sessions or
+// deleting an archived thread for good: those stay on the owning authority.
+var leaderActRoutes = []struct {
+	method string
+	re     *regexp.Regexp
+}{
+	{"POST", regexp.MustCompile(`^/api/threads/[^/]+/(messages|interrupt|wake|sleep|restart|budget|decision|archive|destroy|settings|agents/interrupt)$`)},
+	{"POST", regexp.MustCompile(`^/api/threads/[^/]+/ui/[^/]+/answer$`)},
+	{"PUT", regexp.MustCompile(`^/api/threads/[^/]+/view$`)},
+}
+
+func leaderActAllowed(method, path string) bool {
+	for _, a := range leaderActRoutes {
+		if a.method == method && a.re.MatchString(path) {
+			return true
+		}
+	}
+	return false
+}
+
+// actElsewhere is the refusal a member that isn't the leader gives for an action on another
+// authority's thread.
+func (s *server) actElsewhere(owner string) string {
+	leader := ""
+	if s.node != nil {
+		leader, _ = s.node.Leader()
+	}
+	if leader == "" || leader == owner {
+		return fmt.Sprintf("this runs on authority %s, which other authorities of the pack can read but not act on. Open rux on %s to do that", owner, owner)
+	}
+	return fmt.Sprintf("this runs on authority %s, which other authorities of the pack can read but not act on. Open rux on %s, or on the pack leader %s, to do that", owner, owner, leader)
+}
+
+// leaderAct is one action the pack leader took on a thread here, as the audit records it.
+type leaderAct struct {
+	Time   time.Time `json:"time"`
+	Leader string    `json:"leader"` // the member that sent it
+	Term   uint64    `json:"term"`
+	Thread string    `json:"thread"`
+	Action string    `json:"action"` // "POST /api/threads/ID/archive", or "mcp remove_thread"
+	As     string    `json:"as,omitempty"`
+	Status int       `json:"status,omitempty"` // the HTTP status it got
+	Error  string    `json:"error,omitempty"`
+}
+
+// auditLeaderAct appends an action the leader took, or tried, to quorum-leader-acts.jsonl in the
+// data dir, and logs it.
+func (s *server) auditLeaderAct(a leaderAct) {
+	a.Time = time.Now().UTC()
+	log.Printf("pack leader %s (term %d): %s on thread %s: %d %s", a.Leader, a.Term, a.Action, a.Thread, a.Status, a.Error)
+	s.actsMu.Lock()
+	defer s.actsMu.Unlock()
+	f, err := os.OpenFile(filepath.Join(s.dataDir, "quorum-leader-acts.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		log.Printf("audit of the pack leader's actions: %v", err)
+		return
+	}
+	defer f.Close()
+	b, _ := json.Marshal(a)
+	f.Write(append(b, '\n'))
+}
+
+// leaderFrom authenticates a request for the pack leader's user: the leader's own member
+// credential, and the term it leads in, as this authority's raft sees it.
+func (s *server) leaderFrom(r *http.Request) (from string, term uint64, code int, err error) {
+	from, ok := s.node.Authenticate(r)
+	if !ok {
+		return "", 0, 401, errors.New("unauthorized")
+	}
+	term, perr := strconv.ParseUint(r.Header.Get(quorum.LeaderTermHeader), 10, 64)
+	if perr != nil || term == 0 {
+		return from, 0, 403, fmt.Errorf("authority %s lets other authorities read its threads; only the pack leader acts on them, in its term", s.authName())
+	}
+	if err := s.node.CheckLeader(from, term); err != nil {
+		return from, term, 403, fmt.Errorf("authority %s takes actions on its threads only from the current pack leader: %v", s.authName(), err)
+	}
+	return from, term, 0, nil
+}
+
+// statusRecorder notes the status a handler answered with.
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusRecorder) WriteHeader(code int) {
+	if w.status == 0 {
+		w.status = code
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusRecorder) Write(b []byte) (int, error) {
+	if w.status == 0 {
+		w.status = 200
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+func (w *statusRecorder) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+// handleQuorumAct carries out an action the pack leader sends for its user on one of this
+// authority's threads: authenticated with the leader's own member credential, in the term it
+// leads in, on a route leaderActRoutes allows, for a thread that runs here. Each is audited.
+func (s *server) handleQuorumAct(w http.ResponseWriter, r *http.Request) {
+	if s.node == nil {
+		http.NotFound(w, r)
+		return
+	}
+	path := strings.TrimPrefix(r.URL.Path, "/quorum/act")
+	m := threadPath.FindStringSubmatch(path)
+	from, term, code, err := s.leaderFrom(r)
+	if code == 401 {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	act := leaderAct{Leader: from, Term: term, Action: r.Method + " " + path}
+	if m != nil {
+		act.Thread = m[1]
+	}
+	if err == nil && (m == nil || !leaderActAllowed(r.Method, path)) {
+		code, err = 403, fmt.Errorf("authority %s doesn't take that action from the pack leader; open rux on %s to do it", s.authName(), s.authName())
+	}
+	if err == nil && s.get(m[1]) == nil {
+		code, err = 404, errors.New("no such thread on authority "+s.authName())
+	}
+	if err != nil {
+		act.Status, act.Error = code, err.Error()
+		s.auditLeaderAct(act)
+		httpErr(w, code, err.Error())
+		return
+	}
+	r2 := r.Clone(r.Context())
+	r2.URL.Path, r2.URL.RawPath = path, ""
+	r2.RequestURI = ""
+	r2.Header.Del("Authorization")
+	r2.Header.Del(quorum.LeaderTermHeader)
+	rec := &statusRecorder{ResponseWriter: w}
+	s.inner.ServeHTTP(rec, r2)
+	act.Status = cmp.Or(rec.status, 200)
+	s.auditLeaderAct(act)
 }
 
 // handleQuorumProxy serves a member's proxied read of one of this authority's threads.
@@ -673,6 +850,11 @@ func (s *server) wakeParent(parent, authority, text string) {
 
 // quorumCall posts JSON to another authority's endpoint on the quorum listener.
 func (s *server) quorumCall(ctx context.Context, authority, path string, in, out any) error {
+	return s.quorumCallHeader(ctx, authority, path, in, out, nil)
+}
+
+// quorumCallHeader is quorumCall with extra request headers.
+func (s *server) quorumCallHeader(ctx context.Context, authority, path string, in, out any, hdr http.Header) error {
 	base, ok := s.node.MemberURL(authority)
 	if !ok {
 		return fmt.Errorf("no route to authority %s", authority)
@@ -683,6 +865,9 @@ func (s *server) quorumCall(ctx context.Context, authority, path string, in, out
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	for k, v := range hdr {
+		req.Header[k] = v
+	}
 	for k, v := range s.node.AuthHeader() {
 		req.Header[k] = v
 	}
@@ -693,6 +878,10 @@ func (s *server) quorumCall(ctx context.Context, authority, path string, in, out
 	defer resp.Body.Close()
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
 	if resp.StatusCode/100 != 2 {
+		var e struct{ Error string }
+		if json.Unmarshal(data, &e) == nil && e.Error != "" {
+			return errors.New(e.Error)
+		}
 		return fmt.Errorf("%s: %s", resp.Status, strings.TrimSpace(string(data)))
 	}
 	if out != nil {
@@ -760,8 +949,9 @@ func (s *server) hasRemoteAgentOn(parent *thread, authority string) bool {
 // that runs on another authority.
 var remoteTools = map[string]bool{"send_message": true, "read_thread": true, "view_file": true, "interrupt_thread": true, "remove_thread": true}
 
-// handleQuorumMCP runs one of those tools for a parent on another authority, on this
-// authority's sub-agent of that parent.
+// handleQuorumMCP runs one of those tools for a thread on another authority: for a parent on
+// this authority's sub-agent of that parent; or, from the pack leader in its term, for its
+// project's manager or its lead (as) on a thread here in that one's scope, audited.
 func (s *server) handleQuorumMCP(w http.ResponseWriter, r *http.Request) {
 	from, ok := s.node.Authenticate(r)
 	if !ok {
@@ -773,18 +963,56 @@ func (s *server) handleQuorumMCP(w http.ResponseWriter, r *http.Request) {
 		Name      string
 		Arguments json.RawMessage
 		ThreadID  string `json:"thread_id"`
+		As        string // "manager" or "lead": the leader's manager or lead, not a parent
+		Project   string // the manager's project
 	}
 	if json.NewDecoder(io.LimitReader(r.Body, 8<<20)).Decode(&req) != nil || !remoteTools[req.Name] {
 		httpErr(w, 400, "bad request")
 		return
 	}
 	child := s.get(req.ThreadID)
+	var parent *thread
+	if req.As != "" {
+		_, term, code, err := s.leaderFrom(r)
+		act := leaderAct{Leader: from, Term: term, Thread: req.ThreadID, Action: "mcp " + req.Name, As: strings.TrimSpace(req.As + " " + req.Project)}
+		if err == nil && req.As != "manager" && req.As != "lead" {
+			code, err = 400, errors.New("bad request")
+		}
+		if err == nil && child == nil {
+			code, err = 404, errors.New("no such thread on authority "+s.authName())
+		}
+		if err != nil {
+			act.Status, act.Error = code, err.Error()
+			s.auditLeaderAct(act)
+			if code == 401 {
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
+			}
+			httpErr(w, code, err.Error())
+			return
+		}
+		// The boss lives on the leader: act for it with a stand-in that has its kind and project,
+		// so the tool's own scope check (inScope) applies here as it does there.
+		parent = &thread{meta: threadMeta{ID: req.Parent, Kind: req.As, Project: req.Project}, authority: from}
+		content, err := s.callManagerTool(parent, req.Name, req.Arguments)
+		act.Status = 200
+		if err != nil {
+			act.Error = err.Error()
+		}
+		s.auditLeaderAct(act)
+		if err != nil {
+			writeJSONResp(w, 200, map[string]any{"error": err.Error()})
+			return
+		}
+		writeJSONResp(w, 200, map[string]any{"content": content})
+		return
+	}
 	if child == nil || child.meta.Parent != req.Parent || child.meta.ParentAuthority != from {
 		httpErr(w, 404, "no such sub-agent")
 		return
 	}
 	// The parent lives elsewhere: act for it with a stand-in that only has its id.
-	parent := &thread{meta: threadMeta{ID: req.Parent, Project: child.meta.Project}, authority: from}
+	parent = &thread{meta: threadMeta{ID: req.Parent, Project: child.meta.Project}, authority: from}
 	content, err := s.callManagerTool(parent, req.Name, req.Arguments)
 	if err != nil {
 		writeJSONResp(w, 200, map[string]any{"error": err.Error()})
@@ -793,16 +1021,83 @@ func (s *server) handleQuorumMCP(w http.ResponseWriter, r *http.Request) {
 	writeJSONResp(w, 200, map[string]any{"content": content})
 }
 
+// remoteToolTimeout bounds a tool call on another authority: one that's down or unreachable gets
+// a clear error rather than a call that hangs.
+var remoteToolTimeout = 15 * time.Second
+
 // callRemoteTool runs a tool on a sub-agent's authority.
 func (s *server) callRemoteTool(owner string, parent *thread, name string, raw json.RawMessage, id string) ([]any, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	return s.remoteTool(owner, map[string]any{"parent": parent.meta.ID, "name": name, "arguments": raw, "thread_id": id}, 0)
+}
+
+// callLeaderTool runs a tool of this authority's manager or lead on a thread another member
+// runs, in its scope. Only the pack leader does: the owner checks the term it sends.
+func (s *server) callLeaderTool(owner string, boss *thread, name string, raw json.RawMessage, id string) ([]any, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	term, err := s.node.LeaderTerm(ctx)
+	cancel()
+	if err != nil {
+		return nil, fmt.Errorf("thread %s runs on authority %s, and this authority couldn't confirm it still leads the pack (%v); try again", id, owner, err)
+	}
+	return s.remoteTool(owner, map[string]any{"parent": boss.meta.ID, "name": name, "arguments": raw, "thread_id": id,
+		"as": boss.meta.Kind, "project": boss.meta.Project}, term)
+}
+
+// remoteInScope finds a thread another member runs that boss (a project's manager or the lead)
+// manages: the same scope inScope gives it here. On the pack leader it's the authority to call;
+// on another member, an error that says where to act on it instead.
+func (s *server) remoteInScope(boss *thread, id string) (owner string, err error) {
+	kind := boss.view().Kind
+	if (kind != "manager" && kind != "lead") || s.node == nil || !s.node.InPack() {
+		return "", nil
+	}
+	pack, perr := s.packSource().Pack(context.Background())
+	if perr != nil {
+		return "", nil
+	}
+	for _, a := range pack.Authorities {
+		if a.Name == s.authName() {
+			continue
+		}
+		for _, t := range a.Threads {
+			if t.ID != id {
+				continue
+			}
+			in := t.Kind != "lead" && t.Kind != authapi.LeadPastKind
+			if kind == "manager" {
+				in = t.Kind == "" && t.Project == boss.view().Project
+			}
+			if !in {
+				return "", nil
+			}
+			if !s.node.IsLeader() {
+				leader, _ := s.node.Leader()
+				return "", fmt.Errorf("thread %s runs on authority %s. Only %s, or the pack leader (%s), acts on another authority's threads; ask the user to act on it there",
+					id, a.Name, a.Name, cmpOr(leader, "none right now"))
+			}
+			return a.Name, nil
+		}
+	}
+	return "", nil
+}
+
+// remoteTool posts a tool call to owner's /quorum/mcp, with the leader's term when it's set.
+func (s *server) remoteTool(owner string, in map[string]any, term uint64) ([]any, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), remoteToolTimeout)
 	defer cancel()
 	var out struct {
 		Content []any
 		Error   string
 	}
-	err := s.quorumCall(ctx, owner, "/quorum/mcp", map[string]any{"parent": parent.meta.ID, "name": name, "arguments": raw, "thread_id": id}, &out)
-	if err != nil {
+	var hdr http.Header
+	if term > 0 {
+		hdr = http.Header{quorum.LeaderTermHeader: {strconv.FormatUint(term, 10)}}
+	}
+	if err := s.quorumCallHeader(ctx, owner, "/quorum/mcp", in, &out, hdr); err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			base, _ := s.node.MemberURL(owner)
+			return nil, fmt.Errorf("authority %s didn't answer within %s at its quorum address %s: it may be down, or unreachable from %s", owner, remoteToolTimeout, base, s.authName())
+		}
 		return nil, fmt.Errorf("authority %s: %v", owner, err)
 	}
 	if out.Error != "" {

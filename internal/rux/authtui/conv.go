@@ -41,6 +41,19 @@ type convSource struct {
 
 	brand string               // the authority's name
 	logo  func(float64) string // an animated logo; nil for none
+
+	// here is the authority the client is attached to, and leader the pack's leader: a thread on
+	// another authority is read-only here unless here leads the pack (docs/rux/quorum.md).
+	here, leader string
+}
+
+// elsewhere is the authority t runs on when this client can only read it there: it isn't here,
+// and here isn't the pack leader, which acts on any member's threads.
+func (s convSource) elsewhere() string {
+	if s.t == nil || s.t.Authority == "" || s.here == "" || s.t.Authority == s.here || s.leader == s.here {
+		return ""
+	}
+	return s.t.Authority
 }
 
 // subOf is t's sub-agent id, or nil.
@@ -142,6 +155,14 @@ func buildConv(s convSource) chatview.Conv {
 		c.ReadOnly = true
 		c.Placeholder = "an earlier day's lead session · today's lead takes messages"
 		c.Left = stText.Render(cmpOr(s.brand, "lead")) + stDim.Render(" · an earlier day")
+	case s.elsewhere() != "": // another authority's thread, and this one doesn't lead the pack
+		where := s.elsewhere()
+		c.ReadOnly = true
+		c.Placeholder = "runs on " + where + " · read-only here: act on it on " + where
+		if s.leader != "" && s.leader != where {
+			c.Placeholder += " or on the pack leader, " + s.leader
+		}
+		c.Left = stText.Render(transcript.Truncate(cmpOr(t.Title, t.ID), 40)) + stDim.Render(" on "+where)
 	case lead:
 		c.Placeholder = "Talk to " + name
 		c.Left = stText.Render(cmpOr(s.brand, "lead"))
@@ -151,7 +172,7 @@ func buildConv(s convSource) chatview.Conv {
 	case t != nil && len(t.Agents) > 0: // a task: its orchestrator, or one agent with @name
 		c.Placeholder = "Message the orchestrator · @name text messages one agent"
 		c.Left = stDim.Render("to ") + stAccent.Render("orchestrator") + stFaint.Render("  (@name: one agent)")
-	case t != nil && t.Name != "" && t.Parent != "": // a task's agent
+	case t != nil && t.Name != "" && t.Parent != "" && !t.Worker: // a task's agent (a manager's or the lead's thread is no agent)
 		c.Placeholder = "Message " + t.Name + " · it reads it when its step ends"
 		c.Left = stDim.Render("to ") + fg(engineColor(engineKind(t.Engine, t.Model))).Render(t.Name)
 	default:

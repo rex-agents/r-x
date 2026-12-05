@@ -266,7 +266,8 @@ func pushRoute(m *threadMeta) string {
 }
 
 // pushDirectMeta says whether the user talks to this agent directly: the lead, a project's
-// manager, or a thread nobody else started. A sub-agent's turns are its parent's business.
+// manager, or a thread nobody else started. A thread another started (a task's agent, a
+// manager's or the lead's worker) reports to that thread, which tells the user.
 func pushDirectMeta(m *threadMeta) bool {
 	switch publicKind(m) {
 	case "lead", "manager":

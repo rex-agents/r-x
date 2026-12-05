@@ -15,7 +15,7 @@ branch needs to change here must be called out in its report.
 | **host** | A machine (Mac or Linux) that can start rox guests. |
 | **authority** | The rux daemon on a host (`rux authority`, evolved from `rux serve`). Owns that host's threads, sub-agents, guests and its local vault access. |
 | **thread** | A project agent that manages sub-agents (previously "lead"; in `rux serve`, threads and managers). Runs in a rox guest by default. |
-| **sub-agent** | A worker a thread starts. Always in a rox guest unless the user opts out. |
+| **sub-agent** | An agent a thread runs inside its own work: one its engine spawns in-process, or a task's agent. A thread a project's manager or the lead starts is a thread of its own (a worker), not a sub-agent. |
 | **quorum / pack** | Authorities joined together. |
 | **pack leader** | The authority that aggregates the pack's hosts and workloads, and places new work. |
 | **vault host** | The authority whose rix serves credentials to the pack (default: the pack leader at quorum creation). |
