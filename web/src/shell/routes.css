@@ -13,35 +13,49 @@
 .route-nav { flex: none; display: flex; align-items: center; gap: 4px; min-height: var(--bar, 44px); padding: 0 8px; border-bottom: 1px solid var(--separator, var(--border)); background: var(--bg); }
 .route-nav strong { flex: 1; text-align: center; margin-right: 44px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* Dialogs size by intent: fit, wide, full. */
-.hig-modal.route-modal[data-kind="formSheet"][data-size="fit"] { height: auto; max-height: min(640px, 100%); width: min(460px, 100%); }
-.hig-modal.route-modal[data-kind="formSheet"][data-size="wide"] { width: min(720px, 100%); height: min(720px, 100%); }
-.hig-modal.route-modal[data-presentation="card"] { width: min(360px, 100%); height: auto; max-height: 86dvh; }
-.hig-modal.route-modal[data-kind="sheet"] { max-height: 92dvh; }
-.hig-modal.route-modal .hig-sheet-content > * { min-height: 0; }
+/* Overlays (Overlays.tsx) draw dialogs, sheets and drawers in the shared frame (ds/overlay.css:
+   scrim, radius 20, route tag, footer bar); these are the route-specific placements. */
+.route-frame-dialog { outline: none; display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.ov-frame.route-modal[data-presentation="card"] { width: min(360px, 100%); }
 
-/* Drawers slide in from an edge of the workspace. */
-.route-drawer-overlay { position: fixed; inset: 0; z-index: 1000; background: rgb(0 0 0 / .24); display: flex; justify-content: flex-end; }
+/* Drawers slide in from an edge of the workspace, over the same scrim. */
+.route-drawer-overlay {
+  position: fixed; inset: 0; z-index: 1000; display: flex; justify-content: flex-end;
+  background: var(--scrim); backdrop-filter: blur(var(--scrim-blur)); -webkit-backdrop-filter: blur(var(--scrim-blur));
+}
 .route-drawer-overlay:has(.route-drawer[data-anchor="start"]) { justify-content: flex-start; }
-.route-drawer { outline: none; height: 100%; width: min(380px, 92vw); background: var(--bg-elevated, var(--surface)); color: var(--label, var(--text)); border-left: 1px solid var(--separator, var(--border)); box-shadow: var(--shadow-2); display: flex; flex-direction: column; }
-.route-drawer[data-anchor="start"] { border-left: 0; border-right: 1px solid var(--separator, var(--border)); }
+.route-drawer {
+  outline: none; height: 100%; width: min(380px, 92vw); display: flex; flex-direction: column; box-sizing: border-box;
+  background: var(--bg-elevated, var(--surface)); color: var(--text); border-left: 1px solid var(--border); box-shadow: var(--shadow-sheet);
+}
+.route-drawer[data-anchor="start"] { border-left: 0; border-right: 1px solid var(--border); }
 .route-drawer[data-size="wide"] { width: min(560px, 96vw); }
 .route-drawer[data-entering] { animation: route-drawer-in calc(var(--dur, 180ms) * 1.8) var(--ease, ease-out); }
 .route-drawer[data-anchor="start"][data-entering] { animation-name: route-drawer-in-start; }
 @keyframes route-drawer-in { from { transform: translateX(100%); } }
 @keyframes route-drawer-in-start { from { transform: translateX(-100%); } }
 
-/* Popovers and menus sit next to what was pressed. */
+/* Popovers and menus sit next to what was pressed: the popover material, radius 14, items radius 9. */
 .route-anchor { position: fixed; pointer-events: none; visibility: hidden; }
-.route-menu { min-width: 200px; max-width: min(320px, calc(100vw - 24px)); border: 1px solid var(--separator, var(--border)); border-radius: var(--radius-lg, 10px); box-shadow: var(--shadow-2); outline: none; overflow: hidden; }
-.route-menu-body { padding: 4px; }
-.route-menu-body .ds-button, .route-action-group .ds-button { width: 100%; justify-content: flex-start; }
+.route-popover, .route-menu {
+  outline: none; overflow: hidden; border: 1px solid var(--border); border-radius: 14px; color: var(--text);
+  background: var(--material-popover); box-shadow: var(--shadow-popover);
+  backdrop-filter: blur(var(--material-popover-blur)); -webkit-backdrop-filter: blur(var(--material-popover-blur));
+}
+.route-popover { width: min(380px, calc(100vw - 24px)); max-height: min(560px, 80vh); display: flex; flex-direction: column; }
+.route-menu { min-width: 200px; max-width: min(320px, calc(100vw - 24px)); }
+.route-popover[data-entering], .route-menu[data-entering] { animation: motion-toast-in 180ms cubic-bezier(.2, .8, .2, 1); }
+.route-popover-dialog { outline: none; display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+.route-popover-head { display: flex; align-items: center; gap: 8px; padding: 10px 8px 4px 16px; }
+.route-popover-title { flex: 1; margin: 0; font-size: 15px; font-weight: 600; }
+.route-popover-body { padding: 6px 14px 14px; }
+.route-menu-body { padding: 6px; }
+.route-menu-body .ds-button, .route-action-group .ds-button { width: 100%; justify-content: flex-start; border-radius: 9px; }
 
-/* Toasts: workspace news. Phones get a banner at the top. */
-.toast.route-toast { right: auto; left: 16px; } /* the app's own toasts stay on the right */
-.toast.route-banner { top: max(8px, var(--safe-top, 0px)); left: 8px; right: 8px; bottom: auto; width: auto; }
-
-.route-decision .hig-alert-button { display: flex; align-items: center; justify-content: center; gap: 8px; }
-.route-key { font: 500 11px/1 var(--font-mono); padding: 2px 5px; border-radius: 4px; background: var(--fill-tertiary, rgb(127 127 127 / .2)); color: var(--label, var(--text)); }
+/* Toasts: workspace news, bottom left (the lead's corner is bottom right). Phones: a top banner. */
+.route-toast { position: fixed; z-index: 900; left: 16px; bottom: 16px; width: min(340px, calc(100vw - 32px)); }
+.route-toast.route-banner { top: max(8px, var(--safe-top, 0px)); left: 8px; right: 8px; bottom: auto; width: auto; }
+.route-toast.route-banner .sys-note { width: 100%; }
 
 @media (prefers-reduced-motion: reduce) { .route-drawer[data-entering] { animation: none; } }
+

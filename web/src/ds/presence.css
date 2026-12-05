@@ -1,19 +1,20 @@
-/* The lead's presence kit (presence.tsx). The theme's --agent / --needs / --you win when set. */
-:root {
+/* The lead's presence kit (presence.tsx). The theme's --agent / --needs / --you win when set; the lead's
+   colors re-derive under any themed area ([data-mode]: a workspace, the lead's system layer). */
+:root, [data-mode] {
   --lead: var(--agent, #3EE0A0);
   --lead-ink: var(--agent-ink, #052B1C);
   --lead-text: var(--agent-text, var(--lead));
   --lead-needs: var(--needs, #F5B94A);
   --lead-you: var(--you, #8EA2FF);
 }
-:root[data-mode="light"] {
+:root[data-mode="light"], [data-mode="light"] {
   --lead: var(--agent, #1FC488);
   --lead-ink: var(--agent-ink, #03261A);
   --lead-text: var(--agent-text, #0B7A50);
   --lead-needs: var(--needs, #E59B12);
   --lead-you: var(--you, #3B4FD8);
 }
-:root {
+:root, [data-mode] {
   --lead-ring: color-mix(in srgb, var(--lead) 60%, transparent);
   --lead-soft: color-mix(in srgb, var(--lead) 14%, transparent);
   --lead-glow: 0 0 12px color-mix(in srgb, var(--lead) 60%, transparent);

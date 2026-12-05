@@ -25,6 +25,7 @@ import {
   CORNER_IDLE, disarm, firstDecision, freshMessage, isSwipeUp, leadPresence, leadThread, leakGeometry, leaveWindow,
   needsOf, shouldOpen, trackCorner, versionLine, type CornerTracker, type LeadThread,
 } from "./leadModel";
+import { useSystemTheme } from "./systemTheme";
 import "./lead.css";
 
 /** ⌘. on Apple platforms, Ctrl+. elsewhere: open or close your agent from anywhere. */
@@ -68,6 +69,7 @@ export function LeadCorner({ onPalette, onOpenBlock, onHome }: {
   const device = useDevice().device;
   const fine = useMedia("(hover: hover) and (pointer: fine)");
   const touch = !fine || device === "phone" || device === "tablet";
+  const system = useSystemTheme();
   const reduced = useReducedMotion();
   const { open, via } = useLeadOpen();
   const threads = useThreads().data as LeadThread[] | undefined;
@@ -131,7 +133,7 @@ export function LeadCorner({ onPalette, onOpenBlock, onHome }: {
 
   if (device === "tv") return null;
   return (
-    <div className="lead-layer" data-touch={touch || undefined} data-reduced={reduced || undefined}>
+    <div className="lead-layer" {...system} data-touch={touch || undefined} data-reduced={reduced || undefined}>
       <div ref={leak} className="lead-leak" aria-hidden="true" data-needs={needs.total > 0 || undefined} data-open={open || undefined} />
       <button type="button" className="lead-corner-key" onClick={() => openLead("key")} aria-keyshortcuts={shortcutAria(LEAD_SHORTCUT)}>
         <LeadDot state={presence.state} size={8} />Your agent <kbd className="ds-kbd">{formatShortcut(LEAD_SHORTCUT)}</kbd>
@@ -232,18 +234,20 @@ function LeadPopup({ via, lead, threads, presence, needsLabel, onPalette, onConv
           <LeadDot state={draft ? "listening" : presence.state} size={10} label={`Your agent: ${draft ? "listening" : presence.caption}`} />
           <b>Your agent</b>
           {here && <span className="lead-pop-here">· in {here}</span>}
+          <button type="button" className="lead-kbd lead-convo" onClick={onConversation} aria-label="The whole conversation" title="The whole conversation"><Icon name="chat" width={12} height={12} /></button>
           <button type="button" className="lead-kbd" onClick={onPalette} aria-label={`Open the full palette (${formatShortcut("mod+k")})`} aria-keyshortcuts={shortcutAria("mod+k")}>
             {via === "touch" ? <Icon name="search" width={12} height={12} /> : formatShortcut("mod+k")}
           </button>
         </div>
         {decision && <div className="lead-decision"><ThreadDecision thread={decision as DecisionThread} /></div>}
-        <div ref={scroller} className="lead-pop-talk" aria-label="Conversation with your agent" role="log">
+        {/* With a decision waiting, it is the popup's subject; the conversation is a press away. */}
+        {!decision && <div ref={scroller} className="lead-pop-talk" aria-label="Conversation with your agent" role="log">
           {talk.length ? talk.map((i) => i.kind === "user"
             ? <Bubble key={i.key} from="you">{i.text}</Bubble>
             : <Bubble key={i.key} from="agent" when={ago(i.ts)}>{i.kind === "assistant" ? i.text : ""}</Bubble>)
             : <p className="lead-pop-empty">{lead ? presence.caption : "Your agent works across every project. Today's starts with your first message."}</p>}
           {lead && presence.state === "thinking" && <span className="lead-pop-step"><LeadDot state="thinking" size={6} />{presence.caption}…</span>}
-        </div>
+        </div>}
         <form className="lead-pop-ask" onSubmit={(e) => { e.preventDefault(); send(); }}>
           <label htmlFor="lead-peek" className="sr-only">Ask your agent</label>
           <input id="lead-peek" ref={input} value={draft} onChange={(e) => setDraft(e.target.value)} autoComplete="off" placeholder="Ask your agent…" aria-invalid={!!err || undefined} aria-describedby={err ? "lead-peek-err" : undefined} />
@@ -254,7 +258,6 @@ function LeadPopup({ via, lead, threads, presence, needsLabel, onPalette, onConv
           {onHome && <button type="button" className="lead-home" onClick={onHome}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3.5" /></svg>Back to the void
           </button>}
-          <button type="button" className="lead-convo" onClick={onConversation}><Icon name="chat" width={14} height={14} />Conversation</button>
           {needsLabel && <button type="button" className="lead-needs" onClick={onPalette}><span aria-hidden="true" />{needsLabel}</button>}
         </div>
         <div className="lead-pop-foot">
