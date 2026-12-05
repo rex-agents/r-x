@@ -1,6 +1,6 @@
 # tui-next: one workspace spec, a terminal renderer, an agentic editor
 
-Status: plan, phase 1 in progress on branch `tui-next` (from `ui-next`).
+Status: phase 1 done on branch `tui-next` (from `ui-next`); see §6 for what follows.
 
 Today's TUI (`internal/rux/authtui`, Bubble Tea + lipgloss + bubblezone, ~14k lines) is
 hand-built: the days list, columns, the chat, the Rex pane, the monitor and settings are each
@@ -23,8 +23,8 @@ What's shared:
 | --- | --- | --- |
 | Block names, props (JSON Schema), icon names | `web/src/render/catalog.ts` (Zod) | `guide.json`, emitted by `web/scripts/emit-guide.mjs`, embedded in the binary (`internal/rux/web/next/guide.json`) |
 | The compose system prompt | `web/src/shell/compose.ts` `systemPrompt()` | `guide.json` `guide` (the exact text the browser sends) |
-| Document shape (theme, workspaces, layout, panels, adapt) | `web/src/shell/setup.ts` | Go types in `internal/rux/uispec`, checked by the server's existing `checkAgentWorkspaces` |
-| Spec validation | JSON Schema from Zod | `uispec.Schema` (the validator that was `next_validate.go`, moved so the server and the TUI share it) |
+| Document shape (theme, workspaces, layout, panels, adapt) | `web/src/shell/setup.ts` | Go types in `internal/rux/wsspec`, checked by the server's existing `checkAgentWorkspaces` |
+| Spec validation | JSON Schema from Zod | `wsspec.Schema` (the validator that was in `next_validate.go`, moved so the server and the TUI share it). The older `internal/rux/uispec` is the separate `rux ui` chat-card spec; tui-next reuses its expression evaluator ($state, $cond, …) |
 | Terminal rendering | new | `internal/rux/termui`, keyed by the same block names |
 
 Why not one Go source of truth that generates the Zod catalog:
@@ -162,7 +162,7 @@ the agent panel with the prompt and sends it), and the three state actions.
 elements across panels in layout order (the focused panel's frame is accent); arrows and
 `hjkl` inside lists, trees and tabs; `enter` activates; `esc` backs out (pops a stacked
 SplitView, closes the agent panel, leaves the composer); `1`-`9` jump to workspaces; `q` quits
-when no text input is focused. `ctrl+e` toggles the agent panel; `ctrl+z` / `ctrl+y` undo and
+when no text input is focused. `ctrl+e` toggles the design chat, `ctrl+r` refreshes; `ctrl+z` / `ctrl+y` undo and
 redo the workspace when no text input is focused.
 
 **Live data**: the TUI polls `GET /api/next/workspace?rev=N` (cheap: `unchanged` when nothing
@@ -172,31 +172,51 @@ the open Chat streams its thread's events over SSE, as today's TUI does.
 
 ## 4. The agentic editor in the terminal
 
-`ctrl+e` opens the **agent panel**: a drawer on the right (wide) or a full-screen sheet
-(compact) with the design conversation and a composer.
+`ctrl+e` opens the **design chat**: a drawer on the right (wide) or a full-screen sheet
+(compact) with the conversation and a composer box.
 
-1. The person writes a request ("make a review workspace with my PRs and the chat").
-2. The TUI builds the request exactly like `/next`: the system prompt is `guide.json`'s `guide`
-   (the browser's `systemPrompt()` verbatim), and the prompt is the current setup, the workspace
-   on screen and the scope rule (a Go port of `composePrompt`), plus a terminal note: "the
-   person is in the terminal UI, W×H cells; phone/tablet/desktop variants apply by size".
-3. It starts an async compose (`POST /api/next/compose {async: true}`, then polls
-   `GET /api/next/compose/{id}`), showing "composing…" with a spinner in the conversation.
-4. The answer is parsed and repaired in Go (a port of `parseSetup`: extract the JSON, drop
-   unknown blocks and bad props, fix layouts), checked with the server's own validator, and on
-   failure retried once with the problems, as the web does.
-5. It's applied by scope (a port of the web's `applyComposed`: workspace / all / bar) and
-   committed as a new version `by: "composer"`. The workspace re-renders at once, the summary
-   and any repairs appear in the conversation.
-6. Undo/redo/restore use `POST /api/next/workspace/move`; the panel lists the last versions.
+The composer runs **on the authority**, behind a client-neutral **design conversation API**
+(`internal/rux/next_design.go`). The TUI is a thin client of it, and the web app (and agents)
+can use the same API later. Before this, compose was a browser-side loop: the browser wrote
+the prompt, called `POST /api/next/compose`, repaired the answer and committed it. The server
+now does every step, so every client gets the same checks and the same history.
 
-**Coordination with PR #99** (`ui-next-hig-split`): #99 extends async compose with a
-conversation id (the design-chat drawer) and adds `rux workspace get/set/patch/undo/--dry-run`
-plus an agent skill. The agent panel is written against that API: when #99 lands, the panel
-passes its conversation id and shows the server-side conversation instead of its local log,
-and the same thread appears in the web's drawer. Until then it keeps the turns locally. Agents
-editing TUI workspaces from outside (a thread, the lead) use #99's `rux workspace` subcommands;
-tui-next adds nothing parallel, it just re-renders when the revision moves.
+```
+POST /api/next/design {prompt, conversation?, workspace?, client?: {kind, cols, rows, device}, agent?, model?}
+  → 202 {conversation}
+GET  /api/next/design/{id}  → {id, title, status: composing|idle, phase, turns: [{role, text, problems, version, scope, error}]}
+GET  /api/next/design       → the conversations, newest first
+```
+
+1. The person writes a request ("make a review workspace with my threads and the chat").
+2. The server appends it to the conversation and starts the compose agent in the background
+   (the existing `runComposeAgent`: `claude -p` or `codex exec` with no tools). The system prompt
+   is `guide.json`'s `guide` (the browser's `systemPrompt()` verbatim). The request is the current
+   setup, the workspace on screen and the scope rule (`wsspec.ComposePrompt`, a Go port of
+   `composePrompt`), plus a note about where the person is ("the terminal UI, 80×24, the phone
+   design applies; FileExplorer … show only as a card") and the conversation's last 6 turns.
+3. The answer is parsed and repaired (`wsspec.ParseSetup`, a port of `parseSetup`: extract the
+   JSON, drop unknown blocks and props the schemas reject, fix layouts). If it's unusable, the
+   server retries once with the problems, as the web does.
+4. It's applied by scope (`wsspec.ApplyComposed`, a port of the web's `applyComposed`:
+   workspace / all / bar) onto the version in use at that moment, and committed as a new version
+   `by: "composer"` (`who` is "terminal design chat"). The agent's turn records the summary, the
+   repairs and the version.
+5. The TUI polls the conversation and the workspace revision. The new version renders at once,
+   and the summary and repairs appear in the chat. `ctrl+z` / `ctrl+y` (or `/undo`, `/redo`) use
+   `POST /api/next/workspace/move`.
+
+Conversations persist under the authority's data directory (`next/design/ID.json`, newest 50,
+100 turns each). One request runs at a time per conversation (409 while composing).
+
+**`rux workspace` additions** (for agents editing workspaces outside the UI):
+`rux workspace design PROMPT [-w WORKSPACE] [--no-wait]` asks the composer through the same
+conversation API and prints its answer. `rux workspace set FILE --dry-run` runs the server's
+checks without applying them. Like `set`, only the lead may use them.
+
+**History**: an earlier draft of this plan built on a design-chat drawer and conversation API from
+PR #99. That work was withdrawn, so tui-next builds the conversation API itself, server-side
+and client-neutral. The web's drawer can adopt it without changing the server.
 
 ## 5. Default workspaces (today's TUI, rebuilt)
 
@@ -216,18 +236,20 @@ The Today workspace is shaped so it also renders in `/next` (it's a valid catalo
 
 ## 6. Phases
 
-1. **Phase 1 (first PR, into `ui-next`)**: `uispec` (shared types and validator, moved from
+1. **Phase 1 (first PR, into `ui-next`)**: `wsspec` (shared types and validator, moved from
    `next_validate.go`), `termui` renderer core with ~20 components and degradation, theme →
    terminal colors with 16/256/truecolor, size classes, layout tiling; rendering any `/next`
-   workspace; the agent panel driving async compose with live updates and undo/redo; the
-   Today default workspace (ThreadList + Chat + ThreadInfo). Behind `rux tui-next` (and
+   workspace; the server-side design conversation API, `rux workspace design` and
+   `set --dry-run`; the design chat driving it with live updates and undo/redo; the Today and
+   Tree default workspaces (ThreadList + Chat + ThreadInfo, ThreadTree + Chat). Behind `rux tui-next` (and
    `rux --next`). Golden tests at 80×24 and 160×48, validation tests.
 2. **Phase 2**: the remaining live blocks (HostMonitor, Pulse, Usage, ActivityChart, HostCharts,
    WorkspaceHistory, NewThread, LeadChat), the other default workspaces (Projects, Monitor,
    Tree, Settings), today's TUI features that aren't blocks yet (Rex pane, decisions, agent links,
-   the native hand-off) as blocks, and switching to #99's conversation API.
+   the native hand-off) as blocks, and the web drawer adopting the design conversation API.
 3. **Phase 3**: a `terminal` device in `adapt` (web + validator), terminal-specific agent hints in
-   the catalog guide, theme presets in `guide.json`, `--paint` backgrounds.
+   the catalog guide, theme presets in `guide.json`, `--paint` backgrounds. Mouse: clicking
+   rows, tabs and buttons (zones are in place for the chat already); scrolling long Stacks.
 4. **Phase 4**: FileExplorer / CodeEditor / Terminal in the terminal (a pty pane), drag-resizing
    splits with the mouse, saving the terminal's arrangement (sizes) per workspace.
 5. **Parity**: when the default workspaces cover every fixed screen, bare `rux` opens tui-next and
