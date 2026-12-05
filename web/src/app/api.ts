@@ -273,8 +273,30 @@ export type ComposeAgent = { id: string; name: string; available: boolean };
 
 export const listAgents = () => getJSON<{ agents: ComposeAgent[] }>("/api/next/agents").then((r) => r.agents);
 
-export const composeWithAgent = (req: { agent: string; system: string; prompt: string; model?: string }) =>
-  postJSON<{ text: string }>("/api/next/compose", req).then((r) => r.text);
+/** Runs the compose agent. It starts an async run and polls it in short requests, so a proxy on
+ *  the way (a review link, tailscale serve, a phone network) never holds a request open for the
+ *  agent's 20-90 seconds and gives up with a 502. An older rux answers in one request instead. */
+export async function composeWithAgent(req: { agent: string; system: string; prompt: string; model?: string }, opts: { pollMs?: number; timeoutMs?: number } = {}): Promise<string> {
+  const start = await postJSON<{ job?: string; text?: string }>("/api/next/compose", { ...req, async: true });
+  if (!start.job) return start.text ?? "";
+  const until = Date.now() + (opts.timeoutMs ?? 5 * 60_000);
+  let misses = 0;
+  while (Date.now() < until) {
+    await new Promise((r) => setTimeout(r, opts.pollMs ?? 1500));
+    let j: { status: string; text?: string; error?: string };
+    try {
+      j = await getJSON(`/api/next/compose/${encodeURIComponent(start.job)}`);
+      misses = 0;
+    } catch (e) {
+      // A blip on the way (a proxy restarting, a phone changing networks): keep polling a while.
+      if (++misses >= 5) throw e;
+      continue;
+    }
+    if (j.status === "done") return j.text ?? "";
+    if (j.status === "error") throw new Error(j.error || "the agent failed");
+  }
+  throw new Error("the agent took too long");
+}
 
 export function money(n: number | undefined): string {
   if (!n) return "$0";
