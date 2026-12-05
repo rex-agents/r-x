@@ -53,6 +53,18 @@ export function OverlayFrame({ title, routeTag, hint, onClose, footer = true, ch
   const [actions, setActions] = useState<HTMLElement | null>(null);
   return (
     <FrameSlots.Provider value={{ subtitle, actions }}>
+      {frameLayout({ title, routeTag, hint, onClose, footer, children, setSubtitle, setActions })}
+    </FrameSlots.Provider>
+  );
+}
+
+/** The frame's markup, with no hooks (tests render it); OverlayFrame owns the slots. */
+export function frameLayout({ title, routeTag, hint, onClose, footer = true, children, setSubtitle, setActions }: {
+  title: string; routeTag?: string; hint?: string; onClose: () => void; footer?: boolean; children: ReactNode;
+  setSubtitle?: (el: HTMLElement | null) => void; setActions?: (el: HTMLElement | null) => void;
+}) {
+  return (
+    <>
       <header className="ov-head">
         <div className="ov-head-text">
           {routeTag && <span className="ov-tag">{routeTag}</span>}
@@ -70,7 +82,7 @@ export function OverlayFrame({ title, routeTag, hint, onClose, footer = true, ch
           <div className="ov-actions" ref={setActions} />
         </footer>
       )}
-    </FrameSlots.Provider>
+    </>
   );
 }
 

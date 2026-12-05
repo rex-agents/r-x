@@ -49,11 +49,11 @@ export type NotificationProps = {
 
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
-export function Notification({ variant = "notification", from = "Your agent", when, title, body, status, actions = [], onPress, onDismiss, globalKeys }: NotificationProps) {
-  const acts = useRef(actions);
-  acts.current = actions;
+export function Notification(p: NotificationProps) {
+  const acts = useRef(p.actions ?? []);
+  acts.current = p.actions ?? [];
   useEffect(() => {
-    if (!globalKeys) return;
+    if (!p.globalKeys) return;
     const h = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || typing(e.target)) return;
       const a = acts.current.find((x) => x.key && x.key.toLowerCase() === e.key.toLowerCase());
@@ -61,7 +61,12 @@ export function Notification({ variant = "notification", from = "Your agent", wh
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }, [globalKeys]);
+  }, [p.globalKeys]);
+  return NotificationCard(p);
+}
+
+/** The card itself, with no hooks (so tests can render it); Notification adds the global keys. */
+export function NotificationCard({ variant = "notification", from = "Your agent", when, title, body, status, actions = [], onPress, onDismiss }: NotificationProps) {
   return (
     <div className="sys-note m-toast-in" data-variant={variant} role="status" aria-live="polite"
       onKeyDown={(e) => { if (e.key === "Escape" && onDismiss) { e.stopPropagation(); onDismiss(); } }}>

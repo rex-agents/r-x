@@ -39,7 +39,7 @@ export const ORBIT_TILES = ORBITS.reduce((n, o) => n + o.bodies.filter((b) => b.
 export type BackdropProps = {
   kind?: BackdropKind;
   tone?: BackdropTone;
-  /** orbit: up to seven glyphs (two letters) for the tiles on the orbits, e.g. your workspaces'. */
+  /** orbit: up to six glyphs (two letters) for the tiles on the orbits, e.g. your workspaces'. */
   glyphs?: string[];
   /** Where the art centers, as a CSS top (default "50%"); the void centers it under its composer. */
   center?: string;

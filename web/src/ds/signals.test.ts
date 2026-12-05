@@ -48,6 +48,9 @@ test("levels: lead and manager by kind, sub-agents by parent or task name", () =
   assert.equal(monogram("rox-macos"), "rm");
   assert.equal(monogram("r-x"), "rx");
   assert.equal(monogram("Home"), "ho");
+  assert.equal(monogram("chrisdmacrae.com"), "cm"); // a domain drops its TLD; a long run-together name takes its middle
+  assert.equal(monogram("rux.dev"), "ru");
+  assert.equal(monogram("my-site.io"), "ms");
   assert.equal(recapStatus("decision"), "waiting");
   assert.equal(recapStatus("stuck"), "provisioning");
   assert.equal(recapStatus("archived"), "done");

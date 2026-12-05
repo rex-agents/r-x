@@ -80,11 +80,19 @@ export function recapStatus(state: string): SignalStatus {
   return "done";
 }
 
-/** A manager tile's two letters: "rox-macos" → "rm", "r-x" → "rx", "Home" → "ho". */
+/** A manager tile's two letters: "rox-macos" → "rm", "r-x" → "rx", "Home" → "ho". A domain drops
+ *  its TLD, and a long one-word domain takes its first and middle letters (the run-together
+ *  name's second part): "chrisdmacrae.com" → "cm". (termui.Monogram is the same rule.) */
 export function monogram(name: string | undefined): string {
-  const words = (name ?? "").trim().toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const raw = (name ?? "").trim().toLowerCase();
+  const words = raw.split(/[^a-z0-9]+/).filter(Boolean);
+  const domain = /\.[a-z]{2,6}$/.test(raw) && words.length > 1;
+  if (domain) words.pop();
   if (!words.length) return "··";
-  if (words.length === 1) return words[0].slice(0, 2);
+  if (words.length === 1) {
+    const w = words[0];
+    return domain && w.length >= 8 ? w[0] + w[Math.floor(w.length / 2)] : w.slice(0, 2);
+  }
   return words[0][0] + words[1][0];
 }
 
