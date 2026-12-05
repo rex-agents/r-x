@@ -27,6 +27,19 @@ ordinary workspace documents, so `/next` draws them too, and you can change them
 
 ## Named workspaces, and apps from files
 
+`rux ws` is the short form for named workspaces:
+
+| Command | Does |
+| --- | --- |
+| `rux ws` | Lists the workspaces (`rux tui-next --list`) |
+| `rux ws NAME` | Opens that workspace full-screen on its own, with no workspace switcher (`rux tui-next -w NAME`) |
+| `rux ws new NAME` | Makes a starter workspace called NAME to design with `ctrl+e` |
+| `rux ws new NAME DESCRIPTION` | Has the composer design it from the description; waits and prints its answer (`rux tui-next --new NAME ...`) |
+
+If the authority that's running is older than this rux (it answers the design chat with a 405),
+tui-next says so: restart it with `rux authority stop` and `rux authority start`.
+
+
 - `rux tui-next NAME` opens one workspace on its own, as an app: no workspace tabs, and the
   design chat changes only that workspace. If no workspace has that name yet, describe it in the
   design chat (`ctrl+e`) and the composer makes it under that name. `rux tui-next --list` lists the
