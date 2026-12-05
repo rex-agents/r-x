@@ -14,8 +14,8 @@ import (
 )
 
 // `rux agent` is one conversation with an authority thread, full screen: the lead, a project's
-// manager, a thread or a sub-agent (read-only). It's drawn by chatview, as the authority TUI's
-// conversation is, and fed by the same API: the pack for the thread's status and sub-agents,
+// manager, a thread or a sub-agent (read-only). It's drawn by chatview, as the terminal UI's
+// chats are, and fed by the same API: the pack for the thread's status and sub-agents,
 // its events, and the pack stream for what's new.
 
 // Target is what `rux agent` talks to.
@@ -154,6 +154,12 @@ func (m *chatModel) threadSummary() *authapi.ThreadSummary {
 	return findThread(m.pack, func(t *authapi.ThreadSummary) bool { return t.ID == m.thread })
 }
 
+// deadThread reports whether t's guest is gone or going, so it can't be a project's manager or
+// the lead any more.
+func deadThread(t *authapi.ThreadSummary) bool {
+	return t.Status == "destroyed" || t.Status == "destroying" || t.Archived
+}
+
 // findThread is the first live thread of p that ok accepts, preferring the local authority's.
 func findThread(p authapi.Pack, ok func(*authapi.ThreadSummary) bool) *authapi.ThreadSummary {
 	var best *authapi.ThreadSummary
@@ -198,10 +204,7 @@ func (m *chatModel) resolve() tea.Cmd {
 func (m *chatModel) source() convSource {
 	s := convSource{lead: m.tg.Lead, project: m.tg.Project, projName: m.tg.ProjectName, brand: m.persona.Name,
 		pending: m.pending, starting: m.starting, err: m.err, sub: m.sub}
-	if m.persona.Mascot != nil && m.opts.Mascot != nil {
-		mascot := m.persona.Mascot
-		s.logo = func(p float64) string { return m.opts.Mascot(mascot, p) }
-	} else if m.opts.Logo != nil {
+	if m.opts.Logo != nil {
 		s.logo = m.opts.Logo
 	}
 	s.t = m.threadSummary()
@@ -352,12 +355,6 @@ func (m *chatModel) applyFeed(e SSE) tea.Cmd {
 			cmd := m.resolve()
 			m.repaint()
 			return cmd
-		}
-	case authapi.EventPersona:
-		var p authapi.Persona
-		if json.Unmarshal(env.Data, &p) == nil && p.Setup {
-			m.persona = p
-			m.repaint()
 		}
 	case authapi.EventTheme:
 		var t authapi.ThemeInfo

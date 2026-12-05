@@ -3,7 +3,7 @@
 // catalog blocks with its artboard's theme preset (ds/presets.ts). They are examples of the design
 // library, not screens to copy: the same agents and blocks everywhere; the routing, the tokens and
 // the props change. Each that draws its own header or rail has chrome "none" (no app top bar);
-// each has a terminal design (adapt.terminal) for rux tui-next, and the TV rooms a TV design.
+// each has a terminal design (adapt.terminal) for the terminal UI (rux), and the TV rooms a TV design.
 //
 //   Release Room  void      WorkspaceHeader · Document + Checklist + Decision(row) + StatusPill · LeadChat
 //   Messages      daylight  routes: Sidebar › PinnedStrip + ThreadList(rich) · Conversation(bubbles); /new sheet

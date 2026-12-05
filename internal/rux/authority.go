@@ -28,12 +28,12 @@ import (
 //	~/.rux/authority.url   its HTTP base URL, written once it's listening
 //	~/.rux/authority.sock  the same HTTP API on a unix socket (trusted like loopback)
 //	~/.rux/authority.log   its output when started without --foreground
-//	~/.rux/authority.json  settings: {"name": "...", "vault": "local|leader"}; the name is set by the first-run setup
-//	~/.rux/mascot.json     the custom mascot, if the user made one|leader"}
+//	~/.rux/authority.json  settings: {"vault": "local|leader", ...}
+//
+// The authority has no name of its own: it goes by its host's name (hostname.go).
 
 // authorityConfig is ~/.rux/authority.json.
 type authorityConfig struct {
-	Name        string `json:"name,omitempty"`         // this authority's name in the pack (default: the host name)
 	Vault       string `json:"vault,omitempty"`        // default vault source for threads: local or leader
 	PushContact string `json:"push_contact,omitempty"` // the VAPID contact push services see: mailto: or https: (push_contact.go)
 	// UpdateCheck false turns off the check for newer r-x releases (update.go), like
@@ -58,6 +58,35 @@ func loadAuthorityConfig(dir string) authorityConfig {
 		}
 	}
 	return c
+}
+
+// saveAuthoritySetting sets one key of authority.json, keeping the others; "" removes it.
+func saveAuthoritySetting(dir, key, value string) error {
+	cfg := map[string]json.RawMessage{}
+	if b, err := os.ReadFile(authorityPath(dir, "json")); err == nil {
+		if err := json.Unmarshal(b, &cfg); err != nil {
+			return fmt.Errorf("%s isn't valid JSON (%v); fix it, then try again", authorityPath(dir, "json"), err)
+		}
+	}
+	if value == "" {
+		delete(cfg, key)
+	} else {
+		cfg[key], _ = json.Marshal(value)
+	}
+	b, _ := json.MarshalIndent(cfg, "", "  ")
+	return writeFileAtomic(authorityPath(dir, "json"), append(b, '\n'))
+}
+
+// writeFileAtomic writes via a temporary file, so a reader never sees half a file.
+func writeFileAtomic(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 // resolvePlacement checks a thread's requested placement and vault. It returns whether the
@@ -128,10 +157,6 @@ func runAuthority(args []string) {
 		authorityCaps(args)
 	case "skills":
 		projectSkillsCmd(args, true, func() { helpExit("authority", "skills") })
-	case "rename":
-		authorityRename(args)
-	case "mascot":
-		authorityMascot(args)
 	case "tree":
 		authorityTree(args)
 	case "view":
@@ -308,6 +333,11 @@ func statusAuthority(dir string, w io.Writer) int {
 	n := 0
 	for _, a := range p.Authorities {
 		n += len(a.Threads)
+	}
+	for _, a := range p.Authorities {
+		if a.Local {
+			fmt.Fprintf(w, "name:      %s\n", a.Name)
+		}
 	}
 	fmt.Fprintf(w, "pack:      leader %s, term %d, %d authorities, %d threads\n", p.Leader, p.Term, len(p.Authorities), n)
 	for _, a := range p.Authorities {

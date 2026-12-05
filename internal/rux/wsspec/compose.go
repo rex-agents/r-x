@@ -311,7 +311,7 @@ func ApplyComposed(cur Doc, s Setup, active string, newID func() string) (Doc, b
 		}
 	}
 	if ci < 0 && active != "" && len(cur.Workspaces) > 0 && scope == "workspace" && len(s.Workspaces) > 0 {
-		// A named workspace that doesn't exist yet (rux tui-next NAME): add it under that name.
+		// A named workspace that doesn't exist yet (rux ws NAME): add it under that name.
 		out := cur
 		out.Workspaces = append([]Workspace{}, cur.Workspaces...)
 		if s.Summary != "" {

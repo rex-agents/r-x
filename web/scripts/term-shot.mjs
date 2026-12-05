@@ -4,7 +4,7 @@
 //
 //   node scripts/term-shot.mjs IN.ansi OUT.png COLS ROWS [ARTBOARD.png[@Y0:H[:W]]]
 //
-// IN.ansi is a frame as rux tui-next draws it (SGR colours: truecolor, 256 and the 16 basics;
+// IN.ansi is a frame as the terminal UI (rux) draws it (SGR colours: truecolor, 256 and the 16 basics;
 // bold, faint, reverse), e.g. a golden from internal/rux/tuinext/testdata or a --file capture.
 // With an artboard PNG (an artboard shot from shot.mjs --artboard-only), the output is a pair:
 // the artboard left, the terminal right. @Y0:H crops the artboard to H px from Y0 (to pick one

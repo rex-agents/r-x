@@ -5,9 +5,9 @@ sidebar:
 
 # Settings and themes
 
-Your authority has a name, a mascot, a theme and a tree rendering. You change them from **settings**: the
-gear in the web app's nav bar (`#/settings`, or `,`) or `,` in the `rux` TUI; `esc` goes back. Every change goes through the authority, so every open screen updates
-at once: the web app on your phone, the TUI on your Mac, and anything else attached.
+Your authority has a theme (its name is its host's). You change it from a terminal (`rux theme`)
+or by asking the lead. Every change goes through the authority, so every open screen updates at
+once: the web app on your phone, `rux agent` on your Mac, and anything else attached.
 
 ## The theme
 
@@ -21,7 +21,7 @@ A theme is a **preset** plus optional **overrides** for single colors. The prese
 | `ocean` | deep blue with cyan |
 | `paper` | light: warm white with magenta |
 
-These are the authority's themes. The workspace app at `/next/` and `rux tui-next` have their own
+These are the authority's themes. The web app and the terminal UI (`rux`) have their own
 theme presets, and each workspace there can take one: Midnight, Parchment, Terminal, Soft,
 Hyperlegible, and the homescreen canvas's workspace themes Daylight, Dusk, Graphite, Paper, Ink,
 Cinema and Ember (`web/src/ds/presets.ts`; see `web/README.md`). Their `paper` and `ember` are not
@@ -69,51 +69,18 @@ rux theme --json                   # GET /api/theme
 
 `rux theme` works on the authority's host and from inside a thread's guest, so you can ask any
 agent to "make it look like a terminal from the 80s" and it can. Inside a guest, `rux theme`,
-`rux authority rename` and `rux authority mascot` go through the runner listener's `/settings/…`
-with the thread's own token, which reaches only these settings (see below). A mascot drawn from a
-guest is a model call on the authority's account: it counts in that thread's [spend](spend.md) (and its
-budget), and agents can have one drawn once every 10 minutes (the app isn't limited). Thread agents are told
+`rux authority tree` and `rux authority view` go through the runner listener's `/settings/…`
+with the thread's own token, which reaches only these settings (see below). Thread agents are told
 about the commands and to use them only when you ask.
 
-## Name and mascot
-
-**Name**: rename the authority; your agents call themselves this. An authority that's in a pack keeps
-its name (leave the pack, rename it, join again). **Mascot**: describe what your agent looks like and
-the authority's model draws it; keep the preview, draw again, or go back to the T-rex.
-
-The same from the command line: `rux authority rename NAME`, `rux authority mascot "DESCRIPTION"`,
-`rux authority mascot --reset`.
+The authority's name isn't a setting: it's the name of the machine it runs on, and follows it when
+the machine is renamed (see [serve](serve.md#your-authoritys-name)). The installed app's icons are the
+rux prompt (`>_`) in the theme's accent on its background.
 
 ## Tree rendering
 
-How the WORK tree is drawn, in the web app and the TUI alike (it's one setting on the authority):
-
-| Value | What you see |
-| --- | --- |
-| `all` (the default) | every branch open: the leader, every project, and every project's threads |
-| `focused` | only the selected branch's children. The path from the leader to the selection stays, with the siblings at each level, so you can still move between projects; every other project is a single card with a **+N threads** badge for what it hides |
-
-In `focused`:
-
-- With the **leader** selected, its children (the projects) show, each shut with its badge.
-- With a **project** selected, its threads show; the other projects stay shut.
-- With a **thread** selected, its project's threads (its siblings) stay open. Threads are the tree's
-  last level: a thread's sub-agents aren't drawn in either mode, and a sub-agent thread opened by link
-  selects the thread that started it.
-- Moving the selection to another project (arrows, a click, or the badge) opens it and shuts the last.
-  `↓` past a project's last thread runs into the next project's, which opens.
-- The **list** follows the setting too: only the selected project's threads show under its row; the
-  others are folded (`▸`) and their line says `+N threads`. A project can still be folded by hand (`←`).
-
-Change it from **settings** (the web app's **Work · tree: focused | all** control, or the TUI's
-**Tree** row), with `z` on the WORK view in either client, or from a terminal (also from inside a
-thread's guest):
-
-```sh
-rux authority tree           # tree: all
-rux authority tree focused
-rux authority tree all
-```
+`rux authority tree all|focused` (`GET`/`PUT /api/prefs` `{"tree"}`) picked how the classic TUI and
+the old web app drew their WORK tree. Both are gone, and no screen reads the setting now.
 
 ## API
 
@@ -126,12 +93,11 @@ rux authority tree all
 | `PUT /api/prefs` | `authapi.PrefsUpdate` `{"tree"}`: an empty field is left as it is; another value is a 400 |
 
 The theme is saved in `~/.rux/theme.json` (no file means the default). Each change is published on the
-pack feed (`GET /api/pack/stream`) as a `theme` event with the new `ThemeInfo`, and each rename or
-mascot change as a `persona` event with the new `Persona`. Clients that don't hold the feed open (the
+pack feed (`GET /api/pack/stream`) as a `theme` event with the new `ThemeInfo`. Clients that don't hold the feed open (the
 web app with a thread or a form open) pick a change up on their next poll, within ten seconds.
 The tree rendering is saved in `~/.rux/prefs.json` (no file means `all`) and goes out as a `prefs`
-event with the new `Prefs`; the web app also keeps the last value locally, so its first paint is right.
+event with the new `Prefs`.
 
-Agents in threads reach `GET|PUT|DELETE /settings/theme`, `GET|PUT /settings/prefs`, `GET /settings/persona`,
-`PUT /settings/persona/name` and `POST|PUT|DELETE /settings/persona/mascot` on the runner listener,
+Agents in threads reach `GET|PUT|DELETE /settings/theme`, `GET|PUT /settings/prefs`, and `GET /settings/persona` (the
+authority's name, read only) on the runner listener,
 with `?thread=ID` and `Authorization: Bearer <thread token>`; anything else under `/settings` is 403.

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -47,7 +46,7 @@ func quorumMain(args []string) error {
 	}
 	admin, adminErr := quorum.DialAdmin(dir)
 	offline := func() (*quorum.Node, error) {
-		return quorum.New(quorum.Config{Dir: dir, Name: authorityName(dir), AdvertiseURL: quorumURL(url)})
+		return quorum.New(quorum.Config{Dir: dir, Name: hostName(), NameNow: hostName, AdvertiseURL: quorumURL(url)})
 	}
 	needRunning := func() error {
 		if admin == nil {
@@ -229,20 +228,6 @@ func slotsLine(a quorum.AuthoritySlots) string {
 		caps = "runs " + capsText(a.Caps)
 	}
 	return fmt.Sprintf("%-20s %-11s %d/%d used, %s", a.Name, a.Status, a.Used, a.Max, caps)
-}
-
-// authorityName is the name from ~/.rux/authority.json, else the hostname.
-func authorityName(dir string) string {
-	if data, err := os.ReadFile(filepath.Join(dir, "authority.json")); err == nil {
-		var c struct {
-			Name string `json:"name"`
-		}
-		if json.Unmarshal(data, &c) == nil && c.Name != "" {
-			return c.Name
-		}
-	}
-	h, _ := os.Hostname()
-	return strings.SplitN(h, ".", 2)[0]
 }
 
 // quorumURL is where other authorities reach this one: --url, RUX_QUORUM_URL, the tailnet

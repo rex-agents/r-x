@@ -1,6 +1,6 @@
 package tuinext
 
-// The void and the lead chat: what bare tui-next opens on (Options.Void), drawn by the
+// The void and the lead chat: what bare rux opens on (Options.Void), drawn by the
 // terminal kit (termui/kit). The void is the terminal's home: the lead's presence, a composer
 // to message your agents, suggestions (1–9 runs one) and @ to pick a workspace (↑↓, ↵ picks,
 // esc closes; a name no workspace has makes a new one). Sending opens the lead chat: the
@@ -48,6 +48,11 @@ type homeState struct {
 	draft  string // the lead chat's composer
 	scroll int    // the lead chat, lines up from the end
 	lead   string // the lead's thread, once known
+	// drill.go: the agents drilled into (the top one shows), the rows that open one, and the
+	// picked row (1-based, 0 for none).
+	drill   []drillStop
+	targets []drillStop
+	sel     int
 }
 
 var (
@@ -298,8 +303,11 @@ func (m *Model) askLead(h *homeState, text string) tea.Cmd {
 }
 
 func leadKey(m *Model, h *homeState, k tea.KeyMsg) tea.Cmd {
+	if cmd, ok := drillKey(m, h, k); ok {
+		return cmd
+	}
 	s := k.String()
-	id := m.leadThread()
+	id := m.chatTarget(h)
 	if t, ok := m.threadByID(id); ok && t.Decision != nil && h.draft == "" && len(s) == 1 && s[0] >= '0' && s[0] <= '9' {
 		return m.decide(id, t.Decision, int(s[0]-'0'))
 	}
@@ -545,7 +553,7 @@ func sortedPanels(w wsspec.Workspace) []string {
 // leadState is the lead chat as the data has it now.
 func (m *Model) leadState(st kit.Style) kit.Lead {
 	h := homeOf(m)
-	id := m.leadThread()
+	id := m.chatTarget(h)
 	state, detail, _ := m.presence()
 	l := kit.Lead{Active: -1, Presence: strings.ToLower(state[:1]) + state[1:] + " · " + detail, Host: m.hostName(), Version: m.versionLabel(), Scroll: h.scroll}
 	if state == "Awake" {
@@ -572,7 +580,7 @@ func (m *Model) leadState(st kit.Style) kit.Lead {
 		}
 		snap = chatview.DecodeAt(raw, ts).Snapshot(cs.status)
 	}
-	l.Chat.Messages = transcriptMessages(st, snap.Entries)
+	l.Chat.Messages = transcriptMessages(st, snap.Entries, m.uiItems(st, h))
 	if known && t.Decision != nil {
 		l.Deciding = true
 		d := kit.Decision{Decision: t.Decision, Source: termui.DecisionSource(t, m.projects), Age: termui.DecisionAge(t.Decision, time.Now()), Decline: "not now"}
@@ -603,6 +611,7 @@ func (m *Model) leadState(st kit.Style) kit.Lead {
 	if len(mentions) > 0 {
 		l.Composer.Below = []string{st.Completions(mentions)}
 	}
+	m.drillDecorate(st, h, &l)
 	if tok := snap.Usage.Input + snap.Usage.Output; tok > 0 {
 		l.Tokens = fmt.Sprintf("%dk tok", (tok+500)/1000)
 	} else if known && t.Cost > 0 {
@@ -735,7 +744,8 @@ func you() string {
 
 // transcriptMessages turns a conversation's entries into the kit's messages: each of your
 // messages, then the lead's turn (its text, tool calls and notes) as one message.
-func transcriptMessages(st kit.Style, es []harness.Entry) []kit.Message {
+// ui draws a ui entry's items (drill.go's pickable agents); nil draws its title.
+func transcriptMessages(st kit.Style, es []harness.Entry, ui func(harness.Entry) []kit.Item) []kit.Message {
 	var out []kit.Message
 	var cur *kit.Message
 	at := func(e harness.Entry) string {
@@ -778,7 +788,11 @@ func transcriptMessages(st kit.Style, es []harness.Entry) []kit.Message {
 		case "error":
 			lead(e).Items = append(lead(e).Items, kit.Item{Kind: "text", Text: st.Bad("✕ " + e.Text)})
 		case "ui":
-			lead(e).Items = append(lead(e).Items, kit.Item{Kind: "text", Text: st.Muted("◆ " + cmpOr(e.Label, "widget"))})
+			if ui != nil {
+				lead(e).Items = append(lead(e).Items, ui(e)...)
+			} else {
+				lead(e).Items = append(lead(e).Items, kit.Item{Kind: "text", Text: st.Muted("◆ " + cmpOr(e.Label, "widget"))})
+			}
 		}
 	}
 	return out

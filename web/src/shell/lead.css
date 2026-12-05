@@ -88,6 +88,7 @@
 .lead-pop-talk { display: flex; flex-direction: column; gap: 10px; padding: 6px 16px 8px; overflow-y: auto; max-height: 260px; min-height: 0; flex: 0 1 auto; scrollbar-width: thin; }
 .lead-pop-talk .bubble { max-width: 85%; }
 .lead-pop-talk .bubble-agent .bubble { max-width: 100%; }
+.lead-pop-talk .lead-pop-ui { flex: none; min-width: 0; } /* a rux ui block your agent sent (the Notifications setup, a dashboard) */
 .lead-pop-empty { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
 .lead-pop-step { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 
@@ -158,3 +159,24 @@
   .lead-leak { display: none; }
   .lead-touch { border: 1px solid ButtonText; border-radius: 12px 0 0 0; }
 }
+
+/* An agent's UI in the lead's conversation (an Agents roster, AgentLinks, a form): full width. */
+.lead-pop-ui { max-width: 100%; }
+/* An interface needs more room than a few lines of talk. */
+.lead-pop-talk:has(.lead-pop-ui) { max-height: min(480px, calc(100dvh - 240px)); }
+.lead-pop-ui .tui-block { margin: 0; }
+.lead-pop:not([data-full]) .tui-agent .meta { display: none; }
+
+/* Drilled into an agent (agentsModel.ts's stack): back, the breadcrumb, then its conversation. */
+.lead-kbd.lead-back { margin-left: 0; display: inline-grid; place-items: center; width: 24px; padding: 0; color: var(--text); }
+.lead-drill { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+.lead-drill-path { padding: 0 16px 6px; overflow-x: auto; scrollbar-width: none; }
+.lead-drill-path .nav-path { font-size: 12px; }
+.lead-drill-conv { height: min(420px, calc(100dvh - 220px)); min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--border); }
+.lead-drill-conv .conv { background: transparent; flex: 1; }
+.lead-drill-conv .conv-foot { padding: 8px 12px 12px; }
+.lead-pop:not([data-full]) .lead-drill-conv .conv-col { padding-inline: 12px; }
+.lead-pop:not([data-full]) .lead-drill-conv .conv { font-size: 14px; }
+.lead-pop[data-full] .lead-drill { width: min(760px, 100%); margin-inline: auto; }
+.lead-pop[data-full] .lead-drill-conv { height: auto; flex: 1 1 auto; border-top: 0; }
+.lead-pop[data-drilled] .lead-pop-actions { display: none; }

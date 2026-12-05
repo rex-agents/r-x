@@ -36,6 +36,9 @@ type Lead struct {
 	Status   string   // the lead's status, for its mark
 	Host     string
 	Version  string // "v89"
+	// Title names the conversation shown: "" is the lead's; drilled into an agent, its path
+	// ("lead › tui-next › impl-claude").
+	Title string
 
 	Chat     Chat
 	Composer Composer
@@ -71,7 +74,7 @@ func (l Lead) Render(s Style, w, h int) []string {
 	ch := l.Chat
 	ch.Stacked = true
 	bodyH := mainH - len(cl) - 2
-	conv := s.Box("lead", Block(tail(ch.Render(s, lw-4), bodyH, l.Scroll), lw-4, bodyH), lw, "", "goodbold")
+	conv := s.Box(cmpOr(l.Title, "lead"), Block(tail(ch.Render(s, lw-4), bodyH, l.Scroll), lw-4, bodyH), lw, "", "goodbold")
 	left := append(conv, cl...)
 	if Wide(w) {
 		left = Side([][]string{left, l.side(s, 70, mainH)}, []int{lw, 70}, 2)
@@ -196,7 +199,7 @@ func (l Lead) compact(s Style, w, h int) []string {
 		tabs = next
 	}
 	out := []string{Spread(left+s.Muted(tabs), right, w)}
-	out = append(out, s.Muted("‹ esc")+"  "+s.Strong("lead")+s.Muted(" · "+l.Presence), s.Rule(w))
+	out = append(out, Trunc(s.Muted("‹ esc")+"  "+s.Strong(cmpOr(l.Title, "lead"))+s.Muted(" · "+l.Presence), w), s.Rule(w))
 
 	ch := l.Chat
 	ch.Stacked = false

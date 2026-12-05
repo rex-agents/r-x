@@ -1,6 +1,8 @@
 package authtui
 
 import (
+	"strings"
+
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/rex-agents/r-x/internal/rux/transcript"
@@ -30,8 +32,6 @@ func syncPalette() {
 	hViolet, hAccent, hGreen, hYellow, hRed = transcript.Violet, transcript.Accent, transcript.Green, transcript.Yellow, transcript.Red
 	hDim, hFaint, hText = transcript.Dim, transcript.Faint, transcript.Text
 	stDim, stFaint, stAccent, stBold, stText = transcript.StDim, transcript.StFaint, transcript.StAccent, transcript.StBold, transcript.StText
-	stGit = lipgloss.NewStyle().Foreground(hGreen)
-	paletteGen++ // what's cached in the old colors is drawn again
 }
 
 func statusColor(s string) lipgloss.Color {
@@ -52,5 +52,31 @@ func dot(status string) string {
 	return lipgloss.NewStyle().Foreground(statusColor(status)).Render("●")
 }
 
-// stGit marks a git checkout in the directory browser.
-var stGit = lipgloss.NewStyle().Foreground(hGreen)
+func fg(c lipgloss.Color) lipgloss.Style { return lipgloss.NewStyle().Foreground(c) }
+
+// Engine colors, as the web app's (--e-claude, --e-codex; the harness is the violet).
+var (
+	engClaude = lipgloss.Color("#e8a46b")
+	engCodex  = lipgloss.Color("#7fb4ff")
+)
+
+// engineKind is what runs an agent: claude-code, codex or harness.
+func engineKind(engine, model string) string {
+	switch {
+	case engine == "codex" || strings.HasPrefix(model, "codex") || strings.HasPrefix(model, "gpt"):
+		return "codex"
+	case engine == "harness":
+		return "harness"
+	}
+	return "claude-code"
+}
+
+func engineColor(kind string) lipgloss.Color {
+	switch kind {
+	case "codex":
+		return engCodex
+	case "harness":
+		return hViolet
+	}
+	return engClaude
+}

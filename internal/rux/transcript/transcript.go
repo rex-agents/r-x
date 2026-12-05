@@ -1,6 +1,5 @@
 // Package transcript draws an agent's transcript: the look chatview gives rux agent and the
-// authority TUI's threads. It holds the palette, the transcript renderer and a
-// few text helpers.
+// terminal UI's chats. It holds the palette, the transcript renderer and a few text helpers.
 package transcript
 
 import (
@@ -40,7 +39,7 @@ var (
 	StText   = lipgloss.NewStyle().Foreground(Text)
 )
 
-// Renderer draws an agent's transcript, for chatview: rux agent and the authority TUI's threads.
+// Renderer draws an agent's transcript, for chatview: rux agent and the terminal UI's chats.
 type Renderer struct {
 	Spin spinner.Model
 	// ReadOnly leaves out the hint that esc interrupts a working agent.
@@ -54,6 +53,12 @@ type Renderer struct {
 	PRs       func(repo string, number int) (authapi.PullRequest, bool)
 	LinkSel   int
 	Highlight int
+
+	// Threads is the authority's threads, for an Agents roster (agents.go), and ProjectNames its
+	// projects' names by id; nil Threads draws the roster as a hint of where to see it.
+	Threads      func() []authapi.ThreadSummary
+	ProjectNames map[string]string
+
 	// Found is the links the last Render drew, in order; Offsets each entry's first line.
 	Found   []Link
 	Offsets []int

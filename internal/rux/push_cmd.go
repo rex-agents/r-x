@@ -34,7 +34,7 @@ func authorityPush(args []string) {
 			return
 		}
 		if len(ds) == 0 {
-			fmt.Println("No device gets notifications. Turn them on in the web app: settings → Notifications.")
+			fmt.Println("No device gets notifications. Open rux on your phone (or any browser) and ask your lead to turn on notifications.")
 			return
 		}
 		for _, d := range ds {

@@ -1,6 +1,6 @@
 // Build-time entry: the guide rux workspace --catalog prints and the block names the server
 // checks an agent's workspace against, plus the theme presets (name -> theme spec) for clients
-// that can't import the app (rux tui-next), and the data catalog (src/data/catalog.ts: the reads
+// that can't import the app (rux, the terminal UI), and the data catalog (src/data/catalog.ts: the reads
 // sources may use and the writes the api action may call), and the presets the old fixed blocks
 // became (src/data/presets.ts). Written next to the built app as guide.json.
 import { systemPrompt } from "../src/shell/compose";

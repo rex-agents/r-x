@@ -9,7 +9,7 @@ import (
 	"sync"
 )
 
-// The web app's request checks, in front of the owner's app and the friend app alike (userOnly):
+// The web app's request checks, in front of the owner's app (userOnly):
 //
 //   - A state-changing request (anything but GET, HEAD and OPTIONS) must come from the app's
 //     own pages: net/http's CrossOriginProtection refuses one whose Sec-Fetch-Site isn't

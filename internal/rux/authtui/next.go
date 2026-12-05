@@ -1,7 +1,7 @@
 package authtui
 
 // The /next workspace and design conversation API (internal/rux/next_workspace.go,
-// next_design.go), for rux tui-next (internal/rux/tuinext).
+// next_design.go), for the terminal UI (internal/rux/tuinext).
 
 import (
 	"encoding/json"

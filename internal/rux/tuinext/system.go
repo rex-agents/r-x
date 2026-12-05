@@ -1,6 +1,6 @@
 package tuinext
 
-// The system layer in tui-next (INVENTORY S3, S5, S9; TUIKit 04, 19, 20): the lead's palette,
+// The system layer in the terminal UI (INVENTORY S3, S5, S9; TUIKit 04, 19, 20): the lead's palette,
 // the keys, and toasts. Only the lead is global, so these sit over everything, the void and the
 // lead chat included.
 //

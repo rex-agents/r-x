@@ -1,6 +1,6 @@
 package kit
 
-// The void: what bare rux tui-next shows (TUIVoid.dc.html, TUIVoidCompact.dc.html). The
+// The void: what bare rux shows (TUIVoid.dc.html, TUIVoidCompact.dc.html). The
 // terminal's home: your lead's presence, a composer to message your agents, suggestions to run
 // with 1–9, and @ to pick a workspace. On a big terminal your agents orbit it: managers (◆ and
 // their project's tag) and working threads on two rings of dots. At 80×24 the rings go.

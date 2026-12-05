@@ -24,11 +24,11 @@ branch needs to change here must be called out in its report.
 
 | Command | Does |
 | --- | --- |
-| `rux` | Starts the local authority if it isn't running (detached, `~/.rux/authority.sock` + HTTP), then opens the **authority TUI** attached to the pack leader (or the local authority when not in a pack). |
+| `rux` | Starts the local authority if it isn't running (detached, `~/.rux/authority.sock` + HTTP), then opens the [terminal UI](tui-next.md): the web app's workspaces, drawn in the terminal. |
 | `rux agent [PROMPT]` | Today's harness TUI (`runHarness`), in the current context: on the host, or inside a VM. Flags unchanged (`--model`, `--agent-model`, `--effort`). |
 | `rux agent spawn\|ls\|read\|send\|wait\|focus\|stop` | Deprecated (hidden from `rux help`, still run for one release with a notice): see [the replacements](threads-cli.md#deprecated-the-rex-pane-commands). |
 | `rux thread ls\|open\|start\|archive` | The authority's threads by id or name: see [`rux thread`](threads-cli.md#rux-thread). |
-| `rux authority [start\|stop\|status\|logs\|rename\|mascot\|tree\|caps\|push]` | Manage the daemon, list, test and revoke the devices that get [notifications](notifications.md) (`push devices\|test\|revoke`), name it (`rename NAME`), draw its mascot (`mascot "DESCRIPTION"`, `mascot --reset`) and set the [tree rendering](theming.md#tree-rendering) (`tree all\|focused`). `start --foreground` is what `rux serve` used to be. `rux serve` stays as a hidden alias of `rux authority start --foreground`. |
+| `rux authority [start\|stop\|status\|logs\|tree\|caps\|push]` | Manage the daemon, list, test and revoke the devices that get [notifications](notifications.md) (`push devices\|test\|revoke`) and set the [tree rendering](theming.md#tree-rendering) (`tree all\|focused`). `status` shows its name, which is its host's ([below](#the-authoritys-name)). `start --foreground` is what `rux serve` used to be. `rux serve` stays as a hidden alias of `rux authority start --foreground`. |
 | `rux quorum create\|join HOST\|leave\|status\|promote HOST\|policy` | Pack membership (see below). |
 | `rux PROMPT...` | Gone: an unknown command (exit 2). Use `rux agent` or `rux claude`. |
 
@@ -128,37 +128,64 @@ The pack view carries three more things, all additive:
 
   Two authorities' reads are the same node when they share its name and either the API's host and port (case and the default port 8006 aside) or the certificate's fingerprint, so one that reaches it by IP and one by DNS name still meet. The merged node is the most complete, freshest read, with `via` and `down` from all of them, and each guest takes its thread from whichever authority runs it. A node only authorities that are down report shows `unreachable`. Proxmox guests are also in their authority's `guests` (rox lists them); clients show them under the node instead. Nodes travel in `pack.delta` with the rest of the authority; clients merge the authorities' `nodes` themselves (`authapi.MergeNodes`) so a delta keeps them current.
 
-## The authority TUI
+## Environment
 
-Node graph, left to right: **leader → project agents → threads**, with a preview column on the
-right (the selected node's last events, files, cost). rux's existing palette (`harness_palette.go`); the
-animated T-rex (`harness_logo.go`) shows in SETTINGS. WORK is **LEAD → PROJECTS → THREADS** (a project's manager and its workers), drawn as a tree or a list (`v`). MONITOR is a dashboard (see [the authority TUI](authority-tui.md#monitor)), with **CLIENTS → HOSTS → GUESTS** columns behind `g` (see [the authority TUI](authority-tui.md)). Header tabs: `PACK` `MONITOR` (an open conversation shows as a `PACK › project › thread` breadcrumb); header
-right: live/degraded dot, leader name, term, vault status, uptime. Footer: breadcrumb and key hints
-(`←↑↓→` move, `enter` open, `n` new thread, `v` tree or list, `z` focused or all, `m` monitor, `,` settings, `a` archived, `?` help, `q` quit). `enter` on a
-thread opens it (its conversation, the same as the web app's thread page); `n` creates a thread via
-`POST /api/threads`.
+| Variable | Does |
+| --- | --- |
+| `RUX_AUTHORITY_URL` | attach to an already running authority at this URL instead of starting the local one |
 
-## Persona and first run
 
-An authority has a **name** (`authority.json`) and may have a **mascot** (`mascot.json`) that replaces the
-T-rex. Both come from the first-run setup, which the TUI and the web app run through the same endpoints:
+## The monitor
+
+`GET /api/monitor` is a dashboard the authority builds as one [rux ui](rich-ui.md) spec
+(`{"at", "spec"}`), which any client that draws rux ui can render (the classic TUI and the old web
+app did; the web app's Monitor workspace is built from its own blocks instead):
+
+- **Summary**: hosts up, devices connected, guests running, ports exposed (warned when any is public), threads working, agent turns today and this
+  week, and the Claude subscription's 5-hour use when it's known.
+- **Claude subscription**: a meter per limit (5-hour, weekly, weekly per model) with when it resets,
+  from Anthropic's usage endpoint (what Claude Code's `/usage` shows). That needs the credential in
+  rix to be a subscription token with the `user:profile` scope; otherwise the card says why.
+- **Activity**: agent turns per day for two weeks and per project. (No spend: on a subscription the per-turn price is an API estimate, which misleads.)
+- **Spend by account** (only once a [named model account](../rix/accounts.md) exists, in this authority's rix or
+  pinned by any thread in the pack): a tile and a row per provider and account (`claude · work`, `claude · default`,
+  `gemini · research`) with the estimated cost today, over the last 7 days (today included) and all time, tokens,
+  whether it's billed (an API key) or covered by a plan (a Claude subscription or ChatGPT sign-in), the account's
+  quota when the provider reports one, and the thread count; then each thread's 7-day cost beside its account and
+  authority. It covers every thread in the pack: each authority counts its threads' cost in its own local days and
+  reports `cost_today` / `cost_week` on its thread summaries. The figure is the [model proxy's estimate](spend.md) for
+  every engine, Codex and the harness included; only a thread the proxy never saw falls back to its engine's report
+  (Claude Code's, or **not tracked**); a `*` marks an account where only some threads are tracked.
+- **Connections**: your devices (the web app and terminal UIs holding the pack feed), the hosts they reach (Proxmox nodes too, with a PVE badge and the authorities they're reached through; their guests and the threads using them hang off the node, and guests rox didn't make are one "other guests" box),
+  and each host's guests, live links animated.
+- **Hosts**: a card each, with CPU and memory for the last six hours and the guest slots in use,
+  and what it can run (the guest types placement matches against a project's zone; `host` is marked).
+  The authority samples the pack every 30 seconds and keeps a day. A Proxmox node gets a card too: Proxmox VE release, CPUs, memory and uptime, who reaches it, its CPU, memory and disk history, meters for CPU (with load), memory (with swap), the guest storage and the root disk, guests running and stopped, a table of rox's guests with the thread using each, the other guests by name, what can run there, and what the API token can't read.
+- **Guests**: a table (host, phase, backend, CPU, memory, exposed ports, thread) and the running guests' CPU over
+  the last two hours.
+- **Tailscale**: every guest port a host serves to the tailnet ([`rox serve`](../rox/funnels-and-tailscale.md#rox-serve)) or the
+  internet (`rox funnel`): host, guest, `guest:https` ports (with the path when it isn't `/`), access
+  (`tailnet` or `public`) and the URL.
+
+A client refreshes it every ten seconds or so; the samples behind it are kept for a day.
+
+## The authority's name
+
+An authority is named after the machine it runs on: the host name without its domain
+(`Chriss-MacBook-Pro.local` is `Chriss-MacBook-Pro`; on macOS, the local host name from System Settings ›
+General › Sharing). Nothing is stored and there is nothing to set: the name is read when it's used (at
+most a few seconds stale), so renaming the machine renames the authority. In a [pack](#quorum) the authority
+keeps the name it created or joined the pack under, since the other members know it by that; leave
+and join again to take the new one. There is no mascot and no first-run setup.
 
 | Endpoint | Does |
 | --- | --- |
-| `GET /api/persona` | `authapi.Persona`: `{"name","host_name","setup","mascot","default"}`. `setup` is false while the authority has no name, which is when a client shows the setup screen. `default` is the T-rex mask. A client that gets 404 is talking to an older authority and skips setup. |
-| `PUT /api/persona/name` | `{"name"}`: 1 to 32 lowercase letters, digits and hyphens. Saved to `authority.json` and applied live, including to the pack. 409 when the authority is in a pack (leave it first). |
-| `POST /api/persona/mascot` | `{"prompt","save"}`: the authority asks its model for a mascot, checks it, retries once, and returns it (`authapi.Mascot`: `prompt`, `mask`, `colors`, `model`, `created`). Without `save` it is a preview. 502 when the model can't produce a valid one; the old mascot stays. |
-| `PUT /api/persona/mascot` | keep a mascot (a previewed one the user accepted) |
-| `DELETE /api/persona/mascot` | back to the T-rex |
+| `GET /api/persona` | `authapi.Persona`: `{"name"}`. `GET /api/overview`'s `host.name` is the same name. |
 
-The TUI's setup is a screen with a name field (default: the host name), a "Describe your agent (blank
-keeps the T-rex)" field, a spinner while the model draws, then a preview you accept, regenerate or drop.
-The web app shows the same steps full-screen. `rux agent` runs the same screen before the conversation opens
-when the authority has no name and there is a terminal. The name shows in the TUI header, the web
-app's header and `rux agent`'s welcome, and is what the lead calls itself; see [serve](serve.md#your-authoritys-name-and-mascot-first-run).
+The name shows in the apps' headers, in `rux authority status`, and is what threads are told they work for.
 
-Settings change all of this later, along with the **theme** (`GET|PUT|DELETE /api/theme`, saved in
-`theme.json`, published as `theme` and `persona` events on the pack feed); see [settings and themes](theming.md).
+Settings hold the **theme** (`GET|PUT|DELETE /api/theme`, saved in
+`theme.json`, published as `theme` events on the pack feed); see [settings and themes](theming.md).
 
 Authority settings also hold the **default skills list** (`skills.json`, `GET /api/skills`, `PUT /api/skills/default`,
 `rux authority skills`): which of the machine's skills go into the guests of projects that haven't chosen their own.

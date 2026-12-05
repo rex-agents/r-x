@@ -1,6 +1,6 @@
 // Agent-made interfaces in a conversation: the specs agents send with `rux ui` (forms, charts,
-// tables, diffs; the catalog is internal/rux/uispec/catalog.go, the classic app's renderer
-// internal/rux/web/ui.js). They're rendered by json-render with their own catalog and registry
+// tables, diffs; the catalog is internal/rux/uispec/catalog.go, the terminal's renderer
+// internal/rux/transcript/ui.go). They're rendered by json-render with their own catalog and registry
 // (separate from the workspace's), each block with its own state, from the design system. Any
 // action but setState goes to the agent as the user's answer.
 
@@ -30,6 +30,10 @@ import { Markdown, ZoomImage } from "./md";
 import { DiffPanel, FullScreen, highlight, langOf } from "./diffView";
 import { AttachmentCard } from "./conversationParts";
 import { shapeOf } from "./conversationModel";
+import { AgentsRoster, useOpenAgent } from "./agents";
+import { NotificationsBlock } from "./notifications";
+import { ReviewsBlock } from "./reviews";
+import { linkTarget } from "./agentsModel";
 
 export { DiffPanel, DiffView, parseDiff, type DiffFile, type DiffLine, type DiffPanelProps } from "./diffView";
 
@@ -45,16 +49,16 @@ const toneOf = (t: unknown): DSTone | undefined => ({ green: "success", warn: "w
 /** A uispec status (running, idle, done, failed, waiting, starting...) as a tone. */
 const statusTone = (s: unknown): DSTone => ({ running: "accent", working: "accent", idle: "success", done: "success", failed: "danger", lost: "danger", waiting: "warning", starting: "info", provisioning: "info" } as Record<string, DSTone>)[str(s)] ?? "muted";
 
-/** Hrefs a List item or link may have (as the classic app's ui.js): an in-app #/ route, http(s), or a thread's file. */
+/** Hrefs a List item or link may have: an in-app #/ address, http(s), or a thread's file. */
 function safeHref(u: unknown): string | null {
   if (typeof u !== "string" || /[\u0000-\u001f\u007f]/.test(u)) return null;
   return /^#\//.test(u) || /^https?:\/\//i.test(u) || /^\/api\/threads\//.test(u) ? u : null;
 }
-/** Opens a classic #/ route: a thread's selects it here; anything else opens the classic app. */
+/** Opens an in-app #/ address: a thread's (#/t/ID) selects it; anything else is this app's address (#/<workspace>/<route>). */
 function openRoute(href: string) {
   const m = /^#\/t\/([^/?]+)/.exec(href);
   if (m) uiState.set("/selection/thread", decodeURIComponent(m[1]));
-  else window.open("/" + href, "_blank", "noopener");
+  else location.hash = href;
 }
 
 // ---------- spec translation: uispec conditions into json-render's ----------
@@ -131,8 +135,9 @@ class Boundary extends Component<{ label: string; children: ReactNode }, { error
 // ---------- the catalog: one entry per uispec component (props stay loose; the server checks them) ----------
 
 const loose = z.record(z.string(), z.any());
-const NAMES = ["Card", "Stack", "Grid", "Tabs", "Heading", "Text", "Badge", "Divider", "Stat", "Meter", "KeyValue", "Table", "List", "AgentLink", "PullRequest",
-  "Timeline", "Chart", "Graph", "Choice", "Select", "TextInput", "Toggle", "Button", "Buttons", "Code", "Diff", "Image"] as const;
+const NAMES = ["Card", "Stack", "Grid", "Tabs", "Heading", "Text", "Badge", "Divider", "Stat", "Meter", "KeyValue", "Table", "List", "AgentLink", "Agents", "PullRequest", "Reviews",
+  "Timeline", "Chart", "Graph", "Choice", "Select", "TextInput", "Toggle", "Button", "Buttons", "Code", "Diff", "Image",
+  "Notifications"] as const;
 type Name = (typeof NAMES)[number];
 const threadUICatalog = defineCatalog(schema, {
   components: Object.fromEntries(NAMES.map((n) => [n, { props: loose, description: n }])) as Record<Name, { props: typeof loose; description: string }>,
@@ -275,8 +280,10 @@ function AgentLinkBlock({ p }: { p: Record<string, any> }) {
   const title = str(p.title) || info?.title || ref;
   const status = !info ? "…" : !known ? "unknown" : info.state === "missing" ? "not found" : info.state === "archived" ? "archived" : info.thread ? statusLabel({ status: info.status ?? "", connected: true } as any) : info.status ?? "";
   const meta = [info?.project_name || info?.project, info?.title && info.title !== title ? info.title : "", !dead && info?.updated ? ago(info.updated) : ""].filter(Boolean).join(" · ");
-  const target = info?.thread;
-  const open = target && !dead ? () => uiState.set("/selection/thread", target) : undefined;
+  // In the lead chat it opens there (a drill stack); elsewhere it selects the thread (agents.tsx).
+  const openAgent = useOpenAgent();
+  const target = linkTarget(info);
+  const open = target && !dead ? () => openAgent(target, info?.title || title) : undefined;
   // The AttachmentCard (INVENTORY M4), kind thread: its status shape, title, who and how it's doing.
   return (
     <AttachmentCard kind="thread" status={dead ? "done" : shapeOf(info?.status, "idle")} title={title} onPress={open}
@@ -637,6 +644,14 @@ function CodeBlock({ p }: { p: Record<string, any> }) {
   );
 }
 
+// Reviews: the review queue (reviews.tsx), of this thread unless the spec names another.
+function ReviewsRef({ p }: { p: Record<string, any> }) {
+  const { threadId } = useUI();
+  const thread = str(p.thread) || threadId;
+  if (!thread) return <div className="tui-err">Reviews needs a thread</div>;
+  return <ReviewsBlock thread={thread} review={str(p.review) || undefined} here={thread === threadId} />;
+}
+
 function DiffBlock({ p }: { p: Record<string, any> }) {
   return <DiffPanel patch={typeof p.patch === "string" ? p.patch : undefined} src={typeof p.src === "string" ? p.src : undefined} title={str(p.title) || undefined} view={p.view === "split" ? "split" : "unified"} />;
 }
@@ -691,6 +706,7 @@ const { registry: threadUIRegistry } = defineRegistry(threadUICatalog, {
     Table: safe("Table", ({ props: p }) => <TableBlock p={p} />),
     List: safe("List", ({ props: p }) => <ListBlock p={p} />),
     AgentLink: safe("AgentLink", ({ props: p }) => <AgentLinkBlock p={p} />),
+    Agents: safe("Agents", ({ props: p }) => <AgentsRoster p={p} />),
     PullRequest: safe("PullRequest", ({ props: p }) => <PullRequestBlock p={p} />),
     Timeline: safe("Timeline", ({ props: p }) => <TimelineBlock p={p} />),
     Chart: safe("Chart", ({ props: p }) => <ChartBlock p={p} />),
@@ -704,6 +720,8 @@ const { registry: threadUIRegistry } = defineRegistry(threadUICatalog, {
     Code: safe("Code", ({ props: p }) => <CodeBlock p={p} />),
     Diff: safe("Diff", ({ props: p }) => <DiffBlock p={p} />),
     Image: safe("Image", ({ props: p }) => <ImageBlock p={p} />),
+    Reviews: safe("Reviews", ({ props: p }) => <ReviewsRef p={p} />),
+    Notifications: safe("Notifications", ({ props: p }) => <NotificationsBlock p={p} />), // live: this device and the authority's push devices
   },
 });
 

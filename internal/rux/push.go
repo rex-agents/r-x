@@ -245,17 +245,24 @@ func (h *pushHub) markOpened(thread string) {
 
 // ---- what notifies ----
 
-// pushRoute is the app route that shows a thread's conversation (the agent-link routes).
+// The /next app's addresses a notification opens (web/src/app/pwa.ts reads them): the lead's
+// chat, or a thread's conversation (a manager's included; a thread's review queue is in its
+// conversation). The service worker maps an older pack member's #/ routes onto these.
+const (
+	pushAppURL  = "/next/"
+	pushLeadURL = pushAppURL + "?lead=1"
+)
+
+// pushThreadURL is the address that opens thread id's conversation.
+func pushThreadURL(id string) string { return pushAppURL + "?thread=" + url.QueryEscape(id) }
+
+// pushRoute is the address that shows a thread's conversation.
 func pushRoute(m *threadMeta) string {
 	switch publicKind(m) {
 	case "lead", authapi.LeadPastKind:
-		return "#/lead"
-	case "manager":
-		if m.Project != "" {
-			return "#/p/" + url.PathEscape(m.Project)
-		}
+		return pushLeadURL
 	}
-	return "#/t/" + url.PathEscape(m.ID)
+	return pushThreadURL(m.ID)
 }
 
 // pushDirectMeta says whether the user talks to this agent directly: the lead, a project's
@@ -330,10 +337,7 @@ func pushNoteFor(m *threadMeta, ev json.RawMessage, lastText, lastErr string) *a
 	case "rux_review_note":
 		// A reviewer left a note: it waits in the review queue for the developer.
 		n.Kind, n.Body = authapi.PushInput, "review note from "+cmpOr(e.Text, "a reviewer")
-		n.Direct = true
-		if strings.HasPrefix(n.URL, "#/t/") {
-			n.URL += "/review" // opens the queue
-		}
+		n.Direct = true // the queue is in the thread's conversation, where its URL opens
 	case "rux_budget":
 		// A budget crossed 80% (news) or 100% (the agent is stopped until the user raises it).
 		if e.Raised || e.Level < budgetWarn {
@@ -435,15 +439,16 @@ func pushWanted(d *pushDevice, n authapi.PushNote, opened bool, seen bool) bool 
 	default:
 		return false
 	}
-	if len(d.Prefs.Projects) > 0 && n.URL != "#/lead" && !slices.Contains(d.Prefs.Projects, n.Project) {
+	if len(d.Prefs.Projects) > 0 && !pushLeadNote(n) && !slices.Contains(d.Prefs.Projects, n.Project) {
 		return false
 	}
 	return !seen
 }
 
-// pushLeadNote: the note is the lead's (its turns, its questions).
+// pushLeadNote: the note is the lead's (its turns, its questions). An older pack member's
+// notes name the lead by its #/lead route.
 func pushLeadNote(n authapi.PushNote) bool {
-	return n.URL == "#/lead" || strings.HasPrefix(n.URL, "#/lead/")
+	return n.URL == pushLeadURL || n.URL == "#/lead" || strings.HasPrefix(n.URL, "#/lead/")
 }
 
 // pushSeen says whether a page showing v shows what note n is about: the lead's notes while it
@@ -476,16 +481,23 @@ var (
 	pushProjectRoute = regexp.MustCompile(`^#/p/([^/]+)`)
 )
 
-// pushViewOf is what a page showing route shows, from what the page said (project, lead: older
-// pages send neither) and what the route names: #/lead, #/p/ID[/…], or #/t/ID[/…] for a thread
-// here (its sub-agents' and review routes included).
+// pushViewOf is what a page showing route shows, from what the page said (project, lead) and
+// what the route names. The /next app reports each conversation on screen by its notification
+// address: /next/?thread=ID, or /next/?lead=1 for the lead's chat. The classic app's routes
+// (#/lead, #/p/ID[/…], #/t/ID[/…]) still count while its tabs are open.
 func (s *server) pushViewOf(route, project string, lead bool) pushView {
 	v := pushView{route: route, project: project, lead: lead || route == "#/lead" || strings.HasPrefix(route, "#/lead/")}
 	if m := pushProjectRoute.FindStringSubmatch(route); m != nil && v.project == "" {
 		v.project, _ = url.PathUnescape(m[1])
 	}
+	id := ""
 	if m := pushThreadRoute.FindStringSubmatch(route); m != nil {
-		id, _ := url.PathUnescape(m[1])
+		id, _ = url.PathUnescape(m[1])
+	} else if strings.HasPrefix(route, pushAppURL+"?") {
+		q, _ := url.ParseQuery(strings.TrimPrefix(route, pushAppURL+"?"))
+		id, v.lead = q.Get("thread"), v.lead || q.Has("lead")
+	}
+	if id != "" {
 		if t := s.get(id); t != nil {
 			meta := t.view()
 			switch {
@@ -945,7 +957,7 @@ func (s *server) handlePushTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n := authapi.PushNote{Kind: authapi.PushTest, Title: s.authName(), Body: "Notifications work on this device. Tap to open the app.",
-		Tag: "rux-test", URL: "#/settings", Authority: s.authName(), TS: time.Now().UnixMilli()}
+		Tag: "rux-test", URL: pushLeadURL, Authority: s.authName(), TS: time.Now().UnixMilli()}
 	writeJSONResp(w, 200, s.pushSend(n, to))
 }
 

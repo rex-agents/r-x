@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
-	zone "github.com/lrstanley/bubblezone"
 
 	"github.com/rex-agents/r-x/internal/rux/authapi"
 )
@@ -90,52 +89,5 @@ func TestChatAgentLinks(t *testing.T) {
 	key(esc)
 	if m.thread != "m-web" {
 		t.Errorf("esc went to %q", m.thread)
-	}
-}
-
-// The authority TUI: a link opens over the conversation, esc comes back, tab leaves both.
-func TestTUIAgentLinks(t *testing.T) {
-	f := linkFake(t)
-	m := boot(t, f, 120, 45)
-	runCmd(m, m.openConv("m-web", ""))
-	runCmd(m, nil)
-	press(m, "ctrl+g", "esc") // nudge: the cards are drawn, the links asked about; esc lets go
-	v := plain(zone.Scan(m.View()))
-	for _, want := range []string{"▸ worker", "↳ sub-agent", "not found", "archived", "ctrl+g"} {
-		if !strings.Contains(v, want) {
-			t.Errorf("TUI conversation lacks %q\n%s", want, v)
-		}
-	}
-	if os.Getenv("LINK_DUMP") != "" { // the whole conversation, for a look
-		m.Update(tea.WindowSizeMsg{Width: 110, Height: 62})
-		m.Update(tea.KeyMsg{Type: tea.KeyHome})
-		os.WriteFile(os.Getenv("LINK_DUMP")+".manager.txt", []byte(plain(zone.Scan(m.View()))), 0o644)
-		m.Update(tea.WindowSizeMsg{Width: 120, Height: 45})
-	}
-	press(m, "ctrl+g", "ctrl+g", "enter") // the newest is missing, then the archived one: enter does nothing
-	if m.convID != "m-web" {
-		t.Fatalf("an archived link opened %q", m.convID)
-	}
-	press(m, "ctrl+g", "enter")
-	if m.convID != "t1" || m.convSub != "s1" {
-		t.Fatalf("opened %q/%q", m.convID, m.convSub)
-	}
-	if v := plain(zone.Scan(m.View())); !strings.Contains(v, "back to the manager") {
-		t.Errorf("the footer doesn't say where esc goes:\n%s", v)
-	}
-	press(m, "esc")
-	if m.convID != "m-web" || m.convSub != "" || m.tab != tabThread {
-		t.Fatalf("esc went to %q/%q (tab %v)", m.convID, m.convSub, m.tab)
-	}
-	if m.chat.LinkSel() != 2 {
-		t.Errorf("back on the manager, link %d is focused; want the one opened (2)", m.chat.LinkSel())
-	}
-	press(m, "enter") // the sub-agent again
-	if m.convID != "t1" {
-		t.Fatalf("opened %q", m.convID)
-	}
-	press(m, "tab")
-	if m.tab != tabPack || len(m.linkBack) != 0 {
-		t.Errorf("tab left tab %v with %d stops", m.tab, len(m.linkBack))
 	}
 }

@@ -1,6 +1,6 @@
 // Package kit is the terminal component kit: the 27 terminal twins of the workspace components
 // (docs/design/agentic-os-homescreen/TUIKit.dc.html) and the two screens built from them, the
-// void (what bare rux tui-next shows) and the lead chat. Components are plain values with a
+// void (what bare rux shows) and the lead chat. Components are plain values with a
 // Render method that returns lines of exactly the width asked for, so a host can lay them out
 // however it likes; nothing here reads the network or the clock.
 //

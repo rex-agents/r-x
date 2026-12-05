@@ -9,16 +9,16 @@ import (
 	"sync"
 )
 
-// The web app's Content-Security-Policy. Its pages run only the scripts it ships: its own files
-// and index.html's inline script, allowed by its hash (computed from the embedded file, so it's
-// always the one served). Images, media and requests stay on this origin (plus data: and blob:
+// The web app's Content-Security-Policy. Its pages run only the scripts it ships: its own files,
+// and any inline script in its index.html by hash (computed from the embedded build, so it's
+// always the one served; the Vite build has none). Images, media and requests stay on this origin (plus data: and blob:
 // images); its only other origins are the web font's stylesheet and files. No plugins, no <base>,
 // and only this origin may frame it (the list view's panel frames the app itself).
 
 var inlineScriptRe = regexp.MustCompile(`(?s)<script>(.*?)</script>`)
 
 var appCSP = sync.OnceValue(func() string {
-	b, _ := webFS.ReadFile("web/index.html")
+	b, _ := webFS.ReadFile("web/next/index.html")
 	return cspFor(b)
 })
 

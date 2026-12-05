@@ -2,7 +2,7 @@
 // It's the conversation with one agent: the lead, a project's manager, a thread, or a new thread
 // that starts with the first message. It draws the library's Conversation (conversation.tsx) in
 // the density that suits the agent (the lead byline, a project's channel, a thread's bubbles)
-// unless told otherwise. The terminal (rux tui-next) draws the same block.
+// unless told otherwise. The terminal UI (rux) draws the same block.
 
 import { useRef, useState } from "react";
 import { createThread, useProjects, useThreads, type Thread } from "../app/api";

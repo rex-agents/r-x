@@ -105,9 +105,9 @@ export type ChatItem =
 type StoredEvent = { id: number; ts: number; src: string; ev: any };
 
 /**
- * A URL safe to put in the page (as the classic app's safeURL): a path on this origin, an
- * http(s) or blob URL, an in-app #/ route, and for images only, a data: image (an <img> never
- * runs an SVG's script). Never javascript:, never protocol-relative.
+ * A URL safe to put in the page: a path on this origin, an http(s) or blob URL, an in-app #/
+ * address, and for images only, a data: image (an <img> never runs an SVG's script). Never
+ * javascript:, never protocol-relative.
  */
 export function safeURL(u: unknown, img = false): string | null {
   if (typeof u !== "string" || !u || /[\u0000-\u001f\u007f]/.test(u)) return null;

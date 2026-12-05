@@ -60,8 +60,8 @@ phone (PWA) ──HTTPS (tailscale serve)──▶ rux serve        (Mac: web ap
   the same way, so turns it can't match (a manager's wake-ups from before v0.13.0, messages from
   before v0.10.0) show as reported text. The web app draws `rux_` events only from `rux`, apart from
   the runner's own.
-- The web app is served with a Content-Security-Policy: only its own scripts run (`index.html`'s inline
-  script by its hash), images, media and requests stay on the authority (plus `data:` and `blob:`
+- The web app is served with a Content-Security-Policy: only its own scripts run (its build's files,
+  and any inline script in its `index.html` by hash; the Vite build has none), images, media and requests stay on the authority (plus `data:` and `blob:`
   images), and only the app itself may frame it. Links and image sources from events and UI specs
   must be http(s), a path on the authority, or (images) `data:image/…`; anything else isn't a link.
 - A removed thread's token no longer connects a runner or posts UI.
@@ -107,9 +107,8 @@ Threads are grouped in [projects with managers](projects-and-managers.md). In a 
 | --- | --- |
 | `rux authority start [--foreground] [FLAGS]` | start the daemon, detached (pidfile, log and socket in `~/.rux/`), and wait until it answers. `--foreground` runs it in this terminal. The flags are the ones below. |
 | `rux authority stop` | stop it |
-| `rux authority status` | pid, URL, and the pack summary (exit status 1 when it isn't running) |
+| `rux authority status` | pid, URL, the authority's [name](#your-authoritys-name) and the pack summary (exit status 1 when it isn't running) |
 | `rux authority logs [-f]` | the last 200 lines of the log, and follow it with `-f` |
-| `rux authority rename NAME`, `rux authority mascot "DESCRIPTION" \| --reset` | name the authority and draw its mascot (see [below](#your-authoritys-name-and-mascot-first-run)) |
 | `rux serve [FLAGS]` | a hidden alias of `rux authority start --foreground` |
 
 | File | Holds |
@@ -117,9 +116,8 @@ Threads are grouped in [projects with managers](projects-and-managers.md). In a 
 | `~/.rux/authority.pid`, `authority.url` | the running daemon's pid and HTTP base URL |
 | `~/.rux/authority.sock` | the same HTTP API on a unix socket (mode 0600, trusted like loopback, so `--allow-user` doesn't apply) |
 | `~/.rux/authority.log` | output of a detached daemon |
-| `~/.rux/authority.json` | `{"name": "jarvis", "vault": "local"}`. `push_contact` is the [notifications](notifications.md#the-vapid-key-and-devices) contact. The first-run setup sets `name` (see [below](#your-authoritys-name-and-mascot-first-run)); until then the pack uses the host name. `vault` is the default [vault source](credentials.md#the-model-proxy) |
+| `~/.rux/authority.json` | `{"vault": "local"}`. `push_contact` is the [notifications](notifications.md#the-vapid-key-and-devices) contact. `vault` is the default [vault source](credentials.md#the-model-proxy). A `name` left by an older rux is ignored: the authority is named after its host (see [below](#your-authoritys-name)) |
 | `~/.rux/theme.json` | the theme: `{"preset": "matrix", "colors": {"accent": "#ff8a3d"}}`; no file is the default. See [settings and themes](theming.md) |
-| `~/.rux/mascot.json` | the custom mascot, if you made one |
 
 Go code (the TUI) calls `rux.EnsureAuthority()` to start the daemon if needed and get its base URL, or
 `rux.AuthorityClient()` for an HTTP client that dials the socket.
@@ -138,52 +136,34 @@ authority's threads to that authority. `GET /api/threads` also returns `authorit
 (a manager's workers) and `cost` for each thread; `?authority=NAME` or `?authority=all` lists another
 authority's or the whole pack's threads. The Go types are in `internal/rux/authapi`.
 
-### Your authority's name and mascot (first run)
+### Your authority's name
 
-The first time you open rux (bare `rux`, or `rux agent`), it asks two things: **what to call your
-authority** (say `jarvis`) and **what your agent should look like**. A model draws a mascot from the
-description (a `#` mask of dots in three gradient colours), and it replaces the rux T-rex on the
-authority TUI, the harness welcome screen and the web app. Blank keeps the T-rex. Answering the name
-marks the setup done, so it never shows again. A run with no terminal, `--headless`, and the runner
-in a guest never wait on it (`RUX_NO_SETUP=1` also skips it).
+An authority is named after the machine it runs on, the host name without its domain
+(`mac-mini.local` is `mac-mini`; on macOS the local host name from System Settings › General ›
+Sharing). There is nothing to choose and nothing stored: the name is read when it's used, so renaming
+the machine renames the authority, in the apps, `rux authority status` and new threads, within a few
+seconds and without a restart. An authority in a [pack](authority.md#quorum) keeps the name it created
+or joined the pack under, because the other members know it by that name; leave the pack and join
+again to take the host's new name.
 
-The name goes in `~/.rux/authority.json` (`{"name": "jarvis", "vault": "local"}`) and the mascot in
-`~/.rux/mascot.json` (`{"prompt", "mask", "colors", "model", "created"}`). The name is the authority's
-name in the pack, the header of the TUI and web app, and what the lead agent calls itself: the
-harness lead's system prompt says "You are jarvis, ...", it introduces itself that way, and its tab,
-prompt box, welcome screen and the speaker on its messages to sub-agents show `jarvis` instead of
-"lead". Threads are told which authority they work for. Without a name the wording stays as it was.
-A name is 1 to 32 lowercase letters, digits and hyphens.
+The name is the authority's name in the pack, the header of the apps, and what threads are told they
+work for ("You work for mac-mini, this user's rux authority ..."). `GET /api/persona` returns
+`{"name"}` (types in `authapi`); `GET /api/overview`'s `host.name` is the same name. There is no
+mascot and no first-run setup.
 
-| Command | Does |
-| --- | --- |
-| `rux authority rename NAME` | rename the authority. It applies live to a running daemon; open sessions keep the name they started with, new sessions use the new one. An authority that's in a pack can't be renamed (the other members know it by its name): it says so and asks you to `rux quorum leave` first |
-| `rux authority mascot "DESCRIPTION"` | draw a mascot, keep it and print it |
-| `rux authority mascot --reset` | back to the T-rex |
-
-The model runs on the authority, through the same vault the model proxy uses, so no client holds a
-key. The default is `claude-haiku-5-5` (set `RUX_MASCOT_MODEL` for another Claude model). The reply is
-checked (at most 40 wide and 16 tall, only `#` and spaces, not nearly empty, three `#rrggbb` colours)
-and asked for again once if it isn't usable; if it still isn't, the request fails and the previous
-mascot (or the T-rex) stays.
-
-The API (types in `authapi`): `GET /api/persona` returns `{"name","host_name","setup","mascot","default"}`
-(`setup` is false until the authority has a name; `default` is the T-rex, for clients that draw);
-`PUT /api/persona/name {"name"}` (400 for a bad name, 409 when in a pack);
-`POST /api/persona/mascot {"prompt","save"}` draws one (a preview unless `save`; 502 and the T-rex stays
-on failure); `PUT /api/persona/mascot` keeps a previewed mascot; `DELETE /api/persona/mascot` resets.
-The TUI and the web app run the same setup through these calls.
+The authority's own model calls (a day's [recap](daily-view.md#days)) run on the authority, through
+the same vault the model proxy uses, so no client holds a key. The default model is `claude-haiku-5-5`
+(set `RUX_AUTHORITY_MODEL` for another Claude model).
 
 ### Who may drive the web app
 
-The web app (the owner's and the [friend app](sharing.md) alike) checks every request before it reaches a
-handler:
+The web app checks every request before it reaches a handler:
 
 - **Same origin only for changes.** A request other than GET, HEAD or OPTIONS made by a browser must come
   from the app's own pages: its `Sec-Fetch-Site` must be `same-origin` (or `none`), or, from a browser that
   doesn't send that, its `Origin` must be the host and port it was sent to. Anything else gets 403, a page on
   another port of the same `*.ts.net` name (a [review host](review.md), say) included. Requests without
-  those headers (the rux CLI and TUI, `curl`) aren't from a browser and pass, over the socket or loopback.
+  those headers (the rux CLI and terminal UI, `curl`) aren't from a browser and pass, over the socket or loopback.
 - **JSON bodies.** Such a request with a body must have `Content-Type: application/json` (415 otherwise).
 - **Known host names.** The `Host` must be an IP address, `localhost`, a single-label name, a `*.ts.net`
   name or one listed with `--allow-host` (421 otherwise), so a browser can't be pointed at the app under
@@ -293,7 +273,8 @@ rux authority start --allow-user you@example.com   # or: rux serve --allow-user 
 tailscale serve --bg 7700       # HTTPS on your tailnet -> 127.0.0.1:7700
 ```
 
-Open the `https://<machine>.<tailnet>.ts.net` URL on your phone, then Share → Add to Home Screen, and turn on notifications in settings. See [the installed app and notifications](notifications.md): HTTPS is what makes installing and push work.
+Open the `https://<machine>.<tailnet>.ts.net` URL on your phone (`/` sends you to the web app at `/next/`; a
+rux built from a checkout without `make web` says so there instead), then Share → Add to Home Screen, and turn on notifications in settings. See [the installed app and notifications](notifications.md): HTTPS is what makes installing and push work.
 
 `rux serve` flags:
 
@@ -488,7 +469,7 @@ are in its `ThreadSummary` too, and a task's `agents`, with `step` and `tokens`,
 | `GET /api/threads/{id}/timeline?mode=milestones\|steps&agent=NAME&before=MS&limit=N` | the combined timeline of the task and its agents, `{"items", "more"}`; `milestones` folds each agent's run of steps into one item |
 | `POST /api/threads/{id}/agents/interrupt` | `{"names": [...]}` interrupts those agents' turns (`orchestrator` is the task's own); no names interrupts the task and every agent |
 | `GET /api/threads/{id}/results` | the results, `authapi.TaskResults`: `columns` (each agent as an `AgentSummary` with its `result`, plus `working`, `elapsed_ms`, `diff` (rux's, from git; `known` once worked out), `diff_url` and `pr` when the task's PR has its work), `keys` (the union of the field names reported, in order), `compare` (two or more reported), `settled`, `decision` (the question waiting: `id`, `question`, `options` with each one's `does` and `bind`, `default`, `created`), `last_decision` (the last answer: `option`, `label`, `declined`, `action`, `result`, `error`), `pr` (the task's PR, `authapi.TaskPR`), `repo`, `base`, `base_commit` (pinned when the task started), `task_ref` (`rux/task-<id>`, when a worktree agent is in it) and `busy` |
-| `POST /api/threads/{id}/decision` | the owner's answer (friends and guests can't reach it): `{"id", "option"}` answers the decision waiting with that option and runs its action once; `{"id", "decline": true}` declines it. Answers the `DecisionOutcome` (`option`, `label`, `declined`, `action`, `result`, `error`). A wrong id, an unknown option, or an expired or used decision answers 409 and changes nothing; an action refused because what the card showed changed (`open_pr`'s commit, head, base or repo) uses the decision up and says why in `error`. Answers of one task run one at a time. A thread's `decision` and `task_pr` are in its `ThreadSummary` too |
+| `POST /api/threads/{id}/decision` | the owner's answer (guests can't reach it): `{"id", "option"}` answers the decision waiting with that option and runs its action once; `{"id", "decline": true}` declines it. Answers the `DecisionOutcome` (`option`, `label`, `declined`, `action`, `result`, `error`). A wrong id, an unknown option, or an expired or used decision answers 409 and changes nothing; an action refused because what the card showed changed (`open_pr`'s commit, head, base or repo) uses the decision up and says why in `error`. Answers of one task run one at a time. A thread's `decision` and `task_pr` are in its `ThreadSummary` too |
 | `POST /api/threads/{agent}/messages` | as for any thread; on an agent it also puts a copy in the task's transcript as a note, and in the orchestrator's next wake-up |
 
 The pack stream adds `agent.status` (`{"task", "authority", "agent"}`), sent only when an agent's state,

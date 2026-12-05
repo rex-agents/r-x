@@ -1,6 +1,6 @@
 package termui
 
-// The default workspaces: the classic TUI's screens rebuilt from catalog blocks and data sources
+// The default workspaces: the old classic TUI's screens rebuilt from catalog blocks and data sources
 // (defaults.json). They are valid /next documents (the web app renders them too), used when the
 // authority has no workspace yet. The live views (the fleet, the host, pulse, activity, spend,
 // the agent tree) are data sources drawn with plain blocks and Graph: the presets the old fixed
@@ -13,7 +13,7 @@ import (
 	"github.com/rex-agents/r-x/internal/rux/wsspec"
 )
 
-// DefaultDoc is the document tui-next starts from when the authority has none.
+// DefaultDoc is the document the terminal UI starts from when the authority has none.
 //
 //go:embed defaults.json
 var DefaultDoc string

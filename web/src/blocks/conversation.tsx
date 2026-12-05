@@ -21,6 +21,7 @@ import { decisionSource, monogram, STATUS_LOOK, threadStatus, type DecisionData 
 import { Markdown, ZoomImage } from "./md";
 import { useDecisionAnswer } from "./signals";
 import { ThreadUI, ThreadUICard } from "./threadui";
+import { useShowing } from "../app/pwa";
 import { sortByActivity, useSelectedThread } from "./threadList";
 import { useSlot, useTemplate, type Template } from "../render/slots";
 import { anyItemEvent, itemProps, useItemEvents, type BlockEvents, type FireItem } from "../render/itemEvents";
@@ -207,6 +208,7 @@ export function Conversation({
   const projects = useProjects();
   const thread = useMemo(() => (threads.data as LiveThread[] | undefined)?.find((t) => t.id === id), [threads.data, id]);
   const { items, state, error } = useConversation(id);
+  useShowing(id); // on screen: its notifications wait (app/pwa.ts)
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const [away, setAway] = useState(false);

@@ -8,6 +8,9 @@ import { App } from "./app/App";
 import { applySetup, getApp, openWorkspaceNamed, setAppTheme, uiState } from "./app/store";
 import { STARTERS } from "./shell/setup";
 import { previewDevice } from "./app/device";
+import { parseAddress, registerServiceWorker } from "./app/pwa";
+import { openLead } from "./shell/LeadCorner";
+import { showHome } from "./shell/homeState";
 
 // ?starter=<id> loads a ready-made setup (for demos and links), then cleans the URL.
 const params = new URLSearchParams(location.search);
@@ -25,8 +28,15 @@ if (appearance === "light" || appearance === "dark" || appearance === "system") 
 // &device=phone|tablet|desktop|tv previews that device, like the command bar's device preview.
 const dev = params.get("device");
 if (dev === "phone" || dev === "tablet" || dev === "desktop" || dev === "tv") previewDevice(dev);
-// ?thread=<id> selects a thread (links from notifications, other apps).
+// ?thread=<id> selects a thread (links from notifications, other apps); ?lead=1 opens your agent's
+// chat (its notifications). A notification tapped while the app is open does the same in place.
 if (params.get("thread")) uiState.set("/selection/thread", params.get("thread"));
+if (params.has("lead")) openLead("key");
+registerServiceWorker((url) => {
+  const a = parseAddress(url);
+  if (a.thread) { uiState.set("/selection/thread", a.thread); showHome(false); }
+  if (a.lead) openLead("key");
+});
 if (params.size) history.replaceState(null, "", location.pathname + location.hash);
 
 // Dev only: #dev-setup loads public/dev-setup.txt (raw agent output) through the real parser.

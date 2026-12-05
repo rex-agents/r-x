@@ -10,7 +10,9 @@ workspaces of panels from the catalog, or start from one of the ready-made setup
 ideas. The app validates and repairs the result, so a bad answer never breaks the screen. Change
 anything later with ⌘K; its "Start over" brings the void back.
 
-Served by `rux serve` at `/next/`; the classic app at `/` is unchanged.
+Served by `rux serve` at `/next/` (`/` redirects there). The build (`make web`, or `npm run build`
+here) lands in `internal/rux/web/next`, which Go embeds; it isn't committed, and a rux built
+without it says so at `/next/`.
 
 ## Layout
 
@@ -161,7 +163,7 @@ server refuses them, `internal/rux/next_validate_tv.go`).
 The homescreen canvas (`docs/design/agentic-os-homescreen`, "Workspaces: one language, a token
 theme each") gives every workspace the same agents and blocks and its own token theme. Its seven
 themes are presets in `src/ds/presets.ts`, spread into `THEME_PRESETS`, so they're in ⌘K, the
-theme studio, `applyThemePreset`, `guide.json` and tui-next's Settings (whose built-in copy is
+theme studio, `applyThemePreset`, `guide.json` and the terminal UI's Settings (whose built-in copy is
 `termui.Presets`):
 
 | Preset | Artboard | Look |

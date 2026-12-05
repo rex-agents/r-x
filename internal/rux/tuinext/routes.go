@@ -1,6 +1,6 @@
 package tuinext
 
-// Routes in tui-next: a workspace with routes (wsspec/routes.go) draws the route it's on, with
+// Routes in the terminal UI: a workspace with routes (wsspec/routes.go) draws the route it's on, with
 // its overlays in their terminal forms (termui/routes.go). `rux ws Messages /t/97/files` opens a
 // route; the navigate, openOverlay and closeOverlay actions move about; picking a thread goes to
 // its route (/t/<id>), and a route's :thread selects that thread. Keys: esc closes the top

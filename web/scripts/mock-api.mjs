@@ -147,6 +147,12 @@ function seedConversations() {
   tools(L, l0 + 20_000, ["list_threads", { description: "List every thread on jarvis" }], ["read_thread", { description: "Read rox-macos manager's last turn" }]);
   say(L, "Three things moved overnight. **SplitView** is close: impl is done and it's testing TV sizes. **tui-next** is racing two renderers (impl-claude and impl-codex) with a critic to pick. **rox-macos** build 412 is signed with a new certificate and wants your OK before auto-update trusts it.", l0 + 60_000);
   turn(L, l0 + 61_000, 0.41, 58_000);
+  // The lead answers "who's running?" with an Agents roster: pressing a row drills into that
+  // agent's conversation right in the lead chat (blocks/agents.tsx).
+  user(L, "Who's working right now? I want to check on tui-next.", T0 - 20 * MIN);
+  say(L, "Here's everyone that's working. Press one to open its conversation here, sub-agents included.", T0 - 19 * MIN);
+  ui(L, T0 - 19 * MIN + 1_000, "roster", { root: "a", elements: { a: { type: "Agents", props: { status: "working" } } } }, "Agents");
+  turn(L, T0 - 19 * MIN + 2_000, 0.03, 9_000);
   user(L, "What needs me?", T0 - 3 * MIN);
   tools(L, T0 - 3 * MIN + 8_000, ["list_threads", { description: "Find threads waiting on you" }], ["Bash", { command: "rux logs t-docs --tail 40" }]);
   say(L, "One decision is waiting: the signing certificate in rox-macos. The docs build failed; the log is in its thread. Everything else is working.", T0 - 2 * MIN);
@@ -201,6 +207,18 @@ function seedConversations() {
   tools("t-green", T0 - 2 * HOUR + 30_000, ["Edit", { file_path: "src/styles/tokens.css" }]);
   say("t-green", "Ready on feat/green-theme. All text passes AA. Want me to open a PR?", T0 - 76 * MIN);
   turn("t-green", T0 - 76 * MIN + 1_000, 0.18, 300_000);
+  // A review of the site (rux review): round 1's note was sent and acted on, round 2's are waiting.
+  user("t-green", "Let Ana try it on her phone.", T0 - 40 * MIN);
+  tools("t-green", T0 - 39 * MIN, ["Bash", { command: "rux review --port 4321 -t \"Green theme\" -- npm run dev" }]);
+  push("t-green", { type: "rux_review", review: "rv-green", state: "started", title: "Green theme", port: 4321, round: 0, kind: "web" }, T0 - 39 * MIN + 500, "rux");
+  say("t-green", "The review is up; notes go to your queue. I'll pick them up when you send them.", T0 - 38 * MIN);
+  user("t-green", "Review notes on “Green theme”:\n1. Chris: The header green fails contrast on hover.", T0 - 20 * MIN);
+  tools("t-green", T0 - 18 * MIN, ["Edit", { file_path: "src/styles/tokens.css" }], ["Bash", { command: "rux review again" }]);
+  push("t-green", { type: "rux_review", review: "rv-green", state: "again", title: "Green theme", round: 1 }, T0 - 17 * MIN, "rux");
+  say("t-green", "Darkened the hover green to pass AA and started round 2 on the same link.", T0 - 16 * MIN);
+  turn("t-green", T0 - 16 * MIN + 1_000, 0.06, 90_000);
+  // The authority posts the queue when its first note waits (internal/rux/review_ui.go).
+  ui("t-green", T0 - 4 * MIN, "ui-rvgreen", { root: "q", elements: { q: { type: "Reviews", props: { review: "rv-green" } } } });
   user("t-hig", "Audit the HIG components against Apple's guidance and combine the fixes.", T0 - 30 * HOUR);
   say("t-hig", "Combined the PR into ui-next.", T0 - 26 * HOUR);
   user("t-notary", "Notarize build 412.", T0 - 5 * HOUR);
@@ -212,6 +230,34 @@ function seedConversations() {
   }
 }
 seedConversations();
+
+// ---------- fixtures: the review queue (GET /api/threads/{id}/reviews; internal/rux/review.go) ----------
+
+const REVIEWS = {
+  "t-green": {
+    reviews: [{ id: "rv-green", thread: "t-green", title: "Green theme", port: 4321, path: "/", kind: "web", placement: "tunnel", round: 1, created: ago(39 * MIN),
+      url: "https://jarvis.tail1234.ts.net:8443/__review/t/rv-green",
+      links: [{ id: "lk-ana", review: "rv-green", name: "Ana", created: ago(30 * MIN), expires: new Date(T0 + 7 * DAY).toISOString(), max_devices: 1, devices: 1, state: "claimed" }], counts: {} }],
+    notes: [
+      { id: "n-1", review: "rv-green", kind: "pin", comment: "The nav links wrap onto two lines at phone width.", url: "https://jarvis.tail1234.ts.net:8443/",
+        element: { selector: "header nav > a:nth-child(3)", tag: "a", text: "Writing and talks", components: ["NavLink", "SiteHeader"], source: "src/components/SiteHeader.tsx:18:9" },
+        reviewer: { kind: "tailnet", login: "chris@example.com", name: "Chris" }, at: ago(4 * MIN), status: "new", round: 1, shot: "/api/threads/t-green/review-notes/n-1/shot" },
+      { id: "n-2", review: "rv-green", kind: "drawing", comment: "The footer feels heavier than the rest; lighter green?", url: "https://jarvis.tail1234.ts.net:8443/about",
+        reviewer: { kind: "link", link: "lk-ana", name: "Ana" }, at: ago(3 * MIN), status: "new", round: 1, shot_note: "rendering" },
+      { id: "n-3", review: "rv-green", kind: "note", comment: "Love the new accent on links.", url: "https://jarvis.tail1234.ts.net:8443/writing",
+        reviewer: { kind: "link", link: "lk-ana", name: "Ana" }, at: ago(2 * MIN), status: "new", round: 1 },
+      { id: "n-0", review: "rv-green", kind: "pin", comment: "The header green fails contrast on hover.", url: "https://jarvis.tail1234.ts.net:8443/writing",
+        element: { selector: "header nav > a:hover", tag: "a" }, reviewer: { kind: "tailnet", name: "Chris" }, at: ago(24 * MIN), status: "done", round: 0 },
+    ],
+  },
+};
+const reviewQueue = (id) => {
+  const q = REVIEWS[id] ?? { reviews: [], notes: [] };
+  for (const r of q.reviews) { r.counts = {}; for (const n of q.notes) if (n.review === r.id) r.counts[n.status] = (r.counts[n.status] ?? 0) + 1; }
+  return q;
+};
+// A note's screenshot: a phone-sized page with the reviewer's pin in red (the real one is a PNG).
+const SHOT_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="390" height="300" viewBox="0 0 390 300"><rect width="390" height="300" fill="#f6f5f2"/><rect width="120" height="300" fill="#e9e6df"/>${[40, 80, 120, 160].map((y) => `<rect x="14" y="${y}" width="92" height="22" rx="5" fill="#d6d1c7"/>`).join("")}<rect x="140" y="30" width="220" height="18" rx="4" fill="#cfcac0"/><rect x="140" y="64" width="230" height="110" rx="10" fill="#fff" stroke="#ddd"/><rect x="10" y="116" width="104" height="30" rx="6" fill="none" stroke="#e5383b" stroke-width="3"/><circle cx="104" cy="131" r="9" fill="#e5383b"/></svg>`;
 
 // ---------- fixtures: files ----------
 
@@ -474,6 +520,32 @@ function replyLater(id, text) {
   }, 1500);
 }
 
+// ---------- fixtures: push notifications (docs/rux/notifications.md) ----------
+
+// Two registered devices, one failing, as GET /api/push/devices gives them (authapi.PushDevice).
+const pushDevices = [
+  { id: "a1b2c3d4e5f6", label: "iPhone · Safari", user_agent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Safari/604.1", service: "web.push.apple.com",
+    prefs: { input: true, finished: true, errors: true }, created: new Date(T0 - 9 * DAY).toISOString(), last_sent: new Date(T0 - 12 * MIN).toISOString() },
+  { id: "0f9e8d7c6b5a", label: "Mac · Chrome", service: "fcm.googleapis.com", prefs: { input: true, finished: false, errors: true },
+    created: new Date(T0 - 30 * DAY).toISOString(), last_sent: new Date(T0 - 2 * DAY).toISOString(), last_error: "push service: 500 Internal Server Error", failing_since: new Date(T0 - 2 * DAY).toISOString() },
+];
+let pushContact = { contact: "https://github.com/rex-agents/r-x", default: true };
+const pushDeviceId = (endpoint) => crypto.createHash("sha256").update(String(endpoint)).digest("hex").slice(0, 12);
+
+// The setup the lead sends when you ask about notifications (agentprompt.go leadNotifications).
+const NOTIFY_SPEC = { root: "n", elements: { n: { type: "Notifications" } } };
+const asksAboutNotifications = (text) => /notif/i.test(String(text));
+function replyWithNotifications(id) {
+  const t = byId(id);
+  if (!t) return;
+  setTimeout(() => {
+    emit(id, { type: "assistant", message: { content: [{ type: "text", text: "Here's the setup: tap Turn on for this device, then send a test." }] } });
+    emit(id, { type: "rux_ui", ui: "notify-" + evSeq, spec: NOTIFY_SPEC }, "rux");
+    emit(id, { type: "result", total_cost_usd: 0.01, duration_ms: 900 });
+    t.updated = isoNow(); t.last = "Here's the setup: tap Turn on for this device, then send a test.";
+  }, 400);
+}
+
 function route(o) {
   return async (req, res) => {
     const u = new URL(req.url, "http://x");
@@ -519,7 +591,8 @@ function route(o) {
       const t = byId(g[1]); if (!t) return err(res, 404, "no such thread");
       const b = await bodyOf(req);
       emit(t.id, { type: "rux_user", text: String(b.text ?? ""), mid: crypto.randomBytes(4).toString("hex") }, "rux");
-      replyLater(t.id, `Got it: “${String(b.text ?? "").slice(0, 80)}”. (mock reply)`);
+      if (asksAboutNotifications(b.text)) replyWithNotifications(t.id);
+      else replyLater(t.id, `Got it: “${String(b.text ?? "").slice(0, 80)}”. (mock reply)`);
       return json(res, 200, { ok: true });
     }
     if ((g = /^\/api\/threads\/([^/]+)\/interrupt$/.exec(p)) && m === "POST") {
@@ -539,6 +612,47 @@ function route(o) {
       emit(t.id, { type: "rux_user", text: b.decline ? "Not now." : `Decision: ${op.label}`, mid: crypto.randomBytes(4).toString("hex") }, "rux");
       return json(res, 200, out);
     }
+    // the review queue
+    if ((g = /^\/api\/threads\/([^/]+)\/reviews$/.exec(p)) && m === "GET") return byId(g[1]) ? json(res, 200, reviewQueue(g[1])) : err(res, 404, "no such thread");
+    if ((g = /^\/api\/threads\/([^/]+)\/review-notes\/([^/]+)\/shot$/.exec(p)) && m === "GET") {
+      if (!reviewQueue(g[1]).notes.some((n) => n.id === g[2] && n.shot)) return err(res, 404, "no screenshot");
+      res.writeHead(200, { "Content-Type": "image/svg+xml", "Cache-Control": "no-store" });
+      return res.end(SHOT_SVG);
+    }
+    if ((g = /^\/api\/threads\/([^/]+)\/review-notes\/send$/.exec(p)) && m === "POST") {
+      const q = reviewQueue(g[1]), b = await bodyOf(req);
+      const picked = q.notes.filter((n) => (b.notes ?? []).includes(n.id));
+      if (!picked.length || picked.length !== (b.notes ?? []).length) return err(res, 404, "no such note in this thread");
+      picked.forEach((n) => { n.status = "sent"; });
+      const text = [b.text, ...picked.map((n, i) => `${i + 1}. ${n.reviewer?.name ?? "A reviewer"}: ${n.comment}`)].filter(Boolean).join("\n");
+      emit(g[1], { type: "rux_user", text: `Review notes on “${q.reviews[0]?.title ?? "the app"}”:\n${text}`, mid: crypto.randomBytes(4).toString("hex") }, "rux");
+      return json(res, 202, { ok: true, waking: false });
+    }
+    if ((g = /^\/api\/threads\/([^/]+)\/review-notes\/([^/]+)$/.exec(p)) && m === "PATCH") {
+      const n = reviewQueue(g[1]).notes.find((x) => x.id === g[2]); if (!n) return err(res, 404, "no such note in this thread");
+      const b = await bodyOf(req);
+      if (!["new", "dismissed", "done"].includes(b.status)) return err(res, 400, "status must be new, dismissed or done");
+      n.status = b.status;
+      return json(res, 200, { ok: true });
+    }
+    if ((g = /^\/api\/threads\/([^/]+)\/reviews\/([^/]+)\/links$/.exec(p)) && m === "POST") {
+      const r = reviewQueue(g[1]).reviews.find((x) => x.id === g[2]); if (!r) return err(res, 404, "no such review");
+      if (r.stopped) return err(res, 409, "the review has stopped");
+      const b = await bodyOf(req);
+      const l = { id: "lk-" + crypto.randomBytes(3).toString("hex"), review: r.id, name: String(b.name || "a reviewer"), created: isoNow(), expires: new Date(Date.now() + (b.days || 7) * DAY).toISOString(), max_devices: b.devices || 1, devices: 0, state: "open" };
+      r.links.push(l);
+      return json(res, 201, { link: l, url: `https://jarvis.tail1234.ts.net:10000/__review/r/${crypto.randomBytes(16).toString("hex")}` });
+    }
+    if ((g = /^\/api\/threads\/([^/]+)\/reviews\/([^/]+)\/links\/([^/]+)$/.exec(p)) && m === "DELETE") {
+      const l = reviewQueue(g[1]).reviews.find((x) => x.id === g[2])?.links.find((x) => x.id === g[3]); if (!l) return err(res, 404, "no such link");
+      l.state = "revoked";
+      return json(res, 200, { ok: true });
+    }
+    if ((g = /^\/api\/threads\/([^/]+)\/reviews\/([^/]+)$/.exec(p)) && m === "DELETE") {
+      const r = reviewQueue(g[1]).reviews.find((x) => x.id === g[2]); if (!r) return err(res, 404, "no such review");
+      r.stopped = true; r.url = undefined; r.links.forEach((l) => { l.state = "revoked"; });
+      return json(res, 200, { ok: true });
+    }
     if ((g = /^\/api\/threads\/([^/]+)\/ui\/([^/]+)\/answer$/.exec(p)) && m === "POST") {
       const b = await bodyOf(req);
       emit(g[1], { type: "rux_ui_answer", ui: decodeURIComponent(g[2]), action: b.action ?? "submit", state: b.state }, "rux");
@@ -554,11 +668,60 @@ function route(o) {
     if (p === "/api/lead" && m === "POST") {
       const b = await bodyOf(req);
       emit("lead-today", { type: "rux_user", text: String(b.text ?? ""), mid: crypto.randomBytes(4).toString("hex") }, "rux");
-      replyLater("lead-today", "On it. I'll tell you when something needs you. (mock reply)");
+      if (asksAboutNotifications(b.text)) replyWithNotifications("lead-today");
+      else replyLater("lead-today", "On it. I'll tell you when something needs you. (mock reply)");
       return json(res, 200, { id: "lead-today" });
     }
 
     // projects, overview, pack, days, metrics
+    // push (authapi/push.go): a browser that subscribes joins the list; the test always "arrives".
+    if (p === "/api/push/key") return json(res, 200, { public_key: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4" });
+    if (p === "/api/push/subscribe" && m === "POST") {
+      const b = await bodyOf(req);
+      const id = pushDeviceId(b.endpoint);
+      let d = pushDevices.find((x) => x.id === id);
+      if (!d) { d = { id, label: "this browser", service: (() => { try { return new URL(b.endpoint).hostname; } catch { return "push"; } })(), prefs: { input: true, finished: true, errors: true }, created: isoNow() }; pushDevices.push(d); }
+      d.user_agent = b.user_agent;
+      return json(res, 200, d);
+    }
+    if (p === "/api/push/subscribe" && m === "DELETE") {
+      const b = await bodyOf(req);
+      const i = pushDevices.findIndex((x) => x.id === pushDeviceId(b.endpoint));
+      if (i < 0) return err(res, 404, "no such subscription");
+      pushDevices.splice(i, 1); res.writeHead(204); return res.end();
+    }
+    if (p === "/api/push/devices" && m === "GET") {
+      const mine = u.searchParams.get("endpoint") ? pushDeviceId(u.searchParams.get("endpoint")) : "";
+      return json(res, 200, pushDevices.map((d) => ({ ...d, this: d.id === mine || undefined })));
+    }
+    if ((g = /^\/api\/push\/devices\/([^/]+)$/.exec(p))) {
+      const i = pushDevices.findIndex((x) => x.id === g[1]);
+      if (i < 0) return err(res, 404, "no such device");
+      if (m === "DELETE") { pushDevices.splice(i, 1); res.writeHead(204); return res.end(); }
+      if (m === "PATCH") {
+        const b = await bodyOf(req);
+        if (typeof b.label === "string") pushDevices[i].label = b.label.trim().slice(0, 60);
+        if (b.prefs) pushDevices[i].prefs = b.prefs;
+        return json(res, 200, pushDevices[i]);
+      }
+    }
+    if (p === "/api/push/test" && m === "POST") {
+      const b = await bodyOf(req);
+      const to = pushDevices.filter((d) => !b.id || d.id === b.id);
+      if (!to.length) return err(res, 404, "no registered device");
+      for (const d of to) { d.last_sent = isoNow(); d.last_error = undefined; d.failing_since = undefined; }
+      return json(res, 200, to.map((d) => ({ id: d.id, label: d.label, status: 201 })));
+    }
+    if (p === "/api/push/viewing" && m === "POST") { await bodyOf(req); res.writeHead(204); return res.end(); }
+    if (p === "/api/push/contact" && m === "GET") return json(res, 200, pushContact);
+    if (p === "/api/push/contact" && m === "PUT") {
+      const b = await bodyOf(req);
+      const c = String(b.contact ?? "").trim();
+      if (c && !/^(mailto:|https:)/.test(c) && !c.includes("@")) return err(res, 400, "the contact must be a mailto: address or an https: URL");
+      pushContact = c ? { contact: c.includes("@") && !c.startsWith("mailto:") ? "mailto:" + c : c, default: false } : { contact: "https://github.com/rex-agents/r-x", default: true };
+      return json(res, 200, pushContact);
+    }
+
     if (p === "/api/projects" && m === "GET") return json(res, 200, PROJECTS);
     if ((g = /^\/api\/projects\/([^/]+)$/.exec(p)) && m === "GET") { const x = PROJECTS.find((q) => q.id === g[1]); return x ? json(res, 200, x) : err(res, 404, "no such project"); }
     if (p === "/api/overview") return json(res, 200, overview());

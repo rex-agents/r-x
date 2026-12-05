@@ -28,7 +28,7 @@ current directory:
 It's a separate session from the lead or manager thread in the app: it shares their identity and tools, not
 their conversation. It gets:
 
-- the authority's name (`rux authority rename`), as the session name and in the system prompt;
+- the authority's name (its host's, see [serve](serve.md#your-authoritys-name)), as the session name and in the system prompt;
 - the lead's or the manager's instructions, the same ones their threads get (built by `agentPrompt` in
   `agentprompt.go`), with the parts that only hold in a guest replaced: it runs in your directory, not a
   sandbox; it can't `rux share` or `rux ui` into a thread; and it isn't woken by `[rux]` messages, so it

@@ -4,8 +4,8 @@ rux runs agents in disposable [rox](../rox/index.md) guests. It has four modes, 
 
 | Mode | What it is | Pages |
 | --- | --- | --- |
-| **`rux`** | The authority TUI: the pack's hosts, projects, threads and sub-agents as a node graph, and the same view in the web app. | [authority TUI](authority-tui.md), [authorities and the pack](authority.md) |
-| **`rux agent [REF]`** | A conversation with the authority's lead (outside a project), the manager of the project you're in, or the project, thread or sub-agent REF names; the same view as the authority TUI's. `rux --simple` is the authority TUI without chat. | [lead and sub-agents](lead-and-sub-agents.md), [authority TUI](authority-tui.md) |
+| **`rux`** | The terminal UI: the lead's home and your workspaces, the same ones the web app draws, designed by asking. | [the terminal UI](tui-next.md), [authorities and the pack](authority.md) |
+| **`rux agent [REF]`** | A conversation with the authority's lead (outside a project), the manager of the project you're in, or the project, thread or sub-agent REF names. | [lead and sub-agents](lead-and-sub-agents.md) |
 | **`rux claude`** and **`rux codex`** | Claude Code or Codex in your terminal as the authority's lead, or the manager of the project you're in, with the authority's rux tools for threads. | [rux claude and rux codex](rux-claude.md) |
 | **`rux agent spawn`** | Sub-agents in Rex panes, for an orchestrating Claude Code or Codex session. | [rux agent](rux-agent.md) |
 | **`rux serve`** | Claude Code (or [Codex](serve.md#codex-threads)) threads in guests, driven from a phone over Tailscale. | [serve and threads](serve.md), [projects and managers](projects-and-managers.md), [actions](actions.md) |
@@ -30,9 +30,8 @@ phone (PWA) ──HTTPS (tailscale serve)──▶ rux serve        (Mac: web ap
 
 | Page | What it covers |
 | --- | --- |
-| [Authority TUI](authority-tui.md) | Bare `rux`: keys, views, creating threads, and the web app's matching pack view. |
-| [tui-next (preview)](tui-next.md) | `rux tui-next`: the /next workspaces drawn in the terminal, the design chat, the design conversation API. |
-| [Daily view](daily-view.md) | The list's Daily and All time views: days, the daily lead session, recaps, and `/api/days`. |
+| [The terminal UI](tui-next.md) | Bare `rux`: the web app's workspaces drawn in the terminal, the void and the lead chat, the design chat, the design conversation API. |
+| [Daily view](daily-view.md) | Days: the daily lead session, recaps, and `/api/days`. |
 | [Commands, help and `rux thread`](threads-cli.md) | `rux help`, per-command help, deprecated commands, and listing, opening, starting and archiving threads. |
 | [Lead and sub-agents](lead-and-sub-agents.md) | `rux agent`: who it talks to, the window and its keys. |
 | [rux in Rex](rex.md) | `rux agent --native` and `--pane`, and `rux rex install`: any agent in a Rex pane or its own harness (Claude Code, Codex) on its session. |

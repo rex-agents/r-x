@@ -48,16 +48,16 @@ func DecodeAt(evs []json.RawMessage, ts []int64) Data {
 		str := func(k string) string { s, _ := ev[k].(string); return s }
 		num := func(k string) float64 { f, _ := ev[k].(float64); return f }
 		switch str("type") {
-		case "rux_feedback": // a friend's note (members.go); the agent doesn't see it
+		case "rux_feedback": // a friend's note, from when threads could be shared; the agent didn't see it
 			about := ""
 			if a := str("about"); a != "" {
 				about = " (on " + a + ")"
 			}
-			r.Add(harness.Entry{Kind: "note", UI: str("fid"), Text: "💬 " + cmpOr(str("name"), str("login")) + about + ": " + str("text") + " · send it on from the web app"})
+			r.Add(harness.Entry{Kind: "note", UI: str("fid"), Text: "💬 " + cmpOr(str("name"), str("login")) + about + ": " + str("text")})
 		case "rux_feedback_sent":
 			for i := range r.Entries {
 				if r.Entries[i].Kind == "note" && r.Entries[i].UI == str("fid") {
-					r.Entries[i].Text = strings.TrimSuffix(r.Entries[i].Text, " · send it on from the web app") + " · ✓ sent to the agent"
+					r.Entries[i].Text += " · ✓ sent to the agent"
 				}
 			}
 		case "rux_queued":

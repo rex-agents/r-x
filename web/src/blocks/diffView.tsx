@@ -13,7 +13,7 @@ import { Icon } from "../ds/icons";
 const KW = new Set(("break case catch class const continue default defer delete do else enum export extends false finally for from func function go goto if import in instanceof interface let map new nil null package private protected public range return select static struct super switch this throw true try type typeof undefined var void while with yield async await def elif except lambda pass raise None True False self fn impl mut pub use mod match trait where loop crate as not and or is end then local require module begin rescue unless until echo fi esac done").split(" "));
 const HASH_COMMENT = /^(py|python|rb|ruby|sh|bash|zsh|shell|yaml|yml|toml|make|makefile|dockerfile|r|pl|perl|conf|ini|nix|cmake)$/i;
 export const langOf = (name: string) => { const m = /\.([a-z0-9]+)$/i.exec(name || ""); return m ? m[1].toLowerCase() : /(^|\/)(Makefile|Dockerfile)$/.test(name || "") ? "make" : ""; };
-/** A small, generic tokenizer (as ui.js's): comments, strings, numbers, keywords, calls. */
+/** A small, generic tokenizer: comments, strings, numbers, keywords, calls. */
 export function highlight(line: string, lang: string, st: { block?: boolean }): ReactNode[] {
   if (/^(md|markdown|txt|text|diff|patch|csv|log)$/i.test(lang)) return [line];
   const out: ReactNode[] = [];

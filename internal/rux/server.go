@@ -46,9 +46,7 @@ type server struct {
 	memory     string
 	backend    string // "rox" or "local" (no sandbox; for testing the app itself)
 	allowUser  string
-	allowHosts string       // extra Host names the web app answers to, comma-separated (webguard.go)
-	membersMu  sync.Mutex   // members.json (members.go)
-	friendApp  http.Handler // what a friend's requests reach (guestApp)
+	allowHosts string // extra Host names the web app answers to, comma-separated (webguard.go)
 	guestNets  []*net.IPNet
 	nets       *guestNetState // local guests' networks (guestnet.go)
 	selfBin    string
@@ -63,12 +61,9 @@ type server struct {
 	filesPerThread, filesTotal int64
 	files                      fileQuota
 
-	name         string // this authority's name, from authority.json; "" before the first-run setup
-	nameMu       sync.RWMutex
+	name         string                                                                          // tests only: the authority's name in place of its host's (authName)
 	mon          monitorHist                                                                     // the monitor's samples, spend and usage (monitor.go)
 	themeMu      sync.Mutex                                                                      // serializes theme changes (theme.go)
-	mascotMu     sync.Mutex                                                                      // guards mascotAt
-	mascotAt     time.Time                                                                       // when an agent last had a mascot drawn (authority_persona.go)
 	prefsMu      sync.Mutex                                                                      // serializes display-preference changes (prefs.go)
 	skills       skillsCache                                                                     // skill listings (skills.go)
 	skillsHome   string                                                                          // tests: a home-shaped folder to list skills from instead of this machine's
@@ -141,7 +136,6 @@ type threadMeta struct {
 	SetupFailed     bool              `json:"setup_failed,omitempty"` // the runner couldn't check out the repo, so claude hasn't run
 	Connected       bool              `json:"connected"`
 	Token           string            `json:"token,omitempty"`
-	Shared          []string          `json:"shared,omitempty"`   // Tailscale logins of friends who can watch it (members.go)
 	Vault           string            `json:"vault,omitempty"`    // which vault source serves this thread's model keys: "local" or "leader"
 	Engine          string            `json:"engine,omitempty"`   // "" or claude-code: claude -p; "harness": rux's own agent loop (anthropic/… or openai/… models) via the model proxy
 	Accounts        map[string]string `json:"accounts,omitempty"` // named model accounts, {proxy provider: account}, pinned at creation from the project (or the parent); unlisted: default
@@ -325,7 +319,6 @@ func runServe(args []string) {
 	}
 	s.started = time.Now()
 	cfg := loadAuthorityConfig(s.dataDir)
-	s.name = cfg.Name
 	s.vaultDefault = cmpOr(*vaultDef, cfg.Vault)
 	s.SetVaultSource("local", newLocalVault())
 	if *proxyOn {
@@ -462,8 +455,7 @@ func containerNetwork() (gateway, subnet string, err error) {
 
 // userOnly enforces --allow-user for requests proxied by `tailscale serve`,
 // which sets Tailscale-User-Login. Only unproxied requests from loopback skip
-// the check (e.g. curl on this machine). The owner's and friends' requests both pass
-// webGuard's checks first.
+// the check (e.g. curl on this machine). Requests pass webGuard's checks first.
 func (s *server) userOnly(h http.Handler) http.Handler {
 	var seen onceSet // what was logged already
 	return s.webGuard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -475,15 +467,6 @@ func (s *server) userOnly(h http.Handler) http.Handler {
 			onSock, _ := r.Context().Value(unixConnKey).(bool)
 			direct := (onSock || ip != nil && ip.IsLoopback()) && !proxied
 			if !direct && !strings.EqualFold(login, s.allowUser) {
-				if m := s.memberFor(login); m != nil && login != "" && s.friendApp != nil {
-					// A friend: only the threads shared with them (members.go).
-					if seen.first("friend:" + login) {
-						log.Printf("web app used by friend %s", login)
-					}
-					s.viewers.note(r)
-					s.friendApp.ServeHTTP(w, withGuest(r, m))
-					return
-				}
 				if seen.first("deny:" + login) {
 					log.Printf("denied web request from %q (login %q)", r.RemoteAddr, login)
 				}
@@ -2188,17 +2171,10 @@ func (s *server) stopLocal(t *thread) {
 func (s *server) routes() (app, guest *http.ServeMux) {
 	app = http.NewServeMux()
 	static, _ := fs.Sub(webFS, "web")
-	app.Handle("GET /", withCSP(s.withAppName(http.FileServerFS(static))))
+	app.Handle("GET /", withCSP(webApp(static))) // the web app is /next/; "/" goes there (webapp.go)
 	if dev := nextDevProxy(); dev != nil {
 		app.Handle("GET /next/", dev) // make dev: the Vite dev server, hot-reloading (next_dev.go)
 	}
-	s.friendApp = s.guestApp(withCSP(s.withAppName(http.FileServerFS(static))))
-	app.HandleFunc("GET /api/me", s.handleMe)
-	app.HandleFunc("GET /api/members", s.handleMembers)
-	app.HandleFunc("POST /api/members", s.handleMemberAdd)
-	app.HandleFunc("DELETE /api/members/{login}", s.handleMemberRemove)
-	app.HandleFunc("PUT /api/threads/{id}/share", s.handleShare)
-	app.HandleFunc("POST /api/threads/{id}/feedback/{fid}/send", s.handleFeedbackSend)
 	app.HandleFunc("GET /manifest.json", s.handleManifest)
 	app.HandleFunc("GET /sw.js", s.handleServiceWorker)
 	app.HandleFunc("GET /icons/{file}", s.handleIcon)
@@ -2283,10 +2259,6 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("PUT /api/threads/{id}/view", s.handleView)
 	app.HandleFunc("PUT /api/threads/{id}/subagents/{sub}/view", s.subAgent(s.handleView))
 	app.HandleFunc("GET /api/persona", s.handlePersona)
-	app.HandleFunc("PUT /api/persona/name", s.handlePersonaName)
-	app.HandleFunc("POST /api/persona/mascot", s.handleMascotGenerate)
-	app.HandleFunc("PUT /api/persona/mascot", s.handleMascotSave)
-	app.HandleFunc("DELETE /api/persona/mascot", s.handleMascotReset)
 	app.HandleFunc("GET /api/theme", s.handleTheme)
 	app.HandleFunc("PUT /api/theme", s.handleThemeUpdate)
 	app.HandleFunc("DELETE /api/theme", s.handleThemeReset)

@@ -852,7 +852,7 @@ func (s *server) handleWorkspaceGuest(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if req.Design != nil {
-			id, err := s.startDesign(*req.Design, cmpOr(s.personaName(), "your lead"))
+			id, err := s.startDesign(*req.Design, s.authName())
 			if err != nil {
 				http.Error(w, err.Error(), 409)
 				return
@@ -901,7 +901,7 @@ func (s *server) handleWorkspaceGuest(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		doc, _ := json.Marshal(next)
-		e, err := st.commit(doc, "lead", cmpOr(s.personaName(), "your lead"), cmpOr(strings.TrimSpace(req.Label), "Changed the workspace"), false)
+		e, err := st.commit(doc, "lead", s.authName(), cmpOr(strings.TrimSpace(req.Label), "Changed the workspace"), false)
 		if err != nil {
 			http.Error(w, err.Error(), 400)
 			return

@@ -39,7 +39,7 @@ export const panelSchema = z.object({
 });
 
 /**
- * The kinds of screen a workspace can adapt to. "terminal" is rux tui-next's design: the web app
+ * The kinds of screen a workspace can adapt to. "terminal" is the terminal UI's (rux) design: the web app
  * never detects it, so it renders the desktop (base) design and ignores that variant.
  */
 export const DEVICES = ["phone", "tablet", "desktop", "tv", "terminal"] as const;

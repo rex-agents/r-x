@@ -1,7 +1,7 @@
 package rux
 
 // The design conversation: a client-neutral, server-side way to ask the composer to change the
-// /next workspace, used by the terminal UI (rux tui-next) and open to the web app and to agents
+// /next workspace, used by the terminal UI (rux) and open to the web app and to agents
 // (rux workspace design). A client posts a request; the server runs the compose agent in the
 // background with the catalog's own brief (guide.json's guide), repairs and validates what comes
 // back (wsspec, the same checks as the browser), applies it within its scope and commits it as a

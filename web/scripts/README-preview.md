@@ -28,6 +28,7 @@ console errors are also printed (`--strict` makes them fail the run).
 | Any workspace | `--workspace Team --app "/next/#nolive"` (Release Room, Messages, Code, Wiki, Notebook, Living Room, Den) |
 | Your own document | `--doc my-doc.json --workspace Team --app "/next/?thread=t-tuinext"` (the file may carry `"files"`) |
 | TV | `--artboard TV --device tv --app "/next/?starter=homescreen&workspace=Living%20Room"` |
+| Notification setup in chat | with `--serve`, `curl -XPOST $MOCK/api/lead -d '{"text":"turn on notifications"}'` (or `/api/threads/<id>/messages`): any message about notifications gets the `Notifications` block; then `--origin … --lead --click .lead-convo` |
 | Terminal artboards | `--artboard TUIChat --artboard-only`, then pair a frame with `term-shot.mjs` (below) |
 
 App URL knobs (from `src/main.tsx`): `?starter=<id>`, `&workspace=<name>` (applied once the
@@ -61,7 +62,7 @@ Threads: `lead-today`, `mgr-rx`, `mgr-rm` (decision: trust the signing certifica
 ## Terminal frames
 
 `node scripts/term-shot.mjs IN.ansi OUT.png COLS ROWS [ARTBOARD.png[@Y0:H[:W]]]` renders an ANSI
-frame (a `rux tui-next` frame: a golden from `internal/rux/*/testdata/golden` (plain text) or an ANSI capture) as a PNG, and with
+frame (a terminal UI frame: a golden from `internal/rux/*/testdata/golden` (plain text) or an ANSI capture) as a PNG, and with
 an artboard shot beside it, as a pair. `@Y0:H` crops the artboard (one card of TUIKit), `:W` scales it.
 
 ```sh

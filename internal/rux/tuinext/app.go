@@ -1,4 +1,4 @@
-// Package tuinext is rux tui-next: the authority's /next workspaces drawn in the terminal with
+// Package tuinext is rux's terminal UI (bare rux): the authority's /next workspaces drawn in the terminal with
 // terminal components (internal/rux/termui), live as they change, with a design chat (ctrl+e)
 // that asks the composer to change them through the server's design conversation
 // (internal/rux/next_design.go). It's a client of the authority's HTTP API, like bare rux.
@@ -35,7 +35,7 @@ type Options struct {
 	File      string // run the workspace document in this file instead of the authority's
 	Paint     bool   // fill the theme's background instead of keeping the terminal's
 	Route     string // open the workspace at this route ("/t/97/files"; routes.go)
-	Void      bool   // open on the void (bare rux tui-next): the lead's home, not a workspace
+	Void      bool   // open on the void (bare rux): the lead's home, not a workspace
 }
 
 // Run opens the TUI on the authority at url.
@@ -83,8 +83,8 @@ type Model struct {
 	termDark  bool
 
 	doc      wsspec.Doc
-	only     string // the one workspace shown (rux tui-next NAME)
-	file     string // the workspace file (rux tui-next --file)
+	only     string // the one workspace shown (rux ws NAME)
+	file     string // the workspace file (rux tui --file)
 	fileMod  time.Time
 	local    bool // showing the built-in defaults: the authority has no workspace yet
 	rev      int
@@ -238,7 +238,7 @@ func (m *Model) Init() tea.Cmd {
 	return tea.Batch(m.fetchDoc(), m.fetchData(), tick("ws", 2*time.Second), tick("data", 3*time.Second), tick("chat", 1500*time.Millisecond), tick("insights", 500*time.Millisecond), tick("sources", time.Second), m.initHooks(), m.checkAuthority())
 }
 
-// checkAuthority warns when the authority is older than tui-next (it has no design chat).
+// checkAuthority warns when the authority is older than this terminal UI (it has no design chat).
 func (m *Model) checkAuthority() tea.Cmd {
 	if m.file != "" {
 		return nil
@@ -502,6 +502,7 @@ func (m *Model) chat(id string) *chatState {
 	cs := m.chats[id]
 	if cs == nil {
 		cs = &chatState{view: chatview.New(), dirty: true}
+		cs.view.Tr.Threads = func() []authapi.ThreadSummary { return m.threads } // an Agents roster's rows
 		for _, t := range m.threads {
 			if t.ID == id {
 				cs.status = t.Status
@@ -597,7 +598,7 @@ func (m *Model) key(k tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		// Nothing else wants it: back to the void, where its chat and the palette (ctrl+k) go
-		// to another workspace. Not in a one-workspace app (rux tui-next NAME) or a file's.
+		// to another workspace. Not in a one-workspace app (rux ws NAME) or a file's.
 		if m.only == "" && m.file == "" {
 			homeOf(m).show = showVoid
 			m.ctx.Focus = ""
@@ -680,7 +681,7 @@ func (m *Model) chatAction(id string, a chatview.Action) tea.Cmd {
 			return tea.Batch(m.fetchEvents(tid), func() tea.Msg { return flashMsg("opened " + a.Text) })
 		}
 		return func() tea.Msg { return flashMsg("open " + a.Text + " in the web app") }
-	case chatview.Quit: // ctrl+d or /quit in a chat: only ctrl+c closes tui-next
+	case chatview.Quit: // ctrl+d or /quit in a chat: only ctrl+c closes the TUI
 		return func() tea.Msg { return flashMsg("ctrl+c quits") }
 	case chatview.Back:
 		m.ctx.Blur()

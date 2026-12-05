@@ -1,7 +1,7 @@
 package termui
 
 // The TV blocks (TVScreen and friends) belong only in a workspace's adapt.tv design, which
-// tui-next never picks (it uses the terminal design, else phone, tablet or desktop). When one
+// the terminal UI never picks (it uses the terminal design, else phone, tablet or desktop). When one
 // shows up anyway, it draws as the nearest plain block: a heading, cards and tiles as lines,
 // lists and charts with the terminal's own components. The design library's TV pieces keep their
 // meaning in the terminal's signal language: an agent card is the status glyph, the title and the

@@ -7,7 +7,7 @@ package rux
 //   - a Checklist has one source (items, markdown with task lines, or a thread's plan), and only
 //     a given list can be ticked (variant checkbox);
 //   - an AttachmentCard is static (a title) or live (a thread, for kind pr or thread), and links
-//     only to https or an in-app #/ route;
+//     only to https or an address in this app (#/<workspace>/<route>);
 //   - a ThreadInspector lists each section once;
 //   - a ConversationHeader's glyph and meta go only on the variants that draw them;
 //   - a Composer's @ button is the boxed variant's;
@@ -112,7 +112,7 @@ func checkConversationBlocks(where string, els map[string]specElement) []string 
 				add("AttachmentCard %q needs a title (or a thread, for kind pr or thread)", k)
 			}
 			if p.Href != "" && !strings.HasPrefix(p.Href, "https://") && !strings.HasPrefix(p.Href, "#/") {
-				add("AttachmentCard %q: href must be an https URL or an in-app #/ route", k)
+				add("AttachmentCard %q: href must be an https URL or an address in this app (#/<workspace>/<route>)", k)
 			}
 		case "ThreadInspector":
 			seen := map[string]bool{}

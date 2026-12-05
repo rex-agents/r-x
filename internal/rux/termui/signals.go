@@ -20,7 +20,7 @@ package termui
 //
 // The catalog blocks AgentMark, StatusBadge and Decision (web/src/render/catalogSignals.ts) are
 // registered here. A live Decision answers through the host: its keys return the action
-// answerDecision {thread, id, option, decline}, which tui-next posts like a session's answer.
+// answerDecision {thread, id, option, decline}, which the terminal UI posts like a session's answer.
 
 import (
 	"fmt"

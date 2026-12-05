@@ -27,6 +27,9 @@ type Config struct {
 	Dir          string // ~/.rux: quorum.json, raft/, quorum-audit.jsonl
 	Name         string // this authority's name (default: the hostname)
 	AdvertiseURL string // where members reach this authority's quorum listener
+	// NameNow, when set, is the authority's name now: Create and Join take it, so the pack knows
+	// the authority by its current name (rux: its host's, which can change while it runs).
+	NameNow func() string
 	// LocalReport builds this authority's host report. Called every ReportInterval and on NotifyChange.
 	LocalReport func(ctx context.Context) Report
 	// Execute runs a placement on this authority (start the thread or sub-agent). It is only
@@ -98,6 +101,9 @@ func New(cfg Config) (*Node, error) {
 		}
 		cfg.Dir = filepath.Join(home, ".rux")
 	}
+	if cfg.Name == "" && cfg.NameNow != nil {
+		cfg.Name = cfg.NameNow()
+	}
 	if cfg.Name == "" {
 		cfg.Name, _ = os.Hostname()
 	}
@@ -152,18 +158,17 @@ func (n *Node) Name() string {
 	return n.cfg.Name
 }
 
-// SetName renames this authority before it creates or joins a pack. Once it's in a pack the
-// other members know it by its name, so it has to leave first.
-func (n *Node) SetName(name string) error {
-	n.hostMu.Lock()
-	defer n.hostMu.Unlock()
-	if n.InPack() {
-		return errors.New("this authority is in a pack, so it can't be renamed. Run rux quorum leave first")
+// takeName takes NameNow's name, when it's set, to create or join a pack under: the authority's
+// name (its host's) may have changed since the node started.
+func (n *Node) takeName() {
+	if n.cfg.NameNow == nil {
+		return
 	}
-	n.mu.Lock()
-	n.cfg.Name = name
-	n.mu.Unlock()
-	return nil
+	if name := n.cfg.NameNow(); name != "" {
+		n.mu.Lock()
+		n.cfg.Name = name
+		n.mu.Unlock()
+	}
 }
 
 func (n *Node) getState() *State {
@@ -556,6 +561,7 @@ func (n *Node) Create() error {
 		return errors.New("no quorum URL for this authority")
 	}
 	n.vpol.reset() // a vault policy from an earlier pack doesn't carry into this one
+	n.takeName()
 	st := &State{Name: n.cfg.Name, URL: n.cfg.AdvertiseURL, Token: randomToken(24), Bootstrap: true}
 	if err := saveState(n.cfg.Dir, st); err != nil {
 		return err
@@ -625,6 +631,7 @@ func (n *Node) Join(ctx context.Context, host, code string) error {
 	if n.cfg.AdvertiseURL == "" {
 		return errors.New("no quorum URL for this authority")
 	}
+	n.takeName()
 	base := normalizeHost(host)
 	var resp joinResponse
 	err := n.call(ctx, base, http.MethodPost, "/quorum/join", joinRequest{Code: code, Name: n.cfg.Name, URL: n.cfg.AdvertiseURL}, &resp)

@@ -16,6 +16,13 @@ import { undo, useApp } from "../app/store";
 import { useAgentRun } from "../app/agentRun";
 import { sendToLead } from "../blocks/history";
 import { ThreadDecision, type DecisionThread } from "../blocks/signals";
+import { ThreadUICard } from "../blocks/threadui";
+import { useShowing } from "../app/pwa";
+import { Conversation } from "../blocks/conversation";
+import { AgentPathView } from "../blocks/nav";
+import { DrillProvider } from "../blocks/agents";
+import { drillBack, drillEntry, drillInto, type DrillEntry } from "../blocks/agentsModel";
+import type { Crumb, ListThread } from "../blocks/navModel";
 import { AgentNote, Bubble, LeadDot, PRESENCE_LABEL, type PresenceState } from "../ds/presence";
 import { Icon } from "../ds/icons";
 import { LeadTVBar } from "../ds/tv";
@@ -201,7 +208,13 @@ function LeadPopup({ via, lead, threads, presence, needsLabel, onPalette, onHome
   const decision = firstDecision(threads);
   // Expanded, the widget fills the screen with the whole conversation; collapsed, the last few lines.
   const [full, setFull] = useState(false);
-  const talk = items.filter((i) => i.kind === "user" || i.kind === "assistant").slice(full ? 0 : -4);
+  const talk = items.filter((i) => i.kind === "user" || i.kind === "assistant" || i.kind === "ui").slice(full ? 0 : -4);
+  useShowing(lead?.id, true); // your agent's chat is on screen: its notifications wait (app/pwa.ts)
+  // Drilling in: an Agents roster or an AgentLink the lead sent opens that agent's conversation
+  // here, on a stack (agentsModel.ts), with a breadcrumb back. No workspace needed.
+  const [stack, setStack] = useState<DrillEntry[]>([]);
+  const top = stack[stack.length - 1];
+  const drill = (id: string, title?: string) => setStack((s) => drillInto(s, drillEntry(id, threads as ListThread[] | undefined, title), lead?.id));
 
   // Keys and touch put you in the input; a pointer opening leaves focus where it was.
   // (A frame later: opened from ⌘K, the closing modal hands focus back first.)
@@ -231,14 +244,25 @@ function LeadPopup({ via, lead, threads, presence, needsLabel, onPalette, onHome
     finally { setBusy(false); }
   };
   // Escape collapses a full-screen chat first, then closes it.
-  const onKey = (e: ReactKeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); if (full) setFull(false); else closeLead(); } };
+  // Escape steps back out of a drilled-in agent first, then collapses a full-screen chat, then closes it.
+  const onKey = (e: ReactKeyboardEvent) => {
+    if (e.key !== "Escape") return;
+    e.stopPropagation();
+    if (top) setStack(drillBack);
+    else if (full) setFull(false);
+    else closeLead();
+  };
   // Opened by the corner: moving away closes it, unless you've started typing or focused inside.
-  const onLeave = () => { if (via === "pointer" && !full && !draft && !box.current?.contains(document.activeElement)) closeLead(); };
+  const onLeave = () => { if (via === "pointer" && !full && !top && !draft && !box.current?.contains(document.activeElement)) closeLead(); };
 
   return (
     <div className="lead-pop-wrap" data-full={full || undefined} onMouseLeave={onLeave}>
-      <div ref={box} className="lead-pop" data-full={full || undefined} role="dialog" aria-label="Your agent" aria-modal={full || undefined} onKeyDown={onKey}>
+      <DrillProvider drill={drill}>
+      <div ref={box} className="lead-pop" data-full={full || undefined} data-drilled={top ? true : undefined} role="dialog" aria-label="Your agent" aria-modal={full || undefined} onKeyDown={onKey}>
         <div className="lead-pop-head">
+          {top && <button type="button" className="lead-kbd lead-back" onClick={() => setStack(drillBack)} aria-label={`Back to ${stack.length > 1 ? stack[stack.length - 2].title : "your agent"}`} title="Back (esc)">
+            <Icon name="chevronLeft" width={12} height={12} />
+          </button>}
           <LeadDot state={draft ? "listening" : presence.state} size={10} label={`Your agent: ${draft ? "listening" : presence.caption}`} />
           <b>Your agent</b>
           {here && !inVoid && <span className="lead-pop-here">· in {here}</span>}
@@ -252,21 +276,24 @@ function LeadPopup({ via, lead, threads, presence, needsLabel, onPalette, onHome
             {via === "touch" ? <Icon name="search" width={12} height={12} /> : formatShortcut("mod+k")}
           </button>
         </div>
-        {decision && <div className="lead-decision"><ThreadDecision thread={decision as DecisionThread} /></div>}
+        {top && <DrilledAgent stack={stack} onCrumb={(i) => setStack((s) => s.slice(0, i))} />}
+        {!top && decision && <div className="lead-decision"><ThreadDecision thread={decision as DecisionThread} /></div>}
         {/* With a decision waiting, it is the popup's subject; the conversation is a press away. */}
-        {(!decision || full) && <div ref={scroller} className="lead-pop-talk" aria-label="Conversation with your agent" role="log">
+        {!top && (!decision || full) && <div ref={scroller} className="lead-pop-talk" aria-label="Conversation with your agent" role="log">
           {talk.length ? talk.map((i) => i.kind === "user"
             ? <Bubble key={i.key} from="you">{i.text}</Bubble>
-            : <Bubble key={i.key} from="agent" when={ago(i.ts)}>{i.kind === "assistant" ? i.text : ""}</Bubble>)
+            : i.kind === "ui" && lead
+              ? <div key={i.key} className="lead-pop-ui"><ThreadUICard threadId={lead.id} item={i} /></div>
+              : <Bubble key={i.key} from="agent" when={ago(i.ts)}>{i.kind === "assistant" ? i.text : ""}</Bubble>)
             : <p className="lead-pop-empty">{lead ? presence.caption : "Your agent works across every project. Today's starts with your first message."}</p>}
           {lead && presence.state === "thinking" && <span className="lead-pop-step"><LeadDot state="thinking" size={6} />{presence.caption}…</span>}
         </div>}
-        <form className="lead-pop-ask" onSubmit={(e) => { e.preventDefault(); send(); }}>
+        {!top && <form className="lead-pop-ask" onSubmit={(e) => { e.preventDefault(); send(); }}>
           <label htmlFor="lead-peek" className="sr-only">Ask your agent</label>
           <input id="lead-peek" ref={input} value={draft} onChange={(e) => setDraft(e.target.value)} autoComplete="off" placeholder="Ask your agent…" aria-invalid={!!err || undefined} aria-describedby={err ? "lead-peek-err" : undefined} />
           <button type="submit" aria-label="Send" disabled={!draft.trim() || busy}><Icon name="send" width={14} height={14} /></button>
-        </form>
-        {err && <p id="lead-peek-err" className="lead-pop-err" role="alert">{err}</p>}
+        </form>}
+        {!top && err && <p id="lead-peek-err" className="lead-pop-err" role="alert">{err}</p>}
         {needsLabel && <div className="lead-pop-actions">
           <button type="button" className="lead-needs" onClick={onPalette}><span aria-hidden="true" />{needsLabel}</button>
         </div>}
@@ -277,6 +304,25 @@ function LeadPopup({ via, lead, threads, presence, needsLabel, onPalette, onHome
             <button type="button" onClick={() => undo()} disabled={!sync.canUndo} aria-label={`Undo the last workspace change${sync.entry ? `: ${sync.entry.label}` : ""}`}>↶ undo</button>
           </span>
         </div>
+      </div>
+      </DrillProvider>
+    </div>
+  );
+}
+
+/** An agent drilled into from the lead chat: the breadcrumb of how you got there (a crumb goes back
+ *  to it), then its conversation, live, with its own composer. Its own AgentLinks and rosters drill
+ *  further (the DrillProvider above). */
+function DrilledAgent({ stack, onCrumb }: { stack: DrillEntry[]; onCrumb: (depth: number) => void }) {
+  const top = stack[stack.length - 1];
+  const path: Crumb[] = [{ level: "lead", label: "Your agent", id: "lead" }, ...stack.map((e): Crumb => ({ level: e.level === "lead" ? "thread" : e.level, label: e.title, status: e.status, id: e.id }))];
+  return (
+    <div className="lead-drill">
+      <div className="lead-drill-path">
+        <AgentPathView path={path} onPress={(c) => onCrumb(Math.max(0, path.findIndex((x) => x.id === c.id)))} />
+      </div>
+      <div className="lead-drill-conv">
+        <Conversation key={top.id} threadId={top.id} density="bubbles" header="none" composer="pill" />
       </div>
     </div>
   );

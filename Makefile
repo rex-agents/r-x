@@ -45,8 +45,8 @@ web/node_modules: web/package-lock.json
 dev:
 	RUX_HOME="$(DEV_HOME)" DEV_PORT="$(DEV_PORT)" VITE_PORT="$(VITE_PORT)" ./scripts/dev.sh $(ARGS)
 
-# rux tui-next from this checkout against make dev's authority (run make dev first, in another
-# terminal); ARGS go to tui-next, e.g. make dev-tui ARGS=Code. DEV_HOME as for make dev.
+# rux (the terminal UI) from this checkout against make dev's authority (run make dev first, in
+# another terminal); ARGS go to rux tui, e.g. make dev-tui ARGS=Code. DEV_HOME as for make dev.
 dev-tui:
 	RUX_HOME="$(DEV_HOME)" ./scripts/dev-tui.sh $(ARGS)
 
