@@ -178,7 +178,17 @@ type DecisionCard struct {
 	Hint     string // the key hint at the bottom; "1-N answer · 0 declines" when empty
 	Answered string // what the answer did; replaces the options
 	Rule     bool   // a --needs rule above it (when it sits under other content)
+	// Variant is the frame (web/src/ds/signals.tsx DecisionVariant): "card" (or ""), "inline"
+	// (in a conversation), "row" (a one-line notice), "permission" (a tool asking to run) or
+	// "tv". Today every variant draws the card; stream D fills them in.
+	Variant string
+	// Body is drawn between the question and the options, already styled and at most w wide: a
+	// suggested edit's diff, a permission's tool and arguments.
+	Body []string
 }
+
+// DecisionVariants are the Variant values.
+var DecisionVariants = []string{"card", "inline", "row", "permission", "tv"}
 
 // DecisionFootnote is the card's promise: an option may open a PR, but nothing merges.
 const DecisionFootnote = "opening a PR is safe · nothing merges"
@@ -246,6 +256,9 @@ func (c *Ctx) Decision(dc DecisionCard, w int) []string {
 	}
 	out = append(out, ansi.Truncate(head, w, "…"))
 	out = append(out, wrap(c.bold(d.Question), w)...)
+	for _, l := range dc.Body {
+		out = append(out, ansi.Truncate(l, w, "…"))
+	}
 	if dc.Answered != "" {
 		return append(out, wrap(c.muted(dc.Answered), w)...)
 	}

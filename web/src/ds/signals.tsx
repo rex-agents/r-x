@@ -78,8 +78,25 @@ export function AgentMark({ level, status, label, detail, showLabel, size = 28 }
   );
 }
 
+/** How a decision is presented (INVENTORY.md S4). One decision, one layout rule (header,
+ *  question, numbered options, 0 declines, nothing merges); the variant sets the frame:
+ *   - card (default): the standalone card (Signals artboard, the lead popup)
+ *   - inline: inside a conversation's stream, as one of its messages
+ *   - row: a one-line notice (amber tint, pulsing dot, the suggested option as a button)
+ *   - permission: a tool asking to run (requester, tool, args, risk; 1 once, 2 always, 0 deny),
+ *     its details in `body`
+ *   - tv: the 10-foot "Decide now" card
+ *  Today every variant renders the card; stream D fills them in. */
+export type DecisionVariant = "card" | "inline" | "row" | "permission" | "tv";
+export const DECISION_VARIANTS = ["card", "inline", "row", "permission", "tv"] as const satisfies readonly DecisionVariant[];
+
 export type DecisionProps = {
   decision: DecisionData;
+  /** The frame (DecisionVariant); card when omitted. */
+  variant?: DecisionVariant;
+  /** Content between the question and the options: a SuggestedEdit's diff, a permission's tool
+   *  and arguments. Rendered in every variant that has room for it (row may summarise it). */
+  body?: ReactNode;
   /** Who asks: "rox-macos manager", "lead", a thread's title. */
   source?: string;
   /** How long it has waited ("3d"); computed from decision.created with `now` when omitted. */
@@ -132,11 +149,11 @@ export function Decision(p: DecisionProps) {
 }
 
 /** The card itself, with no hooks of its own (so tests can render and press it). */
-export function DecisionCard({ decision, view: v, qid, onAnswer, busy, error, answered, onKeyDown }: DecisionProps & {
+export function DecisionCard({ decision, view: v, qid, onAnswer, busy, error, answered, onKeyDown, variant = "card", body }: DecisionProps & {
   view: DecisionView; qid: string; onKeyDown?: (e: KeyboardEvent) => void;
 }) {
   return (
-    <section className="sig-decision" role="group" aria-labelledby={qid} aria-busy={busy || undefined} onKeyDown={onKeyDown}>
+    <section className="sig-decision" data-variant={variant} role="group" aria-labelledby={qid} aria-busy={busy || undefined} onKeyDown={onKeyDown}>
       <header className="sig-decision-head">
         <span className="sig-needs-dot" aria-hidden="true" />
         <strong>Decision</strong>
@@ -144,6 +161,7 @@ export function DecisionCard({ decision, view: v, qid, onAnswer, busy, error, an
         {v.age && <span className="sig-muted">· <time dateTime={decision.created}>{v.age}</time></span>}
       </header>
       <p className="sig-decision-q" id={qid}>{v.question}</p>
+      {body != null && body !== false && <div className="sig-decision-body">{body}</div>}
       {answered ? (
         <p className="sig-decision-done" role="status">{answered}</p>
       ) : (

@@ -5,7 +5,7 @@ import { createElement, isValidElement, type ReactNode } from "react";
 import { z } from "zod";
 import { contrast, parseHex } from "./color";
 import { floors, resolveTheme } from "./theme";
-import { AgentMark, answerByKey, DecisionCard, StatusBadge, StatusShape } from "./signals";
+import { AgentMark, answerByKey, DECISION_VARIANTS, DecisionCard, StatusBadge, StatusShape } from "./signals";
 import {
   decisionBody, decisionKey, decisionSource, decisionView, monogram, pickDecisionThread, recapStatus, shortAge,
   SIGNAL_STATUSES, STATUS_LOOK, threadLevel, threadStatus, type DecisionAnswer, type DecisionData,
@@ -208,4 +208,13 @@ test("signals are in the catalog, the server's schemas and the agent's guide", (
   const mark = SIGNAL_BLOCKS.AgentMark.props as z.ZodType;
   assert.ok(mark.safeParse({ level: "subagent", status: "working", label: "impl-codex" }).success);
   assert.ok(!mark.safeParse({ level: "boss" }).success);
+});
+
+test("the Decision variant API: every variant renders today's card, with the body between question and options", () => {
+  for (const variant of DECISION_VARIANTS) {
+    const html = markup(card({ onAnswer: () => undefined, variant, body: createElement("pre", null, "- old\n+ new") }));
+    assert.match(html, new RegExp(`data-variant="${variant}"`));
+    assert.match(html, /<\/p><div class="sig-decision-body"><pre>- old\n\+ new<\/pre><\/div><div class="sig-decision-options">/);
+  }
+  assert.doesNotMatch(markup(card({ onAnswer: () => undefined })), /sig-decision-body/);
 });

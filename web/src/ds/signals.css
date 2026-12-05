@@ -61,6 +61,7 @@
 .sig-needs-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--needs, var(--warning)); flex: none; animation: sig-ping 1.4s ease-out infinite; }
 .sig-muted { color: var(--muted); }
 .sig-decision-q { margin: 0; font-size: var(--step-1); font-weight: 600; line-height: 1.35; text-wrap: pretty; }
+.sig-decision-body { min-width: 0; overflow-x: auto; } /* a variant's body slot: a diff, a permission's tool and args */
 .sig-decision-options { display: flex; gap: 8px; flex-wrap: wrap; }
 .sig-option {
   display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 16px 6px 8px; box-sizing: border-box;

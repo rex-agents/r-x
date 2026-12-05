@@ -118,6 +118,13 @@ func TestDecisionCard(t *testing.T) {
 	if s := DecisionSource(authapi.ThreadSummary{Kind: "manager", Project: "r-x"}, c.Data.Projects()); s != "r-x manager" {
 		t.Errorf("source %q", s)
 	}
+	// The variant API: every variant draws the card for now; the body goes under the question.
+	for _, v := range DecisionVariants {
+		lines := c.Decision(DecisionCard{Decision: d, Source: "rox-macos manager", Age: DecisionAge(d, now), Variant: v, Body: []string{"- old", "+ new"}}, 70)
+		if len(lines) < 4 || lines[1] != "Trust the new signing certificate for auto-update?" || lines[2] != "- old" || lines[3] != "+ new" {
+			t.Errorf("variant %s: %q", v, lines)
+		}
+	}
 }
 
 // signalDoc is a one-panel workspace with the given elements, rooted at "root".
