@@ -60,6 +60,33 @@ type Review struct {
 	Kind       string
 	Device     string
 	DeviceName string
+	// Where says where the app runs, for error pages: "guest NAME", or "this machine".
+	Where string
+}
+
+// UpstreamReporter is a Reviews that wants to hear when a request through the upstream
+// Upstream gave failed, so it checks (and reopens) its way to the app before the next one.
+type UpstreamReporter interface {
+	UpstreamFailed(id string, err error)
+}
+
+// Proxy timeouts: connecting to the upstream (a local tunnel, normally instant), and the
+// app's first response byte. Dev servers can take a while to compile a page on first load, so
+// the second is generous; it exists so a dead tunnel shows an error rather than a blank tab.
+var (
+	ProxyDialTimeout   = 10 * time.Second
+	ProxyHeaderTimeout = 90 * time.Second
+)
+
+// unreachable is the error page's text for an app the proxy couldn't reach.
+func unreachable(rv Review, err error) string {
+	where := cmpOrStr(rv.Where, "the agent's guest")
+	if !strings.HasPrefix(where, "this ") {
+		where = "in " + where
+	} else {
+		where = "on " + where
+	}
+	return fmt.Sprintf("Can't reach port %d %s: %v. The agent may be restarting its dev server; this page tries again every few seconds.", rv.AppPort, where, err)
 }
 
 // IsSim reports whether the review is of an iOS simulator.
@@ -132,12 +159,29 @@ func (h *Host) init() {
 				panic(err)
 			}
 		}
+		// Not http.DefaultTransport: it has no response timeout, so a tunnel whose far end is
+		// gone (an ssh forward still listening here) would leave the reviewer's tab loading forever.
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		transport.DialContext = (&net.Dialer{Timeout: ProxyDialTimeout, KeepAlive: 30 * time.Second}).DialContext
+		transport.ResponseHeaderTimeout = ProxyHeaderTimeout
 		h.proxy = &httputil.ReverseProxy{
 			Rewrite:        h.rewrite,
 			ModifyResponse: h.modify,
+			Transport:      transport,
 			ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-				log.Printf("review: proxying %s: %v", r.URL.Path, err)
-				page(w, r, http.StatusBadGateway, "The app isn't answering", "The dev server didn't answer. The agent may be restarting it; this page tries again every few seconds.", true)
+				st, _ := r.Context().Value(ctxKey{}).(*proxyState)
+				var rv Review
+				if st != nil {
+					rv = st.review
+					if rep, ok := h.Reviews.(UpstreamReporter); ok {
+						rep.UpstreamFailed(rv.ID, err)
+					}
+				}
+				log.Printf("review %s: proxying %s: %v", rv.ID, r.URL.Path, err)
+				if errors.Is(err, context.Canceled) && r.Context().Err() != nil {
+					return // the reviewer went away
+				}
+				page(w, r, http.StatusBadGateway, "The app isn't answering", unreachable(rv, err), true)
 			},
 		}
 	})

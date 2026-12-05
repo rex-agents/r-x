@@ -110,13 +110,19 @@ type reviewHub struct {
 	public  listener
 	// candidates are the HTTPS ports to try for each listener.
 	tailnetPorts, publicPorts []int
-	tunnelMu                  sync.Mutex
+	tunnelMus                 map[string]*sync.Mutex // per guest:port (tunnel)
+
+	// reach is what the hub last learned about reaching each review's app (Upstream).
+	reach map[string]*reachState
 
 	// Tests replace these.
 	openTunnel  func(guest string, port int) (int, error)
 	closeTunnel func(guest string, port int) error
 	serveLocal  func(public bool, candidates []int, local int) (int, string, error)
-	dial        func(addr string) bool
+	// probe checks that an HTTP server answers at addr (host:port), through whatever tunnel
+	// listens there. A TCP connect isn't enough: an ssh forward accepts connections whether or
+	// not its far end is still there, and a port a dead tunnel left can be another program's.
+	probe func(ctx context.Context, addr string) error
 	// simdAddr is this Mac's own rox-simd (host-sim reviews), and deleteDevice removes a
 	// simulator device the ios-sim action made.
 	simdAddr     string
@@ -147,13 +153,8 @@ func newReviewHub(s *server) (*reviewHub, error) {
 	h.serveLocal = rox.ServeLocal
 	h.simdAddr = net.JoinHostPort("127.0.0.1", strconv.Itoa(sim.DefaultPort))
 	h.deleteDevice = deleteSimDevice
-	h.dial = func(addr string) bool {
-		c, err := net.DialTimeout("tcp", addr, 500*time.Millisecond)
-		if err == nil {
-			c.Close()
-		}
-		return err == nil
-	}
+	h.reach, h.tunnelMus = map[string]*reachState{}, map[string]*sync.Mutex{}
+	h.probe = probeHTTP
 	if data, err := os.ReadFile(h.path); err == nil {
 		if err := json.Unmarshal(data, &h.recs); err != nil {
 			return nil, fmt.Errorf("%s: %w", h.path, err)
@@ -457,10 +458,82 @@ func (h *reviewHub) Review(id string) (review.Review, error) {
 	if r == nil || r.Stopped {
 		return review.Review{}, review.ErrNoReview
 	}
-	return review.Review{ID: r.ID, Title: r.Title, AppPort: r.Port, Round: r.Round, Kind: r.Kind, Device: r.Device, DeviceName: r.DevName}, nil
+	return review.Review{ID: r.ID, Title: r.Title, AppPort: r.Port, Round: r.Round, Kind: r.Kind, Device: r.Device, DeviceName: r.DevName,
+		Where: r.where()}, nil
 }
 
-func (h *reviewHub) Upstream(_ context.Context, id string) (*url.URL, error) {
+// where says where a review's app runs, for messages: "guest NAME" or "this machine".
+func (r *reviewRec) where() string {
+	if r.Placement == placementTunnel {
+		return "guest " + cmpOr(r.Guest, "(unknown)")
+	}
+	return "this machine"
+}
+
+// reachState is what the hub knows about reaching one review's app.
+type reachState struct {
+	ok       time.Time // when a probe or a proxied request last got through
+	reopened time.Time // when Upstream last reopened the tunnel
+}
+
+// How long a good probe is trusted before the next request checks again, and how soon a tunnel
+// that was just reopened may be reopened again (a dev server that's down for a restart shouldn't
+// have its tunnel torn down on every reload of the reviewer's "not answering" page).
+var (
+	reachTrust   = 15 * time.Second
+	reopenPause  = 10 * time.Second
+	probeTimeout = 15 * time.Second
+)
+
+// UpstreamFailed is told when a proxied request failed (review.UpstreamReporter): the next
+// request checks the way to the app again, and reopens the tunnel if it has to.
+func (h *reviewHub) UpstreamFailed(id string, err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if st := h.reach[id]; st != nil {
+		st.ok = time.Time{}
+	}
+}
+
+func (h *reviewHub) reachOf(id string) *reachState {
+	st := h.reach[id]
+	if st == nil {
+		st = &reachState{}
+		h.reach[id] = st
+	}
+	return st
+}
+
+// probeHTTP checks that an HTTP server answers at addr. Any response counts, an error page or
+// a 404 included: it's the server answering that matters, not what it says.
+func probeHTTP(ctx context.Context, addr string) error {
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/__rux_review_probe", nil)
+	req.Header.Set("User-Agent", "rux-review-probe")
+	tr := &http.Transport{DialContext: (&net.Dialer{Timeout: 5 * time.Second}).DialContext, DisableKeepAlives: true}
+	defer tr.CloseIdleConnections()
+	c := &http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := c.Do(req)
+	if err != nil {
+		var ne net.Error
+		switch {
+		case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()):
+			return fmt.Errorf("it accepted a connection but sent no HTTP response within %s", probeTimeout)
+		case errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || strings.Contains(err.Error(), "connection reset"):
+			return errors.New("nothing answers there (is the dev server running, and listening on 127.0.0.1 or 0.0.0.0?)")
+		}
+		return err
+	}
+	resp.Body.Close()
+	return nil
+}
+
+// Upstream is where the review's app answers now. For an app in a guest, that's its rox
+// tunnel, which is checked (with a request, not just a connect) and reopened when it doesn't
+// get through: the guest may have restarted, the tunnel's ssh may have died, or its old local
+// port may now be someone else's.
+func (h *reviewHub) Upstream(ctx context.Context, id string) (*url.URL, error) {
 	h.mu.Lock()
 	r := h.recLocked(id)
 	if r == nil || r.Stopped {
@@ -471,7 +544,11 @@ func (h *reviewHub) Upstream(_ context.Context, id string) (*url.URL, error) {
 	h.mu.Unlock()
 	switch rec.Placement {
 	case placementHost:
-		return &url.URL{Scheme: "http", Host: net.JoinHostPort("127.0.0.1", strconv.Itoa(rec.Port))}, nil
+		addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(rec.Port))
+		if err := h.checkReach(ctx, id, addr); err != nil {
+			return nil, fmt.Errorf("can't reach port %d on this machine: %w", rec.Port, err)
+		}
+		return &url.URL{Scheme: "http", Host: addr}, nil
 	case placementHostSim:
 		return &url.URL{Scheme: "http", Host: h.simdAddr}, nil
 	}
@@ -493,40 +570,109 @@ func (h *reviewHub) Upstream(_ context.Context, id string) (*url.URL, error) {
 	case status == "provisioning" || status == "starting":
 		return nil, review.ErrWaking
 	}
-	local := rec.Local
-	if local == 0 || !h.dial(net.JoinHostPort("127.0.0.1", strconv.Itoa(local))) {
-		var err error
-		if local, err = h.tunnel(rec.ID); err != nil {
-			return nil, err
-		}
+	local, err := h.tunnel(ctx, rec.ID)
+	if err != nil {
+		return nil, err
 	}
 	return &url.URL{Scheme: "http", Host: net.JoinHostPort("127.0.0.1", strconv.Itoa(local))}, nil
 }
 
-// tunnel (re)opens a review's rox tunnel and records its local port.
-func (h *reviewHub) tunnel(id string) (int, error) {
-	h.tunnelMu.Lock()
-	defer h.tunnelMu.Unlock()
+// checkReach probes addr for review id, unless a probe or request got through moments ago.
+func (h *reviewHub) checkReach(ctx context.Context, id, addr string) error {
+	h.mu.Lock()
+	fresh := time.Since(h.reachOf(id).ok) < reachTrust
+	h.mu.Unlock()
+	if fresh {
+		return nil
+	}
+	if err := h.probe(ctx, addr); err != nil {
+		return err
+	}
+	h.mu.Lock()
+	h.reachOf(id).ok = time.Now()
+	h.mu.Unlock()
+	return nil
+}
+
+// tunnel returns the local port of a review's rox tunnel once a request gets through it to
+// the app. The local port alone proves nothing: an ssh forward accepts connections whether or
+// not its far end is there, and the port a dead tunnel left can be another program's. So unless
+// a request got through moments ago, rox is asked for the tunnel again and a request is sent
+// through it; a tunnel that still doesn't get through is removed and opened afresh.
+func (h *reviewHub) tunnel(ctx context.Context, id string) (int, error) {
 	h.mu.Lock()
 	r := h.recLocked(id)
 	if r == nil {
 		h.mu.Unlock()
 		return 0, review.ErrNoReview
 	}
-	guest, port, old := r.Guest, r.Port, r.Local
-	h.mu.Unlock()
-	if old != 0 && h.dial(net.JoinHostPort("127.0.0.1", strconv.Itoa(old))) {
-		return old, nil // another request just reopened it
+	// One check or reopen at a time per guest port (reviews of it share its tunnel), so one
+	// guest that's slow to answer doesn't hold up every other review.
+	key := r.Guest + ":" + strconv.Itoa(r.Port)
+	mu := h.tunnelMus[key]
+	if mu == nil {
+		mu = &sync.Mutex{}
+		h.tunnelMus[key] = mu
 	}
-	local, err := h.openTunnel(guest, port)
-	if err != nil {
-		return 0, fmt.Errorf("couldn't reach port %d in the agent's guest: %w", port, err)
+	h.mu.Unlock()
+	mu.Lock()
+	defer mu.Unlock()
+	h.mu.Lock()
+	if r = h.recLocked(id); r == nil {
+		h.mu.Unlock()
+		return 0, review.ErrNoReview
+	}
+	guest, port, old := r.Guest, r.Port, r.Local
+	st := h.reachOf(id)
+	fresh, recent := time.Since(st.ok) < reachTrust, time.Since(st.reopened) < reopenPause
+	h.mu.Unlock()
+	if fresh && old != 0 {
+		return old, nil
+	}
+	fail := func(err error) (int, error) {
+		return 0, fmt.Errorf("can't reach port %d in guest %s: %w", port, guest, err)
+	}
+	// open asks rox for the tunnel (rox tunnel add is idempotent: it checks its ssh and opens
+	// it again, on a new local port if the old one was taken), then sends it a request.
+	open := func() (int, error) {
+		local, err := h.openTunnel(guest, port)
+		if err != nil {
+			return 0, fmt.Errorf("rox tunnel add: %w", err)
+		}
+		if local != old {
+			h.mu.Lock()
+			if r := h.recLocked(id); r != nil && r.Local != local {
+				r.Local = local
+				h.saveLocked()
+			}
+			h.mu.Unlock()
+		}
+		if err := h.probe(ctx, net.JoinHostPort("127.0.0.1", strconv.Itoa(local))); err != nil {
+			return 0, err
+		}
+		h.mu.Lock()
+		h.reachOf(id).ok = time.Now()
+		h.mu.Unlock()
+		return local, nil
+	}
+	local, err := open()
+	if err == nil {
+		return local, nil
+	}
+	if recent {
+		return fail(err) // it was just reopened: the app itself isn't answering
+	}
+	// The tunnel's ssh may be up but its connection dead (the guest restarted or moved), which
+	// rox can't tell: remove the tunnel and open a new one.
+	log.Printf("review %s: port %d in %s doesn't answer through its tunnel (%v); reopening it", id, port, guest, err)
+	if cerr := h.closeTunnel(guest, port); cerr != nil {
+		log.Printf("review %s: removing its tunnel: %v", id, cerr)
 	}
 	h.mu.Lock()
-	defer h.mu.Unlock()
-	if r := h.recLocked(id); r != nil && r.Local != local {
-		r.Local = local
-		h.saveLocked()
+	h.reachOf(id).reopened = time.Now()
+	h.mu.Unlock()
+	if local, err = open(); err != nil {
+		return fail(err)
 	}
 	return local, nil
 }
@@ -768,10 +914,17 @@ func (h *reviewHub) startReviewAt(t *thread, placement, guest string, port int, 
 	if err != nil {
 		return reviewView{}, err
 	}
-	if placement == placementTunnel {
-		// Fail now, while the agent is there to read why, rather than on the reviewer's screen.
-		if _, err := h.tunnel(rec.ID); err != nil {
-			return reviewView{}, err
+	if placement != placementHostSim {
+		// Fail now, while the agent is there to read why, rather than on the reviewer's screen:
+		// check that a request from here, through the tunnel for a guest, gets an answer.
+		h.mu.Lock()
+		h.reachOf(rec.ID).ok = time.Time{}
+		h.mu.Unlock()
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		_, err := h.Upstream(ctx, rec.ID)
+		cancel()
+		if err != nil && !errors.Is(err, review.ErrWaking) {
+			return reviewView{}, fmt.Errorf("%w. The review host on the authority must reach it before reviewers can; no link was made", err)
 		}
 	}
 	if dev != nil {
