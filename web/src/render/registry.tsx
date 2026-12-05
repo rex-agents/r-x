@@ -23,6 +23,10 @@ import * as Tv from "../blocks/tv";
 import { ThreadRecap } from "../blocks/recap";
 import { DocumentBlock } from "../blocks/doc";
 import * as Signals from "../blocks/signals";
+import { NAV_COMPONENTS } from "./registryNav";
+import { CONVERSATION_COMPONENTS } from "./registryConversation";
+import { DATA_COMPONENTS } from "./registryData";
+import { SYSTEM_COMPONENTS } from "./registrySystem";
 
 const n = <T,>(v: T | null | undefined) => (v === null ? undefined : v);
 
@@ -123,6 +127,11 @@ export const { registry, handlers } = defineRegistry(catalog, {
     AgentMark: (c) => <Signals.AgentMarkBlock props={c.props as Record<string, unknown>} emit={c.emit} />,
     StatusBadge: (c) => <Signals.StatusBadgeBlock props={c.props as Record<string, unknown>} emit={c.emit} />,
     Decision: (c) => <Signals.DecisionBlock props={c.props as Record<string, unknown>} emit={c.emit} />,
+    // ----- The design library's groups, one file per stream -----
+    ...NAV_COMPONENTS,
+    ...CONVERSATION_COMPONENTS,
+    ...DATA_COMPONENTS,
+    ...SYSTEM_COMPONENTS,
   },
   actions: blockActions,
 });

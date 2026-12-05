@@ -11,6 +11,10 @@ import (
 	"sort"
 )
 
+func init() {
+	registerBlockCheck("hig", func(s blockScope) []string { return checkHIGBlocks(s.Where, s.Elements) })
+}
+
 func checkHIGBlocks(where string, els map[string]specElement) []string {
 	var probs []string
 	keys := make([]string, 0, len(els))

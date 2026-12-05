@@ -490,12 +490,8 @@ func checkPanel(where string, raw json.RawMessage, known map[string]bool, g *nex
 			}
 		}
 	}
-	probs = append(probs, checkSplitViews(where, p.Spec.Elements)...)
-	probs = append(probs, checkRecapBlocks(where, p.Spec.Elements)...) // next_validate_recap.go
-	probs = append(probs, checkDocBlocks(where, p.Spec.Elements)...)   // next_validate_doc.go
-	probs = append(probs, checkSignalBlocks(where, p.Spec.Elements)...)
-	probs = append(probs, checkHIGBlocks(where, p.Spec.Elements)...)
-	return append(probs, checkTVBlocks(where, p.Spec.Root, p.Spec.Elements, device == "tv")...)
+	// The groups' structure checks (registerBlockCheck, next_validate.go).
+	return append(probs, runBlockChecks(blockScope{Where: where, Root: p.Spec.Root, Elements: p.Spec.Elements, Device: device})...)
 }
 
 // nextDevices are the screens a workspace can have its own design for ("adapt").

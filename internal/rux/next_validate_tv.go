@@ -22,6 +22,10 @@ var tvBlocks = []string{"TVScreen", "TVTabBar", "TVSection", "TVShelf", "TVCard"
 // notOnTV are blocks too dense for a TV screen (catalogTv.ts NOT_ON_TV).
 var notOnTV = []string{"TextField", "SearchField", "Slider", "Toggle", "Stepper", "DatePicker", "Picker", "MenuButton", "SegmentedControl", "Chat", "CodeEditor", "Terminal", "FileExplorer", "Document", "NewThread", "ThemeStudio", "AskUI", "SplitView"}
 
+func init() {
+	registerBlockCheck("tv", func(s blockScope) []string { return checkTVBlocks(s.Where, s.Root, s.Elements, s.Device == "tv") })
+}
+
 func checkTVBlocks(where, root string, els map[string]specElement, tv bool) []string {
 	var probs []string
 	keys := make([]string, 0, len(els))

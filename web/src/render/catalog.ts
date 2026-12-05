@@ -12,6 +12,15 @@ import { TV_BLOCKS } from "./catalogTv";
 import { RECAP_BLOCKS } from "./catalogRecap";
 import { DOC_BLOCKS } from "./catalogDocs";
 import { SIGNAL_BLOCKS } from "./catalogSignals";
+import { NAV_BLOCKS } from "./catalogNav";
+import { CONVERSATION_BLOCKS } from "./catalogConversation";
+import { DATA_BLOCKS } from "./catalogData";
+import { SYSTEM_BLOCKS } from "./catalogSystem";
+
+/** Where the agent's guide lists a block (describeCatalog). */
+export type BlockGroup = "layout" | "content" | "controls" | "rux" | "tv";
+/** One catalog entry: its guide section, its props as a zod object, and when to use it. */
+export type BlockDef = { group: BlockGroup; props: z.ZodType; description: string };
 
 const tone = z.enum(["default", "muted", "accent", "success", "warning", "danger", "info"]);
 const gap = z.number().min(0).max(12).optional().describe("Spacing in theme units (0-12)");
@@ -211,6 +220,11 @@ export const BLOCKS = {
   ...DOC_BLOCKS,
   // ----- Signals: agent marks, statuses, the Decision (src/render/catalogSignals.ts) -----
   ...SIGNAL_BLOCKS,
+  // ----- The design library's groups, one file per stream (see web/README.md, Library conventions) -----
+  ...NAV_BLOCKS,          // navigation and lists (src/render/catalogNav.ts)
+  ...CONVERSATION_BLOCKS, // conversation (src/render/catalogConversation.ts)
+  ...DATA_BLOCKS,         // data views (src/render/catalogData.ts)
+  ...SYSTEM_BLOCKS,       // the system layer and overlays (src/render/catalogSystem.ts)
 } as const;
 
 export const ACTIONS = {

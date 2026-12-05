@@ -14,6 +14,10 @@ import (
 
 var mergeWord = regexp.MustCompile(`(?i)\bmerg(e|es|ed|ing)\b`)
 
+func init() {
+	registerBlockCheck("signals", func(s blockScope) []string { return checkSignalBlocks(s.Where, s.Elements) })
+}
+
 func checkSignalBlocks(where string, els map[string]specElement) []string {
 	var probs []string
 	keys := make([]string, 0, len(els))

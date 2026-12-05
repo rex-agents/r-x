@@ -24,6 +24,10 @@ func docPathOK(p string) bool {
 	return true
 }
 
+func init() {
+	registerBlockCheck("doc", func(s blockScope) []string { return checkDocBlocks(s.Where, s.Elements) })
+}
+
 func checkDocBlocks(where string, els map[string]specElement) []string {
 	var probs []string
 	keys := make([]string, 0, len(els))
