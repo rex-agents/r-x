@@ -25,6 +25,7 @@ const elementSchema = z.object({
   type: z.string(),
   props: z.record(z.string(), z.unknown()).default({}),
   children: z.array(z.string()).optional(),
+  slots: z.record(z.string(), z.array(z.string())).optional(),
   visible: z.unknown().optional(),
   on: z.unknown().optional(),
   repeat: z.unknown().optional(),

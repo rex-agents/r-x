@@ -29,7 +29,8 @@ import (
 
 func init() {
 	register("Document", block{render: renderDoc, fill: true, focus: true, key: keyDoc})
-	register("Outline", block{render: renderOutline})
+	// An Outline takes focus when it binds item events (outlineFocus), so its headings can be walked.
+	register("Outline", block{render: renderOutline, key: keyOutline})
 	register("PropertiesCard", block{render: renderProperties})
 	register("SuggestedEdit", block{render: renderSuggestedEdit, focus: true, typing: true, key: keySuggestedEdit})
 }
@@ -127,6 +128,11 @@ func renderDoc(c *Ctx, n *node, w, h int) []string {
 		return c.noIDE()
 	}
 	th, p := c.editorFile(n)
+	if th == "" || p == "" {
+		if l, ok := c.slot(n, "empty", w, h); ok {
+			return l
+		}
+	}
 	switch {
 	case th == "":
 		return []string{c.muted("Select a thread, then open a page in its files.")}
@@ -142,6 +148,31 @@ func renderDoc(c *Ctx, n *node, w, h int) []string {
 		hint = c.muted("i edit · r reload")
 	}
 	out := []string{spread(c.muted(ansi.Truncate(cleanText(p), max(w-20, 8), "…")), hint, w)}
+	md := isMarkdownPath(p)
+	src, fields := b.Lines, []frontField(nil)
+	if md {
+		var start int
+		fields, start = frontmatter(b.Lines)
+		src = b.Lines[start:]
+	}
+	// The header slot replaces the path line ($item: the page, as on the web).
+	if md && str(n.p, "header") != "none" {
+		if l, ok := c.template(n, "header", c.docHeaderItem(n, fields, src, th, p), 0, w, 3); ok {
+			out = l
+			// The header shows the title (as the web's does), so the page starts after its # line.
+			i := 0
+			for i < len(src) && strings.TrimSpace(src[i]) == "" {
+				i++
+			}
+			if i < len(src) {
+				if m := mdHeading.FindStringSubmatch(strings.TrimSpace(src[i])); m != nil && len(m[1]) == 1 {
+					for i++; i < len(src) && strings.TrimSpace(src[i]) == ""; i++ {
+					}
+					src = src[i:]
+				}
+			}
+		}
+	}
 	switch {
 	case b.Err != "":
 		return append(out, wrap(c.fg(c.Theme.Danger).Render(b.Err), w)...)
@@ -150,20 +181,27 @@ func renderDoc(c *Ctx, n *node, w, h int) []string {
 	case b.TooLarge:
 		return append(out, c.muted("(too large to show here)"))
 	}
-	md := isMarkdownPath(p)
-	src, fields := b.Lines, []frontField(nil)
-	if md {
-		var start int
-		fields, start = frontmatter(b.Lines)
-		src = b.Lines[start:]
-	}
 	var body []string
 	if md && boolProp(n.p, "properties") && len(fields) > 0 {
-		body = append(c.propRows(fields, w), "")
+		props, ok := c.slot(n, "properties", w, h)
+		if !ok {
+			props = c.propRows(fields, w)
+		}
+		body = append(props, "")
 	}
 	page, heads := c.mdPage(src, w, md, strListProp(n.p, "highlight"))
+	// Where each heading is in the body, for an Outline's jump (keyOutline).
+	for i, at := range heads {
+		c.Local[fmt.Sprintf("%s#head%d", n.id, i)] = len(body) + at
+	}
 	body = append(body, page...)
 	foot := c.docFooter(n, fields, th)
+	if l, ok := c.template(n, "footer", map[string]any{"status": cmpOr(b.Status, map[bool]string{true: "Unsaved", false: "Saved"}[b.Dirty]), "words": float64(wordCount(b.Lines)), "dirty": b.Dirty}, 0, w, 1); ok {
+		foot = ""
+		if len(l) > 0 {
+			foot = l[0]
+		}
+	}
 	bodyH := max(h-1, 1)
 	if foot != "" {
 		bodyH = max(h-2, 1)
@@ -191,6 +229,62 @@ func renderDoc(c *Ctx, n *node, w, h int) []string {
 		out = append(out, spread(foot, c.muted(where), w))
 	}
 	return out
+}
+
+// docHeaderItem is the page as the header slot sees it ($item, web DocumentBlock's): its title,
+// path, crumb, maintainer, last editor and branch.
+func (c *Ctx) docHeaderItem(n *node, fields []frontField, src []string, thread, p string) map[string]any {
+	title := frontGet(fields, "title")
+	for _, l := range src {
+		if t := strings.TrimSpace(l); t != "" {
+			if m := mdHeading.FindStringSubmatch(t); title == "" && m != nil && len(m[1]) == 1 {
+				title = m[2]
+			}
+			break
+		}
+	}
+	if title == "" {
+		title = titleFromPath(p)
+	}
+	by, _ := n.p["byline"].(map[string]any)
+	crumb := []any{}
+	if pr := c.threadProject(thread); pr != "" {
+		crumb = append(crumb, pr)
+	}
+	dirs := strings.Split(p, "/")
+	for _, d := range dirs[:len(dirs)-1] {
+		if d != "" && d != "." {
+			crumb = append(crumb, titleFromPath(d))
+		}
+	}
+	branch := ""
+	if t, ok := c.threadByID(thread); ok {
+		branch = t.Branch
+	}
+	return map[string]any{
+		"title": title, "path": p, "crumb": crumb, "branch": branch,
+		"maintainer": cmpOr(str(by, "maintainer"), frontGet(fields, "maintainer", "project"), c.threadProject(thread)),
+		"edited":     cmpOr(str(by, "edited"), frontGet(fields, "edited", "edited_by", "thread")),
+	}
+}
+
+// titleFromPath is a file or folder name as a title ("split-view.md" → "Split view"), as docModel.ts's.
+func titleFromPath(p string) string {
+	base := strings.TrimSuffix(path.Base(p), path.Ext(p))
+	base = strings.TrimSpace(strings.NewReplacer("-", " ", "_", " ").Replace(base))
+	if base == "" {
+		return p
+	}
+	return strings.ToUpper(base[:1]) + base[1:]
+}
+
+// wordCount counts a file's words (the footer's count).
+func wordCount(lines []string) int {
+	n := 0
+	for _, l := range lines {
+		n += len(strings.Fields(l))
+	}
+	return n
 }
 
 // docFooter is the kit's Markdown footer: "• maintained by ◆ r-x · last edit by splitview",
@@ -566,14 +660,20 @@ func (c *Ctx) docSource() (fields []frontField, body []string, p string, ok bool
 	return fields, b.Lines[start:], b.Path, true
 }
 
-func renderOutline(c *Ctx, n *node, w, h int) []string {
-	title := strings.ToUpper(cmpOr(str(n.p, "title"), "On this page"))
-	out := []string{c.muted(title)}
+// outlineHead is a heading as the Outline's item slot and item events see it ($item, as
+// doc.tsx's OutlineRow): {text, level, active, index}.
+type outlineHead struct {
+	text  string
+	level int
+}
+
+// docHeads are the Document on screen's sections (## to ####), as an Outline lists them.
+func (c *Ctx) docHeads() ([]outlineHead, bool) {
 	_, body, _, ok := c.docSource()
 	if !ok {
-		return append(out, c.muted("Open a page to see its outline."))
+		return nil, false
 	}
-	var heads []string
+	var heads []outlineHead
 	fence := false
 	for _, l := range body {
 		if strings.HasPrefix(strings.TrimSpace(l), "```") {
@@ -581,28 +681,155 @@ func renderOutline(c *Ctx, n *node, w, h int) []string {
 			continue
 		}
 		if m := mdHeading.FindStringSubmatch(l); !fence && m != nil && len(m[1]) >= 2 && len(m[1]) <= 4 {
-			heads = append(heads, strings.Repeat("  ", max(len(m[1])-2, 0))+strings.NewReplacer("**", "", "`", "", "==", "").Replace(cleanText(m[2])))
+			heads = append(heads, outlineHead{strings.NewReplacer("**", "", "`", "", "==", "").Replace(cleanText(m[2])), len(m[1])})
 		}
+	}
+	return heads, true
+}
+
+func outlineRow(hd outlineHead, i, active int) map[string]any {
+	return map[string]any{"text": hd.text, "level": float64(hd.level), "active": i == active, "index": float64(i)}
+}
+
+// outlineFocus: an Outline that binds item events takes focus (like any element with a
+// gesture), so the cursor can walk its headings.
+func (c *Ctx) outlineFocus(n *node) bool {
+	for _, e := range []string{"select", "itemPress", "itemDoubleClick", "itemContextMenu", "itemLongPress", "itemHoverStart", "itemHoverEnd"} {
+		if n.el.On[e] != nil {
+			return !bindsGesture(n.el.On)
+		}
+	}
+	return false
+}
+
+func renderOutline(c *Ctx, n *node, w, h int) (out []string) {
+	title := c.muted(strings.ToUpper(cmpOr(str(n.p, "title"), "On this page")))
+	if l, ok := c.slotLine(n, "title", w); ok {
+		title = l
+	}
+	out = []string{title}
+	focusable := c.outlineFocus(n)
+	if focusable {
+		c.focusables = append(c.focusables, n.id)
+		defer func() { out = c.mark("n:"+n.id, out, w) }()
+	}
+	heads, ok := c.docHeads()
+	if !ok || len(heads) == 0 {
+		if l, ok := c.slot(n, "empty", w, h-1); ok {
+			return append(out, l...)
+		}
+	}
+	if !ok {
+		return append(out, c.muted("Open a page to see its outline."))
 	}
 	if len(heads) == 0 {
 		return append(out, c.muted("This page has no headings."))
 	}
 	active := c.Local["doc#active"]
+	cur := min(c.Local[n.id], len(heads)-1)
 	for i, hd := range heads {
-		line := "  " + c.muted(hd)
+		indent := strings.Repeat("  ", max(hd.level-2, 0))
+		line := "  " + c.muted(indent+hd.text)
 		if i == active {
-			line = c.accent("›") + " " + c.bold(hd)
+			line = c.accent("›") + " " + c.bold(indent+hd.text)
+		}
+		if l, ok := c.template(n, "item", outlineRow(hd, i, active), i, max(w-2, 1), 1); ok {
+			mark := "  "
+			if i == active {
+				mark = c.accent("›") + " "
+			}
+			line = mark
+			if len(l) > 0 {
+				line += l[0]
+			}
+		}
+		if focusable && c.Focus == n.id && i == cur {
+			line = c.accent("▸") + ansi.Cut(line, 1, ansi.StringWidth(line))
 		}
 		out = append(out, ansi.Truncate(line, w, "…"))
 	}
 	return out
 }
 
+// keyOutline walks the headings (when it has focus): up/down move the cursor (hover), enter
+// jumps the Document there and fires select, itemPress and itemDoubleClick; m the context menu.
+func keyOutline(c *Ctx, n *node, k string) (used bool, acts []Action) {
+	heads, ok := c.docHeads()
+	if !ok || len(heads) == 0 {
+		return false, nil
+	}
+	active := c.Local["doc#active"]
+	cur := min(c.Local[n.id], len(heads)-1)
+	prev := cur
+	switch k {
+	case "up", "k":
+		cur = max(cur-1, 0)
+	case "down", "j":
+		cur = min(cur+1, len(heads)-1)
+	case "home", "g":
+		cur = 0
+	case "end", "G":
+		cur = len(heads) - 1
+	case "enter":
+		if d := c.docNode(); d != nil {
+			if at, ok := c.Local[fmt.Sprintf("%s#head%d", d.id, cur)]; ok {
+				c.Local[d.id+"#top"] = at
+				c.Local["doc#active"] = cur
+			}
+		}
+		row := outlineRow(heads[cur], cur, cur)
+		_, more := c.itemKey(n, k, row)
+		return true, append(c.itemEvent(n, "select", row), more...)
+	default:
+		return c.itemKey(n, k, outlineRow(heads[cur], cur, active))
+	}
+	c.Local[n.id] = cur
+	if cur != prev {
+		acts = c.itemMoved(n, outlineRow(heads[prev], prev, active), outlineRow(heads[cur], cur, active))
+	}
+	return true, acts
+}
+
 // ---- PropertiesCard ----
 
 // propRows draws properties as label/value rows: tags as #tags, a project as ◆ name, agents
 // with their marks (◉ the lead), a file muted.
-func (c *Ctx) propRows(fields []frontField, w int) []string {
+func (c *Ctx) propRows(fields []frontField, w int) []string { return c.propRowsOf(nil, fields, w) }
+
+// propItem is a property as the PropertiesCard's item slot sees it ($item): {label, value, kind}.
+func propItem(f frontField) map[string]any {
+	var v any = strings.Join(f.vals, ", ")
+	if len(f.vals) > 1 {
+		vs := make([]any, len(f.vals))
+		for i, x := range f.vals {
+			vs[i] = x
+		}
+		v = vs
+	}
+	kind := "text"
+	switch strings.ToLower(f.key) {
+	case "tags", "tag", "labels":
+		kind = "tags"
+	case "project", "maintainer":
+		kind = "project"
+	case "agents", "agent":
+		kind = "agents"
+	case "file", "path", "source":
+		kind = "file"
+	}
+	return map[string]any{"label": f.key, "value": v, "kind": kind}
+}
+
+// propRowsOf draws the rows, each from a PropertiesCard's item template when n has one.
+func (c *Ctx) propRowsOf(n *node, fields []frontField, w int) []string {
+	if n != nil && n.hasSlot("item") {
+		var out []string
+		for i, f := range fields {
+			l, _ := c.template(n, "item", propItem(f), i, w, 3)
+			out = append(out, l...)
+		}
+		return out
+	}
 	lw := 0
 	for _, f := range fields {
 		lw = max(lw, ansi.StringWidth(f.key))
@@ -669,10 +896,13 @@ func renderProperties(c *Ctx, n *node, w, h int) []string {
 			}
 			fields = append(fields, f)
 		}
-		return c.propRows(fields, w)
+		return c.propRowsOf(n, fields, w)
 	}
 	fields, _, p, ok := c.docSource()
 	if !ok {
+		if l, ok := c.slot(n, "empty", w, h); ok {
+			return l
+		}
 		return []string{c.muted("Open a page to see its properties.")}
 	}
 	if want := strListProp(n.p, "fields"); len(want) > 0 {
@@ -687,9 +917,12 @@ func renderProperties(c *Ctx, n *node, w, h int) []string {
 		fields = picked
 	}
 	if len(fields) == 0 {
+		if l, ok := c.slot(n, "empty", w, h); ok {
+			return l
+		}
 		return []string{c.muted("This page has no properties (no frontmatter).")}
 	}
-	return c.propRows(append(fields, frontField{"file", []string{p}}), w)
+	return c.propRowsOf(n, append(fields, frontField{"file", []string{p}}), w)
 }
 
 // ---- SuggestedEdit ----
@@ -715,6 +948,7 @@ func (c *Ctx) suggestion(n *node) DecisionCard {
 		Decision: &authapi.Decision{ID: "edit", Question: cmpOr(str(n.p, "reason"), "Here's the change I'd write:"), Default: "write",
 			Options: []authapi.DecisionOption{{ID: "write", Label: "Write to file", Detail: cmpOr(str(n.p, "consequence"), "Leaves an uncommitted change in the workspace")}}},
 		Source: src, Decline: "Dismiss", Body: body, Answered: c.State.Str("/decisions/" + sessionKey(n)),
+		Slots: c.decisionSlots(n),
 	}
 }
 
@@ -724,16 +958,18 @@ func renderSuggestedEdit(c *Ctx, n *node, w, h int) []string {
 
 // keySuggestedEdit: 1 writes the change into the file (through the editor's buffer, saved), 0
 // dismisses it.
-func keySuggestedEdit(c *Ctx, n *node, k string) (bool, []Action) {
+func keySuggestedEdit(c *Ctx, n *node, k string) (_ bool, acts []Action) {
 	key := "/decisions/" + sessionKey(n)
 	if c.State.Str(key) != "" {
 		return false, nil
 	}
 	switch k {
 	case "0":
+		chosen := c.decisionChosen(n, c.suggestion(n), k)
 		c.State.Set(key, "Dismissed. The page is unchanged.")
-		return true, nil
+		return true, chosen
 	case "1":
+		acts = c.decisionChosen(n, c.suggestion(n), k)
 	default:
 		return false, nil
 	}
@@ -742,22 +978,22 @@ func keySuggestedEdit(c *Ctx, n *node, k string) (bool, []Action) {
 	p := str(n.p, "path")
 	if ide == nil || th == "" {
 		c.State.Set(key, "Couldn't write it: no thread workspace to write to.")
-		return true, nil
+		return true, acts
 	}
 	b := ide.IDEFile(th, p, false)
 	if b == nil {
-		return true, nil // still loading: press again
+		return true, acts // still loading: press again
 	}
 	text := strings.Join(b.Lines, "\n")
 	before := str(n.p, "before")
 	if before == "" || !strings.Contains(text, before) {
 		c.State.Set(key, "Couldn't write it: the page no longer has the text this edit replaces.")
-		return true, nil
+		return true, acts
 	}
 	b.Lines = strings.Split(strings.Replace(text, before, str(n.p, "after"), 1), "\n")
 	b.Version++
 	b.Dirty = true
 	ide.IDESave(th, b)
 	c.State.Set(key, "Wrote the change to "+p+". It's uncommitted.")
-	return true, nil
+	return true, acts
 }

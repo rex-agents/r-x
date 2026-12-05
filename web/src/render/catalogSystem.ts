@@ -53,6 +53,13 @@ export const SYSTEM_BLOCKS = {
       })).max(3).optional().describe("Up to 3 pill buttons; the first is the primary. esc dismisses"),
       ttl: z.number().int().min(0).max(60).optional().describe("toast: seconds until it goes away (default 6; 0 stays)"),
     }),
+    slots: {
+      header: "In place of the byline: an AgentMark and Text, a SourceChip",
+      title: "In place of the title: Text, HighlightText",
+      body: "In place of the body: Markdown, a KeyValue, an Image",
+      actions: "In place of the action buttons: Buttons",
+      accessory: "The top-right corner, in place of the dismiss button: a Kbd, a StatusShape, a MenuButton",
+    },
     description: "What an agent tells you: a byline (the lead's dot, or a thread's status shape), a headline, optional body and action buttons with letter keys. Use variant notification for the one thing a workspace is announcing (top of a document, Release Room), toast inside a route's toast overlay. Takes no children.",
   },
   Help: {
@@ -67,6 +74,10 @@ export const SYSTEM_BLOCKS = {
         })).min(1).max(12),
       })).max(6).optional().describe("Groups of keys in columns (default: the shell's: global, decisions, workspace, lists)"),
     }),
+    slots: {
+      header: "Above the groups, the box's width: Text, a SearchField",
+      group: "Each group's column; $item is the group ({title, keys: [{keys, label}]})",
+    },
     description: "The keys overlay: groups of mono key caps with what they do, in columns. Put it in a dialog overlay (the shell's ? already opens the default one); give groups for a workspace's own keys. Takes no children.",
   },
   Form: {
@@ -89,6 +100,12 @@ export const SYSTEM_BLOCKS = {
       submit: z.object({ label: z.string().min(1).max(30), action: binding.optional() }).optional().describe("The primary button (⌘⏎ presses it); in an overlay it sits in the footer bar"),
       cancel: z.string().min(1).max(20).optional().describe("A Cancel button's label; in an overlay it closes it"),
     }),
+    slots: {
+      header: "In place of the title: a Heading with a SourceChip",
+      item: "Each row's label cell (the control stays the form's); $item is the field ({label, kind, bind, value, detail, options …}) with value its current value",
+      actions: "In place of Cancel and the submit button (in an overlay: its footer bar): Buttons",
+      footer: "Under the form: a note, a Callout",
+    },
     description: "Labelled form rows (the New thread sheet): text, textarea, segmented, select popovers, toggles, read-only values, each bound to state, with Cancel and a primary ⌘⏎ button that go to the overlay's footer when it's in a sheet or dialog. For starting a thread use NewThread (it is this form, live). Takes no children.",
   },
   PresenceStack: {

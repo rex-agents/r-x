@@ -2,6 +2,8 @@
 // files.tsx). Spread into the components in registry.tsx; every key of NAV_BLOCKS needs a
 // renderer here (defineRegistry checks that the whole catalog is covered, so a missing one fails
 // typecheck). json-render resolves $state expressions and visibility before props arrive.
+// Slots need no wiring here (the host puts them in context, render/slots.tsx); blocks with rows
+// get `events` ({emit, on}) for the per-row events (render/itemEvents.ts).
 
 import { Children, useState, type ReactNode } from "react";
 import { useActions, useBoundProp, useStateBinding } from "@json-render/react";
@@ -18,6 +20,7 @@ import { FileExplorer, TreeList } from "../blocks/files";
 import { useProjectRollup } from "../app/rollup";
 import { monogram, threadLevel, type SignalStatus } from "../ds/signalsModel";
 import type { ListThread, TreeItem } from "../blocks/navModel";
+import type { BlockEvents } from "./itemEvents";
 
 type Binding = { action: string; params?: Record<string, unknown> };
 type ItemDef = { id?: string | null; label: string; glyph?: string | null; icon?: string | null; status?: SignalStatus | null; badge?: number | null; detail?: string | null; active?: boolean | null; action?: Binding | null };
@@ -43,14 +46,14 @@ function itemsOf(defs: ItemDef[] | null | undefined, run: (b?: Binding | null) =
   }));
 }
 
-function RailBlock({ def, emit }: { def: RailDef; emit?: (e: string) => void }) {
+function RailBlock({ def, emit, events }: { def: RailDef; emit?: (e: string) => void; events?: BlockEvents }) {
   const run = useRun();
   const ws = useWorkspaceItems();
   const [sel, select] = useSelectedProject();
   const projects = useProjectItems(sel, select);
   const items = def.items ? itemsOf(def.items, run) : def.source === "projects" ? projects : ws;
   const onAdd = def.canAdd ? () => { if (emit) emit("add"); else run({ action: "askAgent", params: { prompt: "Make me a new workspace." } }); } : undefined;
-  return <Rail items={items} variant={n(def.variant)} onAdd={onAdd} lead={!!def.lead} label={n(def.label) ?? (def.source === "projects" ? "Projects" : "Workspaces")} />;
+  return <Rail items={items} variant={n(def.variant)} onAdd={onAdd} lead={!!def.lead} label={n(def.label) ?? (def.source === "projects" ? "Projects" : "Workspaces")} events={events} />;
 }
 
 function SidebarBlock({ props, children }: { props: Record<string, unknown>; children?: ReactNode }) {
@@ -67,7 +70,7 @@ function SidebarBlock({ props, children }: { props: Record<string, unknown>; chi
   );
 }
 
-function SidebarSectionBlock({ props, children }: { props: Record<string, unknown>; children?: ReactNode }) {
+function SidebarSectionBlock({ props, children, events }: { props: Record<string, unknown>; children?: ReactNode; events?: BlockEvents }) {
   const run = useRun();
   const [sel, select] = useSelectedProject();
   const [thread, setThread] = useSelectedThread();
@@ -84,13 +87,13 @@ function SidebarSectionBlock({ props, children }: { props: Record<string, unknow
   else items = [];
   if (q.trim()) items = items.filter((i) => i.label.toLowerCase().includes(q.trim().toLowerCase()));
   return (
-    <SidebarSection title={n(props.title as string)} items={items} badge={n(props.badge as "dot")} selected={selected}>
+    <SidebarSection title={n(props.title as string)} items={items} badge={n(props.badge as "dot")} selected={selected} events={events}>
       {children}
     </SidebarSection>
   );
 }
 
-function PinnedStripBlock({ props }: { props: Record<string, unknown> }) {
+function PinnedStripBlock({ props, events }: { props: Record<string, unknown>; events?: BlockEvents }) {
   const run = useRun();
   const { rollups } = useProjectRollup();
   const lead = useLeadThread();
@@ -105,17 +108,17 @@ function PinnedStripBlock({ props }: { props: Record<string, unknown> }) {
       { id: "lead", kind: "lead", name: "Lead", badge: leadWaiting, active: !!lead && thread === lead.id, onPress: () => lead && setThread(lead.id) },
       ...rollups.map((r): PinnedItem => ({ id: r.id, kind: "project", name: r.name, glyph: monogram(r.name), badge: r.waiting, active: sel === r.id, onPress: () => select(r.id) })),
     ];
-  return <PinnedStrip items={items.slice(0, 8)} size={n(props.size as number)} />;
+  return <PinnedStrip items={items.slice(0, 8)} size={n(props.size as number)} events={events} />;
 }
 
-function TabStripBlock({ props, children, emit, bindings }: { props: Record<string, unknown>; children?: ReactNode; emit: (e: string) => void; bindings?: Record<string, string> }) {
+function TabStripBlock({ props, children, emit, bindings, events }: { props: Record<string, unknown>; children?: ReactNode; emit: (e: string) => void; bindings?: Record<string, string>; events?: BlockEvents }) {
   const tabs = (props.tabs as { id?: string | null; label: string; dirty?: boolean | null; agent?: boolean | null }[]).map((t) => ({ id: t.id ?? t.label, label: t.label, dirty: n(t.dirty), agent: n(t.agent) }));
   const [bound, setBound] = useBoundProp<string>(props.value as string | undefined, bindings?.value);
   const [local, setLocal] = useState<string>();
   const active = (bindings?.value ? bound : local ?? bound) ?? tabs[0]?.id;
   const kids = Children.toArray(children);
   const select = (id: string) => { setLocal(id); if (bindings?.value) setBound(id); emit("change"); };
-  const strip = <TabStrip tabs={tabs} active={active} onSelect={select} variant={n(props.variant as "editor")} label={n(props.label as string)} />;
+  const strip = <TabStrip tabs={tabs} active={active} onSelect={select} variant={n(props.variant as "editor")} label={n(props.label as string)} events={events} />;
   if (!kids.length) return strip;
   const i = Math.max(0, tabs.findIndex((t) => t.id === active));
   return <div className="nav-tabset">{strip}<div className="nav-tabs-panel" role="tabpanel" aria-label={tabs[i]?.label}>{kids[i] ?? null}</div></div>;
@@ -127,11 +130,11 @@ function StatusBarBlock({ props }: { props: Record<string, unknown> }) {
   return <StatusBar left={!left ? live : props.live ? [...live, ...left] : left} right={(props.right as StatusItem[] | undefined) ?? []} />;
 }
 
-function AgentPathBlock({ props }: { props: Record<string, unknown> }) {
+function AgentPathBlock({ props, events }: { props: Record<string, unknown>; events?: BlockEvents }) {
   const derived = useAgentPath(n(props.thread as string));
   const [, setThread] = useSelectedThread();
   const path = (props.path as { level: "lead"; label: string; status?: SignalStatus; glyph?: string }[] | undefined) ?? derived;
-  return <AgentPathView path={path} align={n(props.align as "start")} onPress={props.path ? undefined : (c) => c.id && setThread(c.id)} />;
+  return <AgentPathView path={path} align={n(props.align as "start")} onPress={props.path ? undefined : (c) => c.id && setThread(c.id)} events={events} />;
 }
 
 function WorkspaceHeaderBlock({ props }: { props: Record<string, unknown> }) {
@@ -158,7 +161,7 @@ function WorkspaceHeaderBlock({ props }: { props: Record<string, unknown> }) {
   );
 }
 
-function OptionListBlock({ props, emit, bindings }: { props: Record<string, unknown>; emit: (e: string) => void; bindings?: Record<string, string> }) {
+function OptionListBlock({ props, emit, bindings, events }: { props: Record<string, unknown>; emit: (e: string) => void; bindings?: Record<string, string>; events?: BlockEvents }) {
   const ws = useWorkspaceOptions(), projects = useProjectOptions(), threads = useThreadOptions();
   const [, setThread] = useSelectedThread();
   const [bound, setBound] = useBoundProp<string | string[]>(props.value as string | string[] | undefined, bindings?.value);
@@ -172,16 +175,16 @@ function OptionListBlock({ props, emit, bindings }: { props: Record<string, unkn
     setLocal(next); if (bindings?.value) setBound(next);
     if (!props.items && props.source === "workspaces") switchWorkspace(id);
     if (!props.items && props.source === "threads") setThread(id);
-    emit("select");
+    // select (with /event/item the option) fires from the list itself, after this.
   };
   return (
     <OptionList items={items} title={n(props.title as string)} query={n(props.query as string) ?? ""} selected={Array.isArray(value) ? value : value ? [value] : []}
       multi={!!props.multi} create={n(props.create as string)} onCreate={() => emit("create")} onSelect={pick}
-      hints={props.hints ? [{ keys: ["↑", "↓"], label: "move" }, { keys: ["↵"], label: "pick" }, { keys: ["esc"], label: "close" }] : undefined} />
+      hints={props.hints ? [{ keys: ["↑", "↓"], label: "move" }, { keys: ["↵"], label: "pick" }, { keys: ["esc"], label: "close" }] : undefined} events={events} />
   );
 }
 
-function TreeListBlock({ props, emit, bindings }: { props: Record<string, unknown>; emit: (e: string) => void; bindings?: Record<string, string> }) {
+function TreeListBlock({ props, bindings, events }: { props: Record<string, unknown>; bindings?: Record<string, string>; events?: BlockEvents }) {
   const [bound, setBound] = useBoundProp<string>(props.value as string | undefined, bindings?.value);
   const [local, setLocal] = useState<string>();
   const items = props.items as TreeItem[] | undefined;
@@ -189,22 +192,22 @@ function TreeListBlock({ props, emit, bindings }: { props: Record<string, unknow
   return (
     <TreeList source={n(props.source as "files")} items={items} thread={n(props.thread as string)} variant={n(props.variant as "mono")}
       group={n(props.group as "project")} markers={n(props.markers as boolean)} title={n(props.title as string)} root={n(props.root as string)}
-      selected={selected} onSelect={(id) => { setLocal(id); if (bindings?.value) setBound(id); emit("select"); }} />
+      selected={selected} onSelect={(id) => { setLocal(id); if (bindings?.value) setBound(id); }} events={events} />
   );
 }
 
 export const NAV_COMPONENTS = {
   WorkspaceHeader: ({ props }) => <WorkspaceHeaderBlock props={props as Record<string, unknown>} />,
-  Rail: ({ props, emit, on }) => <RailBlock def={props as RailDef} emit={on("add").bound ? emit : undefined} />,
+  Rail: ({ props, emit, on }) => <RailBlock def={props as RailDef} emit={on("add").bound ? emit : undefined} events={{ emit, on }} />,
   Sidebar: ({ props, children }) => <SidebarBlock props={props as Record<string, unknown>}>{children}</SidebarBlock>,
-  SidebarSection: ({ props, children }) => <SidebarSectionBlock props={props as Record<string, unknown>}>{children}</SidebarSectionBlock>,
-  PinnedStrip: ({ props }) => <PinnedStripBlock props={props as Record<string, unknown>} />,
-  TabStrip: ({ props, children, emit, bindings }) => <TabStripBlock props={props as Record<string, unknown>} emit={emit} bindings={bindings}>{children}</TabStripBlock>,
+  SidebarSection: ({ props, children, emit, on }) => <SidebarSectionBlock props={props as Record<string, unknown>} events={{ emit, on }}>{children}</SidebarSectionBlock>,
+  PinnedStrip: ({ props, emit, on }) => <PinnedStripBlock props={props as Record<string, unknown>} events={{ emit, on }} />,
+  TabStrip: ({ props, children, emit, on, bindings }) => <TabStripBlock props={props as Record<string, unknown>} emit={emit} bindings={bindings} events={{ emit, on }}>{children}</TabStripBlock>,
   StatusBar: ({ props }) => <StatusBarBlock props={props as Record<string, unknown>} />,
-  AgentPath: ({ props }) => <AgentPathBlock props={props as Record<string, unknown>} />,
-  ThreadList: ({ props }) => <ThreadList filter={n(props.filter)} project={n(props.project)} compact={n(props.compact)} title={n(props.title)}
-    variant={n(props.variant)} nest={n(props.nest)} preview={n(props.preview)} search={n(props.search)} />,
-  TreeList: ({ props, emit, bindings }) => <TreeListBlock props={props as Record<string, unknown>} emit={emit} bindings={bindings} />,
-  FileExplorer: ({ props }) => <FileExplorer thread={n(props.thread)} variant={n(props.variant)} group={n(props.group)} markers={n(props.markers)} filter={n(props.filter)} title={n(props.title)} />,
-  OptionList: ({ props, emit, bindings }) => <OptionListBlock props={props as Record<string, unknown>} emit={emit} bindings={bindings} />,
+  AgentPath: ({ props, emit, on }) => <AgentPathBlock props={props as Record<string, unknown>} events={{ emit, on }} />,
+  ThreadList: ({ props, emit, on }) => <ThreadList filter={n(props.filter)} project={n(props.project)} compact={n(props.compact)} title={n(props.title)}
+    variant={n(props.variant)} nest={n(props.nest)} preview={n(props.preview)} search={n(props.search)} events={{ emit, on }} />,
+  TreeList: ({ props, emit, on, bindings }) => <TreeListBlock props={props as Record<string, unknown>} bindings={bindings} events={{ emit, on }} />,
+  FileExplorer: ({ props, emit, on }) => <FileExplorer thread={n(props.thread)} variant={n(props.variant)} group={n(props.group)} markers={n(props.markers)} filter={n(props.filter)} title={n(props.title)} events={{ emit, on }} />,
+  OptionList: ({ props, emit, on, bindings }) => <OptionListBlock props={props as Record<string, unknown>} emit={emit} bindings={bindings} events={{ emit, on }} />,
 } satisfies Partial<Components<typeof catalog>>;

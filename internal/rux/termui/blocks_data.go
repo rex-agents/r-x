@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/rex-agents/r-x/internal/rux/authapi"
@@ -222,12 +223,34 @@ func (c *Ctx) plainFallback(lines []string, w int) []string {
 	return out
 }
 
-// titled puts a block's title (an eyebrow) over its lines.
-func (c *Ctx) titled(n *node, lines []string, w int) []string {
-	if t := str(n.p, "title"); t != "" {
-		return append([]string{c.muted(strings.ToUpper(ansi.Truncate(t, w, "…"))), ""}, lines...)
+// dataHead is a data view's title row and the blank under it: the header slot (else the title as
+// an eyebrow) at the left, the actions slot at the right; nil with none of them (blocks/data.tsx
+// Frame). The block's own meta is drawn by the kit, so only the slot goes at the right.
+func (c *Ctx) dataHead(n *node, w int) []string {
+	left, hasL := c.slotLine(n, "header", w)
+	right, hasR := c.slotLine(n, "actions", w)
+	if !hasL {
+		if t := str(n.p, "title"); t != "" {
+			left, hasL = c.muted(strings.ToUpper(ansi.Truncate(t, w, "…"))), true
+		}
 	}
-	return lines
+	if !hasL && !hasR {
+		return nil
+	}
+	return []string{spread(left, right, w), ""}
+}
+
+// titled puts a block's title row (dataHead) over its lines.
+func (c *Ctx) titled(n *node, lines []string, w int) []string {
+	return append(c.dataHead(n, w), lines...)
+}
+
+// emptyOr is a data view's "nothing here": the empty slot, else msg muted and wrapped.
+func (c *Ctx) emptyOr(n *node, msg string, w, h int) []string {
+	if l, ok := c.slot(n, "empty", w, max(h, 1)); ok {
+		return l
+	}
+	return wrap(c.muted(msg), w)
 }
 
 // maps reads an array-of-objects prop.
@@ -290,12 +313,14 @@ type dataCol struct {
 	right, optional  bool
 }
 
-// dataRow is a table row: its cells by key, what sorting compares, and its thread.
+// dataRow is a table row: its cells by key, what sorting compares, its thread, and its source row
+// (what row events and the cell template see).
 type dataRow struct {
 	id, thread string
 	status     Status
 	cells      map[string]string
 	sortv      map[string]float64 // numeric sort values; absent: the cell's text
+	src        map[string]any
 }
 
 func shortID(id string) string {
@@ -352,7 +377,7 @@ func dataTable(p map[string]any, now time.Time) ([]dataCol, []dataRow) {
 		if !ok {
 			continue
 		}
-		r := dataRow{id: cmpOr(uispec.Str(m["id"]), strconv.Itoa(i)), cells: map[string]string{}, sortv: map[string]float64{}}
+		r := dataRow{id: cmpOr(uispec.Str(m["id"]), strconv.Itoa(i)), cells: map[string]string{}, sortv: map[string]float64{}, src: m}
 		if sel != "" {
 			r.thread = uispec.Str(wsdata.Field(m, sel))
 		} else {
@@ -491,7 +516,9 @@ func (c *Ctx) tableData(n *node) (cols []dataCol, rows []dataRow, sortKey string
 	return
 }
 
-func (c *Ctx) kitTable(cols []dataCol, rows []dataRow, cursor, w, start, h int) KitTable {
+// kitTable is the rows the kit draws; a cell template (the Table's cell slot) draws each cell with
+// $item {row, column, value}, as blocks/data.tsx's.
+func (c *Ctx) kitTable(n *node, cols []dataCol, rows []dataRow, cursor, w, start, h int) KitTable {
 	cols = layoutCols(cols, w, 2)
 	kt := KitTable{Indent: 2, Cursor: -1}
 	for _, col := range cols {
@@ -502,6 +529,10 @@ func (c *Ctx) kitTable(cols []dataCol, rows []dataRow, cursor, w, start, h int) 
 		var cells []KitCell
 		for ci, col := range cols {
 			cell := KitCell{Text: gapCut(r.cells[col.key], col.width, ci == len(cols)-1)}
+			if l, ok := c.template(n, "cell", map[string]any{"row": r.src, "column": col.key, "value": wsdata.Field(r.src, col.key)}, i*len(cols)+ci, max(col.width-1, 1), 1); ok {
+				cells = append(cells, KitCell{Text: strings.Join(l, "")})
+				continue
+			}
 			switch col.kind {
 			case "status":
 				if r.status != "" {
@@ -521,17 +552,15 @@ func (c *Ctx) kitTable(cols []dataCol, rows []dataRow, cursor, w, start, h int) 
 }
 
 func renderTable(c *Ctx, n *node, w, h int) []string {
+	top := c.dataHead(n, w)
 	if _, ok := n.p["rows"].([]any); !ok {
-		return c.titled(n, []string{c.muted("Loading…")}, w)
+		return append(top, c.muted("Loading…"))
 	}
 	cols, rows, sortKey, desc := c.tableData(n)
-	if len(cols) == 0 {
-		return c.titled(n, []string{c.muted("No rows.")}, w)
+	if len(cols) == 0 || len(rows) == 0 && n.hasSlot("empty") {
+		return append(top, c.emptyOr(n, "No rows.", w, h-len(top))...)
 	}
-	head := 0
-	if str(n.p, "title") != "" {
-		head = 2
-	}
+	head := len(top)
 	room := max(h-head-4, 1) // header, rule, a blank and the footer
 	cur := -1
 	if c.Focus == n.id && len(rows) > 0 {
@@ -540,7 +569,7 @@ func renderTable(c *Ctx, n *node, w, h int) []string {
 	}
 	start := scrollTo(max(cur, 0), len(rows), room)
 	c.rows(n, head+2, 1, start)
-	kt := c.kitTable(cols, rows, cur, w, start, room)
+	kt := c.kitTable(n, cols, rows, cur, w, start, room)
 	sortTitle := sortKey
 	for _, col := range cols {
 		if col.key == sortKey {
@@ -565,11 +594,13 @@ func renderTable(c *Ctx, n *node, w, h int) []string {
 		for _, r := range rows {
 			out = append(out, r.cells[cols[0].key])
 		}
-		return c.titled(n, c.plainFallback(out, w), w)
+		return append(top, c.plainFallback(out, w)...)
 	}
-	return c.titled(n, kitPainter.Table(c.Theme, kt, w), w)
+	return append(top, kitPainter.Table(c.Theme, kt, w)...)
 }
 
+// keyTable moves the cursor (its hover), sorts with s, and on enter selects the row and fires
+// its itemPress and itemDoubleClick; m / shift+f10 is the row's context menu.
 func keyTable(c *Ctx, n *node, k string) (bool, []Action) {
 	cols, rows, _, _ := c.tableData(n)
 	if k == "s" && len(cols) > 0 {
@@ -580,10 +611,24 @@ func keyTable(c *Ctx, n *node, k string) (bool, []Action) {
 	if len(rows) == 0 {
 		return false, nil
 	}
+	prev := min(c.Local[n.id], len(rows)-1)
+	if k != "enter" {
+		if ok, acts := c.itemKey(n, k, rows[prev].src); ok {
+			return true, acts
+		}
+	}
 	cur, done, enter := listKey(c.Local[n.id], len(rows), k)
 	c.Local[n.id] = cur
-	if enter && rows[cur].thread != "" {
-		return true, selectAction(n.p, rows[cur].thread)
+	if enter {
+		var acts []Action
+		if rows[cur].thread != "" {
+			acts = append(selectAction(n.p, rows[cur].thread), c.itemEvent(n, "select", rows[cur].src)...)
+		}
+		_, more := c.itemKey(n, k, rows[cur].src)
+		return true, append(acts, more...)
+	}
+	if cur != prev {
+		return done, c.itemMoved(n, rows[prev].src, rows[cur].src)
 	}
 	return done, nil
 }
@@ -599,20 +644,29 @@ func gapCut(text string, width int, last bool) string {
 
 // ---- Kanban ----
 
-// dataLane is a board lane; its cards' thread ids ride along for ⏎.
+// dataLane is a board lane; its cards' thread ids ride along for ⏎, their source rows for the
+// card template and the item events, and the lane's key and status for the lane template.
 type dataLane struct {
 	KitLane
-	threads []string
+	threads     []string
+	srcs        []any
+	key, status string
+}
+
+// item is what a lane template sees as $item (dataModel.ts laneItem, the same shape).
+func (l dataLane) item() map[string]any {
+	return map[string]any{"key": l.key, "title": l.Title, "count": float64(len(l.Cards)), "status": l.status}
 }
 
 func staticLanes(p map[string]any) []dataLane {
 	var out []dataLane
 	for _, m := range maps(p["lanes"]) {
 		ls := str(m, "status")
-		l := dataLane{KitLane: KitLane{Status: cmpOr(ls, "idle"), Title: str(m, "title")}}
+		l := dataLane{KitLane: KitLane{Status: cmpOr(ls, "idle"), Title: str(m, "title")}, key: str(m, "title"), status: ls}
 		for _, cm := range maps(m["cards"]) {
 			l.Cards = append(l.Cards, KitCard{Status: cmpOr(str(cm, "status"), ls, "idle"), Title: str(cm, "title"), Sub: str(cm, "sub")})
 			l.threads = append(l.threads, str(cm, "thread"))
+			l.srcs = append(l.srcs, cm)
 		}
 		out = append(out, l)
 	}
@@ -664,7 +718,7 @@ func groupLanes(p map[string]any) []dataLane {
 		if k != "" {
 			ls = string(StatusOf(k))
 		}
-		l := dataLane{KitLane: KitLane{Status: cmpOr(ls, "idle"), Title: cmpOr(k, "(none)")}}
+		l := dataLane{KitLane: KitLane{Status: cmpOr(ls, "idle"), Title: cmpOr(k, "(none)")}, key: k, status: ls}
 		for _, it := range asList(g["items"]) {
 			st := ls
 			if sv := uispec.Str(wsdata.Field(it, fStatus)); sv != "" {
@@ -677,6 +731,7 @@ func groupLanes(p map[string]any) []dataLane {
 			}
 			l.Cards = append(l.Cards, KitCard{Status: cmpOr(st, "idle"), Title: cmpOr(uispec.Str(wsdata.Field(it, fTitle)), id), Sub: sub})
 			l.threads = append(l.threads, id)
+			l.srcs = append(l.srcs, it)
 		}
 		out = append(out, l)
 	}
@@ -723,6 +778,9 @@ func boardMove(lanes []dataLane, l, cd int, k string) (int, int) {
 func renderKanban(c *Ctx, n *node, w, h int) []string {
 	lanes := c.kanbanLanes(n)
 	if len(lanes) == 0 {
+		if n.hasSlot("empty") || n.hasSlot("header") {
+			return c.titled(n, c.emptyOr(n, "Nothing here yet.", w, h), w)
+		}
 		return []string{c.muted("Nothing here yet.")}
 	}
 	kk := KitKanban{Hints: []string{"←→ column", "↑↓ card", "⏎ open"}, Cursor: [2]int{-1, -1}}
@@ -748,6 +806,9 @@ func renderKanban(c *Ctx, n *node, w, h int) []string {
 		kk.Rows = max(kk.Rows, len(l.Cards))
 	}
 	kk.Rows = max(kk.Rows, 1)
+	if n.hasSlot("lane") || n.hasSlot("card") {
+		return c.titled(n, c.slotBoard(n, lanes, kk, w), w)
+	}
 	if kitPainter == nil {
 		var out []string
 		for _, l := range kk.Lanes {
@@ -758,6 +819,45 @@ func renderKanban(c *Ctx, n *node, w, h int) []string {
 	return c.titled(n, kitPainter.Kanban(c.Theme, kk, w), w)
 }
 
+// slotBoard draws the board itself when the workspace designs its lanes or cards (the kit's
+// boxes can't hold them): each lane's title (lane template, $item laneItem) over a rule, then its
+// cards two lines each (card template, $item the card's row), the focused one marked ▸.
+func (c *Ctx) slotBoard(n *node, lanes []dataLane, kk KitKanban, w int) []string {
+	nl := max(len(lanes), 1)
+	lw := max((w-2*(nl-1))/nl, 4)
+	var blocks [][]string
+	var widths []int
+	for li, l := range lanes {
+		head := lipgloss.NewStyle().Bold(true).Render(l.Title) + " " + c.muted(strconv.Itoa(len(l.Cards)))
+		if t, ok := c.template(n, "lane", l.item(), li, lw, 1); ok {
+			head = strings.Join(t, "")
+		}
+		b := []string{head, c.muted(strings.Repeat("─", lw))}
+		for ci := range kk.Lanes[li].Cards {
+			mark := "  "
+			if kk.Cursor == [2]int{li, ci} {
+				mark = c.accent("▸ ")
+			}
+			card, ok := c.template(n, "card", l.srcs[ci], ci, lw-2, 2)
+			if !ok {
+				kc := l.Cards[ci]
+				card = []string{c.StatusGlyph(StatusOf(kc.Status)) + " " + kc.Title, "  " + c.muted(kc.Sub)}
+			}
+			for i, line := range card {
+				if i > 0 {
+					mark = "  "
+				}
+				b = append(b, mark+ansi.Truncate(line, lw-2, "…"))
+			}
+			b = append(b, "")
+		}
+		blocks, widths = append(blocks, b), append(widths, lw)
+	}
+	return append(side(blocks, widths, 2), c.muted(strings.Join(kk.Hints, "  ")))
+}
+
+// keyKanban moves between cards (the cursor is the pointer: itemHoverStart/End) and on enter
+// selects the card and fires its itemPress and itemDoubleClick; m / shift+f10 its context menu.
 func keyKanban(c *Ctx, n *node, k string) (bool, []Action) {
 	lanes := c.kanbanLanes(n)
 	if len(lanes) == 0 {
@@ -767,16 +867,34 @@ func keyKanban(c *Ctx, n *node, k string) (bool, []Action) {
 	if l >= len(lanes) || len(lanes[l].Cards) == 0 {
 		l, cd = boardMove(lanes, -1, 0, "right")
 	}
+	at := func(l, cd int) any {
+		if l >= 0 && l < len(lanes) && cd < len(lanes[l].srcs) {
+			return lanes[l].srcs[cd]
+		}
+		return nil
+	}
 	switch k {
 	case "enter":
+		var acts []Action
 		if l < len(lanes) && cd < len(lanes[l].threads) && lanes[l].threads[cd] != "" {
-			return true, selectAction(n.p, lanes[l].threads[cd])
+			acts = append(selectAction(n.p, lanes[l].threads[cd]), c.itemEvent(n, "select", at(l, cd))...)
 		}
-		return true, nil
+		if row := at(l, cd); row != nil {
+			_, more := c.itemKey(n, k, row)
+			acts = append(acts, more...)
+		}
+		return true, acts
 	case "up", "k", "down", "j", "left", "h", "right", "l":
+		pl, pc := l, cd
 		l, cd = boardMove(lanes, l, cd, k)
 		c.Local[n.id+":lane"], c.Local[n.id] = l, cd
+		if (pl != l || pc != cd) && at(l, cd) != nil {
+			return true, c.itemMoved(n, at(pl, pc), at(l, cd))
+		}
 		return true, nil
+	}
+	if row := at(l, cd); row != nil {
+		return c.itemKey(n, k, row)
 	}
 	return false, nil
 }
@@ -805,6 +923,11 @@ func (f diffFile) name() string {
 		return f.from
 	}
 	return f.to
+}
+
+// item is what a file template, the fileHeader slot and the file's events see (data.tsx diffItem).
+func (f diffFile) item() map[string]any {
+	return map[string]any{"name": f.name(), "add": float64(f.add), "del": float64(f.del), "status": f.status}
 }
 
 // parsePatch reads a unified diff (git diff output) as files of hunks (as threadui.tsx's parseDiff).
@@ -950,7 +1073,7 @@ func renderDiffView(c *Ctx, n *node, w, h int) []string {
 	}
 	files := parsePatch(patch)
 	if len(files) == 0 {
-		return c.titled(n, []string{c.muted("No changes.")}, w)
+		return c.titled(n, c.emptyOr(n, "No changes.", w, h), w)
 	}
 	fi := min(c.Local[n.id+":file"], len(files)-1)
 	if c.Local[n.id+":file"] == 0 {
@@ -976,10 +1099,29 @@ func renderDiffView(c *Ctx, n *node, w, h int) []string {
 	if len(files) > 1 {
 		kd.Hints = append(kd.Hints, "f next file")
 	}
-	head := 0
-	if str(n.p, "title") != "" {
-		head = 2
+	top := c.dataHead(n, w)
+	// The workspace's slots: a file list drawn from the file template (with several files), the
+	// bar over the diff (fileHeader, $item the file) and the footer in place of the hints.
+	var list []string
+	if len(files) > 1 && n.hasSlot("file") {
+		for i, ff := range files {
+			mark := "  "
+			if i == fi {
+				mark = c.accent("▸ ")
+			}
+			l, _ := c.template(n, "file", ff.item(), i, w-2, 1)
+			list = append(list, mark+strings.Join(l, ""))
+		}
+		list = append(list, "")
 	}
+	if l, ok := c.template(n, "fileHeader", f.item(), fi, w, 1); ok {
+		kd.Path, kd.Summary = strings.Join(l, ""), ""
+	}
+	foot, hasFoot := c.slot(n, "footer", w, 2)
+	if hasFoot {
+		kd.Hints = nil
+	}
+	head := len(top) + len(list) + len(foot)
 	room := max(h-head-5, 1) // path, a blank, the frame's edges, the hints
 	unified := str(n.p, "mode") != "split" || w < 72
 	if unified {
@@ -993,10 +1135,11 @@ func renderDiffView(c *Ctx, n *node, w, h int) []string {
 			kd.L, kd.R = kd.L[:room], kd.R[:room]
 		}
 	}
+	top = append(top, list...)
 	if kitPainter == nil {
-		return c.titled(n, c.plainFallback([]string{f.name() + "  " + summary}, w), w)
+		return append(append(top, c.plainFallback([]string{f.name() + "  " + summary}, w)...), foot...)
 	}
-	return c.titled(n, kitPainter.Diff(c.Theme, kd, w), w)
+	return append(append(top, kitPainter.Diff(c.Theme, kd, w)...), foot...)
 }
 
 func keyDiffView(c *Ctx, n *node, k string) (bool, []Action) {
@@ -1015,10 +1158,12 @@ func keyDiffView(c *Ctx, n *node, k string) (bool, []Action) {
 		c.Local[n.id] = max(min(c.Local[n.id]+pending, len(files[fi].hunks)-1), 0)
 		return true, nil
 	case k == "f" || k == "tab":
-		c.Local[n.id+":file"], c.Local[n.id] = (fi+1)%len(files), 0
-		return true, nil
+		next := (fi + 1) % len(files)
+		c.Local[n.id+":file"], c.Local[n.id] = next, 0
+		// Choosing a file is its select (the web's click in the file list); the cursor its hover.
+		return true, append(c.itemMoved(n, files[fi].item(), files[next].item()), c.itemEvent(n, "select", files[next].item())...)
 	}
-	return false, nil
+	return c.itemKey(n, k, files[fi].item())
 }
 
 // ---- LogStream ----
@@ -1072,10 +1217,26 @@ func (c *Ctx) logLines(n *node) ([]KitLogLine, string) {
 	return nil, "Nothing logged yet."
 }
 
+// logItem is what a line template sees as $item (dataModel.ts logItem): the line's fields, the
+// optional ones only when set.
+func logItem(l KitLogLine) map[string]any {
+	m := map[string]any{"time": l.Time, "level": l.Level, "source": l.Source, "text": l.Text}
+	if l.Meta != "" {
+		m["meta"] = l.Meta
+	}
+	if l.Step != "" {
+		m["step"] = l.Step
+	}
+	if l.Agent {
+		m["agent"] = true
+	}
+	return m
+}
+
 func renderLogStream(c *Ctx, n *node, w, h int) []string {
 	lines, msg := c.logLines(n)
 	if msg != "" && len(lines) == 0 {
-		return c.titled(n, []string{c.muted(msg)}, w)
+		return c.titled(n, c.emptyOr(n, msg, w, h), w)
 	}
 	levels := strs(n.p["levels"])
 	if len(levels) == 0 {
@@ -1100,13 +1261,16 @@ func renderLogStream(c *Ctx, n *node, w, h int) []string {
 		filter = "level:≥info"
 	}
 	kl.Filters = []string{filter}
+	top := c.dataHead(n, w)
+	toolbar, hasBar := c.slotLine(n, "toolbar", w)
 	head := 2
 	if kl.Run {
 		head = 0
+		if hasBar {
+			head = 1
+		}
 	}
-	if str(n.p, "title") != "" {
-		head += 2
-	}
+	head += len(top)
 	room := max(h-head, 1)
 	// Following keeps the newest lines in view; scrolled up (k/up), the view stays put.
 	back := c.Local[n.id]
@@ -1116,14 +1280,39 @@ func renderLogStream(c *Ctx, n *node, w, h int) []string {
 	end := max(len(shown)-back, 0)
 	start := max(end-room, 0)
 	kl.Lines = shown[start:end]
-	if kitPainter == nil {
-		var out []string
+	// The workspace's line template draws each line ($item logItem); the kit then draws only the
+	// filter bar, which the toolbar slot replaces.
+	var tpl []string
+	if n.hasSlot("line") {
+		for i, l := range kl.Lines {
+			t, _ := c.template(n, "line", logItem(l), start+i, w, 1)
+			tpl = append(tpl, strings.Join(t, ""))
+		}
+		kl.Lines = nil
+	}
+	if len(shown) == 0 && n.hasSlot("empty") {
+		tpl, kl.Lines = c.emptyOr(n, "", w, room), nil
+	}
+	var out []string
+	kitBar := false // the kit drew the filter bar (out[0])
+	switch {
+	case kitPainter == nil:
 		for _, l := range kl.Lines {
 			out = append(out, l.Time+" "+l.Level+" "+l.Text)
 		}
-		return c.titled(n, c.plainFallback(out, w), w)
+		out = c.plainFallback(out, w)
+	case kl.Run && kl.Lines == nil:
+	default:
+		out, kitBar = kitPainter.Logs(c.Theme, kl, w), !kl.Run
 	}
-	return c.titled(n, kitPainter.Logs(c.Theme, kl, w), w)
+	if hasBar {
+		if kitBar && len(out) > 0 {
+			out[0] = toolbar
+		} else {
+			out = append([]string{toolbar}, out...)
+		}
+	}
+	return append(top, append(out, tpl...)...)
 }
 
 func keyLogStream(c *Ctx, n *node, k string) (bool, []Action) {
@@ -1167,18 +1356,27 @@ var sourceLook = map[string]struct{ word, tone string }{
 
 func renderSourcesPanel(c *Ctx, n *node, w, h int) []string {
 	var folders, services []KitSource
+	var fsrc, ssrc []any // the source rows, for the item template
 	for _, m := range maps(n.p["items"]) {
 		look := sourceLook[str(m, "state")]
 		s := KitSource{Name: str(m, "name"), Service: str(m, "kind") == "service", State: cmpOr(look.word, str(m, "state")), Tone: cmpOr(look.tone, "muted")}
 		if s.Service {
-			services = append(services, s)
+			services, ssrc = append(services, s), append(ssrc, m)
 		} else {
-			folders = append(folders, s)
+			folders, fsrc = append(folders, s), append(fsrc, m)
 		}
 	}
 	items := append(folders, services...)
 	if len(items) == 0 {
-		return c.titled(n, wrap(c.muted("No sources yet. The folders and services your agents read show here once rux reports them."), w), w)
+		return c.titled(n, c.emptyOr(n, "No sources yet. The folders and services your agents read show here once rux reports them.", w, h), w)
+	}
+	if n.hasSlot("item") {
+		var out []string
+		for i, src := range append(fsrc, ssrc...) {
+			l, _ := c.template(n, "item", src, i, w, 1)
+			out = append(out, l...)
+		}
+		return c.titled(n, out, w)
 	}
 	nw := 4
 	for _, it := range items {
@@ -1189,12 +1387,17 @@ func renderSourcesPanel(c *Ctx, n *node, w, h int) []string {
 		// The panel's frame names it; the count goes on top.
 		ks.Title = " "
 	}
+	// A header or actions slot is the title row; the kit's frame then goes untitled.
+	var top []string
+	if n.hasSlot("header") || n.hasSlot("actions") {
+		top, ks.Title = c.dataHead(n, w), " "
+	}
 	if kitPainter == nil {
 		var out []string
 		for _, it := range items {
 			out = append(out, it.Name+" "+it.State)
 		}
-		return c.plainFallback(out, w)
+		return append(top, c.plainFallback(out, w)...)
 	}
-	return kitPainter.Sources(c.Theme, ks, w)
+	return append(top, kitPainter.Sources(c.Theme, ks, w)...)
 }

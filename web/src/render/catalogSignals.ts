@@ -5,6 +5,7 @@
 
 import { z } from "zod";
 import { AGENT_LEVELS, SIGNAL_STATUSES } from "../ds/signalsModel";
+import { ITEM_EVENTS_NOTE } from "./itemEvents";
 
 // The same list as ds/signals.tsx DECISION_VARIANTS (kept here so the catalog doesn't import React).
 const DECISION_VARIANTS = ["card", "inline", "row", "permission", "tv"] as const;
@@ -60,6 +61,15 @@ export const SIGNAL_BLOCKS = {
       args: z.array(z.object({ name: z.string().min(1).max(40), value: z.string().max(200) })).max(8).optional().describe("permission only: the tool's arguments, in order"),
       risk: z.string().min(1).max(200).optional().describe('permission only: what running it does, in plain words ("This restarts a machine on your network.")'),
     }),
-    description: "THE DECISION: anything waiting for the person, drawn one way everywhere: \"Decision · source · age\", the question, options numbered 1-9 (keys 1-9 answer, 0 declines). Live by default: the selected thread's waiting decision (request_decision), or with thread \"next\" an inbox of them, one at a time. Static with question and options (each option runs its action; 0 emits on.decline). variant picks the frame for where it sits: card on its own, inline inside a conversation, row in a list or notice area, permission for a tool asking to run, tv on a TV. Options may open a PR; nothing ever merges from a decision, so never offer a merge. Takes no children.",
+    description: "THE DECISION: anything waiting for the person, drawn one way everywhere: \"Decision · source · age\", the question, options numbered 1-9 (keys 1-9 answer, 0 declines). Live by default: the selected thread's waiting decision (request_decision), or with thread \"next\" an inbox of them, one at a time. Static with question and options (each option runs its action; 0 emits on.decline). variant picks the frame for where it sits: card on its own, inline inside a conversation, row in a list or notice area, permission for a tool asking to run, tv on a TV. Options may open a PR; nothing ever merges from a decision, so never offer a merge. Takes no children. " + ITEM_EVENTS_NOTE + " Its rows are the options, 0 included: {key, label, detail, suggested, decline}; choosing one (a press or its number key) is select and itemPress. Design them in the option slot.",
+    slots: {
+      header: 'The "Decision · source · age" line',
+      question: "The question",
+      body: "Between the question and the options (a SuggestedEdit's diff, context)",
+      option: "One option inside its button, drawn per option and for 0 ($item: {key, label, detail, suggested, decline}); the button keeps the number key and the press. card, inline, permission and tv",
+      answered: "Replaces the options once answered ($item: {text}, what the answer did)",
+      footer: "The footnote under the options",
+      empty: "Live, when nothing is waiting",
+    },
   },
 } as const;

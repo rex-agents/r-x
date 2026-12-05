@@ -102,6 +102,9 @@
 .map-card[data-tone="info"] .map-dot { background: var(--info); }
 @keyframes map-ping { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--accent) 70%, transparent); } 100% { box-shadow: 0 0 0 9px transparent; } }
 .map-text { min-width: 0; flex: 1; }
+.map-slot { flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
+.map-card[data-template] { height: auto; }
+.tree-slot { flex: 1; min-width: 0; display: flex; align-items: center; }
 .map-title { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-title svg { color: var(--accent); flex: none; }
 .map-sub { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

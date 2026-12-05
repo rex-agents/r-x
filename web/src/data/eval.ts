@@ -4,6 +4,7 @@
 // cases (internal/rux/wsdata/testdata/cases.json, run by eval.test.ts and wsdata_test.go).
 
 import { READS, WRITES, type ReadEndpoint, type WriteEndpoint } from "./catalog";
+import { monogram } from "../ds/signalsModel";
 
 /** A condition on one field: a value (equal), a list (one of), or operators. */
 export type Cond = unknown;
@@ -302,6 +303,7 @@ export function makeFunctions(now: () => number = Date.now): Record<string, (a: 
     },
     join: (a) => (Array.isArray(a.value) ? a.value.map((x) => String(x ?? "")).join(typeof a.sep === "string" ? a.sep : ", ") : String(a.value ?? "")),
     upper: (a) => String(a.value ?? "").toUpperCase(),
+    monogram: (a) => monogram(String(a.value ?? "")),
     last: (a) => { const l = Array.isArray(a.value) ? a.value : []; const v = l[l.length - 1]; return typeof a.field === "string" ? field(v, a.field) ?? null : v ?? null; },
     pluck: (a) => (Array.isArray(a.value) && typeof a.field === "string" ? a.value.map((r) => field(r, a.field as string) ?? null) : []),
     sum: (a) => (Array.isArray(a.value) ? a.value.reduce((t: number, r) => t + (num(typeof a.field === "string" ? field(r, a.field) : r) ?? 0), 0) : 0),

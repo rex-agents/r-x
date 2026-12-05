@@ -15,8 +15,9 @@ import { SIGNAL_STATUSES, shortAge, threadStatus, type SignalStatus, type Signal
 export type ColumnKind = "text" | "mono" | "number" | "money" | "bytes" | "status" | "age";
 export type TableColumn = { key: string; label: string; kind?: ColumnKind; align?: "left" | "right"; width?: number; optional?: boolean };
 export type CellValue = string | number | null | undefined;
-/** A row: its cells by column key, and what sorting compares (when it isn't the cell itself). */
-export type TableRow = { id: string; cells: Record<string, CellValue>; sort?: Record<string, number | string>; status?: SignalStatus; thread?: string };
+/** A row: its cells by column key, and what sorting compares (when it isn't the cell itself); row
+ *  is the source row, what a Table's row events and cell template see. */
+export type TableRow = { id: string; cells: Record<string, CellValue>; sort?: Record<string, number | string>; status?: SignalStatus; thread?: string; row?: unknown };
 export type SortSpec = { key: string; dir: "asc" | "desc" };
 
 /** Status order for sorting: what moves first, what's finished last. */
@@ -52,7 +53,7 @@ export function staticRows(columns: readonly TableColumn[], rows: readonly unkno
       } else cells[c.key] = v === undefined || v === null ? null : typeof v === "object" ? JSON.stringify(v) : (v as string | number);
     }
     const sel = select ? field(r, select) : r.thread ?? r.id;
-    return { id: String(r.id ?? i), cells, status, sort, thread: sel === undefined || sel === null ? undefined : String(sel) };
+    return { id: String(r.id ?? i), cells, status, sort, thread: sel === undefined || sel === null ? undefined : String(sel), row: raw };
   });
 }
 
@@ -99,8 +100,13 @@ export function bytesShort(n: number): string {
 
 // ---------- Kanban ----------
 
-export type KanbanCard = { id: string; title: string; sub: string; status: SignalStatus; thread?: string };
-export type KanbanLane = { id: string; title: string; status?: SignalStatus; cards: KanbanCard[] };
+/** row is the card's source row (a group's item, or the card you wrote): a card template's $item. */
+export type KanbanCard = { id: string; title: string; sub: string; status: SignalStatus; thread?: string; row?: unknown };
+/** key is the group's key (or the lane's title, for lanes you write). */
+export type KanbanLane = { id: string; key: string; title: string; status?: SignalStatus; cards: KanbanCard[] };
+
+/** What a lane template sees as $item (blocks_data.go laneItem, the same shape). */
+export function laneItem(l: KanbanLane) { return { key: l.key, title: l.title, count: l.cards.length, status: l.status ?? "" }; }
 
 /** Lanes from a groupBy source ({key, count, items}): one lane per group (laneOrder first), each item
  *  a card read through the field names given. A lane whose key is a status word takes its look. */
@@ -113,12 +119,12 @@ export function groupLanes(groups: unknown, f: { order?: readonly string[]; titl
     const ls = k ? (isStatus(k) ? k : threadStatus({ status: k } as SignalThread)) : undefined;
     const items = Array.isArray(g.items) ? g.items : [];
     return {
-      id: `${li}:${k}`, title: k || "(none)", status: ls,
+      id: `${li}:${k}`, key: k, title: k || "(none)", status: ls,
       cards: items.map((it, ci) => {
         const sv = field(it, f.status || "status");
         const st = sv === undefined || sv === null || sv === "" ? ls ?? "idle" : isStatus(sv) ? sv : threadStatus({ status: String(sv) } as SignalThread);
         const idv = field(it, f.id || "id");
-        return { id: `${li}-${ci}`, title: String(field(it, f.title || "title") ?? idv ?? ""), sub: f.subtitle ? String(field(it, f.subtitle) ?? "") : "", status: st, thread: idv === undefined || idv === null ? undefined : String(idv) };
+        return { id: `${li}-${ci}`, title: String(field(it, f.title || "title") ?? idv ?? ""), sub: f.subtitle ? String(field(it, f.subtitle) ?? "") : "", status: st, thread: idv === undefined || idv === null ? undefined : String(idv), row: it };
       }),
     };
   });
@@ -129,8 +135,8 @@ export function staticLanes(lanes: readonly { title: string; status?: string; ca
   return lanes.map((l, i) => {
     const ls = isStatus(l.status) ? l.status : undefined;
     return {
-      id: `${i}`, title: l.title, status: ls,
-      cards: (l.cards ?? []).map((c, j) => ({ id: `${i}-${j}`, title: c.title, sub: c.sub ?? "", status: isStatus(c.status) ? c.status : ls ?? "idle", thread: c.thread })),
+      id: `${i}`, key: l.title, title: l.title, status: ls,
+      cards: (l.cards ?? []).map((c, j) => ({ id: `${i}-${j}`, title: c.title, sub: c.sub ?? "", status: isStatus(c.status) ? c.status : ls ?? "idle", thread: c.thread, row: c })),
     };
   });
 }
@@ -162,6 +168,12 @@ export type LogLine = {
   /** The source is an agent speaking (drawn in the agents' color). */
   agent?: boolean;
 };
+
+/** What a line template sees as $item: the line without its key (blocks_data.go logItem). */
+export function logItem(l: LogLine): Record<string, unknown> {
+  const { id: _id, ...rest } = l; // eslint-disable-line @typescript-eslint/no-unused-vars
+  return Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined && v !== false));
+}
 
 export function clock(ts: number): string {
   const d = new Date(ts);

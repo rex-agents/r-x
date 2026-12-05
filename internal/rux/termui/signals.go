@@ -191,6 +191,75 @@ type DecisionCard struct {
 	Tool string
 	Args []DecisionArg
 	Risk string
+	// Slots draws a workspace's parts of the card (the catalog Decision's slots); nil, or ok
+	// false, draws the default.
+	Slots DecisionSlots
+}
+
+// DecisionSlots draws one of a Decision's slots in w columns: header, question, body, footer
+// (item nil), option (item an option row, DecisionOptionRows) or answered (item {text}).
+type DecisionSlots func(name string, item any, i, w int) ([]string, bool)
+
+func (dc DecisionCard) part(name string, item any, i, w int) ([]string, bool) {
+	if dc.Slots == nil {
+		return nil, false
+	}
+	return dc.Slots(name, item, i, w)
+}
+
+// DecisionOptionRows are the options as the option slot and the item events see them
+// (web/src/ds/signals.tsx decisionOptionRows): {key, label, detail, suggested, decline}, the
+// numbered ones then 0.
+func DecisionOptionRows(dc DecisionCard) []map[string]any {
+	d := dc.Decision
+	var rows []map[string]any
+	for i, o := range d.Options {
+		if i >= 9 {
+			break
+		}
+		detail := cmpOr(o.Detail, o.Does)
+		if detail == "" && o.Action != nil && o.Action.Type == "open_pr" {
+			detail = "Opens a pull request"
+		}
+		rows = append(rows, map[string]any{"key": fmt.Sprint(i + 1), "label": o.Label, "detail": detail, "suggested": d.Default != "" && o.ID == d.Default, "decline": false})
+	}
+	return append(rows, map[string]any{"key": "0", "label": cmpOr(dc.Decline, "Not now"), "detail": "", "suggested": false, "decline": true})
+}
+
+// optionLine is option i's template line, when the workspace gave one.
+func (dc DecisionCard) optionLine(rows []map[string]any, i, w int) (string, bool) {
+	l, ok := dc.part("option", rows[i], i, w)
+	if !ok {
+		return "", false
+	}
+	if len(l) == 0 {
+		return "", true
+	}
+	return l[0], true
+}
+
+// bodyLines is the card's body: the body slot, else Body.
+func (dc DecisionCard) bodyLines(w int) []string {
+	if l, ok := dc.part("body", nil, 0, w); ok {
+		return l
+	}
+	return dc.Body
+}
+
+// question is the question slot, else the question wrapped in bold.
+func (c *Ctx) decisionQuestion(dc DecisionCard, w int) []string {
+	if l, ok := dc.part("question", nil, 0, w); ok {
+		return l
+	}
+	return wrap(c.bold(dc.Decision.Question), w)
+}
+
+// decisionAnswered is the answered slot ($item {text}), else the answer muted.
+func (c *Ctx) decisionAnswered(dc DecisionCard, w int) []string {
+	if l, ok := dc.part("answered", map[string]any{"text": dc.Answered}, 0, w); ok {
+		return l
+	}
+	return wrap(c.muted(dc.Answered), w)
 }
 
 // DecisionArg is a permission's argument.
@@ -289,6 +358,12 @@ func (c *Ctx) keyCell(k string, hi bool) string {
 }
 
 func (c *Ctx) decisionHead(dc DecisionCard, w int) string {
+	if l, ok := dc.part("header", nil, 0, w); ok {
+		if len(l) == 0 {
+			return ""
+		}
+		return l[0]
+	}
 	head := c.fg(c.Theme.Needs).Render("?") + " " + c.bold("Decision")
 	if meta := strings.Join(nonEmpty(dc.Source, dc.Age), " · "); meta != "" {
 		head += " " + c.muted("· "+meta)
@@ -311,17 +386,22 @@ func (c *Ctx) decisionCard(dc DecisionCard, w int) []string {
 		out = append(out, c.fg(c.Theme.Needs).Render(strings.Repeat("─", w)))
 	}
 	out = gap(append(out, c.decisionHead(dc, w)))
-	out = append(out, wrap(c.bold(d.Question), w)...)
-	for _, l := range dc.Body {
+	out = append(out, c.decisionQuestion(dc, w)...)
+	for _, l := range dc.bodyLines(w) {
 		out = append(out, ansi.Truncate(l, w, "…"))
 	}
 	out = gap(out)
 	if dc.Answered != "" {
-		return append(out, wrap(c.muted(dc.Answered), w)...)
+		return append(out, c.decisionAnswered(dc, w)...)
 	}
 	primary := decisionPrimary(d)
 	n := min(len(d.Options), 9)
+	rows := DecisionOptionRows(dc)
 	for i := 0; i < n; i++ {
+		if l, ok := dc.optionLine(rows, i, w-2); ok {
+			out = append(out, "  "+l)
+			continue
+		}
 		o := d.Options[i]
 		label := o.Label
 		if o.ID == d.Default {
@@ -335,7 +415,14 @@ func (c *Ctx) decisionCard(dc DecisionCard, w int) []string {
 	if extra := len(d.Options) - n; extra > 0 {
 		out = append(out, c.muted(fmt.Sprintf("  (%d more in the conversation)", extra)))
 	}
-	out = append(out, "  "+c.keyCell("0", false)+" "+c.muted(cmpOr(dc.Decline, "Not now")))
+	if l, ok := dc.optionLine(rows, n, w-2); ok {
+		out = append(out, "  "+l)
+	} else {
+		out = append(out, "  "+c.keyCell("0", false)+" "+c.muted(cmpOr(dc.Decline, "Not now")))
+	}
+	if l, ok := dc.part("footer", nil, 0, w); ok {
+		return append(gap(out), l...)
+	}
 	foot := DecisionFootnote
 	if dc.Hint != "" {
 		foot += " · " + dc.Hint
@@ -348,23 +435,36 @@ func (c *Ctx) decisionCard(dc DecisionCard, w int) []string {
 func (c *Ctx) decisionInline(dc DecisionCard, w int) []string {
 	d := dc.Decision
 	out := []string{c.decisionHead(dc, w)}
-	out = append(out, wrap(c.bold(d.Question), w)...)
-	for _, l := range dc.Body {
+	out = append(out, c.decisionQuestion(dc, w)...)
+	for _, l := range dc.bodyLines(w) {
 		out = append(out, ansi.Truncate(l, w, "…"))
 	}
 	if dc.Answered != "" {
-		return append(out, wrap(c.muted(dc.Answered), w)...)
+		return append(out, c.decisionAnswered(dc, w)...)
 	}
 	primary := decisionPrimary(d)
+	rows := DecisionOptionRows(dc)
 	var parts []string
 	for i, o := range d.Options {
 		if i >= 9 {
 			break
 		}
+		if l, ok := dc.optionLine(rows, i, w); ok {
+			parts = append(parts, l)
+			continue
+		}
 		parts = append(parts, c.keyCell(fmt.Sprint(i+1), i == primary)+" "+o.Label)
 	}
-	parts = append(parts, c.keyCell("0", false)+" "+c.muted(cmpOr(dc.Decline, "Not now")))
-	return append(out, optionRows(parts, w)...)
+	if l, ok := dc.optionLine(rows, len(rows)-1, w); ok {
+		parts = append(parts, l)
+	} else {
+		parts = append(parts, c.keyCell("0", false)+" "+c.muted(cmpOr(dc.Decline, "Not now")))
+	}
+	out = append(out, optionRows(parts, w)...)
+	if l, ok := dc.part("footer", nil, 0, w); ok {
+		out = append(out, l...)
+	}
+	return out
 }
 
 // optionRows lays numbered options out in a row, two spaces apart, wrapping when they don't fit.
@@ -402,6 +502,9 @@ func (c *Ctx) decisionRow(dc DecisionCard, w int) string {
 		rights = []string{k + " " + d.Options[p].Label + "  " + decline, k + " " + d.Options[p].Label, k + " " + c.keyCell("0", false)}
 	}
 	q := d.Question
+	if l, ok := dc.part("question", nil, 0, w); ok && len(l) > 0 {
+		q = l[0]
+	}
 	if dc.Source != "" {
 		q += c.muted(" · " + dc.Source)
 	}
@@ -488,7 +591,9 @@ func (c *Ctx) decisionPermission(dc DecisionCard, w int) []string {
 	var body []string
 	if dc.Tool != "" {
 		body = append(body, ansi.Truncate(mark+" "+c.bold(who)+" wants to call a tool", iw, "…"))
-		if q := d.Question; q != "" && q != PermissionQuestion(dc.Source) {
+		if l, ok := dc.part("question", nil, 0, iw); ok {
+			body = append(body, l...)
+		} else if q := d.Question; q != "" && q != PermissionQuestion(dc.Source) {
 			body = append(body, wrap(c.bold(q), iw)...)
 		}
 		svc := c.Theme.Service
@@ -506,9 +611,9 @@ func (c *Ctx) decisionPermission(dc DecisionCard, w int) []string {
 		}
 	} else {
 		body = append(body, ansi.Truncate(mark+" "+c.bold(who), iw, "…"))
-		body = append(body, wrap(c.bold(d.Question), iw)...)
+		body = append(body, c.decisionQuestion(dc, iw)...)
 	}
-	for _, l := range dc.Body {
+	for _, l := range dc.bodyLines(iw) {
 		body = append(body, ansi.Truncate(l, iw, "…"))
 	}
 	if dc.Risk != "" {
@@ -519,17 +624,29 @@ func (c *Ctx) decisionPermission(dc DecisionCard, w int) []string {
 	}
 	body = append(body, "")
 	if dc.Answered != "" {
-		body = append(body, wrap(c.muted(dc.Answered), iw)...)
+		body = append(body, c.decisionAnswered(dc, iw)...)
 	} else {
 		primary := decisionPrimary(d)
+		if dc.Decline == "" {
+			dc.Decline = "Deny"
+		}
+		rows := DecisionOptionRows(dc)
 		var parts []string
 		for i, o := range d.Options {
 			if i >= 9 {
 				break
 			}
+			if l, ok := dc.optionLine(rows, i, iw); ok {
+				parts = append(parts, l)
+				continue
+			}
 			parts = append(parts, c.keyCell(fmt.Sprint(i+1), i == primary)+" "+strings.ToLower(o.Label))
 		}
-		parts = append(parts, c.keyCell("0", false)+" "+strings.ToLower(cmpOr(dc.Decline, "Deny")))
+		if l, ok := dc.optionLine(rows, len(rows)-1, iw); ok {
+			parts = append(parts, l)
+		} else {
+			parts = append(parts, c.keyCell("0", false)+" "+strings.ToLower(cmpOr(dc.Decline, "Deny")))
+		}
 		body = append(body, optionRows(parts, iw)...)
 	}
 	return c.toneBox("permission", body, w, c.Theme.Needs)
@@ -713,9 +830,36 @@ func (c *Ctx) nextDecision() (authapi.ThreadSummary, bool) {
 func renderDecision(c *Ctx, n *node, w, h int) []string {
 	dc, _ := c.decisionOf(n)
 	if dc.Decision == nil {
+		if l, ok := c.slot(n, "empty", w, h); ok {
+			return l
+		}
 		return []string{c.muted("Nothing is waiting for you.")}
 	}
+	dc.Slots = c.decisionSlots(n)
 	return c.Decision(dc, w)
+}
+
+// decisionSlots draws a Decision (or SuggestedEdit) element's slots into its card; nil without any.
+func (c *Ctx) decisionSlots(n *node) DecisionSlots {
+	if len(n.el.Slots) == 0 {
+		return nil
+	}
+	return func(name string, item any, i, w int) ([]string, bool) {
+		if item == nil {
+			return c.slot(n, name, w, 40)
+		}
+		return c.template(n, name, item, i, w, 40)
+	}
+}
+
+// decisionChosen fires the item events of an answer, by key: the option row's select and itemPress.
+func (c *Ctx) decisionChosen(n *node, dc DecisionCard, k string) []Action {
+	rows := DecisionOptionRows(dc)
+	row := rows[len(rows)-1]
+	if k != "0" {
+		row = rows[int(k[0]-'1')]
+	}
+	return append(c.itemEvent(n, "select", row), c.itemEvent(n, "itemPress", row)...)
 }
 
 // keyDecision answers with 1-9 or 0: a live decision through the host (answerDecision), a static
@@ -729,13 +873,17 @@ func keyDecision(c *Ctx, n *node, k string) (bool, []Action) {
 	if !ok {
 		return false, nil
 	}
+	if dc.Variant == "permission" {
+		dc.Decline = cmpOr(dc.Decline, "Deny")
+	}
+	chosen := c.decisionChosen(n, dc, k)
 	if thread != "" {
-		return true, []Action{{Name: "answerDecision", Params: map[string]any{"thread": thread, "id": dc.Decision.ID, "option": option, "decline": decline}}}
+		return true, append([]Action{{Name: "answerDecision", Params: map[string]any{"thread": thread, "id": dc.Decision.ID, "option": option, "decline": decline}}}, chosen...)
 	}
 	path := "/decisions/" + sessionKey(n)
 	if decline {
 		c.State.Set(path, "declined")
-		return true, c.fire(n, "decline")
+		return true, append(chosen, c.fire(n, "decline")...)
 	}
 	i := int(k[0] - '1')
 	c.State.Set(path, "answered: "+dc.Decision.Options[i].Label)
@@ -751,5 +899,5 @@ func keyDecision(c *Ctx, n *node, k string) (bool, []Action) {
 			acts = append(acts, Action{Name: name, Params: params})
 		}
 	}
-	return true, append(acts, c.fire(n, "answer")...)
+	return true, append(append(acts, chosen...), c.fire(n, "answer")...)
 }

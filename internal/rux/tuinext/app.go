@@ -76,10 +76,11 @@ type chatState struct {
 
 // Model is the TUI's state.
 type Model struct {
-	api      API
-	ctx      *termui.Ctx
-	w, h     int
-	termDark bool
+	lastFocus string // the element that had focus, for hoverStart/hoverEnd (termui/gestures.go)
+	api       API
+	ctx       *termui.Ctx
+	w, h      int
+	termDark  bool
 
 	doc      wsspec.Doc
 	only     string // the one workspace shown (rux tui-next NAME)
@@ -631,6 +632,11 @@ func (m *Model) switchTo(i int) tea.Cmd {
 func (m *Model) syncFocus() tea.Cmd {
 	m.render() // focus can land on elements the frame only now shows
 	m.ctx.SettleFocus()
+	var gestures tea.Cmd
+	if m.ctx.Focus != m.lastFocus {
+		gestures = m.actions(m.ctx.FocusEvents(m.lastFocus)) // hoverStart, focus … (termui/gestures.go)
+		m.lastFocus = m.ctx.Focus
+	}
 	id := m.ctx.ChatThread()
 	var cmd tea.Cmd
 	for tid, cs := range m.chats {
@@ -640,7 +646,7 @@ func (m *Model) syncFocus() tea.Cmd {
 			cs.view.Blur()
 		}
 	}
-	return cmd
+	return tea.Batch(cmd, gestures)
 }
 
 func (m *Model) chatAction(id string, a chatview.Action) tea.Cmd {

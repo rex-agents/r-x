@@ -17,8 +17,17 @@
 //
 // Presentational components take plain values; the *Block wrappers in registryNav.tsx bind them
 // to json-render (state, actions). Styles: nav.css, from theme tokens only.
+//
+// Every region is a named slot (render/slots.tsx): a workspace replaces a header, a title, a
+// search field or one row's insides with its own elements, and what it leaves out draws as
+// before. Per-row slots (item, tab, crumb, option) draw inside the row that keeps the block's
+// behavior (selection, focus, keys), with the row as $item (navModel.ts navRowItem, tabItem …).
+// Rows fire the per-row events (render/itemEvents.ts) when the element binds them.
 
 import { useMemo, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { Slot, useHasSlot, useSlot, useTemplate } from "../render/slots";
+import { anyItemEvent, itemProps, useItemEvents, type BlockEvents } from "../render/itemEvents";
+import { pressRow } from "./navEvents";
 import { ListBox, ListBoxItem } from "react-aria-components";
 import { useProjects, useThreads } from "../app/api";
 import { useProjectRollup } from "../app/rollup";
@@ -30,7 +39,9 @@ import { LeadDot, PresenceStack } from "../ds/presence";
 import { StatusShape } from "../ds/signals";
 import { monogram, STATUS_LOOK, threadLevel, threadStatus, type SignalStatus } from "../ds/signalsModel";
 import { openLead } from "../shell/LeadCorner";
-import { agentPath, filterOptions, matchParts, workspaceGlyph, type Crumb, type ListThread, type OptionItem } from "./navModel";
+import {
+  agentPath, crumbItem, filterOptions, matchParts, navRowItem, optionItem, tabItem, workspaceGlyph, type Crumb, type ListThread, type OptionItem,
+} from "./navModel";
 import { useProjectNames, useSelectedThread } from "./threadList";
 import "./nav.css";
 
@@ -65,6 +76,7 @@ export type WorkspaceHeaderProps = {
 
 export function WorkspaceHeader({ variant = "bar", title, glyph, subtitle, switcher, search, presence, actions }: WorkspaceHeaderProps) {
   const [text, setText] = useState("");
+  const hasTitle = useHasSlot("title"), hasSearch = useHasSlot("search");
   const lead = variant === "wordmark"
     ? <span className="nav-wordmark">{title}</span>
     : switcher
@@ -79,10 +91,12 @@ export function WorkspaceHeader({ variant = "bar", title, glyph, subtitle, switc
   return (
     <Region region="chrome" as="header" className="nav-header" data-variant={variant}>
       <div className="nav-header-lead">
-        {lead}
-        {subtitle && <span className="nav-header-sub">{subtitle}</span>}
+        <Slot name="leading">
+          {hasTitle ? <Slot name="title" /> : lead}
+          {subtitle && <span className="nav-header-sub">{subtitle}</span>}
+        </Slot>
       </div>
-      {search && (
+      {hasSearch ? <div className="nav-ask-slot"><Slot name="search" /></div> : search && (
         <form className="nav-ask" role="search" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { search.onSubmit?.(text.trim()); setText(""); } }}>
           <LeadDot state="ready" size={8} />
           <input aria-label={search.placeholder} placeholder={search.placeholder} value={text} onChange={(e) => setText(e.target.value)} />
@@ -90,8 +104,10 @@ export function WorkspaceHeader({ variant = "bar", title, glyph, subtitle, switc
         </form>
       )}
       <div className="nav-header-trail">
-        {presence && <PresenceStack state={presence.state === "needs" ? "needs" : presence.state === "working" ? "working" : "ready"} helpers={presence.helpers} you={presence.you} />}
-        {actions?.map((a, i) => <Button key={i} size="sm" variant={a.variant ?? "default"} icon={a.icon} onPress={a.onPress}>{a.label}</Button>)}
+        <Slot name="trailing">
+          {presence && <PresenceStack state={presence.state === "needs" ? "needs" : presence.state === "working" ? "working" : "ready"} helpers={presence.helpers} you={presence.you} />}
+          <Slot name="actions">{actions?.map((a, i) => <Button key={i} size="sm" variant={a.variant ?? "default"} icon={a.icon} onPress={a.onPress}>{a.label}</Button>)}</Slot>
+        </Slot>
       </div>
     </Region>
   );
@@ -99,27 +115,37 @@ export function WorkspaceHeader({ variant = "bar", title, glyph, subtitle, switc
 
 // ---------- Rail ----------
 
-export function Rail({ items, variant = "tiles", onAdd, lead, label = "Workspaces" }: {
-  items: NavItem[]; variant?: "tiles" | "icons"; onAdd?: () => void; lead?: boolean; label?: string;
+export function Rail({ items, variant = "tiles", onAdd, lead, label = "Workspaces", events }: {
+  items: NavItem[]; variant?: "tiles" | "icons"; onAdd?: () => void; lead?: boolean; label?: string; events?: BlockEvents;
 }) {
+  const tile = useTemplate("item");
+  const fire = useItemEvents(events);
+  const hasTrailing = useHasSlot("trailing");
   return (
     <Region region="rail" as="nav" className="nav-rail" data-variant={variant} aria-label={label}>
       <ul className="nav-rail-items">
-        {items.map((it) => (
-          <li key={it.id}>
-            <button type="button" className="nav-rail-btn" aria-current={it.active ? "page" : undefined} title={it.label} aria-label={it.badge ? `${it.label}, ${it.badge} waiting` : it.label} onClick={it.onPress}>
-              {variant === "icons" && it.icon
-                ? <span className="nav-rail-icon"><Icon name={it.icon} width={18} height={18} /></span>
-                : <GlyphTile glyph={it.glyph ?? workspaceGlyph(it.label)} size={variant === "icons" ? 32 : 42} active={it.active}
-                    badge={it.badge ? <CountBadge count={it.badge} ping /> : undefined} />}
-            </button>
-          </li>
-        ))}
-        {onAdd && (
+        {items.map((it, i) => {
+          const row = navRowItem(it);
+          return (
+            <li key={it.id}>
+              <button type="button" className="nav-rail-btn" aria-current={it.active ? "page" : undefined} title={it.label} aria-label={it.badge ? `${it.label}, ${it.badge} waiting` : it.label}
+                data-template={tile ? true : undefined} {...itemProps(fire, row)} onClick={(e) => { it.onPress?.(); pressRow(fire, row, e); }}>
+                {tile ? tile(row, i, it.id)
+                  : variant === "icons" && it.icon
+                    ? <span className="nav-rail-icon"><Icon name={it.icon} width={18} height={18} /></span>
+                    : <GlyphTile glyph={it.glyph ?? workspaceGlyph(it.label)} size={variant === "icons" ? 32 : 42} active={it.active}
+                        badge={it.badge ? <CountBadge count={it.badge} ping /> : undefined} />}
+              </button>
+            </li>
+          );
+        })}
+        {hasTrailing ? <li className="nav-rail-trailing"><Slot name="trailing" /></li> : onAdd && (
           <li><button type="button" className="nav-rail-btn" aria-label="New workspace" title="New workspace" onClick={onAdd}><GlyphTile variant="new" size={variant === "icons" ? 32 : 42} /></button></li>
         )}
       </ul>
-      {lead && <button type="button" className="nav-rail-lead" aria-label="Your agent: open the conversation" title="Your agent" onClick={() => openLead("pointer")}><LeadDot state="ready" size={12} /></button>}
+      <Slot name="footer">
+        {lead && <button type="button" className="nav-rail-lead" aria-label="Your agent: open the conversation" title="Your agent" onClick={() => openLead("pointer")}><LeadDot state="ready" size={12} /></button>}
+      </Slot>
     </Region>
   );
 }
@@ -134,32 +160,42 @@ export function Sidebar({ title, subtitle, variant = "large", actions, search, r
   search?: { placeholder: string; value: string; onChange: (v: string) => void };
   rail?: ReactNode; children?: ReactNode;
 }) {
-  const acts = actions?.map((a, i) => <Button key={i} size="sm" variant="ghost" icon={a.icon} label={a.label} onPress={a.onPress} />);
+  const hasHeader = useHasSlot("header"), hasTitle = useHasSlot("title"), hasSearch = useHasSlot("search"), hasFooter = useHasSlot("footer");
+  const actsSlot = useSlot("actions"), railSlot = useSlot("rail");
+  const acts = actsSlot !== undefined ? [<Slot key="slot" name="actions" />] : actions?.map((a, i) => <Button key={i} size="sm" variant="ghost" icon={a.icon} label={a.label} onPress={a.onPress} />);
+  const side = railSlot ?? rail;
+  const searchField = search && (
+    <label className="nav-sb-search">
+      <Icon name="search" width={16} height={16} aria-hidden="true" />
+      <input type="search" placeholder={search.placeholder} aria-label={search.placeholder} value={search.value} onChange={(e) => search.onChange(e.target.value)} />
+    </label>
+  );
   return (
-    <Region region="sidebar" className="nav-sidebar" data-variant={variant} data-rail={rail ? true : undefined}>
-      {rail}
+    <Region region="sidebar" className="nav-sidebar" data-variant={variant} data-rail={side ? true : undefined}>
+      {side}
       <div className="nav-sidebar-col">
-        {(title || acts?.length || search) && (
+        {hasHeader ? <>
+          <div className="nav-sb-custom"><Slot name="header" /></div>
+          {hasSearch ? <Slot name="search" /> : search && <div className="nav-sb-searchrow">{searchField}</div>}
+        </> : (title || hasTitle || acts?.length || search || hasSearch) && (
           <div className="nav-sb-head">
             {variant === "large" && acts?.length ? <div className="nav-sb-actions">{acts}</div> : null}
-            {(title || (variant === "compact" && acts?.length)) && (
+            {(title || hasTitle || (variant === "compact" && acts?.length)) && (
               <div className="nav-sb-titlerow">
                 <div className="nav-sb-titles">
-                  {title && <h2 className="nav-sb-title">{title}</h2>}
-                  {subtitle && <span className="nav-sb-sub">{subtitle}</span>}
+                  {hasTitle ? <Slot name="title" /> : <>
+                    {title && <h2 className="nav-sb-title">{title}</h2>}
+                    {subtitle && <span className="nav-sb-sub">{subtitle}</span>}
+                  </>}
                 </div>
                 {variant === "compact" && <div className="nav-sb-actions" data-boxed>{acts}</div>}
               </div>
             )}
-            {search && (
-              <label className="nav-sb-search">
-                <Icon name="search" width={16} height={16} aria-hidden="true" />
-                <input type="search" placeholder={search.placeholder} aria-label={search.placeholder} value={search.value} onChange={(e) => search.onChange(e.target.value)} />
-              </label>
-            )}
+            {hasSearch ? <Slot name="search" /> : searchField}
           </div>
         )}
         <div className="nav-sb-body">{children}</div>
+        {hasFooter && <div className="nav-sb-foot"><Slot name="footer" /></div>}
       </div>
     </Region>
   );
@@ -167,19 +203,26 @@ export function Sidebar({ title, subtitle, variant = "large", actions, search, r
 
 // ---------- SidebarSection ----------
 
-export function SidebarSection({ title, count, items, badge = "dot", selected, onSelect, children, label }: {
+export function SidebarSection({ title, count, items, badge = "dot", selected, onSelect, children, label, events }: {
   title?: string; count?: number; items: NavItem[]; badge?: "dot" | "count";
-  selected?: string | null; onSelect?: (id: string) => void; children?: ReactNode; label?: string;
+  selected?: string | null; onSelect?: (id: string) => void; children?: ReactNode; label?: string; events?: BlockEvents;
 }) {
+  const tpl = useTemplate("item");
+  const fire = useItemEvents(events);
+  const hasHeader = useHasSlot("header"), hasTitle = useHasSlot("title"), hasEmpty = useHasSlot("empty");
+  const keys = selected ? [selected] : items.filter((i) => i.active).map((i) => i.id);
+  const rowOf = (it: NavItem) => navRowItem(it, keys.includes(it.id));
   return (
     <section className="nav-section" aria-label={title ?? label}>
-      {title && <div className="nav-section-head"><SectionHeader text={title} count={count} /></div>}
+      {hasHeader ? <Slot name="header" /> : (title || hasTitle) && <div className="nav-section-head">{hasTitle ? <Slot name="title" /> : <SectionHeader text={title!} count={count} />}</div>}
+      {items.length === 0 && hasEmpty && <Slot name="empty" />}
       {items.length > 0 && (
         <ListBox aria-label={title ?? label ?? "Items"} className="nav-rows" selectionMode="single"
-          selectedKeys={selected ? [selected] : items.filter((i) => i.active).map((i) => i.id)}
-          onAction={(k) => { const it = items.find((i) => i.id === String(k)); it?.onPress?.(); onSelect?.(String(k)); }}>
-          {items.map((it) => (
-            <ListBoxItem key={it.id} id={it.id} textValue={it.label} className="nav-row">
+          selectedKeys={keys}
+          onAction={(k) => { const it = items.find((i) => i.id === String(k)); it?.onPress?.(); onSelect?.(String(k)); if (it) pressRow(fire, rowOf(it)); }}>
+          {items.map((it, i) => (
+            <ListBoxItem key={it.id} id={it.id} textValue={it.label} className="nav-row" data-template={tpl ? true : undefined} {...itemProps(fire, rowOf(it))}>
+              {tpl ? tpl(rowOf(it), i, it.id) : <>
               <span className="nav-row-lead">
                 {it.glyph !== undefined ? <GlyphTile glyph={it.glyph} size={20} variant="manager" />
                   : it.status ? <StatusShape status={it.status} size={10} />
@@ -190,11 +233,13 @@ export function SidebarSection({ title, count, items, badge = "dot", selected, o
               {it.detail && <span className="nav-row-detail">{it.detail}</span>}
               {it.badge ? (badge === "count" ? <CountBadge count={it.badge} /> : <CountBadge label={`${it.badge} waiting`} />) : null}
               {it.status && <span className="sr-only">, {STATUS_LOOK[it.status].label}</span>}
+              </>}
             </ListBoxItem>
           ))}
         </ListBox>
       )}
       {children}
+      <Slot name="footer" />
     </section>
   );
 }
@@ -203,21 +248,33 @@ export function SidebarSection({ title, count, items, badge = "dot", selected, o
 
 export type PinnedItem = { id: string; kind: "lead" | "project" | "thread"; name: string; glyph?: string; badge?: number; status?: SignalStatus; active?: boolean; onPress?: () => void };
 
-export function PinnedStrip({ items, size = 58, label = "Pinned" }: { items: PinnedItem[]; size?: number; label?: string }) {
+/** A pin as $item: the pin's data without its handler. */
+export function pinItem(it: PinnedItem) {
+  return { id: it.id, kind: it.kind, name: it.name, glyph: it.glyph, badge: it.badge ?? 0, status: it.status, active: !!it.active };
+}
+
+export function PinnedStrip({ items, size = 58, label = "Pinned", events }: { items: PinnedItem[]; size?: number; label?: string; events?: BlockEvents }) {
+  const tpl = useTemplate("item");
+  const fire = useItemEvents(events);
   return (
     <ul className="nav-pins" aria-label={label} style={{ "--pin": `${size}px` } as CSSProperties}>
-      {items.map((it) => (
-        <li key={it.id}>
-          <button type="button" className="nav-pin" data-kind={it.kind} aria-current={it.active ? "true" : undefined}
-            aria-label={[it.name, it.badge ? `${it.badge} waiting` : ""].filter(Boolean).join(", ")} onClick={it.onPress}>
-            {it.kind === "lead"
-              ? <span className="nav-pin-lead"><LeadDot state={it.badge ? "needs" : "ready"} size={Math.round(size * 0.28)} /></span>
-              : <GlyphTile glyph={it.glyph ?? monogram(it.name)} size={size} variant="manager" active={it.active} status={it.kind === "thread" ? it.status : undefined}
-                  badge={it.badge ? <CountBadge count={it.badge} ping /> : undefined} />}
-            <span className="nav-pin-name" aria-hidden="true">{it.name}</span>
-          </button>
-        </li>
-      ))}
+      {items.map((it, i) => {
+        const row = pinItem(it);
+        return (
+          <li key={it.id}>
+            <button type="button" className="nav-pin" data-kind={it.kind} aria-current={it.active ? "true" : undefined} data-template={tpl ? true : undefined}
+              aria-label={[it.name, it.badge ? `${it.badge} waiting` : ""].filter(Boolean).join(", ")} {...itemProps(fire, row)} onClick={(e) => { it.onPress?.(); pressRow(fire, row, e); }}>
+              {tpl ? tpl(row, i, it.id) : <>
+                {it.kind === "lead"
+                  ? <span className="nav-pin-lead"><LeadDot state={it.badge ? "needs" : "ready"} size={Math.round(size * 0.28)} /></span>
+                  : <GlyphTile glyph={it.glyph ?? monogram(it.name)} size={size} variant="manager" active={it.active} status={it.kind === "thread" ? it.status : undefined}
+                      badge={it.badge ? <CountBadge count={it.badge} ping /> : undefined} />}
+                <span className="nav-pin-name" aria-hidden="true">{it.name}</span>
+              </>}
+            </button>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -226,27 +283,56 @@ export function PinnedStrip({ items, size = 58, label = "Pinned" }: { items: Pin
 
 export type StripTab = { id: string; label: string; dirty?: boolean; agent?: boolean };
 
-export function TabStrip({ tabs, active, onSelect, onClose, variant = "editor", label = "Open documents" }: {
-  tabs: StripTab[]; active?: string; onSelect: (id: string) => void; onClose?: (id: string) => void; variant?: "editor" | "document"; label?: string;
+export function TabStrip({ tabs, active, onSelect, onClose, variant = "editor", label = "Open documents", events }: {
+  tabs: StripTab[]; active?: string; onSelect: (id: string) => void; onClose?: (id: string) => void; variant?: "editor" | "document"; label?: string; events?: BlockEvents;
 }) {
+  const tpl = useTemplate("tab");
+  const fire = useItemEvents(events);
+  const hasLeading = useHasSlot("leading"), hasTrailing = useHasSlot("trailing");
+  // select fires when the open tab changes (a click on another tab, or an arrow key).
+  const pick = (t: StripTab, i: number, e?: { pageX?: number; pageY?: number; detail?: number }) => {
+    const changed = t.id !== active;
+    onSelect(t.id);
+    pressRow(fire, tabItem(t, i, true), e, changed);
+  };
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
     const i = tabs.findIndex((t) => t.id === active);
-    const n = tabs[(i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length];
-    if (n) { onSelect(n.id); (e.currentTarget.querySelector(`[data-tab="${CSS.escape(n.id)}"]`) as HTMLElement | null)?.focus(); }
+    const j = (i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+    const n = tabs[j];
+    if (n) {
+      onSelect(n.id);
+      if (n.id !== active) fire("select", tabItem(n, j, true));
+      (e.currentTarget.querySelector(`[data-tab="${CSS.escape(n.id)}"]`) as HTMLElement | null)?.focus();
+    }
   };
+  const list = (
+    <div data-region={hasLeading || hasTrailing ? undefined : "chrome"} className={hasLeading || hasTrailing ? "nav-tabs-list" : "nav-tabs"} data-variant={variant} role="tablist" aria-label={label} onKeyDown={onKey}>
+      {tabs.map((t, i) => {
+        const on = t.id === active, row = tabItem(t, i, on);
+        return (
+          <div key={t.id} className="nav-tab" data-active={on || undefined}>
+            <button type="button" role="tab" data-tab={t.id} aria-selected={on} tabIndex={on ? 0 : -1} className="nav-tab-btn" data-template={tpl ? true : undefined}
+              {...itemProps(fire, row)} onClick={(e) => pick(t, i, e)}>
+              {tpl ? tpl(row, i, t.id) : <>
+                <span className="nav-tab-label">{t.label}</span>
+                {t.agent && <span className="nav-tab-agent" role="img" aria-label="an agent is editing" />}
+                {t.dirty && !t.agent && <span className="nav-tab-dirty" role="img" aria-label="unsaved changes" />}
+              </>}
+            </button>
+            {onClose && <button type="button" className="nav-tab-x" aria-label={`Close ${t.label}`} onClick={() => onClose(t.id)}><Icon name="close" width={12} height={12} /></button>}
+          </div>
+        );
+      })}
+    </div>
+  );
+  if (!hasLeading && !hasTrailing) return list;
+  // With leading or trailing parts, the strip is the chrome and the tabs scroll between them.
   return (
-    <div data-region="chrome" className="nav-tabs" data-variant={variant} role="tablist" aria-label={label} onKeyDown={onKey}>
-      {tabs.map((t) => (
-        <div key={t.id} className="nav-tab" data-active={t.id === active || undefined}>
-          <button type="button" role="tab" data-tab={t.id} aria-selected={t.id === active} tabIndex={t.id === active ? 0 : -1} className="nav-tab-btn" onClick={() => onSelect(t.id)}>
-            <span className="nav-tab-label">{t.label}</span>
-            {t.agent && <span className="nav-tab-agent" role="img" aria-label="an agent is editing" />}
-            {t.dirty && !t.agent && <span className="nav-tab-dirty" role="img" aria-label="unsaved changes" />}
-          </button>
-          {onClose && <button type="button" className="nav-tab-x" aria-label={`Close ${t.label}`} onClick={() => onClose(t.id)}><Icon name="close" width={12} height={12} /></button>}
-        </div>
-      ))}
+    <div data-region="chrome" className="nav-tabs" data-variant={variant} data-slotted>
+      {hasLeading && <div className="nav-tabs-side"><Slot name="leading" /></div>}
+      {list}
+      {hasTrailing && <div className="nav-tabs-side" data-end><Slot name="trailing" /></div>}
     </div>
   );
 }
@@ -267,32 +353,43 @@ function StatusItemView({ it }: { it: StatusItem }) {
 }
 
 export function StatusBar({ left, right, label = "Status" }: { left: StatusItem[]; right: StatusItem[]; label?: string }) {
+  const tpl = useTemplate("item");
+  const view = (it: StatusItem, i: number, at: number) => (tpl ? tpl(it, at, i) : <StatusItemView key={i} it={it} />);
   return (
     <Region region="chrome" as="footer" className="nav-status" aria-label={label}>
-      <div className="nav-status-group">{left.map((it, i) => <StatusItemView key={i} it={it} />)}</div>
-      <div className="nav-status-group" data-end>{right.map((it, i) => <StatusItemView key={i} it={it} />)}</div>
+      <div className="nav-status-group"><Slot name="leading">{left.map((it, i) => view(it, i, i))}</Slot></div>
+      <div className="nav-status-group" data-end><Slot name="trailing">{right.map((it, i) => view(it, i, left.length + i))}</Slot></div>
     </Region>
   );
 }
 
 // ---------- AgentPath ----------
 
-export function AgentPathView({ path, onPress, align = "start" }: { path: Crumb[]; onPress?: (c: Crumb) => void; align?: "start" | "center" }) {
+export function AgentPathView({ path, onPress, align = "start", events }: { path: Crumb[]; onPress?: (c: Crumb) => void; align?: "start" | "center"; events?: BlockEvents }) {
+  const tpl = useTemplate("crumb");
+  const sep = useSlot("separator");
+  const fire = useItemEvents(events);
+  const bound = anyItemEvent(events);
   return (
     <nav className="nav-path" data-align={align} aria-label="Agent path">
       <ol>
         {path.map((c, i) => {
           const last = i === path.length - 1;
+          const row = crumbItem(c, i, last);
           const mark = c.level === "lead" ? <LeadDot state="ready" size={8} />
             : c.level === "manager" ? <GlyphTile glyph={c.glyph ?? monogram(c.label)} size={16} variant="manager" />
             : <StatusShape status={c.status ?? "working"} size={10} />;
-          const body = <>{mark}<span>{c.label}</span>{c.status && <span className="sr-only"> ({STATUS_LOOK[c.status].label})</span>}</>;
+          const body = tpl ? tpl(row, i) : <>{mark}<span>{c.label}</span>{c.status && <span className="sr-only"> ({STATUS_LOOK[c.status].label})</span>}</>;
+          // A crumb is a button when pressing it does something: selects that agent, or an item event.
+          const pressable = (onPress && c.id) || bound;
           return (
             <li key={i} data-level={c.level}>
-              {onPress && c.id && !last
-                ? <button type="button" className="nav-crumb" onClick={() => onPress(c)}>{body}</button>
-                : <span className="nav-crumb" aria-current={last ? "location" : undefined}>{body}</span>}
-              {!last && <Icon name="chevronRight" width={12} height={12} className="nav-path-sep" aria-hidden="true" />}
+              {pressable && !last
+                ? <button type="button" className="nav-crumb" {...itemProps(fire, row)} onClick={(e) => { if (onPress && c.id) onPress(c); pressRow(fire, row, e); }}>{body}</button>
+                : <span className="nav-crumb" aria-current={last ? "location" : undefined} {...(bound ? itemProps(fire, row) : {})}>{body}</span>}
+              {!last && (sep !== undefined
+                ? <span className="nav-path-sep" aria-hidden="true">{sep}</span>
+                : <Icon name="chevronRight" width={12} height={12} className="nav-path-sep" aria-hidden="true" />)}
             </li>
           );
         })}
@@ -303,30 +400,42 @@ export function AgentPathView({ path, onPress, align = "start" }: { path: Crumb[
 
 // ---------- OptionList ----------
 
-export function OptionList({ items, title, query = "", selected = [], multi, create, hints, onSelect, onCreate, label, empty = "Nothing matches" }: {
+export function OptionList({ items, title, query = "", selected = [], multi, create, hints, onSelect, onCreate, label, empty = "Nothing matches", events }: {
   items: OptionItem[]; title?: string; query?: string; selected?: string[]; multi?: boolean;
   create?: string; hints?: KeyHint[]; onSelect: (id: string) => void; onCreate?: () => void; label?: string; empty?: string;
+  /** The element's events: the item events; select fires with the pick (after onSelect). */
+  events?: BlockEvents;
 }) {
   const shown = useMemo(() => filterOptions(items, query), [items, query]);
   const CREATE = "__create__";
+  const tpl = useTemplate("option");
+  const fire = useItemEvents(events);
+  const hasHeader = useHasSlot("header"), hasTitle = useHasSlot("title"), hasAccessory = useHasSlot("accessory");
+  const emptySlot = useSlot("empty"), footer = useSlot("footer");
+  const rowOf = (it: OptionItem) => optionItem(it, query, selected.includes(it.id));
   return (
     <div className="nav-options">
-      {(title || hints) && (
+      {hasHeader ? <Slot name="header" /> : (title || hints || hasTitle || hasAccessory) && (
         <div className="nav-options-head">
-          {title && <SectionHeader text={title} />}
-          {hints && <KeyHints hints={hints} />}
+          {hasTitle ? <Slot name="title" /> : title && <SectionHeader text={title} />}
+          {hasAccessory ? <Slot name="accessory" /> : hints && <KeyHints hints={hints} />}
         </div>
       )}
       <ListBox aria-label={title ?? label ?? "Options"} className="nav-option-list" selectionMode={multi ? "multiple" : "single"}
         selectedKeys={selected} autoFocus="first"
-        onAction={(k) => { if (String(k) === CREATE) onCreate?.(); else onSelect(String(k)); }}
-        renderEmptyState={() => <div className="nav-option-empty">{empty}</div>}>
+        onAction={(k) => {
+          if (String(k) === CREATE) { onCreate?.(); return; }
+          onSelect(String(k));
+          const it = shown.find((o) => o.id === String(k));
+          if (it) { const r = optionItem(it, query, !selected.includes(it.id) || !multi); fire("itemPress", r); fire("select", r); }
+        }}
+        renderEmptyState={() => <div className="nav-option-empty">{emptySlot !== undefined ? emptySlot : empty}</div>}>
         {[
-          ...shown.map((it) => {
+          ...shown.map((it, i) => {
             const parts = matchParts(it.label, query) ?? [it.label, "", ""];
             return (
-              <ListBoxItem key={it.id} id={it.id} textValue={it.label} className="nav-option">
-                {({ isSelected }) => (
+              <ListBoxItem key={it.id} id={it.id} textValue={it.label} className="nav-option" data-template={tpl ? true : undefined} {...itemProps(fire, rowOf(it))}>
+                {({ isSelected }) => tpl ? tpl(optionItem(it, query, isSelected), i, it.id) : (
                   <>
                     <span className="nav-option-lead">
                       {multi ? <span className="nav-option-check" data-on={isSelected || undefined}>{isSelected && <Icon name="check" width={12} height={12} />}</span> : null}
@@ -340,7 +449,10 @@ export function OptionList({ items, title, query = "", selected = [], multi, cre
               </ListBoxItem>
             );
           }),
-          ...(create ? [
+          // The footer slot is the create row's insides: it stays an option, so ↵ on it creates.
+          ...(footer !== undefined ? [
+            <ListBoxItem key={CREATE} id={CREATE} textValue={create ?? "Create"} className="nav-option" data-create data-template>{footer}</ListBoxItem>,
+          ] : create ? [
             <ListBoxItem key={CREATE} id={CREATE} textValue={create} className="nav-option" data-create>
               <span className="nav-option-lead"><GlyphTile variant="new" size={28} /></span>
               <span className="nav-option-label">{create}</span>

@@ -142,7 +142,7 @@ export const LEGACY: LegacyPreset[] = [
       row: {
         type: "ListRow", props: { title: I("name"), value: { $template: "${threads} threads" }, subtitle: C("ago", { value: I("activity") }), icon: "folder" },
         // A template, not {"$item": "id"}: json-render hands a top-level $item action param over as its state path.
-        on: { press: { action: "setState", params: { path: "/selection/project", value: { $template: "${id}" } } } },
+        on: { press: { action: "setState", params: { statePath: "/selection/project", value: { $template: "${id}" } } } },
       },
       empty: { type: "Text", props: { text: "No projects yet.", tone: "muted" }, visible: on({ $state: "/data/n", eq: 0 }) },
     },

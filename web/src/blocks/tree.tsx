@@ -8,12 +8,19 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPE } from "react";
 import { Tree, TreeItem, TreeItemContent, Button as AriaButton } from "react-aria-components";
 import { useStateBinding } from "@json-render/react";
+import { useTemplate } from "../render/slots";
+import { itemProps, useItemEvents, type BlockEvents } from "../render/itemEvents";
 import { Button, Empty, Row, Spinner } from "../ds/components";
 import { Icon } from "../ds/icons";
 import { motionOK } from "../ds/motion";
 import { graphModel, type GraphFields, type TNode } from "./graphModel";
 
-export type GraphProps = GraphFields & { nodes: unknown; look?: "map" | "outline"; selectPath?: string; label?: string; empty?: string };
+export type GraphProps = GraphFields & {
+  nodes: unknown; look?: "map" | "outline"; selectPath?: string; label?: string; empty?: string; nodeWidth?: number; nodeHeight?: number;
+  /** The element's events (registry.tsx): the item events (render/itemEvents.ts). */
+  events?: GraphEvents;
+};
+export type GraphEvents = BlockEvents;
 
 function useGraph(p: GraphProps) {
   const root = useMemo(() => graphModel(p.nodes, p), [p.nodes, p.id, p.parent, p.title, p.subtitle, p.status, p.time, p.group, p.groupLabels, p.root, p.rootSubtitle]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -28,10 +35,10 @@ export function GraphBlock(p: GraphProps) {
 
 // ---------- layout ----------
 
-const CW = 232, CH = 62, GX = 64, GY = 14;
+const GX = 64, GY = 14;
 type Placed = { n: TNode; x: number; y: number; depth: number; collapsed: boolean; hidden: number };
 
-function layout(root: TNode, collapsed: Set<string>) {
+function layout(root: TNode, collapsed: Set<string>, CW: number, CH: number) {
   const out: Placed[] = [];
   const shown = !!root.title; // an untitled root isn't drawn: its children are the tops
   let row = 0;
@@ -54,6 +61,12 @@ function layout(root: TNode, collapsed: Set<string>) {
 
 function GraphMap(props: GraphProps) {
   const { root, sel, setSel } = useGraph(props);
+  const CW = props.nodeWidth ?? 232, CH = props.nodeHeight ?? 62;
+  const nodeTpl = useTemplate("node"), groupTpl = useTemplate("group");
+  const fireItem = useItemEvents(props.events);
+  const fire = (name: string, n: TNode, e?: { pageX: number; pageY: number }) => fireItem(name as "select", n.row, e, { kind: n.kind });
+  // A binding that prevents default takes a zoom or pinch over from the map's own.
+  const ownZoom = !(props.events?.on("zoom").shouldPreventDefault || props.events?.on("pinch").shouldPreventDefault);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [focusId, setFocusId] = useState<string>("");
   const view = useRef<HTMLDivElement>(null);
@@ -64,7 +77,7 @@ function GraphMap(props: GraphProps) {
   const pinchStart = useRef<{ d: number; k: number } | null>(null);
   const fitted = useRef(false);
 
-  const L = useMemo(() => (root ? layout(root, collapsed) : null), [root, collapsed]);
+  const L = useMemo(() => (root ? layout(root, collapsed, CW, CH) : null), [root, collapsed, CW, CH]);
 
   const toCam = useCallback((x: number, y: number, k: number, animate = true) => {
     setGlide(animate && motionOK());
@@ -100,7 +113,7 @@ function GraphMap(props: GraphProps) {
   const lineage = new Set<string>();
   if (selNode) { for (let n: TNode | undefined = selNode; n; n = n.parent) lineage.add(n.id); const down = (n: TNode) => n.children.forEach((c) => { lineage.add(c.id); down(c); }); down(selNode); }
 
-  const choose = (n: TNode) => { setFocusId(n.id); if (n.key) setSel(n.key); else centerOn(n.id); };
+  const choose = (n: TNode) => { setFocusId(n.id); if (n.key) { setSel(n.key); fire("select", n); } else centerOn(n.id); };
   const toggle = (n: TNode) => setCollapsed((s) => { const t = new Set(s); if (t.has(n.id)) t.delete(n.id); else t.add(n.id); return t; });
 
   const onKey = (e: React.KeyboardEvent) => {
@@ -117,10 +130,13 @@ function GraphMap(props: GraphProps) {
       case "ArrowDown": next = sibs[i + 1]; break;
       case "ArrowUp": next = sibs[i - 1]; break;
       case "Home": next = L.placed[0].n; break;
-      case "Enter": case " ": choose(n); break;
-      case "+": case "=": toCam(cam.x, cam.y, cam.k * 1.2); break;
-      case "-": toCam(cam.x, cam.y, cam.k / 1.2); break;
-      case "0": fit(); break;
+      case "Enter": choose(n); fire("itemDoubleClick", n); break;
+      case " ": choose(n); fire("itemPress", n); break;
+      case "ContextMenu": fire("itemContextMenu", n); break;
+      case "F10": if (!e.shiftKey || !fire("itemContextMenu", n)) return; break;
+      case "+": case "=": if (ownZoom) toCam(cam.x, cam.y, cam.k * 1.2); else return; break;
+      case "-": if (ownZoom) toCam(cam.x, cam.y, cam.k / 1.2); else return; break;
+      case "0": if (ownZoom) fit(); else return; break;
       default: return;
     }
     e.preventDefault();
@@ -141,7 +157,7 @@ function GraphMap(props: GraphProps) {
   };
   const move = (e: RPE<HTMLDivElement>) => {
     if (pinch.current.has(e.pointerId)) pinch.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pinch.current.size === 2 && pinchStart.current) {
+    if (pinch.current.size === 2 && pinchStart.current && ownZoom) {
       const [a, b] = [...pinch.current.values()];
       const r = view.current!.getBoundingClientRect();
       const mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
@@ -161,6 +177,7 @@ function GraphMap(props: GraphProps) {
     const r = view.current!.getBoundingClientRect();
     setGlide(false);
     if (e.ctrlKey || e.metaKey) {
+      if (!ownZoom) return;
       const mx = e.clientX - r.left, my = e.clientY - r.top;
       setCam((c) => { const k = Math.min(1.6, Math.max(0.3, c.k * Math.exp(-e.deltaY * 0.01))); return { k, x: mx - ((mx - c.x) / c.k) * k, y: my - ((my - c.y) / c.k) * k }; });
     } else setCam((c) => ({ ...c, x: c.x - e.deltaX, y: c.y - e.deltaY }));
@@ -197,14 +214,22 @@ function GraphMap(props: GraphProps) {
               aria-expanded={n.children.length ? !p.collapsed : undefined} aria-selected={!!(n.key && n.key === sel)}
               aria-label={`${n.title}, ${n.sub}${p.hidden ? `, ${p.hidden} hidden` : ""}`}
               tabIndex={n.id === focus ? 0 : -1}
-              style={{ transform: `translate(${p.x}px, ${p.y}px)`, ["--i" as string]: idx }}
+              style={{ transform: `translate(${p.x}px, ${p.y}px)`, ["--i" as string]: idx, width: CW, height: CH }}
+              data-template={(n.kind === "item" ? nodeTpl : groupTpl) ? true : undefined}
               onFocus={() => setFocusId(n.id)}
-              onClick={() => choose(n)}>
-              <span className="map-dot" aria-hidden="true" />
-              <div className="map-text">
-                <div className="map-title">{n.kind === "root" && <Icon name="sparkle" width={14} height={14} />}{n.kind === "group" && <Icon name="folder" width={14} height={14} />}{n.title}</div>
-                <div className="map-sub">{n.sub}</div>
-              </div>
+              {...itemProps(fireItem, n.row, { kind: n.kind })}
+              onClick={(e) => { if (e.detail > 1) return; choose(n); fire("itemPress", n, e); }}>
+              {(() => {
+                const tpl = n.kind === "item" ? nodeTpl : groupTpl;
+                if (tpl) return <div className="map-slot">{tpl(n.row, idx, n.id)}</div>;
+                return <>
+                  <span className="map-dot" aria-hidden="true" />
+                  <div className="map-text">
+                    <div className="map-title">{n.kind === "root" && <Icon name="sparkle" width={14} height={14} />}{n.kind === "group" && <Icon name="folder" width={14} height={14} />}{n.title}</div>
+                    <div className="map-sub">{n.sub}</div>
+                  </div>
+                </>;
+              })()}
               {n.children.length > 0 && n.kind !== "root" && (
                 <button type="button" className="map-fold" tabIndex={-1} aria-hidden="true" onClick={(e) => { e.stopPropagation(); toggle(n); }}>
                   {p.collapsed ? `+${p.hidden}` : "–"}
@@ -236,6 +261,9 @@ function GraphMap(props: GraphProps) {
 
 function GraphOutline(props: GraphProps) {
   const { root, sel, setSel } = useGraph(props);
+  const nodeTpl = useTemplate("node"), groupTpl = useTemplate("group");
+  const fireItem = useItemEvents(props.events);
+  const fire = (name: string, n: TNode, e?: { pageX: number; pageY: number }) => fireItem(name as "select", n.row, e, { kind: n.kind });
   if (!root) return <Row justify="center" style={{ padding: 32 }}><Spinner label="Loading" /></Row>;
   const tops = root.title ? [root] : root.children;
   if (!tops.length) return <Empty>{props.empty ?? "Nothing to show yet."}</Empty>;
@@ -243,11 +271,16 @@ function GraphOutline(props: GraphProps) {
     <TreeItem key={n.id} id={n.id} textValue={n.title} className="tree-item" hasChildItems={n.children.length > 0}>
       <TreeItemContent>
         {({ hasChildItems, isExpanded, level }) => (
-          <div className="tree-row" data-tone={n.tone} style={{ paddingLeft: 4 + (level - 1) * 18 }}>
+          <div className="tree-row" data-tone={n.tone} style={{ paddingLeft: 4 + (level - 1) * 18 }}
+            {...itemProps(fireItem, n.row, { kind: n.kind })}>
             {hasChildItems ? <AriaButton slot="chevron" className="tree-chevron" aria-label={isExpanded ? "Collapse" : "Expand"}><Icon name="chevronDown" width={14} height={14} style={{ transform: isExpanded ? "none" : "rotate(-90deg)" }} /></AriaButton> : <span className="tree-chevron" />}
-            <span className="ds-dot" data-pulse={n.working || undefined} aria-hidden="true" />
-            <span className="tree-title">{n.title}</span>
-            <span className="tree-sub">{n.sub}</span>
+            {(n.kind === "item" ? nodeTpl : groupTpl)
+              ? <span className="tree-slot">{(n.kind === "item" ? nodeTpl : groupTpl)!(n.row, 0, n.id)}</span>
+              : <>
+                <span className="ds-dot" data-pulse={n.working || undefined} aria-hidden="true" />
+                <span className="tree-title">{n.title}</span>
+                <span className="tree-sub">{n.sub}</span>
+              </>}
           </div>
         )}
       </TreeItemContent>
@@ -264,7 +297,7 @@ function GraphOutline(props: GraphProps) {
           const id = [...keys][0];
           const find = (n: TNode): TNode | undefined => (n.id === id ? n : n.children.map(find).find(Boolean));
           const n = tops.map(find).find(Boolean);
-          if (n?.key) setSel(n.key);
+          if (n?.key) { setSel(n.key); fire("select", n); }
         }}>
         {tops.map(item)}
       </Tree>

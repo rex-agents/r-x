@@ -3,7 +3,7 @@
 // validated palette in fixed order, a legend for 2+ series with direct labels for up to 4, a
 // crosshair/tooltip on hover, touch and keyboard, and a table view for every chart.
 
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
 export type Series = { name: string; data: number[] };
 
@@ -56,24 +56,31 @@ function DataTable({ labels, series, unit, caption }: { labels: string[]; series
   );
 }
 
+/** A Chart block's slots (blocks/insights.tsx): its own header, actions and footer for the frame.
+ *  A context rather than props so every chart kind's frame gets them without threading. */
+export const ChartSlots = createContext<{ header?: ReactNode; actions?: ReactNode; footer?: ReactNode }>({});
+
 /** Frame shared by every chart: title, legend, the plot or its table, and a toggle between them. */
 export function ChartFrame({ title, subtitle, labels, series, unit, children, actions }: {
   title?: string; subtitle?: string; labels: string[]; series: Series[]; unit?: string; children: ReactNode; actions?: ReactNode;
 }) {
   const [table, setTable] = useState(false);
+  const slots = useContext(ChartSlots);
   return (
     <figure className="viz" aria-label={title}>
-      {(title || subtitle) && (
+      {(title || subtitle || slots.header !== undefined || slots.actions !== undefined) && (
         <figcaption className="viz-head">
-          <div>{title && <div className="viz-title">{title}</div>}{subtitle && <div className="viz-sub">{subtitle}</div>}</div>
+          {slots.header !== undefined ? <div>{slots.header}</div> : <div>{title && <div className="viz-title">{title}</div>}{subtitle && <div className="viz-sub">{subtitle}</div>}</div>}
           <div className="viz-actions">
             {actions}
+            {slots.actions}
             <button type="button" className="viz-toggle" aria-pressed={table} onClick={() => setTable((t) => !t)}>{table ? "Chart" : "Data"}</button>
           </div>
         </figcaption>
       )}
       <Legend series={series} />
       {table ? <DataTable labels={labels} series={series} unit={unit} caption={title ?? "Chart"} /> : children}
+      {slots.footer}
     </figure>
   );
 }

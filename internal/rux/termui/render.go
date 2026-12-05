@@ -76,13 +76,16 @@ func Device(size string) string {
 // Ctx is the renderer's state across frames: the theme, the json-render state, which element
 // has focus and each element's own UI state (a list's cursor, a tab group's tab).
 type Ctx struct {
-	Theme Theme
-	Size  string
-	State *State
-	Data  Data
-	Guide *wsspec.Guide
-	Focus string         // the focused element ("panel/key"); "" for none
-	Local map[string]int // per element: cursor, tab, scroll
+	// lastClick and lastClickAt find double clicks (gestures.go).
+	lastClick   string
+	lastClickAt time.Time
+	Theme       Theme
+	Size        string
+	State       *State
+	Data        Data
+	Guide       *wsspec.Guide
+	Focus       string         // the focused element ("panel/key"); "" for none
+	Local       map[string]int // per element: cursor, tab, scroll
 	// Zones marks the frame for the mouse (bubblezone); Paint fills the theme's background.
 	Zones, Paint bool
 	// Sizes are split sizes being dragged, by split path, over the layout's own.
@@ -198,10 +201,12 @@ func (c *Ctx) Key(k string) (bool, []Action) {
 		return false, nil
 	}
 	b := registry[n.el.Type]
-	if b.key == nil {
-		return false, nil
+	if b.key != nil {
+		if ok, acts := b.key(c, n, k); ok {
+			return ok, c.apply(acts)
+		}
 	}
-	ok, acts := b.key(c, n, k)
+	ok, acts := c.gestureKey(n, k)
 	return ok, c.apply(acts)
 }
 
@@ -235,7 +240,11 @@ func (c *Ctx) fire(n *node, event string) []Action {
 func (c *Ctx) apply(acts []Action) []Action {
 	var out []Action
 	for _, a := range acts {
-		path, _ := a.Params["path"].(string)
+		// json-render's built-in state actions name the path statePath; path is the older spelling.
+		path, _ := a.Params["statePath"].(string)
+		if path == "" {
+			path, _ = a.Params["path"].(string)
+		}
 		switch a.Name {
 		case "setState":
 			c.State.Set(path, a.Params["value"])
@@ -322,7 +331,7 @@ func (c *Ctx) el(key string, w, h, depth int) []string {
 		c.Problems = append(c.Problems, fmt.Sprintf("%s: no terminal form for %q", n.id, e.Type))
 		return clip([]string{c.muted("‹" + e.Type + "›")}, w, h)
 	}
-	focusable := b.focus || (e.On["press"] != nil)
+	focusable := b.focus || bindsGesture(e.On)
 	if focusable {
 		c.focusables = append(c.focusables, n.id)
 	}

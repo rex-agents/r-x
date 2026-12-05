@@ -17,6 +17,7 @@ package rux
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 )
 
@@ -62,7 +63,7 @@ func checkNavBlocks(where string, els map[string]specElement) []string {
 	sort.Strings(keys)
 	parent := map[string]string{}
 	for _, k := range keys {
-		for _, c := range els[k].Children {
+		for _, c := range els[k].kids() {
 			parent[c] = k
 		}
 	}
@@ -80,7 +81,9 @@ func checkNavBlocks(where string, els map[string]specElement) []string {
 		}
 		var p navProps
 		json.Unmarshal(el.Props, &p)
-		both := func(what string) { add("%s %q has both a source and items; give one (items replace the source)", what, k) }
+		both := func(what string) {
+			add("%s %q has both a source and items; give one (items replace the source)", what, k)
+		}
 		switch el.Type {
 		case "WorkspaceHeader":
 			if p.Variant != nil && *p.Variant == "wordmark" && !set(p.Title) {
@@ -124,7 +127,8 @@ func checkNavBlocks(where string, els map[string]specElement) []string {
 			if p.Rail != nil && set(p.Rail.Source) && len(p.Rail.Items) > 0 {
 				add("Sidebar %q: its rail has both a source and items; give one", k)
 			}
-			if pk, ok := parent[k]; ok && els[pk].Type == "SplitPane" {
+			// Only as the pane's child: a Sidebar in one of its slots (a header) isn't its column.
+			if pk, ok := parent[k]; ok && els[pk].Type == "SplitPane" && slices.Contains(els[pk].Children, k) {
 				role := paneRole(els, parent, pk)
 				if role != "sidebar" {
 					add("Sidebar %q is in a SplitView's %s pane; put it in the sidebar pane (the first)", k, role)

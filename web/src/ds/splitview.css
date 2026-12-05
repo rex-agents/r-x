@@ -190,3 +190,7 @@
 
 /* The gallery's example: a framed, fixed-height split. */
 .split-demo { height: 320px; border-radius: inherit; overflow: hidden; }
+
+/* A pane's replaced regions (SplitPane parts / the catalog's slots). */
+.ds-split-custom { flex: 1; display: flex; align-items: center; min-width: 0; }
+.ds-split-footer { flex: none; border-top: 1px solid var(--separator, var(--border)); }

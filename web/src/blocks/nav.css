@@ -224,3 +224,14 @@ button.nav-crumb:focus-visible { outline: none; box-shadow: var(--focus-ring); }
    gives the remaining height to the block between them (a SplitView, an editor, a document) ---------- */
 .ds-stack:has(> :is(.nav-header, .nav-status, .nav-tabs)) { height: 100%; min-height: 0; flex: 1 1 auto; }
 .ds-stack:has(> :is(.nav-header, .nav-status, .nav-tabs)) > :not(.nav-header, .nav-status, .nav-tabs) { flex: 1 1 0; min-height: 0; }
+
+/* ---------- Slots (render/slots.tsx): the frames a workspace's own parts sit in ---------- */
+.nav-ask-slot { flex: 0 1 590px; display: flex; justify-content: center; min-width: 0; }
+.nav-sb-custom { flex: none; min-width: 0; }
+.nav-sb-searchrow { flex: none; padding: 0 14px 10px; }
+.nav-sb-foot { flex: none; min-width: 0; }
+.nav-rail-trailing { display: grid; place-items: center; }
+.nav-tabs[data-slotted] { align-items: stretch; overflow: hidden; }
+.nav-tabs-list { display: flex; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.nav-tabs-list::-webkit-scrollbar { display: none; }
+.nav-tabs-side { display: flex; align-items: center; gap: 4px; flex: none; padding: 0 8px; }

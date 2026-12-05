@@ -9,11 +9,15 @@
 //   a SplitPane sidebar (collapsible false, no title) holding a Sidebar: its header, search and
 //   rail, then children: PinnedStrip, SidebarSection rows, a ThreadList or a TreeList;
 //   a WorkspaceHeader over the panes; a TabStrip over documents; a StatusBar at the foot.
+//
+// Every region is a slot (render/slots.tsx): a header, a title, a search field, a row's insides
+// (item, tab, crumb, option: drawn per row with the row as $item, navModel.ts navRowItem …).
 
 import { z } from "zod";
 import { ICON_NAMES } from "../ds/icons";
 import { SIGNAL_STATUSES } from "../ds/signalsModel";
 import type { BlockDef } from "./catalog";
+import { ITEM_EVENTS_NOTE } from "./itemEvents";
 
 // Kept local (not imported from catalog.ts) to avoid an import cycle; the same shape as there.
 const NAV_ACTIONS = ["selectThread", "openBlock", "applyThemePreset", "askAgent", "navigate", "openOverlay", "closeOverlay", "setState", "pushState", "removeState"] as const;
@@ -87,6 +91,13 @@ export const NAV_BLOCKS = {
       })).max(3).optional().describe('Buttons on the right ("Run")'),
     }),
     description: "A WORKSPACE'S TOP BAR, painted in the theme's chrome region: leading glyph/wordmark/project switcher (+ mono branch), an optional centred search-or-ask pill, trailing presence and up to 3 buttons. Put it first in a Stack above a SplitView, or at the top of a content pane. Takes no children.",
+    slots: {
+      leading: "The left group instead of the glyph, title and subtitle",
+      title: "The title instead of the glyph tile and name (or the wordmark, or the project switcher)",
+      search: "The centre instead of the search pill",
+      trailing: "The right group instead of presence and actions",
+      actions: "The buttons instead of actions (presence stays)",
+    },
   },
   Rail: {
     group: "content",
@@ -98,7 +109,12 @@ export const NAV_BLOCKS = {
       lead: z.boolean().optional().describe("Your agent's button pinned at the foot (opens the lead)"),
       label: z.string().max(40).optional().describe("Accessible name"),
     }),
-    description: "A narrow vertical strip at the far left, in the theme's rail region: workspaces or projects as glyph tiles with amber counts, or tool icons with the lead's button at the foot. Usually given to a Sidebar as its rail; on its own, give it a narrow column. Takes no children.",
+    description: `A narrow vertical strip at the far left, in the theme's rail region: workspaces or projects as glyph tiles with amber counts, or tool icons with the lead's button at the foot. Usually given to a Sidebar as its rail; on its own, give it a narrow column. Takes no children. ${ITEM_EVENTS_NOTE}`,
+    slots: {
+      item: "One tile's insides, inside the button that keeps pressing and focus ($item: {id, label, glyph, icon, status, badge, detail, active, selected})",
+      trailing: "After the tiles instead of the dashed + tile",
+      footer: "The foot instead of your agent's button",
+    },
   },
   Sidebar: {
     group: "layout",
@@ -116,7 +132,15 @@ export const NAV_BLOCKS = {
         lead: z.boolean().optional(),
       }).optional().describe("A Rail at its left edge, full height (same props as Rail)"),
     }),
-    description: "A SIDEBAR COLUMN painted in the theme's sidebar region (dusk's dark sidebar shows here): a large or compact title, actions, a search field and an optional rail, then its children stacked and scrolling: PinnedStrip, SidebarSection, ThreadList, TreeList. Make it the only child of a SplitPane sidebar with collapsible false and no title.",
+    description: "A SIDEBAR COLUMN painted in the theme's sidebar region (dusk's dark sidebar shows here): a large or compact title, actions, a search field and an optional rail, then its children stacked and scrolling: PinnedStrip, SidebarSection, ThreadList, TreeList. Make it the only child of a SplitPane sidebar with collapsible false and no title. Every part is a slot: build your own header, title or search, and design the rows in its SidebarSections' item slot.",
+    slots: {
+      header: "The top instead of the title and actions (the search field, or the search slot, stays under it); the body still scrolls below",
+      title: "The title (and subtitle) instead of the text",
+      actions: "The buttons instead of actions",
+      search: 'The search field instead of the default; a SearchField bound to {"$bindState": "/nav/query"} filters the lists inside',
+      rail: "The left strip instead of rail (a Rail with slots of its own, or anything narrow)",
+      footer: "A strip pinned under the scrolling body (an account row, a new-thread button)",
+    },
   },
   SidebarSection: {
     group: "layout",
@@ -126,7 +150,14 @@ export const NAV_BLOCKS = {
       items: z.array(navItem).max(30).optional().describe("Hand-written rows instead of a source"),
       badge: z.enum(["dot", "count"]).optional().describe("How waiting shows: an amber dot (default) or the count"),
     }),
-    description: "A sidebar section: an eyebrow and 36px rows (glyph tile, status shape or icon; label; mono detail; amber dot), static or live. Children (a ThreadList) follow the rows. Selection uses the theme's fill or tint.",
+    description: `A sidebar section: an eyebrow and 36px rows (glyph tile, status shape or icon; label; mono detail; amber dot), static or live. Children (a ThreadList) follow the rows. Selection uses the theme's fill or tint. ${ITEM_EVENTS_NOTE}`,
+    slots: {
+      header: "The section's top instead of the eyebrow",
+      title: "The eyebrow instead of the title text",
+      item: "One row's insides, inside the row that keeps selection and keys ($item: {id, label, glyph, icon, status, badge, detail, active, selected})",
+      empty: "What shows when it has no rows",
+      footer: "After the rows and children (a \"Show all\" row)",
+    },
   },
   PinnedStrip: {
     group: "content",
@@ -138,7 +169,10 @@ export const NAV_BLOCKS = {
       })).max(8).optional().describe("Hand-written pins instead"),
       size: z.number().int().min(40).max(72).optional().describe("Tile edge in px (58 desktop, 60 phone)"),
     }),
-    description: "The pinned row under a sidebar's search (Messages): 4 columns of big avatars, your agent's circle and project tiles with amber counts and their names. Pressing the lead selects its thread; a project sets /selection/project (bind a ThreadList's project to {\"$state\":\"/selection/project\"} to filter).",
+    description: `The pinned row under a sidebar's search (Messages): 4 columns of big avatars, your agent's circle and project tiles with amber counts and their names. Pressing the lead selects its thread; a project sets /selection/project (bind a ThreadList's project to {\"$state\":\"/selection/project\"} to filter). ${ITEM_EVENTS_NOTE}`,
+    slots: {
+      item: "One pin's insides, inside its button ($item: {id, kind, name, glyph, badge, status, active})",
+    },
   },
   TabStrip: {
     group: "layout",
@@ -148,7 +182,12 @@ export const NAV_BLOCKS = {
       variant: z.enum(["editor", "document"]).optional().describe("editor (default): mono 12.5 with a 2px accent bar on the active tab (Code); document: the UI face, taller (Notebook)"),
       label: z.string().max(40).optional().describe("Accessible name"),
     }),
-    description: "Document tabs over a pane, in the theme's chrome region. With children, child N is tab N's content; without, it's a strip whose value drives other blocks (on.change). ←/→ move between tabs.",
+    description: `Document tabs over a pane, in the theme's chrome region. With children, child N is tab N's content; without, it's a strip whose value drives other blocks (on.change). ←/→ move between tabs. ${ITEM_EVENTS_NOTE} select fires when the open tab changes.`,
+    slots: {
+      tab: "One tab's insides, inside the tab button that keeps selection and keys ($item: {id, label, dirty, agent, active, index})",
+      leading: "Before the tabs (a menu, a back button)",
+      trailing: "After the tabs (a + button, a split toggle)",
+    },
   },
   StatusBar: {
     group: "content",
@@ -158,6 +197,11 @@ export const NAV_BLOCKS = {
       live: z.boolean().optional().describe("Prepend the live items even when left is given"),
     }),
     description: "A 28px mono footer in the theme's chrome region, with left and right item groups (Code, Notebook). Put it last in a Stack under the panes.",
+    slots: {
+      leading: "The left group instead of left (and the live items)",
+      trailing: "The right group instead of right",
+      item: "One status item, drawn per item on both sides ($item: {kind, label, status})",
+    },
   },
   AgentPath: {
     group: "content",
@@ -166,7 +210,11 @@ export const NAV_BLOCKS = {
       path: z.array(z.object({ level: z.enum(["lead", "manager", "thread", "subagent"]), label, status: status.optional(), glyph: glyph.optional() })).min(1).max(6).optional().describe("A hand-written path instead"),
       align: z.enum(["start", "center"]).optional(),
     }),
-    description: "A breadcrumb of agents: ● Lead › ▢ r-x › ⟳ SplitView component. Each crumb but the last selects that agent's thread. Use in conversation and document headers.",
+    description: `A breadcrumb of agents: ● Lead › ▢ r-x › ⟳ SplitView component. Each crumb but the last selects that agent's thread. Use in conversation and document headers. ${ITEM_EVENTS_NOTE}`,
+    slots: {
+      crumb: "One crumb's insides ($item: {level, label, status, glyph, id, index, last})",
+      separator: "Between crumbs instead of the chevron",
+    },
   },
   ThreadList: {
     group: "rux",
@@ -180,7 +228,15 @@ export const NAV_BLOCKS = {
       preview: z.boolean().optional().describe("Show the last message (default true)"),
       search: z.boolean().optional().describe("Its own filter field; without it, it follows the Sidebar's search"),
     }),
-    description: "Live list of agent threads with status. Selecting one sets /selection/thread, which Chat and ThreadInfo follow (a routed workspace goes to /t/<id>). The lead is never a row; a manager is one only while it waits on you. Inside a Sidebar, give it a variant; on its own it fills its panel.",
+    description: `Live list of agent threads with status. Selecting one sets /selection/thread, which Chat and ThreadInfo follow (a routed workspace goes to /t/<id>). The lead is never a row; a manager is one only while it waits on you. Inside a Sidebar, give it a variant; on its own it fills its panel. ${ITEM_EVENTS_NOTE} Design the row yourself in the item slot (with any slot and no variant it draws rich rows).`,
+    slots: {
+      header: "The top instead of the title and search field",
+      title: "The heading instead of the title text",
+      search: 'The search field; a SearchField bound to {"$bindState": "/nav/query"} filters the list',
+      item: "One row's insides, inside the row that keeps selection and keys ($item: {id, title, status, level, depth, glyph, project, meta, preview, updated, unread, time, selected})",
+      empty: "What shows when no thread matches",
+      loading: "What shows while the threads load",
+    },
   },
   TreeList: {
     group: "rux",
@@ -195,7 +251,16 @@ export const NAV_BLOCKS = {
       root: z.string().max(80).optional().describe('Mono beside the title ("~/Notes")'),
       value: z.string().optional().describe('The selected item id; bind it with {"$bindState": "/path"} (items only)'),
     }),
-    description: "A tree of files, pages or notes: chevrons, ←/→ fold, ↵ opens (a file in the CodeEditor or Document; items fire on.select). The explorer of Code (mono, markers, project group) and the page and note trees of Wiki and Notebook (sans, project groups). Fills its pane.",
+    description: `A tree of files, pages or notes: chevrons, ←/→ fold, ↵ opens (a file in the CodeEditor or Document; select fires when a file or item opens). The explorer of Code (mono, markers, project group) and the page and note trees of Wiki and Notebook (sans, project groups). Fills its pane. ${ITEM_EVENTS_NOTE}`,
+    slots: {
+      header: "The top instead of the title and root",
+      title: "The eyebrow instead of the title text",
+      accessory: "Beside the title instead of the root path",
+      item: "One row's insides, inside the row that keeps folding, selection and keys ($item: {id, label, depth, folder, open, group, glyph, icon, marker, status, active, selected})",
+      empty: "What shows when the tree is empty",
+      loading: "What shows while the files load",
+      error: "What shows when the files can't load ($item.message is why)",
+    },
   },
   FileExplorer: {
     group: "rux",
@@ -207,7 +272,16 @@ export const NAV_BLOCKS = {
       filter: z.boolean().optional().describe("The filter field (default true)"),
       title: z.string().max(40).optional().describe("Replaces the thread's name in its bar"),
     }),
-    description: "A file tree of the selected thread's workspace (its guest's checkout), with a refresh bar and a filter. Opening a file shows it in the CodeEditor block. Fills its panel; pair it with CodeEditor. For a bare explorer in a sidebar use TreeList.",
+    description: `A file tree of the selected thread's workspace (its guest's checkout), with a refresh bar and a filter. Opening a file shows it in the CodeEditor block. Fills its panel; pair it with CodeEditor. For a bare explorer in a sidebar use TreeList. ${ITEM_EVENTS_NOTE}`,
+    slots: {
+      header: "The bar instead of the title and refresh button",
+      title: "The bar's title instead of the thread's name",
+      actions: "The bar's buttons instead of refresh",
+      search: 'The filter field; a SearchField bound to {"$bindState": "/nav/query"} filters the files',
+      item: "One row's insides, as TreeList's ($item: {id, label, depth, folder, open, group, glyph, icon, marker, status, active, selected})",
+      empty: "What shows when there are no files (or none match)",
+      footer: "A strip under the tree",
+    },
   },
   OptionList: {
     group: "controls",
@@ -221,6 +295,14 @@ export const NAV_BLOCKS = {
       create: z.string().max(40).optional().describe('A dashed "new …" row at the end (on.create)'),
       hints: z.boolean().optional().describe("Key hints in the header (↑↓ move · ↵ pick · esc)"),
     }),
-    description: "A popover-style list to pick from (the void's @ picker, a guest picker): an eyebrow and key hints, rows with a glyph or status, the query highlighted, a mono detail, ↵ on the focused row, and an optional dashed \"new …\" row. ↑↓ ↵ work. Use in a popover overlay or a sheet; on.select fires with the pick.",
+    description: `A popover-style list to pick from (the void's @ picker, a guest picker): an eyebrow and key hints, rows with a glyph or status, the query highlighted, a mono detail, ↵ on the focused row, and an optional dashed \"new …\" row. ↑↓ ↵ work. Use in a popover overlay or a sheet; on.select fires with the pick. ${ITEM_EVENTS_NOTE}`,
+    slots: {
+      header: "The top instead of the eyebrow and key hints",
+      title: "The eyebrow instead of the title text",
+      accessory: "Beside the title instead of the key hints",
+      option: "One option's insides, inside the row that keeps picking and keys ($item: {id, label, detail, glyph, status, selected, before, match, after}: the label split around the query)",
+      empty: "What shows when nothing matches",
+      footer: "The create row's insides (it still fires on.create): give create too, or the footer alone",
+    },
   },
 } as const satisfies Record<string, BlockDef>;

@@ -467,3 +467,15 @@
 /* Full screen on a TV: the whole viewport, no app chrome (App.tsx). */
 .tv-app { position: fixed; inset: 0; padding: 0 !important; }
 .tv-app > .tv-main { position: absolute; inset: 0; }
+
+/* ---------- Slots: a design's own parts, in the places the defaults sit ---------- */
+.tv-screen-head-end, .tv-tabbar-lead { display: flex; align-items: center; gap: calc(18 * var(--u)); min-width: 0; }
+.tv-section-head > * { min-width: 0; }
+/* A card's whole inside (a shelf's item template), inside the card's own focusable shell. */
+.tv-card-custom { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: calc(10 * var(--u)); padding: calc(22 * var(--u)) calc(26 * var(--u)); text-align: left; min-width: 0; overflow: hidden; }
+.tv-card-art > .tv-card-custom { color: #fff; }
+.tv-card-footer { position: absolute; left: calc(20 * var(--u)); right: calc(20 * var(--u)); bottom: calc(14 * var(--u)); display: flex; align-items: center; gap: calc(10 * var(--u)); }
+.tv-ptile-art { position: absolute; left: 0; right: 0; top: calc(26 * var(--u)); display: flex; justify-content: center; }
+.tv-stat-trend { position: absolute; right: calc(28 * var(--u)); bottom: calc(26 * var(--u)); width: 38%; display: flex; justify-content: flex-end; }
+.tv-hero-art-slot { position: absolute; right: calc(80 * var(--u)); top: 50%; transform: translateY(-50%); display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.tv-chart-head[data-custom] { display: flex; flex-direction: column; }

@@ -2,6 +2,7 @@
 // design-system brick.
 
 import { useEffect, useMemo, useState } from "react";
+import { useSlot } from "../render/slots";
 import { agentBusy, runAgent, useAgentRun } from "../app/agentRun";
 import { setAppTheme, setWorkspaceTheme, undo, useApp } from "../app/store";
 import { usePanelPlace } from "../shell/panelContext";
@@ -56,13 +57,15 @@ export function ThemeStudio() {
   const upd = (patch: (t: ThemeSpec) => ThemeSpec) => setTheme(patch(theme));
   const fonts = (role: "sans" | "display" | "mono") => FONTS.filter((f) => f.roles.includes(role)).map((f) => ({ id: f.family, label: f.family }));
   const failing = resolved.checks.filter((c) => c.ratio < c.min);
+  // Slots (catalog.ts): header (the theme's name) and actions (Undo).
+  const header = useSlot("header"), actions = useSlot("actions");
 
   return (
     <Stack gap={4} padding={3} scroll grow>
       <Row justify="between">
-        <Heading level={2}>{theme.name ?? "Theme"}</Heading>
+        {header !== undefined ? header : <Heading level={2}>{theme.name ?? "Theme"}</Heading>}
         <Row gap={1.5}>
-          <Button size="sm" variant="ghost" icon="undo" onPress={() => undo()}>Undo</Button>
+          {actions !== undefined ? actions : <Button size="sm" variant="ghost" icon="undo" onPress={() => undo()}>Undo</Button>}
         </Row>
       </Row>
       <Stack gap={1.5}>
@@ -139,14 +142,19 @@ export function AskUI({ placeholder }: { placeholder?: string }) {
   const agent = useApp((s) => s.agent);
   const busy = run.status === "composing" || run.status === "repairing";
   const go = () => { if (text.trim() && !agentBusy()) { runAgent(text.trim()); setText(""); } };
+  // Slots (catalog.ts): header (above the field), footer (the status line's place), actions (the
+  // Change it button's place).
+  const header = useSlot("header"), footer = useSlot("footer"), actions = useSlot("actions");
   return (
     <Stack gap={2.5} padding={3}>
+      {header}
       <TextField label="Ask the agent to change this interface" multiline value={text} onChange={setText} onSubmit={go}
         placeholder={placeholder ?? "e.g. “Add a spend panel and make everything a bit cozier”"}
         description={agent ? undefined : "Connect an agent in setup to use this."} />
       <Row justify="between">
-        <span role="status" className="ds-help">{busy ? <Row gap={2}><Spinner label="" />{run.status === "repairing" ? "Fixing its answer…" : "Composing…"}</Row> : run.status === "done" ? run.summary : run.status === "error" ? <span className="ds-error">{run.error}</span> : ""}</span>
-        <Button variant="primary" icon="sparkle" onPress={go} isDisabled={!text.trim() || busy || !agent}>Change it</Button>
+        {footer !== undefined ? <span className="ds-help">{footer}</span>
+          : <span role="status" className="ds-help">{busy ? <Row gap={2}><Spinner label="" />{run.status === "repairing" ? "Fixing its answer…" : "Composing…"}</Row> : run.status === "done" ? run.summary : run.status === "error" ? <span className="ds-error">{run.error}</span> : ""}</span>}
+        {actions !== undefined ? actions : <Button variant="primary" icon="sparkle" onPress={go} isDisabled={!text.trim() || busy || !agent}>Change it</Button>}
       </Row>
     </Stack>
   );

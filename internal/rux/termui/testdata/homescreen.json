@@ -2440,7 +2440,7 @@
          "press": {
           "action": "setState",
           "params": {
-           "path": "/selection/project",
+           "statePath": "/selection/project",
            "value": {
             "$template": "${id}"
            }
@@ -3148,7 +3148,7 @@
          "press": {
           "action": "setState",
           "params": {
-           "path": "/selection/project",
+           "statePath": "/selection/project",
            "value": {
             "$template": "${id}"
            }
@@ -3452,7 +3452,7 @@
            "press": {
             "action": "setState",
             "params": {
-             "path": "/selection/project",
+             "statePath": "/selection/project",
              "value": {
               "$template": "${id}"
              }

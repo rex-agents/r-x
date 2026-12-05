@@ -45,6 +45,19 @@ const ids = new WeakMap<Element, string>();
 let seq = 0;
 const idOf = (el: Element) => { let v = ids.get(el); if (!v) { v = `f${++seq}`; ids.set(el, v); } return v; };
 
+/** Extra DOM props for a focusable item (a catalog block's per-row events): a handler the item
+ *  already has runs first, then the extra one, so focus, lift and press stay the item's. */
+export type TvItemProps = Record<string, unknown>;
+function withExtra<T extends Record<string, unknown>>(base: T, extra?: TvItemProps): T {
+  if (!extra) return base;
+  const out: Record<string, unknown> = { ...extra, ...base };
+  for (const [k, v] of Object.entries(extra)) {
+    const b = base[k];
+    if (typeof v === "function" && typeof b === "function") out[k] = (...a: unknown[]) => { b(...a); v(...a); };
+  }
+  return out as T;
+}
+
 /** The focusables in a scope (the screen, or an open alert), as the engine's nodes. */
 function collect(scope: HTMLElement): { nodes: FocusNode[]; els: Map<string, HTMLElement> } {
   const els = new Map<string, HTMLElement>();
@@ -300,9 +313,11 @@ const haloTone = (f?: TvFeature) => (!f ? "calm" : f.status === "waiting" || f.s
  * (Fire TV); left out, the theme's tvFocus decides. `backdrop` "orbit" draws a halo that takes the
  * focused item's tone, an orbit ring with an agent dot, a dashed ring and a fade.
  */
-export function TVScreen({ label, title, subtitle, eyebrow, focusStyle: focusProp, backdrop = "glow", fullScreen = false, autoFocus = fullScreen, children }: {
+export function TVScreen({ label, title, subtitle, eyebrow, focusStyle: focusProp, backdrop = "glow", fullScreen = false, autoFocus = fullScreen, header, headerEnd, backdropArt, children }: {
   label: string; title?: string; subtitle?: string; eyebrow?: string; focusStyle?: TvFocusStyle; backdrop?: TvBackdrop;
   fullScreen?: boolean; autoFocus?: boolean; children?: ReactNode;
+  /** Replace the header's titles (the lead's slot stays at its right), add to its right end, or draw the backdrop. */
+  header?: ReactNode; headerEnd?: ReactNode; backdropArt?: ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
@@ -327,19 +342,21 @@ export function TVScreen({ label, title, subtitle, eyebrow, focusStyle: focusPro
     <TvScreenContext.Provider value={ctx}>
       <div ref={root} className="tv-screen" data-full={fullScreen || undefined} data-reduced={reduced || undefined} data-focus={focusStyle}
         data-backdrop={backdrop} data-halo={tone} onKeyDown={onKeyDown} role="region" aria-label={label} aria-roledescription="TV screen">
-        {backdrop === "orbit" && (
+        {backdropArt !== undefined ? <div className="tv-backdrop" aria-hidden="true">{backdropArt}</div> : backdrop === "orbit" && (
           <div className="tv-backdrop" aria-hidden="true">
             <span className="tv-bd-halo" /><span className="tv-bd-orbit"><span /></span><span className="tv-bd-dashed" /><span className="tv-bd-fade" />
           </div>
         )}
         <div className="tv-canvas">
-          {tabBars === 0 && (title || eyebrow) && (
+          {tabBars === 0 && (title || eyebrow || header !== undefined || headerEnd !== undefined) && (
             <header className="tv-screen-head" data-tv-row data-tv-chrome>
-              <div className="tv-screen-titles">
-                {eyebrow && <div className="tv-eyebrow">{eyebrow}</div>}
-                {title && <h2 className="tv-title-2">{title}{subtitle && <span className="tv-lockup-sub"> · {subtitle}</span>}</h2>}
-              </div>
-              <LeadSlot />
+              {header !== undefined ? <div className="tv-screen-titles">{header}</div> : (
+                <div className="tv-screen-titles">
+                  {eyebrow && <div className="tv-eyebrow">{eyebrow}</div>}
+                  {title && <h2 className="tv-title-2">{title}{subtitle && <span className="tv-lockup-sub"> · {subtitle}</span>}</h2>}
+                </div>
+              )}
+              {headerEnd !== undefined ? <div className="tv-screen-head-end">{headerEnd}<LeadSlot /></div> : <LeadSlot />}
             </header>
           )}
           {children}
@@ -361,9 +378,17 @@ export type TvBarAction = { icon: string; label: string; onPress?: () => void };
  * Moving focus along it switches tabs (selection follows focus); Down or Select enters the
  * content; Back from the content returns here.
  */
-export function TVTabBar({ label, tabs, selected: selectedProp, onChange, variant = "glass", avatar, actions }: {
-  label: string; tabs: { id: string; label: string; icon?: string; badge?: string | number; content: ReactNode }[];
+export type TvTab = { id: string; label: string; icon?: string; badge?: string | number; content: ReactNode };
+
+export function TVTabBar({ label, tabs, selected: selectedProp, onChange, variant = "glass", avatar, actions, leading, trailing, renderTab, tabProps }: {
+  label: string; tabs: TvTab[];
   selected?: string; onChange?: (id: string) => void; variant?: TvTabBarVariant; avatar?: string; actions?: TvBarAction[];
+  /** Replace the lockup (glass) or avatar (bar) on the left; the actions on the right (the lead's slot stays). */
+  leading?: ReactNode; trailing?: ReactNode;
+  /** Draw a tab's inside (the tab button, its focus and selection stay the bar's). */
+  renderTab?: (t: TvTab, index: number, selected: boolean) => ReactNode;
+  /** Extra DOM props for a tab (per-row events). */
+  tabProps?: (t: TvTab, index: number, selected: boolean) => TvItemProps;
 }) {
   const group = useId();
   const screen = useTvScreen();
@@ -377,24 +402,29 @@ export function TVTabBar({ label, tabs, selected: selectedProp, onChange, varian
   return (
     <div className="tv-tabview">
       <div className="tv-tabbar-row" data-variant={variant} data-tv-row data-tv-chrome>
-        {variant === "glass" ? <Lockup title={screen?.title} subtitle={screen?.subtitle} />
+        {leading !== undefined ? <div className="tv-tabbar-lead">{leading}</div> : variant === "glass" ? <Lockup title={screen?.title} subtitle={screen?.subtitle} />
           : avatar ? <span className="tv-avatar" title="You" aria-label="You">{avatar.slice(0, 2)}</span> : null}
         <div className="tv-tabbar" role="tablist" aria-label={label} data-tv-group={group} data-tv-tabbar data-variant={variant}>
-          {tabs.map((t) => (
+          {tabs.map((t, i) => (
             <button key={t.id} type="button" role="tab" id={tabId(t.id)} className="tv-tab" aria-selected={t.id === selected} aria-controls={panelId(t.id)}
-              tabIndex={t.id === selected ? 0 : -1}
-              onFocus={() => { if (t.id !== selected) select(t.id); }}
-              onClick={() => select(t.id)}>
-              {t.icon && <Icon name={t.icon} className="tv-tab-icon" aria-hidden="true" />}
-              <span>{t.label}</span>
-              {variant === "bar" && t.id === selected && <span className="tv-tab-dot" aria-hidden="true" />}
-              {t.badge !== undefined && t.badge !== "" && <span className="tv-count" aria-label={`${t.badge} new`}>{t.badge}</span>}
+              {...withExtra({
+                tabIndex: t.id === selected ? 0 : -1,
+                onFocus: () => { if (t.id !== selected) select(t.id); },
+                onClick: () => select(t.id),
+              }, tabProps?.(t, i, t.id === selected))}
+              aria-label={renderTab ? t.label : undefined}>
+              {renderTab ? renderTab(t, i, t.id === selected) : (<>
+                {t.icon && <Icon name={t.icon} className="tv-tab-icon" aria-hidden="true" />}
+                <span>{t.label}</span>
+                {variant === "bar" && t.id === selected && <span className="tv-tab-dot" aria-hidden="true" />}
+                {t.badge !== undefined && t.badge !== "" && <span className="tv-count" aria-label={`${t.badge} new`}>{t.badge}</span>}
+              </>)}
             </button>
           ))}
         </div>
         <div className="tv-tabbar-end">
           <LeadSlot />
-          {variant === "bar" && actions?.map((a, i) => (
+          {trailing !== undefined ? trailing : variant === "bar" && actions?.map((a, i) => (
             <button key={i} type="button" className="tv-bar-action" aria-label={a.label} onClick={a.onPress}><Icon name={a.icon} aria-hidden="true" /></button>
           ))}
         </div>
@@ -409,11 +439,15 @@ export function TVTabBar({ label, tabs, selected: selectedProp, onChange, varian
 }
 
 /** A titled row of content laid out on the tvOS grid: 1-6 equal columns, 40-unit gutters. `gap` "tight" packs rows (a home screen that fits one view). */
-export function TVSection({ title, caption, columns = 1, gap = "normal", children }: { title?: string; caption?: string; columns?: number; gap?: "normal" | "tight"; children?: ReactNode }) {
-  const cap = useFollowCaption(caption);
+export function TVSection({ title, caption, columns = 1, gap = "normal", renderHeader, children }: {
+  title?: string; caption?: string; columns?: number; gap?: "normal" | "tight"; children?: ReactNode;
+  /** Draw the head yourself; it gets the caption that follows focus. */
+  renderHeader?: (caption?: string) => ReactNode;
+}) {
+  const cap = useFollowCaption(caption, !!renderHeader);
   return (
     <section className="tv-section" data-tv-row aria-label={title} data-gap={gap} {...cap.handlers}>
-      {(title || caption) && <SectionHead title={title} caption={cap.text} />}
+      {renderHeader ? <div className="tv-section-head">{renderHeader(cap.text)}</div> : (title || caption) && <SectionHead title={title} caption={cap.text} />}
       <div className="tv-section-grid" data-stack={columns <= 1 || undefined} style={{ ["--cols" as string]: Math.max(1, Math.min(6, columns)) }}>{children}</div>
     </section>
   );
@@ -430,11 +464,12 @@ function SectionHead({ title, caption }: { title?: string; caption?: string }) {
 }
 
 /** A caption that follows focus: the focused card's data-tv-caption inside, else the default. */
-function useFollowCaption(fallback?: string) {
+function useFollowCaption(fallback?: string, always = false) {
   const [text, setText] = useState<string | undefined>();
   return {
     text: text ?? fallback,
-    handlers: fallback === undefined ? {} : {
+    // A drawn head (a header slot) follows focus even without a default caption.
+    handlers: fallback === undefined && !always ? {} : {
       onFocus: (e: React.FocusEvent<HTMLElement>) => setText((e.target as HTMLElement).closest<HTMLElement>("[data-tv-caption]")?.dataset.tvCaption),
       onBlur: (e: React.FocusEvent<HTMLElement>) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setText(undefined); },
     },
@@ -446,15 +481,21 @@ function useFollowCaption(fallback?: string) {
  * focus moves along it, past the side insets to the screen's edge. It remembers its last focused
  * card, so coming back to the row returns there. A caption beside the title follows focus.
  */
-export function TVShelf({ title, caption, children, empty, cards }: { title?: string; caption?: string; children?: ReactNode; empty?: string; cards?: string }) {
+export function TVShelf({ title, caption, children, empty, cards, renderHeader, emptyContent }: {
+  title?: string; caption?: string; children?: ReactNode; empty?: string; cards?: string;
+  /** Draw the head yourself; it gets the caption that follows focus. */
+  renderHeader?: (caption?: string) => ReactNode;
+  /** What an empty shelf shows instead of the empty line. */
+  emptyContent?: ReactNode;
+}) {
   const group = useId();
-  const cap = useFollowCaption(caption);
+  const cap = useFollowCaption(caption, !!renderHeader);
   const has = Array.isArray(children) ? children.some(Boolean) : !!children;
   return (
     <section className="tv-shelf" data-tv-row aria-label={title} data-cards={cards} {...cap.handlers}>
-      {(title || caption) && <SectionHead title={title} caption={cap.text} />}
+      {renderHeader ? <div className="tv-section-head">{renderHeader(cap.text)}</div> : (title || caption) && <SectionHead title={title} caption={cap.text} />}
       <div className="tv-shelf-scroller" data-tv-scroller data-tv-group={group} role="list">
-        {has ? children : <div className="tv-shelf-empty" role="listitem">{empty ?? "Nothing here yet"}</div>}
+        {has ? children : <div className="tv-shelf-empty" role="listitem">{emptyContent ?? empty ?? "Nothing here yet"}</div>}
       </div>
     </section>
   );
@@ -523,6 +564,18 @@ function TvGlyph({ glyph, size = 30, cutout }: { glyph?: string; size?: number; 
 
 export type TvCardStyle = "lockup" | "tile" | "agent" | "project-pill" | "project-tile" | "create";
 
+/** A card's regions a design replaces: each keeps its place (and the card its focus, lift and press). */
+export type TvCardParts = {
+  /** lockup/tile: the art's inside (icon, badge); agent: the top line (glyph, project); project styles: the glyph. */
+  art?: ReactNode;
+  /** The text: lockup (and tile): under the art; agent: title and activity line; project and create: the name. */
+  body?: ReactNode;
+  /** On top: tile: the title on the art (lockup: over the art); agent and project tile: the corner status. */
+  overlay?: ReactNode;
+  /** The bottom edge (default: the progress bar). */
+  footer?: ReactNode;
+};
+
 export type TVCardProps = {
   title: string; subtitle?: string; icon?: string; tone?: TvTone; badge?: string; status?: string;
   progress?: number; size?: "small" | "medium" | "large"; style?: TvCardStyle; autoFocus?: boolean; onPress?: () => void;
@@ -534,9 +587,16 @@ export type TVCardProps = {
   caption?: string;
   /** What the screen's focus hero shows while this card is focused. */
   feature?: TvFeature;
+  /** Regions to draw instead of the style's own. */
+  parts?: TvCardParts;
+  /** The whole inside, drawn in the style's focusable shell (a shelf's item template). */
+  content?: ReactNode;
+  /** Extra DOM props for the shell (per-row events). */
+  itemProps?: TvItemProps;
 };
 
 const isTvStatus = (s?: string): s is TvStatus => !!s && (TV_STATUSES as readonly string[]).includes(s);
+const given = (n: ReactNode) => n !== undefined;
 
 /**
  * A focusable card. `lockup` (art with the title under it) and `tile` (the title on the art) have
@@ -544,38 +604,47 @@ const isTvStatus = (s?: string): s is TvStatus => !!s && (TV_STATUSES as readonl
  * a bold title, an activity line and a progress edge (`size` small drops the line: Fire TV's
  * compact card). `project-pill` is a project as a pill with its glyph and a needs dot;
  * `project-tile` a tinted tile with a big glyph and a corner status; `create` the "New project"
- * tile. On focus it lifts (or rings, per the screen's focus style).
+ * tile. On focus it lifts (or rings, per the screen's focus style). The shell (focus, lift, the
+ * hero's feature, its name for readers) is the card's; `parts` and `content` only redraw its inside.
  */
 export function TVCard({ title, subtitle, icon = "sparkle", tone = "default", badge, status, progress, size = "medium", style = "lockup", autoFocus, onPress,
-  glyph, project, line, tint, caption, feature }: TVCardProps) {
+  glyph, project, line, tint, caption, feature, parts = {}, content, itemProps }: TVCardProps) {
   const { fx, style: vars, handlers } = useFocusLift(style === "project-pill" ? "small" : size);
   const feat = useFeature(feature, onPress);
   const pct = progress === undefined ? undefined : Math.max(0, Math.min(1, progress));
   const sig = isTvStatus(status) ? status : undefined;
   const word = sig ? (style === "project-pill" || style === "project-tile" ? (sig === "waiting" ? "needs you" : TV_STATUS_WORD[sig].toLowerCase()) : TV_STATUS_WORD[sig]) : status;
   const name = [title, project && style === "agent" ? project : subtitle, word, line, badge, pct !== undefined ? `${Math.round(pct * 100)}% done` : ""].filter(Boolean).join(", ");
-  const common = {
+  const common = withExtra({
     type: "button" as const, "data-size": size, "data-style": style, "data-tone": tone, "data-shine": fx.shine || undefined,
     "data-lifted": fx.shadow === "lifted" || undefined, "data-tv-autofocus": autoFocus || undefined, "data-tv-caption": caption, style: vars, "aria-label": name,
     onClick: onPress, ...feat.attrs, ...handlers,
     onFocus: (e: React.FocusEvent<HTMLElement>) => { handlers.onFocus(e); feat.onFocus(); },
-  };
+  }, itemProps);
+  const { art, body, overlay, footer } = parts;
+  const foot = (cls: string) => given(footer) ? <span className="tv-card-footer">{footer}</span> : pct !== undefined && <span className={cls}><span style={{ width: `${pct * 100}%` }} /></span>;
   if (style === "agent") {
     return (
       <div className="tv-card-cell" role="listitem">
         <button className="tv-acard" {...common}>
           <span className="tv-card-sheen" />
-          <span className="tv-acard-top">
-            {size === "small" && sig && <TvStatusShape status={sig} size={24} />}
-            {size !== "small" && <TvGlyph glyph={glyph} size={30} />}
-            <span className="tv-acard-project">{project ?? subtitle}</span>
-          </span>
-          {size !== "small" && sig && <span className="tv-acard-status"><TvStatusShape status={sig} size={24} /></span>}
-          <span className="tv-acard-text">
-            <span className="tv-acard-title">{title}</span>
-            {size !== "small" && line && <span className="tv-acard-line">{line}</span>}
-          </span>
-          {pct !== undefined && <span className="tv-acard-progress"><span style={{ width: `${pct * 100}%` }} /></span>}
+          {given(content) ? <span className="tv-card-custom">{content}</span> : (<>
+            <span className="tv-acard-top">
+              {given(art) ? art : (<>
+                {size === "small" && sig && <TvStatusShape status={sig} size={24} />}
+                {size !== "small" && <TvGlyph glyph={glyph} size={30} />}
+                <span className="tv-acard-project">{project ?? subtitle}</span>
+              </>)}
+            </span>
+            {given(overlay) ? <span className="tv-acard-status">{overlay}</span> : size !== "small" && sig && <span className="tv-acard-status"><TvStatusShape status={sig} size={24} /></span>}
+            <span className="tv-acard-text">
+              {given(body) ? body : (<>
+                <span className="tv-acard-title">{title}</span>
+                {size !== "small" && line && <span className="tv-acard-line">{line}</span>}
+              </>)}
+            </span>
+            {foot("tv-acard-progress")}
+          </>)}
         </button>
       </div>
     );
@@ -584,8 +653,10 @@ export function TVCard({ title, subtitle, icon = "sparkle", tone = "default", ba
     return (
       <div className="tv-card-cell" role="listitem">
         <button className="tv-ppill" {...common}>
-          <TvGlyph glyph={glyph} size={44} cutout={sig === "waiting" || sig === "failed"} />
-          <span>{title}</span>
+          {given(content) ? content : (<>
+            {given(art) ? art : <TvGlyph glyph={glyph} size={44} cutout={sig === "waiting" || sig === "failed"} />}
+            {given(body) ? body : <span>{title}</span>}
+          </>)}
         </button>
       </div>
     );
@@ -594,49 +665,58 @@ export function TVCard({ title, subtitle, icon = "sparkle", tone = "default", ba
     return (
       <div className="tv-card-cell" role="listitem">
         <button className="tv-ptile" data-tint={style === "create" ? undefined : String(Math.max(1, Math.min(4, tint ?? 1)))} {...common}>
-          {style === "create" ? (
-            <span className="tv-ptile-new"><Icon name={icon === "sparkle" ? "plus" : icon} aria-hidden="true" />{title}</span>
+          {given(content) ? <span className="tv-card-custom">{content}</span> : style === "create" ? (
+            <span className="tv-ptile-new">{given(body) ? body : <><Icon name={icon === "sparkle" ? "plus" : icon} aria-hidden="true" />{title}</>}</span>
           ) : (<>
-            <TvGlyph glyph={glyph} size={72} />
-            <span className="tv-ptile-name">{title}</span>
-            {sig && sig !== "idle" && <span className="tv-ptile-status"><TvStatusShape status={sig} size={22} /></span>}
+            {given(art) ? <span className="tv-ptile-art">{art}</span> : <TvGlyph glyph={glyph} size={72} />}
+            <span className="tv-ptile-name">{given(body) ? body : title}</span>
+            {given(overlay) ? <span className="tv-ptile-status">{overlay}</span> : sig && sig !== "idle" && <span className="tv-ptile-status"><TvStatusShape status={sig} size={22} /></span>}
+            {given(footer) && <span className="tv-card-footer">{footer}</span>}
           </>)}
         </button>
       </div>
     );
   }
+  const textOnArt = given(overlay) ? overlay
+    : style === "tile" ? <><span className="tv-card-title">{title}</span>{subtitle && <span className="tv-card-sub">{subtitle}</span>}</> : null;
   return (
     <div className="tv-card-cell" role="listitem">
       <button className="tv-card" {...common}>
         <span className="tv-card-art" aria-hidden="true">
-          <Icon name={icon} className="tv-card-icon" />
-          {badge && <span className="tv-card-badge">{badge}</span>}
-          {style === "tile" && <span className="tv-card-overlay"><span className="tv-card-title">{title}</span>{subtitle && <span className="tv-card-sub">{subtitle}</span>}</span>}
-          {pct !== undefined && <span className="tv-card-progress"><span style={{ width: `${pct * 100}%` }} /></span>}
+          {given(content) ? <span className="tv-card-custom">{content}</span> : (<>
+            {given(art) ? art : (<>
+              <Icon name={icon} className="tv-card-icon" />
+              {badge && <span className="tv-card-badge">{badge}</span>}
+            </>)}
+            {textOnArt && <span className="tv-card-overlay">{textOnArt}</span>}
+            {foot("tv-card-progress")}
+          </>)}
           <span className="tv-card-sheen" />
         </span>
-        {style === "lockup" && (
+        {!given(content) && (given(body) ? <span className="tv-card-caption" aria-hidden="true">{body}</span> : style === "lockup" && (
           <span className="tv-card-caption" aria-hidden="true">
             <span className="tv-card-title">{title}</span>
             {(subtitle || status) && <span className="tv-card-sub">{status && <span className="tv-card-status" data-tone={tone}>{sig ? <TvStatusShape status={sig} size={22} /> : null}{word}</span>}{subtitle}</span>}
           </span>
-        )}
+        ))}
       </button>
     </div>
   );
 }
 
 /** A big, glanceable number: label, value, a delta and an optional sparkline. Focusable only when it does something. */
-export function TVStatTile({ label, value, unit, delta, tone = "default", icon, trend, onPress }: {
+export function TVStatTile({ label, value, unit, delta, tone = "default", icon, trend, onPress, parts = {} }: {
   label: string; value: string | number; unit?: string; delta?: string; tone?: TvTone; icon?: string; trend?: number[]; onPress?: () => void;
+  /** Regions to draw instead of the tile's own: the label line, the number, the line under it, the sparkline. */
+  parts?: { label?: ReactNode; value?: ReactNode; footer?: ReactNode; trend?: ReactNode };
 }) {
   const { fx, style, handlers } = useFocusLift("large");
   const body = (
     <>
-      <span className="tv-stat-label">{icon && <Icon name={icon} aria-hidden="true" />}{label}</span>
-      <span className="tv-stat-value">{value}{unit && <small>{unit}</small>}</span>
-      {delta && <span className="tv-stat-delta">{delta}</span>}
-      {trend && trend.length > 1 && <Spark data={trend} />}
+      <span className="tv-stat-label">{given(parts.label) ? parts.label : <>{icon && <Icon name={icon} aria-hidden="true" />}{label}</>}</span>
+      <span className="tv-stat-value">{given(parts.value) ? parts.value : <>{value}{unit && <small>{unit}</small>}</>}</span>
+      {given(parts.footer) ? <span className="tv-stat-delta">{parts.footer}</span> : delta && <span className="tv-stat-delta">{delta}</span>}
+      {given(parts.trend) ? <span className="tv-stat-trend">{parts.trend}</span> : trend && trend.length > 1 && <Spark data={trend} />}
     </>
   );
   if (!onPress) return <div className="tv-stat" data-tone={tone} role="group" aria-label={`${label}: ${value}${unit ?? ""}${delta ? `, ${delta}` : ""}`}>{body}</div>;
@@ -656,8 +736,10 @@ function Spark({ data }: { data: number[] }) {
  * A glanceable chart: one series, few points, thick marks, the latest value as a big number and
  * only the first and last labels. Readable from across the room; the values are in its label.
  */
-export function TVChart({ title, labels, data, unit, kind = "bar", tone = "accent", summary }: {
+export function TVChart({ title, labels, data, unit, kind = "bar", tone = "accent", summary, header }: {
   title: string; labels: string[]; data: number[]; unit?: string; kind?: "bar" | "line" | "area"; tone?: TvTone; summary?: string;
+  /** The head drawn instead of title, latest value and summary (the chart's spoken label stays). */
+  header?: ReactNode;
 }) {
   const pts = data.slice(-24);
   const labs = labels.slice(-pts.length);
@@ -671,11 +753,13 @@ export function TVChart({ title, labels, data, unit, kind = "bar", tone = "accen
   const aria = `${title}: latest ${fmtv(latest)}. ${pts.map((v, i) => `${labs[i] ?? i + 1} ${fmtv(v)}`).join(", ")}`;
   return (
     <figure className="tv-chart" data-tone={tone} role="img" aria-label={aria}>
-      <figcaption className="tv-chart-head">
-        <span className="tv-chart-title">{title}</span>
-        <span className="tv-chart-value">{fmtv(latest)}</span>
-        {summary && <span className="tv-chart-summary">{summary}</span>}
-      </figcaption>
+      {given(header) ? <figcaption className="tv-chart-head" data-custom>{header}</figcaption> : (
+        <figcaption className="tv-chart-head">
+          <span className="tv-chart-title">{title}</span>
+          <span className="tv-chart-value">{fmtv(latest)}</span>
+          {summary && <span className="tv-chart-summary">{summary}</span>}
+        </figcaption>
+      )}
       <svg className="tv-chart-plot" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
         {kind === "bar" ? pts.map((v, i) => {
           const bw = W / pts.length;
@@ -691,29 +775,41 @@ export function TVChart({ title, labels, data, unit, kind = "bar", tone = "accen
 }
 
 /** A TV-sized list: rows at least 66 units tall with an icon, title, subtitle and trailing value. */
-export function TVList({ title, items, empty }: {
-  title?: string; empty?: string;
-  items: { id: string; title: string; subtitle?: string; value?: string; icon?: string; tone?: TvTone; onPress?: () => void }[];
+export type TvListItem = {
+  id: string; title: string; subtitle?: string; value?: string; icon?: string; tone?: TvTone; onPress?: () => void;
+  /** The row's inside, drawn in its focusable row (an item template). */
+  content?: ReactNode;
+  /** Extra DOM props for the row (per-row events). */
+  itemProps?: TvItemProps;
+};
+
+export function TVList({ title, items, empty, header, emptyContent }: {
+  title?: string; empty?: string; items: TvListItem[];
+  /** The head drawn instead of the title; what an empty list shows instead of the empty line. */
+  header?: ReactNode; emptyContent?: ReactNode;
 }) {
   const group = useId();
   return (
     <section className="tv-list-wrap" aria-label={title}>
-      {title && <h3 className="tv-section-title" data-tv-row>{title}</h3>}
+      {given(header) ? <div className="tv-section-title" data-tv-row data-custom>{header}</div> : title && <h3 className="tv-section-title" data-tv-row>{title}</h3>}
       <div className="tv-list" role="list" data-tv-group={group}>
-        {items.length ? items.map((it) => <TVListRow key={it.id} {...it} />) : <div className="tv-shelf-empty" role="listitem">{empty ?? "Nothing here yet"}</div>}
+        {items.length ? items.map((it) => <TVListRow key={it.id} {...it} />) : <div className="tv-shelf-empty" role="listitem">{emptyContent ?? empty ?? "Nothing here yet"}</div>}
       </div>
     </section>
   );
 }
 
-function TVListRow({ title, subtitle, value, icon, tone = "default", onPress }: { title: string; subtitle?: string; value?: string; icon?: string; tone?: TvTone; onPress?: () => void }) {
+function TVListRow({ title, subtitle, value, icon, tone = "default", onPress, content, itemProps }: TvListItem) {
   const { style, handlers, fx } = useFocusLift("large");
   return (
     <div role="listitem" data-tv-row>
-      <button type="button" className="tv-row" data-tone={tone} style={style} data-lifted={fx.shadow === "lifted" || undefined} onClick={onPress} {...handlers}>
-        {icon && <span className="tv-row-icon" aria-hidden="true"><Icon name={icon} /></span>}
-        <span className="tv-row-text"><span className="tv-row-title">{title}</span>{subtitle && <span className="tv-row-sub">{subtitle}</span>}</span>
-        {value && <span className="tv-row-value">{value}</span>}
+      <button type="button" className="tv-row" data-tone={tone} style={style} data-lifted={fx.shadow === "lifted" || undefined}
+        aria-label={given(content) ? [title, subtitle, value].filter(Boolean).join(", ") : undefined} {...withExtra({ onClick: onPress, ...handlers }, itemProps)}>
+        {given(content) ? content : (<>
+          {icon && <span className="tv-row-icon" aria-hidden="true"><Icon name={icon} /></span>}
+          <span className="tv-row-text"><span className="tv-row-title">{title}</span>{subtitle && <span className="tv-row-sub">{subtitle}</span>}</span>
+          {value && <span className="tv-row-value">{value}</span>}
+        </>)}
       </button>
     </div>
   );
@@ -722,25 +818,30 @@ function TVListRow({ title, subtitle, value, icon, tone = "default", onPress }: 
 export type TVButtonDef = { label: string; icon?: string; role?: "default" | "primary" | "destructive"; waveform?: boolean; agent?: boolean; onPress?: () => void };
 
 /** A row of large TV buttons (66-76 units tall): translucent at rest, bright and lifted (or ringed) when focused. */
-export function TVButtonRow({ label, buttons }: { label: string; buttons: TVButtonDef[] }) {
+export function TVButtonRow({ label, buttons = [], children }: { label: string; buttons?: TVButtonDef[]; children?: ReactNode }) {
   const group = useId();
   return (
     <div className="tv-buttons" role="group" aria-label={label} data-tv-group={group} data-tv-row>
       {buttons.map((b, i) => <TVButton key={i} {...b} />)}
+      {children}
     </div>
   );
 }
 
 /** A TV button: pill-shaped under the lift, rounded under the ring. `waveform` draws a moving
  *  audio waveform before the label (Listen); `agent` the lead's mint dot (Ask your agent). */
-export function TVButton({ label, icon, role = "default", waveform, agent, onPress, autoFocus }: TVButtonDef & { autoFocus?: boolean }) {
+export function TVButton({ label, icon, role = "default", waveform, agent, onPress, autoFocus, children }: TVButtonDef & { autoFocus?: boolean; children?: ReactNode }) {
   const { style, handlers, fx } = useFocusLift("small");
+  // Given content (a slot) draws the inside; the button, its focus and its name stay.
+  const custom = children !== undefined && children !== null;
   return (
     <button type="button" className="tv-button" data-role={role} style={style} data-lifted={fx.shadow === "lifted" || undefined}
-      data-tv-autofocus={autoFocus || undefined} autoFocus={autoFocus} onClick={onPress} {...handlers}>
-      {waveform && <span className="tv-wave" aria-hidden="true"><span /><span /><span /></span>}
-      {agent && <span className="tv-agent-dot" aria-hidden="true" />}
-      {icon && !waveform && <Icon name={icon} aria-hidden="true" />}<span>{label}</span>
+      data-tv-autofocus={autoFocus || undefined} autoFocus={autoFocus} aria-label={custom ? label : undefined} onClick={onPress} {...handlers}>
+      {custom ? children : (<>
+        {waveform && <span className="tv-wave" aria-hidden="true"><span /><span /><span /></span>}
+        {agent && <span className="tv-agent-dot" aria-hidden="true" />}
+        {icon && !waveform && <Icon name={icon} aria-hidden="true" />}<span>{label}</span>
+      </>)}
     </button>
   );
 }
@@ -752,9 +853,13 @@ export type TVAlertAction = TvAlertAction;
  * buttons. Focus starts on the default button and stays inside; Menu/Back cancels. Presented by
  * its own trigger button, or controlled with `open`.
  */
-export function TVAlert({ title, message, actions, triggerLabel, triggerIcon, triggerRole = "default", open: openProp, onOpenChange }: {
+export function TVAlert({ title, message, actions, triggerLabel, triggerIcon, triggerRole = "default", open: openProp, onOpenChange, body, trigger: triggerContent }: {
   title: string; message?: string; actions: TVAlertAction[]; triggerLabel?: string; triggerIcon?: string; triggerRole?: TVButtonDef["role"];
   open?: boolean; onOpenChange?: (open: boolean) => void;
+  /** Drawn instead of the message (the title stays: it names the alert). */
+  body?: ReactNode;
+  /** The trigger button's inside (it stays the button that presents the alert). */
+  trigger?: ReactNode;
 }) {
   const screen = useTvScreen();
   const [own, setOwn] = useState(false);
@@ -783,9 +888,9 @@ export function TVAlert({ title, message, actions, triggerLabel, triggerIcon, tr
   }, [open]);
   const modal = open ? (
     <div className="tv-alert-scrim" data-reduced={screen?.reduced || undefined}>
-      <div ref={box} className="tv-alert" role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={message ? msgId : undefined} data-tv-modal>
+      <div ref={box} className="tv-alert" role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={message || given(body) ? msgId : undefined} data-tv-modal>
         <h2 id={titleId} className="tv-alert-title">{title}</h2>
-        {message && <p id={msgId} className="tv-alert-message">{message}</p>}
+        {given(body) ? <div id={msgId} className="tv-alert-message">{body}</div> : message && <p id={msgId} className="tv-alert-message">{message}</p>}
         <div className="tv-alert-actions">
           {acts.map((a, i) => (
             <TVButton key={i} label={a.label} role={a.role === "destructive" ? "destructive" : a.role === "cancel" ? "default" : "primary"} onPress={() => close(a)} />
@@ -796,7 +901,9 @@ export function TVAlert({ title, message, actions, triggerLabel, triggerIcon, tr
   ) : null;
   return (
     <>
-      {triggerLabel && <div ref={trigger} className="tv-alert-trigger" data-tv-row><TVButton label={triggerLabel} icon={triggerIcon} role={triggerRole} onPress={() => setOpen(true)} /></div>}
+      {(triggerLabel || given(triggerContent)) && <div ref={trigger} className="tv-alert-trigger" data-tv-row>
+        <TVButton label={triggerLabel ?? title} icon={triggerIcon} role={triggerRole} onPress={() => setOpen(true)}>{triggerContent}</TVButton>
+      </div>}
       {modal && (screen?.overlay ? createPortal(modal, screen.overlay) : modal)}
     </>
   );
@@ -818,40 +925,55 @@ export type TvHeroVariant = "banner" | "focus";
  * "Decide now" for anything waiting, "Open project") and "Ask your agent". `title` and `summary`
  * stand in until there's a card to follow.
  */
-export function TVHero({ variant = "banner", eyebrow, title, summary, icon, tone = "accent", pages, glyphs, onAsk, children }: {
+/** A hero's regions a design replaces. Banner: art, body (eyebrow, title, summary), actions, pager.
+ *  Focus: feature and actions, drawn from the focused card's feature (undefined until one is). */
+export type TvHeroParts = {
+  art?: ReactNode; body?: ReactNode; actions?: ReactNode; pager?: ReactNode;
+  feature?: (f: TvFeature | undefined) => ReactNode;
+  focusActions?: (f: TvFeature) => ReactNode;
+};
+
+export function TVHero({ variant = "banner", eyebrow, title, summary, icon, tone = "accent", pages, glyphs, onAsk, parts = {}, children }: {
   variant?: TvHeroVariant; eyebrow?: string; title?: string; summary?: string; icon?: string; tone?: TvTone; pages?: number; glyphs?: string[];
-  onAsk?: (f?: TvFeature) => void; children?: ReactNode;
+  onAsk?: (f?: TvFeature) => void; parts?: TvHeroParts; children?: ReactNode;
 }) {
-  if (variant === "focus") return <FocusHero title={title} summary={summary} onAsk={onAsk} />;
+  if (variant === "focus") return <FocusHero title={title} summary={summary} onAsk={onAsk} feature={parts.feature} actions={parts.focusActions} />;
   const dots = Math.max(0, Math.min(8, pages ?? 0));
   const orbit = !!glyphs?.length || !icon;
+  const actions = given(parts.actions) ? parts.actions : children;
   return (
     <section className="tv-hero" data-variant="banner" data-tone={tone} data-tv-row aria-label={title}>
-      {orbit ? (
+      {given(parts.art) ? <div className="tv-hero-art-slot" aria-hidden="true">{parts.art}</div> : orbit ? (
         <div className="tv-hero-orbit" aria-hidden="true">
           <span className="tv-ho-ring" /><span className="tv-ho-dashed" /><span className="tv-ho-lead" />
           {(glyphs ?? []).slice(0, 3).map((g, i) => <span key={i} className="tv-ho-glyph" data-i={i}>{g.slice(0, 3)}</span>)}
         </div>
       ) : icon && <Icon name={icon} className="tv-hero-art" aria-hidden="true" />}
       <div className="tv-hero-text">
-        {eyebrow && <div className="tv-hero-eyebrow">{eyebrow}</div>}
-        {title && <h2 className="tv-hero-title">{title}</h2>}
-        {summary && <p className="tv-hero-summary">{summary}</p>}
+        {given(parts.body) ? parts.body : (<>
+          {eyebrow && <div className="tv-hero-eyebrow">{eyebrow}</div>}
+          {title && <h2 className="tv-hero-title">{title}</h2>}
+          {summary && <p className="tv-hero-summary">{summary}</p>}
+        </>)}
       </div>
-      {children && <div className="tv-hero-actions">{children}</div>}
-      {dots > 1 && <div className="tv-hero-pager" aria-hidden="true">{Array.from({ length: dots }, (_, i) => <span key={i} data-on={i === 0 || undefined} />)}</div>}
+      {actions && <div className="tv-hero-actions">{actions}</div>}
+      {given(parts.pager) ? <div className="tv-hero-pager">{parts.pager}</div>
+        : dots > 1 && <div className="tv-hero-pager" aria-hidden="true">{Array.from({ length: dots }, (_, i) => <span key={i} data-on={i === 0 || undefined} />)}</div>}
     </section>
   );
 }
 
-function FocusHero({ title, summary, onAsk }: { title?: string; summary?: string; onAsk?: (f?: TvFeature) => void }) {
+function FocusHero({ title, summary, onAsk, feature, actions }: {
+  title?: string; summary?: string; onAsk?: (f?: TvFeature) => void;
+  feature?: (f: TvFeature | undefined) => ReactNode; actions?: (f: TvFeature) => ReactNode;
+}) {
   const store = useTvScreen()?.features;
   useSyncExternalStore(store?.subscribe ?? noopSub, store?.getVersion ?? zero);
   const f = store?.current();
   const status = f?.status;
   return (
     <section className="tv-hero" data-variant="focus" data-tv-row data-tv-follow aria-label={f ? `${f.title}, ${f.statusWord ?? ""}` : title} aria-live="polite">
-      <div className="tv-hero-text">
+      {feature ? <div className="tv-hero-text">{feature(f)}</div> : <div className="tv-hero-text">
         {f?.eyebrow && <div className="tv-fhero-eyebrow">{f.glyph && <TvGlyph glyph={f.glyph} size={40} />}<span>{f.eyebrow}</span></div>}
         <h2 className="tv-fhero-title">{f?.title ?? title}</h2>
         {f && (f.statusWord || f.line) && (
@@ -862,11 +984,13 @@ function FocusHero({ title, summary, onAsk }: { title?: string; summary?: string
           </div>
         )}
         {(f ? f.desc : summary) && <p className="tv-fhero-desc">{f ? f.desc : summary}</p>}
-      </div>
+      </div>}
       {f && (
         <div className="tv-buttons tv-hero-actions" role="group" aria-label="Actions" data-tv-group="hero">
-          <TVButton label={f.action} role="primary" onPress={() => f.onPress?.()} />
-          {onAsk && <TVButton label="Ask your agent" agent onPress={() => onAsk(f)} />}
+          {actions ? actions(f) : (<>
+            <TVButton label={f.action} role="primary" onPress={() => f.onPress?.()} />
+            {onAsk && <TVButton label="Ask your agent" agent onPress={() => onAsk(f)} />}
+          </>)}
         </div>
       )}
     </section>

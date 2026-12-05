@@ -113,7 +113,7 @@ func scrollTo(cursor, n, h int) int {
 func (c *Ctx) selected() string { return c.State.Str("/selection/thread") }
 
 func renderThreadList(c *Ctx, n *node, w, h int) []string {
-	if str(n.p, "variant") != "" {
+	if str(n.p, "variant") != "" || threadSlotted(n) {
 		return renderThreadRows(c, n, w, h)
 	}
 	ts := c.threads(n.p)
@@ -175,10 +175,26 @@ func nonEmpty(xs ...string) []string {
 	return out
 }
 
-func keyThreadList(c *Ctx, n *node, k string) (bool, []Action) {
+// threadSlotted reports whether a ThreadList was given a slot: it then draws rows (rich unless a
+// variant says otherwise), as the original list has no rows to put a template in.
+func threadSlotted(n *node) bool {
+	if n.el.Type != "ThreadList" {
+		return false
+	}
+	for _, s := range []string{"header", "title", "search", "item", "empty", "loading"} {
+		if n.hasSlot(s) {
+			return true
+		}
+	}
+	return false
+}
+
+func keyThreadList(c *Ctx, n *node, k string) (used bool, acts []Action) {
 	var ids []string
-	if n.el.Type == "ThreadList" && str(n.p, "variant") != "" {
-		for _, r := range c.listRows(n.p) {
+	var rows []listRow
+	if n.el.Type == "ThreadList" && (str(n.p, "variant") != "" || threadSlotted(n)) {
+		rows = c.listRows(n.p)
+		for _, r := range rows {
 			ids = append(ids, r.id)
 		}
 	} else {
@@ -190,6 +206,48 @@ func keyThreadList(c *Ctx, n *node, k string) (bool, []Action) {
 		return false, nil
 	}
 	cur := min(c.Local[n.id], len(ids)-1)
+	// A ThreadList's rows fire the per-row events (a TV list that shares these keys doesn't).
+	item := func(i int, selected bool) map[string]any { return c.threadRowItem(rows, ids[i], selected) }
+	if n.el.Type == "ThreadList" {
+		defer func() {
+			if now := min(c.Local[n.id], len(ids)-1); now != cur {
+				acts = append(acts, c.itemMoved(n, item(cur, ids[cur] == c.selected()), item(now, ids[now] == c.selected()))...)
+			}
+		}()
+		switch k {
+		case "m", "shift+f10":
+			return c.itemKey(n, k, item(cur, ids[cur] == c.selected()))
+		case "enter":
+			if ids[cur] != "" {
+				used, acts = keyThreadListMove(c, n, k, ids, cur)
+				_, ev := c.itemKey(n, k, item(cur, true))
+				return used, append(append(acts, ev...), c.itemEvent(n, "select", item(cur, true))...)
+			}
+		}
+	}
+	return keyThreadListMove(c, n, k, ids, cur)
+}
+
+// threadRowItem is a thread's $item: its row in the list's rows, else (the original list, which
+// keeps every thread) its row as the rich list would read it, else {id, title}.
+func (c *Ctx) threadRowItem(rows []listRow, id string, selected bool) map[string]any {
+	now := time.Now()
+	if c.Data != nil {
+		now = c.Data.Now()
+	}
+	if rows == nil {
+		rows = c.listRows(map[string]any{"filter": "all", "nest": false})
+	}
+	for _, r := range rows {
+		if r.id == id {
+			return threadItem(r, selected, now)
+		}
+	}
+	t, _ := c.threadByID(id)
+	return map[string]any{"id": id, "title": cmpOr(t.Title, id), "selected": selected}
+}
+
+func keyThreadListMove(c *Ctx, n *node, k string, ids []string, cur int) (bool, []Action) {
 	switch k {
 	case "up", "k":
 		cur = max(cur-1, 0)
@@ -250,9 +308,21 @@ func renderThreadInfo(c *Ctx, n *node, w, h int) []string {
 	id := cmpOr(str(n.p, "threadId"), c.selected())
 	t, ok := c.threadByID(id)
 	if !ok {
+		if e, ok := c.slot(n, "empty", w, h); ok {
+			return e
+		}
 		return []string{c.muted("No thread selected.")}
 	}
+	// The workspace's parts: header and footer templates with the thread as $item, an item
+	// template per row ($item = {label, value}).
+	var row map[string]any
+	if n.hasAnySlot("header", "footer") {
+		row = threadInfoRow(t)
+	}
 	out := []string{lipgloss.NewStyle().Bold(true).Render(cmpOr(t.Title, t.ID)), ""}
+	if hd, ok := c.template(n, "header", row, 0, w, max(h/3, 1)); ok {
+		out = append(hd, "")
+	}
 	rows := [][2]string{
 		{"Status", c.StatusBadge(ThreadStatus(t))},
 		{"Project", t.Project}, {"Branch", t.Branch}, {"Guest", t.Guest},
@@ -261,8 +331,17 @@ func renderThreadInfo(c *Ctx, n *node, w, h int) []string {
 		{"Today", fmt.Sprintf("$%.2f", t.CostToday)},
 		{"ID", t.ID},
 	}
-	for _, r := range rows {
+	for i, r := range rows {
 		if strings.TrimSpace(ansi.Strip(r[1])) == "" {
+			continue
+		}
+		if n.hasSlot("item") {
+			v := r[1]
+			if i == 0 {
+				v = string(ThreadStatus(t)) // the status word, not its badge
+			}
+			l, _ := c.template(n, "item", map[string]any{"label": r[0], "value": v}, i, w, max(h-len(out), 1))
+			out = append(out, l...)
 			continue
 		}
 		out = append(out, c.muted(fit(r[0], 9))+r[1])
@@ -270,16 +349,29 @@ func renderThreadInfo(c *Ctx, n *node, w, h int) []string {
 	if len(t.SubAgents) > 0 {
 		out = append(out, "", c.muted(fmt.Sprintf("%d sub-agent(s)", len(t.SubAgents))))
 	}
+	if f, ok := c.template(n, "footer", row, 0, w, max(h-len(out)-1, 1)); ok {
+		out = append(append(out, ""), f...)
+	}
 	return out
 }
 
 func renderAskUI(c *Ctx, n *node, w, h int) []string {
 	ph := cmpOr(str(n.p, "placeholder"), "Ask the agent to change this interface…")
 	field := c.muted(ph)
+	// The workspace's parts: header above, actions in place of the [enter] hint, footer below.
+	head, _ := c.slot(n, "header", w, max(h/3, 1))
+	foot, _ := c.slot(n, "footer", w, max(h/3, 1))
+	line := c.muted("✦ ") + field
 	if c.Focus == n.id {
-		return []string{c.accent("✦ ") + field + "  " + c.accent("[enter]")}
+		line = c.accent("✦ ") + field + "  " + c.accent("[enter]")
 	}
-	return []string{c.muted("✦ ") + field}
+	if a, ok := c.slotInline(n, "actions", w/2); ok {
+		line = spread(line, a, w)
+		if c.Focus == n.id {
+			line = spread(c.accent("✦ ")+field, a, w)
+		}
+	}
+	return append(append(head, line), foot...)
 }
 
 func keyAskUI(c *Ctx, n *node, k string) (bool, []Action) {

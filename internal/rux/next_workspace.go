@@ -354,12 +354,15 @@ func wsStatsOf(doc json.RawMessage) (wsStats, error) {
 // nextGuideFile is the catalog the web build writes (web/scripts/emit-guide.mjs): the guide
 // rux workspace --catalog prints, and the block types the app knows.
 type nextGuideFile struct {
-	Guide   string                 `json:"guide"`
-	Blocks  []string               `json:"blocks"`
-	Icons   []string               `json:"icons"`
-	Schemas map[string]*jsonSchema `json:"schemas"` // each block's props (next_validate.go)
-	Data    *wsdata.Manifest       `json:"data"`    // the reads and writes sources and the api action use
-	Legacy  []wsdata.Preset        `json:"legacy"`  // the presets the old fixed blocks became (Fleet, Pulse, AgentMap…)
+	Guide   string                       `json:"guide"`
+	Blocks  []string                     `json:"blocks"`
+	Icons   []string                     `json:"icons"`
+	Schemas map[string]*jsonSchema       `json:"schemas"` // each block's props (next_validate.go)
+	Slots   map[string]map[string]string `json:"slots"`   // each block's named slots
+	// Gestures are the events any element may bind, whatever its type.
+	Gestures []string         `json:"gestures"`
+	Data     *wsdata.Manifest `json:"data"`   // the reads and writes sources and the api action use
+	Legacy   []wsdata.Preset  `json:"legacy"` // the presets the old fixed blocks became (Fleet, Pulse, AgentMap…)
 }
 
 func loadNextGuide() (nextGuideFile, error) {
@@ -500,6 +503,7 @@ func checkPanel(where string, raw json.RawMessage, known map[string]bool, g *nex
 				probs = append(probs, fmt.Sprintf("%s: element %q's child %q isn't in elements", where, key, c))
 			}
 		}
+		probs = append(probs, checkSlots(where, key, el, p.Spec.Elements, g)...)
 	}
 	// The groups' structure checks (registerBlockCheck, next_validate.go).
 	return append(probs, runBlockChecks(blockScope{Where: where, Root: p.Spec.Root, Elements: p.Spec.Elements, Device: device})...)

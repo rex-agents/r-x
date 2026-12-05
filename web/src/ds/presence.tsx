@@ -92,11 +92,15 @@ export function SourceChip({ kind, children, health }: { kind: "folder" | "file"
 }
 
 /** The lead's status, floating: "Your agent · Drafting release notes". A live region. */
-export function StatusPill({ state = "thinking", title = "Your agent", caption }: { state?: PresenceState; title?: string; caption: string }) {
+export function StatusPill({ state = "thinking", title = "Your agent", caption, slots = {} }: {
+  state?: PresenceState; title?: string; caption: string;
+  /** A workspace's slots (the StatusPill block's): each replaces the dot, the name or the caption. */
+  slots?: { leading?: ReactNode; title?: ReactNode; caption?: ReactNode };
+}) {
   return (
     <div className="status-pill" role="status">
-      <LeadDot state={state} size={state === "thinking" || state === "working" ? 8 : 12} />
-      <span><b>{title}</b><span>{caption}</span></span>
+      {slots.leading !== undefined ? slots.leading : <LeadDot state={state} size={state === "thinking" || state === "working" ? 8 : 12} />}
+      <span><b>{slots.title !== undefined ? slots.title : title}</b><span>{slots.caption !== undefined ? slots.caption : caption}</span></span>
     </div>
   );
 }

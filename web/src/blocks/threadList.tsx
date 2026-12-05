@@ -12,6 +12,11 @@
 //   list   the original: a filter field and the generic list (no variant given).
 // Rows follow the theme's selection style (--sel-*: an accent fill or a tint). Which threads and
 // how a row reads are navModel.ts's threadRows.
+//
+// Slots (render/slots.tsx): header, title, search (bind your field to /nav/query), item (one
+// row's insides, $item navModel.ts threadItem: the row with its time and selected), empty and
+// loading. A list given any slot draws as rich rows even without a variant (the original list
+// has no rows of its own to put a template in). Rows fire the per-row events.
 
 import { useMemo, useState, type CSSProperties } from "react";
 import { ListBox, ListBoxItem } from "react-aria-components";
@@ -22,7 +27,10 @@ import { AgentMark, StatusShape } from "../ds/signals";
 import { GlyphTile } from "../ds/atoms";
 import { STATUS_LOOK, threadLevel, threadStatus } from "../ds/signalsModel";
 import { useViewportSizeClass } from "../ds/sizeClass";
-import { clockTime, threadRows, variantFor, type ListThread, type ThreadFilter, type ThreadRow, type ThreadVariant } from "./navModel";
+import { clockTime, threadItem, threadRows, variantFor, type ListThread, type ThreadFilter, type ThreadRow, type ThreadVariant } from "./navModel";
+import { Slot, useHasSlot, useSlot, useTemplate } from "../render/slots";
+import { itemProps, useItemEvents, type BlockEvents } from "../render/itemEvents";
+import { keyedPress } from "./navEvents";
 import "./nav.css";
 
 /** The selected thread: `explicit` when given, else /selection/thread; and its setter. */
@@ -48,40 +56,65 @@ const ACTIVE = new Set(["running", "working", "idle", "waking", "starting", "pro
 export type ThreadListProps = {
   filter?: ThreadFilter; project?: string | null; compact?: boolean; title?: string | null;
   variant?: ThreadVariant; nest?: boolean; preview?: boolean; search?: boolean; label?: string;
+  /** The element's events (registry): the per-row events. */
+  events?: BlockEvents;
 };
+
+const SLOTS = ["header", "title", "search", "item", "empty", "loading"];
 
 export function ThreadList(p: ThreadListProps) {
   const size = useViewportSizeClass();
-  const variant = variantFor(p.variant, p.compact, size === "compact");
+  const slotted = SLOTS.map(useHasSlot).some(Boolean); // a fixed list of hooks, so a fixed order
+  const asked = variantFor(p.variant, p.compact, size === "compact");
+  const variant = asked === "list" && slotted ? variantFor("rich", undefined, size === "compact") : asked;
   if (variant === "list") return <LegacyThreadList {...p} />;
   return <ThreadRows {...p} variant={variant} />;
 }
 
-function ThreadRows({ filter, project, title, variant, nest = variant !== "flat", preview = true, search, label = "Threads" }: ThreadListProps & { variant: Exclude<ThreadVariant, "list"> }) {
+function ThreadRows({ filter, project, title, variant, nest = variant !== "flat", preview = true, search, label = "Threads", events }: ThreadListProps & { variant: Exclude<ThreadVariant, "list"> }) {
   const { data, error, loading } = useThreads();
   const names = useProjectNames();
   const [selected, setSelected] = useSelectedThread();
   const [shared] = useNavQuery();
   const [own, setOwn] = useState("");
-  const query = search ? own : shared;
+  const tpl = useTemplate("item");
+  const fire = useItemEvents(events);
+  const hasHeader = useHasSlot("header"), hasTitle = useHasSlot("title"), hasSearch = useHasSlot("search");
+  const emptySlot = useSlot("empty"), loadingSlot = useSlot("loading");
+  // A search slot replaces the own field; what's typed there filters through /nav/query.
+  const query = search && !hasSearch ? own : shared;
   const rows = useMemo(() => threadRows((data ?? []) as ListThread[], { filter, project, query, nest, names }), [data, filter, project, query, nest, names]);
   const now = Date.now();
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const itemOf = (id: string) => { const r = byId.get(id); return r ? threadItem(r, r.id === selected, now) : undefined; };
   return (
-    <div className="tl" data-variant={variant}>
-      {title && <h3 className="tl-heading">{title}</h3>}
-      {search && <div className="tl-search"><TextField label="Filter threads" hideLabel placeholder="Filter threads…" value={own} onChange={setOwn} /></div>}
+    <div className="tl" data-variant={variant} {...keyedPress(fire, itemOf)}>
+      {hasHeader ? <Slot name="header" /> : <>
+        {hasTitle ? <Slot name="title" /> : title && <h3 className="tl-heading">{title}</h3>}
+        {hasSearch ? <div className="tl-search"><Slot name="search" /></div> : search && <div className="tl-search"><TextField label="Filter threads" hideLabel placeholder="Filter threads…" value={own} onChange={setOwn} /></div>}
+      </>}
       {error && <TextBlock tone="danger" size="sm">Couldn't load threads: {error}</TextBlock>}
-      {loading && !data ? <div className="skeleton" role="status" aria-label="Loading threads"><span /><span /><span /><span /></div> : (
+      {loading && !data ? (loadingSlot !== undefined ? loadingSlot : <div className="skeleton" role="status" aria-label="Loading threads"><span /><span /><span /><span /></div>) : (
         <ListBox aria-label={title || label} className="tl-list" selectionMode="single" disallowEmptySelection={false}
           selectedKeys={selected ? [selected] : []}
-          onSelectionChange={(keys) => { const k = [...(keys as Set<string>)][0]; if (k) setSelected(String(k)); }}
-          renderEmptyState={() => <div className="tl-empty">{query ? "No threads match" : "No threads yet. Start one from a New thread block."}</div>}>
-          {rows.map((r) => (
-            <ListBoxItem key={r.id} id={r.id} textValue={r.title} className="tl-row" data-depth={r.depth || undefined}
-              style={r.depth ? ({ "--tl-indent": r.depth } as CSSProperties) : undefined}>
-              <ThreadRowView r={r} variant={variant} preview={preview} now={now} />
-            </ListBoxItem>
-          ))}
+          onSelectionChange={(keys) => {
+            const k = [...(keys as Set<string>)][0];
+            if (!k) return;
+            setSelected(String(k));
+            const r = byId.get(String(k));
+            if (r) fire("select", threadItem(r, true, now));
+          }}
+          renderEmptyState={() => <div className="tl-empty">{emptySlot !== undefined ? emptySlot : query ? "No threads match" : "No threads yet. Start one from a New thread block."}</div>}>
+          {rows.map((r, i) => {
+            const item = threadItem(r, r.id === selected, now);
+            return (
+              <ListBoxItem key={r.id} id={r.id} textValue={r.title} className="tl-row" data-depth={r.depth || undefined}
+                style={r.depth ? ({ "--tl-indent": r.depth } as CSSProperties) : undefined}
+                data-key={r.id} data-template={tpl ? true : undefined} {...itemProps(fire, item)}>
+                {tpl ? tpl(item, i, r.id) : <ThreadRowView r={r} variant={variant} preview={preview} now={now} />}
+              </ListBoxItem>
+            );
+          })}
         </ListBox>
       )}
     </div>
@@ -145,9 +178,21 @@ export function ThreadRowView({ r, variant, preview = true, now = Date.now() }: 
 }
 
 /** The original list: a filter field over the generic list, every thread at the top level. */
-function LegacyThreadList({ filter = "active", project, compact, title }: ThreadListProps) {
+function LegacyThreadList({ filter = "active", project, compact, title, events }: ThreadListProps) {
   const { data, error, loading } = useThreads();
   const [selected, setSelected] = useSelectedThread();
+  const names = useProjectNames();
+  const fire = useItemEvents(events);
+  // The rows' $item, as the other looks give it; a thread they leave out (the lead) as {id, title}.
+  const pick = (id: string) => {
+    setSelected(id);
+    const all = (data ?? []) as ListThread[];
+    const r = threadRows(all, { filter: "all", nest: "flat", names }).find((x) => x.id === id);
+    const t = all.find((x) => x.id === id);
+    const item = r ? threadItem(r, true) : { id, title: t?.title || id, selected: true };
+    fire("itemPress", item);
+    fire("select", item);
+  };
   const [query, setQuery] = useState("");
   const threads = useMemo(() => {
     let ts = (data ?? []).filter((t) => !t.archived && t.status !== "destroyed");
@@ -166,7 +211,7 @@ function LegacyThreadList({ filter = "active", project, compact, title }: Thread
       {error && <TextBlock tone="danger" size="sm">Couldn't load threads: {error}</TextBlock>}
       <div className="ds-scroll ds-fill">
         {loading && !data ? <div className="skeleton" role="status" aria-label="Loading threads"><span /><span /><span /><span /><span /></div> : (
-          <List label="Threads" selected={selected} onSelect={setSelected}
+          <List label="Threads" selected={selected} onSelect={pick}
             empty={query ? "No threads match" : "No threads yet. Start one from a New thread block."}
             items={threads.map((t) => ({
               id: t.id, textValue: t.title || t.id,

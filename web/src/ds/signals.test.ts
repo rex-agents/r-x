@@ -5,7 +5,7 @@ import { createElement, isValidElement, type ReactNode } from "react";
 import { z } from "zod";
 import { contrast, parseHex } from "./color";
 import { floors, resolveTheme } from "./theme";
-import { AgentMark, answerByKey, DECISION_VARIANTS, DecisionCard, StatusBadge, StatusShape } from "./signals";
+import { AgentMark, answerByKey, DECISION_VARIANTS, DecisionCard, decisionOptionRows, StatusBadge, StatusShape, type DecisionOptionRow } from "./signals";
 import {
   decisionBody, decisionKey, decisionSource, decisionView, monogram, pickDecisionThread, recapStatus, shortAge, staticDecision,
   SIGNAL_STATUSES, STATUS_LOOK, threadLevel, threadStatus, type DecisionAnswer, type DecisionData,
@@ -257,4 +257,33 @@ test("a static permission needs only a tool: the question and the options defaul
   const dec = SIGNAL_BLOCKS.Decision.props as z.ZodType;
   assert.ok(dec.safeParse({ variant: "permission", tool: "proxmox.node.reboot", args: [{ name: "node", value: "pve-2" }], risk: "Restarts a machine." }).success);
   assert.ok(!dec.safeParse({ variant: "modal" }).success);
+});
+
+test("the Decision's parts: slots replace the header, question, body, footer and answered; options keep their keys", () => {
+  const v = decisionView(DECISION, { source: "rox-macos manager", now: NOW });
+  const rows = decisionOptionRows(v);
+  assert.deepEqual(rows.map((r) => [r.key, r.label, r.suggested, r.decline]), [["1", "Trust and ship build 412", true, false], ["2", "Show the diff", false, false], ["0", "Not now", false, true]]);
+  assert.equal(rows[0].detail, "Opens a pull request");
+  assert.equal(rows[1].detail, "the certificate change");
+  const seen: DecisionOptionRow[] = [];
+  const tree = card({
+    onAnswer: () => undefined, body: "DEFAULT BODY",
+    parts: {
+      header: "MY HEADER", question: "MY QUESTION", body: "MY BODY", footer: "MY FOOT",
+      option: (r) => { seen.push(r); return `OPT ${r.key} ${r.label}`; },
+      rowProps: (r) => ({ "data-row": r.key }),
+    },
+  });
+  const html = markup(tree);
+  for (const want of ["MY HEADER", "MY QUESTION", "MY BODY", "MY FOOT", "OPT 1 Trust and ship build 412", "OPT 0 Not now"]) assert.ok(html.includes(want), want);
+  assert.doesNotMatch(html, /DEFAULT BODY|Decision<\/strong>|Nothing ever merges/);
+  assert.match(html, /aria-keyshortcuts="1"/);
+  assert.match(html, /aria-keyshortcuts="0"/);
+  assert.match(html, /aria-label="1: Trust and ship build 412"/);
+  assert.equal(seen.length, 3);
+  assert.deepEqual(find(tree, (p) => "data-row" in p).map((p) => p["data-row"]), ["1", "2", "0"]);
+  const done = markup(card({ answered: "Opened PR #97", onAnswer: () => undefined, parts: { answered: (r) => `DONE: ${r.text}` } }));
+  assert.match(done, /DONE: Opened PR #97/);
+  // No parts: the default markup, no wrappers.
+  assert.equal(find(card({ onAnswer: () => undefined }), (p) => "data-row" in p).length, 0);
 });

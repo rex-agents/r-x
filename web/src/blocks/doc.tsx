@@ -22,12 +22,14 @@ import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, t
 import { Button, Empty, Row, Spinner } from "../ds/components";
 import { Icon } from "../ds/icons";
 import { Chip, GlyphTile } from "../ds/atoms";
-import { Decision } from "../ds/signals";
-import { monogram } from "../ds/signalsModel";
+import { Decision, decisionOptionRows, type DecisionOptionRow, type DecisionParts } from "../ds/signals";
+import { decisionView, monogram } from "../ds/signalsModel";
 import { useProjects, useThreads } from "../app/api";
 import { readFile, registerEditor, setActiveFile, useActiveFile, useOpenRequests, writeFile } from "../app/ide-api";
 import { blockActions } from "../render/actions";
 import { docPathOK } from "../render/catalogDocs";
+import { useSlot, useTemplate, type Template } from "../render/slots";
+import { anyItemEvent, itemProps, useItemEvents, type BlockEvents, type FireItem } from "../render/itemEvents";
 import { Markdown } from "./md";
 import { useSelectedThread } from "./threadList";
 import {
@@ -89,6 +91,9 @@ export function DocumentBlock({ thread, path, mode = "read", outline: showOutlin
   const article = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const seen = useRef(0);
+  // The workspace's slots (catalog Document): header and footer see the page as $item.
+  const headerTpl = useTemplate("header"), footerTpl = useTemplate("footer");
+  const propsSlot = useSlot("properties"), outlineSlot = useSlot("outline"), emptySlot = useSlot("empty"), ghostSlot = useSlot("ghostHint");
 
   useEffect(() => registerEditor(), []);
   useEffect(() => setGhostOff(false), [ghost]);
@@ -175,8 +180,9 @@ export function DocumentBlock({ thread, path, mode = "read", outline: showOutlin
   }, [doc?.thread, doc?.path, doc?.loading, page.title, heads, spy, front]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => publish(null), []);
 
-  if (!sel && !doc) return <Empty>Select a thread to read the documents in its workspace.</Empty>;
+  if (!sel && !doc) return emptySlot !== undefined ? <div className="doc doc-empty">{emptySlot}</div> : <Empty>Select a thread to read the documents in its workspace.</Empty>;
   if (!doc) {
+    if (emptySlot !== undefined) return <div className="doc doc-empty">{emptySlot}</div>;
     return (
       <div className="doc doc-empty">
         <Icon name="file" width={28} height={28} />
@@ -225,12 +231,15 @@ export function DocumentBlock({ thread, path, mode = "read", outline: showOutlin
         <div className="doc-scroll ds-scroll" ref={scroller} onScroll={onScroll}>
           <div className="doc-page" data-outline={inlineOutline ? "" : undefined}>
             <article className="doc-article" ref={article} aria-label={page.title}>
-              {!writing && header !== "none" && md && (
+              {!writing && header !== "none" && md && headerTpl && (
+                <header className="doc-head">{headerTpl({ title: page.title, path: doc.path, crumb: [projectName, ...crumbs(doc.path)].filter(Boolean), maintainer: maintainer ?? "", edited: editedGiven ?? fromThread ?? "", branch: owner?.branch ?? "" }, 0, "header")}</header>
+              )}
+              {!writing && header !== "none" && md && !headerTpl && (
                 <PageHeader crumb={[projectName, ...crumbs(doc.path)].filter(Boolean) as string[]} title={page.title}
                   maintainer={maintainer} edited={editedGiven ?? fromThread} editedGiven={!!editedGiven} reviewed={reviewed}
                   path={doc.path} branch={owner?.branch} onReload={reload} />
               )}
-              {showProps && <PropertiesCard items={propItems} />}
+              {showProps && (propsSlot !== undefined ? propsSlot : <PropertiesCard items={propItems} />)}
               {writing && source && (
                 <textarea className="doc-editor" aria-label={`Write ${doc.path}`} value={doc.text} spellCheck autoFocus
                   onChange={(e) => setText(e.target.value)} />
@@ -242,7 +251,8 @@ export function DocumentBlock({ thread, path, mode = "read", outline: showOutlin
                 <LiveEditor text={doc.text} editing={editing} setEditing={setEditing} setText={setText} onTask={tick}
                   marks={highlight} tail={ghostTail} onSave={() => void save()} onAcceptGhost={showGhost ? acceptG : undefined} />
               )}
-              {showGhost && (
+              {showGhost && ghostSlot !== undefined && <div className="doc-ghost-hint" role="note">{ghostSlot}</div>}
+              {showGhost && ghostSlot === undefined && (
                 <div className="doc-ghost-hint" role="note">
                   <span className="doc-agent-dot m-glow" aria-hidden="true" />
                   <span><b>Your agent</b> suggests the rest</span>
@@ -251,13 +261,13 @@ export function DocumentBlock({ thread, path, mode = "read", outline: showOutlin
                 </div>
               )}
             </article>
-            {inlineOutline && <OutlineNav heads={heads} active={spy} onJump={jump} />}
+            {inlineOutline && (outlineSlot !== undefined ? <div className="doc-outline">{outlineSlot}</div> : <OutlineNav heads={heads} active={spy} onJump={jump} />)}
           </div>
         </div>
       )}
       {(writing || dirty || status) && !doc.loading && !doc.error && (
         <div className="doc-foot" role="status" aria-live="polite">
-          {status ?? (dirty ? "Unsaved" : "Saved")}<span aria-hidden="true">·</span>{words} {words === 1 ? "word" : "words"}
+          {footerTpl ? footerTpl({ status: status ?? (dirty ? "Unsaved" : "Saved"), words, dirty }, 0, "footer") : <>{status ?? (dirty ? "Unsaved" : "Saved")}<span aria-hidden="true">·</span>{words} {words === 1 ? "word" : "words"}</>}
           {writing && md && <button type="button" onClick={() => { setSource((s) => !s); setEditing(null); }}>{source ? "Page" : "Source"}</button>}
           {dirty && <button type="button" data-primary onClick={() => void save()} title="Save (⌘S)">Save</button>}
         </div>
@@ -375,35 +385,50 @@ export function PageHeader({ crumb, title, maintainer, edited, editedGiven, revi
 
 // ---------- Outline ----------
 
-function OutlineNav({ heads, active, onJump, title = "On this page" }: { heads: Heading[]; active: number; onJump: (i: number) => void; title?: string }) {
+/** One heading as the Outline's item slot and item events see it ($item). */
+export type OutlineRow = { text: string; level: number; active: boolean; index: number };
+
+function OutlineNav({ heads, active, onJump, title = "On this page", titleSlot, item, fire }: {
+  heads: Heading[]; active: number; onJump: (i: number) => void; title?: string;
+  /** The Outline block's slots and item events (none for a Document's own outline). */
+  titleSlot?: ReactNode; item?: Template; fire?: FireItem;
+}) {
+  const rowOf = (h: Heading): OutlineRow => ({ text: h.text, level: h.level, active: h.index === active, index: h.index });
   return (
     <nav className="doc-outline" aria-label={title}>
-      <h2>{title}</h2>
+      <h2>{titleSlot !== undefined ? titleSlot : title}</h2>
       {heads.map((h) => (
-        <button key={h.index} type="button" data-level={h.level} aria-current={h.index === active ? "location" : undefined} onClick={() => onJump(h.index)}>{h.text}</button>
+        <button key={h.index} type="button" data-level={h.level} aria-current={h.index === active ? "location" : undefined}
+          {...(fire ? itemProps(fire, rowOf(h)) : undefined)}
+          onClick={(e) => { onJump(h.index); if (fire) { fire("select", rowOf(h), e); fire("itemPress", rowOf(h), e); } }}>
+          {item ? item(rowOf(h), h.index, h.index) : h.text}
+        </button>
       ))}
     </nav>
   );
 }
 
 /** The Document on screen's headings: side (a column) or sheet (a button that opens the list). */
-export function OutlineBlock({ position = "side", title = "On this page" }: { position?: "side" | "sheet"; title?: string }) {
+export function OutlineBlock({ position = "side", title = "On this page", events }: { position?: "side" | "sheet"; title?: string; events?: BlockEvents }) {
   useCompanion();
   const info = useDocInfo();
   const [open, setOpen] = useState(false);
-  if (!info) return <div className="doc-outline-block"><p className="doc-muted">Open a page to see its outline.</p></div>;
-  if (!info.heads.length) return <div className="doc-outline-block"><p className="doc-muted">This page has no headings.</p></div>;
+  const titleSlot = useSlot("title"), emptySlot = useSlot("empty"), item = useTemplate("item");
+  const fireItem = useItemEvents(events);
+  const fire = anyItemEvent(events) ? fireItem : undefined;
+  if (!info) return <div className="doc-outline-block">{emptySlot !== undefined ? emptySlot : <p className="doc-muted">Open a page to see its outline.</p>}</div>;
+  if (!info.heads.length) return <div className="doc-outline-block">{emptySlot !== undefined ? emptySlot : <p className="doc-muted">This page has no headings.</p>}</div>;
   if (position === "sheet") {
     return (
       <div className="doc-outline-block" data-position="sheet">
         <button type="button" className="doc-outline-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           {title}<span className="doc-muted"> · {info.heads[info.active]?.text}</span><Icon name="chevronDown" width={14} height={14} />
         </button>
-        {open && <OutlineNav heads={info.heads} active={info.active} onJump={(i) => { setOpen(false); info.jump(i); }} title={title} />}
+        {open && <OutlineNav heads={info.heads} active={info.active} onJump={(i) => { setOpen(false); info.jump(i); }} title={title} titleSlot={titleSlot} item={item} fire={fire} />}
       </div>
     );
   }
-  return <div className="doc-outline-block"><OutlineNav heads={info.heads} active={info.active} onJump={info.jump} title={title} /></div>;
+  return <div className="doc-outline-block"><OutlineNav heads={info.heads} active={info.active} onJump={info.jump} title={title} titleSlot={titleSlot} item={item} fire={fire} /></div>;
 }
 
 // ---------- PropertiesCard ----------
@@ -443,12 +468,13 @@ function PropValue({ item }: { item: PropItem }) {
 }
 
 /** Key/value properties with chips: tags as pills, a project as its tile, agents with their marks. */
-export function PropertiesCard({ items, label = "Properties" }: { items: PropItem[]; label?: string }) {
+export function PropertiesCard({ items, label = "Properties", item }: { items: PropItem[]; label?: string; item?: Template }) {
   return (
     <dl className="doc-props" aria-label={label}>
-      {items.map((it, j) => (
-        <Fragment key={j}><dt>{it.label}</dt><dd><PropValue item={it} /></dd></Fragment>
-      ))}
+      {items.map((it, j) => item
+        // A workspace's row (the item slot) spans both columns; $item is {label, value, kind}.
+        ? <div key={j} className="doc-props-row" style={{ gridColumn: "1 / -1" }}>{item({ label: it.label, value: it.value, kind: it.kind ?? propKind(it.label, it.value) }, j, j)}</div>
+        : <Fragment key={j}><dt>{it.label}</dt><dd><PropValue item={it} /></dd></Fragment>)}
     </dl>
   );
 }
@@ -456,11 +482,12 @@ export function PropertiesCard({ items, label = "Properties" }: { items: PropIte
 /** The catalog's PropertiesCard: given items, else the Document on screen's frontmatter. */
 export function PropertiesCardBlock({ items, fields }: { items?: PropItem[]; fields?: string[] }) {
   const info = useDocInfo();
-  if (items?.length) return <PropertiesCard items={items} />;
-  if (!info) return <p className="doc-muted doc-pad">Open a page to see its properties.</p>;
+  const item = useTemplate("item"), empty = useSlot("empty");
+  if (items?.length) return <PropertiesCard items={items} item={item} />;
+  if (!info) return empty !== undefined ? <div className="doc-pad">{empty}</div> : <p className="doc-muted doc-pad">Open a page to see its properties.</p>;
   const rows = frontItems(info.front, undefined, info.path, fields);
-  if (!rows.length) return <p className="doc-muted doc-pad">This page has no properties (no frontmatter).</p>;
-  return <PropertiesCard items={rows} />;
+  if (!rows.length) return empty !== undefined ? <div className="doc-pad">{empty}</div> : <p className="doc-muted doc-pad">This page has no properties (no frontmatter).</p>;
+  return <PropertiesCard items={rows} item={item} />;
 }
 
 // ---------- SuggestedEdit ----------
@@ -472,13 +499,25 @@ export type SuggestedEditProps = {
 
 /** An agent's proposed change to a page: the Decision card with the diff in its body. 1 writes
  *  it to the file in the thread's workspace, 0 dismisses. */
-export function SuggestedEdit({ thread, path, section, before, after, reason, from, by, consequence }: SuggestedEditProps) {
+export function SuggestedEdit({ thread, path, section, before, after, reason, from, by, consequence, events }: SuggestedEditProps & { events?: BlockEvents }) {
   const [sel] = useSelectedThread(thread);
+  // The Decision's slots (catalog Decision), the diff being the body's default.
+  const header = useSlot("header"), question = useSlot("question"), bodySlot = useSlot("body"), footer = useSlot("footer");
+  const option = useTemplate("option"), answeredTpl = useTemplate("answered");
+  const fire = useItemEvents(events);
+  const bound = anyItemEvent(events);
+  const parts: DecisionParts | undefined = header !== undefined || question !== undefined || bodySlot !== undefined || footer !== undefined || option || answeredTpl || bound
+    ? { header, question, body: bodySlot, footer, option: option as DecisionParts["option"], answered: answeredTpl as DecisionParts["answered"], rowProps: bound ? (r: DecisionOptionRow) => itemProps(fire, r) as Record<string, unknown> : undefined }
+    : undefined;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [answered, setAnswered] = useState<string>();
   const diff = useMemo(() => editDiff(before, after), [before, after]);
   const source = [from ?? "Your agent", by && `from the ${by} thread`].filter(Boolean).join(" · ");
+  const decision = {
+    id: `edit:${path}`, question: reason ?? "Here's the change I'd write:", default: "write",
+    options: [{ id: "write", label: "Write to file", detail: consequence ?? "Leaves an uncommitted change in the workspace" }],
+  };
   const write = async () => {
     if (!sel) { setError("Select the thread whose workspace has this page."); return; }
     if (!docPathOK(path)) { setError("That path is outside the workspace."); return; }
@@ -495,11 +534,8 @@ export function SuggestedEdit({ thread, path, section, before, after, reason, fr
   };
   return (
     <div className="doc-suggest">
-      <Decision variant="card" source={source} declineLabel="Dismiss" busy={busy} error={error} answered={answered}
-        decision={{
-          id: `edit:${path}`, question: reason ?? "Here's the change I'd write:", default: "write",
-          options: [{ id: "write", label: "Write to file", detail: consequence ?? "Leaves an uncommitted change in the workspace" }],
-        }}
+      <Decision variant="card" source={source} declineLabel="Dismiss" busy={busy} error={error} answered={answered} parts={parts}
+        decision={decision}
         body={
           <div className="doc-diff" role="group" aria-label={`Change to ${path}`}>
             <div className="doc-diff-head">{path}{section && ` · ${section}`}</div>
@@ -511,7 +547,12 @@ export function SuggestedEdit({ thread, path, section, before, after, reason, fr
             ))}
           </div>
         }
-        onAnswer={(a) => { if ("decline" in a) setAnswered("Dismissed. The page is unchanged."); else void write(); }} />
+        onAnswer={(a) => {
+          const rows = decisionOptionRows(decisionView(decision, { declineLabel: "Dismiss" }));
+          const row = "decline" in a ? rows[rows.length - 1] : rows[a.index];
+          fire("select", row); fire("itemPress", row);
+          if ("decline" in a) setAnswered("Dismissed. The page is unchanged."); else void write();
+        }} />
     </div>
   );
 }

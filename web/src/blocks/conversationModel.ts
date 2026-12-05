@@ -341,3 +341,53 @@ export function shapeOf(status: string | undefined, fallback: SignalStatus = "id
   }
   return fallback;
 }
+
+// ---------- what a conversation's slots see as $item ----------
+// The terminal builds the same shapes (internal/rux/termui/blocks_conversation.go, convItems).
+
+/** A message, for the message template: yours or the agent's turn. text is the turn's text parts
+ *  joined; tools and sources are its tool lines and the chips under it. */
+export type MessageItem = {
+  key: string; from: "you" | "agent"; name: string; role: string; text: string; ts: number; time: string;
+  pending: boolean; live: boolean; sources: Source[]; tools: { verb: string; target: string; state: ToolLine["state"] }[];
+  files: { name: string; url?: string }[];
+};
+
+/** The $item a message template draws: a "you" or "agent" row as a plain object. */
+export function messageItem(r: Extract<Row, { kind: "you" | "agent" }>, speaker: Speaker | undefined): MessageItem {
+  if (r.kind === "you") {
+    const it = r.item;
+    return {
+      key: r.key, from: "you", name: "You", role: "you", text: it.text, ts: it.ts, time: clock(it.ts), pending: !!it.pending, live: false,
+      sources: [], tools: [], files: (it.files ?? []).map((f) => (f.url ? { name: f.name, url: f.url } : { name: f.name })),
+    };
+  }
+  const text = r.parts.flatMap((p) => (p.kind === "text" ? [p.text] : [])).join("\n\n");
+  const tools = r.parts.flatMap((p) => (p.kind === "tools" ? p.lines.map((l) => ({ verb: l.verb, target: l.target, state: l.state })) : []));
+  return {
+    key: r.key, from: "agent", name: agentName(speaker), role: agentRole(speaker), text, ts: r.ts, time: clock(r.ts), pending: false, live: r.live,
+    sources: r.sources, tools, files: [],
+  };
+}
+
+/** A thing the agent sent, for the attachment template: a PR or agent link it drew (kind pr or
+ *  thread), or a file it shared (image, video or file). */
+export type AttachmentItem = { key: string; kind: string; title: string; url: string; name: string; mime: string };
+
+const ATTACH_KIND: Record<string, string> = { PullRequest: "pr", AgentLink: "thread" };
+
+export function attachmentItem(p: Extract<AgentPart, { kind: "ui" | "asset" }>): AttachmentItem {
+  if (p.kind === "asset") {
+    const it = p.item;
+    const kind = it.inline && it.mime?.startsWith("image/") ? "image" : it.inline && it.mime?.startsWith("video/") ? "video" : "file";
+    return { key: p.key, kind, title: it.caption || it.name, url: it.url ?? "", name: it.name, mime: it.mime ?? "" };
+  }
+  const els = p.item.spec?.elements ?? {};
+  const root = els[p.item.spec?.root as string];
+  const props = (root?.props ?? {}) as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  return {
+    key: p.key, kind: ATTACH_KIND[root?.type ?? ""] ?? "ui", title: p.item.title || str(props.title) || str(props.label) || root?.type || "",
+    url: str(props.url) || str(props.href), name: "", mime: "",
+  };
+}

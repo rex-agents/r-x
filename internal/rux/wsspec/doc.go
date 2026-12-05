@@ -106,12 +106,15 @@ type Spec struct {
 // Element is one element of a spec. Fields json-render knows that the terminal doesn't use are
 // kept in Extra, so a spec read and written back loses nothing.
 type Element struct {
-	Type     string                     `json:"type"`
-	Props    map[string]any             `json:"props,omitempty"`
-	Children []string                   `json:"children,omitempty"`
-	Visible  any                        `json:"visible,omitempty"`
-	On       map[string]any             `json:"on,omitempty"`
-	Extra    map[string]json.RawMessage `json:"-"`
+	Type     string         `json:"type"`
+	Props    map[string]any `json:"props,omitempty"`
+	Children []string       `json:"children,omitempty"`
+	// Slots are named parts of a block a workspace replaces with its own elements (the guide's
+	// per-block "slots"); a template slot (Guide.TemplateSlots) is drawn once per row.
+	Slots   map[string][]string        `json:"slots,omitempty"`
+	Visible any                        `json:"visible,omitempty"`
+	On      map[string]any             `json:"on,omitempty"`
+	Extra   map[string]json.RawMessage `json:"-"`
 }
 
 func (e *Element) UnmarshalJSON(b []byte) error {
@@ -122,7 +125,7 @@ func (e *Element) UnmarshalJSON(b []byte) error {
 	}
 	var all map[string]json.RawMessage
 	json.Unmarshal(b, &all)
-	for _, k := range []string{"type", "props", "children", "visible", "on"} {
+	for _, k := range []string{"type", "props", "children", "slots", "visible", "on"} {
 		delete(all, k)
 	}
 	if len(all) > 0 {
@@ -130,6 +133,24 @@ func (e *Element) UnmarshalJSON(b []byte) error {
 	}
 	*e = Element(p)
 	return nil
+}
+
+// Kids are an element's children, then its slots' elements (slot names in order): every element it
+// draws, for walks that need parents.
+func (e Element) Kids() []string {
+	if len(e.Slots) == 0 {
+		return e.Children
+	}
+	out := append([]string{}, e.Children...)
+	names := make([]string, 0, len(e.Slots))
+	for n := range e.Slots {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		out = append(out, e.Slots[n]...)
+	}
+	return out
 }
 
 func (e Element) MarshalJSON() ([]byte, error) {
@@ -242,6 +263,11 @@ type Guide struct {
 	Blocks  []string           `json:"blocks"`
 	Icons   []string           `json:"icons"`
 	Schemas map[string]*Schema `json:"schemas"`
+	// Slots are each block's named slots (block → slot → what goes there); TemplateSlots are the
+	// slot names drawn once per row; Gestures the event names any element may bind in "on".
+	Slots         map[string]map[string]string `json:"slots,omitempty"`
+	TemplateSlots []string                     `json:"templateSlots,omitempty"`
+	Gestures      []string                     `json:"gestures,omitempty"`
 	// Presets are the theme presets (name → theme), from web/src/ds/theme.ts.
 	Presets map[string]json.RawMessage `json:"presets,omitempty"`
 	// Data is the catalog of reads and writes sources and the api action use (web/src/data/catalog.ts).

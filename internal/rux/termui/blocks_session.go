@@ -112,6 +112,13 @@ func renderSession(c *Ctx, n *node, w, h int) []string {
 			return lines
 		}
 	}
+	// Before there's a conversation, the workspace's empty slot is what it shows (a session that
+	// starts one keeps its composer under it: sessionIntro).
+	if id == "" && (n.el.Type == "Chat" || agent == "selected") {
+		if l, ok := c.slot(n, "empty", w, h); ok {
+			return l
+		}
+	}
 	// The older Chat: the host's chat view, as before.
 	if n.el.Type == "Chat" {
 		if id == "" {
@@ -158,6 +165,9 @@ func renderSession(c *Ctx, n *node, w, h int) []string {
 	if known && t.Step != "" && t.Status == "working" {
 		out = append(out, c.muted("  ⎿ "+ansi.Truncate(t.Step, w-4, "…")))
 	}
+	if l, ok := c.slot(n, "header", w, 4); ok {
+		out = l
+	}
 	var dec []string
 	if known && t.Decision != nil {
 		dec = c.decision(t, w)
@@ -187,7 +197,10 @@ func money0(v float64) string {
 // the prompt it was given, and its own composer.
 func (c *Ctx) sessionIntro(n *node, agent string, w, h int) []string {
 	var out []string
+	empty, designed := c.slot(n, "empty", w, max(h-2, 1))
 	switch {
+	case designed && (agent == "lead" || agent == "new"):
+		out = empty
 	case agent == "lead":
 		out = append(out, "", c.muted("No lead yet. Your first message starts it."))
 	case agent == "new":
@@ -197,7 +210,7 @@ func (c *Ctx) sessionIntro(n *node, agent string, w, h int) []string {
 		out = append(out, "", c.muted("No such agent yet: "+agent))
 		return out
 	}
-	if p := str(n.p, "prompt"); p != "" {
+	if p := str(n.p, "prompt"); p != "" && !designed {
 		out = append(out, c.muted("  "+ansi.Truncate(p, w-2, "…")))
 	}
 	draft := c.State.Str(c.draftPath(n))
@@ -253,6 +266,13 @@ func isSession(t string) bool {
 // keys to the host's chat view (ChatThread).
 func keySession(c *Ctx, n *node, k string) (bool, []Action) {
 	if c.sessionThread(n) != "" {
+		// The host's chat view has no message cursor: shift+f10 is the context menu (or long
+		// press) of the latest message, as the web's right click on one is.
+		if k == "shift+f10" && (n.el.On["itemContextMenu"] != nil || n.el.On["itemLongPress"] != nil) {
+			if row := c.latestMessage(n); row != nil {
+				return c.itemKey(n, k, row)
+			}
+		}
 		return false, nil
 	}
 	agent := sessionAgent(n)

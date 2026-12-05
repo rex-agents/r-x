@@ -43,7 +43,16 @@ func renderThemeStudio(c *Ctx, n *node, w, h int) []string {
 	cur := min(c.Local[n.id], len(ns)-1)
 	focused := c.Focus == n.id
 	c.rows(n, 3, 1, 0)
-	out := []string{c.bold("Theme presets"), c.muted(ansi.Truncate("enter applies one to every workspace · ctrl+e for anything finer", w, "…")), ""}
+	// The workspace's header (the title's place) and actions (at the title row's end).
+	acts, _ := c.slotInline(n, "actions", w/2)
+	title, ok := c.slotInline(n, "header", max(w-ansi.StringWidth(acts)-1, 1))
+	if !ok {
+		title = c.bold("Theme presets")
+	}
+	if acts != "" {
+		title = spread(title, acts, w)
+	}
+	out := []string{title, c.muted(ansi.Truncate("enter applies one to every workspace · ctrl+e for anything finer", w, "…")), ""}
 	for i, name := range ns {
 		var spec map[string]any
 		json.Unmarshal([]byte(ps[name]), &spec)

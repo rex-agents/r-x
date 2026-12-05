@@ -45,6 +45,9 @@ export type NotificationProps = {
   onDismiss?: () => void;
   /** Action keys answer from anywhere on the page while it shows (one notification at a time). */
   globalKeys?: boolean;
+  /** A workspace's own parts: header (the byline), title, body, actions (the buttons' row) and
+   *  accessory (the dismiss button's corner). */
+  slots?: { header?: ReactNode; title?: ReactNode; body?: ReactNode; actions?: ReactNode; accessory?: ReactNode };
 };
 
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
@@ -66,20 +69,22 @@ export function Notification(p: NotificationProps) {
 }
 
 /** The card itself, with no hooks (so tests can render it); Notification adds the global keys. */
-export function NotificationCard({ variant = "notification", from = "Your agent", when, title, body, status, actions = [], onPress, onDismiss }: NotificationProps) {
+export function NotificationCard({ variant = "notification", from = "Your agent", when, title, body, status, actions = [], onPress, onDismiss, slots }: NotificationProps) {
   return (
     <div className="sys-note m-toast-in" data-variant={variant} role="status" aria-live="polite"
       onKeyDown={(e) => { if (e.key === "Escape" && onDismiss) { e.stopPropagation(); onDismiss(); } }}>
       {onPress && <button type="button" className="sys-note-hit" aria-label={typeof title === "string" ? `Open: ${title}` : "Open"} onClick={onPress} />}
       <div className="sys-note-by">
-        {status ? <StatusShape status={status} size={12} /> : <LeadDot state="ready" size={8} />}
-        <b>{from}</b>
-        {when && <span>· {when}</span>}
-        {status && <span className="sr-only">, {STATUS_LOOK[status].label}</span>}
+        {slots?.header !== undefined ? slots.header : (<>
+          {status ? <StatusShape status={status} size={12} /> : <LeadDot state="ready" size={8} />}
+          <b>{from}</b>
+          {when && <span>· {when}</span>}
+          {status && <span className="sr-only">, {STATUS_LOOK[status].label}</span>}
+        </>)}
       </div>
-      <div className="sys-note-title">{title}</div>
-      {body && <div className="sys-note-body">{body}</div>}
-      {actions.length > 0 && (
+      <div className="sys-note-title">{slots?.title ?? title}</div>
+      {slots?.body !== undefined ? <div className="sys-note-body">{slots.body}</div> : body && <div className="sys-note-body">{body}</div>}
+      {slots?.actions !== undefined ? <div className="sys-note-actions">{slots.actions}</div> : actions.length > 0 && (
         <div className="sys-note-actions">
           {actions.map((a, i) => (
             <AriaButton key={i} className="sys-note-action" data-primary={a.primary ?? i === 0 ? true : undefined}
@@ -89,7 +94,7 @@ export function NotificationCard({ variant = "notification", from = "Your agent"
           ))}
         </div>
       )}
-      {onDismiss && (
+      {slots?.accessory !== undefined ? <span className="sys-note-accessory">{slots.accessory}</span> : onDismiss && (
         <AriaButton className="sys-note-x" aria-label="Dismiss" onPress={onDismiss}>
           <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </AriaButton>
@@ -110,15 +115,24 @@ export const DEFAULT_KEY_GROUPS: KeyGroup[] = [
   { title: "Lists", keys: [{ keys: "↑↓", label: "move" }, { keys: "↵", label: "open" }, { keys: "⇥", label: "next field" }] },
 ];
 
-export function KeysHelp({ groups = DEFAULT_KEY_GROUPS, title = "Keys" }: { groups?: KeyGroup[]; title?: string }) {
+export function KeysHelp({ groups = DEFAULT_KEY_GROUPS, title = "Keys", header, group }: {
+  groups?: KeyGroup[]; title?: string;
+  /** Above the groups, the width of the whole box. */
+  header?: ReactNode;
+  /** Each group's content, in its column. */
+  group?: (g: KeyGroup, i: number) => ReactNode;
+}) {
   return (
     <section className="sys-help" aria-label={title}>
-      {groups.map((g) => (
+      {header !== undefined && <div className="sys-help-header">{header}</div>}
+      {groups.map((g, gi) => (
         <div key={g.title} className="sys-help-group">
-          <h3 className="sys-help-title">{g.title}</h3>
-          <dl>
-            {g.keys.map((k, i) => <div key={i}><dt><kbd>{k.keys}</kbd></dt><dd>{k.label}</dd></div>)}
-          </dl>
+          {group ? group(g, gi) : (<>
+            <h3 className="sys-help-title">{g.title}</h3>
+            <dl>
+              {g.keys.map((k, i) => <div key={i}><dt><kbd>{k.keys}</kbd></dt><dd>{k.label}</dd></div>)}
+            </dl>
+          </>)}
         </div>
       ))}
     </section>
@@ -132,10 +146,15 @@ export function FormRows({ children, label }: { children: ReactNode; label?: str
 }
 
 /** One labelled row; `stacked` puts the label above (a textarea, a long field). */
-export function FormRow({ label, htmlFor, stacked, children }: { label: string; htmlFor?: string; stacked?: boolean; children: ReactNode }) {
+export function FormRow({ label, htmlFor, stacked, children, labelSlot }: {
+  label: string; htmlFor?: string; stacked?: boolean; children: ReactNode;
+  /** A workspace's own label cell (the control keeps its label for screen readers). */
+  labelSlot?: ReactNode;
+}) {
   return (
     <div className="sys-row" data-stacked={stacked || undefined}>
-      {htmlFor ? <label className="sys-row-label" htmlFor={htmlFor}>{label}</label> : <span className="sys-row-label">{label}</span>}
+      {labelSlot !== undefined ? <span className="sys-row-label">{labelSlot}</span>
+        : htmlFor ? <label className="sys-row-label" htmlFor={htmlFor}>{label}</label> : <span className="sys-row-label">{label}</span>}
       <div className="sys-row-control">{children}</div>
     </div>
   );

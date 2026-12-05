@@ -12,6 +12,8 @@ import { StatusShape } from "../ds/signals";
 import { useThreads } from "../app/api";
 import { uiState } from "../app/store";
 import { blockActions } from "../render/actions";
+import { Slot, useSlot, useTemplate } from "../render/slots";
+import { itemProps, useItemEvents, type BlockEvents } from "../render/itemEvents";
 import {
   getAccess, readFile, registerEditor, setActiveFile, termURL, useOpenRequests, writeFile,
   type AccessEntry, type OpenRequest,
@@ -181,13 +183,15 @@ export function CodeEditor({ thread, path, presence = true }: { thread?: string;
   };
 
   const showEditor = !!current && !current.loading && !current.error && !current.note;
+  const toolbarSlot = useSlot("toolbar");
   const quiet = current && !status && !current.dirty && !current.readOnly;
 
   return (
     <div className="ide-editor">
       {/* A tab carries the agent's dot while an agent is editing that file (the composer's presence on the open one, or a live edit). */}
-      <FileTabs tabs={tabs.map((t) => ({ ...t, agent: presence !== false && ((!!given && t.key === cur) || (live?.key === t.key && ownerWorking)) }))} active={cur} onSelect={(k) => void show(k)} onClose={close} />
-      {current && !quiet && (
+      <Slot name="tabs"><FileTabs tabs={tabs.map((t) => ({ ...t, agent: presence !== false && ((!!given && t.key === cur) || (live?.key === t.key && ownerWorking)) }))} active={cur} onSelect={(k) => void show(k)} onClose={close} /></Slot>
+      {/* A toolbar slot is always shown (the default bar hides while there's nothing to say). */}
+      {toolbarSlot !== undefined ? <div className="ide-bar">{toolbarSlot}</div> : current && !quiet && (
         <div className="ide-bar">
           <span className="ide-path" title={current.path}>{current.path}</span>
           <span className="ide-status" role="status" aria-live="polite">{status}</span>
@@ -201,17 +205,20 @@ export function CodeEditor({ thread, path, presence = true }: { thread?: string;
         <div ref={host} className="ide-cm" hidden={!showEditor} />
         {quiet && showEditor && <button type="button" className="ide-float" onClick={() => void reload()} aria-label={`Reload ${base(current.path)} from disk`} title="Reload from disk"><Icon name="refresh" width={13} height={13} /></button>}
         {!current && (
-          <div className="ide-empty">
-            <Icon name="code" width={28} height={28} />
-            <p>Open a file from the Files panel to edit it here.</p>
-            <Button size="sm" icon="folder" onPress={() => blockActions.openBlock({ block: "FileExplorer", title: "Files", props: {} })}>Open Files</Button>
-          </div>
+          <Slot name="empty">
+            <div className="ide-empty">
+              <Icon name="code" width={28} height={28} />
+              <p>Open a file from the Files panel to edit it here.</p>
+              <Button size="sm" icon="folder" onPress={() => blockActions.openBlock({ block: "FileExplorer", title: "Files", props: {} })}>Open Files</Button>
+            </div>
+          </Slot>
         )}
         {current?.loading && <Row justify="center" style={{ padding: 32 }}><Spinner label={`Opening ${base(current.path)}`} /></Row>}
         {current?.error && <div className="ide-error" role="alert">Couldn't open {current.path}: {current.error}</div>}
         {current?.note && <div className="ide-empty"><Icon name="file" width={28} height={28} /><p>{current.note}</p></div>}
         {loadErr && <div className="ide-error" role="alert">The editor didn't load: {loadErr}</div>}
       </div>
+      <Slot name="footer" />
     </div>
   );
 }
@@ -257,6 +264,7 @@ export function Terminal({ target, thread, title = "Terminal" }: { target: "thre
   const selTitle = useThreadTitle(sel);
   const onTitle = useThreadTitle(on?.startsWith("thread:") ? on.slice(7) : null);
   const coarse = useMemo(() => matchMedia("(pointer: coarse)").matches, []);
+  const headerSlot = useSlot("header");
 
   const send = (d: string) => { const w = ws.current; if (w?.readyState === WebSocket.OPEN) w.send(new TextEncoder().encode(d)); };
 
@@ -304,16 +312,21 @@ export function Terminal({ target, thread, title = "Terminal" }: { target: "thre
 
   return (
     <div className="ide-term">
-      <OwnerHeader title={title} owner={owner} agent={!!on && on !== "host"} where={where} live={state === "live"}>
-        <span className="sr-only" role="status" aria-live="polite">{state === "live" ? `Connected to ${label}` : state === "connecting" ? "Connecting" : msg}</span>
-        {switched && <Button size="sm" variant="primary" icon="terminal" onPress={() => void connect(want!)}>Switch to {selTitle}</Button>}
-        {on && (state === "exited" || state === "error") && <Button size="sm" icon="refresh" onPress={() => void connect(want ?? on)}>Reconnect</Button>}
-      </OwnerHeader>
+      {/* The header slot replaces the owner line; actions replace its buttons (the live status stays for screen readers). */}
+      {headerSlot !== undefined ? <div className="ide-owner">{headerSlot}</div> : (
+        <OwnerHeader title={title} owner={owner} agent={!!on && on !== "host"} where={where} live={state === "live"}>
+          <span className="sr-only" role="status" aria-live="polite">{state === "live" ? `Connected to ${label}` : state === "connecting" ? "Connecting" : msg}</span>
+          <Slot name="actions">
+            {switched && <Button size="sm" variant="primary" icon="terminal" onPress={() => void connect(want!)}>Switch to {selTitle}</Button>}
+            {on && (state === "exited" || state === "error") && <Button size="sm" icon="refresh" onPress={() => void connect(want ?? on)}>Reconnect</Button>}
+          </Slot>
+        </OwnerHeader>
+      )}
       <div ref={host} className="ide-xterm" onClick={() => term.current?.focus()} />
-      {!want && !on && <Empty>Select a thread to open a shell in its guest.</Empty>}
+      {!want && !on && <Slot name="empty"><Empty>Select a thread to open a shell in its guest.</Empty></Slot>}
       {coarse && on && (
         <div className="ide-keys" role="toolbar" aria-label="Terminal keys">
-          {KEYS.map((k) => <button key={k.label} aria-label={k.name} onClick={() => { send(k.seq); term.current?.focus(); }}>{k.label}</button>)}
+          <Slot name="keys">{KEYS.map((k) => <button key={k.label} aria-label={k.name} onClick={() => { send(k.seq); term.current?.focus(); }}>{k.label}</button>)}</Slot>
         </div>
       )}
     </div>
@@ -335,20 +348,23 @@ export function RunLog({ thread, title = "Terminal", owner, shell = "zsh", comma
   const who = owner ?? t?.title ?? "your agent";
   const list: RunStep[] = steps?.length ? steps : t?.step ? [{ text: t.step, status: WORKING.has(t.status) ? "running" : t.status === "failed" ? "failed" : "done" }] : [];
   const running = list.some((s) => s.status === "running");
+  const headerSlot = useSlot("header"), stepTpl = useTemplate("step");
   return (
     <section className="ide-term ide-run" aria-label={`${title}: ${who}`}>
-      <OwnerHeader title={title} owner={who} agent where={shell} live={running} />
+      {headerSlot !== undefined ? <div className="ide-owner">{headerSlot}</div> : <OwnerHeader title={title} owner={who} agent where={shell} live={running} />}
       <div className="ide-run-body ds-scroll">
-        {command && <div className="ide-run-cmd"><span className="ide-run-who">{who}</span> <span className="ide-run-muted">$</span> {command}</div>}
-        {!list.length && !command && <div className="ide-run-muted">Nothing has run yet.</div>}
+        {command && <Slot name="command"><div className="ide-run-cmd"><span className="ide-run-who">{who}</span> <span className="ide-run-muted">$</span> {command}</div></Slot>}
+        {!list.length && !command && <Slot name="empty"><div className="ide-run-muted">Nothing has run yet.</div></Slot>}
         <ol className="ide-run-steps" aria-label={list.length ? runSummary(list) : "Steps"}>
           {list.map((s, i) => (
             <li key={i} data-status={s.status}>
-              <span className="ide-run-mark">
-                {s.status === "done" ? <span aria-hidden="true">✓</span> : <StatusShape status={STEP_SHAPE[s.status]} size={12} />}
-                <span className="sr-only">{s.status}: </span>
-              </span>
-              <span>{s.text}{s.detail && <span className="ide-run-muted"> {s.detail}</span>}</span>
+              {stepTpl ? stepTpl(s, i) : <>
+                <span className="ide-run-mark">
+                  {s.status === "done" ? <span aria-hidden="true">✓</span> : <StatusShape status={STEP_SHAPE[s.status]} size={12} />}
+                  <span className="sr-only">{s.status}: </span>
+                </span>
+                <span>{s.text}{s.detail && <span className="ide-run-muted"> {s.detail}</span>}</span>
+              </>}
             </li>
           ))}
         </ol>
@@ -375,7 +391,9 @@ function statusTone(s?: string) {
   }
 }
 
-export function Access() {
+export function Access({ events }: { events?: BlockEvents } = {}) {
+  const itemTpl = useTemplate("item"), actionsTpl = useTemplate("actions"), empty = useSlot("empty");
+  const fire = useItemEvents(events);
   const [entries, setEntries] = useState<AccessEntry[] | null>(null);
   const [error, setError] = useState<string>();
   useEffect(() => {
@@ -386,7 +404,7 @@ export function Access() {
     return () => { live = false; clearInterval(t); };
   }, []);
 
-  const select = (e: AccessEntry) => { if (e.kind === "thread") uiState.set("/selection/thread", e.id); };
+  const select = (e: AccessEntry) => { if (e.kind === "thread") { uiState.set("/selection/thread", e.id); fire("select", e); } };
   const terminal = (e: AccessEntry) => {
     select(e);
     blockActions.openBlock(e.kind === "host"
@@ -400,24 +418,29 @@ export function Access() {
 
   if (error && !entries) return <div className="ide-error" role="alert">Couldn't load the registry: {error}</div>;
   if (!entries) return <Row justify="center" style={{ padding: 24 }}><Spinner label="Loading access" /></Row>;
+  if (!entries.length && empty !== undefined) return <div className="ds-scroll ds-fill ide-access">{empty}</div>;
   return (
     <div className="ds-scroll ds-fill ide-access">
       <ul className="ide-access-list" aria-label="Places you can reach">
-        {entries.map((e) => (
-          <li key={e.kind + e.id} className="ide-access-row">
-            <span className="ide-access-icon" style={{ color: e.kind === "host" ? "var(--accent)" : statusTone(e.status) }}><Icon name={roleIcon(e)} width={18} height={18} /></span>
-            <button className="ide-access-main" onClick={() => select(e)} disabled={e.kind === "host"}>
-              <span className="ide-access-title">{e.title}</span>
-              <span className="ide-access-sub">
-                {e.kind === "host"
-                  ? `this computer${e.backend ? ` · ${e.backend}` : ""}`
-                  : [e.role === "lead" ? "lead" : e.role === "manager" ? "manager" : null, e.project, e.guest ? `guest ${e.guest}` : e.backend === "local" ? "on this host" : null, e.status].filter(Boolean).join(" · ")}
-              </span>
-            </button>
-            <Row gap={1} wrap={false}>
+        {entries.map((e, i) => (
+          <li key={e.kind + e.id} className="ide-access-row" {...itemProps(fire, e)}>
+            {itemTpl
+              ? <button className="ide-access-main" onClick={() => { select(e); fire("itemPress", e); }}>{itemTpl(e, i, e.kind + e.id)}</button>
+              : <>
+                <span className="ide-access-icon" style={{ color: e.kind === "host" ? "var(--accent)" : statusTone(e.status) }}><Icon name={roleIcon(e)} width={18} height={18} /></span>
+                <button className="ide-access-main" onClick={() => { select(e); fire("itemPress", e); }} disabled={e.kind === "host"}>
+                  <span className="ide-access-title">{e.title}</span>
+                  <span className="ide-access-sub">
+                    {e.kind === "host"
+                      ? `this computer${e.backend ? ` · ${e.backend}` : ""}`
+                      : [e.role === "lead" ? "lead" : e.role === "manager" ? "manager" : null, e.project, e.guest ? `guest ${e.guest}` : e.backend === "local" ? "on this host" : null, e.status].filter(Boolean).join(" · ")}
+                  </span>
+                </button>
+              </>}
+            {actionsTpl ? actionsTpl(e, i, "actions") : <Row gap={1} wrap={false}>
               {e.terminal && <Button size="sm" variant="ghost" icon="terminal" label={`Terminal into ${e.title}`} onPress={() => terminal(e)} />}
               {e.kind === "thread" && <Button size="sm" variant="ghost" icon="folder" label={e.files ? `Files of ${e.title}` : e.note ?? "No files yet"} isDisabled={!e.files} onPress={() => files(e)} />}
-            </Row>
+            </Row>}
           </li>
         ))}
       </ul>

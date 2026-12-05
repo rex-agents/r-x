@@ -12,6 +12,11 @@
 // Sources: files (the selected thread's workspace), docs (its markdown files) and notes (the
 // host's notes folders: not served yet, so it shows `items` or an empty state). `items` draws a
 // hand-written tree instead of a source.
+//
+// Slots (render/slots.tsx): TreeList's header, title, accessory (the root), item (one row's
+// insides, $item navModel.ts treeItem), empty, loading and error; FileExplorer's header, title,
+// actions, search, item, empty and footer. TreeView reads the item and empty slots itself, so
+// either block's give its rows. Rows fire the per-row events (render/itemEvents.ts).
 
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ListBox, ListBoxItem } from "react-aria-components";
@@ -23,8 +28,10 @@ import { monogram } from "../ds/signalsModel";
 import { useThreads } from "../app/api";
 import { blockActions } from "../render/actions";
 import { listFiles, openFile, useActiveFile, type FileList } from "../app/ide-api";
-import { pathsToItems, treeRows, type TreeItem, type TreeRow } from "./navModel";
-import { useProjectNames, useSelectedThread } from "./threadList";
+import { pathsToItems, treeItem, treeRows, type TreeItem, type TreeRow } from "./navModel";
+import { useNavQuery, useProjectNames, useSelectedThread } from "./threadList";
+import { Slot, templateOf, useHasSlot, useSlot, useTemplate } from "../render/slots";
+import { itemProps, useItemEvents, type BlockEvents } from "../render/itemEvents";
 import "./ide.css";
 import "./nav.css";
 import "./files.css";
@@ -86,10 +93,14 @@ export type TreeViewProps = {
   /** Every folder open unless folded (hand-written trees are short). */
   openByDefault?: boolean;
   empty?: ReactNode;
+  /** The block's events: its rows fire the item events (select when a file opens). */
+  events?: BlockEvents;
 };
 
 /** A tree as a list of rows: ↑↓ move, ↵ opens a file or folds a folder, → opens, ← closes. */
-export function TreeView({ items, variant = "mono", selected, onOpen, label, initiallyOpen = [], openByDefault, empty }: TreeViewProps) {
+export function TreeView({ items, variant = "mono", selected, onOpen, label, initiallyOpen = [], openByDefault, empty, events }: TreeViewProps) {
+  const tpl = useTemplate("item");
+  const fire = useItemEvents(events);
   const [open, setOpen] = useState<Record<string, boolean>>(() => Object.fromEntries(initiallyOpen.map((k) => [k, true])));
   const rows = useMemo(() => treeRows(items, (id, d) => open[id] ?? (openByDefault || (variant === "sans" ? d : false))), [items, open, variant, openByDefault]);
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
@@ -100,14 +111,23 @@ export function TreeView({ items, variant = "mono", selected, onOpen, label, ini
     const r = key ? byId.get(key) : undefined;
     if (r?.folder) { e.preventDefault(); toggle(r, e.key === "ArrowRight"); }
   };
-  if (rows.length === 0) return <>{empty}</>;
+  if (rows.length === 0) return <Slot name="empty">{empty}</Slot>;
   return (
     <div className="tree2" data-variant={variant} onKeyDownCapture={onKey}>
       <ListBox aria-label={label} className="tree2-list" selectionMode="single" selectedKeys={selected ? [selected] : []}
-        onAction={(k) => { const r = byId.get(String(k)); if (!r) return; if (r.folder) toggle(r); else onOpen(r); }}>
-        {rows.map((r) => (
+        onAction={(k) => {
+          const r = byId.get(String(k));
+          if (!r) return;
+          const row = treeItem(r, !r.folder || r.id === selected);
+          if (r.folder) toggle(r); else onOpen(r);
+          fire("itemPress", row);
+          if (!r.folder) fire("select", row);
+        }}>
+        {rows.map((r, i) => (
           <ListBoxItem key={r.id} id={r.id} textValue={r.label} className="tree2-row" data-key={r.id} data-group={r.group || undefined}
-            data-folder={r.folder || undefined} data-active={r.item.active || undefined} style={{ ["--depth" as string]: r.depth }}>
+            data-folder={r.folder || undefined} data-active={r.item.active || undefined} style={{ ["--depth" as string]: r.depth }}
+            data-template={tpl ? true : undefined} {...itemProps(fire, treeItem(r, r.id === selected))}>
+            {tpl ? tpl(treeItem(r, r.id === selected), i, r.id) : <>
             <span className="tree2-chevron" aria-hidden="true">{r.folder && !r.group && <Icon name="chevronDown" width={12} height={12} style={{ transform: r.open ? "none" : "rotate(-90deg)" }} />}</span>
             {r.group && <GlyphTile glyph={r.item.glyph} size={16} variant="manager" />}
             {!r.group && r.item.glyph && <GlyphTile glyph={r.item.glyph} size={16} variant="manager" />}
@@ -116,6 +136,7 @@ export function TreeView({ items, variant = "mono", selected, onOpen, label, ini
             {r.folder && <span className="sr-only">{r.open ? ", expanded" : ", collapsed"}</span>}
             {r.item.status && <span className="tree2-mark" data-kind="status"><StatusShape status={r.item.status} size={8} /><span className="sr-only">, {r.item.status === "working" ? "an agent is editing" : r.item.status}</span></span>}
             {r.item.marker && <span className="tree2-mark" data-kind="git" data-marker={r.item.marker} aria-label={r.item.marker === "M" ? "changed" : r.item.marker === "A" ? "added" : r.item.marker === "D" ? "deleted" : r.item.marker}>{r.item.marker}</span>}
+            </>}
           </ListBoxItem>
         ))}
       </ListBox>
@@ -136,9 +157,12 @@ export type TreeListProps = {
   root?: string;
   selected?: string | null;
   onSelect?: (id: string) => void;
+  events?: BlockEvents;
 };
 
-export function TreeList({ source = "files", items, thread, variant, group = "none", markers = true, title, root, selected, onSelect }: TreeListProps) {
+export function TreeList({ source = "files", items, thread, variant, group = "none", markers = true, title, root, selected, onSelect, events }: TreeListProps) {
+  const hasHeader = useHasSlot("header"), hasTitle = useHasSlot("title"), hasAccessory = useHasSlot("accessory");
+  const loadingSlot = useSlot("loading"), errorSlot = useSlot("error");
   const v = variant ?? (source === "files" ? "mono" : "sans");
   const [id] = useSelectedThread(thread);
   const live = !items && (source === "files" || source === "docs");
@@ -168,16 +192,17 @@ export function TreeList({ source = "files", items, thread, variant, group = "no
   let body: ReactNode;
   if (!items && source === "notes") body = <Empty>Notes folders on this computer aren't connected yet. Give the tree its items, or use files.</Empty>;
   else if (live && !id) body = <Empty>Select a thread to browse its workspace.</Empty>;
-  else if (live && error) body = <div className="ide-error" role="alert">{error}</div>;
-  else if (live && !list) body = <Row justify="center" style={{ padding: 24 }}><Spinner label="Listing files" /></Row>;
+  // The error slot sees the message as $item.message.
+  else if (live && error) body = errorSlot !== undefined ? templateOf(errorSlot)({ message: error }, 0) : <div className="ide-error" role="alert">{error}</div>;
+  else if (live && !list) body = loadingSlot !== undefined ? loadingSlot : <Row justify="center" style={{ padding: 24 }}><Spinner label="Listing files" /></Row>;
   else body = <TreeView items={tree} variant={v} selected={sel} onOpen={open} label={title ?? root ?? "Files"} initiallyOpen={group === "project" ? ["§group"] : []} openByDefault={!!items}
-    empty={<Empty>{source === "docs" ? "No pages yet." : "The workspace is empty."}</Empty>} />;
+    empty={<Empty>{source === "docs" ? "No pages yet." : "The workspace is empty."}</Empty>} events={events} />;
   return (
     <div className="tree2-block" data-variant={v}>
-      {(title || root) && (
+      {hasHeader ? <Slot name="header" /> : (title || root || hasTitle || hasAccessory) && (
         <div className="tree2-head">
-          {title && <SectionHeader text={title} />}
-          {root && <span className="tree2-root">{root}</span>}
+          {hasTitle ? <Slot name="title" /> : title && <SectionHeader text={title} />}
+          {hasAccessory ? <Slot name="accessory" /> : root && <span className="tree2-root">{root}</span>}
         </div>
       )}
       <div className="tree2-scroll">{body}</div>
@@ -189,8 +214,8 @@ export function TreeList({ source = "files", items, thread, variant, group = "no
 
 /** A thread workspace's files: a mono TreeList with the thread's name, a refresh button and a
  *  filter (filter false hides it, as the artboards do). */
-export function FileExplorer({ thread, variant = "mono", group = "none", markers = true, filter: showFilter = true, title }: {
-  thread?: string; variant?: "mono" | "sans"; group?: "project" | "none"; markers?: boolean; filter?: boolean; title?: string;
+export function FileExplorer({ thread, variant = "mono", group = "none", markers = true, filter: showFilter = true, title, events }: {
+  thread?: string; variant?: "mono" | "sans"; group?: "project" | "none"; markers?: boolean; filter?: boolean; title?: string; events?: BlockEvents;
 }) {
   const [id] = useSelectedThread(thread);
   const t = useThreadInfo(id);
@@ -199,8 +224,11 @@ export function FileExplorer({ thread, variant = "mono", group = "none", markers
   const [filter, setFilter] = useState("");
   const active = useActiveFile();
   useEffect(() => setFilter(""), [id]);
+  const hasHeader = useHasSlot("header"), hasSearch = useHasSlot("search");
+  // A search slot replaces the filter field: a field there filters by binding /nav/query.
+  const [navQuery] = useNavQuery();
 
-  const f = filter.trim().toLowerCase();
+  const f = (hasSearch ? navQuery : filter).trim().toLowerCase();
   const items = useMemo<TreeItem[]>(() => {
     if (!list) return [];
     const paths = f ? list.paths.filter((p) => p.toLowerCase().includes(f)).slice(0, 400) : list.paths;
@@ -225,11 +253,13 @@ export function FileExplorer({ thread, variant = "mono", group = "none", markers
   const name = title ?? t?.title ?? id;
   return (
     <div className="ide-explorer tree2-block" data-variant={variant}>
-      <div className="ide-bar tree2-bar">
-        <span className="ide-bar-title" title={list?.root}>{name}</span>
-        <Button size="sm" variant="ghost" icon="refresh" label="Refresh files" onPress={load} isDisabled={loading} />
-      </div>
-      {showFilter && (
+      {hasHeader ? <Slot name="header" /> : (
+        <div className="ide-bar tree2-bar">
+          <Slot name="title"><span className="ide-bar-title" title={list?.root}>{name}</span></Slot>
+          <Slot name="actions"><Button size="sm" variant="ghost" icon="refresh" label="Refresh files" onPress={load} isDisabled={loading} /></Slot>
+        </div>
+      )}
+      {hasSearch ? <div className="ide-filter"><Slot name="search" /></div> : showFilter && (
         <div className="ide-filter">
           <TextField label="Filter files" hideLabel placeholder="Filter files…" value={filter} onChange={setFilter} />
         </div>
@@ -239,10 +269,11 @@ export function FileExplorer({ thread, variant = "mono", group = "none", markers
       {list && (
         <div className="tree2-scroll">
           <TreeView key={f ? "filtered" : "all"} items={items} variant={variant} selected={active && active.thread === id ? active.path : null} onOpen={open}
-            label={`Files in ${name}`} initiallyOpen={openAll} empty={<Empty>{f ? "No files match." : "The workspace is empty."}</Empty>} />
+            label={`Files in ${name}`} initiallyOpen={openAll} empty={<Empty>{f ? "No files match." : "The workspace is empty."}</Empty>} events={events} />
           {(list.truncated || (f && list.paths.filter((p) => p.toLowerCase().includes(f)).length > 400)) && <div className="ide-note">Showing the first {f ? 400 : list.paths.length} files.</div>}
         </div>
       )}
+      <Slot name="footer" />
     </div>
   );
 }

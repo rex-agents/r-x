@@ -117,7 +117,31 @@ export type DecisionProps = {
   /** Number keys answer it from anywhere on the page, not only when focus is inside it. Give
    *  this to one decision at a time (the one the screen is about). */
   globalKeys?: boolean;
+  /** A workspace's slots for the catalog Decision (blocks/signals.tsx): parts it replaces. */
+  parts?: DecisionParts;
 };
+
+/** One option as a template slot and the item events see it ($item): 0 is the decline. */
+export type DecisionOptionRow = { key: string; label: string; detail: string; suggested: boolean; decline: boolean };
+
+/** The parts of a Decision a workspace may replace (the catalog Decision's slots). Each is drawn
+ *  where its default is; option is drawn once per option inside its button (which keeps the
+ *  number key and the press), answered with $item {text}. rowProps adds the item events to an
+ *  option. A plain object, so the card stays hook-free and works outside a block. */
+export type DecisionParts = {
+  header?: ReactNode; question?: ReactNode; body?: ReactNode; footer?: ReactNode;
+  option?: (row: DecisionOptionRow, index: number, key?: string | number) => ReactNode;
+  answered?: (row: { text: string }, index: number, key?: string | number) => ReactNode;
+  rowProps?: (row: DecisionOptionRow) => Record<string, unknown>;
+};
+
+/** The option rows of a decision view, the 0 decline last. */
+export function decisionOptionRows(v: Pick<DecisionView, "options" | "decline">): DecisionOptionRow[] {
+  return [
+    ...v.options.map((o) => ({ key: o.key, label: o.label, detail: o.detail ?? (o.opensPR ? "Opens a pull request" : ""), suggested: o.suggested, decline: false })),
+    { key: "0", label: v.decline.label, detail: "", suggested: false, decline: true },
+  ];
+}
 
 const typingIn = (el: EventTarget | null) =>
   typeof HTMLElement !== "undefined" && el instanceof HTMLElement &&
@@ -156,25 +180,37 @@ export function Decision(p: DecisionProps) {
 const primaryIndex = (v: Pick<DecisionView, "options">) => Math.max(0, v.options.findIndex((o) => o.suggested));
 
 /** The numbered options and 0, as pill buttons (card, inline, permission, tv). */
-function optionButtons(v: DecisionView, onAnswer: DecisionProps["onAnswer"], busy: boolean | undefined) {
+function optionButtons(v: DecisionView, onAnswer: DecisionProps["onAnswer"], busy: boolean | undefined, parts?: DecisionParts) {
   const primary = primaryIndex(v);
+  const rows = decisionOptionRows(v);
+  // A workspace's option template goes inside the button (it keeps the key and the press); with
+  // item events bound, a box-less wrapper takes the row's hover, double click and context menu.
+  const own = (i: number, fallback: ReactNode) => (parts?.option ? <span className="sig-option-slot">{parts.option(rows[i], i, rows[i].key)}</span> : fallback);
+  const wrap = (i: number, btn: ReactNode) => (parts?.rowProps ? <span key={rows[i].key} style={{ display: "contents" }} {...parts.rowProps(rows[i])}>{btn}</span> : btn);
+  const d = v.options.length;
   return (
     <div className="sig-decision-options">
-      {v.options.map((o, i) => (
+      {v.options.map((o, i) => wrap(i,
         <AriaButton key={o.id} className="sig-option" data-primary={i === primary || undefined}
-          aria-keyshortcuts={o.key} isDisabled={busy} onPress={() => onAnswer({ option: o.id, index: i })}>
-          <span className="sig-key" aria-hidden="true">{o.key}</span>
-          <span className="sig-option-text">
-            <span className="sr-only">{o.key}: </span>{o.label}
-            {o.suggested && <span className="sig-option-note"> (suggested)</span>}
-            {(o.detail || o.opensPR) && <span className="sig-option-detail">{o.detail ?? "Opens a pull request"}</span>}
-          </span>
-        </AriaButton>
+          aria-keyshortcuts={o.key} aria-label={parts?.option ? `${o.key}: ${o.label}` : undefined} isDisabled={busy} onPress={() => onAnswer({ option: o.id, index: i })}>
+          {own(i, <>
+            <span className="sig-key" aria-hidden="true">{o.key}</span>
+            <span className="sig-option-text">
+              <span className="sr-only">{o.key}: </span>{o.label}
+              {o.suggested && <span className="sig-option-note"> (suggested)</span>}
+              {(o.detail || o.opensPR) && <span className="sig-option-detail">{o.detail ?? "Opens a pull request"}</span>}
+            </span>
+          </>)}
+        </AriaButton>,
       ))}
-      <AriaButton className="sig-option" data-decline aria-keyshortcuts="0" isDisabled={busy} onPress={() => onAnswer({ decline: true })}>
-        <span className="sig-key" aria-hidden="true">0</span>
-        <span className="sig-option-text"><span className="sr-only">0: </span>{v.decline.label}</span>
-      </AriaButton>
+      {wrap(d,
+        <AriaButton key="0" className="sig-option" data-decline aria-keyshortcuts="0" aria-label={parts?.option ? `0: ${v.decline.label}` : undefined} isDisabled={busy} onPress={() => onAnswer({ decline: true })}>
+          {own(d, <>
+            <span className="sig-key" aria-hidden="true">0</span>
+            <span className="sig-option-text"><span className="sr-only">0: </span>{v.decline.label}</span>
+          </>)}
+        </AriaButton>,
+      )}
     </div>
   );
 }
@@ -197,9 +233,10 @@ function permissionAsk(p: PermissionAsk) {
 /** The card itself, with no hooks of its own (so tests can render and press it). Every variant
  *  is one group with the same header words, question, number keys and no-merge rule; only the
  *  frame differs. */
-export function DecisionCard({ decision, view: v, qid, onAnswer, busy, error, answered, onKeyDown, variant = "card", body, permission }: DecisionProps & {
+export function DecisionCard({ decision, view: v, qid, onAnswer, busy, error, answered, onKeyDown, variant = "card", body: given, permission, parts }: DecisionProps & {
   view: DecisionView; qid: string; onKeyDown?: (e: KeyboardEvent) => void;
 }) {
+  const body = parts?.body !== undefined ? parts.body : given;
   const hasBody = body != null && body !== false;
   const keysNote = answered ? "" : ` Press ${v.options.length > 1 ? `1–${v.options.length}` : "1"} to answer, 0 to decline.`;
   const status = (
@@ -216,7 +253,7 @@ export function DecisionCard({ decision, view: v, qid, onAnswer, busy, error, an
       <section className="sig-decision" data-variant="row" role="group" aria-labelledby={qid} aria-busy={busy || undefined} onKeyDown={onKeyDown}>
         <span className="sig-needs-dot" aria-hidden="true" />
         <span className="sig-row-text">
-          <span className="sig-decision-q" id={qid}>{v.question}</span>
+          <span className="sig-decision-q" id={qid}>{parts?.question !== undefined ? parts.question : v.question}</span>
           {answered ? <span className="sig-row-sub" role="status">{answered}</span>
             : <span className="sig-row-sub">{v.header}<span className="sr-only">. {DECISION_FOOTNOTE}{keysNote}</span></span>}
         </span>
@@ -243,18 +280,26 @@ export function DecisionCard({ decision, view: v, qid, onAnswer, busy, error, an
   const perm = variant === "permission";
   return (
     <section className="sig-decision" data-variant={variant} role="group" aria-labelledby={qid} aria-busy={busy || undefined} onKeyDown={onKeyDown}>
-      <header className="sig-decision-head">
-        <span className="sig-needs-dot" aria-hidden="true" />
-        <strong>{perm ? "Permission" : variant === "tv" ? "Decide now" : "Decision"}</strong>
-        {v.source && <span className="sig-muted">· {v.source}</span>}
-        {v.age && <span className="sig-muted">· <time dateTime={decision.created}>{v.age}</time></span>}
-      </header>
-      <p className="sig-decision-q" id={qid}>{v.question}</p>
+      {parts?.header !== undefined ? <div className="sig-decision-head">{parts.header}</div> : (
+        <header className="sig-decision-head">
+          <span className="sig-needs-dot" aria-hidden="true" />
+          <strong>{perm ? "Permission" : variant === "tv" ? "Decide now" : "Decision"}</strong>
+          {v.source && <span className="sig-muted">· {v.source}</span>}
+          {v.age && <span className="sig-muted">· <time dateTime={decision.created}>{v.age}</time></span>}
+        </header>
+      )}
+      {parts?.question !== undefined
+        ? <div className="sig-decision-q" id={qid}>{parts.question}</div>
+        : <p className="sig-decision-q" id={qid}>{v.question}</p>}
       {perm && permission && permissionAsk(permission)}
       {hasBody && <div className="sig-decision-body">{body}</div>}
-      {answered ? <p className="sig-decision-done" role="status">{answered}</p> : optionButtons(v, onAnswer, busy)}
+      {answered
+        ? (parts?.answered ? <div className="sig-decision-done" role="status">{parts.answered({ text: answered }, 0, "answered")}</div> : <p className="sig-decision-done" role="status">{answered}</p>)
+        : optionButtons(v, onAnswer, busy, parts)}
       {v.hidden > 0 && <span className="sig-muted">{v.hidden} more option{v.hidden === 1 ? "" : "s"} can't be numbered; answer in the conversation.</span>}
-      <span className="sig-decision-foot">{perm ? "Allowing runs this tool only. Nothing ever merges from a decision." : DECISION_FOOTNOTE}{keysNote}</span>
+      {parts?.footer !== undefined
+        ? <div className="sig-decision-foot">{parts.footer}<span className="sr-only">{keysNote}</span></div>
+        : <span className="sig-decision-foot">{perm ? "Allowing runs this tool only. Nothing ever merges from a decision." : DECISION_FOOTNOTE}{keysNote}</span>}
       {status}
     </section>
   );

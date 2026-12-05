@@ -8,7 +8,7 @@ import { z } from "zod";
 import { composeWithAgent } from "../app/api";
 import { FONTS } from "../ds/fonts";
 import { ICON_NAMES } from "../ds/icons";
-import { BLOCKS, describeCatalog } from "../render/catalog";
+import { BLOCKS, describeCatalog, type BlockDef } from "../render/catalog";
 import { NOT_ON_TV, TV_BLOCK_NAMES } from "../render/catalogTv";
 import { DEVICES, drawsOwnChrome, layoutPanels, setupSchema, STARTERS, type LayoutNode, type Scope, type Setup, type Variant } from "./setup";
 import { repairRoutes, ROUTES_GUIDE } from "./routes";
@@ -67,6 +67,8 @@ LayoutNode is one of:
 - { "split": "row" | "column", "sizes": [30, 70], "children": [LayoutNode, ...] }   side by side (row) or top to bottom (column); sizes are percentages
 Every panel id in a layout must exist in that workspace's "panels", and every panel must appear in the layout.
 On phones the app shows each workspace's panels as a tab bar, in layout order, so put the most important panel first.
+
+SLOTS: the initial look of every block is a suggestion. A block that lists "slots" lets you replace that part with your own elements: "slots": {"header": ["myHeader"], "item": ["row"]} beside "children" (keys of elements in the same map). Slots marked "per row" are drawn once per row with that row as $item ({"$item": "title"}, {"$template": "\${title} · \${status}"}), so you design each row, node, card or message from primitives (Row, Stack, Text, Icon, StatusShape, GlyphTile, CountBadge, Badge, Pressable, HoverCard...). Leave a slot out to keep the default. Bind any GESTURE on any element, e.g. a node template's "on": {"doubleClick": {"action": "navigate", "params": {"to": {"$template": "/t/\${id}"}}}}.
 
 PANELS: each panel's "spec" is a flat json-render element map. "root" names the top element; children reference element keys. Element keys are short unique strings like "list" or "hdr". Live blocks (ThreadList, Chat, a Graph or Table of a source...) usually ARE the root of their own panel. Composed panels (welcome screens, dashboards) use a Stack root with padding 3-4.
 Dynamic values: {"$state": "/selection/thread"} reads shared state; {"$bindState": "/path"} two-way binds. Elements can have "visible": {"$state": "/path"} and "on": {"press": {"action": "openBlock", "params": {...}}}.
@@ -165,7 +167,16 @@ function repairSpec(spec: Spec, where: string, problems: string[]): Spec | null 
     }
     elements[key] = { ...el, props };
   }
-  for (const el of Object.values(elements)) if (el.children) el.children = el.children.filter((c) => elements[c]);
+  for (const el of Object.values(elements)) {
+    if (el.children) el.children = el.children.filter((c) => elements[c]);
+    const slots = (el as { slots?: Record<string, string[]> }).slots;
+    if (!slots) continue;
+    const known = (BLOCKS[el.type as keyof typeof BLOCKS] as BlockDef).slots ?? {};
+    for (const [name, keys] of Object.entries(slots)) {
+      if (!(name in known)) { problems.push(`${where}: ${el.type} has no slot "${name}"${Object.keys(known).length ? ` (its slots: ${Object.keys(known).join(", ")})` : ""}; removed it`); delete slots[name]; continue; }
+      slots[name] = keys.filter((c) => elements[c]);
+    }
+  }
   if (!elements[fixed.root]) { problems.push(`${where}: its root element was removed`); return null; }
   const out = { root: fixed.root, elements };
   const v = validateSpec(out);

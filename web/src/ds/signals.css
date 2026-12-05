@@ -81,6 +81,8 @@
   background: var(--surface-2); font-family: var(--font-mono); font-size: 12px; font-weight: 500;
 }
 .sig-option-text { display: inline-flex; flex-direction: column; }
+/* A workspace's option template (the Decision's option slot) inside the button. */
+.sig-option-slot { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .sig-option-note { font-weight: 400; opacity: .75; }
 .sig-option-detail { font-size: 12px; font-weight: 400; opacity: .75; }
 .sig-decision-done { margin: 0; color: var(--muted); }

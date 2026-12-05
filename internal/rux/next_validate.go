@@ -21,9 +21,15 @@ func fmtNum(f float64) string { return wsspec.FmtNum(f) }
 
 // specElement is one element of a panel's json-render spec, as the checks need it.
 type specElement struct {
-	Type     string          `json:"type"`
-	Props    json.RawMessage `json:"props"`
-	Children []string        `json:"children"`
+	Type     string              `json:"type"`
+	Props    json.RawMessage     `json:"props"`
+	Children []string            `json:"children"`
+	Slots    map[string][]string `json:"slots"`
+}
+
+// kids are an element's children and its slots' elements: everything it draws (parent maps).
+func (e specElement) kids() []string {
+	return wsspec.Element{Children: e.Children, Slots: e.Slots}.Kids()
 }
 
 // ---- Block structure checks, one registration per catalog group ----
@@ -127,7 +133,7 @@ func checkSplitViews(where string, els map[string]specElement) []string {
 	}
 	parent := map[string]string{}
 	for _, k := range keys {
-		for _, c := range els[k].Children {
+		for _, c := range els[k].kids() {
 			parent[c] = k
 		}
 	}

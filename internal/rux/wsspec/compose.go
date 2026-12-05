@@ -108,6 +108,15 @@ func RepairSpec(s Spec, where string, g *Guide, problems *[]string) (Spec, bool)
 			}
 		}
 		el.Children = kids
+		for name, keys := range el.Slots {
+			in := keys[:0:0]
+			for _, c := range keys {
+				if _, ok := out.Elements[c]; ok && c != k {
+					in = append(in, c)
+				}
+			}
+			el.Slots[name] = in
+		}
 		out.Elements[k] = el
 	}
 	if _, ok := out.Elements[out.Root]; !ok {

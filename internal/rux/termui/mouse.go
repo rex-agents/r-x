@@ -75,6 +75,11 @@ func (c *Ctx) Click(id string, x, y int) (bool, []Action) {
 			return false, nil
 		}
 		c.Focus = rest
+		if c.doubleClicked(id) {
+			if ok, acts := c.gesture(n, "doubleClick", "mouse"); ok {
+				return ok, c.apply(acts)
+			}
+		}
 		if per := c.Local[rest+":per"]; per > 0 {
 			row := y - c.Local[rest+":head"]
 			if row < 0 {

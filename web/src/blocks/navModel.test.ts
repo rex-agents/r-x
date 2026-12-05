@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { workspaceGlyph, agentPath, clockTime, filterOptions, matchParts, metaLine, moveCursor, pathsToItems, threadRows, treeRows, variantFor, type ListThread } from "./navModel";
+import { workspaceGlyph, agentPath, clockTime, crumbItem, filterOptions, matchParts, metaLine, moveCursor, navRowItem, optionItem, pathsToItems, tabItem, threadItem, threadRows, treeItem, treeRows, variantFor, type ListThread } from "./navModel";
 
 const NOW = Date.parse("2026-12-05T22:50:00");
 const at = (minAgo: number) => new Date(NOW - minAgo * 60_000).toISOString();
@@ -99,4 +99,33 @@ test("trees: paths to items, rows through open folders, project groups open", ()
 
 test("workspaceGlyph", () => {
   assert.deepEqual(["Messages", "Team", "Code", "Wiki", "Notebook", "Living Room", "Den", "io"].map(workspaceGlyph), ["MS", "TM", "CD", "WK", "NT", "LR", "DN", "IO"]);
+});
+
+// $item shapes: plain data the terminal's twins (blocks_nav.go navRowItem …) give the same way.
+test("a nav row's $item has its data and selection, no handler", () => {
+  const it = navRowItem({ id: "p-rx", label: "r-x", glyph: "rx", badge: 2, active: true });
+  assert.deepEqual(it, { id: "p-rx", label: "r-x", glyph: "rx", icon: undefined, status: undefined, badge: 2, detail: undefined, active: true, selected: true });
+  assert.equal(navRowItem({ id: "a", label: "A" }, false).badge, 0);
+  assert.equal(navRowItem({ id: "a", label: "A", active: true }, false).selected, false);
+});
+
+test("tab, crumb and option $items carry their place and state", () => {
+  assert.deepEqual(tabItem({ id: "a", label: "app.tsx", dirty: true }, 1, true), { id: "a", label: "app.tsx", dirty: true, agent: false, active: true, index: 1 });
+  assert.deepEqual(crumbItem({ level: "thread", label: "SplitView", status: "working", id: "t" }, 2, true),
+    { level: "thread", label: "SplitView", status: "working", glyph: undefined, id: "t", index: 2, last: true });
+  const o = optionItem({ id: "w", label: "Release Room", detail: "3 waiting" }, "room", false);
+  assert.deepEqual([o.before, o.match, o.after, o.selected], ["Release ", "Room", "", false]);
+  assert.deepEqual([optionItem({ id: "w", label: "Code" }, "", true).before, optionItem({ id: "w", label: "Code" }, "", true).match], ["Code", ""]);
+});
+
+test("a tree row's and a thread row's $item", () => {
+  const rows = treeRows([{ label: "src", children: [{ label: "app.tsx", marker: "M" }] }], () => true);
+  assert.deepEqual(treeItem(rows[1], true), { id: "src/app.tsx", label: "app.tsx", depth: 1, folder: false, open: false, group: false, glyph: undefined, icon: undefined, marker: "M", status: undefined, active: false, selected: true });
+  assert.equal(treeItem(rows[0], false).folder, true);
+  const [r] = threadRows(threads, { names: { "p-rx": "r-x" } });
+  const item = threadItem(r, true, NOW);
+  assert.equal(item.id, "split");
+  assert.equal(item.selected, true);
+  assert.equal(item.time, clockTime(r.updated, NOW));
+  assert.equal(item.meta, r.meta);
 });

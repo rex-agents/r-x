@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { ChatItem, Thread } from "../app/api";
 import {
-  boardMove, filterLines, groupLanes, nextSort, orderSources, parseSort, sortRows, sourcesSummary, splitRows, staticLanes, staticLogLines,
+  boardMove, filterLines, groupLanes, laneItem, logItem, nextSort, orderSources, parseSort, sortRows, sourcesSummary, splitRows, staticLanes, staticLogLines,
   staticRows, threadLogLines, type SourceItem, type TableColumn,
 } from "./dataModel";
 import { applySource } from "../data/eval";
@@ -139,4 +139,18 @@ test("the data blocks are in the catalog, with schemas that check their props", 
   assert.ok(DATA_BLOCKS.SourcesPanel.props.safeParse({ items: [{ name: "github", kind: "service", state: "sign-in" }] }).success);
   assert.ok(!DATA_BLOCKS.SourcesPanel.props.safeParse({ items: [{ name: "github", kind: "service", state: "bad" }] }).success);
   assert.ok(DATA_BLOCKS.LogStream.props.safeParse({ source: "static", lines: [{ text: "ok", step: "ok" }] }).success);
+});
+
+// What the data views' template slots see as $item (blocks_data.go builds the same shapes).
+test("template rows: a table row and a card carry their source row; lanes and lines are plain objects", () => {
+  const src = { id: "x", title: "T", status: "running", usage: { usd: 3 } };
+  assert.equal(staticRows([{ key: "title", label: "T" }], [src])[0].row, src);
+  const lanes = groupLanes([{ key: "running", items: [src] }]);
+  assert.equal(lanes[0].cards[0].row, src);
+  assert.deepEqual(laneItem(lanes[0]), { key: "running", title: "running", count: 1, status: "working" });
+  const st = staticLanes([{ title: "Todo", cards: [{ title: "a", thread: "t1" }] }]);
+  assert.deepEqual(st[0].cards[0].row, { title: "a", thread: "t1" });
+  assert.deepEqual(laneItem(st[0]), { key: "Todo", title: "Todo", count: 1, status: "" });
+  const [l] = staticLogLines([{ time: "09:00", text: "built", step: "ok", source: "lead" }]);
+  assert.deepEqual(logItem(l), { time: "09:00", level: "info", source: "lead", text: "built", step: "ok", agent: true });
 });

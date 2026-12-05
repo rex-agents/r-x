@@ -17,16 +17,18 @@ import {
 } from "../blocks/conversationBlocks";
 
 const n = <T,>(v: T | null | undefined) => (v === null ? undefined : v);
-const ctx = (c: { props: unknown; emit: (e: string) => void; on: (e: string) => { emit: () => void; bound: boolean } }): BlockCtx =>
-  ({ props: c.props as Record<string, unknown>, emit: c.emit, on: c.on });
+type Raw = { props: unknown; emit: (e: string) => void; on: (e: string) => { emit: () => void; bound: boolean; shouldPreventDefault: boolean } };
+// events: the element's {emit, on}, for the per-row events (itemEvents.ts) a block's rows fire.
+const ctx = (c: Raw): BlockCtx =>
+  ({ props: c.props as Record<string, unknown>, emit: c.emit, on: c.on, events: { emit: c.emit, on: c.on } });
 
 export const CONVERSATION_COMPONENTS = {
   Conversation: (c) => <ConversationBlock {...ctx(c)} />,
-  Chat: ({ props }) => <Chat threadId={n(props.threadId)} showTools={props.showTools ?? true} density={n(props.density)} header={n(props.header)} composer={n(props.composer)} />,
-  LeadChat: ({ props }) => <LeadChat density={n(props.density)} header={n(props.header)} composer={n(props.composer)} showTools={n(props.showTools)} />,
-  AgentSession: ({ props }) => (
+  Chat: ({ props, emit, on }) => <Chat threadId={n(props.threadId)} showTools={props.showTools ?? true} density={n(props.density)} header={n(props.header)} composer={n(props.composer)} events={{ emit, on }} />,
+  LeadChat: ({ props, emit, on }) => <LeadChat density={n(props.density)} header={n(props.header)} composer={n(props.composer)} showTools={n(props.showTools)} events={{ emit, on }} />,
+  AgentSession: ({ props, emit, on }) => (
     <AgentSession agent={props.agent} prompt={n(props.prompt)} model={n(props.model)} project={n(props.project)} widgets={n(props.widgets)}
-      density={n(props.density)} header={n(props.header)} composer={n(props.composer)} showTools={n(props.showTools)} />
+      density={n(props.density)} header={n(props.header)} composer={n(props.composer)} showTools={n(props.showTools)} events={{ emit, on }} />
   ),
   Composer: (c) => <ComposerBlock {...ctx(c)} />,
   ConversationHeader: (c) => <ConversationHeaderBlock {...ctx(c)} />,

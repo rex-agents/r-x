@@ -8,7 +8,8 @@ import { useRef, useState } from "react";
 import { createThread, useProjects, useThreads, type Thread } from "../app/api";
 import { Empty, Row, Spinner } from "../ds/components";
 import { LeadChat, leadOf } from "./history";
-import { Conversation } from "./conversation";
+import { Conversation, useConvSlots } from "./conversation";
+import type { BlockEvents } from "../render/itemEvents";
 import { Composer, ConversationHeaderView } from "./conversationParts";
 import type { ComposerVariant, Density, HeaderVariant } from "./conversationModel";
 
@@ -37,9 +38,11 @@ function managerOf(threads: Thread[] | undefined, project: string, projects: { i
 export type AgentSessionProps = {
   agent: string; prompt?: string; model?: string; project?: string; widgets?: boolean | string;
   density?: Density; header?: HeaderVariant | "auto" | "none"; composer?: ComposerVariant | "auto" | "none"; showTools?: boolean;
+  /** The element's events, for the per-row ones the conversation's messages fire. */
+  events?: BlockEvents;
 };
 
-export function AgentSession({ agent, prompt, model, project, widgets, density, header = "auto", composer = "auto", showTools = true }: AgentSessionProps) {
+export function AgentSession({ agent, prompt, model, project, widgets, density, header = "auto", composer = "auto", showTools = true, events }: AgentSessionProps) {
   const threads = useThreads();
   const projects = useProjects();
   const [started, setStarted] = useState<string>();
@@ -57,7 +60,7 @@ export function AgentSession({ agent, prompt, model, project, widgets, density, 
     if (!threads.data) return <Row justify="center" style={{ padding: 24 }}><Spinner label="Finding the agent" /></Row>;
     if (agent === "lead") {
       const lead = leadOf(threads.data);
-      if (!lead) return <LeadChat density={d} header={header} composer={composer} showTools={showTools} />; // it starts today's lead with the first message
+      if (!lead) return <LeadChat density={d} header={header} composer={composer} showTools={showTools} events={events} />; // it starts today's lead with the first message
       id = lead.id;
     } else {
       const name = agent.slice("project/".length);
@@ -67,10 +70,11 @@ export function AgentSession({ agent, prompt, model, project, widgets, density, 
     }
   }
   if (!id) return <Empty>Not an agent: “{agent}”. Use lead, project/NAME, thread/ID or new.</Empty>;
-  return <Conversation threadId={id} density={d} header={header} composer={composer} showTools={showTools} beforeSend={beforeSend} />;
+  return <Conversation threadId={id} density={d} header={header} composer={composer} showTools={showTools} beforeSend={beforeSend} events={events} />;
 }
 
-/** The composer of a session that doesn't exist yet: the first message starts the thread. */
+/** The composer of a session that doesn't exist yet: the first message starts the thread. The
+ *  workspace's header, empty (the body), composer and footer slots replace its parts. */
 function NewSession({ prompt, model, project, brief, composer, onStarted }: {
   prompt?: string; model?: string; project?: string; brief: string; composer: ComposerVariant | "auto" | "none"; onStarted: (id: string) => void;
 }) {
@@ -80,15 +84,16 @@ function NewSession({ prompt, model, project, brief, composer, onStarted }: {
     onStarted(r.id);
   };
   const cv = composer === "auto" || composer === "none" ? "panel" : composer;
+  const S = useConvSlots();
   return (
     <div className="conv" data-density="byline">
-      <ConversationHeaderView variant="inspector" title="New session" status="provisioning" meta={[project, model].filter(Boolean).join(" · ") || "a new thread"} />
+      {S.header !== undefined ? S.header : <ConversationHeaderView variant="inspector" title="New session" status="provisioning" meta={[project, model].filter(Boolean).join(" · ") || "a new thread"} />}
       <div className="conv-log ds-scroll">
         <div className="conv-col">
-          <p className="conv-lead-text">Your first message starts a new agent{project ? ` in ${project}` : ""}{model ? ` on ${model}` : ""}. Describe the work; it gets its own guest and branch.</p>
+          {S.empty !== undefined ? S.empty : <p className="conv-lead-text">Your first message starts a new agent{project ? ` in ${project}` : ""}{model ? ` on ${model}` : ""}. Describe the work; it gets its own guest and branch.</p>}
         </div>
       </div>
-      <div className="conv-foot" data-variant={cv}><Composer variant={cv} initial={prompt} placeholder="Describe the task…" label="What should the agent do?" onSend={go} autoFocus /></div>
+      <div className="conv-foot" data-variant={cv}>{S.composer !== undefined ? S.composer : <Composer variant={cv} initial={prompt} placeholder="Describe the task…" label="What should the agent do?" onSend={go} autoFocus />}{S.footer}</div>
     </div>
   );
 }

@@ -94,6 +94,8 @@
     { "fn": "join", "args": { "value": ["a", "b"] }, "want": "a, b" },
     { "fn": "join", "args": { "value": ["a", "b"], "sep": " / " }, "want": "a / b" },
     { "fn": "upper", "args": { "value": "ok" }, "want": "OK" },
+    { "fn": "monogram", "args": { "value": "rox-macos" }, "want": "rm" },
+    { "fn": "monogram", "args": { "value": "r-x" }, "want": "rx" },
     { "fn": "pluck", "args": { "value": [{ "label": "Mon", "turns": 3 }, { "label": "Tue" }], "field": "label" }, "want": ["Mon", "Tue"] },
     { "fn": "pluck", "args": { "value": [{ "label": "Mon", "turns": 3 }, { "label": "Tue" }], "field": "turns" }, "want": [3, null] },
     { "fn": "pluck", "args": { "value": null, "field": "x" }, "want": [] },

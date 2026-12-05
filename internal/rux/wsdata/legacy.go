@@ -235,6 +235,15 @@ func expandSpec(spec, ws map[string]any, presets []Preset) bool {
 					kids[i] = kid(Str(c))
 				}
 			}
+			if slots, ok := e["slots"].(map[string]any); ok {
+				for _, v := range slots {
+					if kids, ok := v.([]any); ok {
+						for i, c := range kids {
+							kids[i] = kid(Str(c))
+						}
+					}
+				}
+			}
 			if v, ok := el["visible"]; ok && k == p.Root {
 				e["visible"] = v
 			}

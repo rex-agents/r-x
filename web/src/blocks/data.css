@@ -182,3 +182,12 @@
 .dv-src-state[data-tone="agent"] { color: var(--agent); }
 .dv-src-state[data-tone="needs"] { color: var(--needs); }
 .dv-src-state[data-tone="muted"] { color: var(--muted); }
+
+/* ---------- Slots (render/slots.tsx): the workspace's own elements in a data view's regions ---------- */
+.dv-head-slot { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.dv-empty-slot { padding: 12px 4px; display: flex; flex-direction: column; align-items: stretch; }
+.dv-table td[data-template] { white-space: normal; }
+.dv-card[data-template] { gap: 0; }
+.dv-files button[data-template] { height: auto; min-height: 28px; padding: 4px 8px; }
+.dv-sources li[data-template] { display: flex; height: auto; min-height: 30px; }
+.dv-line-slot { min-width: 0; }

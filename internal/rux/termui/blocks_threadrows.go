@@ -19,10 +19,10 @@ import (
 )
 
 type listRow struct {
-	id, title, project, meta, preview, updated string
-	status                                     Status
-	level                                      Level
-	depth                                      int
+	id, title, project, meta, preview, updated, glyph string
+	status                                            Status
+	level                                             Level
+	depth                                             int
 }
 
 func (c *Ctx) listRows(p map[string]any) []listRow {
@@ -116,7 +116,11 @@ func (c *Ctx) listRows(p map[string]any) []listRow {
 		} else if ThreadLevel(t) == LevelManager {
 			level = LevelManager
 		}
-		return listRow{id: t.ID, title: cmpOr(t.Title, t.ID), project: pname, meta: meta, preview: strings.Join(strings.Fields(cmpOr(t.Last, t.Step)), " "),
+		glyph := ""
+		if pname != "" {
+			glyph = glyphOf(pname)
+		}
+		return listRow{id: t.ID, title: cmpOr(t.Title, t.ID), project: pname, meta: meta, glyph: glyph, preview: strings.Join(strings.Fields(cmpOr(t.Last, t.Step)), " "),
 			updated: t.Updated, status: ThreadStatus(t), level: level, depth: depth}
 	}
 	var out []listRow
@@ -162,20 +166,49 @@ func plural(n int) string {
 
 func renderThreadRows(c *Ctx, n *node, w, h int) []string {
 	rows := c.listRows(n.p)
-	variant := str(n.p, "variant")
+	variant := cmpOr(str(n.p, "variant"), "rich") // a slotted list with no variant: rich rows
 	if c.Size == Compact && variant == "rich" {
 		variant = "flat" // phones get flat rows, as on the web
 	}
 	var out []string
-	if t := str(n.p, "title"); t != "" {
-		out = append(out, c.muted(strings.ToUpper(t)))
+	if l, ok := c.slot(n, "header", w, max(h/3, 1)); ok {
+		out = append(out, l...)
+	} else {
+		if l, ok := c.slotLine(n, "title", w); ok {
+			out = append(out, l)
+		} else if t := str(n.p, "title"); t != "" {
+			out = append(out, c.muted(strings.ToUpper(t)))
+		}
+		if l, ok := c.slotLine(n, "search", w); ok {
+			out = append(out, l)
+		}
+	}
+	if c.Data == nil {
+		if l, ok := c.slot(n, "loading", w, max(h-len(out), 1)); ok {
+			return append(out, l...)
+		}
 	}
 	if len(rows) == 0 {
+		if l, ok := c.slot(n, "empty", w, max(h-len(out), 1)); ok {
+			return append(out, l...)
+		}
 		return append(out, c.muted("No threads yet."))
 	}
 	per := map[string]int{"rich": 2, "cards": 4}[variant]
 	if per == 0 {
 		per = 1
+	}
+	now := time.Now()
+	if c.Data != nil {
+		now = c.Data.Now()
+	}
+	sel := c.selected()
+	// An item template draws each row in as many lines as it draws the first.
+	tpl := func(i int) ([]string, bool) {
+		return c.template(n, "item", threadItem(rows[i], rows[i].id == sel, now), i, max(w-2*rows[i].depth, 1), 4)
+	}
+	if l, ok := tpl(0); ok {
+		per = max(len(l), 1)
 	}
 	showPreview := true
 	if v, ok := n.p["preview"].(bool); ok {
@@ -187,11 +220,6 @@ func renderThreadRows(c *Ctx, n *node, w, h int) []string {
 	room := max((h-len(out))/per, 1)
 	start := scrollTo(cur, len(rows), room)
 	c.rows(n, len(out), per, start)
-	now := time.Now()
-	if c.Data != nil {
-		now = c.Data.Now()
-	}
-	sel := c.selected()
 	for i := start; i < len(rows) && i < start+room; i++ {
 		r := rows[i]
 		indent := strings.Repeat("  ", r.depth)
@@ -205,6 +233,16 @@ func renderThreadRows(c *Ctx, n *node, w, h int) []string {
 			return s
 		}
 		full := func(s string) string { return fit(s, w) }
+		if l, ok := tpl(i); ok {
+			for j := 0; j < per; j++ {
+				line := ""
+				if j < len(l) {
+					line = l[j]
+				}
+				out = append(out, paint(full(indent+line)))
+			}
+			continue
+		}
 		switch variant {
 		case "dense":
 			line := indent + mark + " " + r.title

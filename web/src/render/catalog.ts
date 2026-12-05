@@ -17,11 +17,21 @@ import { NAV_BLOCKS } from "./catalogNav";
 import { CONVERSATION_BLOCKS } from "./catalogConversation";
 import { DATA_BLOCKS } from "./catalogData";
 import { SYSTEM_BLOCKS } from "./catalogSystem";
+import { PRIMITIVE_BLOCKS } from "./catalogPrimitives";
+import { EVENT_FIELDS, GESTURES } from "./gestureNames";
+import { ITEM_EVENTS_NOTE } from "./itemEvents";
 
 /** Where the agent's guide lists a block (describeCatalog). */
-export type BlockGroup = "layout" | "content" | "controls" | "rux" | "tv";
-/** One catalog entry: its guide section, its props as a zod object, and when to use it. */
-export type BlockDef = { group: BlockGroup; props: z.ZodType; description: string };
+export type BlockGroup = "layout" | "content" | "controls" | "rux" | "tv" | "primitives";
+/**
+ * One catalog entry: its guide section, its props as a zod object, and when to use it; and the
+ * named slots a workspace may fill to replace parts of it (slot name -> what goes there; a name
+ * in TEMPLATE_SLOTS is drawn once per row with that row as $item). Unfilled slots draw the default.
+ */
+export type BlockDef = { group: BlockGroup; props: z.ZodType; description: string; slots?: Record<string, string> };
+
+/** Slots drawn once per row: their elements read the row with $item / $index. */
+export const TEMPLATE_SLOTS = ["item", "node", "cell", "card", "lane", "message", "tool", "tab", "option", "crumb", "line", "file", "step", "group", "attachment", "day", "note", "turn", "chip", "detail"] as const;
 
 const tone = z.enum(["default", "muted", "accent", "success", "warning", "danger", "info"]);
 const gap = z.number().min(0).max(12).optional().describe("Spacing in theme units (0-12)");
@@ -66,12 +76,21 @@ export const BLOCKS = {
   Card: {
     group: "layout",
     props: z.object({ variant: z.enum(["raised", "flat", "outline", "accent"]).optional(), title: z.string().optional().describe("Accessible name for the card region"), padding: gap }),
+    slots: {
+      header: "A header row above the content: a SectionHeader, a Label, Text with a Badge",
+      actions: "At the header row's end: Buttons, a MenuButton",
+      footer: "Under the content, over a rule: a SourceChip, Text, Buttons",
+    },
     description: "A surface grouping related content.",
   },
   Tabs: {
     group: "layout",
     props: z.object({ labels: z.array(z.string()).min(2).max(6).describe("One label per child, in order"), label: z.string().describe("Accessible name for the tab list") }),
-    description: "Tabs; child N is the content of labels[N]. Use when a panel has distinct views.",
+    slots: {
+      tab: "Each tab's label (inside the tab, which keeps selection and arrow keys): Text with a CountBadge; $item is {label, index, selected}",
+      trailing: "At the end of the tab row: a Button, a SearchField",
+    },
+    description: "Tabs; child N is the content of labels[N]. Use when a panel has distinct views. Its tabs fire select, itemPress, itemDoubleClick, itemContextMenu, itemLongPress, itemHoverStart and itemHoverEnd, with /event/item the tab.",
   },
   Divider: { group: "layout", props: z.object({}), description: "A horizontal rule." },
   SplitView: {
@@ -98,7 +117,15 @@ export const BLOCKS = {
       maxWidth: paneWidth.describe("Sidebar/inspector only (defaults 420 / 480)"),
       padding: gap,
     }),
-    description: "One pane of a SplitView, with an optional header: title, actions [{icon, label, action: {action, params}} or {icon, label, menu: [{label, icon?, action, tone?}]}] and tabs. Children are its content (live blocks fill it); with tabs, child N is tab N.",
+    description: "One pane of a SplitView, with an optional header: title, actions [{icon, label, action: {action, params}} or {icon, label, menu: [{label, icon?, action, tone?}]}] and tabs. Children are its content (live blocks fill it); with tabs, child N is tab N. Its slots replace the header's parts; the back button and the collapse toggles always stay.",
+    slots: {
+      header: "The whole header bar instead of leading, title, tabs and actions (the system's back and collapse toggles stay beside it)",
+      leading: "Before the title (an icon, an avatar)",
+      title: "The title instead of the title text",
+      actions: "The right-hand buttons instead of actions",
+      accessory: "The tab/segment area: beside the tabs, or alone where tabs would sit (a filter, a segmented control)",
+      footer: "A strip under the pane's content (a status line, a composer)",
+    },
   },
 
   // ----- Content -----
@@ -109,8 +136,12 @@ export const BLOCKS = {
   },
   Text: {
     group: "content",
-    props: z.object({ text: z.string(), tone: tone.optional(), size: z.enum(["sm", "md", "lg"]).optional() }),
-    description: "A paragraph of text. Supports **bold**, `code` and links (markdown).",
+    props: z.object({
+      text: z.string(), tone: tone.optional(), size: z.enum(["xs", "sm", "md", "lg"]).optional(),
+      weight: z.enum(["regular", "medium", "bold"]).optional(), mono: z.boolean().optional(), truncate: z.boolean().optional().describe("One line, clipped with …"),
+      align: z.enum(["start", "center", "end"]).optional(),
+    }),
+    description: "Text. Supports **bold**, `code` and links (markdown). truncate and mono for row titles and details.",
   },
   Eyebrow: { group: "content", props: z.object({ text: z.string() }), description: "A small uppercase label above a heading." },
   Badge: { group: "content", props: z.object({ text: z.string(), tone: tone.optional(), dot: z.boolean().optional() }), description: "A small status label." },
@@ -118,16 +149,29 @@ export const BLOCKS = {
     group: "content",
     props: z.object({ label: z.string(), value: z.union([z.string(), z.number()]), delta: z.string().optional(), tone: tone.optional(),
       trend: z.array(z.number()).optional().describe('A sparkline under the number: e.g. {"$computed": "pluck", "args": {"value": {"$state": "/data/working"}, "field": "value"}} of a source with "history"') }),
+    slots: {
+      leading: "Before the number: an Icon, a GlyphTile",
+      title: "In place of the label: Text, a Label",
+      footer: "In place of the delta and the sparkline: a Sparkline, Text, a Badge",
+      accessory: "At the end of the number's row: a StatusShape, a MenuButton",
+    },
     description: "A big number with a label, and optionally a sparkline. Values can bind to state with {\"$state\": \"/path\"}.",
   },
   Callout: {
     group: "content",
     props: z.object({ title: z.string().optional(), text: z.string(), tone: z.enum(["info", "success", "warning", "danger", "accent"]).optional() }),
+    slots: {
+      leading: "Beside the note, at its start: an Icon, an AgentMark",
+      title: "In place of the title: Text, a Label",
+      body: "In place of the text: Markdown, Text, a KeyValue",
+      actions: "Under the text: Buttons",
+    },
     description: "A highlighted note: tips, warnings, a welcome message.",
   },
   KeyValue: {
     group: "content",
     props: z.object({ items: z.array(z.object({ label: z.string(), value: z.string() })).max(20) }),
+    slots: { item: "Each pair, drawn your way (a Row of Text and a Badge); $item is {label, value}" },
     description: "A list of label/value pairs.",
   },
   Button: {
@@ -148,13 +192,58 @@ export const BLOCKS = {
 
   // ----- Live rux blocks -----
   // ThreadList, TreeList and FileExplorer are in catalogNav.ts; Chat, LeadChat and AgentSession in catalogConversation.ts.
-  ThreadInfo: { group: "rux", props: z.object({ threadId: z.string().optional() }), description: "Details of the selected thread: status, repo, branch, guest, spend, prompt." },
-  NewThread: { group: "rux", props: z.object({ project: z.string().optional() }), description: "Form to start a new agent thread." },
-  ThemeStudio: { group: "rux", props: z.object({}), description: "Live theme editor: colors, fonts, type scale, radius, density, with contrast checks. Lets the person fine-tune what you chose." },
-  AskUI: { group: "rux", props: z.object({ placeholder: z.string().optional() }), description: "A prompt box to ask the agent to change this interface. Nice in a welcome or settings panel." },
+  ThreadInfo: {
+    group: "rux", props: z.object({ threadId: z.string().optional() }),
+    slots: {
+      header: "In place of the title; $item is the thread ({id, title, status, project, branch, cost …})",
+      item: "Each detail row; $item is {label, value} (Status's value is the status word)",
+      footer: "In place of the prompt card; $item is the thread",
+      empty: "Shown when no thread is picked: an Empty",
+    },
+    description: "Details of the selected thread: status, repo, branch, guest, spend, prompt.",
+  },
+  NewThread: {
+    group: "rux", props: z.object({ project: z.string().optional() }),
+    slots: {
+      header: "In place of the heading and subtitle",
+      actions: "In place of Cancel and Start thread (in a sheet: its footer bar): your own Buttons",
+      footer: "Under the form: a note, a SourceChip",
+    },
+    description: "Form to start a new agent thread.",
+  },
+  ThemeStudio: {
+    group: "rux", props: z.object({}),
+    slots: { header: "In place of the theme's name: a Heading, a Label", actions: "In place of Undo: Buttons" },
+    description: "Live theme editor: colors, fonts, type scale, radius, density, with contrast checks. Lets the person fine-tune what you chose.",
+  },
+  AskUI: {
+    group: "rux", props: z.object({ placeholder: z.string().optional() }),
+    slots: {
+      header: "Above the prompt box: a Heading, an AgentMark and Text",
+      footer: "In place of the status line: Text",
+      actions: "In place of the Change it button: Buttons",
+    },
+    description: "A prompt box to ask the agent to change this interface. Nice in a welcome or settings panel.",
+  },
   BlockGallery: { group: "rux", props: z.object({}), description: "A showcase of every design-system block. For exploring what's possible." },
-  Access: { group: "rux", props: z.object({}), description: "The access registry: the host and every thread's guest, with buttons to open a terminal or browse files in each." },
-  WorkspaceHistory: { group: "rux", props: z.object({}), description: "The timeline of every change to this workspace setup (by you, the composer or your lead agent) with undo, redo and restore to any point." },
+  Access: {
+    group: "rux", props: z.object({}),
+    description: "The access registry: the host and every thread's guest, with buttons to open a terminal or browse files in each. " + ITEM_EVENTS_NOTE,
+    slots: {
+      item: "One entry's icon, title and line, drawn per row inside the row's button ($item: {kind, id, title, role, project, status, backend, guest, files, terminal, note})",
+      actions: "An entry's buttons at the row's end, drawn per row like item ($item: the entry)",
+      empty: "What it shows with nothing to reach",
+    },
+  },
+  WorkspaceHistory: {
+    group: "rux", props: z.object({}),
+    description: "The timeline of every change to this workspace setup (by you, the composer or your lead agent) with undo, redo and restore to any point. Its versions fire itemPress, itemDoubleClick, itemContextMenu, itemLongPress, itemHoverStart and itemHoverEnd, with /event/item the version.",
+    slots: {
+      toolbar: "The undo and redo buttons and the version count",
+      item: "One version's text beside its author mark, drawn per row; Restore stays ($item: {v, label, by, who, at, current})",
+      empty: "What it shows before the first version",
+    },
+  },
   Chart: {
     group: "content",
     props: z.object({
@@ -171,6 +260,12 @@ export const BLOCKS = {
       height: z.number().min(80).max(400).optional(),
     }),
     description: 'A chart of any data: give rows (a data source) with x and y, e.g. {"kind": "bar", "rows": {"$state": "/data/days"}, "x": "label", "y": "turns"}, or labels and series yourself. kind: line, area, bar, rank (ranked bars, x = the categories), heat (a strip).',
+    slots: {
+      header: "Replaces the title and subtitle over the plot",
+      actions: "Beside the Data toggle at the top right",
+      footer: "Under the plot (a note, a source, a link)",
+      empty: "What it shows with no data",
+    },
   },
   Graph: {
     group: "content",
@@ -190,8 +285,14 @@ export const BLOCKS = {
       selectPath: z.string().regex(/^\//).max(80).optional().describe("Where selecting a node writes its id (default /selection/thread, which Chat and ThreadInfo follow)"),
       label: z.string().max(60).optional().describe("Accessible name"),
       empty: z.string().max(80).optional().describe("What it says with no rows"),
+      nodeWidth: z.number().min(60).max(600).optional().describe("map: each node's width in pixels (232); give room for a node template"),
+      nodeHeight: z.number().min(24).max(400).optional().describe("map: each node's height in pixels (62)"),
     }),
-    description: 'A graph of any rows that link to a parent: agents and their sub-agents, projects, files, hosts and guests. {"type": "Graph", "props": {"nodes": {"$state": "/data/threads"}, "group": "project", "groupLabels": {"$state": "/data/projects"}, "time": "updated", "root": "Your lead"}} is the agent tree. Spectacular as a big panel beside Chat. Fills its panel.',
+    description: 'A graph of any rows that link to a parent: agents and their sub-agents, projects, files, hosts and guests. {"type": "Graph", "props": {"nodes": {"$state": "/data/threads"}, "group": "project", "groupLabels": {"$state": "/data/projects"}, "time": "updated", "root": "Your lead"}} is the agent tree. Spectacular as a big panel beside Chat. Fills its panel. Its nodes fire select, itemPress, itemDoubleClick (also Enter), itemContextMenu (also Shift+F10), itemLongPress, itemHoverStart and itemHoverEnd, with /event/item the node’s row: {"on": {"itemDoubleClick": {"action": "navigate", "params": {"to": {"$template": "/t/${/event/item/id}"}}}}}. Design the node yourself in the node slot.',
+    slots: {
+      node: "One node's card, drawn per row ($item is the source row); the card keeps selection, focus and folding",
+      group: "A group or root node ($item: {id, title, subtitle, kind, working, count})",
+    },
   },
 
   // ----- HIG components (src/render/catalogHig.ts) -----
@@ -210,6 +311,7 @@ export const BLOCKS = {
   ...CONVERSATION_BLOCKS, // conversation (src/render/catalogConversation.ts)
   ...DATA_BLOCKS,         // data views (src/render/catalogData.ts)
   ...SYSTEM_BLOCKS,       // the system layer and overlays (src/render/catalogSystem.ts)
+  ...PRIMITIVE_BLOCKS,    // the pieces blocks are drawn from, for slots and hand-built UI (src/render/catalogPrimitives.ts)
 } as const;
 
 export const ACTIONS = {
@@ -247,8 +349,8 @@ export const ACTIONS = {
 export type BlockName = keyof typeof BLOCKS;
 
 export const catalog = defineCatalog(schema, {
-  components: Object.fromEntries(Object.entries(BLOCKS).map(([k, v]) => [k, { props: v.props, description: v.description }])) as {
-    [K in BlockName]: { props: (typeof BLOCKS)[K]["props"]; description: string };
+  components: Object.fromEntries(Object.entries(BLOCKS).map(([k, v]) => [k, { props: v.props, description: v.description, slots: Object.keys((v as BlockDef).slots ?? {}) }])) as unknown as {
+    [K in BlockName]: { props: (typeof BLOCKS)[K]["props"]; description: string; slots: string[] };
   },
   actions: Object.fromEntries(Object.entries(ACTIONS).map(([k, v]) => [k, { params: v.params, description: v.description }])) as {
     [K in keyof typeof ACTIONS]: { params: (typeof ACTIONS)[K]["params"]; description: string };
@@ -276,6 +378,11 @@ export function blockSchemas(): Record<string, unknown> {
   }));
 }
 
+/** Every block's slots (name -> what goes there), for the guide and the server (guide.json). */
+export function blockSlots(): Record<string, Record<string, string>> {
+  return Object.fromEntries(Object.entries(BLOCKS).flatMap(([name, def]) => ((def as BlockDef).slots ? [[name, (def as BlockDef).slots!]] : [])));
+}
+
 /** A compact reference of the catalog for the agent: name, purpose, props as JSON Schema. */
 export function describeCatalog(): string {
   const groups: Record<string, string[]> = {};
@@ -287,15 +394,21 @@ export function describeCatalog(): string {
       const req = js.required?.includes(p) ? "" : "?";
       return `${p}${req}: ${t}${sch.description ? ` (${sch.description})` : ""}`;
     });
-    (groups[def.group] ??= []).push(`- ${name} { ${props.join("; ")} }\n  ${def.description}`);
+    const slots = (def as BlockDef).slots;
+    const sl = slots ? `\n  slots: ${Object.entries(slots).map(([k, v]) => `${k}${(TEMPLATE_SLOTS as readonly string[]).includes(k) ? " (per row, $item)" : ""}: ${v}`).join("; ")}` : "";
+    (groups[def.group] ??= []).push(`- ${name} { ${props.join("; ")} }\n  ${def.description}${sl}`);
   }
   const actions = Object.entries(ACTIONS).map(([n, a]) => `- ${n}: ${a.description}`).join("\n");
   return [
     "LAYOUT BLOCKS (take children):\n" + groups.layout.join("\n"),
+    "PRIMITIVES (the pieces every block is drawn from: build your own rows, nodes, cards, headers and popups from these, in a block's slots or anywhere):\n" + groups.primitives.join("\n"),
     "CONTENT BLOCKS:\n" + groups.content.join("\n"),
     "CONTROLS (bind value with {\"$bindState\": \"/path\"}; they adapt to phone, tablet and desktop):\n" + groups.controls.join("\n"),
     "LIVE RUX BLOCKS (connected to real data; most fill their panel):\n" + groups.rux.join("\n"),
     "TV BLOCKS (ONLY inside a workspace's adapt.tv design, never in base panels or other devices; a TV panel's root is a TVScreen; no other dense controls in a TVScreen):\n" + groups.tv.join("\n"),
-    "ACTIONS (for on.press etc.; setState/pushState/removeState are also built in):\n" + actions,
+    "ACTIONS (for on.press etc.; also built in: setState {statePath, value}, pushState {statePath, value}, removeState {statePath, index}):\n" + actions,
+    "GESTURES (any element, any type, may bind these in \"on\"; /event holds what happened while its actions run, read it with {\"$state\": \"/event/item/id\"}):\n" +
+      Object.entries(GESTURES).map(([g, d]) => `- ${g}: ${d.description}${d.keys ? ` Keys: ${d.keys}.` : ""}${d.web ? " Web only." : ""}`).join("\n") +
+      `\n/event fields: ${EVENT_FIELDS}.`,
   ].join("\n\n");
 }

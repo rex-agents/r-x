@@ -33,6 +33,28 @@ func init() {
 	register("SourceChip", block{render: renderSourceChip})
 	register("AgentCursor", block{render: renderAgentCursor})
 	register("Form", block{render: renderForm, focus: true, typing: true, key: keyForm})
+
+	// NewThread is a conversation (blocks_session.go, whose init runs before this file's): its
+	// slots wrap it, a header above and the actions and footer under it.
+	if b, ok := registry["NewThread"]; ok {
+		inner := b.render
+		b.render = func(c *Ctx, n *node, w, h int) []string {
+			if !n.hasAnySlot("header", "actions", "footer") {
+				return inner(c, n, w, h)
+			}
+			head, _ := c.slot(n, "header", w, max(h/4, 1))
+			var foot []string
+			if a, ok := c.slotInline(n, "actions", w); ok {
+				foot = append(foot, a)
+			}
+			if f, ok := c.slot(n, "footer", w, max(h/4, 1)); ok {
+				foot = append(foot, f...)
+			}
+			body := inner(c, n, w, max(h-len(head)-len(foot), 1))
+			return append(append(head, body...), foot...)
+		}
+		registry["NewThread"] = b
+	}
 }
 
 // ---- Backdrop ----
@@ -161,14 +183,35 @@ func renderNotification(c *Ctx, n *node, w, h int) []string {
 	if when := str(n.p, "when"); when != "" {
 		head += c.muted(" · " + when)
 	}
-	body := []string{ansi.Truncate(head, iw, "…")}
-	title := str(n.p, "title")
-	if str(n.p, "variant") != "toast" {
-		title = c.bold(title)
+	// The workspace's parts: header (the byline), accessory (at its end), title, body, actions.
+	if hd, ok := c.slotInline(n, "header", iw); ok {
+		head = hd
 	}
-	body = append(body, wrap(title, iw)...)
-	if b := str(n.p, "body"); b != "" {
+	if a, ok := c.slotInline(n, "accessory", iw/3); ok {
+		head = spread(ansi.Truncate(head, max(iw-ansi.StringWidth(a)-1, 1), "…"), a, iw)
+	}
+	body := []string{ansi.Truncate(head, iw, "…")}
+	if t, ok := c.slot(n, "title", iw, max(h/2, 1)); ok {
+		body = append(body, t...)
+	} else {
+		title := str(n.p, "title")
+		if str(n.p, "variant") != "toast" {
+			title = c.bold(title)
+		}
+		body = append(body, wrap(title, iw)...)
+	}
+	if b, ok := c.slot(n, "body", iw, max(h/2, 1)); ok {
+		body = append(body, b...)
+	} else if b := str(n.p, "body"); b != "" {
 		body = append(body, wrap(c.muted(b), iw)...)
+	}
+	if a, ok := c.slotInline(n, "actions", iw); ok {
+		body = append(body, a)
+		col := c.Theme.Border
+		if c.Focus == n.id {
+			col = c.Theme.Accent
+		}
+		return c.toneBox("", body, bw, col)
 	}
 	var acts []string
 	for i, a := range noteActions(n.p) {
@@ -241,6 +284,12 @@ var DefaultHelp = []HelpGroup{
 
 // HelpBox draws key groups in two columns in a box titled "keys" w wide (TUIKit 20).
 func (c *Ctx) HelpBox(title string, groups []HelpGroup, w int) []string {
+	return c.helpBox(title, groups, w, nil, nil)
+}
+
+// helpBox is HelpBox with a workspace's parts: header lines above the groups, and group drawing
+// a group's column its own way (nil for the default).
+func (c *Ctx) helpBox(title string, groups []HelpGroup, w int, header []string, group func(i int, g HelpGroup, w int) []string) []string {
 	iw := max(w-4, 8)
 	cw := iw / 2
 	kw := 8
@@ -249,7 +298,10 @@ func (c *Ctx) HelpBox(title string, groups []HelpGroup, w int) []string {
 			kw = max(kw, min(ansi.StringWidth(k[0])+2, 12))
 		}
 	}
-	col := func(g HelpGroup) []string {
+	one := func(i int, g HelpGroup, w int) []string {
+		if group != nil {
+			return group(i, g, w)
+		}
 		out := []string{c.bold(g.Title)}
 		for _, k := range g.Keys {
 			key := k[0]
@@ -258,15 +310,22 @@ func (c *Ctx) HelpBox(title string, groups []HelpGroup, w int) []string {
 		}
 		return out
 	}
-	var body []string
+	body := append([]string(nil), header...)
+	if len(header) > 0 {
+		body = append(body, "")
+	}
 	for i := 0; i < len(groups); i += 2 {
 		if i > 0 {
 			body = append(body, "")
 		}
-		l := col(groups[i])
+		lw := cw
+		if iw < 44 {
+			lw = iw
+		}
+		l := one(i, groups[i], lw)
 		var r []string
 		if i+1 < len(groups) {
-			r = col(groups[i+1])
+			r = one(i+1, groups[i+1], lw)
 		}
 		if iw < 44 { // narrow: one column
 			body = append(body, l...)
@@ -296,7 +355,30 @@ func renderHelp(c *Ctx, n *node, w, h int) []string {
 	if len(groups) == 0 {
 		groups = DefaultHelp
 	}
-	return c.HelpBox(str(n.p, "title"), groups, min(w, 76))
+	if !n.hasAnySlot("header", "group") {
+		return c.HelpBox(str(n.p, "title"), groups, min(w, 76))
+	}
+	bw := min(w, 76)
+	header, _ := c.slot(n, "header", max(bw-4, 8), max(h/3, 1))
+	var group func(i int, g HelpGroup, w int) []string
+	if n.hasSlot("group") {
+		// $item is the group as given ({title, keys: [{keys, label}]}), or the default's.
+		group = func(i int, g HelpGroup, w int) []string {
+			var row any
+			if i < len(gs) {
+				row = gs[i]
+			} else {
+				keys := make([]any, len(g.Keys))
+				for j, k := range g.Keys {
+					keys[j] = map[string]any{"keys": k[0], "label": k[1]}
+				}
+				row = map[string]any{"title": g.Title, "keys": keys}
+			}
+			l, _ := c.template(n, "group", row, i, w, max(h, 1))
+			return l
+		}
+	}
+	return c.helpBox(str(n.p, "title"), groups, bw, header, group)
 }
 
 // ---- Presence ----
@@ -455,7 +537,9 @@ func renderForm(c *Ctx, n *node, w, h int) []string {
 	focused := c.Focus == n.id
 	cur := c.Local[n.id+"#row"]
 	var out []string
-	if t := str(n.p, "title"); t != "" {
+	if hd, ok := c.slot(n, "header", w, max(h/3, 1)); ok {
+		out = append(out, hd...)
+	} else if t := str(n.p, "title"); t != "" {
 		out = append(out, c.bold(t), "")
 	}
 	lw := 8
@@ -520,6 +604,10 @@ func renderForm(c *Ctx, n *node, w, h int) []string {
 			mark = c.accent("› ")
 		}
 		label := fit(c.muted(f.label), lw)
+		// An item template draws the label cell, the field (with its current value) as $item.
+		if l, ok := c.templateInline(n, "item", c.formItem(n, i, f), i, lw-1); ok {
+			label = fit(l, lw)
+		}
 		out = append(out, ansi.Truncate(mark+label+cell, w, "…"))
 		if f.kind != "toggle" && f.detail != "" && f.kind != "readonly" {
 			out = append(out, strings.Repeat(" ", lw)+c.muted(ansi.Truncate(f.detail, fw, "…")))
@@ -532,6 +620,9 @@ func renderForm(c *Ctx, n *node, w, h int) []string {
 	if cancel := str(n.p, "cancel"); cancel != "" {
 		buttons = append(buttons, c.muted(cancel))
 	}
+	if a, ok := c.slotInline(n, "actions", w); ok {
+		buttons = []string{a}
+	}
 	if len(buttons) > 0 {
 		hint := ""
 		if focused {
@@ -539,7 +630,29 @@ func renderForm(c *Ctx, n *node, w, h int) []string {
 		}
 		out = append(out, "", ansi.Truncate(strings.Join(buttons, "  ")+"   "+hint, w, "…"))
 	}
+	if f, ok := c.slot(n, "footer", w, max(h-len(out), 1)); ok {
+		out = append(out, f...)
+	}
 	return out
+}
+
+// formItem is a field as the item template's $item: the field as given, value its current value
+// (a toggle's a bool), as on the web (blocks/system.tsx Field).
+func (c *Ctx) formItem(n *node, i int, f formField) map[string]any {
+	row := map[string]any{}
+	if fs, ok := n.p["fields"].([]any); ok && i < len(fs) {
+		for k, v := range mapOf(fs[i]) {
+			row[k] = v
+		}
+	}
+	if v := c.State.Get(formPath(n, i, f)); v != nil {
+		row["value"] = v
+	} else if f.kind == "toggle" {
+		row["value"] = f.value == "true"
+	} else {
+		row["value"] = c.formValue(n, i, f)
+	}
+	return row
 }
 
 func mapOf(v any) map[string]any { m, _ := v.(map[string]any); return m }

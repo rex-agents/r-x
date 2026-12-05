@@ -4,10 +4,11 @@
 // sources may use and the writes the api action may call), and the presets the old fixed blocks
 // became (src/data/presets.ts). Written next to the built app as guide.json.
 import { systemPrompt } from "../src/shell/compose";
-import { BLOCKS, blockSchemas } from "../src/render/catalog";
+import { BLOCKS, blockSchemas, blockSlots, TEMPLATE_SLOTS } from "../src/render/catalog";
+import { GESTURE_NAMES } from "../src/render/gestureNames";
 import { ICON_NAMES } from "../src/ds/icons";
 import { THEME_PRESETS } from "../src/ds/theme";
 import { dataManifest } from "../src/data/catalog";
 import { LEGACY } from "../src/data/presets";
 
-export const guide = { guide: systemPrompt(), blocks: Object.keys(BLOCKS), icons: [...ICON_NAMES], schemas: blockSchemas(), presets: THEME_PRESETS, data: dataManifest(), legacy: LEGACY };
+export const guide = { guide: systemPrompt(), blocks: Object.keys(BLOCKS), icons: [...ICON_NAMES], schemas: blockSchemas(), slots: blockSlots(), templateSlots: [...TEMPLATE_SLOTS], gestures: GESTURE_NAMES, presets: THEME_PRESETS, data: dataManifest(), legacy: LEGACY };

@@ -2,8 +2,13 @@
 // (ds/backdrop.tsx), Notification, Help and Form (ds/system.tsx), PresenceStack, SourceChip and
 // AgentCursor (ds/presence.tsx). Live where a prop is left out: the Backdrop's glyphs are your
 // workspaces', a PresenceStack's lead state and helpers come from the threads.
+//
+// Slots (render/slots.tsx): a Notification's header, title, body, actions and accessory; Help's
+// header and a group template ($item = the group: {title, keys}); Form's header, an item template
+// for each field's label cell ($item = the field, with value its current value) and its actions
+// and footer. Unfilled slots draw the defaults.
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { useActions, useStateBinding } from "@json-render/react";
 import { useThreads } from "../app/api";
 import { useApp } from "../app/store";
@@ -17,6 +22,7 @@ import { formatShortcut } from "../ds/sizeModel";
 import { glyphOf } from "../shell/homeModel";
 import { closeOverlay } from "../shell/router";
 import { leadOf } from "./history";
+import { useSlot, useTemplate, type Template } from "../render/slots";
 
 type Binding = { action: string; params?: Record<string, unknown> };
 type Ctx = { props: Record<string, unknown>; emit: (e: string) => void };
@@ -34,6 +40,7 @@ export function NotificationBlock({ props, emit }: Ctx) {
   const variant = u(props.variant as "toast" | "notification" | undefined);
   const ttl = u(props.ttl as number | undefined) ?? (variant === "toast" ? 6 : 0);
   useEffect(() => { if (!ttl) return; const t = setTimeout(() => setGone(true), ttl * 1000); return () => clearTimeout(t); }, [ttl]);
+  const slots = { header: useSlot("header"), title: useSlot("title"), body: useSlot("body"), actions: useSlot("actions"), accessory: useSlot("accessory") };
   if (gone) return null;
   const actions = ((props.actions as { label: string; key?: string | null; action?: Binding | null }[] | undefined) ?? []).map((a) => ({
     label: a.label, key: u(a.key),
@@ -42,12 +49,15 @@ export function NotificationBlock({ props, emit }: Ctx) {
   return (
     <Notification variant={variant} from={u(props.from as string | undefined)} when={u(props.when as string | undefined)}
       title={String(props.title ?? "")} body={u(props.body as string | undefined)} status={u(props.status as SignalStatus | undefined)}
-      actions={actions} globalKeys={actions.some((a) => a.key)} onDismiss={() => { setGone(true); emit("dismiss"); }} />
+      actions={actions} globalKeys={actions.some((a) => a.key)} onDismiss={() => { setGone(true); emit("dismiss"); }}
+      slots={Object.values(slots).some((v) => v !== undefined) ? slots : undefined} />
   );
 }
 
 export function HelpBlock({ props }: Ctx) {
-  return <KeysHelp title={u(props.title as string | undefined)} groups={u(props.groups as KeyGroup[] | undefined)} />;
+  const tpl = useTemplate("group");
+  return <KeysHelp title={u(props.title as string | undefined)} groups={u(props.groups as KeyGroup[] | undefined)}
+    header={useSlot("header")} group={tpl ? (g, i) => tpl(g, i) : undefined} />;
 }
 
 type FieldDef = {
@@ -55,8 +65,9 @@ type FieldDef = {
   options?: { value: string; label?: string | null; detail?: string | null }[] | null; placeholder?: string | null; value?: string | null; detail?: string | null;
 };
 
-/** One row, its value in state at `bind` (or its own when unbound). */
-function Field({ f, onSubmit }: { f: FieldDef; onSubmit: () => void }) {
+/** One row, its value in state at `bind` (or its own when unbound). `label` is the item template
+ *  drawn for it: the row's label cell, the field (with its current value) as $item. */
+function Field({ f, onSubmit, index, label: tpl }: { f: FieldDef; onSubmit: () => void; index: number; label?: Template }) {
   const id = useId();
   const path = u(f.bind) ?? `/ui/form/${id.replace(/[^A-Za-z0-9]/g, "")}`;
   const [bound, setBound] = useStateBinding<unknown>(path);
@@ -64,19 +75,21 @@ function Field({ f, onSubmit }: { f: FieldDef; onSubmit: () => void }) {
   const value = bound ?? init;
   const options = (f.options ?? []).map((o) => ({ value: o.value, label: u(o.label), detail: u(o.detail) }));
   const set = (v: unknown) => setBound(v);
+  const ls: ReactNode = tpl ? tpl({ ...f, value }, index) : undefined;
   switch (f.kind) {
     case "textarea":
-      return <FormRow label={f.label} htmlFor={id} stacked><TextInput id={id} multiline value={String(value)} onChange={set} onSubmit={onSubmit} placeholder={u(f.placeholder)} /></FormRow>;
+      // With its own label cell the textarea names itself.
+      return <FormRow label={f.label} htmlFor={id} stacked labelSlot={ls}><TextInput id={id} multiline value={String(value)} onChange={set} onSubmit={onSubmit} placeholder={u(f.placeholder)} label={tpl ? f.label : undefined} /></FormRow>;
     case "segmented":
-      return <FormRow label={f.label}><SegmentedField label={f.label} options={options} value={String(value)} onChange={set} /></FormRow>;
+      return <FormRow label={f.label} labelSlot={ls}><SegmentedField label={f.label} options={options} value={String(value)} onChange={set} /></FormRow>;
     case "select":
-      return <FormRow label={f.label}><SelectField label={f.label} options={options} value={String(value)} onChange={set} />{f.detail && <span className="sys-select-note">{f.detail}</span>}</FormRow>;
+      return <FormRow label={f.label} labelSlot={ls}><SelectField label={f.label} options={options} value={String(value)} onChange={set} />{f.detail && <span className="sys-select-note">{f.detail}</span>}</FormRow>;
     case "toggle":
-      return <FormRow label={f.label}><CheckField label={u(f.detail) ?? f.label} value={value === true} onChange={set} /></FormRow>;
+      return <FormRow label={f.label} labelSlot={ls}><CheckField label={u(f.detail) ?? f.label} value={value === true} onChange={set} /></FormRow>;
     case "readonly":
-      return <FormRow label={f.label}><ReadonlyField>{f.value ?? ""}</ReadonlyField></FormRow>;
+      return <FormRow label={f.label} labelSlot={ls}><ReadonlyField>{f.value ?? ""}</ReadonlyField></FormRow>;
     default:
-      return <FormRow label={f.label} htmlFor={id}><TextInput id={id} value={String(value)} onChange={set} onSubmit={onSubmit} placeholder={u(f.placeholder)} label={f.label} />{f.detail && <span className="sys-select-note">{f.detail}</span>}</FormRow>;
+      return <FormRow label={f.label} htmlFor={id} labelSlot={ls}><TextInput id={id} value={String(value)} onChange={set} onSubmit={onSubmit} placeholder={u(f.placeholder)} label={f.label} />{f.detail && <span className="sys-select-note">{f.detail}</span>}</FormRow>;
   }
 }
 
@@ -88,16 +101,19 @@ export function FormBlock({ props, emit }: Ctx) {
   const cancel = u(props.cancel as string | undefined);
   const title = u(props.title as string | undefined);
   const go = () => { if (submit?.action) void execute(submit.action as Parameters<typeof execute>[0]); emit("submit"); };
+  const header = useSlot("header"), actions = useSlot("actions"), footer = useSlot("footer");
+  const item = useTemplate("item");
   return (
     <div>
-      {title && !inFrame && <Heading level={3}>{title}</Heading>}
-      <FormRows label={title ?? "Form"}>{fields.map((f, i) => <Field key={i} f={f} onSubmit={go} />)}</FormRows>
-      {(submit || cancel) && (
+      {header !== undefined ? header : title && !inFrame && <Heading level={3}>{title}</Heading>}
+      <FormRows label={title ?? "Form"}>{fields.map((f, i) => <Field key={i} f={f} onSubmit={go} index={i} label={item} />)}</FormRows>
+      {actions !== undefined ? <FrameActions>{actions}</FrameActions> : (submit || cancel) && (
         <FrameActions>
           {cancel && <Button variant="ghost" onPress={() => { emit("cancel"); if (inFrame) closeOverlay(); }}>{cancel}</Button>}
           {submit && <Button variant="primary" shape="pill" shortcut="mod+enter" onPress={go}>{submit.label}<kbd className="sys-btn-kbd" aria-hidden="true">{formatShortcut("mod+enter").replace(/Enter$/, "⏎")}</kbd></Button>}
         </FrameActions>
       )}
+      {footer}
     </div>
   );
 }

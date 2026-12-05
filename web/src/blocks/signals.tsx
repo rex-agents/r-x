@@ -9,9 +9,11 @@
 import { useState } from "react";
 import { useActions, useStateBinding } from "@json-render/react";
 import { postJSON, refreshThreads, useProjects, useThreads, type Thread } from "../app/api";
-import { AgentMark, Decision, StatusBadge, type DecisionVariant } from "../ds/signals";
+import { AgentMark, Decision, decisionOptionRows, StatusBadge, type DecisionOptionRow, type DecisionParts, type DecisionVariant } from "../ds/signals";
+import { useSlot, useTemplate } from "../render/slots";
+import { anyItemEvent, itemProps, useItemEvents, type BlockEvents } from "../render/itemEvents";
 import {
-  decisionBody, decisionSource, pickDecisionThread, staticDecision, threadLevel, threadStatus,
+  decisionBody, decisionSource, decisionView, pickDecisionThread, staticDecision, threadLevel, threadStatus,
   type AgentLevel, type DecisionAnswer, type DecisionData, type SignalStatus,
 } from "../ds/signalsModel";
 
@@ -41,7 +43,11 @@ export function useDecisionAnswer(threadId: string | undefined) {
 }
 
 /** A thread's waiting decision in a variant (card by default), or nothing when none waits. */
-export function ThreadDecision({ thread, globalKeys, variant }: { thread: DecisionThread | undefined; globalKeys?: boolean; variant?: DecisionVariant }) {
+export function ThreadDecision({ thread, globalKeys, variant, parts, onAnswered }: {
+  thread: DecisionThread | undefined; globalKeys?: boolean; variant?: DecisionVariant; parts?: DecisionParts;
+  /** Told of each answer before it's sent (the catalog Decision fires its item events). */
+  onAnswered?: (d: DecisionData, a: DecisionAnswer) => void;
+}) {
   const projects = useProjects();
   const { answer, busy, error, answered } = useDecisionAnswer(thread?.id);
   const d = thread?.decision;
@@ -49,14 +55,14 @@ export function ThreadDecision({ thread, globalKeys, variant }: { thread: Decisi
   const names = Object.fromEntries((projects.data ?? []).map((p) => [p.id, p.name]));
   return (
     <Decision decision={d} variant={variant} source={decisionSource(thread, names)} busy={busy} error={error} globalKeys={globalKeys}
-      answered={answered?.decision === d.id ? answered.text : undefined} onAnswer={(a) => answer(d.id, a)} />
+      answered={answered?.decision === d.id ? answered.text : undefined} parts={parts} onAnswer={(a) => { onAnswered?.(d, a); void answer(d.id, a); }} />
   );
 }
 
 // ---------- Catalog blocks ----------
 
 type Binding = { action: string; params?: Record<string, unknown> };
-type Ctx = { props: Record<string, unknown>; emit: (e: string) => void };
+type Ctx = { props: Record<string, unknown>; emit: (e: string) => void; events?: BlockEvents };
 const u = <T,>(v: T | null | undefined): T | undefined => (v === null ? undefined : v);
 
 function useLiveThread(which: string | undefined): DecisionThread | undefined {
@@ -82,20 +88,33 @@ export function AgentMarkBlock({ props }: Ctx) {
 
 /** Decision: static (a question and options whose actions run, 0 emits "decline"; or a
  *  permission with a tool) or a live thread's decision, answered through the API. */
-export function DecisionBlock({ props, emit }: Ctx) {
+export function DecisionBlock({ props, emit, events }: Ctx) {
   const { execute } = useActions();
+  const parts = useDecisionParts(events);
+  const fire = useItemEvents(events);
+  // An answer (a press or a number key) is the option's select and itemPress, /event/item its row.
+  const answered = (d: DecisionData, a: DecisionAnswer, source?: string, declineLabel?: string) => {
+    const rows = decisionOptionRows(decisionView(d, { source, declineLabel }));
+    const row = "decline" in a ? rows[rows.length - 1] : rows[a.index];
+    if (!row) return;
+    fire("select", row);
+    fire("itemPress", row);
+  };
   const which = u(props.thread as string | undefined);
   const variant = u(props.variant as DecisionVariant | undefined);
   const { data } = useThreads();
   const [selected] = useStateBinding<string | null>("/selection/thread");
   const [picked, setPicked] = useState<string>();
+  const empty = useSlot("empty");
   const st = staticDecision(props);
   if (st) {
     return (
       <Decision decision={st.decision} variant={variant} permission={st.permission} source={u(props.source as string | undefined)}
         age={u(props.age as string | undefined) ?? ""} declineLabel={st.declineLabel}
         answered={picked}
+        parts={parts}
         onAnswer={(a) => {
+          answered(st.decision, a, undefined, st.declineLabel);
           if ("decline" in a) { setPicked(`Declined.`); emit("decline"); return; }
           setPicked(`Answered: ${st.labels[a.index]}.`);
           const b = (props.options as { action?: Binding | null }[] | undefined)?.[a.index]?.action;
@@ -105,6 +124,17 @@ export function DecisionBlock({ props, emit }: Ctx) {
     );
   }
   const t = pickDecisionThread(data as DecisionThread[] | undefined, which, selected);
-  if (!t) return <p className="sig-muted" role="status" style={{ margin: 0 }}>Nothing is waiting for you.</p>;
-  return <ThreadDecision thread={t} variant={variant} />;
+  if (!t) return <>{empty !== undefined ? empty : <p className="sig-muted" role="status" style={{ margin: 0 }}>Nothing is waiting for you.</p>}</>;
+  return <ThreadDecision thread={t} variant={variant} parts={parts} onAnswered={(d, a) => answered(d, a)} />;
+}
+
+/** The Decision's slots (catalog: header, question, body, option, answered, footer, empty) as the
+ *  card's parts, and the option rows' item events when any is bound. */
+function useDecisionParts(events: BlockEvents | undefined): DecisionParts | undefined {
+  const header = useSlot("header"), question = useSlot("question"), body = useSlot("body"), footer = useSlot("footer");
+  const option = useTemplate("option"), answered = useTemplate("answered");
+  const fire = useItemEvents(events);
+  const rowProps = anyItemEvent(events) ? (row: DecisionOptionRow) => itemProps(fire, row) as Record<string, unknown> : undefined;
+  if (header === undefined && question === undefined && body === undefined && footer === undefined && !option && !answered && !rowProps) return undefined;
+  return { header, question, body, footer, option: option as DecisionParts["option"], answered: answered as DecisionParts["answered"], rowProps };
 }

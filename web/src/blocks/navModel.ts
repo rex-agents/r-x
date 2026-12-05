@@ -271,3 +271,42 @@ export function pathsToItems(paths: readonly string[], marks: Record<string, Pic
   ];
   return build(root, "");
 }
+
+// ---------- $item: what a nav block's per-row slot and item events see ----------
+// Plain data (no handlers), the same shapes as the terminal's (internal/rux/termui/blocks_nav.go
+// navRowItem, tabItem, crumbItem, optionItem, treeItem; blocks_threadrows.go threadItem).
+
+/** A Rail tile or SidebarSection row: the item and whether it's the selected one. */
+export type NavRowItem = { id: string; label: string; glyph?: string; icon?: string; status?: SignalStatus; badge: number; detail?: string; active: boolean; selected: boolean };
+export function navRowItem(it: { id: string; label: string; glyph?: string; icon?: string; status?: SignalStatus; badge?: number; detail?: string; active?: boolean }, selected = !!it.active): NavRowItem {
+  return { id: it.id, label: it.label, glyph: it.glyph, icon: it.icon, status: it.status, badge: it.badge ?? 0, detail: it.detail, active: !!it.active, selected };
+}
+
+/** A TabStrip tab: its place and whether it's the open one. */
+export function tabItem(t: { id: string; label: string; dirty?: boolean; agent?: boolean }, index: number, active: boolean) {
+  return { id: t.id, label: t.label, dirty: !!t.dirty, agent: !!t.agent, active, index };
+}
+
+/** An AgentPath crumb: its place and whether it's the last (where you are). */
+export function crumbItem(c: Crumb, index: number, last: boolean) {
+  return { level: c.level, label: c.label, status: c.status, glyph: c.glyph, id: c.id, index, last };
+}
+
+/** An OptionList row: the option, whether it's picked, and its label split around the query. */
+export function optionItem(it: OptionItem, query: string, selected: boolean) {
+  const [before, match, after] = matchParts(it.label, query) ?? [it.label, "", ""];
+  return { id: it.id, label: it.label, detail: it.detail, glyph: it.glyph, status: it.status, selected, before, match, after };
+}
+
+/** A TreeList row: where it sits (depth, folder, open, group), its marks, whether it's selected. */
+export function treeItem(r: TreeRow, selected: boolean) {
+  return {
+    id: r.id, label: r.label, depth: r.depth, folder: r.folder, open: r.open, group: r.group,
+    glyph: r.item.glyph, icon: r.item.icon, marker: r.item.marker, status: r.item.status, active: !!r.item.active, selected,
+  };
+}
+
+/** A ThreadList row: the row, its clock time and whether it's the selected thread. */
+export function threadItem(r: ThreadRow, selected: boolean, now = Date.now()) {
+  return { ...r, time: clockTime(r.updated, now), selected };
+}

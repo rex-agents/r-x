@@ -8,6 +8,9 @@
 //
 // What the API takes today is project, prompt and model (createThread). Guest size and race are
 // shown and kept but not sent: the server has no field for them yet (INVENTORY.md §3.11).
+//
+// Slots (catalog.ts): header (the heading and subtitle), actions (Cancel / Start thread: put a
+// button that runs your own action there) and footer (under the form). The rows stay this form's.
 
 import { useId, useMemo, useState } from "react";
 import { createThread, useOverview, useProjects } from "../app/api";
@@ -19,6 +22,7 @@ import { monogram } from "../ds/signalsModel";
 import { formatShortcut } from "../ds/sizeModel";
 import { useSelectedThread } from "./threadList";
 import { closeOverlay } from "../shell/router";
+import { useSlot } from "../render/slots";
 
 export const MODELS = [{ value: "opus" }, { value: "sonnet" }, { value: "codex" }];
 export const GUEST_SIZES = [
@@ -61,6 +65,7 @@ export function NewThread({ project: fixedProject }: { project?: string | null }
     } catch (e) { setErr((e as Error).message); }
     finally { setBusy(false); }
   };
+  const header = useSlot("header"), ownActions = useSlot("actions"), footer = useSlot("footer");
   const guests = GUEST_SIZES.map((g) => ({ value: g.value, label: g.label, detail: `${g.cpu} CPU · ${g.cloud ? "cloud" : host}`, summary: `${g.cpu} CPU · ${g.mem} GB` }));
   const actions = (
     <>
@@ -70,8 +75,10 @@ export function NewThread({ project: fixedProject }: { project?: string | null }
   );
   return (
     <div className="sys-newthread" style={inFrame ? undefined : { padding: 16 }}>
-      {!inFrame && <Heading level={3}>New thread</Heading>}
-      <FrameSubtitle>Starts an agent in its own guest on a new branch.</FrameSubtitle>
+      {header !== undefined ? header : (<>
+        {!inFrame && <Heading level={3}>New thread</Heading>}
+        <FrameSubtitle>Starts an agent in its own guest on a new branch.</FrameSubtitle>
+      </>)}
       <FormRows label="New thread">
         {!fixedProject && options.length > 0 && (
           <FormRow label="Project">
@@ -88,7 +95,8 @@ export function NewThread({ project: fixedProject }: { project?: string | null }
         <FormRow label="Branch"><ReadonlyField>{branchFor(prompt)}</ReadonlyField></FormRow>
       </FormRows>
       {(err || done) && <div style={{ marginTop: 12 }}><TextBlock size="sm" tone={err ? "danger" : "success"}>{err ?? done}</TextBlock></div>}
-      <FrameActions>{actions}</FrameActions>
+      {footer}
+      <FrameActions>{ownActions !== undefined ? ownActions : actions}</FrameActions>
     </div>
   );
 }

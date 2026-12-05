@@ -6,7 +6,7 @@
 
 import {
   Children, useCallback, useEffect, useId, useMemo, useRef, useState,
-  type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
+  type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
 } from "react";
 import {
   Button as AriaButton, Calendar, CalendarCell, CalendarGrid, Checkbox, DateInput, DatePicker as AriaDatePicker, DateSegment,
@@ -16,7 +16,8 @@ import {
   type Key, type Selection,
 } from "react-aria-components";
 import { parseDate } from "@internationalized/date";
-import { Badge, Button, MenuButton, MenuItems, Select, type ButtonProps, type MenuEntry } from "./components";
+import { Badge, Button, MenuButton, MenuItems, Select, type ButtonProps, type MenuEntry, type RowSlots } from "./components";
+export type { RowSlots } from "./components";
 import { Icon } from "./icons";
 import { useSizeClass, useViewportSizeClass } from "./sizeClass";
 import { orderAlertActions, parseISO, resolvePresentation, snapDetent, type AlertAction, type Detent, type Presentation } from "./higModel";
@@ -40,8 +41,12 @@ export type TabItem = { id: string; label: string; icon?: string; badge?: string
  * TabView: top-level sections. Compact: a bottom tab bar (icon over label) in the safe area.
  * Regular: a floating tab bar at the top. Desktop: a sidebar (source list). `style` pins one.
  */
-export function TabView({ label, tabs, selected, onChange, style = "automatic" }: {
+export function TabView({ label, tabs, selected, onChange, style = "automatic", tab, header, footer }: {
   label: string; tabs: TabItem[]; selected?: string; onChange?: (id: string) => void; style?: "automatic" | "tabBar" | "sidebar";
+  /** Each tab's look (the tab keeps its selection and keys), and its events. */
+  tab?: RowSlots<TabItem>;
+  /** Above and below the tab list, in the sidebar layout only. */
+  header?: ReactNode; footer?: ReactNode;
 }) {
   const [ref, sc] = useSizeClass<HTMLDivElement>();
   const [own, setOwn] = useState(tabs[0]?.id);
@@ -53,19 +58,28 @@ export function TabView({ label, tabs, selected, onChange, style = "automatic" }
     <div ref={ref} className="hig-tabview" data-layout={layout} data-size-class={sc}>
       <Tabs className="hig-tabs" selectedKey={cur} orientation={layout === "sidebar" ? "vertical" : "horizontal"}
         onSelectionChange={(k: Key) => { setOwn(String(k)); onChange?.(String(k)); }}>
-        <TabList aria-label={label} className="hig-tabbar material-chrome">
-          {tabs.map((t) => (
-            <Tab key={t.id} id={t.id} className="hig-tabbar-item">
-              {t.icon && <Icon name={t.icon} />}
-              <span className="hig-tabbar-label">{t.label}</span>
-              {t.badge !== undefined && t.badge !== "" && <span className="hig-count" aria-label={`${t.badge} new`}>{t.badge}</span>}
-            </Tab>
-          ))}
-        </TabList>
+        {wrapTabList(layout === "sidebar" ? header : undefined, layout === "sidebar" ? footer : undefined,
+          <TabList aria-label={label} className="hig-tabbar material-chrome">
+            {tabs.map((t, i) => (
+              <Tab key={t.id} id={t.id} className="hig-tabbar-item" {...tab?.props?.(t, i)}>
+                {tab?.render ? tab.render(t, i, t.id === cur) : (<>
+                  {t.icon && <Icon name={t.icon} />}
+                  <span className="hig-tabbar-label">{t.label}</span>
+                  {t.badge !== undefined && t.badge !== "" && <span className="hig-count" aria-label={`${t.badge} new`}>{t.badge}</span>}
+                </>)}
+              </Tab>
+            ))}
+          </TabList>)}
         {tabs.map((t) => <TabPanel key={t.id} id={t.id} className="hig-tabpanel">{t.content}</TabPanel>)}
       </Tabs>
     </div>
   );
+}
+
+/** The sidebar's tab list between a header and a footer; just the list when there are neither. */
+function wrapTabList(header: ReactNode, footer: ReactNode, list: ReactNode) {
+  if (header == null && footer == null) return list;
+  return <div className="hig-tabbar-host material-chrome">{header != null && <div className="hig-tabbar-header">{header}</div>}{list}{footer != null && <div className="hig-tabbar-footer">{footer}</div>}</div>;
 }
 
 export type BarAction = { icon: string; label: string; onPress?: () => void; menu?: ActionItem[]; shortcut?: string; prominent?: boolean };
@@ -85,11 +99,14 @@ function BarButton({ a }: { a: BarAction }) {
  * title that collapses into the inline title as you scroll; desktop uses an inline title in a
  * 52px toolbar. Optional back button (labelled with where it goes), actions and a search field.
  */
-export function NavigationStack({ title, subtitle, titleDisplay = "automatic", back, actions, search, readable, children }: {
+export function NavigationStack({ title, subtitle, titleDisplay = "automatic", back, actions, search, readable, slots, children }: {
   title: string; subtitle?: string; titleDisplay?: "automatic" | "large" | "inline";
   back?: { label: string; onPress: () => void }; actions?: BarAction[];
   search?: { placeholder?: string; value: string; onChange: (v: string) => void; onSubmit?: () => void };
   readable?: boolean; children?: ReactNode;
+  /** A workspace's own parts: leading (the back button's place), title (inside the heading, so it
+   *  still names the region), actions (the trailing bar buttons), search, header (under the title). */
+  slots?: { leading?: ReactNode; title?: ReactNode; actions?: ReactNode; search?: ReactNode; header?: ReactNode };
 }) {
   const [ref, sc] = useSizeClass<HTMLDivElement>();
   const large = titleDisplay === "large" || (titleDisplay === "automatic" && sc !== "desktop");
@@ -109,27 +126,28 @@ export function NavigationStack({ title, subtitle, titleDisplay = "automatic", b
     <div ref={ref} className="hig-navstack" data-size-class={sc} data-large={large || undefined} data-scrolled={scrolled || undefined}>
       <header className="hig-navbar material-chrome">
         <div className="hig-navbar-lead">
-          {back && (
+          {slots?.leading !== undefined ? slots.leading : back && (
             <AriaButton className="hig-back" onPress={back.onPress} aria-label={`Back to ${back.label}`}>
               <Icon name="chevronLeft" /><span>{back.label}</span>
             </AriaButton>
           )}
         </div>
         <div className="hig-navbar-title" aria-hidden={large && !showInline ? true : undefined} data-shown={showInline || undefined}>
-          {!large ? <AriaHeading level={2} id={headingId} className="hig-inline-title">{title}</AriaHeading> : <span className="hig-inline-title">{title}</span>}
+          {!large ? <AriaHeading level={2} id={headingId} className="hig-inline-title" aria-label={slots?.title !== undefined ? title : undefined}>{slots?.title ?? title}</AriaHeading> : <span className="hig-inline-title">{slots?.title ?? title}</span>}
           {!large && subtitle && <span className="hig-navbar-subtitle">{subtitle}</span>}
         </div>
-        <div className="hig-navbar-trail">{actions?.map((a, i) => <BarButton key={i} a={a} />)}</div>
+        <div className="hig-navbar-trail">{slots?.actions !== undefined ? slots.actions : actions?.map((a, i) => <BarButton key={i} a={a} />)}</div>
       </header>
       <div ref={scroller} className="hig-navstack-scroll" role="region" aria-labelledby={headingId} tabIndex={-1}>
         {large && (
           <div className="hig-large-title-wrap">
-            <AriaHeading level={2} id={headingId} className="hig-large-title">{title}</AriaHeading>
+            <AriaHeading level={2} id={headingId} className="hig-large-title" aria-label={slots?.title !== undefined ? title : undefined}>{slots?.title ?? title}</AriaHeading>
             {subtitle && <p className="hig-large-subtitle">{subtitle}</p>}
           </div>
         )}
         <div ref={sentinel} className="hig-sentinel" aria-hidden="true" />
-        {search && <div className="hig-navstack-search"><SearchField label={`Search ${title}`} {...search} /></div>}
+        {slots?.header !== undefined && <div className="hig-navstack-header">{slots.header}</div>}
+        {slots?.search !== undefined ? <div className="hig-navstack-search">{slots.search}</div> : search && <div className="hig-navstack-search"><SearchField label={`Search ${title}`} {...search} /></div>}
         <div className="hig-navstack-body" data-readable={readable || undefined}>{children}</div>
       </div>
     </div>
@@ -141,20 +159,26 @@ export function NavigationStack({ title, subtitle, titleDisplay = "automatic", b
  * toolbar on desktop). Compact and `placement: "bottom"`: a bottom bar; past 4 items the rest go
  * into a More menu.
  */
-export function Toolbar({ label, items, placement = "automatic", children }: {
+export function Toolbar({ label, items, placement = "automatic", leading, actions, trailing, children }: {
   label: string; items: BarAction[]; placement?: "automatic" | "top" | "bottom"; children?: ReactNode;
+  /** A workspace's own bar: leading and trailing ends, and actions in place of the items' buttons
+   *  (the items then all go in the More menu). They join the bar's arrow-key focus. */
+  leading?: ReactNode; actions?: ReactNode; trailing?: ReactNode;
 }) {
   const [ref, sc] = useSizeClass<HTMLDivElement>();
   const bottom = placement === "bottom" || (placement === "automatic" && sc === "compact");
   const max = bottom ? 4 : 8;
   // The prominent action always stays on the bar; the rest overflow into More, in order.
   const ordered = [...items.filter((a) => a.prominent), ...items.filter((a) => !a.prominent)];
-  const shown = items.length > max ? ordered.slice(0, max - 1) : items;
-  const rest = items.length > max ? ordered.slice(max - 1) : [];
+  const own = actions !== undefined;
+  const shown = own ? [] : items.length > max ? ordered.slice(0, max - 1) : items;
+  const rest = own ? ordered : items.length > max ? ordered.slice(max - 1) : [];
   const bar = (
     <AriaToolbar aria-label={label} className="hig-toolbar material-chrome" data-placement={bottom ? "bottom" : "top"}>
-      {shown.map((a, i) => <BarButton key={i} a={a} />)}
+      {leading}
+      {own ? actions : shown.map((a, i) => <BarButton key={i} a={a} />)}
       {rest.length > 0 && <BarButton a={{ icon: "ellipsisCircle", label: "More", menu: rest.map((r) => ({ label: r.label, icon: r.icon, onPress: r.onPress })) }} />}
+      {trailing}
     </AriaToolbar>
   );
   return (
@@ -183,7 +207,20 @@ export function SearchField({ label, placeholder, value, onChange, onSubmit }: {
 // Modality
 // =============================================================================================
 
-function SheetBody({ title, close, detents, children }: { title: string; close: () => void; detents: Detent[]; children?: ReactNode }) {
+/** A workspace's own parts of a modal: what presents it, its header, its buttons and a footer. */
+export type ModalSlots = { trigger?: ReactNode; header?: ReactNode; body?: ReactNode; actions?: ReactNode; footer?: ReactNode };
+
+/** The trigger a workspace drew: its elements inside a plain pressable, so the dialog still opens
+ *  from it (and returns focus to it). Put no buttons in it. */
+function SlotTrigger({ children }: { children: ReactNode }) {
+  return <AriaButton className="hig-slot-trigger">{children}</AriaButton>;
+}
+
+/** Closes the dialog after any button in it is pressed: a workspace's own action buttons keep
+ *  an alert's behaviour (the action runs, then it goes away). */
+const closeOnButton = (close: () => void) => (e: ReactMouseEvent) => { if ((e.target as HTMLElement).closest("button,[role=button]")) close(); };
+
+function SheetBody({ title, close, detents, slots, children }: { title: string; close: () => void; detents: Detent[]; slots?: ModalSlots; children?: ReactNode }) {
   const [detent, setDetent] = useState<Detent>(detents[0] ?? "large");
   const [drag, setDrag] = useState<number | null>(null);
   const start = useRef<{ y: number; h: number } | null>(null);
@@ -213,19 +250,27 @@ function SheetBody({ title, close, detents, children }: { title: string; close: 
           onClick={() => setDetent(canGrow ? "large" : "medium")}
           onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}><span /></button>
       ) : <div className="hig-grabber" aria-hidden="true" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}><span /></div>}
-      <SheetHeader title={title} close={close} />
-      <div className="hig-sheet-content">{children}</div>
+      <SheetHeader title={title} close={close} slots={slots} />
+      <SheetContent slots={slots}>{children}</SheetContent>
     </div>
   );
 }
 
-function SheetHeader({ title, close }: { title: string; close: () => void }) {
+function SheetHeader({ title, close, slots }: { title: string; close: () => void; slots?: ModalSlots }) {
   return (
     <div className="hig-sheet-header">
-      <AriaHeading slot="title" level={2} className="hig-sheet-title">{title}</AriaHeading>
+      <AriaHeading slot="title" level={2} className="hig-sheet-title">{slots?.header ?? title}</AriaHeading>
+      {slots?.actions !== undefined && <div className="hig-sheet-actions">{slots.actions}</div>}
       <Button size="sm" variant="ghost" icon="close" label="Close" onPress={close} />
     </div>
   );
+}
+
+function SheetContent({ slots, children }: { slots?: ModalSlots; children?: ReactNode }) {
+  return (<>
+    <div className="hig-sheet-content">{children}</div>
+    {slots?.footer !== undefined && <div className="hig-sheet-footer">{slots.footer}</div>}
+  </>);
 }
 
 /**
@@ -233,9 +278,11 @@ function SheetHeader({ title, close }: { title: string; close: () => void }) {
  * detents on compact (drag the grabber, or press it), a centered form sheet on regular, a popover
  * anchored to the trigger on desktop. `fullScreen` covers everything.
  */
-export function Sheet({ trigger, title, presentation = "automatic", detents = ["medium", "large"], isOpen, onOpenChange, children }: {
+export function Sheet({ trigger, title, presentation = "automatic", detents = ["medium", "large"], isOpen, onOpenChange, slots, children }: {
   trigger: ButtonProps & { children?: ReactNode }; title: string; presentation?: Presentation; detents?: Detent[];
   isOpen?: boolean; onOpenChange?: (open: boolean) => void; children?: ReactNode;
+  /** trigger, header (the title's place), actions (beside Close), footer (under the content). */
+  slots?: ModalSlots;
 }) {
   const sc = useViewportSizeClass();
   const kind = resolvePresentation(presentation, sc);
@@ -244,12 +291,12 @@ export function Sheet({ trigger, title, presentation = "automatic", detents = ["
   const set = (o: boolean) => { setOwn(o); onOpenChange?.(o); };
   return (
     <DialogTrigger isOpen={open} onOpenChange={set}>
-      <Button {...trigger} />
+      {slots?.trigger !== undefined ? <SlotTrigger>{slots.trigger}</SlotTrigger> : <Button {...trigger} />}
       {kind === "popover" ? (
         <Popover className="hig-popover material-thick" offset={8} placement="bottom">
           <Dialog className="hig-popover-dialog" aria-label={title}>
-            <SheetHeader title={title} close={() => set(false)} />
-            <div className="hig-sheet-content">{children}</div>
+            <SheetHeader title={title} close={() => set(false)} slots={slots} />
+            <SheetContent slots={slots}>{children}</SheetContent>
           </Dialog>
         </Popover>
       ) : (
@@ -257,8 +304,8 @@ export function Sheet({ trigger, title, presentation = "automatic", detents = ["
           <Modal className="hig-modal" data-kind={kind}>
             <Dialog className="hig-modal-dialog" aria-label={title}>
               {kind === "sheet"
-                ? <SheetBody title={title} close={() => set(false)} detents={detents}>{children}</SheetBody>
-                : (<><SheetHeader title={title} close={() => set(false)} /><div className="hig-sheet-content">{children}</div></>)}
+                ? <SheetBody title={title} close={() => set(false)} detents={detents} slots={slots}>{children}</SheetBody>
+                : (<><SheetHeader title={title} close={() => set(false)} slots={slots} /><SheetContent slots={slots}>{children}</SheetContent></>)}
             </Dialog>
           </Modal>
         </ModalOverlay>
@@ -271,8 +318,11 @@ export function Sheet({ trigger, title, presentation = "automatic", detents = ["
  * Alert: a short, important message with 1-3 buttons. Escape or the cancel button dismisses.
  * Two buttons sit side by side; three stack (compact). Desktop: right-aligned, default trailing.
  */
-export function Alert({ trigger, title, message, actions }: {
+export function Alert({ trigger, title, message, actions, slots }: {
   trigger: ButtonProps & { children?: ReactNode }; title: string; message?: string; actions: AlertAction[];
+  /** trigger; header (title and message); body (under them); actions (the buttons: pressing one
+   *  closes the alert); footer (under the buttons). */
+  slots?: ModalSlots;
 }) {
   const sc = useViewportSizeClass();
   const [open, setOpen] = useState(false);
@@ -280,21 +330,26 @@ export function Alert({ trigger, title, message, actions }: {
   const stacked = sc === "tv" || (sc !== "desktop" && acts.length > 2); // tvOS stacks alert buttons
   return (
     <DialogTrigger isOpen={open} onOpenChange={setOpen}>
-      <Button {...trigger} />
+      {slots?.trigger !== undefined ? <SlotTrigger>{slots.trigger}</SlotTrigger> : <Button {...trigger} />}
       <ModalOverlay className="hig-modal-overlay" data-kind="alert" isKeyboardDismissDisabled={false}>
         <Modal className="hig-alert material-thick" data-size-class={sc}>
-          <Dialog role="alertdialog" className="hig-alert-dialog">
+          <Dialog role="alertdialog" className="hig-alert-dialog" aria-label={slots?.header !== undefined ? title : undefined}>
             <div className="hig-alert-text">
-              <AriaHeading slot="title" level={2} className="hig-alert-title">{title}</AriaHeading>
-              {message && <p className="hig-alert-message">{message}</p>}
+              {slots?.header !== undefined ? slots.header : (<>
+                <AriaHeading slot="title" level={2} className="hig-alert-title">{title}</AriaHeading>
+                {message && <p className="hig-alert-message">{message}</p>}
+              </>)}
+              {slots?.body}
             </div>
-            <div className="hig-alert-actions" data-stacked={stacked || undefined} data-count={acts.length}>
+            {slots?.actions !== undefined ? <div className="hig-alert-actions" data-own onClick={closeOnButton(() => setOpen(false))}>{slots.actions}</div>
+            : <div className="hig-alert-actions" data-stacked={stacked || undefined} data-count={acts.length}>
               {acts.map((a, i) => (
                 <AriaButton key={i} className="hig-alert-button" data-role={a.role ?? "default"}
                   autoFocus={a.role !== "cancel" && a.role !== "destructive" && i === acts.length - 1 ? true : undefined}
                   onPress={() => { setOpen(false); a.onPress?.(); }}>{a.label}</AriaButton>
               ))}
-            </div>
+            </div>}
+            {slots?.footer !== undefined && <div className="hig-alert-footer" onClick={closeOnButton(() => setOpen(false))}>{slots.footer}</div>}
           </Dialog>
         </Modal>
       </ModalOverlay>
@@ -307,30 +362,40 @@ export function Alert({ trigger, title, message, actions }: {
  * sheet of buttons from the bottom with a separate Cancel. Regular and desktop: a popover from
  * the trigger (Escape or a click outside cancels).
  */
-export function ConfirmationDialog({ trigger, title, message, actions, cancelLabel = "Cancel" }: {
+export function ConfirmationDialog({ trigger, title, message, actions, cancelLabel = "Cancel", slots }: {
   trigger: ButtonProps & { children?: ReactNode }; title?: string; message?: string; actions: AlertAction[]; cancelLabel?: string;
+  /** trigger; header (title and message); body (under them); actions (the choices: pressing a
+   *  button closes it); footer (the Cancel button's place on phones, under the choices elsewhere). */
+  slots?: ModalSlots;
 }) {
   const sc = useViewportSizeClass();
   const [open, setOpen] = useState(false);
   const choices = actions.filter((a) => a.role !== "cancel");
-  const head = (title || message) && (
+  const close = closeOnButton(() => setOpen(false));
+  const head = slots?.header !== undefined || slots?.body !== undefined ? (
+    <div className="hig-action-head">{slots.header !== undefined ? slots.header : (<>
+      {title && <AriaHeading slot="title" level={2} className="hig-action-title">{title}</AriaHeading>}
+      {message && <p className="hig-action-message">{message}</p>}
+    </>)}{slots.body}</div>
+  ) : (title || message) && (
     <div className="hig-action-head">
       {title && <AriaHeading slot="title" level={2} className="hig-action-title">{title}</AriaHeading>}
       {message && <p className="hig-action-message">{message}</p>}
     </div>
   );
-  const buttons = choices.map((a, i) => (
+  const buttons = slots?.actions !== undefined ? <div className="hig-action-own" onClick={close}>{slots.actions}</div> : choices.map((a, i) => (
     <AriaButton key={i} className="hig-action-button" data-role={a.role ?? "default"} onPress={() => { setOpen(false); a.onPress?.(); }}>{a.label}</AriaButton>
   ));
+  const footer = slots?.footer !== undefined && <div className="hig-action-footer" onClick={close}>{slots.footer}</div>;
   return (
     <DialogTrigger isOpen={open} onOpenChange={setOpen}>
-      <Button {...trigger} />
+      {slots?.trigger !== undefined ? <SlotTrigger>{slots.trigger}</SlotTrigger> : <Button {...trigger} />}
       {sc === "compact" || sc === "tv" ? (
         <ModalOverlay className="hig-modal-overlay" data-kind="actionSheet" data-size-class={sc} isDismissable>
           <Modal className="hig-action-sheet">
             <Dialog className="hig-action-dialog" aria-label={title ?? "Choose an action"}>
               <div className="hig-action-group material-thick">{head}{buttons}</div>
-              <AriaButton className="hig-action-button hig-action-cancel material-thick" data-role="cancel" onPress={() => setOpen(false)}>{cancelLabel}</AriaButton>
+              {footer || <AriaButton className="hig-action-button hig-action-cancel material-thick" data-role="cancel" onPress={() => setOpen(false)}>{cancelLabel}</AriaButton>}
             </Dialog>
           </Modal>
         </ModalOverlay>
@@ -338,6 +403,7 @@ export function ConfirmationDialog({ trigger, title, message, actions, cancelLab
         <Popover className="hig-popover material-thick" offset={8}>
           <Dialog className="hig-action-dialog" aria-label={title ?? "Choose an action"}>
             <div className="hig-action-group">{head}{buttons}</div>
+            {footer}
           </Dialog>
         </Popover>
       )}
@@ -349,7 +415,11 @@ export function ConfirmationDialog({ trigger, title, message, actions, cancelLab
  * ContextMenu: right-click, long-press (touch), Shift+F10 or the Menu key on the wrapped content
  * opens a menu at that point. Put the same actions somewhere visible too; menus are a shortcut.
  */
-export function ContextMenu({ label, items, children }: { label: string; items: ActionItem[]; children?: ReactNode }) {
+export function ContextMenu({ label, items, menu, children }: {
+  label: string; items: ActionItem[]; children?: ReactNode;
+  /** A workspace's own menu content in place of the items' menu (pressing a button in it closes it). */
+  menu?: ReactNode;
+}) {
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const anchor = useRef<HTMLSpanElement>(null);
   const host = useRef<HTMLDivElement>(null);
@@ -375,7 +445,9 @@ export function ContextMenu({ label, items, children }: { label: string; items: 
       {children}
       <span ref={anchor} className="hig-context-anchor" style={{ left: at?.x ?? 0, top: at?.y ?? 0 }} aria-hidden="true" />
       <Popover className="ds-popover ds-menu-popover" triggerRef={anchor} isOpen={!!at} onOpenChange={(o) => { if (!o) setAt(null); }} placement="bottom start" offset={2}>
-        <MenuItems label={label} items={entries} onAction={(id) => { setAt(null); entries.find((x) => x.id === id)?.run?.(); }} />
+        {menu !== undefined
+          ? <Dialog className="ds-menu hig-context-own" aria-label={label} onClick={closeOnButton(() => setAt(null))}>{menu}</Dialog>
+          : <MenuItems label={label} items={entries} onAction={(id) => { setAt(null); entries.find((x) => x.id === id)?.run?.(); }} />}
       </Popover>
     </div>
   );
@@ -386,16 +458,19 @@ export function ContextMenu({ label, items, children }: { label: string; items: 
 // =============================================================================================
 
 /** ListSection: a group of rows with a header and footer. insetGrouped = rounded cards on a grouped background. */
-export function ListSection({ header, footer, style = "insetGrouped", children }: {
+export function ListSection({ header, footer, style = "insetGrouped", slots, children }: {
   header?: string; footer?: string; style?: "insetGrouped" | "plain" | "sidebar"; children?: ReactNode;
+  /** A workspace's own header and footer (the header still names the section). */
+  slots?: { header?: ReactNode; footer?: ReactNode };
 }) {
   const [ref, sc] = useSizeClass<HTMLElement>();
   const id = useId();
+  const head = slots?.header !== undefined;
   return (
-    <section ref={ref} className="hig-section" data-style={style} data-size-class={sc} aria-labelledby={header ? id : undefined}>
-      {header && <h3 id={id} className="hig-section-header">{header}</h3>}
+    <section ref={ref} className="hig-section" data-style={style} data-size-class={sc} aria-labelledby={header || head ? id : undefined}>
+      {head ? <div id={id} className="hig-section-header" data-own>{slots.header}</div> : header && <h3 id={id} className="hig-section-header">{header}</h3>}
       <ul className="hig-rows" role="list">{Children.map(children, (c) => (c == null || c === false ? null : <li className="hig-row-li">{c}</li>))}</ul>
-      {footer && <p className="hig-section-footer">{footer}</p>}
+      {slots?.footer !== undefined ? <div className="hig-section-footer" data-own>{slots.footer}</div> : footer && <p className="hig-section-footer">{footer}</p>}
     </section>
   );
 }
@@ -407,33 +482,44 @@ export type SwipeAction = { label: string; icon?: string; tone?: "default" | "da
  * checkmark, badge). Swipe actions: drag left on touch; hover or focus shows them on desktop; the
  * same actions are in the row's context menu, so every input reaches them.
  */
-export function ListRow({ title, subtitle, icon, iconTone, value, accessory = "none", badge, selected, onPress, swipeActions }: {
+export type RowParts = { leading?: ReactNode; title?: ReactNode; subtitle?: ReactNode; trailing?: ReactNode; accessory?: ReactNode; actions?: ReactNode };
+
+export function ListRow({ title, subtitle, icon, iconTone, value, accessory = "none", badge, selected, onPress, swipeActions, slots }: {
   title: string; subtitle?: string; icon?: string; iconTone?: Tone; value?: string;
   accessory?: "none" | "disclosure" | "checkmark" | "badge"; badge?: string | number; selected?: boolean;
   onPress?: () => void; swipeActions?: SwipeAction[];
+  /** A workspace's own parts: leading (the icon's place), title, subtitle, trailing (the value's),
+   *  accessory, actions (the swipe actions' buttons). The row keeps its press and swipe. */
+  slots?: RowParts;
 }) {
   const [dx, setDx] = useState(0);
   const start = useRef<{ x: number; y: number; dx: number; horizontal?: boolean } | null>(null);
   const acts = swipeActions ?? [];
-  const reveal = acts.length * 76;
+  const ownActs = slots?.actions !== undefined;
+  // A workspace's own actions are as wide as two of ours.
+  const reveal = ownActs ? 152 : acts.length * 76;
+  const sub = slots?.subtitle !== undefined ? slots.subtitle : subtitle;
   const body = (
     <>
-      {icon && <span className="hig-row-icon" data-tone={iconTone ?? "accent"} aria-hidden="true"><Icon name={icon} /></span>}
+      {slots?.leading !== undefined ? <span className="hig-row-lead" aria-hidden="true">{slots.leading}</span>
+        : icon && <span className="hig-row-icon" data-tone={iconTone ?? "accent"} aria-hidden="true"><Icon name={icon} /></span>}
       <span className="hig-row-text">
-        <span className="hig-row-title">{title}</span>
-        {subtitle && <span className="hig-row-subtitle">{subtitle}</span>}
+        <span className="hig-row-title">{slots?.title ?? title}</span>
+        {sub && <span className="hig-row-subtitle">{sub}</span>}
       </span>
-      {value && <span className="hig-row-value">{value}</span>}
-      {accessory === "badge" && badge !== undefined && <span className="hig-count">{badge}</span>}
-      {accessory === "checkmark" && selected && <Icon name="check" className="hig-row-check" aria-hidden="true" />}
-      {accessory === "disclosure" && <Icon name="chevronRight" className="hig-row-chevron" aria-hidden="true" />}
+      {slots?.trailing !== undefined ? <span className="hig-row-value">{slots.trailing}</span> : value && <span className="hig-row-value">{value}</span>}
+      {slots?.accessory !== undefined ? slots.accessory : (<>
+        {accessory === "badge" && badge !== undefined && <span className="hig-count">{badge}</span>}
+        {accessory === "checkmark" && selected && <Icon name="check" className="hig-row-check" aria-hidden="true" />}
+        {accessory === "disclosure" && <Icon name="chevronRight" className="hig-row-chevron" aria-hidden="true" />}
+      </>)}
     </>
   );
   const row = onPress
     ? <AriaButton className="hig-row" onPress={() => { if (dx) { setDx(0); return; } onPress(); }} aria-current={selected ? "true" : undefined}
-        aria-label={accessory === "checkmark" ? `${title}${selected ? ", selected" : ""}` : undefined}>{body}</AriaButton>
+        aria-label={accessory === "checkmark" || slots?.title !== undefined ? `${title}${accessory === "checkmark" && selected ? ", selected" : ""}` : undefined}>{body}</AriaButton>
     : <div className="hig-row" data-static>{body}</div>;
-  if (!acts.length) return row;
+  if (!acts.length && !ownActs) return row;
   const onDown = (e: ReactPointerEvent<HTMLDivElement>) => { if (e.pointerType === "touch") start.current = { x: e.clientX, y: e.clientY, dx }; };
   const onMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     const s = start.current;
@@ -443,28 +529,35 @@ export function ListRow({ title, subtitle, icon, iconTone, value, accessory = "n
     if (s.horizontal) setDx(Math.max(-reveal - 24, Math.min(0, s.dx + mx)));
   };
   const onUp = () => { if (start.current?.horizontal) setDx((d) => (d < -reveal / 2 ? -reveal : 0)); start.current = null; };
-  return (
-    <ContextMenu label={`${title} actions`} items={acts.map((a) => ({ label: a.label, icon: a.icon, tone: a.tone === "danger" ? "danger" : "default", onPress: a.onPress }))}>
-      <div className="hig-swipe" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} data-open={dx < 0 || undefined}>
-        <div className="hig-swipe-actions" role="group" aria-label={`${title} actions`}>
+  const swipe = (
+    <div className="hig-swipe" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} data-open={dx < 0 || undefined}>
+      {ownActs
+        ? <div className="hig-swipe-actions" role="group" aria-label={`${title} actions`} onClick={() => setDx(0)}>{slots.actions}</div>
+        : <div className="hig-swipe-actions" role="group" aria-label={`${title} actions`}>
           {acts.map((a, i) => (
             <AriaButton key={i} className="hig-swipe-action" data-tone={a.tone ?? "default"} onPress={() => { setDx(0); a.onPress?.(); }}>
               {a.icon && <Icon name={a.icon} />}<span>{a.label}</span>
             </AriaButton>
           ))}
-        </div>
-        <div className="hig-swipe-row" style={{ transform: dx ? `translateX(${dx}px)` : undefined }} data-dragging={start.current?.horizontal || undefined}>{row}</div>
-      </div>
-    </ContextMenu>
+        </div>}
+      <div className="hig-swipe-row" style={{ transform: dx ? `translateX(${dx}px)` : undefined }} data-dragging={start.current?.horizontal || undefined}>{row}</div>
+    </div>
   );
+  // The context menu has the same actions, when they are ours to list.
+  if (!acts.length) return swipe;
+  return <ContextMenu label={`${title} actions`} items={acts.map((a) => ({ label: a.label, icon: a.icon, tone: a.tone === "danger" ? "danger" : "default", onPress: a.onPress }))}>{swipe}</ContextMenu>;
 }
 
 export type CollectionItem = { id: string; title: string; subtitle?: string; icon?: string; tone?: Tone };
 
 /** Collection: a grid of tiles with arrow-key navigation in two dimensions and optional selection. */
-export function Collection({ label, items, minItemWidth = 150, selectionMode = "none", selected, onSelectionChange, onAction }: {
+export function Collection({ label, items, minItemWidth = 150, selectionMode = "none", selected, onSelectionChange, onAction, item, empty }: {
   label: string; items: CollectionItem[]; minItemWidth?: number; selectionMode?: "none" | "single" | "multiple";
   selected?: string[]; onSelectionChange?: (ids: string[]) => void; onAction?: (id: string) => void;
+  /** Each tile's look (inside the tile, which keeps its keys and selection) and its events. */
+  item?: RowSlots<CollectionItem>;
+  /** What shows when there are no items. */
+  empty?: ReactNode;
 }) {
   const [ref, sc] = useSizeClass<HTMLDivElement>();
   const min = sc === "compact" ? Math.min(minItemWidth, 140) : minItemWidth;
@@ -472,15 +565,21 @@ export function Collection({ label, items, minItemWidth = 150, selectionMode = "
     <div ref={ref} data-size-class={sc}>
       <GridList aria-label={label} layout="grid" items={items} className="hig-collection" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${min}px, 1fr))` }}
         selectionMode={selectionMode} selectedKeys={selected} onSelectionChange={(k: Selection) => onSelectionChange?.(k === "all" ? items.map((i) => i.id) : [...k].map(String))}
-        onAction={onAction ? (k) => onAction(String(k)) : undefined}>
-        {(it) => (
-          <GridListItem id={it.id} textValue={it.title} className="hig-tile">
-            <span className="hig-tile-art" data-tone={it.tone ?? "accent"} aria-hidden="true"><Icon name={it.icon ?? "grid"} /></span>
-            <span className="hig-tile-title">{it.title}</span>
-            {it.subtitle && <span className="hig-tile-subtitle">{it.subtitle}</span>}
-            {selectionMode !== "none" && <span className="hig-tile-check" aria-hidden="true"><Icon name="check" /></span>}
-          </GridListItem>
-        )}
+        onAction={onAction ? (k) => onAction(String(k)) : undefined}
+        renderEmptyState={empty !== undefined ? () => <div className="hig-collection-empty">{empty}</div> : undefined}>
+        {(it) => {
+          const i = items.indexOf(it);
+          return (
+            <GridListItem id={it.id} textValue={it.title} className="hig-tile" data-own={item?.render ? true : undefined} {...item?.props?.(it, i)}>
+              {item?.render ? item.render(it, i, !!selected?.includes(it.id)) : (<>
+                <span className="hig-tile-art" data-tone={it.tone ?? "accent"} aria-hidden="true"><Icon name={it.icon ?? "grid"} /></span>
+                <span className="hig-tile-title">{it.title}</span>
+                {it.subtitle && <span className="hig-tile-subtitle">{it.subtitle}</span>}
+              </>)}
+              {selectionMode !== "none" && <span className="hig-tile-check" aria-hidden="true"><Icon name="check" /></span>}
+            </GridListItem>
+          );
+        }}
       </GridList>
     </div>
   );
@@ -493,11 +592,15 @@ export function Collection({ label, items, minItemWidth = 150, selectionMode = "
 export type Option = { id: string; label: string };
 
 /** SegmentedControl: 2-5 mutually exclusive choices. */
-export function SegmentedControl({ label, options, value, onChange, fill }: { label: string; options: Option[]; value?: string; onChange: (id: string) => void; fill?: boolean }) {
+export function SegmentedControl({ label, options, value, onChange, fill, option }: {
+  label: string; options: Option[]; value?: string; onChange: (id: string) => void; fill?: boolean;
+  /** Each segment's content and its events. */
+  option?: RowSlots<Option>;
+}) {
   return (
     <ToggleButtonGroup aria-label={label} className="ds-segmented hig-segmented" data-fill={fill || undefined} selectionMode="single" disallowEmptySelection
       selectedKeys={value ? [value] : []} onSelectionChange={(k) => { const v = [...k][0]; if (v != null) onChange(String(v)); }}>
-      {options.map((o) => <ToggleButton key={o.id} id={o.id} className="ds-segment">{o.label}</ToggleButton>)}
+      {options.map((o, i) => <ToggleButton key={o.id} id={o.id} className="ds-segment" aria-label={option?.render ? o.label : undefined} {...option?.props?.(o, i)}>{option?.render ? option.render(o, i, o.id === value) : o.label}</ToggleButton>)}
     </ToggleButtonGroup>
   );
 }
@@ -539,17 +642,19 @@ export function Stepper({ label, value, onChange, min, max, step = 1, format }: 
 }
 
 /** Picker: menu (pop-up button), inline (a checked list), or wheel (a scroll-snapping drum). */
-export function Picker({ label, options, value, onChange, style = "menu" }: {
+export function Picker({ label, options, value, onChange, style = "menu", option }: {
   label: string; options: Option[]; value?: string; onChange: (id: string) => void; style?: "menu" | "inline" | "wheel";
+  /** Each option's content (in the list, the wheel or the pop-up's menu) and its events. */
+  option?: RowSlots<Option>;
 }) {
   if (style === "inline") {
     return (
       <RadioGroup className="hig-inline-picker" value={value ?? null} onChange={onChange} aria-label={label}>
         <AriaLabel className="hig-section-header">{label}</AriaLabel>
         <div className="hig-rows hig-inline-rows">
-          {options.map((o) => (
-            <Radio key={o.id} value={o.id} className="hig-row hig-radio-row">
-              <span className="hig-row-text"><span className="hig-row-title">{o.label}</span></span>
+          {options.map((o, i) => (
+            <Radio key={o.id} value={o.id} className="hig-row hig-radio-row" aria-label={option?.render ? o.label : undefined} {...option?.props?.(o, i)}>
+              <span className="hig-row-text">{option?.render ? option.render(o, i, o.id === value) : <span className="hig-row-title">{o.label}</span>}</span>
               <Icon name="check" className="hig-row-check" aria-hidden="true" />
             </Radio>
           ))}
@@ -557,11 +662,11 @@ export function Picker({ label, options, value, onChange, style = "menu" }: {
       </RadioGroup>
     );
   }
-  if (style === "wheel") return <WheelPicker label={label} options={options} value={value} onChange={onChange} />;
-  return <Select label={label} value={value ?? ""} onChange={onChange} options={options} />;
+  if (style === "wheel") return <WheelPicker label={label} options={options} value={value} onChange={onChange} option={option} />;
+  return <Select label={label} value={value ?? ""} onChange={onChange} options={options} option={option} />;
 }
 
-function WheelPicker({ label, options, value, onChange }: { label: string; options: Option[]; value?: string; onChange: (id: string) => void }) {
+function WheelPicker({ label, options, value, onChange, option }: { label: string; options: Option[]; value?: string; onChange: (id: string) => void; option?: RowSlots<Option> }) {
   const ref = useRef<HTMLDivElement>(null);
   const settle = useRef<number | null>(null);
   // Center the selected option when the value changes from outside.
@@ -590,7 +695,7 @@ function WheelPicker({ label, options, value, onChange }: { label: string; optio
         <div ref={ref} className="hig-wheel-scroll" onScroll={onScroll}>
           <ListBox aria-label={label} className="hig-wheel-list" selectionMode="single" disallowEmptySelection selectedKeys={value ? [value] : []}
             onSelectionChange={(k) => { const v = [...(k as Set<Key>)][0]; if (v != null) onChange(String(v)); }}>
-            {options.map((o) => <ListBoxItem key={o.id} id={o.id} data-key={o.id} className="hig-wheel-item" textValue={o.label}>{o.label}</ListBoxItem>)}
+            {options.map((o, i) => <ListBoxItem key={o.id} id={o.id} data-key={o.id} className="hig-wheel-item" textValue={o.label} {...option?.props?.(o, i)}>{option?.render ? option.render(o, i, o.id === value) : o.label}</ListBoxItem>)}
           </ListBox>
         </div>
       </div>
@@ -690,11 +795,19 @@ export function Label({ title, icon, tone, style = "titleAndIcon" }: { title: st
 }
 
 /** DisclosureGroup: a titled section that expands and collapses. */
-export function DisclosureGroup({ title, defaultExpanded, children }: { title: string; defaultExpanded?: boolean; children?: ReactNode }) {
+export function DisclosureGroup({ title, defaultExpanded, slots, children }: {
+  title: string; defaultExpanded?: boolean; children?: ReactNode;
+  /** A workspace's own title and leading (inside the trigger: put no buttons there), and trailing
+   *  (beside it, where buttons may go). */
+  slots?: { title?: ReactNode; leading?: ReactNode; trailing?: ReactNode };
+}) {
   return (
     <Disclosure className="hig-disclosure" defaultExpanded={defaultExpanded}>
-      <AriaHeading level={3} className="hig-disclosure-heading">
-        <AriaButton slot="trigger" className="hig-disclosure-trigger"><Icon name="chevronRight" className="hig-disclosure-chevron" /><span>{title}</span></AriaButton>
+      <AriaHeading level={3} className="hig-disclosure-heading" data-trailing={slots?.trailing !== undefined || undefined}>
+        <AriaButton slot="trigger" className="hig-disclosure-trigger" aria-label={slots?.title !== undefined ? title : undefined}>
+          <Icon name="chevronRight" className="hig-disclosure-chevron" />{slots?.leading}<span>{slots?.title ?? title}</span>
+        </AriaButton>
+        {slots?.trailing !== undefined && <span className="hig-disclosure-trailing">{slots.trailing}</span>}
       </AriaHeading>
       <DisclosurePanel className="hig-disclosure-panel">{children}</DisclosurePanel>
     </Disclosure>

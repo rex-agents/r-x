@@ -829,7 +829,8 @@ func Functions(now func() time.Time) map[string]Func {
 			}
 			return strings.Join(parts, sep)
 		},
-		"upper": func(a map[string]any) any { return strings.ToUpper(Str(a["value"])) },
+		"upper":    func(a map[string]any) any { return strings.ToUpper(Str(a["value"])) },
+		"monogram": func(a map[string]any) any { return Monogram(Str(a["value"])) },
 		"last": func(a map[string]any) any {
 			l, _ := a["value"].([]any)
 			if len(l) == 0 {
@@ -868,4 +869,34 @@ func Functions(now func() time.Time) map[string]Func {
 			return t
 		},
 	}
+}
+
+var monoWords = regexp.MustCompile(`[^a-z0-9]+`)
+var monoTLD = regexp.MustCompile(`\.[a-z]{2,6}$`)
+
+// Monogram is a name's two letters for a glyph tile, as web/src/ds/signalsModel.ts monogram:
+// "r-x" → "rx", "rox-macos" → "rm", "Home" → "ho", "chrisdmacrae.com" → "cm".
+func Monogram(name string) string {
+	raw := strings.ToLower(strings.TrimSpace(name))
+	var words []string
+	for _, w := range monoWords.Split(raw, -1) {
+		if w != "" {
+			words = append(words, w)
+		}
+	}
+	domain := monoTLD.MatchString(raw) && len(words) > 1
+	if domain {
+		words = words[:len(words)-1]
+	}
+	switch {
+	case len(words) == 0:
+		return "··"
+	case len(words) == 1:
+		w := []rune(words[0])
+		if domain && len(w) >= 8 {
+			return string([]rune{w[0], w[len(w)/2]})
+		}
+		return string(w[:min(2, len(w))])
+	}
+	return string([]rune{[]rune(words[0])[0], []rune(words[1])[0]})
 }

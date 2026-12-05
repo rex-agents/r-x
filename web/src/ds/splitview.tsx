@@ -13,6 +13,10 @@
 //
 // State is controlled: `saved` and `onSave` carry sizes and collapsed panes, so the workspace can
 // persist and sync them. Panes are SplitPane children that find their SplitView through context.
+//
+// A pane's header regions can be replaced (`parts`; the catalog SplitPane fills them from its
+// slots, blocks/split.tsx): header (the whole bar, beside the system's back and collapse toggles,
+// which always stay), leading, title, actions, accessory (the tab/segment area) and footer.
 
 import {
   Children, createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
@@ -45,8 +49,12 @@ export type SplitPaneProps = {
   collapsed?: boolean; // initially
   width?: number; minWidth?: number; maxWidth?: number;
   padding?: number;
+  /** Regions drawn instead of the defaults (undefined: the default). */
+  parts?: PaneParts;
   children?: ReactNode;
 };
+
+export type PaneParts = { header?: ReactNode; leading?: ReactNode; title?: ReactNode; actions?: ReactNode; accessory?: ReactNode; footer?: ReactNode };
 
 type PaneMeta = { title?: string; spec?: SideSpec; initiallyCollapsed: boolean; id: string };
 type Drag = { role: SideRole; width: number; collapsed: boolean };
@@ -326,8 +334,8 @@ function ResizeHandle({ role, paneId, label }: { role: SideRole; paneId: string;
   );
 }
 
-function PaneHeader({ role, title, actions, tabs, collapsible, tabsLabel }: {
-  role: PaneRole; title?: string; actions?: PaneAction[]; tabs?: string[]; collapsible: boolean; tabsLabel: string;
+function PaneHeader({ role, title, actions, tabs, collapsible, tabsLabel, parts = {} }: {
+  role: PaneRole; title?: string; actions?: PaneAction[]; tabs?: string[]; collapsible: boolean; tabsLabel: string; parts?: PaneParts;
 }) {
   const c = useContext(SplitCtx)!;
   const lead: ReactNode[] = [], trail: ReactNode[] = [];
@@ -354,28 +362,37 @@ function PaneHeader({ role, title, actions, tabs, collapsible, tabsLabel }: {
         label={`Hide ${title ?? ROLE_NAMES[role]}`} onPress={() => c.setCollapsed(role, true)} />);
     }
   }
-  const acts = (actions ?? []).map((a, i) => a.menu?.length
+  const { header, leading, title: titleSlot, actions: actionsSlot, accessory } = parts;
+  const acts = actionsSlot !== undefined ? [actionsSlot] : (actions ?? []).map((a, i) => a.menu?.length
     ? <MenuButton key={`a${i}`} label={a.label} icon={a.icon} items={a.menu} onAction={(id) => a.menu!.find((m) => m.id === id)?.onAction()} />
     : <Button key={`a${i}`} size="sm" variant="ghost" icon={a.icon} label={a.label} onPress={a.onPress} />);
+  const titled = !!title || titleSlot !== undefined;
   // Inline tabs sit in the content header's middle (or in a side header that has no title);
-  // otherwise, and on phones where the back button needs the room, they take a second row.
-  const inline = !!tabs && ((role === "content" && !c.stacked) || !title);
+  // otherwise, and on phones where the back button needs the room, they take a second row. An
+  // accessory goes where the tabs go (beside them when there are both); with a header slot the
+  // bar is the workspace's, so tabs and accessory take the second row.
+  const segmented = !!tabs || accessory !== undefined;
+  const inline = segmented && header === undefined && ((role === "content" && !c.stacked) || !titled);
   const seg = tabs && (
     <TabList className="ds-segmented" aria-label={tabsLabel}>
       {tabs.map((t, i) => <Tab key={i} id={String(i)} className="ds-segment">{t}</Tab>)}
     </TabList>
   );
-  if (!title && !acts.length && !tabs && !lead.length && !trail.length) return null;
+  const segArea = accessory !== undefined ? <>{seg}{accessory}</> : seg;
+  if (!titled && !acts.length && !segmented && !lead.length && !trail.length && header === undefined && leading === undefined) return null;
   return (
     <div className="ds-split-header" data-role={role}>
       <div className="ds-split-bar">
         {lead}
-        {title && <AriaHeading level={2} className="ds-split-title">{title}</AriaHeading>}
-        {inline ? <div className="ds-split-segwrap" data-center={role === "content" && !!title || undefined}>{seg}</div> : <span className="ds-split-spacer" />}
-        {acts.length > 0 && <div className="ds-split-actions">{acts}</div>}
+        {header !== undefined ? <div className="ds-split-custom">{header}</div> : <>
+          {leading}
+          {titleSlot !== undefined ? titleSlot : title && <AriaHeading level={2} className="ds-split-title">{title}</AriaHeading>}
+          {inline ? <div className="ds-split-segwrap" data-center={role === "content" && titled || undefined}>{segArea}</div> : <span className="ds-split-spacer" />}
+          {acts.length > 0 && <div className="ds-split-actions">{acts}</div>}
+        </>}
         {trail}
       </div>
-      {tabs && !inline && <div className="ds-split-scope">{seg}</div>}
+      {segmented && !inline && <div className="ds-split-scope">{segArea}</div>}
     </div>
   );
 }
@@ -424,7 +441,7 @@ function InspectorSheet({ label, close, children }: { label: string; close: () =
   );
 }
 
-export function SplitPane({ role: roleProp, title, actions, tabs, collapsible: collapsibleProp, collapsed: initiallyCollapsed = false, width, minWidth, maxWidth, padding, children }: SplitPaneProps) {
+export function SplitPane({ role: roleProp, title, actions, tabs, collapsible: collapsibleProp, collapsed: initiallyCollapsed = false, width, minWidth, maxWidth, padding, parts, children }: SplitPaneProps) {
   const c = useContext(SplitCtx);
   const slot = useContext(SlotCtx);
   const role = roleProp ?? defaultRole(slot.index, slot.count);
@@ -435,6 +452,7 @@ export function SplitPane({ role: roleProp, title, actions, tabs, collapsible: c
   useLayoutEffect(() => register?.(role, { title, spec, initiallyCollapsed, id }), [register, role, title, spec, initiallyCollapsed, id]);
   const [tab, setTab] = useState("0");
   const kids = useMemo(() => (Array.isArray(children) ? children : [children]).flat(), [children]);
+  const footer = parts?.footer;
   if (!c) return <div className="ds-split-pane" data-role={role}>{children}</div>; // outside a SplitView: just the content
 
   const label = title ?? ROLE_NAMES[role];
@@ -445,8 +463,9 @@ export function SplitPane({ role: roleProp, title, actions, tabs, collapsible: c
     : <div className="ds-split-body" style={bodyStyle}>{children}</div>;
   const inner = (
     <>
-      <PaneHeader role={role} title={title} actions={actions} tabs={tabs} collapsible={collapsible} tabsLabel={`${label} views`} />
+      <PaneHeader role={role} title={title} actions={actions} tabs={tabs} collapsible={collapsible} tabsLabel={`${label} views`} parts={parts} />
       {body}
+      {footer !== undefined && <div className="ds-split-footer">{footer}</div>}
     </>
   );
   const withTabs = tabs

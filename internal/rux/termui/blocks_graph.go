@@ -25,6 +25,7 @@ type gnode struct {
 	id, key, kind, title, sub, status string
 	working                           bool
 	children                          []*gnode
+	row                               any // a template slot's $item (graphModel.ts TNode.row)
 }
 
 func gstr(v any) string {
@@ -94,7 +95,7 @@ func graphModel(rows any, p map[string]any, now time.Time) *gnode {
 		if fTime != "" {
 			parts = append(parts, wsdata.Ago(wsdata.Field(r, fTime), now))
 		}
-		n := &gnode{id: id, key: id, kind: "item", title: cmpOr(gstr(wsdata.Field(r, fTitle)), id), sub: strings.Join(nonEmpty(parts...), " · "), status: status, working: working(r)}
+		n := &gnode{id: id, key: id, kind: "item", title: cmpOr(gstr(wsdata.Field(r, fTitle)), id), sub: strings.Join(nonEmpty(parts...), " · "), status: status, working: working(r), row: r}
 		for _, c := range recent(kids[id]) {
 			if !seen[gstr(wsdata.Field(c, fID))] {
 				n.children = append(n.children, node(c))
@@ -160,13 +161,16 @@ func graphModel(rows any, p map[string]any, now time.Time) *gnode {
 		}
 		gn.working = w > 0
 		gn.sub = fmt.Sprintf("%d/%d working", w, len(all))
+		gn.row = map[string]any{"id": g, "title": gn.title, "subtitle": gn.sub, "kind": "group", "working": gn.working, "count": float64(len(all))}
 		root.children = append(root.children, gn)
 	}
+	root.row = map[string]any{"id": "root", "title": root.title, "subtitle": root.sub, "kind": "root", "working": root.working, "count": float64(len(items))}
 	return root
 }
 
 type graphRow struct {
 	key, line string
+	g         *gnode
 }
 
 // graphRows is the tree as outline lines; a titled root is the first line.
@@ -176,6 +180,21 @@ func (c *Ctx) graphRows(n *node) []graphRow {
 		return nil
 	}
 	var rows []graphRow
+	// A node or group template (the Graph's slots) draws the node's line after the tree's branches.
+	drawn := func(g *gnode, prefix string, i int) (string, bool) {
+		slot := "node"
+		if g.kind != "item" {
+			slot = "group"
+		}
+		l, ok := c.template(n, slot, g.row, i, 200, 1)
+		if !ok {
+			return "", false
+		}
+		if len(l) == 0 {
+			return prefix, true
+		}
+		return prefix + l[0], true
+	}
 	mark := func(g *gnode) string {
 		switch g.kind {
 		case "root":
@@ -203,12 +222,19 @@ func (c *Ctx) graphRows(n *node) []graphRow {
 			if ch.sub != "" {
 				line += " " + c.muted(ch.sub)
 			}
-			rows = append(rows, graphRow{ch.key, line})
+			if l, ok := drawn(ch, c.muted(prefix+branch), len(rows)); ok {
+				line = l
+			}
+			rows = append(rows, graphRow{ch.key, line, ch})
 			walk(ch, prefix+stem)
 		}
 	}
 	if root.title != "" {
-		rows = append(rows, graphRow{"", mark(root) + " " + lipgloss.NewStyle().Bold(true).Render(root.title) + " " + c.muted(root.sub)})
+		line := mark(root) + " " + lipgloss.NewStyle().Bold(true).Render(root.title) + " " + c.muted(root.sub)
+		if l, ok := drawn(root, "", 0); ok {
+			line = l
+		}
+		rows = append(rows, graphRow{"", line, root})
 	}
 	walk(root, "")
 	return rows
@@ -242,13 +268,22 @@ func renderGraph(c *Ctx, n *node, w, h int) []string {
 	return out
 }
 
-func keyGraph(c *Ctx, n *node, k string) (bool, []Action) {
+func keyGraph(c *Ctx, n *node, k string) (used bool, acts []Action) {
 	rows := c.graphRows(n)
 	if len(rows) == 0 {
 		return false, nil
 	}
 	cur := min(c.Local[n.id], len(rows)-1)
+	prev := cur
+	// The cursor is the terminal's pointer: the node it lands on gets nodeHoverStart.
+	defer func() {
+		if now := min(c.Local[n.id], len(rows)-1); now != prev {
+			acts = append(acts, c.itemMoved(n, rows[prev].g.row, rows[now].g.row)...)
+		}
+	}()
 	switch k {
+	case "shift+f10", "m":
+		return true, c.itemEvent(n, "itemContextMenu", rows[cur].g.row)
 	case "up", "k":
 		cur = max(cur-1, 0)
 	case "down", "j":
@@ -264,14 +299,19 @@ func keyGraph(c *Ctx, n *node, k string) (bool, []Action) {
 	case "enter", "right", "l":
 		c.Local[n.id] = cur
 		key := rows[cur].key
-		if key == "" {
-			return true, nil // the root or a group
+		var more []Action
+		if k == "enter" {
+			more = c.itemEvent(n, "itemDoubleClick", rows[cur].g.row)
 		}
+		if key == "" {
+			return true, more // the root or a group
+		}
+		more = append(more, c.itemEvent(n, "select", rows[cur].g.row)...)
 		path := cmpOr(str(n.p, "selectPath"), "/selection/thread")
 		if path == "/selection/thread" {
-			return true, []Action{{Name: "selectThread", Params: map[string]any{"threadId": key}}}
+			return true, append([]Action{{Name: "selectThread", Params: map[string]any{"threadId": key}}}, more...)
 		}
-		return true, []Action{{Name: "setState", Params: map[string]any{"path": path, "value": key}}}
+		return true, append([]Action{{Name: "setState", Params: map[string]any{"path": path, "value": key}}}, more...)
 	default:
 		return false, nil
 	}

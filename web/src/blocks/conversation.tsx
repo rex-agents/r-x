@@ -22,8 +22,10 @@ import { Markdown, ZoomImage } from "./md";
 import { useDecisionAnswer } from "./signals";
 import { ThreadUI, ThreadUICard } from "./threadui";
 import { sortByActivity, useSelectedThread } from "./threadList";
+import { useSlot, useTemplate, type Template } from "../render/slots";
+import { anyItemEvent, itemProps, useItemEvents, type BlockEvents, type FireItem } from "../render/itemEvents";
 import {
-  agentName, agentRole, buildRows, clock, DENSITY_DEFAULTS, headerChips, toolSummary, workingText,
+  agentName, agentRole, attachmentItem, buildRows, clock, DENSITY_DEFAULTS, headerChips, messageItem, toolSummary, workingText,
   type AgentPart, type ComposerVariant, type Density, type HeaderVariant, type Row as StreamRow,
 } from "./conversationModel";
 import {
@@ -95,17 +97,22 @@ function isAttachment(item: Extract<ChatItem, { kind: "ui" }>): boolean {
   return !item.ask && !!root && ATTACHMENT_SPECS.has(root.type ?? "");
 }
 
-function Part({ part, threadId, density }: { part: AgentPart; threadId: string; density: Density }) {
+/** The per-row slots a conversation's stream draws (Conversation's catalog slots). */
+type StreamSlots = { tool?: Template; attachment?: Template };
+
+function Part({ part, threadId, density, slots, index }: { part: AgentPart; threadId: string; density: Density; slots: StreamSlots; index: number }) {
   switch (part.kind) {
     case "text":
       return density === "channel" ? <div className="conv-text"><Markdown text={part.text} /></div> : <div className="conv-bubble" data-from="agent"><Markdown text={part.text} /></div>;
     case "tools":
-      return <ToolLines lines={part.lines} summary={toolSummary(part.lines)} />;
+      return <ToolLines lines={part.lines} summary={toolSummary(part.lines)} template={slots.tool} />;
     case "ui":
+      if (slots.attachment && isAttachment(part.item)) return <div className="conv-attach">{slots.attachment(attachmentItem(part), index, part.key)}</div>;
       return isAttachment(part.item)
         ? <div className="conv-attach"><ThreadUI threadId={threadId} ui={part.item.ui} spec={part.item.spec} ask={false} answered={part.item.answered} /></div>
         : <div className="conv-wide"><ThreadUICard threadId={threadId} item={part.item} /></div>;
     case "asset":
+      if (slots.attachment) return <div className="conv-attach">{slots.attachment(attachmentItem(part), index, part.key)}</div>;
       return <div className="conv-wide"><Asset item={part.item} /></div>;
   }
 }
@@ -147,7 +154,25 @@ export type ConversationProps = {
   onClose?: () => void;
   /** What shows above the stream (LeadChat's hint). */
   intro?: ReactNode;
+  /** The element's events, for the per-row ones its messages fire. */
+  events?: BlockEvents;
 };
+
+/** The whole-region slots a conversation (and Chat, LeadChat, AgentSession) takes. Read where the
+ *  block renders, so a workspace's slots on any of them reach the Conversation they draw. */
+export function useConvSlots() {
+  return { header: useSlot("header"), composer: useSlot("composer"), footer: useSlot("footer"), empty: useSlot("empty"), intro: useSlot("intro"), jump: useSlot("jump") };
+}
+
+/** A message row's per-row events; nothing at all when none is bound (the DOM stays as it was). */
+function messageProps(events: BlockEvents | undefined, fire: FireItem) {
+  if (!anyItemEvent(events)) return () => ({});
+  return (row: unknown) => ({
+    ...itemProps(fire, row),
+    // A click on the message itself, not on a link or button in it, is itemPress.
+    onClick: (e: React.MouseEvent) => { if (!(e.target as Element).closest?.("a,button,input,textarea,summary")) fire("itemPress", row, e); },
+  });
+}
 
 /** Everything the header needs, from a thread. */
 function headerProps(t: LiveThread | undefined, id: string, variant: HeaderVariant, projects: LiveProject[] | undefined, threads: LiveThread[] | undefined) {
@@ -175,7 +200,7 @@ function headerProps(t: LiveThread | undefined, id: string, variant: HeaderVaria
 /** A live conversation with one agent, in a density, with its header and composer. */
 export function Conversation({
   threadId, density = "bubbles", showTools = false, header = "auto", composer = "auto", placeholder, decision = "inline",
-  limit, separators, beforeSend, onInfo, onClose, intro,
+  limit, separators, beforeSend, onInfo, onClose, intro, events,
 }: ConversationProps) {
   const [id] = useSelectedThread(threadId);
   const threads = useThreads();
@@ -185,12 +210,19 @@ export function Conversation({
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const [away, setAway] = useState(false);
+  // The workspace's slots: whole regions, and templates drawn per row of the stream.
+  const S = useConvSlots();
+  const T = {
+    message: useTemplate("message"), tool: useTemplate("tool"), attachment: useTemplate("attachment"), day: useTemplate("day"),
+    note: useTemplate("note"), turn: useTemplate("turn"), working: useTemplate("working"), decision: useTemplate("decision"),
+  };
+  const fire = useItemEvents(events);
   const working = thread?.status === "running" || thread?.status === "working";
   const now = Date.now();
   const rows = useMemo(() => {
-    const r = buildRows(items.slice(-300), { now, live: working, showTools, separators: separators ?? density === "bubbles" });
+    const r = buildRows(items.slice(-300), { now, live: working, showTools, separators: separators ?? density === "bubbles", showTurns: !!T.turn });
     return limit ? r.filter((x) => x.kind !== "day").slice(-limit) : r;
-  }, [items, working, showTools, separators, density, limit]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [items, working, showTools, separators, density, limit, !!T.turn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -198,7 +230,7 @@ export function Conversation({
   }, [rows, thread?.decision, thread?.step]);
   useEffect(() => { pinned.current = true; }, [id]);
 
-  if (!id) return <ChatEmpty />;
+  if (!id) return S.empty !== undefined ? <div className="conv" data-density={density}>{S.empty}</div> : <ChatEmpty />;
   const pList = projects.data as LiveProject[] | undefined;
   const pname = pList?.find((p) => p.id === thread?.project)?.name ?? thread?.project;
   const speaker = { ...thread, projectName: pname };
@@ -211,8 +243,14 @@ export function Conversation({
   const stop = working ? () => { interruptThread(id); } : undefined;
   const step = workingText(thread?.step);
   const showDecision = decision !== "none" && !!thread?.decision;
-  const decisionEl = showDecision && thread && <InlineDecision thread={thread} source={decisionSource(thread, Object.fromEntries((pList ?? []).map((p) => [p.id, p.name])))} />;
+  const decisionEl = showDecision && thread && (T.decision
+    ? T.decision(thread.decision, 0, "decision")
+    : <InlineDecision thread={thread} source={decisionSource(thread, Object.fromEntries((pList ?? []).map((p) => [p.id, p.name])))} />);
   const avatar = (size: number) => <Avatar kind={av.kind} glyph={av.glyph} status={status} size={size} ring={density === "bubbles"} />;
+  const workingLine = (variant: "bubble" | "pill" | "line", text: string, key?: string) =>
+    T.working ? <div key={key} className="conv-working-slot">{T.working({ step: text, name }, 0, "working")}</div> : <WorkingLine key={key} variant={variant} text={text} />;
+  const rowProps = messageProps(events, fire);
+  const parts = { tool: T.tool, attachment: T.attachment };
   const ph = placeholder ?? (thread?.status === "asleep" ? "Message wakes it up…"
     : cv === "inline" ? `Reply to ${name}`
     : density === "channel" && (thread?.kind === "manager") ? `Message #${pname ?? name}, or @ a thread`
@@ -226,21 +264,27 @@ export function Conversation({
     const isLast = i === rows.length - 1;
     switch (r.kind) {
       case "day":
-        out.push(<p key={r.key} className="conv-day"><b>{r.day}</b> {r.time}</p>);
+        out.push(T.day ? T.day({ day: r.day, time: r.time }, i, r.key) : <p key={r.key} className="conv-day"><b>{r.day}</b> {r.time}</p>);
         afterDay = true;
         return;
       case "note":
-        out.push(<div key={r.key} className="chat-note" data-tone={r.item.tone}>{r.item.text}</div>);
+        out.push(T.note ? T.note({ text: r.item.text, tone: r.item.tone ?? "" }, i, r.key) : <div key={r.key} className="chat-note" data-tone={r.item.tone}>{r.item.text}</div>);
         return;
       case "turn":
-        out.push(<div key={r.key} className="chat-turn" aria-hidden="true"><span>{r.item.ms ? `${Math.round(r.item.ms / 1000)}s` : "done"}{r.item.cost ? ` · ${money(r.item.cost)}` : ""}</span></div>);
+        // Turn summaries are only in the stream when the workspace designs them.
+        out.push(T.turn ? T.turn({ ms: r.item.ms ?? 0, cost: r.item.cost ?? 0 }, i, r.key) : <div key={r.key} className="chat-turn" aria-hidden="true"><span>{r.item.ms ? `${Math.round(r.item.ms / 1000)}s` : "done"}{r.item.cost ? ` · ${money(r.item.cost)}` : ""}</span></div>);
         return;
       case "you": {
         const it = r.item;
+        const row = messageItem(r, speaker);
+        if (T.message) {
+          out.push(<div key={r.key} className="conv-msg-slot" data-from="you" data-pending={it.pending || undefined} {...rowProps(row)}>{T.message(row, i)}</div>);
+          return;
+        }
         const body = (<>{it.text && <Markdown text={it.text} />}<Attachments images={it.images} files={it.files} /></>);
         if (density === "channel") {
           out.push(
-            <article key={r.key} className="conv-msg" data-from="you" data-pending={it.pending || undefined}>
+            <article key={r.key} className="conv-msg" data-from="you" data-pending={it.pending || undefined} {...rowProps(row)}>
               <Avatar kind="you" size={36} />
               <div className="conv-msg-body">
                 <div className="conv-msg-head"><b>You</b><time dateTime={new Date(it.ts).toISOString()}>{clock(it.ts)}</time>{it.pending && <span>· queued</span>}</div>
@@ -250,7 +294,7 @@ export function Conversation({
           );
         } else {
           out.push(
-            <div key={r.key} className="conv-you" data-pending={it.pending || undefined}>
+            <div key={r.key} className="conv-you" data-pending={it.pending || undefined} {...rowProps(row)}>
               <div className="conv-bubble" data-from="you">{body}</div>
               {it.pending && <span className="conv-meta">queued</span>}
             </div>,
@@ -260,34 +304,40 @@ export function Conversation({
         return;
       }
       case "agent": {
-        const parts = r.parts.map((p) => <Part key={p.key} part={p} threadId={id} density={density} />);
+        const row = messageItem(r, speaker);
+        const live = r.live && working && isLast;
+        if (T.message) {
+          out.push(<div key={r.key} className="conv-msg-slot" data-from="agent" data-live={live || undefined} {...rowProps(row)}>{T.message(row, i)}</div>);
+          afterDay = false;
+          return;
+        }
+        const ps = r.parts.map((p, j) => <Part key={p.key} part={p} threadId={id} density={density} slots={parts} index={j} />);
         const sources = <SourceChips sources={r.sources} />;
         if (density === "channel") {
-          const live = r.live && working && isLast;
           out.push(
-            <article key={r.key} className="conv-msg" data-from="agent" data-live={live || undefined}>
+            <article key={r.key} className="conv-msg" data-from="agent" data-live={live || undefined} {...rowProps(row)}>
               {avatar(36)}
               <div className="conv-msg-body">
                 <div className="conv-msg-head"><b>{name}</b><span className="conv-role">{agentRole(speaker)}</span><time dateTime={new Date(r.ts).toISOString()}>{clock(r.ts)}</time></div>
-                {parts}{sources}
-                {live && <WorkingLine variant="pill" text={step.replace(/…$/, "")} />}
+                {ps}{sources}
+                {live && workingLine("pill", step.replace(/…$/, ""))}
               </div>
             </article>,
           );
         } else if (density === "byline") {
           out.push(
-            <div key={r.key} className="conv-agent" data-density="byline">
+            <div key={r.key} className="conv-agent" data-density="byline" {...rowProps(row)}>
               <div className="conv-byline"><span className="conv-byline-dot m-glow" aria-hidden="true" /><b>{name}</b><span>· {now - r.ts < 120_000 ? "Just now" : clock(r.ts)}</span></div>
-              {parts}{sources}
+              {ps}{sources}
             </div>,
           );
         } else {
           out.push(
-            <div key={r.key} className="conv-agent">
+            <div key={r.key} className="conv-agent" {...rowProps(row)}>
               {avatar(28)}
               <div className="conv-agent-col">
                 {afterDay && <span className="conv-author">{name}</span>}
-                {parts}{sources}
+                {ps}{sources}
               </div>
             </div>,
           );
@@ -303,34 +353,34 @@ export function Conversation({
       : <div key="decision" className="conv-decision" data-density={density}>{decisionEl}</div>);
   }
   const lastRow = rows[rows.length - 1];
-  if (working && !(density === "channel" && lastRow?.kind === "agent")) {
+  if (working && !(density === "channel" && lastRow?.kind === "agent" && !T.message)) {
     out.push(density === "bubbles"
-      ? <div key="working" className="conv-agent">{avatar(28)}<div className="conv-agent-col"><WorkingLine variant="bubble" text={step} /></div></div>
+      ? <div key="working" className="conv-agent">{avatar(28)}<div className="conv-agent-col">{workingLine("bubble", step)}</div></div>
       : density === "channel"
-        ? <article key="working" className="conv-msg" data-live>{avatar(36)}<div className="conv-msg-body"><div className="conv-msg-head"><b>{name}</b><span className="conv-role">{agentRole(speaker)}</span></div><WorkingLine variant="pill" text={step.replace(/…$/, "")} /></div></article>
-        : <WorkingLine key="working" variant="line" text={step} />);
+        ? <article key="working" className="conv-msg" data-live>{avatar(36)}<div className="conv-msg-body"><div className="conv-msg-head"><b>{name}</b><span className="conv-role">{agentRole(speaker)}</span></div>{workingLine("pill", step.replace(/…$/, ""))}</div></article>
+        : workingLine("line", step, "working"));
   }
 
-  const hp = hv === "none" ? null : headerProps(thread, id, hv, pList, threads.data as LiveThread[] | undefined);
+  const hp = hv === "none" || S.header !== undefined ? null : headerProps(thread, id, hv, pList, threads.data as LiveThread[] | undefined);
+  const foot = S.composer !== undefined ? S.composer
+    : cv !== "none" ? <Composer key={id} variant={cv as ComposerVariant} placeholder={ph} label={`Message ${thread?.title ?? name}`} onSend={send} attach={cv === "pill" || cv === "boxed"} mention={cv === "boxed"} />
+    : null;
   return (
     <div className="conv" data-density={density}>
-      {hp && hv !== "none" && <ConversationHeaderView variant={hv} {...hp} onInfo={onInfo} onClose={onClose} onStop={stop} />}
+      {S.header !== undefined ? S.header : hp && hv !== "none" && <ConversationHeaderView variant={hv} {...hp} onInfo={onInfo} onClose={onClose} onStop={stop} />}
       <div className="conv-log ds-scroll" ref={scroller} role="log" aria-label={`Conversation with ${thread?.title ?? "agent"}`}
         onScroll={(e) => { const el = e.currentTarget; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; setAway(!pinned.current); }}>
         <div className="conv-col">
-          {intro}
+          {S.intro !== undefined ? S.intro : intro}
           {state === "loading" && !items.length && <Row justify="center" style={{ padding: 24 }}><Spinner label="Loading conversation" /></Row>}
           {error && <TextBlock tone="danger">{error}</TextBlock>}
           {out}
         </div>
       </div>
       {decisionEl && decision === "pinned" && <div className="conv-pinned">{decisionEl}</div>}
-      {away && <button type="button" className="chat-jump" onClick={() => { const el = scroller.current; if (el) { el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }); pinned.current = true; setAway(false); } }}><Icon name="chevronDown" />Latest</button>}
-      {cv !== "none" && (
-        <div className="conv-foot" data-variant={cv}>
-          <Composer key={id} variant={cv} placeholder={ph} label={`Message ${thread?.title ?? name}`} onSend={send}
-            attach={cv === "pill" || cv === "boxed"} mention={cv === "boxed"} />
-        </div>
+      {away && <button type="button" className="chat-jump" onClick={() => { const el = scroller.current; if (el) { el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }); pinned.current = true; setAway(false); } }}>{S.jump !== undefined ? S.jump : <><Icon name="chevronDown" />Latest</>}</button>}
+      {(foot || S.footer !== undefined) && (
+        <div className="conv-foot" data-variant={cv}>{foot}{S.footer}</div>
       )}
     </div>
   );
@@ -342,23 +392,33 @@ export function Chat({ threadId, showTools = true, beforeSend, ...rest }: Omit<C
   return <Conversation threadId={threadId} showTools={showTools} beforeSend={beforeSend} {...rest} />;
 }
 
+// ThreadInfo's slots (catalog.ts): header and footer drawn with the thread as $item, an item
+// template per detail row ($item = {label, value}), and empty when no thread is picked.
+import { useSlot as useInfoSlot, useTemplate as useInfoTemplate } from "../render/slots";
+
 export function ThreadInfo({ threadId }: { threadId?: string | null }) {
   const [id] = useSelectedThread(threadId);
   const { data } = useThreads();
+  const header = useInfoTemplate("header"), footer = useInfoTemplate("footer"), item = useInfoTemplate("item"), empty = useInfoSlot("empty");
   const t = data?.find((x) => x.id === id);
-  if (!id) return <Empty>Pick a thread to see its details.</Empty>;
+  if (!id) return empty !== undefined ? <>{empty}</> : <Empty>Pick a thread to see its details.</Empty>;
   if (!t) return <Row justify="center" style={{ padding: 24 }}><Spinner /></Row>;
-  const rows: [string, React.ReactNode][] = [
-    ["Status", <StatusBadge status={threadStatus(t)} />],
-    ["Project", t.project ?? "—"], ["Repo", t.repo ? t.repo.replace(/^https:\/\/github.com\//, "").replace(/\.git$/, "") : "—"],
-    ["Branch", t.branch ?? "—"], ["Guest", t.guest ?? "—"], ["Spend", money(t.cost)],
-    ["Started", t.created ? new Date(t.created).toLocaleString() : "—"], ["Last activity", ago(t.updated) || "—"],
+  // [label, what the row shows, what $item.value is]
+  const rows: [string, React.ReactNode, string][] = [
+    ["Status", <StatusBadge status={threadStatus(t)} />, threadStatus(t)],
+    ...([
+      ["Project", t.project ?? "—"], ["Repo", t.repo ? t.repo.replace(/^https:\/\/github.com\//, "").replace(/\.git$/, "") : "—"],
+      ["Branch", t.branch ?? "—"], ["Guest", t.guest ?? "—"], ["Spend", money(t.cost)],
+      ["Started", t.created ? new Date(t.created).toLocaleString() : "—"], ["Last activity", ago(t.updated) || "—"],
+    ] as [string, string][]).map(([k, v]): [string, React.ReactNode, string] => [k, v, v]),
   ];
   return (
     <Stack gap={3} padding={3} scroll grow>
-      <Heading level={3}>{t.title}</Heading>
-      <dl className="kv">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-      {t.prompt && <Card variant="outline"><TextBlock size="sm" tone="muted">{t.prompt.slice(0, 600)}{t.prompt.length > 600 ? "…" : ""}</TextBlock></Card>}
+      {header ? header(t, 0) : <Heading level={3}>{t.title}</Heading>}
+      {item
+        ? <div className="kv-rows" role="list">{rows.map(([k, , v], i) => <div key={k} role="listitem">{item({ label: k, value: v }, i)}</div>)}</div>
+        : <dl className="kv">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
+      {footer ? footer(t, 0) : t.prompt && <Card variant="outline"><TextBlock size="sm" tone="muted">{t.prompt.slice(0, 600)}{t.prompt.length > 600 ? "…" : ""}</TextBlock></Card>}
     </Stack>
   );
 }

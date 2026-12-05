@@ -1,27 +1,51 @@
 // Catalog wrappers for the TV components (src/ds/tv.tsx): props from the agent's spec, action
 // bindings run through json-render, `open` two-way bound to state, events emitted (press, change)
-// so specs can wire on.<event>, and the live sources (threads, live samples, metrics).
+// so specs can wire on.<event>, and the live sources (threads, live samples, metrics). A
+// workspace's slots (render/slots.tsx) redraw a block's regions; they're drawn inside the TV
+// shells (cards, rows, tabs, buttons) that register with the focus engine, so the remote still
+// reaches them, lifts them and features them in a focus hero. Shelves, lists and tab bars fire the
+// per-row events (render/itemEvents.ts); on a TV the pointer is focus, so focus is hover.
 
-import { Children, createContext, useContext, useMemo, type ReactNode } from "react";
+import { Children, createContext, useContext, useMemo, type FocusEvent, type ReactNode } from "react";
 import { useActions, useBoundProp } from "@json-render/react";
 import { statusLabel, threadTone, useLive, useMetrics, useProjects, useThreads, money, type Thread } from "../app/api";
 import { useDevice } from "../app/device";
 import { useProjectRollup, type ProjectRollup } from "../app/rollup";
 import { monogram, threadLevel, threadStatus, type SignalThread } from "../ds/signalsModel";
 import {
-  TVAlert, TVButtonRow, TVCard, TVChart, TVHero, TVList, TVScreen, TVSection, TVShelf, TVStatTile, TVTabBar, TVVoiceHint,
-  type TvCardStyle, type TvFeature, type TvTone,
+  TVAlert, TVButton, TVButtonRow, TVCard, TVChart, TVHero, TVList, TVScreen, TVSection, TVShelf, TVStatTile, TVTabBar, TVVoiceHint,
+  type TvCardStyle, type TvFeature, type TvItemProps, type TvTone,
 } from "../ds/tv";
 import { briefSummary, captionFor, projectFeature, projectLine, projectStatus, threadFeature, tintFor, TV_STATUS_WORD, type TvStatus } from "../ds/tvModel";
+import { anyItemEvent, itemProps, useItemEvents, type BlockEvents, type FireItem } from "../render/itemEvents";
+import { templateOf, useSlot, useTemplate } from "../render/slots";
 
 type Binding = { action: string; params?: Record<string, unknown> };
-type Ctx = { props: Record<string, unknown>; children?: ReactNode; emit: (e: string) => void; bindings?: Record<string, string> };
+/** The registry's context; the block's slots come through SlotsContext (useSlot), its per-row events through events. */
+type Ctx = { props: Record<string, unknown>; children?: ReactNode; emit: (e: string) => void; bindings?: Record<string, string>; events?: BlockEvents };
 
 const u = <T,>(v: T | null | undefined): T | undefined => (v === null ? undefined : v);
 const kids = (c: ReactNode) => Children.toArray(c);
 
 /** True where the app shows a TV design full screen (App.tsx's TV mode). */
 export const TvFullScreenContext = createContext(false);
+
+/** A TV item's per-row events. On a TV the pointer is the focus, so focus and blur are the
+ *  hover events (a pointer passing over a card doesn't move focus, so it isn't one). */
+function tvItemProps(fire: FireItem, row: unknown): TvItemProps {
+  const { onPointerEnter: _enter, onPointerLeave: _leave, ...rest } = itemProps(fire, row);
+  return { ...rest, onFocus: (_e: FocusEvent) => fire("itemHoverStart", row), onBlur: (_e: FocusEvent) => fire("itemHoverEnd", row) };
+}
+
+/** A header slot drawn with $item {title, caption}, the caption following focus. */
+function useHeaderSlot(title: string | undefined): ((caption?: string) => ReactNode) | undefined {
+  const slot = useSlot("header");
+  return useMemo(() => {
+    if (slot === undefined) return undefined;
+    const tpl = templateOf(slot);
+    return (caption?: string) => tpl({ title, caption }, 0);
+  }, [slot, title]);
+}
 
 function useRun() {
   const { execute } = useActions();
@@ -65,14 +89,27 @@ export function agentCardOf(t: Thread, names: Record<string, string>) {
   const line = t.step || (status === "waiting" ? "Waiting on your answer" : TV_STATUS_WORD[status]);
   const desc = (t as { last?: string }).last || t.prompt || undefined;
   const glyph = project ? monogram(project) : undefined;
-  return { title, project, glyph, status, line, caption: captionFor(title, line), feature: threadFeature({ title, project, glyph, status, line, desc: desc && desc !== title ? desc : undefined }) };
+  return { title, project, glyph, status, line, caption: captionFor(title, line), feature: { ...threadFeature({ title, project, glyph, status, line, desc: desc && desc !== title ? desc : undefined }), threadId: t.id } };
+}
+
+/** What a live thread card's item template sees as $item (termui blocks_tv.go tvThreadRow is the same). */
+export function tvThreadRow(t: Thread, names: Record<string, string>) {
+  const a = agentCardOf(t, names);
+  return { id: t.id, threadId: t.id, kind: "thread", title: a.title, project: a.project, glyph: a.glyph, status: a.status, statusWord: TV_STATUS_WORD[a.status], line: a.line, caption: a.caption };
+}
+
+/** What a live project card's item template sees as $item (termui tvProjectRow is the same). */
+export function tvProjectRow(r: ProjectRollup) {
+  const a = projectCardOf(r);
+  return { id: r.id, threadId: r.manager?.id, kind: "project", title: a.title, glyph: a.glyph, status: a.status, statusWord: a.feature.statusWord, line: a.line, caption: a.caption,
+    working: r.working, waiting: r.waiting, failed: r.failed, total: r.total };
 }
 
 /** A project rollup as a project card's props. */
 export function projectCardOf(r: ProjectRollup, desc?: string) {
   const glyph = monogram(r.name);
   const line = projectLine(r);
-  return { title: r.name, glyph, status: projectStatus(r), line, caption: captionFor(r.name, line), feature: projectFeature({ ...r, glyph, desc }) };
+  return { title: r.name, glyph, status: projectStatus(r), line, caption: captionFor(r.name, line), feature: { ...projectFeature({ ...r, glyph, desc }), threadId: r.manager?.id } };
 }
 
 function filterProjects(rs: ProjectRollup[], filter: string | undefined): ProjectRollup[] {
@@ -92,24 +129,39 @@ export function TVScreenBlock(p: Ctx) {
   const pr = p.props;
   return (
     <TVScreen label={String(pr.label ?? "TV")} title={u(pr.title as string)} subtitle={u(pr.subtitle as string)} eyebrow={u(pr.eyebrow as string)}
-      focusStyle={u(pr.focusStyle as "lift")} backdrop={u(pr.backdrop as "glow")} fullScreen={full} autoFocus={full || tv}>{p.children}</TVScreen>
+      focusStyle={u(pr.focusStyle as "lift")} backdrop={u(pr.backdrop as "glow")} fullScreen={full} autoFocus={full || tv}
+      header={useSlot("header")} headerEnd={useSlot("headerEnd")} backdropArt={useSlot("backdrop")}>{p.children}</TVScreen>
   );
 }
 
 type BarAction = { icon: string; label: string; action?: Binding | null };
+
+/** What a tab's template sees as $item. */
+const tabRow = (t: { id: string; label: string; icon?: string; badge?: string | number }, i: number, selected: boolean) =>
+  ({ id: t.id, index: i, label: t.label, icon: t.icon, badge: t.badge, selected });
 
 export function TVTabBarBlock(p: Ctx) {
   const run = useRun();
   const tabs = (p.props.tabs as { label: string; icon?: string | null; badge?: string | number | null }[]) ?? [];
   const k = kids(p.children);
   const actions = (p.props.actions as BarAction[] | undefined) ?? [];
-  return <TVTabBar label={String(p.props.label ?? "Sections")} onChange={() => p.emit("change")} variant={u(p.props.variant as "glass")} avatar={u(p.props.avatar as string)}
+  const tpl = useTemplate("tab");
+  const fire = useItemEvents(p.events);
+  const events = anyItemEvent(p.events);
+  const defs = tabs.map((t, i) => ({ id: String(i), label: t.label, icon: u(t.icon), badge: u(t.badge), content: k[i] ?? null }));
+  return <TVTabBar label={String(p.props.label ?? "Sections")} variant={u(p.props.variant as "glass")} avatar={u(p.props.avatar as string)}
+    onChange={(id) => { p.emit("change"); const i = Number(id); if (defs[i]) fire("select", tabRow(defs[i], i, true)); }}
+    leading={useSlot("leading")} trailing={useSlot("trailing")}
+    renderTab={tpl ? (t, i, sel) => tpl(tabRow(t, i, sel), i) : undefined}
+    tabProps={events ? (t, i, sel) => { const row = tabRow(t, i, sel); return { ...tvItemProps(fire, row), onClick: (e: React.MouseEvent) => fire("itemPress", row, e) }; } : undefined}
     actions={actions.map((a) => ({ icon: a.icon, label: a.label, onPress: () => { run(a.action); p.emit("press"); } }))}
-    tabs={tabs.map((t, i) => ({ id: String(i), label: t.label, icon: u(t.icon), badge: u(t.badge), content: k[i] ?? null }))} />;
+    tabs={defs} />;
 }
 
 export function TVSectionBlock(p: Ctx) {
-  return <TVSection title={u(p.props.title as string)} caption={u(p.props.caption as string)} columns={u(p.props.columns as number)} gap={u(p.props.gap as "normal")}>{p.children}</TVSection>;
+  const title = u(p.props.title as string);
+  return <TVSection title={title} caption={u(p.props.caption as string)} columns={u(p.props.columns as number)} gap={u(p.props.gap as "normal")}
+    renderHeader={useHeaderSlot(title)}>{p.children}</TVSection>;
 }
 
 export function TVShelfBlock(p: Ctx) {
@@ -125,7 +177,18 @@ export function TVShelfBlock(p: Ctx) {
   const notes = useMemo(() => Object.fromEntries((projects ?? []).map((x) => [x.id, x.notes])), [projects]);
   const style = (u(pr.cardStyle as TvCardStyle) ?? (source === "projects" ? "project-pill" : source === "threads" ? "agent" : undefined));
   const empty = u(pr.empty as string) ?? (source === "projects" ? "No projects yet" : source ? "No agents here right now" : undefined);
-  const select = (threadId?: string) => { if (threadId) run({ action: "selectThread", params: { threadId } }); p.emit("press"); };
+  const tpl = useTemplate("item");
+  const createSlot = useSlot("create");
+  const fire = useItemEvents(p.events);
+  const events = anyItemEvent(p.events);
+  // A press on a live card: itemPress, then select the thread it stands for (select fires with it).
+  const press = (row: { threadId?: string }) => {
+    fire("itemPress", row);
+    if (row.threadId) { run({ action: "selectThread", params: { threadId: row.threadId } }); fire("select", row); }
+    p.emit("press");
+  };
+  // The card's shell stays (focus, lift, its feature for a focus hero); the template draws its inside.
+  const live = (row: { threadId?: string }, i: number) => ({ onPress: () => press(row), content: tpl?.(row, i), itemProps: events ? tvItemProps(fire, row) : undefined });
   let cards: ReactNode = p.children;
   if (source === "threads") {
     // Agent cards are the threads: the lead (global), the project managers (the project cards) and
@@ -133,20 +196,21 @@ export function TVShelfBlock(p: Ctx) {
     const kinds = new Map(ts.map((t) => [t.id, (t as SignalThread).kind]));
     const sub = (t: Thread) => !!t.parent && kinds.has(t.parent) && kinds.get(t.parent) !== "manager" && kinds.get(t.parent) !== "lead";
     const list = (style === "agent" ? ts.filter((t) => { const l = threadLevel(t as SignalThread); return l !== "lead" && l !== "manager" && !sub(t); }) : ts).slice(0, limit);
-    cards = list.map((t) => style === "agent"
-      ? <TVCard key={t.id} style="agent" size={size} {...agentCardOf(t, names)} onPress={() => select(t.id)} />
+    cards = list.map((t, i) => style === "agent"
+      ? <TVCard key={t.id} style="agent" size={size} {...agentCardOf(t, names)} {...live(tvThreadRow(t, names), i)} />
       : <TVCard key={t.id} title={t.title || "Untitled thread"} subtitle={subOf(t)} status={statusLabel(t)} tone={toneOf(t)} icon={iconOf(t)} size={size} style={style as "lockup"}
-          badge={t.cost ? money(t.cost) : undefined} caption={captionFor(t.title || "Untitled thread", t.step)} onPress={() => select(t.id)} />);
+          badge={t.cost ? money(t.cost) : undefined} caption={captionFor(t.title || "Untitled thread", t.step)} {...live(tvThreadRow(t, names), i)} />);
   } else if (source === "projects") {
     const list = filterProjects(rollups, u(pr.filter as string)).slice(0, limit);
     const ps = style === "project-tile" ? "project-tile" : "project-pill";
     cards = [
-      ...list.map((r, i) => <TVCard key={r.id} style={ps} tint={tintFor(i)} size={size} {...projectCardOf(r, notes[r.id])} onPress={() => select(r.manager?.id)} />),
-      ...(pr.create ? [<TVCard key="__create" style="create" title={u(pr.createLabel as string) ?? "New project"} caption="Point a project agent at a repo, folder or tools"
+      ...list.map((r, i) => <TVCard key={r.id} style={ps} tint={tintFor(i)} size={size} {...projectCardOf(r, notes[r.id])} {...live(tvProjectRow(r), i)} />),
+      ...(pr.create ? [<TVCard key="__create" style="create" title={u(pr.createLabel as string) ?? "New project"} caption="Point a project agent at a repo, folder or tools" content={createSlot}
         onPress={() => { run((pr.createAction as Binding | undefined) ?? { action: "openBlock", params: { block: "Projects", title: "Projects" } }); p.emit("press"); }} />] : []),
     ];
   }
-  return <TVShelf title={u(pr.title as string)} caption={u(pr.caption as string)} empty={empty} cards={style}>{cards}</TVShelf>;
+  const title = u(pr.title as string);
+  return <TVShelf title={title} caption={u(pr.caption as string)} empty={empty} cards={style} renderHeader={useHeaderSlot(title)} emptyContent={useSlot("empty")}>{cards}</TVShelf>;
 }
 
 export function TVCardBlock(p: Ctx) {
@@ -167,7 +231,8 @@ export function TVCardBlock(p: Ctx) {
     <TVCard title={title} subtitle={u(pr.subtitle as string)} icon={u(pr.icon as string)} tone={u(pr.tone as TvTone)} badge={u(pr.badge as string)}
       status={status} progress={u(pr.progress as number)} size={u(pr.size as "medium")} style={style} autoFocus={u(pr.autofocus as boolean)}
       glyph={u(pr.glyph as string)} project={u(pr.project as string)} line={line} tint={u(pr.tint as number)} caption={u(pr.caption as string) ?? (feature ? captionFor(title, line) : undefined)}
-      feature={feature} onPress={() => { run(pr.action as Binding | undefined); p.emit("press"); }} />
+      feature={feature} onPress={() => { run(pr.action as Binding | undefined); p.emit("press"); }}
+      parts={{ art: useSlot("art"), body: useSlot("body"), overlay: useSlot("overlay"), footer: useSlot("footer") }} />
   );
 }
 
@@ -193,7 +258,8 @@ export function TVStatTileBlock(p: Ctx) {
   const action = pr.action as Binding | undefined;
   return (
     <TVStatTile label={String(pr.label ?? "")} value={value} unit={u(pr.unit as string)} delta={u(pr.delta as string)} tone={u(pr.tone as TvTone)} icon={u(pr.icon as string)}
-      trend={live.trend ?? u(pr.trend as number[])} onPress={action ? () => { run(action); p.emit("press"); } : undefined} />
+      trend={live.trend ?? u(pr.trend as number[])} onPress={action ? () => { run(action); p.emit("press"); } : undefined}
+      parts={{ label: useSlot("label"), value: useSlot("value"), footer: useSlot("footer"), trend: useSlot("trend") }} />
   );
 }
 
@@ -219,7 +285,7 @@ export function TVChartBlock(p: Ctx) {
   const labels = src?.labels ?? (pr.labels as string[] | undefined) ?? [];
   const data = src?.data ?? (pr.data as number[] | undefined) ?? [];
   return <TVChart title={String(pr.title ?? "")} kind={u(pr.kind as "bar")} tone={u(pr.tone as TvTone)} unit={u(pr.unit as string)}
-    summary={u(pr.summary as string) ?? src?.summary} labels={labels.length === data.length ? labels : data.map((_, i) => labels[i] ?? String(i + 1))} data={data} />;
+    summary={u(pr.summary as string) ?? src?.summary} labels={labels.length === data.length ? labels : data.map((_, i) => labels[i] ?? String(i + 1))} data={data} header={useSlot("header")} />;
 }
 
 type ListItem = { id: string; title: string; subtitle?: string | null; value?: string | null; icon?: string | null; tone?: TvTone | null; action?: Binding | null };
@@ -229,10 +295,21 @@ export function TVListBlock(p: Ctx) {
   const pr = p.props;
   const live = pr.source === "threads";
   const ts = useThreadSource(live, u(pr.filter as string), undefined, u(pr.limit as number) ?? 8);
-  const items = live
-    ? ts.map((t) => ({ id: t.id, title: t.title || "Untitled thread", subtitle: subOf(t), value: statusLabel(t), icon: iconOf(t), tone: toneOf(t), onPress: () => { run({ action: "selectThread", params: { threadId: t.id } }); p.emit("press"); } }))
-    : ((pr.items as ListItem[] | undefined) ?? []).map((it) => ({ id: it.id, title: it.title, subtitle: u(it.subtitle), value: u(it.value), icon: u(it.icon), tone: u(it.tone), onPress: () => { run(it.action); p.emit("press"); } }));
-  return <TVList title={u(pr.title as string)} items={items} empty={u(pr.empty as string) ?? (live ? "No agents here right now" : undefined)} />;
+  const tpl = useTemplate("item");
+  const fire = useItemEvents(p.events);
+  const events = anyItemEvent(p.events);
+  // $item: a live row is the thread's row (with threadId and its status); else the item as given, without its action.
+  const rows = live
+    ? ts.map((t) => ({ row: { id: t.id, threadId: t.id, title: t.title || "Untitled thread", subtitle: subOf(t), value: statusLabel(t), icon: iconOf(t), tone: toneOf(t), status: threadStatus(t as SignalThread) },
+        act: () => { run({ action: "selectThread", params: { threadId: t.id } }); return true; } }))
+    : ((pr.items as ListItem[] | undefined) ?? []).map((it) => ({ row: { id: it.id, title: it.title, subtitle: u(it.subtitle), value: u(it.value), icon: u(it.icon), tone: u(it.tone) },
+        act: () => { run(it.action); return false; } }));
+  const items = rows.map(({ row, act }, i) => ({
+    ...row, tone: row.tone as TvTone | undefined, content: tpl?.(row, i), itemProps: events ? tvItemProps(fire, row) : undefined,
+    onPress: () => { fire("itemPress", row); if (act()) fire("select", row); p.emit("press"); },
+  }));
+  return <TVList title={u(pr.title as string)} items={items} empty={u(pr.empty as string) ?? (live ? "No agents here right now" : undefined)}
+    header={useSlot("header")} emptyContent={useSlot("empty")} />;
 }
 
 type ButtonDef = { label: string; icon?: string | null; role?: "default" | "primary" | "destructive" | null; waveform?: boolean | null; agent?: boolean | null; action?: Binding | null };
@@ -240,9 +317,17 @@ type ButtonDef = { label: string; icon?: string | null; role?: "default" | "prim
 export function TVButtonRowBlock(p: Ctx) {
   const run = useRun();
   const buttons = (p.props.buttons as ButtonDef[] | undefined) ?? [];
+  // Its own buttons, then TVButton children (each its own block, with its own slots and events).
   return <TVButtonRow label={String(p.props.label ?? "Actions")} buttons={buttons.map((b) => ({
     label: b.label, icon: u(b.icon), role: u(b.role), waveform: u(b.waveform), agent: u(b.agent), onPress: () => { run(b.action); p.emit("press"); },
-  }))} />;
+  }))}>{kids(p.children).length ? p.children : undefined}</TVButtonRow>;
+}
+
+export function TVButtonBlock(p: Ctx) {
+  const run = useRun();
+  const pr = p.props;
+  return <TVButton label={String(pr.label ?? "")} icon={u(pr.icon as string)} role={u(pr.role as "default")} waveform={u(pr.waveform as boolean)} agent={u(pr.agent as boolean)}
+    autoFocus={u(pr.autofocus as boolean)} onPress={() => { run(pr.action as Binding | undefined); p.emit("press"); }}>{useSlot("content")}</TVButton>;
 }
 
 type AlertDef = { label: string; role?: "default" | "cancel" | "destructive" | null; action?: Binding | null };
@@ -255,7 +340,8 @@ export function TVAlertBlock(p: Ctx) {
   return (
     <TVAlert title={String(pr.title ?? "")} message={u(pr.message as string)} triggerLabel={u(pr.triggerLabel as string)} triggerIcon={u(pr.triggerIcon as string)}
       triggerRole={u(pr.triggerRole as "default")} open={bound ? !!open : undefined} onOpenChange={(v) => { if (bound) setOpen(v); p.emit("change"); }}
-      actions={((pr.actions as AlertDef[] | undefined) ?? []).map((a) => ({ label: a.label, role: u(a.role), onPress: () => run(a.action) }))} />
+      actions={((pr.actions as AlertDef[] | undefined) ?? []).map((a) => ({ label: a.label, role: u(a.role), onPress: () => run(a.action) }))}
+      body={useSlot("body")} trigger={useSlot("trigger")} />
   );
 }
 
@@ -282,13 +368,31 @@ export function TVHeroBlock(p: Ctx) {
   const { rollups } = useProjectRollup();
   const glyphs = useMemo(() => rollups.slice(0, 3).map((r) => monogram(r.name)), [rollups]);
   const askAction = (pr.askAction as Binding | undefined) ?? { action: "openBlock", params: { block: "LeadChat", title: "Your agent" } };
+  const featureSlot = useSlot("feature"), actionsSlot = useSlot("actions");
+  // The focus variant draws its slots with $item the focused card's feature (no functions), or
+  // {title, desc} from the hero's own props until a card is focused.
+  const focusParts = useMemo(() => {
+    const asItem = (f: TvFeature | undefined) => (f ? stripPress(f) : { title: u(pr.title as string), desc: u(pr.summary as string) });
+    return {
+      feature: featureSlot !== undefined ? (f: TvFeature | undefined) => templateOf(featureSlot)(asItem(f), 0) : undefined,
+      focusActions: actionsSlot !== undefined ? (f: TvFeature) => templateOf(actionsSlot)(asItem(f), 0) : undefined,
+    };
+  }, [featureSlot, actionsSlot, pr.title, pr.summary]);
+  const bannerParts = { art: useSlot("art"), body: useSlot("body"), actions: actionsSlot, pager: useSlot("pager") };
   return (
     <TVHero variant={variant} eyebrow={u(pr.eyebrow as string)} title={u(pr.title as string)} summary={u(pr.summary as string) ?? brief} icon={u(pr.icon as string)}
       tone={u(pr.tone as TvTone)} pages={u(pr.pages as number)} glyphs={pr.icon ? undefined : glyphs}
+      parts={variant === "focus" ? focusParts : bannerParts}
       onAsk={() => { run(askAction); p.emit("ask"); }}>
       {variant === "banner" && kids(p.children).length ? p.children : undefined}
     </TVHero>
   );
+}
+
+/** A feature as data: what a template's $item reads (the store adds its card's press). */
+function stripPress(f: TvFeature & { onPress?: unknown }): TvFeature {
+  const { onPress: _press, ...rest } = f;
+  return rest;
 }
 
 export function TVVoiceHintBlock(p: Ctx) {

@@ -8,6 +8,9 @@ import { agoText, field, statusTone } from "../data/eval";
 export type TNode = {
   id: string; kind: "root" | "group" | "item"; title: string; sub: string; tone: string;
   working: boolean; key?: string; children: TNode[]; parent?: TNode;
+  /** What a template slot sees as $item: the source row for an item; {id, title, subtitle, kind,
+   *  working, count} for a group or the root. */
+  row?: unknown;
 };
 
 export type GraphFields = {
@@ -41,7 +44,7 @@ export function graphModel(rows: unknown, f: GraphFields, now = Date.now()): TNo
     seen.add(id);
     const status = str(field(r, F.status));
     const sub = [f.subtitle ? str(field(r, f.subtitle)) : status, f.time ? agoText(field(r, f.time), now) : ""].filter(Boolean).join(" · ");
-    const n: TNode = { id, key: id, kind: "item", title: str(field(r, F.title)) || id, sub, tone: statusTone(status, field(r, "connected")), working: working(r), parent, children: [] };
+    const n: TNode = { id, key: id, kind: "item", title: str(field(r, F.title)) || id, sub, tone: statusTone(status, field(r, "connected")), working: working(r), parent, children: [], row: r };
     n.children = (kids.get(id) ?? []).filter((c) => !seen.has(str(field(c, F.id)))).sort(recent).map((c) => node(c, n));
     return n;
   };
@@ -61,8 +64,10 @@ export function graphModel(rows: unknown, f: GraphFields, now = Date.now()): TNo
       gn.working = w > 0;
       gn.tone = w ? "accent" : "muted";
       gn.sub = `${w}/${all(gn).length} working`;
+      gn.row = { id: g, title: gn.title, subtitle: gn.sub, kind: "group", working: gn.working, count: all(gn).length };
       root.children.push(gn);
     }
   } else root.children = tops.map((r) => node(r, root));
+  root.row = { id: "root", title: root.title, subtitle: root.sub, kind: "root", working: root.working, count: total };
   return root;
 }

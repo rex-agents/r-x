@@ -7,6 +7,7 @@
 
 import { z } from "zod";
 import type { BlockDef } from "./catalog";
+import { ITEM_EVENTS_NOTE } from "./itemEvents";
 
 /** Whether a path stays inside the workspace: relative, without ".." segments or backslashes. The server checks the same. */
 export const docPathOK = (p: string) => !!p && !p.startsWith("/") && !p.includes("\\") && !p.split("/").includes("..");
@@ -48,6 +49,14 @@ export const DOC_BLOCKS = {
       highlight: z.array(z.string().min(1).max(300)).max(20).optional().describe("Passages to mark as an agent's change (the mint highlight). The page can also mark them itself with ==text=="),
     }),
     description: "A DOCUMENT: a markdown (or text) file in a thread's workspace. mode read is a wiki page (title, 'Maintained by' byline, chips, tables, numbered code, task lists, the agent's highlight, an outline); mode write is a calm writing editor for notes in the theme's reading font (a notebook). Pair it with a FileExplorer in a sidebar (opening a file shows it here), an Outline and PropertiesCard in an inspector, a SuggestedEdit under it. Fills its panel; takes no children.",
+    slots: {
+      header: "read: the page header ($item: {title, path, crumb, maintainer, edited, branch}); header none hides it",
+      properties: "The PropertiesCard above the page, when it shows",
+      outline: "read: the On this page column beside a wide page",
+      footer: "The status line: saved or unsaved, the word count ($item: {status, words, dirty}); its Source and Save buttons stay",
+      ghostHint: "write: the line under a ghost completion (Tab and Esc keep working)",
+      empty: "Before a page is open (no thread, or no file yet)",
+    },
   },
   Outline: {
     group: "rux",
@@ -55,7 +64,12 @@ export const DOC_BLOCKS = {
       position: z.enum(["side", "sheet"]).optional().describe("side (default): an On this page column; sheet: a button that opens the list (narrow panels, phones)"),
       title: z.string().min(1).max(40).optional().describe('Its heading (default "On this page")'),
     }),
-    description: "ON THIS PAGE: the headings of the Document on screen, the one being read in full text (it follows the scroll), jumping on click. Put it in an inspector beside a read-mode Document; the Document then drops its own outline. No children.",
+    description: "ON THIS PAGE: the headings of the Document on screen, the one being read in full text (it follows the scroll), jumping on click. Put it in an inspector beside a read-mode Document; the Document then drops its own outline. No children. " + ITEM_EVENTS_NOTE + " A row is a heading: {text, level, active, index}; pressing one jumps to it.",
+    slots: {
+      title: 'Its heading ("On this page")',
+      item: "One heading inside its jump button, drawn per heading ($item: {text, level, active, index}; active is the one being read)",
+      empty: "No page open, or a page with no headings",
+    },
   },
   PropertiesCard: {
     group: "rux",
@@ -64,6 +78,10 @@ export const DOC_BLOCKS = {
       items: z.array(propItem).max(20).optional().describe("Fixed rows instead of the page's frontmatter"),
     }),
     description: "A page's PROPERTIES: the Document on screen's frontmatter (project, tags, agents and their permissions, the file) as a key/value card with chips, or the items you give. A write-mode Document already shows one above the page; use this block in an inspector or for fixed facts. No children.",
+    slots: {
+      item: "One property, drawn per row across both columns ($item: {label, value, kind}; value is a string or a list)",
+      empty: "No page open, or no frontmatter",
+    },
   },
   SuggestedEdit: {
     group: "rux",
@@ -78,7 +96,15 @@ export const DOC_BLOCKS = {
       by: z.string().max(60).optional().describe('The thread it comes from ("splitview")'),
       consequence: z.string().max(120).optional().describe('What writing it does (default "Leaves an uncommitted change in the workspace")'),
     }),
-    description: "An agent's SUGGESTED EDIT to a page: a Decision card with the diff (old struck, new in mint) in its body; 1 writes it to the file (uncommitted, nothing merges), 0 dismisses. Place it under or beside the Document it changes. No children.",
+    description: "An agent's SUGGESTED EDIT to a page: a Decision card with the diff (old struck, new in mint) in its body; 1 writes it to the file (uncommitted, nothing merges), 0 dismisses. Place it under or beside the Document it changes. No children. Its slots and option events are the Decision's (/event/item the option {key, label, detail, suggested, decline}).",
+    slots: {
+      header: 'The "Decision · source" line',
+      question: "The reason",
+      body: "Between the reason and the options (default: the diff)",
+      option: "One option inside its button ($item: {key, label, detail, suggested, decline}); 1 writes, 0 dismisses",
+      answered: "Replaces the options once answered ($item: {text})",
+      footer: "The footnote under the options",
+    },
   },
   CodeEditor: {
     group: "rux",
@@ -96,6 +122,12 @@ export const DOC_BLOCKS = {
       ]).optional().describe("The agents in the file: true (default) shows a working thread's edits live (its changed lines and caret, \"splitview · editing\"); false hides them; an object fixes them"),
     }),
     description: "A code editor for files in the selected thread's workspace: tabs, syntax in the theme's colours, search, Cmd-S saves, and the agent working in the file (its changed lines and blinking caret). Wide panel; pair it with FileExplorer for an IDE and a Terminal or RunLog under it.",
+    slots: {
+      tabs: "Replaces the open files' tab strip",
+      toolbar: "The bar under the tabs (path, status, Reload, Save); always shown when given",
+      empty: "What it shows with no file open",
+      footer: "A status line under the editor (none by default)",
+    },
   },
   Terminal: {
     group: "rux",
@@ -105,6 +137,12 @@ export const DOC_BLOCKS = {
       title: z.string().min(1).max(30).optional().describe('The header\'s name (default "Terminal")'),
     }),
     description: "A live terminal under an owner header (\"Terminal · ● splitview · zsh\": whose shell, where it runs): a shell inside a thread's guest, or on the host. Needs a wide or tall panel; under a CodeEditor in an IDE.",
+    slots: {
+      header: "Replaces the owner header line",
+      actions: "The header's buttons (default: Switch to the selected thread, Reconnect)",
+      empty: "What it shows with no thread to open a shell in",
+      keys: "The touch key toolbar's buttons (on a touch screen)",
+    },
   },
   RunLog: {
     group: "rux",
@@ -117,5 +155,11 @@ export const DOC_BLOCKS = {
       steps: z.array(runStep).max(40).optional().describe("The steps; omitted = the thread's current step"),
     }),
     description: "An agent's RUN as structured steps under the terminal's owner header: the command, then ✓ done, the spinning arc on the running step, ✕ failed, each with muted context. Use it instead of a Terminal to show a test or build run readably. No children.",
+    slots: {
+      header: "Replaces the owner header line",
+      command: "The command line at the prompt (shown when command is given)",
+      step: "One step, drawn per step ($item: {text, status, detail}; status is done, running, failed, pending or waiting)",
+      empty: "What it shows before anything has run",
+    },
   },
 } as const satisfies Record<string, BlockDef>;

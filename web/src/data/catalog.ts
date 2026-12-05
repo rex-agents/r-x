@@ -197,6 +197,7 @@ export const FUNCTIONS: Record<string, string> = {
   sum: "{value: list, field?: string} → the total of the numbers (of that field of every row)",
   last: "{value: list, field?: string} → the last item (or that field of it): a history's current value",
   upper: "{value: string} → in capitals",
+  monogram: '{value: string} → two letters for a GlyphTile ("r-x" → "rx", "rox-macos" → "rm")',
 };
 
 /** The transforms a source may apply, in this order (data/eval.ts applySource). */

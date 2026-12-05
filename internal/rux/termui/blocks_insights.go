@@ -192,6 +192,9 @@ func renderHistory(c *Ctx, n *node, w, h int) []string {
 	}
 	es := hs.Entries
 	if len(es) == 0 {
+		if l, ok := c.slot(n, "empty", w, h); ok {
+			return l
+		}
 		return []string{c.muted("No versions yet.")}
 	}
 	now := time.Now()
@@ -201,12 +204,24 @@ func renderHistory(c *Ctx, n *node, w, h int) []string {
 	cur := min(c.Local[n.id], len(es)-1)
 	c.Local[n.id] = cur
 	focused := c.Focus == n.id
-	rows := max(h, 1)
+	// A toolbar slot takes the first line(s); the versions scroll under it.
+	top, _ := c.slot(n, "toolbar", w, max(h-1, 1))
+	rows := max(h-len(top), 1)
 	start := scrollTo(cur, len(es), rows)
-	c.rows(n, 0, 1, start)
-	var out []string
+	c.rows(n, len(top), 1, start)
+	out := top
 	for i := start; i < len(es) && i < start+rows; i++ {
 		e := es[len(es)-1-i]
+		if l, ok := c.template(n, "item", hs.item(len(es)-1-i), i, max(w-2, 1), 1); ok {
+			mark := "  "
+			if focused && i == cur {
+				mark = c.accent("▸ ")
+			} else if e.V == hs.Cursor {
+				mark = c.accent("● ")
+			}
+			out = append(out, mark+strings.Join(l, ""))
+			continue
+		}
 		mark := "  "
 		st := lipgloss.NewStyle()
 		if e.V == hs.Cursor {
@@ -224,18 +239,36 @@ func renderHistory(c *Ctx, n *node, w, h int) []string {
 	return out
 }
 
-func keyHistory(c *Ctx, n *node, k string) (bool, []Action) {
+func keyHistory(c *Ctx, n *node, k string) (used bool, acts []Action) {
 	hs := c.history()
 	if hs == nil || len(hs.Entries) == 0 {
 		return false, nil
 	}
+	last := len(hs.Entries) - 1
+	prev := min(c.Local[n.id], last)
+	// The cursor is the terminal's pointer: the version it lands on gets itemHoverStart.
+	defer func() {
+		if now := min(c.Local[n.id], last); now != prev {
+			acts = append(acts, c.itemMoved(n, hs.item(last-prev), hs.item(last-now))...)
+		}
+	}()
+	if k == "m" || k == "shift+f10" {
+		return c.itemKey(n, k, hs.item(last-prev))
+	}
 	cur, done, enter := listKey(c.Local[n.id], len(hs.Entries), k)
 	c.Local[n.id] = cur
 	if enter {
-		v := hs.Entries[len(hs.Entries)-1-cur].V
-		return true, []Action{{Name: "restoreVersion", Params: map[string]any{"v": float64(v)}}}
+		v := hs.Entries[last-cur].V
+		_, more := c.itemKey(n, k, hs.item(last-cur))
+		return true, append([]Action{{Name: "restoreVersion", Params: map[string]any{"v": float64(v)}}}, more...)
 	}
 	return done, nil
+}
+
+// item is version i as an item template's $item and /event/item (history.tsx's versionItem).
+func (hs *History) item(i int) map[string]any {
+	e := hs.Entries[i]
+	return map[string]any{"v": float64(e.V), "label": e.Label, "by": e.By, "who": e.Who, "at": e.At.Format(time.RFC3339), "current": e.V == hs.Cursor}
 }
 
 // listKey moves a list cursor: the new cursor, whether the key was a list key, and whether it

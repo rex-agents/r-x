@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { ChatItem } from "../app/api";
 import {
-  agentName, agentRole, buildRows, checklistSummary, dayWord, headerChips, parseChecklist, planOf, shapeOf,
+  agentName, agentRole, attachmentItem, buildRows, messageItem, checklistSummary, dayWord, headerChips, parseChecklist, planOf, shapeOf,
   sourcesOf, toolLines, toolSummary, toolVerb, workingText, SEPARATOR_GAP_MS,
 } from "./conversationModel";
 
@@ -126,4 +126,27 @@ test("header chips come from the thread", () => {
   assert.deepEqual(headerChips({ repo: "https://github.com/a/b.git" }).map((c) => c.label), ["~/b"]);
   assert.equal(shapeOf("running"), "working");
   assert.equal(shapeOf("weird", "done"), "done");
+});
+
+test("slot rows: a message, a tool line and an attachment as plain objects ($item)", () => {
+  const items: ChatItem[] = [
+    { kind: "user", key: "u1", text: "Fix the build", ts: at(10), pending: true, files: [{ name: "log.txt", url: "/f/log.txt" }] },
+    { kind: "assistant", key: "a1", text: "On it.", ts: at(9) },
+    { kind: "tool", key: "t1", name: "Read", summary: "web/package.json", ts: at(9) },
+    { kind: "assistant", key: "a2", text: "Done.", ts: at(8) },
+    { kind: "ui", key: "ui1", ui: "x", ask: false, ts: at(8), spec: { root: "r", elements: { r: { type: "PullRequest", props: { title: "Fix build", url: "https://github.com/o/r/pull/9" } } } } },
+    { kind: "asset", key: "s1", url: "/f/a.png", name: "a.png", mime: "image/png", inline: true, ts: at(8) },
+  ];
+  const rows = buildRows(items, { now: NOW, live: false, showTools: true, separators: false });
+  const you = rows[0], agent = rows[1];
+  assert.ok(you.kind === "you" && agent.kind === "agent");
+  const y = messageItem(you, undefined);
+  assert.deepEqual([y.from, y.name, y.text, y.pending, y.files], ["you", "You", "Fix the build", true, [{ name: "log.txt", url: "/f/log.txt" }]]);
+  const a = messageItem(agent, { title: "SplitView component", projectName: "r-x" });
+  assert.deepEqual([a.from, a.name, a.role, a.text], ["agent", "splitview", "thread · r-x", "On it.\n\nDone."]);
+  assert.deepEqual(a.tools, [{ verb: "read", target: "web/package.json", state: "done" }]);
+  const ui = agent.parts.find((p) => p.kind === "ui"), asset = agent.parts.find((p) => p.kind === "asset");
+  assert.ok(ui?.kind === "ui" && asset?.kind === "asset");
+  assert.deepEqual(attachmentItem(ui), { key: "ui1", kind: "pr", title: "Fix build", url: "https://github.com/o/r/pull/9", name: "", mime: "" });
+  assert.deepEqual(attachmentItem(asset), { key: "s1", kind: "image", title: "a.png", url: "/f/a.png", name: "a.png", mime: "image/png" });
 });

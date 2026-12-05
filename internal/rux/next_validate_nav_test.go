@@ -47,8 +47,22 @@ func navEls(t *testing.T, js string) map[string]specElement {
 	return els
 }
 
+// goodNavSlots puts a Sidebar in a content pane's header slot: a slot isn't the pane's column, so
+// the sidebar-pane rule doesn't apply to it.
+const goodNavSlots = `{
+  "root": {"type":"SplitView","props":{"id":"s"},"children":["side","main"]},
+  "side": {"type":"SplitPane","props":{"collapsible":false},"children":["sb"]},
+  "sb": {"type":"Sidebar","props":{},"slots":{"header":["t"]},"children":["sec"]},
+  "sec": {"type":"SidebarSection","props":{"source":"projects"},"slots":{"item":["row"]}},
+  "row": {"type":"Text","props":{"text":{"$item":"label"}}},
+  "t": {"type":"Text","props":{"text":"Mine"}},
+  "main": {"type":"SplitPane","props":{"title":"Main"},"slots":{"header":["mini"]},"children":["x"]},
+  "mini": {"type":"Sidebar","props":{}},
+  "x": {"type":"Text","props":{"text":"x"}}
+}`
+
 func TestNavStructureChecks(t *testing.T) {
-	for _, good := range []string{goodNav, goodNavExtras} {
+	for _, good := range []string{goodNav, goodNavExtras, goodNavSlots} {
 		if probs := checkNavBlocks("W/p", navEls(t, good)); len(probs) > 0 {
 			t.Fatalf("good nav was refused:\n%s", strings.Join(probs, "\n"))
 		}

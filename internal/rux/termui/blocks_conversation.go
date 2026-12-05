@@ -50,6 +50,9 @@ type KitMessage struct {
 	Quiet   bool
 	Spinner string
 	Items   []KitMsgItem
+	// Row is the message as a template slot sees it ($item; conversation_slots.go), nil for a
+	// message that's only a decision. The kit doesn't draw it.
+	Row map[string]any
 }
 
 // KitMsgItem is a part of a message under its text (kit.Item).
@@ -58,12 +61,16 @@ type KitMsgItem struct {
 	Text, Status, Verb, Target, Note, NoteTone string
 	Chips                                      []KitChip
 	Decision                                   *DecisionCard
+	// Row is the part as a template slot sees it: a tool line, an attachment, the decision.
+	Row map[string]any
 }
 
 // KitChip is a source a message used (kit.Chip).
 type KitChip struct {
 	Name    string
 	Service bool
+	// Kind is file, folder or service, as a message's $item.sources has it.
+	Kind string
 }
 
 // KitComposer is a composer as the kit draws it (kit.Composer).
@@ -78,7 +85,7 @@ type KitComposer struct {
 func init() {
 	register("ConversationHeader", block{render: renderConvHeader})
 	register("AttachmentCard", block{render: renderAttachment})
-	register("Checklist", block{render: renderChecklist})
+	register("Checklist", block{render: renderChecklist, key: keyChecklist})
 	register("StatusPill", block{render: renderStatusPill})
 	register("ThreadInspector", block{render: renderInspector, fill: true})
 	register("Composer", block{render: renderComposerBlock, focus: true, key: keyComposerBlock, typing: true})
@@ -161,8 +168,10 @@ func stepText(step string) string {
 
 // convTurns folds a transcript into the kit's messages: yours, and the agent's consecutive
 // entries as one message (its text, tool lines unless hidden, the sources hidden tools used),
-// then the waiting decision inside the last agent message, then the working line.
-func (c *Ctx) convTurns(t authapi.ThreadSummary, tr Transcript, showTools bool, w int) []KitMessage {
+// then the waiting decision inside the last agent message, then the working line. Each message
+// and part carries its Row for the conversation's template slots; attachments (the agent's ui
+// entries) are only kept when the workspace designs them (the kit has no form for them).
+func (c *Ctx) convTurns(t authapi.ThreadSummary, tr Transcript, showTools, attachments bool, w int) []KitMessage {
 	level, status := ThreadLevel(t), t.Status
 	name := AgentName(t)
 	tag := ""
@@ -177,11 +186,14 @@ func (c *Ctx) convTurns(t authapi.ThreadSummary, tr Transcript, showTools bool, 
 		if cur != nil && len(sources) > 0 {
 			cur.Items = append(cur.Items, KitMsgItem{Kind: "blank"}, KitMsgItem{Kind: "sources", Chips: sources})
 		}
+		if cur != nil {
+			cur.Row["sources"] = sourceRows(sources)
+		}
 		cur, sources, seen = nil, nil, map[string]bool{}
 	}
-	agentTurn := func(at string) *KitMessage {
+	agentTurn := func(e harness.Entry, at string) *KitMessage {
 		if cur == nil {
-			out = append(out, KitMessage{Role: string(level), Name: name, Tag: tag, Status: status, At: at})
+			out = append(out, KitMessage{Role: string(level), Name: name, Tag: tag, Status: status, At: at, Row: agentRow(t, e, len(out), at)})
 			cur = &out[len(out)-1]
 		}
 		return cur
@@ -198,9 +210,10 @@ func (c *Ctx) convTurns(t authapi.ThreadSummary, tr Transcript, showTools bool, 
 			if e.Queued {
 				text += " " + c.muted("(queued)")
 			}
-			out = append(out, KitMessage{Role: "you", Name: "you", At: at, Text: text})
+			out = append(out, KitMessage{Role: "you", Name: "you", At: at, Text: text, Row: youRow(e, len(out), at)})
 		case "text":
-			m := agentTurn(at)
+			m := agentTurn(e, at)
+			addText(m.Row, e.Text)
 			if m.Text == "" && len(m.Items) == 0 {
 				m.Text = e.Text
 			} else {
@@ -214,7 +227,7 @@ func (c *Ctx) convTurns(t authapi.ThreadSummary, tr Transcript, showTools bool, 
 				}
 				continue
 			}
-			m := agentTurn(at)
+			m := agentTurn(e, at)
 			st := "done"
 			switch {
 			case e.IsError:
@@ -225,10 +238,23 @@ func (c *Ctx) convTurns(t authapi.ThreadSummary, tr Transcript, showTools bool, 
 			if len(m.Items) > 0 && m.Items[len(m.Items)-1].Kind != "tool" || m.Text != "" && len(m.Items) == 0 {
 				m.Items = append(m.Items, KitMsgItem{Kind: "blank"})
 			}
-			m.Items = append(m.Items, KitMsgItem{Kind: "tool", Status: st, Verb: ToolVerb(e.Tool), Target: e.Label})
+			tool := toolRow(ToolVerb(e.Tool), e.Label, st)
+			m.Row["tools"] = append(m.Row["tools"].([]any), tool)
+			m.Items = append(m.Items, KitMsgItem{Kind: "tool", Status: st, Verb: ToolVerb(e.Tool), Target: e.Label, Row: tool})
+		case "ui":
+			if !attachments || e.Ask {
+				continue
+			}
+			m := agentTurn(e, at)
+			m.Items = append(m.Items, KitMsgItem{Kind: "attachment", Row: attachmentRow(e)})
 		case "note", "error":
 			closeTurn()
-			out = append(out, KitMessage{Role: string(level), Name: name, Tag: tag, Status: status, At: at, Quiet: true, Text: c.muted(e.Text)})
+			tone := ""
+			if e.Kind == "error" {
+				tone = "danger"
+			}
+			out = append(out, KitMessage{Role: string(level), Name: name, Tag: tag, Status: status, At: at, Quiet: true, Text: c.muted(e.Text),
+				Row: map[string]any{"text": e.Text, "tone": tone}})
 		}
 	}
 	closeTurn()
@@ -239,14 +265,20 @@ func (c *Ctx) convTurns(t authapi.ThreadSummary, tr Transcript, showTools bool, 
 			projects, age = c.Data.Projects(), DecisionAge(t.Decision, c.Data.Now())
 		}
 		dc := &DecisionCard{Decision: t.Decision, Source: DecisionSource(t, projects), Age: age, Variant: "inline"}
+		row := plain(t.Decision)
 		if n := len(out); n > 0 && out[n-1].Role != "you" {
-			out[n-1].Items = append(out[n-1].Items, KitMsgItem{Kind: "blank"}, KitMsgItem{Kind: "decision", Decision: dc})
+			out[n-1].Items = append(out[n-1].Items, KitMsgItem{Kind: "blank"}, KitMsgItem{Kind: "decision", Decision: dc, Row: row})
 		} else {
-			out = append(out, KitMessage{Role: string(level), Name: name, Tag: tag, Status: status, Items: []KitMsgItem{{Kind: "decision", Decision: dc}}})
+			out = append(out, KitMessage{Role: string(level), Name: name, Tag: tag, Status: status, Items: []KitMsgItem{{Kind: "decision", Decision: dc, Row: row}}})
 		}
 	}
 	if tr.Working {
-		out = append(out, KitMessage{Role: string(level), Name: name, Tag: tag, Status: "working", Quiet: true, Text: stepText(t.Step) + "…", Spinner: "⠋"})
+		// The live turn: the last agent message, when nothing of yours came after it.
+		if n := len(out); n > 0 && out[n-1].Row != nil && out[n-1].Row["from"] == "agent" {
+			out[n-1].Row["live"] = true
+		}
+		out = append(out, KitMessage{Role: string(level), Name: name, Tag: tag, Status: "working", Quiet: true, Text: stepText(t.Step) + "…", Spinner: "⠋",
+			Row: map[string]any{"step": stepText(t.Step) + "…", "name": name}})
 	}
 	return out
 }
@@ -257,7 +289,7 @@ var pathish = regexp.MustCompile(`^(~|\.{0,2}/|[\w.-]+/)[\w./~@+*-]*$`)
 // write, a folder for a search; commands aren't sources.
 func sourceOf(tool, target string) (KitChip, bool) {
 	if m := mcpPrefix.FindStringSubmatch(tool); m != nil {
-		return KitChip{Name: strings.ToLower(m[1]), Service: true}, true
+		return KitChip{Name: strings.ToLower(m[1]), Service: true, Kind: "service"}, true
 	}
 	target = strings.TrimSpace(target)
 	if !pathish.MatchString(target) {
@@ -265,12 +297,12 @@ func sourceOf(tool, target string) (KitChip, bool) {
 	}
 	switch ToolVerb(tool) {
 	case "read", "wrote", "edited":
-		return KitChip{Name: target}, true
+		return KitChip{Name: target, Kind: "file"}, true
 	case "searched":
 		if i := strings.Index(target, "*"); i > 0 {
 			target = strings.TrimRight(target[:strings.LastIndex(target[:i], "/")+1], "/")
 		}
-		return KitChip{Name: target}, target != ""
+		return KitChip{Name: target, Kind: "folder"}, target != ""
 	}
 	return KitChip{}, false
 }
@@ -307,10 +339,13 @@ func convOptsOf(n *node) convOpts {
 }
 
 // kitConversation draws a thread's conversation with the kit in w×h, or reports false when the
-// kit or the host's transcript isn't there.
+// kit or the host's transcript isn't there. The workspace's slots replace its regions (header,
+// intro, composer, footer); given any per-row slot, the stream is drawn row by row
+// (conversation_slots.go), which needs only the transcript.
 func (c *Ctx) kitConversation(n *node, id string, o convOpts, w, h int) ([]string, bool) {
 	tp, ok := c.Data.(Transcripts)
-	if !ok || kitPainter == nil {
+	stream := anySlot(n, convStreamSlots...)
+	if !ok || kitPainter == nil && !stream {
 		return nil, false
 	}
 	tr, ok := tp.Transcript(id)
@@ -323,21 +358,41 @@ func (c *Ctx) kitConversation(n *node, id string, o convOpts, w, h int) ([]strin
 	}
 	focused := c.Focus == n.id
 	var head []string
-	if o.header != "none" {
+	if l, ok := c.slot(n, "header", w, 4); ok {
+		head = l
+	} else if o.header != "none" {
 		head = c.convHeadLines(t, "centered", w, h >= 16)
 	}
 	var foot []string
-	if o.composer != "none" {
+	if l, ok := c.slot(n, "composer", w, 6); ok {
+		foot = l
+	} else if o.composer != "none" {
 		draft := strings.ReplaceAll(tr.Draft, "\n", " ⏎ ")
-		foot = kitPainter.Composer(c.Theme, KitComposer{Title: "you", Value: draft, Placeholder: "Message " + AgentName(t) + "…", Focused: focused, Hint: "enter send"}, w)
+		cc := KitComposer{Title: "you", Value: draft, Placeholder: "Message " + AgentName(t) + "…", Focused: focused, Hint: "enter send"}
+		if kitPainter != nil {
+			foot = kitPainter.Composer(c.Theme, cc, w)
+		} else {
+			foot = []string{"> " + ansi.Truncate(cmpOr(draft, c.muted(cc.Placeholder)), w-2, "…")}
+		}
 	}
-	turns := c.convTurns(t, tr, o.showTools, w)
+	if l, ok := c.slot(n, "footer", w, 4); ok {
+		foot = append(foot, l...)
+	}
+	turns := c.convTurns(t, tr, o.showTools, n.hasSlot("attachment"), w)
 	if o.limit > 0 && len(turns) > o.limit {
 		turns = turns[len(turns)-o.limit:]
 	}
-	body := kitPainter.Chat(c.Theme, turns, w >= 80, w) // TUIChat stacked; narrower, TUICompact's gutter
+	var body []string
+	if stream {
+		body = c.convStream(n, turns, w)
+	} else {
+		body = kitPainter.Chat(c.Theme, turns, w >= 80, w) // TUIChat stacked; narrower, TUICompact's gutter
+	}
 	if len(turns) == 0 {
 		body = []string{c.muted("No messages yet.")}
+	}
+	if l, ok := c.slot(n, "intro", w, h); ok {
+		body = append(l, body...)
 	}
 	bh := h - len(head) - len(foot)
 	if bh < 1 {
@@ -456,6 +511,9 @@ func renderConvHeader(c *Ctx, n *node, w, h int) []string {
 	}
 	v := cmpOr(str(n.p, "variant"), "centered")
 	show := !(n.p["sources"] == false) && h >= 2
+	if l, ok := c.convHeadSlotted(n, t, v, w, show); ok {
+		return clip(l, w, h)
+	}
 	return clip(c.convHeadLines(t, v, w, show), w, h)
 }
 
@@ -488,9 +546,20 @@ func renderAttachment(c *Ctx, n *node, w, h int) []string {
 		icon = "↗"
 	}
 	bw := min(w, 60)
-	body := []string{c.muted(ansi.Truncate(sub, bw-4, "…"))}
-	if foot != "" || str(n.p, "href") != "" {
-		body = append(body, spread(c.muted(ansi.Truncate(foot, bw-12, "…")), c.accent(cmpOr(str(n.p, "action"), "open")+" ›"), bw-4))
+	// The workspace's slots replace the icon, title, subtitle, footer and action; body goes between.
+	line := func(name, dflt string) string {
+		if l, ok := c.slotLine(n, name, bw-4); ok {
+			return l
+		}
+		return dflt
+	}
+	icon, title = line("leading", icon), line("title", title)
+	body := []string{line("subtitle", c.muted(ansi.Truncate(sub, bw-4, "…")))}
+	if l, ok := c.slot(n, "body", bw-4, 6); ok {
+		body = append(body, l...)
+	}
+	if foot != "" || str(n.p, "href") != "" || n.hasSlot("footer") || n.hasSlot("actions") {
+		body = append(body, spread(line("footer", c.muted(ansi.Truncate(foot, bw-12, "…"))), line("actions", c.accent(cmpOr(str(n.p, "action"), "open")+" ›")), bw-4))
 	}
 	if kitPainter != nil {
 		return clip(kitPainter.Box(c.Theme, icon+" "+title, body, bw, ""), w, h)
@@ -500,7 +569,7 @@ func renderAttachment(c *Ctx, n *node, w, h int) []string {
 
 // ---- Checklist ----
 
-type checkRow struct{ label, state, detail string }
+type checkRow struct{ label, state, detail, owner string }
 
 var taskRe = regexp.MustCompile(`^\s*(?:[-*+]|\d+[.)])\s+\[([ xX~!>-])\]\s+(.+?)\s*$`)
 
@@ -521,15 +590,15 @@ func checkState(status string) string {
 func planOf(t authapi.ThreadSummary) []checkRow {
 	var out []checkRow
 	for _, a := range t.Agents {
-		out = append(out, checkRow{cmpOr(a.Name, a.Title, "agent"), checkState(a.Status), stepText2(a.Step)})
+		out = append(out, checkRow{label: cmpOr(a.Name, a.Title, "agent"), state: checkState(a.Status), detail: stepText2(a.Step)})
 	}
 	if len(out) == 0 {
 		for _, a := range t.SubAgents {
-			out = append(out, checkRow{cmpOr(a.Name, a.ID), checkState(a.Status), ""})
+			out = append(out, checkRow{label: cmpOr(a.Name, a.ID), state: checkState(a.Status)})
 		}
 	}
 	if len(out) == 0 && t.Step != "" {
-		out = append(out, checkRow{stepText(t.Step), "active", ""})
+		out = append(out, checkRow{label: stepText(t.Step), state: "active"})
 	}
 	return out
 }
@@ -546,7 +615,8 @@ func (c *Ctx) checklistRows(n *node) ([]checkRow, string) {
 		var out []checkRow
 		for _, it := range items {
 			m, _ := it.(map[string]any)
-			out = append(out, checkRow{str(m, "label"), cmpOr(str(m, "state"), "pending"), str(m, "owner")})
+			// The owner shows where a plan's step goes (muted after the label).
+			out = append(out, checkRow{label: str(m, "label"), state: cmpOr(str(m, "state"), "pending"), detail: str(m, "owner"), owner: str(m, "owner")})
 		}
 		return out, "items"
 	}
@@ -558,7 +628,7 @@ func (c *Ctx) checklistRows(n *node) ([]checkRow, string) {
 				continue
 			}
 			st := map[string]string{"x": "done", "X": "done", "~": "active", ">": "active", "!": "failed"}[m[1]]
-			out = append(out, checkRow{m[2], cmpOr(st, "pending"), ""})
+			out = append(out, checkRow{label: m[2], state: cmpOr(st, "pending")})
 		}
 		return out, "markdown"
 	}
@@ -566,12 +636,32 @@ func (c *Ctx) checklistRows(n *node) ([]checkRow, string) {
 	return planOf(t), "plan"
 }
 
-func (c *Ctx) checklistLines(title string, rows []checkRow, checkbox bool, w int) []string {
+// checklistLines draws a checklist. n is the Checklist whose slots (header, item, empty, footer)
+// replace its parts, or nil; cur is its cursor row while it's focused and live, else -1.
+func (c *Ctx) checklistLines(n *node, title string, rows []checkRow, checkbox bool, cur, w int) []string {
 	var out []string
-	if title != "" {
+	if l, ok := c.slotIf(n, "header", w, 3); ok {
+		out = append(out, l...)
+	} else if title != "" {
 		out = append(out, c.bold(title))
 	}
-	for _, r := range rows {
+	for i, r := range rows {
+		pre := ""
+		if cur >= 0 {
+			pre = "  "
+			if i == cur {
+				pre = c.accent("› ")
+			}
+		}
+		if n != nil {
+			if l, ok := c.template(n, "item", checkItem(r, i), i, w-ansi.StringWidth(pre), rowH); ok {
+				for _, x := range l {
+					out = append(out, pre+x)
+					pre = strings.Repeat(" ", ansi.StringWidth(pre))
+				}
+				continue
+			}
+		}
 		var g, label string
 		switch {
 		case checkbox && r.state == "done":
@@ -587,16 +677,31 @@ func (c *Ctx) checklistLines(title string, rows []checkRow, checkbox bool, w int
 		default:
 			g, label = c.muted("○"), c.muted(r.label)
 		}
-		l := g + " " + label
+		l := pre + g + " " + label
 		if r.detail != "" {
 			l += "  " + c.muted(r.detail)
 		}
 		out = append(out, ansi.Truncate(l, w, "…"))
 	}
 	if len(rows) == 0 {
-		out = append(out, c.muted("Nothing planned yet."))
+		if l, ok := c.slotIf(n, "empty", w, 5); ok {
+			out = append(out, l...)
+		} else {
+			out = append(out, c.muted("Nothing planned yet."))
+		}
+	}
+	if l, ok := c.slotIf(n, "footer", w, 5); ok {
+		out = append(out, l...)
 	}
 	return out
+}
+
+// slotIf is c.slot for a node that may be nil (a part drawn inside another block takes no slots).
+func (c *Ctx) slotIf(n *node, name string, w, h int) ([]string, bool) {
+	if n == nil {
+		return nil, false
+	}
+	return c.slot(n, name, w, h)
 }
 
 func renderChecklist(c *Ctx, n *node, w, h int) []string {
@@ -605,7 +710,16 @@ func renderChecklist(c *Ctx, n *node, w, h int) []string {
 	if title == "" && src == "plan" {
 		title = "Plan"
 	}
-	return clip(c.checklistLines(title, rows, str(n.p, "variant") == "checkbox", w), w, h)
+	// With a per-row event bound it takes focus (render.go only knows its static focus) and shows
+	// its cursor while focused.
+	cur := -1
+	if checklistLive(n) && len(rows) > 0 {
+		c.focusables = append(c.focusables, n.id)
+		if c.Focus == n.id {
+			cur = min(c.Local[n.id], len(rows)-1)
+		}
+	}
+	return clip(c.checklistLines(n, title, rows, str(n.p, "variant") == "checkbox", cur, w), w, h)
 }
 
 // ---- StatusPill ----
@@ -636,6 +750,16 @@ func renderStatusPill(c *Ctx, n *node, w, h int) []string {
 	if agent != "lead" && ok {
 		mark = c.AgentMark(ThreadLevel(t), ThreadStatus(t))
 	}
+	// The workspace's slots replace the dot, the name and the caption.
+	if anySlot(n, "leading", "title", "caption") {
+		part := func(name, dflt string) string {
+			if l, ok := c.slotLine(n, name, w); ok {
+				return l
+			}
+			return dflt
+		}
+		return clip([]string{ansi.Truncate(part("leading", mark)+" "+part("title", c.bold(title))+c.muted(" · ")+part("caption", c.muted(caption)), w, "…")}, w, h)
+	}
 	return clip([]string{ansi.Truncate(mark+" "+c.bold(title)+c.muted(" · "+caption), w, "…")}, w, h)
 }
 
@@ -644,6 +768,9 @@ func renderStatusPill(c *Ctx, n *node, w, h int) []string {
 func renderInspector(c *Ctx, n *node, w, h int) []string {
 	t, ok := c.subject(str(n.p, "thread"))
 	if !ok {
+		if l, ok := c.slot(n, "empty", w, h); ok {
+			return l
+		}
 		return []string{c.muted("Pick a thread to see it here.")}
 	}
 	sections := map[string]bool{"started": true, "plan": true, "latest": true, "reply": true}
@@ -653,39 +780,71 @@ func renderInspector(c *Ctx, n *node, w, h int) []string {
 			sections[s] = true
 		}
 	}
-	out := c.convHeadLines(t, "inspector", w, false)
-	out = append(out, c.fg(c.Theme.Border).Render(strings.Repeat("─", max(w, 1))))
+	// A part shows when it's in sections or the workspace gave its slot (as on the web).
+	for sec, slot := range map[string]string{"started": "started", "plan": "plan", "latest": "latest", "details": "detail"} {
+		sections[sec] = sections[sec] || n.hasSlot(slot)
+	}
+	var out []string
+	if l, ok := c.slot(n, "header", w, 4); ok {
+		out = l
+	} else {
+		out = c.convHeadLines(t, "inspector", w, false)
+		out = append(out, c.fg(c.Theme.Border).Render(strings.Repeat("─", max(w, 1))))
+	}
 	if sections["started"] && t.Title != "" {
 		by := "you"
 		if p, ok := c.threadByID(t.Parent); ok {
 			by = AgentName(p)
 		}
-		for _, l := range wrap(c.muted("Started by ")+c.fg(c.Theme.Agent).Render(by)+c.muted(": "+t.Title), w) {
-			out = append(out, l)
+		if l, ok := c.template(n, "started", map[string]any{"by": by, "prompt": t.Title}, 0, w, rowH); ok {
+			out = append(out, l...)
+		} else {
+			out = append(out, wrap(c.muted("Started by ")+c.fg(c.Theme.Agent).Render(by)+c.muted(": "+t.Title), w)...)
 		}
 		out = append(out, "")
 	}
 	if sections["plan"] {
-		out = append(out, c.checklistLines("Plan", planOf(t), false, w)...)
+		if l, ok := c.slot(n, "plan", w, rowH); ok {
+			out = append(out, l...)
+		} else {
+			out = append(out, c.checklistLines(nil, "Plan", planOf(t), false, -1, w)...)
+		}
 		out = append(out, "")
 	}
 	if sections["details"] {
+		i := 0
 		for _, r := range [][2]string{{"Project", t.Project}, {"Branch", t.Branch}, {"Guest", t.Guest}, {"Model", t.Model}, {"Spend", money0(t.Cost)}} {
-			if r[1] != "" {
+			if r[1] == "" {
+				continue
+			}
+			if l, ok := c.template(n, "detail", map[string]any{"label": r[0], "value": r[1]}, i, w, 2); ok {
+				out = append(out, l...)
+			} else {
 				out = append(out, c.muted(fmt.Sprintf("%-8s", r[0]))+r[1])
 			}
+			i++
 		}
 		out = append(out, "")
 	}
 	var foot []string
-	if sections["reply"] && kitPainter != nil && h >= len(out)+4 {
+	if l, ok := c.slot(n, "composer", w, 6); ok {
+		foot = l
+	} else if sections["reply"] && kitPainter != nil && h >= len(out)+4 {
 		foot = kitPainter.Composer(c.Theme, KitComposer{Placeholder: "Reply to " + AgentName(t) + " (in its conversation)"}, w)
+	}
+	if l, ok := c.slot(n, "footer", w, 4); ok {
+		foot = append(foot, l...)
 	}
 	if sections["latest"] {
 		if tp, ok := c.Data.(Transcripts); ok {
 			if tr, ok := tp.Transcript(t.ID); ok {
 				for i := len(tr.Entries) - 1; i >= 0; i-- {
 					if e := tr.Entries[i]; e.Kind == "text" {
+						row := map[string]any{"name": AgentName(t), "text": e.Text, "ts": msOf(e.At), "time": e.At.Format("15:04")}
+						if l, ok := c.template(n, "latest", row, 0, w, rowH); ok {
+							out = append(out, l...)
+							break
+						}
 						out = append(out, c.bold(AgentName(t))+" "+c.muted(e.At.Format("15:04")))
 						out = append(out, wrap(e.Text, w)...)
 						break
@@ -718,11 +877,29 @@ func renderComposerBlock(c *Ctx, n *node, w, h int) []string {
 		}
 	}
 	cc := KitComposer{Value: c.State.Str(composerKey(n)), Placeholder: ph, Chip: str(n.p, "chip"), Focused: c.Focus == n.id, Hint: "enter send"}
-	if kitPainter != nil {
-		return clip(kitPainter.Composer(c.Theme, cc, w), w, h)
+	if l, ok := c.slotLine(n, "chip", w/3); ok {
+		cc.Chip = l
 	}
-	shown := cmpOr(cc.Value, c.muted(ph))
-	return clip([]string{"> " + ansi.Truncate(shown, w-2, "…")}, w, h)
+	var out []string
+	if kitPainter != nil {
+		out = kitPainter.Composer(c.Theme, cc, w)
+	} else {
+		shown := cmpOr(cc.Value, c.muted(ph))
+		if cc.Chip != "" && n.hasSlot("chip") {
+			shown = cc.Chip + " " + shown
+		}
+		out = []string{"> " + ansi.Truncate(shown, w-2, "…")}
+	}
+	// The toolbar the web draws in the field (leading at its start, actions and send at its end) is
+	// a line under the terminal's composer, there only when the workspace designs it.
+	if anySlot(n, "leading", "actions", "send") {
+		part := func(name string) string { l, _ := c.slotLine(n, name, w/2); return l }
+		out = append(out, spread(part("leading"), strings.TrimSpace(part("actions")+" "+part("send")), w))
+	}
+	if l, ok := c.slot(n, "footer", w, 3); ok {
+		out = append(out, l...)
+	}
+	return clip(out, w, h)
 }
 
 // keyComposerBlock types into the Composer; enter sends to the lead (startSession: the host

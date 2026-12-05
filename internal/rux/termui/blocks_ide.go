@@ -130,7 +130,27 @@ func fileRows(paths []string, open func(dir string) bool) []fileRow {
 func (c *Ctx) dirOpen(n *node, dir string) bool { return c.Local[n.id+"#open:"+dir] == 1 }
 
 func (c *Ctx) visibleFiles(n *node, t *FileTree) []fileRow {
+	// A search slot filters by /nav/query (the field there binds it), every folder open.
+	if q := strings.ToLower(strings.TrimSpace(c.State.Str("/nav/query"))); q != "" && n.hasSlot("search") {
+		var paths []string
+		for _, p := range t.Paths {
+			if strings.Contains(strings.ToLower(p), q) {
+				paths = append(paths, p)
+			}
+		}
+		return fileRows(paths, func(string) bool { return true })
+	}
 	return fileRows(t.Paths, func(d string) bool { return c.dirOpen(n, d) })
+}
+
+// fileItem is a file row's $item, a TreeList row's shape (blocks_navslots.go treeItem).
+func (c *Ctx) fileItem(n *node, r fileRow, selected bool) map[string]any {
+	id := r.path
+	if r.dir {
+		id += "/"
+	}
+	open := c.State.Str("/ide/file") == r.path && c.State.Str("/ide/thread") == c.filesThread(n)
+	return treeItem(treeLine{id: id, label: r.name, depth: r.depth, folder: r.dir, open: r.dir && c.dirOpen(n, r.path), active: !r.dir && open}, selected || (!r.dir && open))
 }
 
 func renderFiles(c *Ctx, n *node, w, h int) []string {
@@ -149,21 +169,39 @@ func renderFiles(c *Ctx, n *node, w, h int) []string {
 	if t.Err != "" {
 		return wrap(c.fg(c.Theme.Danger).Render("Files: "+t.Err), w)
 	}
-	head := c.muted(ansi.Truncate(cmpOr(path.Base(t.Root), "files"), w, "…"))
+	heads := []string{c.muted(ansi.Truncate(cmpOr(path.Base(t.Root), "files"), w, "…"))}
+	if l, ok := c.slot(n, "header", w, 2); ok {
+		heads = l
+	} else {
+		if s, ok := c.slotLine(n, "title", w); ok {
+			heads[0] = s
+		}
+		if a, ok := c.slotLine(n, "actions", w/2); ok {
+			heads[0] = spread(ansi.Truncate(heads[0], max(w-ansi.StringWidth(a)-1, 1), "…"), a, w)
+		}
+	}
+	if s, ok := c.slotLine(n, "search", w); ok {
+		heads = append(heads, s)
+	}
+	head := heads[0]
 	rows := c.visibleFiles(n, t)
+	foot := len(n.el.Slots["footer"])
 	if len(rows) == 0 {
-		return []string{head, c.muted("(no files)")}
+		if l, ok := c.slot(n, "empty", w, max(h-len(heads), 1)); ok {
+			return append(heads, l...)
+		}
+		return append(heads, c.muted("(no files)"))
 	}
 	focused := c.Focus == n.id
 	cur := min(c.Local[n.id], len(rows)-1)
-	bodyH := max(h-1, 1)
+	bodyH := max(h-len(heads)-foot, 1)
 	if t.Truncated {
 		bodyH = max(bodyH-1, 1)
 	}
 	top := scrollTop(c.Local[n.id+"#top"], cur, bodyH, len(rows))
 	c.Local[n.id+"#top"] = top
 	open := c.State.Str("/ide/file")
-	out := []string{head}
+	out := append([]string{head}, heads[1:]...)
 	for i := top; i < len(rows) && i < top+bodyH; i++ {
 		r := rows[i]
 		icon := "  "
@@ -187,10 +225,23 @@ func renderFiles(c *Ctx, n *node, w, h int) []string {
 			mark, st = c.accent("▸"), st.Bold(true).Foreground(c.Theme.Accent)
 		}
 		line := mark + strings.Repeat("  ", r.depth) + c.muted(icon) + st.Render(name)
+		if l, ok := c.template(n, "item", c.fileItem(n, r, false), i, max(w-1-2*r.depth, 1), 1); ok {
+			line = mark + strings.Repeat("  ", r.depth) + first(l)
+			if focused && i == cur {
+				line = mark + c.selLine(strings.Repeat("  ", r.depth)+first(l), w-1)
+			}
+		}
 		out = append(out, ansi.Truncate(line, w, "…"))
 	}
 	if t.Truncated {
 		out = append(out, c.muted("(list truncated)"))
+	}
+	if foot > 0 {
+		for len(out) < h-foot {
+			out = append(out, "")
+		}
+		f, _ := c.slot(n, "footer", w, foot)
+		out = append(out, f...)
 	}
 	return out
 }
@@ -206,7 +257,7 @@ func scrollTop(top, cur, h, n int) int {
 	return max(min(top, n-h), 0)
 }
 
-func keyFiles(c *Ctx, n *node, k string) (bool, []Action) {
+func keyFiles(c *Ctx, n *node, k string) (used bool, acts []Action) {
 	ide := c.ide()
 	th := c.filesThread(n)
 	if ide == nil || th == "" {
@@ -224,8 +275,22 @@ func keyFiles(c *Ctx, n *node, k string) (bool, []Action) {
 	if len(rows) == 0 {
 		return false, nil
 	}
+	prev := min(c.Local[n.id], len(rows)-1)
+	if k == "m" || k == "shift+f10" {
+		return c.itemKey(n, k, c.fileItem(n, rows[prev], false))
+	}
 	cur, done, enter := listKey(c.Local[n.id], len(rows), k)
 	r := rows[cur]
+	// The cursor is the terminal's pointer: the row it lands on gets itemHoverStart.
+	defer func() {
+		if now := min(c.Local[n.id], len(rows)-1); now != prev && now >= 0 {
+			acts = append(acts, c.itemMoved(n, c.fileItem(n, rows[prev], false), c.fileItem(n, rows[now], false))...)
+		}
+	}()
+	var ev []Action
+	if enter {
+		_, ev = c.itemKey(n, "enter", c.fileItem(n, r, false))
+	}
 	switch {
 	case k == "right" || k == "l":
 		if r.dir {
@@ -254,12 +319,12 @@ func keyFiles(c *Ctx, n *node, k string) (bool, []Action) {
 		} else {
 			c.Local[n.id+"#open:"+r.path] = 1
 		}
-		return true, nil
+		return true, ev
 	}
-	return true, []Action{
+	return true, append(append([]Action{
 		{Name: "setState", Params: map[string]any{"path": "/ide/thread", "value": th}},
 		{Name: "setState", Params: map[string]any{"path": "/ide/file", "value": r.path}},
-	}
+	}, ev...), c.itemEvent(n, "select", c.fileItem(n, r, true))...)
 }
 
 // ---- CodeEditor ----
@@ -312,11 +377,16 @@ func (c *Ctx) FocusedTerm() string {
 // gutterW is the width of the line numbers for n lines.
 func gutterW(n int) int { return max(len(fmt.Sprint(n)), 3) + 1 }
 
-func renderEditor(c *Ctx, n *node, w, h int) []string {
+func renderEditor(c *Ctx, n *node, w, h int) (lines []string) {
 	if c.ide() == nil {
 		return c.noIDE()
 	}
 	th, p := c.editorFile(n)
+	if th == "" || p == "" {
+		if l, ok := c.slot(n, "empty", w, h); ok {
+			return l
+		}
+	}
 	switch {
 	case th == "":
 		return []string{c.muted("Select a thread, then open a file in its files.")}
@@ -358,6 +428,19 @@ func renderEditor(c *Ctx, n *node, w, h int) []string {
 		hint = c.fg(col).Render(b.Status) + "  " + hint
 	}
 	out := []string{spread(name, hint, w)}
+	// The toolbar slot replaces the header line; a footer slot takes the last line.
+	if l, ok := c.slotLine(n, "toolbar", w); ok {
+		out[0] = l
+	}
+	foot, _ := c.slot(n, "footer", w, 1)
+	defer func() {
+		if len(foot) > 0 {
+			for len(lines) < h-1 {
+				lines = append(lines, "")
+			}
+			lines = append(lines[:min(len(lines), h-1)], foot...)
+		}
+	}()
 	switch {
 	case b.Err != "":
 		return append(out, wrap(c.fg(c.Theme.Danger).Render(b.Err), w)...)
@@ -369,7 +452,7 @@ func renderEditor(c *Ctx, n *node, w, h int) []string {
 	if len(b.Lines) == 0 {
 		b.Lines = []string{""}
 	}
-	bodyH := max(h-1, 1)
+	bodyH := max(h-1-len(foot), 1)
 	gw := gutterW(len(b.Lines))
 	tw := max(w-gw, 1)
 	row, col := c.cursor(n, b)
@@ -839,6 +922,9 @@ func renderTerminal(c *Ctx, n *node, w, h int) []string {
 	}
 	target := c.termTarget(n)
 	if target == "" {
+		if l, ok := c.slot(n, "empty", w, h); ok {
+			return l
+		}
 		return []string{c.muted("Select a thread for a shell in its guest (or set target: host).")}
 	}
 	focused := c.Focus == n.id
@@ -851,8 +937,15 @@ func renderTerminal(c *Ctx, n *node, w, h int) []string {
 	if id, ok := strings.CutPrefix(target, "thread:"); ok {
 		owner, agent = c.threadTitle(id), true
 	}
-	out := []string{spread(c.ownerHeader(cmpOr(str(n.p, "title"), "Terminal"), owner, agent, label), hint, w)}
-	return append(out, lines...)
+	// The actions slot stands where the hint is; the header slot replaces the whole line.
+	if l, ok := c.slotLine(n, "actions", max(w/2, 1)); ok {
+		hint = l
+	}
+	head := spread(c.ownerHeader(cmpOr(str(n.p, "title"), "Terminal"), owner, agent, label), hint, w)
+	if l, ok := c.slotLine(n, "header", w); ok {
+		head = l
+	}
+	return append([]string{head}, lines...)
 }
 
 // ownerHeader is "Terminal · ● splitview · zsh": what it is, whose it is (an agent's thread in
@@ -905,8 +998,15 @@ func renderRunLog(c *Ctx, n *node, w, h int) []string {
 		owner = cmpOr(c.threadTitle(id), "your agent")
 	}
 	out := []string{ansi.Truncate(c.ownerHeader(cmpOr(str(n.p, "title"), "Terminal"), owner, true, cmpOr(str(n.p, "shell"), "zsh")), w, "…")}
+	if l, ok := c.slotLine(n, "header", w); ok {
+		out[0] = l
+	}
 	if cmd := str(n.p, "command"); cmd != "" {
-		out = append(out, wrap(c.fg(c.Theme.Agent).Render(cleanText(owner))+" "+c.muted("$")+" "+cleanText(cmd), w)...)
+		if l, ok := c.slot(n, "command", w, max(h-1, 1)); ok {
+			out = append(out, l...)
+		} else {
+			out = append(out, wrap(c.fg(c.Theme.Agent).Render(cleanText(owner))+" "+c.muted("$")+" "+cleanText(cmd), w)...)
+		}
 	}
 	steps, _ := n.p["steps"].([]any)
 	if len(steps) == 0 && c.Data != nil {
@@ -925,11 +1025,19 @@ func renderRunLog(c *Ctx, n *node, w, h int) []string {
 			}
 		}
 	}
-	if len(steps) == 0 && len(out) == 1 {
+	if len(steps) == 0 && str(n.p, "command") == "" {
+		if l, ok := c.slot(n, "empty", w, max(h-1, 1)); ok {
+			return append(out, l...)
+		}
 		return append(out, c.muted("Nothing has run yet."))
 	}
-	for _, s := range steps {
+	for i, s := range steps {
 		m, _ := s.(map[string]any)
+		// A step template draws the step ($item: {text, status, detail}).
+		if l, ok := c.template(n, "step", m, i, w, 1); ok {
+			out = append(out, l...)
+			continue
+		}
 		line := c.runGlyph(str(m, "status")) + " " + cleanText(str(m, "text"))
 		if d := str(m, "detail"); d != "" {
 			line += " " + c.muted(cleanText(d))

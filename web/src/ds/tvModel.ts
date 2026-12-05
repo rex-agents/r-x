@@ -202,6 +202,8 @@ export type TvFeature = {
   status?: TvStatus; statusWord?: string; line?: string; desc?: string;
   /** The primary button: "Decide now" for anything waiting, "Open project", else "Open thread". */
   action: string;
+  /** The thread it opens (a project's manager), so a hero drawn from a template can act on it. */
+  threadId?: string;
 };
 
 /** The hero's primary button for a focused item. */

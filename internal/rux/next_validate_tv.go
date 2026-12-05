@@ -5,7 +5,9 @@ package rux
 // Dense controls (text fields, toggles, editors) never go in a TVScreen. A TVTabBar has one child
 // per tab. Shelves, lists, charts and stat tiles have data (children, items, a live source or a
 // value). An alert has at most one cancel button and a way to present it. A button row has at most
-// two primary buttons, and the leaf blocks take no children. The design library's TV rules: live
+// two primary buttons (its own and its TVButton children), and the leaf blocks take no children.
+// Slots (wsspec.Element.Slots) count as an element's kids for "inside a TVScreen" and a card's
+// parent, so a TVButton in a hero's actions slot sits in the screen like any child. The design library's TV rules: live
 // shelves draw the card styles their source has (agent for threads, project pills or tiles for
 // projects, a create card only for projects); agent and project cards show one of the six
 // statuses; tints are for project tiles; a focus hero has no children and something to follow,
@@ -21,7 +23,7 @@ import (
 )
 
 // tvBlocks are the catalog's "tv" group (catalogTv.ts TV_BLOCK_NAMES).
-var tvBlocks = []string{"TVScreen", "TVTabBar", "TVSection", "TVShelf", "TVCard", "TVStatTile", "TVChart", "TVList", "TVButtonRow", "TVAlert", "TVHero", "TVVoiceHint"}
+var tvBlocks = []string{"TVScreen", "TVTabBar", "TVSection", "TVShelf", "TVCard", "TVStatTile", "TVChart", "TVList", "TVButtonRow", "TVButton", "TVAlert", "TVHero", "TVVoiceHint"}
 
 // tvSignalStatuses are the six statuses an agent or project card shows as a shape and a word.
 var tvSignalStatuses = []string{"provisioning", "working", "idle", "waiting", "failed", "done"}
@@ -48,7 +50,7 @@ func checkTVBlocks(where, root string, els map[string]specElement, tv bool) []st
 	sort.Strings(keys)
 	parent := map[string]string{}
 	for _, k := range keys {
-		for _, c := range els[k].Children {
+		for _, c := range els[k].kids() {
 			parent[c] = k
 		}
 	}
@@ -188,6 +190,20 @@ func checkTVBlocks(where, root string, els map[string]specElement, tv bool) []st
 					primary++
 				}
 			}
+			for _, c := range el.Children {
+				var cp struct {
+					Role string `json:"role"`
+				}
+				json.Unmarshal(els[c].Props, &cp)
+				if els[c].Type != "TVButton" {
+					probs = append(probs, fmt.Sprintf("%s: TVButtonRow %q takes no children but TVButtons; %q is a %s", where, k, c, els[c].Type))
+				} else if cp.Role == "primary" {
+					primary++
+				}
+			}
+			if len(bs) == 0 && n == 0 {
+				probs = append(probs, fmt.Sprintf(`%s: TVButtonRow %q has no buttons; give "buttons" or TVButton children`, where, k))
+			}
 			if primary > 2 {
 				probs = append(probs, fmt.Sprintf("%s: TVButtonRow %q has %d primary buttons; keep one or two prominent", where, k, primary))
 			}
@@ -223,7 +239,7 @@ func checkTVBlocks(where, root string, els map[string]specElement, tv bool) []st
 		if el.Type == "TVShelf" && p.Source != nil {
 			featured++
 		}
-		if slices.Contains([]string{"TVCard", "TVStatTile", "TVChart", "TVList", "TVButtonRow", "TVAlert", "TVVoiceHint"}, el.Type) && n > 0 {
+		if slices.Contains([]string{"TVCard", "TVStatTile", "TVChart", "TVList", "TVButton", "TVAlert", "TVVoiceHint"}, el.Type) && n > 0 {
 			probs = append(probs, fmt.Sprintf("%s: %s %q takes no children", where, el.Type, k))
 		}
 		if el.Type == "TVCard" {
