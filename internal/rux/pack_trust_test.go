@@ -110,7 +110,32 @@ func TestQuorumProxyRoutes(t *testing.T) {
 			t.Errorf("%s %s: %v", c.method, c.path, got)
 		}
 	}
-	// The owner's own app refuses to send writes on to another authority.
+	// What the pack leader may do to a member's thread, for its user (authority_leader_test.go).
+	for _, c := range []struct {
+		method, path string
+		ok           bool
+	}{
+		{"POST", "/api/threads/x/messages", true},
+		{"POST", "/api/threads/x/interrupt", true},
+		{"POST", "/api/threads/x/archive", true},
+		{"POST", "/api/threads/x/budget", true},
+		{"POST", "/api/threads/x/decision", true},
+		{"POST", "/api/threads/x/ui/1/answer", true},
+		{"PUT", "/api/threads/x/view", true},
+		{"GET", "/api/threads/x/messages", false},
+		{"PUT", "/api/threads/x/share", false},
+		{"DELETE", "/api/threads/x", false},
+		{"POST", "/api/threads/x/feedback", false},
+		{"POST", "/api/threads/x/native", false},
+		{"POST", "/api/threads/x/messages/extra", false},
+		{"POST", "/api/guests/g/down", false},
+		{"POST", "/api/threads", false},
+	} {
+		if got := leaderActAllowed(c.method, c.path); got != c.ok {
+			t.Errorf("leader %s %s: %v", c.method, c.path, got)
+		}
+	}
+	// The owner's own app refuses to send writes on to another authority when it isn't the leader.
 	s := &server{}
 	w := httptest.NewRecorder()
 	s.proxyTo("b", w, httptest.NewRequest("POST", "/api/threads/x/messages", nil))

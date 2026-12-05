@@ -312,7 +312,11 @@ func (r *runner) connectOnce(ctx context.Context) (bool, error) {
 	log.Printf("runner: connected; replaying %d events", len(backlog))
 
 	errc := make(chan error, 4)
-	go r.heartbeat(cctx, c) // the guest's disk (runner_health.go)
+	hb := make(chan struct{})
+	go func() { // the guest's disk (runner_health.go)
+		defer close(hb)
+		r.heartbeat(cctx, c)
+	}()
 	go func() {
 		for _, l := range backlog {
 			if len(l) <= 2 { // a gap left by lost state
@@ -354,6 +358,8 @@ func (r *runner) connectOnce(ctx context.Context) (bool, error) {
 		}
 	}()
 	err = <-errc
+	ccancel()
+	<-hb // its write probe touches the state dir: done before this returns
 
 	r.mu.Lock()
 	if r.out == out {

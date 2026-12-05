@@ -53,7 +53,7 @@ type testAuthority struct {
 
 func newTestAuthority(t *testing.T, name string, vault quorum.VaultProvider) *testAuthority {
 	t.Helper()
-	dir := t.TempDir()
+	dir := authorityDir(t)
 	s := &server{threads: map[string]*thread{}, projects: map[string]*project{}, backend: "rox", dataDir: dir, name: name,
 		started: time.Now(), roxBin: "/nonexistent/rox", advertise: "127.0.0.1:1",
 		models: &modelCache{claudeBin: "/nonexistent/claude", dir: dir}, tools: newToolHost(dir)}
@@ -87,6 +87,31 @@ func newTestAuthority(t *testing.T, name string, vault quorum.VaultProvider) *te
 	}
 	t.Cleanup(ta.kill)
 	return ta
+}
+
+// authorityDir is a test authority's data dir. Unlike t.TempDir, its cleanup tries again for a
+// moment when a file appears while it's being removed: a quorum node that has just stopped can
+// still be finishing a write there (seen on macOS as "directory not empty").
+func authorityDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "rux-authority-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		for i := 0; ; i++ {
+			err := os.RemoveAll(dir)
+			if err == nil {
+				return
+			}
+			if i == 20 {
+				t.Errorf("removing %s: %v", dir, err)
+				return
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	})
+	return dir
 }
 
 // kill stops the authority: its quorum node and every listener.
@@ -226,14 +251,15 @@ func TestPackEndToEnd(t *testing.T) {
 			return len(page.Events) > 0
 		})
 	}
-	// Acting on it goes to its own authority: through another one it's refused, there and on
-	// b's quorum listener, whichever member asks.
+	// Acting on it goes to its own authority, or the pack leader (authority_leader_test.go):
+	// through another member it's refused, there and on b's quorum listener's read-only proxy,
+	// whichever member asks.
 	for _, path := range []string{"/archive", "/messages", "/destroy", "/budget"} {
-		resp, _ := http.Post(a.app.URL+"/api/threads/"+idB+path, "application/json", strings.NewReader(`{"text":"hi"}`))
+		resp, _ := http.Post(c.app.URL+"/api/threads/"+idB+path, "application/json", strings.NewReader(`{"text":"hi"}`))
 		body, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
-		if resp.StatusCode != 403 || !strings.Contains(string(body), "authority b") {
-			t.Errorf("%s through the leader: %d %s", path, resp.StatusCode, body)
+		if resp.StatusCode != 403 || !strings.Contains(string(body), "authority b") || !strings.Contains(string(body), "pack leader a") {
+			t.Errorf("%s through member c: %d %s", path, resp.StatusCode, body)
 		}
 	}
 	for _, path := range []string{"/api/threads/" + idB + "/messages", "/api/threads/" + idB + "/archive", "/api/guests/x/down"} {
@@ -466,6 +492,49 @@ func TestPackEndToEnd(t *testing.T) {
 	if !b.s.get(idKid).view().Archived {
 		t.Error("remove_thread should archive the sub-agent on its own authority")
 	}
+
+	// A manager's thread on another authority is a thread of its own, not the manager's agent: b
+	// marks it a worker, and a lists it in the manager's started_threads, not its agents.
+	mgrA := a.s.get(idA)
+	mgrA.mu.Lock()
+	mgrA.meta.Kind = "manager"
+	mgrA.mu.Unlock()
+	text, isErr := mcp(tokA, "start_thread", map[string]any{"prompt": "worker work", "title": "remote worker", "authority": "b", "name": "impl"})
+	var wk *thread
+	waitUntil(t, "the manager's thread on b", 5*time.Second, func() bool {
+		b.s.mu.Lock()
+		defer b.s.mu.Unlock()
+		for _, x := range b.s.threads {
+			if x.meta.Parent == idA && x.meta.Title == "remote worker" {
+				wk = x
+			}
+		}
+		return wk != nil
+	})
+	if isErr || !strings.Contains(text, "Started thread "+wk.meta.ID) || !strings.Contains(text, "(rux:thread/"+wk.meta.ID+")") {
+		t.Errorf("start_thread from a manager onto b: %v %q", isErr, text)
+	}
+	if m := wk.view(); !m.Worker || m.Name != "" {
+		t.Errorf("b's copy of the manager's thread: worker %v name %q", m.Worker, m.Name)
+	}
+	waitUntil(t, "the remote thread in the manager's started_threads", 10*time.Second, func() bool {
+		v := a.s.viewOf(mgrA)
+		found := false
+		for _, st := range v.StartedThreads {
+			found = found || st.ID == wk.meta.ID
+		}
+		return found && len(v.Agents) == 0
+	})
+	for _, x := range b.pack(t).Authorities {
+		for _, th := range x.Threads {
+			if th.ID == wk.meta.ID && (!th.Worker || th.StartedBy != idA || th.StartedByAuthority != "a") {
+				t.Errorf("pack summary of the manager's thread: %+v", th)
+			}
+		}
+	}
+	mgrA.mu.Lock()
+	mgrA.meta.Kind = ""
+	mgrA.mu.Unlock()
 
 	// Fencing: a placement from the leader's term is good now and stale after a failover.
 	p, err := a.s.node.Place(ctx, quorum.PlaceRequest{Pinned: "b"})

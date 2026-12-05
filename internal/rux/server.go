@@ -65,6 +65,7 @@ type server struct {
 
 	name         string // this authority's name, from authority.json; "" before the first-run setup
 	nameMu       sync.RWMutex
+	actsMu       sync.Mutex                                                                      // the audit of the pack leader's actions on threads here (authority_quorum.go)
 	mon          monitorHist                                                                     // the monitor's samples, spend and usage (monitor.go)
 	themeMu      sync.Mutex                                                                      // serializes theme changes (theme.go)
 	mascotMu     sync.Mutex                                                                      // guards mascotAt
@@ -113,8 +114,9 @@ type threadMeta struct {
 	Title           string            `json:"title"`
 	Project         string            `json:"project"`
 	Kind            string            `json:"kind,omitempty"`             // "" for a worker, "manager" for a project's manager, "lead" for the authority's lead
-	Parent          string            `json:"parent,omitempty"`           // the manager thread that started this one
+	Parent          string            `json:"parent,omitempty"`           // the thread that started this one: a task (its agent) or a manager or the lead (Worker)
 	ParentAuthority string            `json:"parent_authority,omitempty"` // where the parent runs; empty: here
+	Worker          bool              `json:"worker,omitempty"`           // a manager or the lead started it: a project thread of its own, never an agent (task.go's isWorker)
 	Depth           int               `json:"depth,omitempty"`            // how many threads started this one, directly or not
 	Archived        bool              `json:"archived,omitempty"`
 	Replied         time.Time         `json:"replied,omitempty"` // when claude last finished a turn
@@ -823,7 +825,8 @@ func normalizeRepo(repo string) (string, error) {
 }
 
 // createReq describes a new thread. Kind is "" for a worker or "manager" for
-// a project's manager; Parent is the manager that started a worker.
+// a project's manager; Parent is the thread that started it: a task (its agent) or a manager or
+// the lead (Worker: a project thread of its own).
 type createReq struct {
 	Project, Repo, Branch, Prompt, Model, Effort string
 	Runtime                                      string   // rox up's backend for a new guest, or container:ENGINE (default: container, or the project's zone's first)
@@ -831,6 +834,7 @@ type createReq struct {
 	Zone                                         []string `json:"zone,omitempty"` // the placing authority's zone for the project, which a placed create also keeps to
 	Kind, Parent                                 string
 	ParentAuthority                              string
+	Worker                                       bool `json:"worker,omitempty"`
 	Depth                                        int
 	Title                                        string            `json:"title,omitempty"` // set by managers and rux thread start --title; otherwise the prompt's first line
 	Placement                                    authapi.Placement `json:"placement"`
@@ -892,7 +896,7 @@ func (s *server) handleCreate(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 400, "bad JSON")
 		return
 	}
-	req.Kind, req.Parent, req.ParentAuthority, req.Depth, req.WorkBranch, req.Workspace = "", "", "", 0, "", ""
+	req.Kind, req.Parent, req.ParentAuthority, req.Depth, req.WorkBranch, req.Workspace, req.Worker = "", "", "", 0, "", "", false
 	req.Accounts = nil // the project's: there's no per-thread choice of account
 	req.Skills = nil
 	view, err := s.createPlaced(r.Context(), req)
@@ -1065,7 +1069,7 @@ func (s *server) createThread(req createReq) (*thread, error) {
 	}
 	id := now.UTC().Format("20060102-150405") + "-" + randHex(3)
 	meta := threadMeta{
-		ID: id, Title: title, Project: req.Project, Kind: req.Kind, Parent: req.Parent, ParentAuthority: req.ParentAuthority, Depth: req.Depth,
+		ID: id, Title: title, Project: req.Project, Kind: req.Kind, Parent: req.Parent, ParentAuthority: req.ParentAuthority, Worker: req.Worker && req.Parent != "", Depth: req.Depth,
 		Repo: req.Repo, Branch: req.Branch, Prompt: firstPrompt(req), Model: req.Model, Effort: req.Effort,
 		Status: "provisioning", Backend: s.backend, Created: now, Updated: now, Token: randHex(24),
 		Runtime: req.Runtime, GuestEngine: guestEngine, GuestKind: guestKindKnown, Zone: req.Zone, Guest: req.Guest, SharedGuest: req.Guest != "", Vault: vault, Engine: engine, LocalDir: proj.Dir,

@@ -488,3 +488,47 @@ func TestTaskRosterRounds(t *testing.T) {
 		t.Errorf("headers with no rounds:\n%s", b)
 	}
 }
+
+// A manager's or the lead's threads are threads, never its agents or sub-agents: the manager's card
+// counts the threads it started, the sub-agents column stays empty for it, and a thread an older
+// build's manager started with a name talks like a thread, not like an agent.
+func TestBossThreadsAreThreads(t *testing.T) {
+	mgr := &authapi.ThreadSummary{ID: "M", Kind: "manager", Project: "web", Authority: "mac", Status: "idle",
+		SubAgents:      []authapi.SubAgentSummary{{ID: "W1", Name: "fix totals", Status: "running"}, {ID: "W2", Name: "fixtures", Status: "idle"}},
+		StartedThreads: []authapi.SubAgentSummary{{ID: "W1", Name: "fix totals", Status: "running"}, {ID: "W2", Name: "fixtures", Status: "idle"}}}
+	if got := kidsLine(mgr); got != "2 threads started" {
+		t.Errorf("manager card: %q", got)
+	}
+	old := &authapi.ThreadSummary{ID: "L", Kind: "lead", SubAgents: []authapi.SubAgentSummary{{ID: "W3"}}} // an older authority: no started_threads
+	if got := kidsLine(old); got != "1 thread started" {
+		t.Errorf("lead card: %q", got)
+	}
+	w := &authapi.ThreadSummary{ID: "W2", Title: "fixtures", Name: "fixtures", Parent: "M", StartedBy: "M", Worker: true, Project: "web", Authority: "mac", Status: "idle"}
+	c := buildConv(convSource{t: w})
+	if strings.Contains(c.Placeholder, "it reads it when its step ends") || c.Placeholder != "Message this thread" {
+		t.Errorf("a manager's thread's composer: %q", c.Placeholder)
+	}
+	agent := &authapi.ThreadSummary{ID: "A", Title: "impl", Name: "impl", Parent: "T", StartedBy: "T", Project: "web", Authority: "mac", Status: "idle"}
+	if c := buildConv(convSource{t: agent}); !strings.Contains(c.Placeholder, "Message impl") {
+		t.Errorf("a task's agent's composer: %q", c.Placeholder)
+	}
+}
+
+// Another authority's thread takes messages on the pack leader, and is read-only on another
+// member, whose composer says where to act on it.
+func TestConvRemoteThread(t *testing.T) {
+	th := &authapi.ThreadSummary{ID: "T", Title: "fix it", Authority: "b"}
+	if c := buildConv(convSource{t: th, here: "a", leader: "a"}); c.ReadOnly {
+		t.Errorf("read-only on the leader: %+v", c)
+	}
+	if c := buildConv(convSource{t: th, here: "b", leader: "a"}); c.ReadOnly {
+		t.Errorf("read-only on its own authority: %+v", c)
+	}
+	c := buildConv(convSource{t: th, here: "c", leader: "a"})
+	if !c.ReadOnly || c.Attach || c.Placeholder != "runs on b · read-only here: act on it on b or on the pack leader, a" {
+		t.Errorf("on member c: read-only %v, placeholder %q", c.ReadOnly, c.Placeholder)
+	}
+	if c := buildConv(convSource{t: th, here: "c", leader: "b"}); c.Placeholder != "runs on b · read-only here: act on it on b" {
+		t.Errorf("when b leads, on c: %q", c.Placeholder)
+	}
+}

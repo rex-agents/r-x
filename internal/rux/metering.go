@@ -336,15 +336,14 @@ func levelOf(pct float64) int {
 	return 0
 }
 
-// taskOf is the task t's spend counts toward: its parent when that's a local thread, else nil.
+// taskOf is the task t's spend counts toward: its parent when t is an agent of a local task, else
+// nil. A manager's or the lead's thread is a task of its own: its spend isn't its starter's.
 func (s *server) taskOf(t *thread) *thread {
-	t.mu.Lock()
-	parent, pa := t.meta.Parent, t.meta.ParentAuthority
-	t.mu.Unlock()
-	if parent == "" || (pa != "" && pa != s.authName()) {
+	m := t.view()
+	if m.Parent == "" || (m.ParentAuthority != "" && m.ParentAuthority != s.authName()) || s.isWorker(&m) {
 		return nil
 	}
-	return s.get(parent)
+	return s.get(m.Parent)
 }
 
 // taskLimit is task's limit and where it comes from: the one set on it ("task"), else its
@@ -360,15 +359,8 @@ func (s *server) taskLimit(task *thread) (*authapi.Budget, string) {
 	if m.Kind != "" {
 		return nil, ""
 	}
-	if m.Parent != "" {
-		if p := s.get(m.Parent); p != nil {
-			p.mu.Lock()
-			pk := p.meta.Kind
-			p.mu.Unlock()
-			if pk == "" {
-				return nil, "" // an agent of a task: its spend is its task's
-			}
-		}
+	if m.Parent != "" && s.get(m.Parent) != nil && !s.isWorker(&m) {
+		return nil, "" // an agent of a task: its spend is its task's
 	}
 	s.mu.Lock()
 	var def *authapi.Budget

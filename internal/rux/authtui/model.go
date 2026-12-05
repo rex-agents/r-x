@@ -95,7 +95,6 @@ type Model struct {
 	sel      [numCols]int
 	mfocus   int // the MONITOR tab's focused column
 	msel     [numMCols]int
-	archived bool
 	packList bool            // WORK shows the list rather than the tree (v)
 	folded   map[string]bool // projects folded in the list
 	// The tree's view: panned by dragging or the wheel, back to the selection when it moves.

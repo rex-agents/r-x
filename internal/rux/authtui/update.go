@@ -244,10 +244,6 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.tab = tabSettings
 			return m, nil
 		}
-	case "a":
-		m.archived = !m.archived
-		m.clamp()
-		m.fixDaySel()
 	case "n":
 		m.openForm()
 		return m, textinput.Blink
