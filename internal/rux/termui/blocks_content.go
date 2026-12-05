@@ -331,8 +331,10 @@ func renderField(c *Ctx, n *node, w, h int) []string {
 // Typing reports whether the focused element takes text, so keys like q go to it.
 func (c *Ctx) Typing() bool {
 	switch c.FocusedType() {
-	case "TextField", "SearchField", "Chat":
+	case "TextField", "SearchField":
 		return true
+	case "Chat":
+		return c.ChatThread() != "" // an empty Chat has no composer
 	}
 	return false
 }

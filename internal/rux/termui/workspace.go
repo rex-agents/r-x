@@ -129,7 +129,11 @@ func (c *Ctx) framePanel(id string, panels map[string]wsspec.Panel, w, h int) []
 		}
 		return box(out, w, h)
 	}
-	return c.frame(title, c.Panel(id, p, w-2, h-2), w, h, focused)
+	body := c.Panel(id, p, w-4, h-2)
+	for i, l := range body {
+		body[i] = " " + l
+	}
+	return c.frame(title, body, w, h, focused)
 }
 
 // tabGroup shows one of several panels with a tab strip above it.
@@ -245,7 +249,7 @@ func Icon(name string) string {
 	case "server", "cpu", "monitor", "host":
 		return "▣"
 	case "info":
-		return "ⓘ"
+		return "ℹ"
 	case "settings", "gear", "sliders":
 		return "⚙"
 	case "tree", "git-branch", "network", "map":

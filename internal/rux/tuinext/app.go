@@ -7,6 +7,8 @@ package tuinext
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -32,7 +34,7 @@ type Options struct {
 func Run(url string, o Options) error {
 	zone.NewGlobal()
 	m := New(authtui.NewClient(url), o)
-	m.termDark = lipgloss.HasDarkBackground()
+	m.termDark = darkTerminal(os.Getenv("COLORFGBG"))
 	_, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
 	return err
 }
@@ -362,6 +364,12 @@ func (m *Model) key(k tea.KeyMsg) tea.Cmd {
 	switch s {
 	case "ctrl+c":
 		return tea.Quit
+	case "ctrl+r": // refresh now: the workspace, the threads, the design chat
+		cmds := []tea.Cmd{m.fetchWorkspace(), m.fetchData()}
+		if m.convID != "" {
+			cmds = append(cmds, m.fetchDesign())
+		}
+		return tea.Batch(cmds...)
 	case "ctrl+e":
 		m.panel = !m.panel
 		if m.panel {
@@ -821,4 +829,16 @@ func cmpOr(a, b string) string {
 		return a
 	}
 	return b
+}
+
+// darkTerminal guesses whether the terminal's background is dark from COLORFGBG ("15;0" is light
+// text on a dark background), and assumes dark without it. Asking the terminal (OSC 11) can stall
+// startup for seconds on terminals that don't answer.
+func darkTerminal(colorfgbg string) bool {
+	parts := strings.Split(colorfgbg, ";")
+	bg, err := strconv.Atoi(parts[len(parts)-1])
+	if colorfgbg == "" || err != nil {
+		return true
+	}
+	return bg != 7 && bg != 15 // light grey or white: a light terminal
 }

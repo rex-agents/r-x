@@ -1,24 +1,24 @@
- ⌂ Overview │ ⓘ Details
+ ⌂ Overview │ ℹ Details
 ╭─ ⌂ Overview ─────────────────────────────────────────────────────────────────╮
 │                                                                              │
-│  THIS WEEK                                                                   │
+│   THIS WEEK                                                                  │
 │                                                                              │
-│  Agent overview                                                              │
+│   Agent overview                                                             │
 │                                                                              │
-│  Three agents are working; one is waiting for you. See rux thread list or    │
-│  the docs.                                                                   │
+│   Three agents are working; one is waiting for you. See rux thread list or   │
+│   the docs.                                                                  │
 │                                                                              │
-│  Working                  Spend today              Waiting                   │
-│  3                        $4.20 +12%               1                         │
+│   Working                 Spend today             Waiting                    │
+│   3                       $4.20 +12%              1                          │
 │                                                                              │
-│  Turns                                                                       │
-│     14                                  ⣀⣀⣀⡀             ⢀⣀⣠⠤⠖⠚⠉⠉⠓⠒⠲⠤⠤⢤⣀⣀⡀   │
-│                                    ⢀⣠⠴⠒⠋⠁  ⠉⠉⠉⠓⠒⠲⠤⠤⢤⣠⠤⠴⠒⠋⠉               ⠉⠉  │
-│              ⣀⣠⠤⠖⠒⠋⠙⠒⠒⠲⠤⠤⣄⣀⣀⡀ ⢀⣀⡤⠖⠋⠉                                         │
-│        ⣀⡤⠴⠒⠚⠉⠁              ⠉⠉⠉                                              │
-│      0 ⣀⣀⣀⣀⣠⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⢤⣀⣀⣀⣀⣀⣀⡤⠤⠤⠤⠖⠒⠒⠒⠋⠉⠉⠓⠒⠒⠒⠒⠒⠒⠒⠦⠤⠤⠤⠤⠤⠤⠤⢤⣀⣀⣀⣀⣀⣀⣀⣠⠤⠤⠤⠤⠤⠤⠤  │
-│        Mon                             Thu                              Sun  │
-│  ━ turns  ━ errors                                                           │
+│   Turns                                                                      │
+│      14                                 ⣀⣀⣀⡀             ⣀⣀⡤⠴⠒⠋⠉⠓⠒⠒⠦⠤⢤⣀⣀⡀    │
+│                                    ⢀⣠⠤⠖⠋⠁  ⠉⠉⠉⠓⠒⠲⠤⠤⣄⣠⠤⠖⠚⠉⠁              ⠉⠉   │
+│               ⣀⣠⠤⠖⠚⠉⠓⠒⠒⠦⠤⢤⣀⣀⡀  ⣀⡤⠖⠚⠉                                         │
+│         ⣀⡤⠴⠒⠋⠉⠁             ⠉⠉⠉⠁                                             │
+│       0 ⣀⣀⣀⣀⣠⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⣄⣀⣀⣀⣀⣀⡤⠤⠤⠤⠖⠒⠒⠒⠋⠉⠙⠒⠒⠒⠒⠒⠒⠒⠒⠦⠤⠤⠤⠤⠤⠤⠤⣄⣀⣀⣀⣀⣀⣀⣀⡤⠤⠤⠤⠤⠤⠤   │
+│         Mon                            Thu                             Sun   │
+│   ━ turns  ━ errors                                                          │
 │                                                                              │
-│  [ New thread ] [ Calm theme ]                                               │
+│   [ New thread ] [ Calm theme ]                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯

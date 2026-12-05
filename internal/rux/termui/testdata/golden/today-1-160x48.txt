@@ -1,11 +1,11 @@
 ╭─ ⑂ Agents ───────────────────────────────────────────╮╭─ ✉ Chat ─────────────────────────────────────────────────────────────────────────────────────────────╮
-│◉ lead                                                ││you: what's the status of t1?                                                                         │
-│▸├─ r-x                                               ││agent: tests pass; opening the PR.                                                                    │
-│ │  ├─ ● Fix the login bug                            ││                                                                                                      │
-│ │  │  └─ ◦ scout-1                                   ││                                                                                                      │
-│ │  └─ ● Write the release notes                      ││                                                                                                      │
-│ └─ web                                               ││                                                                                                      │
-│    └─ ● Landing page copy                            ││                                                                                                      │
+│ ◉ lead                                               ││ you: what's the status of t1?                                                                        │
+│ ▸├─ r-x                                              ││ agent: tests pass; opening the PR.                                                                   │
+│  │  ├─ ● Fix the login bug                           ││                                                                                                      │
+│  │  │  └─ ◦ scout-1                                  ││                                                                                                      │
+│  │  └─ ● Write the release notes                     ││                                                                                                      │
+│  └─ web                                              ││                                                                                                      │
+│     └─ ● Landing page copy                           ││                                                                                                      │
 │                                                      ││                                                                                                      │
 │                                                      ││                                                                                                      │
 │                                                      ││                                                                                                      │
@@ -44,5 +44,5 @@
 │                                                      ││                                                                                                      │
 │                                                      ││                                                                                                      │
 │                                                      ││                                                                                                      │
-│                                                      ││> message…                                                                                            │
+│                                                      ││ > message…                                                                                           │
 ╰──────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────────────────╯

@@ -422,7 +422,11 @@ func renderPane(c *Ctx, n *node, w, h int) []string {
 		focused := strings.HasPrefix(c.Focus, n.panel+"/") && c.Focus == n.id
 		out = append(out, " "+c.tabStrip(tabs, cur, focused, w-1))
 		c.focusables = append(c.focusables, n.id)
-		return append(out, c.el(kids[cur], w, h-len(out), 1)...)
+		pad := max(c.padCols(n.p, "padding"), 1)
+		for _, l := range c.el(kids[cur], w-2*pad, h-len(out), 1) {
+			out = append(out, strings.Repeat(" ", pad)+l)
+		}
+		return out
 	}
 	if len(out) > 0 {
 		out = append(out, c.fg(c.Theme.Border).Render(strings.Repeat("─", w)))

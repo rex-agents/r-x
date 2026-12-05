@@ -1,12 +1,12 @@
  ⑂ Agents │ ✉ Chat
 ╭─ ⑂ Agents ───────────────────────────────────────────────────────────────────╮
-│◉ lead                                                                        │
-│▸├─ r-x                                                                       │
-│ │  ├─ ● Fix the login bug                                                    │
-│ │  │  └─ ◦ scout-1                                                           │
-│ │  └─ ● Write the release notes                                              │
-│ └─ web                                                                       │
-│    └─ ● Landing page copy                                                    │
+│ ◉ lead                                                                       │
+│ ▸├─ r-x                                                                      │
+│  │  ├─ ● Fix the login bug                                                   │
+│  │  │  └─ ◦ scout-1                                                          │
+│  │  └─ ● Write the release notes                                             │
+│  └─ web                                                                      │
+│     └─ ● Landing page copy                                                   │
 │                                                                              │
 │                                                                              │
 │                                                                              │
