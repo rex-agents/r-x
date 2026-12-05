@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -60,6 +61,12 @@ type wsStore struct {
 	Cursor  int       `json:"cursor"` // the version in use; 0 = none yet
 	Next    int       `json:"next"`
 	Entries []wsEntry `json:"entries"`
+
+	// Viewing is the workspace the person last looked at (and on which kind of screen), so the
+	// lead changes that one by default. Kept in memory only: it's where they are, not a version.
+	viewing   string
+	viewingOn string
+	viewingAt time.Time
 }
 
 var nextWS = map[string]*wsStore{}
@@ -305,6 +312,8 @@ type wsWorkspace struct {
 	Name   string                     `json:"name"`
 	Layout json.RawMessage            `json:"layout"`
 	Panels map[string]json.RawMessage `json:"panels"`
+	Theme  json.RawMessage            `json:"theme,omitempty"` // this workspace's own look, over the app theme (which also styles the top bar)
+	Adapt  json.RawMessage            `json:"adapt,omitempty"` // designs per device: {"phone"|"tablet"|"desktop"|"tv": {layout?, panels?, theme?}}
 }
 
 type wsDoc struct {
@@ -428,46 +437,119 @@ func checkAgentWorkspaces(ws []wsWorkspace, g *nextGuideFile) []string {
 			if !used[id] {
 				probs = append(probs, fmt.Sprintf("%s: panel %q isn't in the layout", name, id))
 			}
-			var p struct {
-				Title string `json:"title"`
-				Spec  struct {
-					Root     string                 `json:"root"`
-					Elements map[string]specElement `json:"elements"`
-				} `json:"spec"`
-			}
-			if err := json.Unmarshal(w.Panels[id], &p); err != nil {
-				probs = append(probs, fmt.Sprintf("%s/%s: a panel is {title, icon, spec: {root, elements}}", name, id))
-				continue
-			}
-			if p.Title == "" {
-				probs = append(probs, fmt.Sprintf("%s/%s: the panel needs a title", name, id))
-			}
-			if _, ok := p.Spec.Elements[p.Spec.Root]; !ok {
-				probs = append(probs, fmt.Sprintf("%s/%s: spec.root %q isn't in spec.elements", name, id, p.Spec.Root))
-			}
-			keys := make([]string, 0, len(p.Spec.Elements))
-			for k := range p.Spec.Elements {
-				keys = append(keys, k)
-			}
-			sort.Strings(keys)
-			for _, key := range keys {
-				el := p.Spec.Elements[key]
-				if len(known) > 0 && !known[el.Type] {
-					probs = append(probs, fmt.Sprintf("%s/%s: element %q has unknown block type %q (rux workspace --catalog lists them)", name, id, key, el.Type))
-				} else if g != nil {
-					probs = append(probs, checkElementProps(name+"/"+id, key, el, g.Schemas)...)
-				}
-				for _, c := range el.Children {
-					if _, ok := p.Spec.Elements[c]; !ok {
-						probs = append(probs, fmt.Sprintf("%s/%s: element %q's child %q isn't in elements", name, id, key, c))
-					}
-				}
-			}
-			probs = append(probs, checkSplitViews(name+"/"+id, p.Spec.Elements)...)
+			probs = append(probs, checkPanel(name+"/"+id, w.Panels[id], known, g)...)
 		}
+		probs = append(probs, checkAdapt(name, w, known, g)...)
 	}
 	if len(probs) > 20 {
 		probs = append(probs[:20], fmt.Sprintf("…and %d more", len(probs)-20))
+	}
+	return probs
+}
+
+// checkPanel reports what's wrong with one panel: {title, icon, spec: {root, elements}}, each
+// element a known block with valid props and existing children.
+func checkPanel(where string, raw json.RawMessage, known map[string]bool, g *nextGuideFile) []string {
+	var probs []string
+	var p struct {
+		Title string `json:"title"`
+		Spec  struct {
+			Root     string                 `json:"root"`
+			Elements map[string]specElement `json:"elements"`
+		} `json:"spec"`
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return []string{where + ": a panel is {title, icon, spec: {root, elements}}"}
+	}
+	if p.Title == "" {
+		probs = append(probs, where+": the panel needs a title")
+	}
+	if _, ok := p.Spec.Elements[p.Spec.Root]; !ok {
+		probs = append(probs, fmt.Sprintf("%s: spec.root %q isn't in spec.elements", where, p.Spec.Root))
+	}
+	keys := make([]string, 0, len(p.Spec.Elements))
+	for k := range p.Spec.Elements {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		el := p.Spec.Elements[key]
+		if len(known) > 0 && !known[el.Type] {
+			probs = append(probs, fmt.Sprintf("%s: element %q has unknown block type %q (rux workspace --catalog lists them)", where, key, el.Type))
+		} else if g != nil {
+			probs = append(probs, checkElementProps(where, key, el, g.Schemas)...)
+		}
+		for _, c := range el.Children {
+			if _, ok := p.Spec.Elements[c]; !ok {
+				probs = append(probs, fmt.Sprintf("%s: element %q's child %q isn't in elements", where, key, c))
+			}
+		}
+	}
+	return append(probs, checkSplitViews(where, p.Spec.Elements)...)
+}
+
+// nextDevices are the screens a workspace can have its own design for ("adapt").
+var nextDevices = []string{"phone", "tablet", "desktop", "tv"}
+
+// checkAdapt checks a workspace's per-device designs: known devices, each {layout?, panels?,
+// theme?}, layouts naming panels that exist (the workspace's or the variant's own).
+func checkAdapt(name string, w wsWorkspace, known map[string]bool, g *nextGuideFile) []string {
+	if len(w.Adapt) == 0 || string(w.Adapt) == "null" {
+		return nil
+	}
+	var adapt map[string]json.RawMessage
+	if err := json.Unmarshal(w.Adapt, &adapt); err != nil {
+		return []string{name + `: "adapt" is {"phone"|"tablet"|"desktop"|"tv": {layout?, panels?, theme?}}`}
+	}
+	var probs []string
+	devs := make([]string, 0, len(adapt))
+	for d := range adapt {
+		devs = append(devs, d)
+	}
+	sort.Strings(devs)
+	for _, d := range devs {
+		where := name + " › " + d
+		if !slices.Contains(nextDevices, d) {
+			probs = append(probs, fmt.Sprintf("%s: %q isn't a device; use phone, tablet, desktop or tv", name, d))
+			continue
+		}
+		var v struct {
+			Layout json.RawMessage            `json:"layout"`
+			Panels map[string]json.RawMessage `json:"panels"`
+			Theme  json.RawMessage            `json:"theme"`
+		}
+		if err := json.Unmarshal(adapt[d], &v); err != nil {
+			probs = append(probs, where+": a device design is {layout?, panels?, theme?}")
+			continue
+		}
+		var keys map[string]json.RawMessage
+		json.Unmarshal(adapt[d], &keys)
+		for k := range keys {
+			if k != "layout" && k != "panels" && k != "theme" {
+				probs = append(probs, fmt.Sprintf("%s: unknown key %q (a device design is {layout?, panels?, theme?})", where, k))
+			}
+		}
+		ids := make([]string, 0, len(v.Panels))
+		for id := range v.Panels {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		for _, id := range ids {
+			probs = append(probs, checkPanel(where+"/"+id, v.Panels[id], known, g)...)
+		}
+		if len(v.Layout) > 0 && string(v.Layout) != "null" {
+			var refs []string
+			if err := layoutRefs(v.Layout, &refs, 0); err != nil {
+				probs = append(probs, where+": "+err.Error())
+			}
+			for _, r := range refs {
+				_, base := w.Panels[r]
+				_, own := v.Panels[r]
+				if !base && !own {
+					probs = append(probs, fmt.Sprintf("%s: the layout names panel %q, which is in neither the workspace's panels nor this design's", where, r))
+				}
+			}
+		}
 	}
 	return probs
 }
@@ -496,11 +578,14 @@ func mergeAgentDoc(cur wsDoc, in map[string]json.RawMessage, g *nextGuideFile) (
 		for i := range ws {
 			ws[i].ID = ""
 			for _, c := range cur.Workspaces {
-				if c.Name == ws[i].Name && !taken[c.ID] && jsonEqual(c.Layout, ws[i].Layout) && reflect.DeepEqual(normPanels(c.Panels), normPanels(ws[i].Panels)) {
+				// Same shape (a new theme is fine): keep the id and the person's arrangement on every device.
+				if c.Name == ws[i].Name && !taken[c.ID] && jsonEqual(c.Layout, ws[i].Layout) && jsonEqual(c.Adapt, ws[i].Adapt) && reflect.DeepEqual(normPanels(c.Panels), normPanels(ws[i].Panels)) {
 					ws[i].ID = c.ID
 					taken[c.ID] = true
-					if l, ok := cur.Layouts[c.ID]; ok {
-						layouts[c.ID] = l
+					for k, l := range cur.Layouts {
+						if k == c.ID || strings.HasPrefix(k, c.ID+"@") {
+							layouts[k] = l
+						}
 					}
 					break
 				}
@@ -553,6 +638,27 @@ func (s *server) routesNextWorkspace(app *http.ServeMux) {
 	app.HandleFunc("POST /api/next/workspace/move", s.handleWorkspaceMove)
 	app.HandleFunc("GET /api/next/workspace/history", s.handleWorkspaceHistory)
 	app.HandleFunc("GET /api/next/workspace/v/{v}", s.handleWorkspaceVersion)
+	app.HandleFunc("POST /api/next/workspace/viewing", s.handleWorkspaceViewing)
+}
+
+// handleWorkspaceViewing records which workspace the person is looking at, and on what device.
+func (s *server) handleWorkspaceViewing(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name   string `json:"name"`
+		Device string `json:"device"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil || len(req.Name) > 40 {
+		httpErr(w, 400, `expected {"name": "...", "device": "..."}`)
+		return
+	}
+	if !slices.Contains(nextDevices, req.Device) {
+		req.Device = ""
+	}
+	st := s.workspaceStore()
+	st.mu.Lock()
+	st.viewing, st.viewingOn, st.viewingAt = req.Name, req.Device, time.Now()
+	st.mu.Unlock()
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *server) handleWorkspaceGet(w http.ResponseWriter, r *http.Request) {
@@ -683,7 +789,13 @@ func (s *server) handleWorkspaceGuest(w http.ResponseWriter, r *http.Request) {
 			for i := range d.Workspaces {
 				d.Workspaces[i].ID = ""
 			}
-			writeJSONResp(w, 200, map[string]any{"version": cur.Cursor, "entry": cur.Entry, "setup": d})
+			out := map[string]any{"version": cur.Cursor, "entry": cur.Entry, "setup": d}
+			st.mu.Lock()
+			if st.viewing != "" {
+				out["viewing"] = map[string]any{"workspace": st.viewing, "device": st.viewingOn, "since": st.viewingAt.UTC().Format(time.RFC3339)}
+			}
+			st.mu.Unlock()
+			writeJSONResp(w, 200, out)
 		}
 	case "POST":
 		if kind != "lead" {

@@ -13,28 +13,27 @@ import { registry } from "../render/registry";
 import { addPanel, getApp, removePanel, saveLayout, useApp } from "../app/store";
 import { Button, Empty } from "../ds/components";
 import { toDockview } from "./layout";
-import type { WorkspaceDef } from "./setup";
+import { forDevice, type Device, type WorkspaceDef } from "./setup";
 import { PanelContext } from "./panelContext";
+import { useAreaTheme } from "./workspaceTheme";
+import { useDevice } from "../app/device";
 
 /** One panel's content: its spec, rendered with the catalog's registry. */
 function SpecPanel({ params }: IDockviewPanelProps<{ panelId: string; workspaceId: string }>) {
-  const def = useApp((s) => s.workspaces.find((w) => w.id === params.workspaceId)?.panels[params.panelId]);
-  const vars = useApp((s) => s.theme); // re-render on theme change so popouts pick it up
-  const style = useMemo(() => {
-    // Popped-out windows have their own document; carry the theme variables with the panel.
-    const root = document.documentElement.style;
-    const out: Record<string, string> = {};
-    for (let i = 0; i < root.length; i++) { const k = root[i]; if (k.startsWith("--")) out[k] = root.getPropertyValue(k); }
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vars]);
+  const device = useDevice().device;
+  const ws = useApp((s) => s.workspaces.find((w) => w.id === params.workspaceId));
+  const panels = useMemo(() => (ws ? forDevice(ws, device).panels : {}), [ws, device]);
+  const def = panels[params.panelId];
+  // Popped-out windows have their own document; carry the workspace's theme variables with the panel.
+  const area = useAreaTheme();
+  const style = area?.vars;
   const revealAt = useApp((s) => s.revealAt ?? 0);
-  const order = useApp((s) => Object.keys(s.workspaces.find((w) => w.id === params.workspaceId)?.panels ?? {}).indexOf(params.panelId));
+  const order = Object.keys(panels).indexOf(params.panelId);
+  const fresh = Date.now() - revealAt < 2500;
   const place = useMemo(() => ({ workspaceId: params.workspaceId, panelId: params.panelId }), [params.workspaceId, params.panelId]);
   if (!def) return <Empty>This panel's block is gone.</Empty>;
-  const fresh = Date.now() - revealAt < 2500;
   return (
-    <div className="panel-body" style={{ ...style, ["--i" as string]: Math.max(0, order) }} data-reveal={fresh || undefined}>
+    <div className="panel-body" style={{ ...style, ["--i" as string]: Math.max(0, order) }} data-mode={area?.mode} data-reveal={fresh || undefined}>
       <PanelContext.Provider value={place}>
         <Renderer spec={def.spec} registry={registry} fallback={({ element }) => <Empty>Unknown block “{element.type}”</Empty>} />
       </PanelContext.Provider>
@@ -58,7 +57,9 @@ function HeaderActions({ group, containerApi }: IDockviewHeaderActionsProps) {
 
 /** A tab: the panel's icon and title, a live status dot for conversation panels, and close. */
 function Tab({ api, params }: IDockviewPanelHeaderProps<{ panelId: string; workspaceId: string }>) {
-  const def = useApp((s) => s.workspaces.find((w) => w.id === params.workspaceId)?.panels[params.panelId]);
+  const device = useDevice().device;
+  const ws = useApp((s) => s.workspaces.find((w) => w.id === params.workspaceId));
+  const def = ws ? forDevice(ws, device).panels[params.panelId] : undefined;
   const root = def?.spec.elements[def.spec.root];
   const follows = root?.type === "Chat" || root?.type === "ThreadInfo";
   const selected = useStateValue<string | null>("/selection/thread");
@@ -79,19 +80,28 @@ const components = { spec: SpecPanel };
 const tabComponents = { rux: Tab };
 const theme = { name: "rux", className: "dockview-theme-rux" };
 
-export function Workspace({ ws, onApi }: { ws: WorkspaceDef; onApi?: (api: DockviewApi | null) => void }) {
+/** Where a workspace's arrangement on a device is saved: desktop keeps the plain id. */
+export const layoutKey = (wsId: string, device: Device) => (device === "desktop" ? wsId : `${wsId}@${device}`);
+
+export function Workspace({ ws: base, device, onApi }: { ws: WorkspaceDef; device: Device; onApi?: (api: DockviewApi | null) => void }) {
   const api = useRef<DockviewApi | null>(null);
-  const gap = useApp((s) => s.theme.shape?.gap ?? 4);
+  const area = useAreaTheme();
+  const gap = area?.spec.shape?.gap ?? 4;
+  // The design for this screen: its layout and panels stand in for the base ones.
+  const ws = useMemo(() => { const v = forDevice(base, device); return { ...base, layout: v.layout, panels: v.panels }; }, [base, device]);
+  const key = layoutKey(ws.id, device);
 
   const onReady = (e: DockviewReadyEvent) => {
     api.current = e.api;
     onApi?.(e.api);
-    const saved = getApp().layouts[ws.id];
+    const saved = getApp().layouts[key];
     try {
       e.api.fromJSON(saved ?? toDockview(ws));
     } catch {
       e.api.fromJSON(toDockview(ws));
     }
+    // A saved arrangement can hold panels this design no longer has.
+    for (const p of [...e.api.panels]) if (!ws.panels[p.id]) p.api.close();
     // Every panel needs to know its workspace, including ones from a saved layout.
     for (const p of e.api.panels) p.api.updateParameters({ panelId: (p.params as { panelId?: string })?.panelId ?? p.id, workspaceId: ws.id });
     // Panels the layout lost (or never had) still show, as tabs.
@@ -99,10 +109,10 @@ export function Workspace({ ws, onApi }: { ws: WorkspaceDef; onApi?: (api: Dockv
       if (!e.api.getPanel(pid)) e.api.addPanel({ id: pid, component: "spec", title: ws.panels[pid].title, params: { panelId: pid, workspaceId: ws.id } });
     }
     let t: number | undefined;
-    e.api.onDidLayoutChange(() => { clearTimeout(t); t = window.setTimeout(() => saveLayout(ws.id, e.api.toJSON()), 300); });
+    e.api.onDidLayoutChange(() => { clearTimeout(t); t = window.setTimeout(() => saveLayout(key, e.api.toJSON()), 300); });
     e.api.onDidRemovePanel((p) => {
       // A panel closed by the person goes from the workspace too (not when moving to a popout).
-      setTimeout(() => { if (!e.api.getPanel(p.id)) removePanel(ws.id, p.id); }, 0);
+      setTimeout(() => { if (!e.api.getPanel(p.id)) removePanel(ws.id, p.id, device); }, 0);
     });
   };
 
@@ -135,7 +145,7 @@ export function Workspace({ ws, onApi }: { ws: WorkspaceDef; onApi?: (api: Dockv
 }
 
 /** Open a block in a new panel of the active workspace. */
-export function openBlockIn(ws: WorkspaceDef, block: string, title?: string, props?: Record<string, unknown>) {
+export function openBlockIn(ws: WorkspaceDef, block: string, title?: string, props?: Record<string, unknown>, device?: Device) {
   const id = `${block.toLowerCase()}-${Math.random().toString(36).slice(2, 6)}`;
-  addPanel(ws.id, id, { title: title ?? block.replace(/([a-z])([A-Z])/g, "$1 $2"), spec: { root: "b", elements: { b: { type: block, props: props ?? {} } } } as WorkspaceDef["panels"][string]["spec"] });
+  addPanel(ws.id, id, { title: title ?? block.replace(/([a-z])([A-Z])/g, "$1 $2"), spec: { root: "b", elements: { b: { type: block, props: props ?? {} } } } as WorkspaceDef["panels"][string]["spec"] }, device);
 }

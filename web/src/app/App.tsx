@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DockviewApi } from "dockview-react";
 import { ActionProvider, Renderer, StateProvider, VisibilityProvider } from "@json-render/react";
-import { applyTheme, resolveTheme } from "../ds/theme";
+import { applyTheme, DEVICE_THEME, mergeTheme, resolveTheme } from "../ds/theme";
 import { useRootSizeClass } from "../ds/sizeClass";
 import { Button, Spinner } from "../ds/components";
 import { Icon } from "../ds/icons";
@@ -12,8 +12,10 @@ import { registry, handlers } from "../render/registry";
 import { setShellHandlers } from "../render/actions";
 import { CommandBar } from "../shell/CommandBar";
 import { Onboarding } from "../shell/Onboarding";
-import { layoutPanels } from "../shell/setup";
-import { openBlockIn, Workspace } from "../shell/Workspace";
+import { forDevice, layoutPanels, type Device } from "../shell/setup";
+import { layoutKey, openBlockIn, Workspace } from "../shell/Workspace";
+import { ThemedArea } from "../shell/workspaceTheme";
+import { getDevice, previewDevice, useDevice } from "./device";
 import { PanelContext } from "../shell/panelContext";
 import { dismissRun, runAgent, useAgentRun } from "./agentRun";
 import { startLiveSampler, useThreads } from "./api";
@@ -25,29 +27,32 @@ function useMedia(q: string) {
   return m;
 }
 
-function useThemeEffect() {
+/** The app theme styles the top bar and is every workspace's default; TVs get bigger type. */
+function useThemeEffect(device: Device) {
   const theme = useApp((s) => s.theme);
   const more = useMedia("(prefers-contrast: more)");
   const prefersDark = useMedia("(prefers-color-scheme: dark)");
   useRootSizeClass();
-  useEffect(() => { applyTheme(resolveTheme(theme, { moreContrast: more, prefersDark })); }, [theme, more, prefersDark]);
+  useEffect(() => { applyTheme(resolveTheme(mergeTheme(theme, DEVICE_THEME[device]), { moreContrast: more, prefersDark })); }, [theme, more, device, prefersDark]);
 }
 
 function RunToast() {
   const run = useAgentRun();
+  const activeName = useApp((s) => (s.workspaces.find((w) => w.id === s.active) ?? s.workspaces[0])?.name);
   if (run.status === "idle") return null;
   const busy = run.status === "composing" || run.status === "repairing";
   return (
     <div className="toast" role="status" aria-live="polite" data-tone={run.status === "error" ? "danger" : undefined}>
       {busy ? <Spinner label="" /> : <Icon name={run.status === "error" ? "close" : "sparkle"} width={18} height={18} />}
       <div className="toast-body">
-        <strong>{busy ? (run.status === "repairing" ? "Fixing the agent's answer…" : "Composing your interface…") : run.status === "error" ? "The agent couldn't do that" : "Interface updated"}</strong>
+        <strong>{busy ? (run.status === "repairing" ? "Fixing the agent's answer…" : "Composing your interface…") : run.status === "error" ? "The agent couldn't do that"
+          : run.scope === "bar" ? "Top bar updated" : run.scope === "workspace" ? `${activeName ?? "Workspace"} updated` : "Interface updated"}</strong>
         <span>{busy ? run.prompt : run.status === "error" ? run.error : run.summary}</span>
         {run.status === "done" && run.problems.length > 0 && <details><summary>{run.problems.length} thing(s) fixed up</summary><ul>{run.problems.map((p, i) => <li key={i}>{p}</li>)}</ul></details>}
       </div>
       {!busy && (<>
         {run.status === "done" && <Button size="sm" variant="ghost" icon="undo" onPress={() => { undo(); dismissRun(); }}>Undo</Button>}
-        {run.status === "error" && run.prompt && <Button size="sm" onPress={() => runAgent(run.prompt!)}>Retry</Button>}
+        {run.status === "error" && run.prompt && <Button size="sm" onPress={() => runAgent(run.prompt!, { scope: run.choice })}>Retry</Button>}
         <Button size="sm" variant="ghost" icon="close" label="Dismiss" onPress={dismissRun} />
       </>)}
     </div>
@@ -104,38 +109,57 @@ function LiveChip({ onPress }: { onPress: () => void }) {
   );
 }
 
+/** Phones: the workspace's phone design (or its panels in layout order) as a tab bar. */
 function MobileWorkspace() {
-  const ws = useApp((s) => s.workspaces.find((w) => w.id === s.active) ?? s.workspaces[0]);
+  const base = useApp((s) => s.workspaces.find((w) => w.id === s.active) ?? s.workspaces[0]);
+  const view = useMemo(() => (base ? forDevice(base, "phone") : null), [base]);
   const [tab, setTab] = useState<string | null>(null);
-  const order = useMemo(() => (ws ? [...new Set([...layoutPanels(ws.layout), ...Object.keys(ws.panels)])].filter((p) => ws.panels[p]) : []), [ws]);
+  const panels = view?.panels ?? {};
+  const order = useMemo(() => (view ? [...new Set([...layoutPanels(view.layout), ...Object.keys(view.panels)])].filter((p) => view.panels[p]) : []), [view]);
   const current = tab && order.includes(tab) ? tab : order[0];
   // Picking a thread on the list tab jumps to the conversation, as you'd expect on a phone.
   useEffect(() => uiState.subscribe(() => {
-    const chat = order.find((p) => ws?.panels[p].spec.elements[ws.panels[p].spec.root]?.type === "Chat");
+    const chat = order.find((p) => panels[p].spec.elements[panels[p].spec.root]?.type === "Chat");
     if (chat && uiState.get("/selection/thread")) setTab(chat);
-  }), [order, ws]);
-  if (!ws || !current) return null;
-  const def = ws.panels[current];
+  }), [order, panels]);
+  if (!base || !current) return null;
+  const def = panels[current];
   return (
-    <div className="mobile">
+    <ThemedArea ws={base} device="phone" as="div" className="mobile">
       <main className="mobile-content" id="main" aria-label={def.title}>
         <div className="panel-body">
-          <PanelContext.Provider value={{ workspaceId: ws.id, panelId: current }}><Renderer key={current} spec={def.spec} registry={registry} /></PanelContext.Provider>
+          <PanelContext.Provider value={{ workspaceId: base.id, panelId: current }}><Renderer key={current} spec={def.spec} registry={registry} /></PanelContext.Provider>
         </div>
       </main>
-      <nav className="tabbar" aria-label={`${ws.name} panels`}>
-        {order.slice(0, 5).map((p) => (
-          <button key={p} type="button" aria-current={p === current ? "page" : undefined} onClick={() => setTab(p)}>
-            <Icon name={ws.panels[p].icon ?? "grid"} /><span>{ws.panels[p].title}</span>
-          </button>
-        ))}
-      </nav>
-    </div>
+      {order.length > 1 && (
+        <nav className="tabbar" aria-label={`${base.name} panels`}>
+          {order.slice(0, 5).map((p) => (
+            <button key={p} type="button" aria-current={p === current ? "page" : undefined} onClick={() => setTab(p)}>
+              <Icon name={panels[p].icon ?? "grid"} /><span>{panels[p].title}</span>
+            </button>
+          ))}
+        </nav>
+      )}
+    </ThemedArea>
+  );
+}
+
+const DEVICE_NAMES: Record<Device, string> = { phone: "phone", tablet: "tablet", desktop: "desktop", tv: "TV" };
+
+/** While previewing another device, say so, with a way back. */
+function PreviewChip() {
+  const d = useDevice();
+  if (!d.preview) return null;
+  return (
+    <button type="button" className="preview-chip" onClick={() => previewDevice(null)} aria-label={`Previewing the ${DEVICE_NAMES[d.preview]} design. Stop previewing.`}>
+      Previewing {DEVICE_NAMES[d.preview]} <Icon name="close" width={14} height={14} />
+    </button>
   );
 }
 
 export function App() {
-  useThemeEffect();
+  const device = useDevice().device;
+  useThemeEffect(device);
   useEffect(startLiveSampler, []);
   useEffect(startWorkspaceSync, []);
   const docRev = useApp((s) => s.docRev);
@@ -144,13 +168,13 @@ export function App() {
   const active = useApp((s) => s.workspaces.find((w) => w.id === s.active) ?? s.workspaces[0]);
   const [cmd, setCmd] = useState(false);
   const [setup, setSetup] = useState(false);
-  const narrow = useMedia("(max-width: 720px)");
+  const narrow = device === "phone";
   const dock = useRef<DockviewApi | null>(null);
   const actionHandlers = useMemo(() => handlers(() => undefined, () => uiState.getSnapshot()), []);
 
   const openBlock = useCallback((block: string, title?: string, props?: Record<string, unknown>) => {
     const ws = getApp().workspaces.find((w) => w.id === getApp().active) ?? getApp().workspaces[0];
-    if (ws) openBlockIn(ws, block, title, props);
+    if (ws) openBlockIn(ws, block, title, props, getDevice().device);
   }, []);
   useEffect(() => setShellHandlers({ openBlock, askAgent: (p) => runAgent(p) }), [openBlock]);
 
@@ -170,10 +194,17 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // Tell the authority which workspace is on screen (and on what device), so the lead changes that one by default.
+  useEffect(() => {
+    if (!active?.name) return;
+    const t = setTimeout(() => fetch("/api/next/workspace/viewing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: active.name, device }) }).catch(() => undefined), 400);
+    return () => clearTimeout(t);
+  }, [active?.name, device]);
+
   const resetLayout = useCallback(() => {
     const id = getApp().active;
     if (!id) return;
-    setApp((s) => ({ layouts: { ...s.layouts, [id]: undefined }, workspaces: [...s.workspaces] }));
+    setApp((s) => ({ layouts: { ...s.layouts, [layoutKey(id, getDevice().device)]: undefined }, workspaces: [...s.workspaces] }));
     setWsKey((k) => k + 1);
     commit("Reset the layout", { delay: 800 });
   }, []);
@@ -200,6 +231,7 @@ export function App() {
                     <button key={w.id} type="button" className="ws-tab" aria-current={w.id === active?.id ? "page" : undefined} onClick={() => setApp({ active: w.id })}>{w.name}</button>
                   ))}
                 </nav>
+                <PreviewChip />
                 <LiveChip onPress={() => openBlock("AgentMap", "Agent map")} />
                 <button type="button" className="ask" onClick={() => setCmd(true)} aria-keyshortcuts="Meta+K Control+K">
                   <Icon name="sparkle" width={16} height={16} /><span>{narrow ? "Ask or search" : "Ask the agent or search…"}</span>{!narrow && <kbd className="ds-kbd">⌘K</kbd>}
@@ -210,9 +242,9 @@ export function App() {
                 <Button size="sm" variant="ghost" icon="plus" label="Add a block" onPress={() => setCmd(true)} />
               </header>
               {narrow ? <MobileWorkspace /> : active && (
-                <main className="ws-main" id="main" aria-label={active.name}>
-                  <Workspace key={active.id + ":" + wsKey + ":" + docRev} ws={active} onApi={onApi} />
-                </main>
+                <ThemedArea ws={active} device={device} className="ws-main" id="main" aria-label={active.name}>
+                  <Workspace key={active.id + ":" + wsKey + ":" + docRev + ":" + device} ws={active} device={device} onApi={onApi} />
+                </ThemedArea>
               )}
             </div>
           )}

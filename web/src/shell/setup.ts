@@ -32,21 +32,71 @@ export const panelSchema = z.object({
   spec: z.object({ root: z.string(), elements: z.record(z.string(), elementSchema) }),
 });
 
+/** The kinds of screen a workspace can adapt to. */
+export const DEVICES = ["phone", "tablet", "desktop", "tv"] as const;
+export type Device = (typeof DEVICES)[number];
+
+/** A workspace's design for one kind of screen: its own layout, extra or replacement panels, theme tweaks. */
+export const variantSchema = z.object({
+  layout: layoutNode.optional(),
+  panels: z.record(z.string(), panelSchema).optional(),
+  theme: themeSpecSchema.optional(),
+});
+
 export const workspaceSchema = z.object({
   name: z.string().min(1).max(40),
   layout: layoutNode,
   panels: z.record(z.string(), panelSchema),
+  theme: themeSpecSchema.optional(),
+  adapt: z.object({ phone: variantSchema, tablet: variantSchema, desktop: variantSchema, tv: variantSchema }).partial().optional(),
 });
+
+/** What an agent's change applies to: the workspace on screen (the default), every workspace, or only the top bar. */
+export const SCOPES = ["workspace", "all", "bar"] as const;
+export type Scope = (typeof SCOPES)[number];
 
 export const setupSchema = z.object({
   summary: z.string().max(400).optional(),
+  scope: z.enum(SCOPES).optional(),
   theme: themeSpecSchema.optional(),
-  workspaces: z.array(workspaceSchema).min(1).max(8),
+  workspaces: z.array(workspaceSchema).max(8), // empty only for a top-bar change (parseSetup checks)
 });
 
 export type PanelDef = { title: string; icon?: string; spec: Spec };
-export type WorkspaceDef = { id: string; name: string; layout: LayoutNode; panels: Record<string, PanelDef> };
-export type Setup = { summary?: string; theme?: ThemeSpec; workspaces: Omit<WorkspaceDef, "id">[] };
+export type Variant = { layout?: LayoutNode; panels?: Record<string, PanelDef>; theme?: ThemeSpec };
+export type WorkspaceDef = {
+  id: string; name: string; layout: LayoutNode; panels: Record<string, PanelDef>;
+  /** This workspace's own look, over the app theme (which also styles the top bar). */
+  theme?: ThemeSpec;
+  /** Designs for particular screens; a screen without one uses the base layout and panels. */
+  adapt?: Partial<Record<Device, Variant>>;
+};
+export type Setup = { summary?: string; theme?: ThemeSpec; scope?: Scope; workspaces: Omit<WorkspaceDef, "id">[] };
+
+/**
+ * What a workspace shows on a device: the variant's layout (or the base one) and its panels. A
+ * variant with its own layout shows only the panels that layout names; variant panels replace
+ * base panels of the same id.
+ */
+export function forDevice(ws: WorkspaceDef, device: Device): { layout: LayoutNode; panels: Record<string, PanelDef>; theme?: ThemeSpec; adapted: boolean } {
+  const v = ws.adapt?.[device];
+  if (!v) return { layout: ws.layout, panels: ws.panels, adapted: false };
+  const all = { ...ws.panels, ...(v.panels ?? {}) };
+  if (!v.layout) return { layout: ws.layout, panels: all, theme: v.theme, adapted: true };
+  const panels: Record<string, PanelDef> = {};
+  for (const id of layoutPanels(v.layout)) if (all[id]) panels[id] = all[id];
+  return { layout: v.layout, panels, theme: v.theme, adapted: true };
+}
+
+/** A layout without one panel (null when nothing is left). */
+export function dropFromLayout(n: LayoutNode, id: string): LayoutNode | null {
+  if (typeof n === "string") return n === id ? null : n;
+  if ("tabs" in n) { const tabs = n.tabs.filter((t) => t !== id); return tabs.length ? { tabs } : null; }
+  const keep = n.children.map((c, i) => [dropFromLayout(c, id), n.sizes?.[i]] as const).filter(([c]) => c !== null);
+  if (!keep.length) return null;
+  if (keep.length === 1) return keep[0][0];
+  return { split: n.split, children: keep.map(([c]) => c!), ...(n.sizes ? { sizes: keep.map(([, sz]) => sz ?? 100 / keep.length) } : {}) };
+}
 
 /** Every panel id a layout mentions, in reading order. */
 export function layoutPanels(n: LayoutNode): string[] {

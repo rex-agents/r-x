@@ -3,7 +3,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { agentBusy, runAgent, useAgentRun } from "../app/agentRun";
-import { setTheme, undo, useApp } from "../app/store";
+import { setAppTheme, setWorkspaceTheme, undo, useApp } from "../app/store";
+import { usePanelPlace } from "../shell/panelContext";
+import { useDevice } from "../app/device";
+import { effectiveTheme } from "../shell/workspaceTheme";
 import {
   Badge, Button, Card, Divider, Eyebrow, Grid, Heading, List, Meter, Metric, Row, Select, Slider,
   Spinner, Stack, Switch, Tabs, TextBlock, TextField,
@@ -11,7 +14,7 @@ import {
 import { FONTS } from "../ds/fonts";
 import { SplitPane, SplitView } from "../ds/splitview";
 import type { SplitSaved } from "../ds/splitModel";
-import { resolveTheme, THEME_PRESETS, type ThemeSpec } from "../ds/theme";
+import { mergeTheme, resolveTheme, THEME_PRESETS, type ThemeSpec } from "../ds/theme";
 
 function useMoreContrast() {
   const q = "(prefers-contrast: more)";
@@ -35,10 +38,20 @@ function ColorField({ label, value, fallback, onChange }: { label: string; value
 }
 
 export function ThemeStudio() {
-  const theme = useApp((s) => s.theme);
+  // By default the studio styles the workspace it's in; the whole app (top bar and every
+  // workspace) has to be chosen.
+  const place = usePanelPlace();
+  const ws = useApp((s) => s.workspaces.find((w) => w.id === (place?.workspaceId ?? s.active)) ?? s.workspaces[0]);
+  const appTheme = useApp((s) => s.theme);
+  const device = useDevice().device;
+  const [target, setTarget] = useState<"workspace" | "app">("workspace");
+  const onWs = target === "workspace" && !!ws;
+  const theme = useMemo(() => (onWs ? mergeTheme(appTheme, ws!.theme) : appTheme), [onWs, appTheme, ws]);
+  const shown = useMemo(() => (onWs ? effectiveTheme(appTheme, ws, device) : theme), [onWs, appTheme, ws, device, theme]);
   const more = useMoreContrast();
   const prefersDark = useMemo(() => matchMedia("(prefers-color-scheme: dark)").matches, []);
-  const resolved = useMemo(() => resolveTheme(theme, { moreContrast: more, prefersDark }), [theme, more, prefersDark]);
+  const resolved = useMemo(() => resolveTheme(shown, { moreContrast: more, prefersDark }), [shown, more, prefersDark]);
+  const setTheme = (t: ThemeSpec, record = false) => (onWs ? setWorkspaceTheme(ws!.id, t, record) : setAppTheme(t, record));
   const upd = (patch: (t: ThemeSpec) => ThemeSpec) => setTheme(patch(theme));
   const fonts = (role: "sans" | "display" | "mono") => FONTS.filter((f) => f.roles.includes(role)).map((f) => ({ id: f.family, label: f.family }));
   const failing = resolved.checks.filter((c) => c.ratio < c.min);
@@ -51,6 +64,12 @@ export function ThemeStudio() {
           <Button size="sm" variant="ghost" icon="undo" onPress={() => undo()}>Undo</Button>
         </Row>
       </Row>
+      <Stack gap={1.5}>
+        <Select label="Applies to" value={target} onChange={(v) => setTarget(v)}
+          options={[{ id: "workspace", label: ws ? `This workspace (${ws.name})` : "This workspace" }, { id: "app", label: "Whole app: top bar and every workspace" }]} />
+        {onWs && ws!.theme && <Row gap={2}><TextBlock size="sm" tone="muted">{ws!.name} has its own theme.</TextBlock><Button size="sm" variant="ghost" onPress={() => setWorkspaceTheme(ws!.id, undefined, true)}>Use the app theme</Button></Row>}
+        {!onWs && <TextBlock size="sm" tone="muted">Changes here replace the workspaces' own themes.</TextBlock>}
+      </Stack>
       <Select label="Start from a preset" value={"" as string} onChange={(k) => setTheme(THEME_PRESETS[k], true)}
         options={Object.entries(THEME_PRESETS).map(([id, t]) => ({ id, label: t.name ?? id }))} />
       <Tabs label="Theme settings" tabs={[

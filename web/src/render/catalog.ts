@@ -186,7 +186,10 @@ export const ACTIONS = {
     params: z.object({ block: z.string().describe("A block name from the catalog"), title: z.string().optional(), props: z.record(z.string(), z.unknown()).optional() }),
     description: "Open a block in a new panel in the current workspace.",
   },
-  applyThemePreset: { params: z.object({ preset: z.enum(Object.keys(THEME_PRESETS) as [string, ...string[]]) }), description: "Switch to a built-in theme." },
+  applyThemePreset: {
+    params: z.object({ preset: z.enum(Object.keys(THEME_PRESETS) as [string, ...string[]]), scope: z.enum(["workspace", "app"]).optional().describe("workspace (default) = the workspace on screen; app = the top bar and every workspace") }),
+    description: "Switch to a built-in theme: the workspace on screen by default, or the whole app.",
+  },
   askAgent: { params: z.object({ prompt: z.string() }), description: "Ask the UI agent to change the interface with this request." },
 } as const;
 

@@ -9,7 +9,7 @@ import { composeWithAgent } from "../app/api";
 import { FONTS } from "../ds/fonts";
 import { ICON_NAMES } from "../ds/icons";
 import { BLOCKS, describeCatalog } from "../render/catalog";
-import { layoutPanels, setupSchema, STARTERS, type LayoutNode, type Setup } from "./setup";
+import { DEVICES, layoutPanels, setupSchema, STARTERS, type LayoutNode, type Scope, type Setup, type Variant } from "./setup";
 
 export function systemPrompt(): string {
   const fonts = FONTS.map((f) => `- ${f.family} [${f.roles.join(", ")}]: ${f.note}`).join("\n");
@@ -20,9 +20,24 @@ The person describes the setup they want; you answer with ONE JSON object that d
 OUTPUT: a single JSON object, no prose, no code fences:
 {
   "summary": "one or two sentences, addressed to the person, describing what you built and why",
+  "scope": "workspace" | "all" | "bar",
   "theme": { ...ThemeSpec... },
-  "workspaces": [ { "name": "...", "layout": LayoutNode, "panels": { "<panelId>": { "title": "...", "icon": "<icon>", "spec": { "root": "<elementKey>", "elements": { "<elementKey>": { "type": "<Block>", "props": { ... }, "children": ["<elementKey>", ...] } } } } } } ]
+  "workspaces": [ { "name": "...", "layout": LayoutNode, "panels": { "<panelId>": { "title": "...", "icon": "<icon>", "spec": { "root": "<elementKey>", "elements": { "<elementKey>": { "type": "<Block>", "props": { ... }, "children": ["<elementKey>", ...] } } } } },
+                    "theme"?: { ...ThemeSpec, this workspace's own look... },
+                    "adapt"?: { "phone"?: Variant, "tablet"?: Variant, "desktop"?: Variant, "tv"?: Variant } } ]
 }
+
+SCOPE (what your answer changes; the person must ask explicitly for anything wider than one workspace):
+- "workspace" (THE DEFAULT): change only the workspace the person is looking at (named in the request). Return just that workspace in "workspaces", with its full content. Branding, colors, fonts and mood go in that workspace's own "theme" (or the top-level "theme", which then applies to this workspace only). The top bar and the other workspaces stay as they are. Adding a new workspace is fine here: return it alongside.
+- "all": only when they explicitly ask to change every workspace, the whole app or everything ("redesign all my workspaces", "make the whole app dark"). Return every workspace; the top-level "theme" becomes the app theme, and workspace themes you don't return are dropped.
+- "bar": only when they explicitly ask about the top bar / app chrome ("make the top bar purple"). Return the top-level "theme" for the bar and "workspaces": []; every workspace keeps its look.
+
+ADAPTIVE DESIGN (different designs for different screens; the app is responsive on its own, so only adapt when it helps or the person asks):
+The app knows which kind of screen it's on: "phone" (narrow, touch), "tablet" (touch, mid-size), "desktop" (mouse) or "tv" (big screen read from across the room, driven by a remote's arrow keys). A workspace's "adapt" gives a Variant for a screen: { "layout"?: LayoutNode, "panels"?: { "<panelId>": Panel }, "theme"?: ThemeSpec }.
+- "layout": that screen's own arrangement. It may use the workspace's panels and the variant's extra "panels"; only the panels it names show on that screen. Without it, the base layout is used (plus variant panels as tabs).
+- "panels": extra panels for that screen, or replacements for base panels with the same id (e.g. a compact ThreadList on phones).
+- "theme": tweaks on top of the workspace's theme for that screen only (e.g. bigger type and comfortable density on tv; tighter density on desktop).
+Good adaptations: phones show 2-4 essential panels as a tab bar in layout order (Chat first, a compact list second); tablets use 2 columns; TVs show a few large, glanceable panels (AgentMap, Pulse, HostCharts, Fleet) with type size 20 and no dense lists or editors; desktops can be dense. TVs already get bigger type by default.
 
 LAYOUT (tiling, like an IDE; people can drag, split, float and pop out panels afterwards):
 LayoutNode is one of:
@@ -61,7 +76,7 @@ GOOD UX RULES (follow them; they make the result feel designed):
 4. Keep a clear hierarchy: one Heading level 2 per composed panel, sections at level 3. Don't skip levels.
 5. Prefer the live blocks over static text; static content should be short and useful (a welcome Callout, quick-action Buttons).
 6. Pick a theme that matches the request's mood: fonts, radius, density and motion should agree with each other. Accessibility asks (low vision, phone use) mean size 17+, comfortable density, Atkinson Hyperlegible Next and high-contrast colors.
-7. When the person asks for a change to their current interface, return the full updated JSON, keeping what they didn't ask to change.
+7. When the person asks for a change to their current interface, return the full updated content of what's in scope (see SCOPE), keeping what they didn't ask to change.
 8. Make it feel alive: unless they ask for something minimal, include an AgentMap (the tree view) somewhere, and a dashboard workspace mixing Pulse, ActivityChart, ProjectActivity, HostCharts and SubscriptionUsage. Live data beats static text.
 9. Charts need room: give a chart panel at least a third of a column; never squeeze more than 3 charts into one panel.
 10. For coding, an IDE workspace: FileExplorer (narrow, left), CodeEditor (largest), Terminal below the editor; a Chat tab nearby. Access is the place to open terminals or files for any host or agent.
@@ -141,6 +156,22 @@ export function parseSetup(text: string): ComposeResult {
       if (s) panels[pid] = { title: p.title, icon: p.icon, spec: s };
     }
     const have = new Set(Object.keys(panels));
+    // Device designs: repair their panels and layouts the same way, against base + variant panels.
+    let adapt: Partial<Record<(typeof DEVICES)[number], Variant>> | undefined;
+    for (const d of DEVICES) {
+      const v = w.adapt?.[d];
+      if (!v) continue;
+      const vp: NonNullable<Variant["panels"]> = {};
+      for (const [pid, p] of Object.entries(v.panels ?? {})) {
+        const sp = repairSpec(p.spec as Spec, `${w.name} › ${d} › ${p.title}`, problems);
+        if (sp) vp[pid] = { title: p.title, icon: p.icon, spec: sp };
+      }
+      const vhave = new Set([...have, ...Object.keys(vp)]);
+      const vl = v.layout ? repairLayout(v.layout, vhave) : null;
+      if (v.layout && !vl) problems.push(`${w.name} › ${d}: its layout named no panels that exist; used the base layout`);
+      const out: Variant = { ...(vl ? { layout: vl } : {}), ...(Object.keys(vp).length ? { panels: vp } : {}), ...(v.theme ? { theme: v.theme } : {}) };
+      if (Object.keys(out).length) (adapt ??= {})[d] = out;
+    }
     let layout = repairLayout(w.layout, have);
     const placed = new Set(layout ? layoutPanels(layout) : []);
     const missing = [...have].filter((p) => !placed.has(p));
@@ -148,19 +179,32 @@ export function parseSetup(text: string): ComposeResult {
       problems.push(`${w.name}: ${missing.length} panel(s) weren't in the layout; added them as tabs`);
       layout = layout ? { split: "row", children: [layout, { tabs: missing }] } : { tabs: missing };
     }
-    if (layout && have.size) workspaces.push({ name: w.name, layout, panels });
+    if (layout && have.size) workspaces.push({ name: w.name, layout, panels, ...(w.theme ? { theme: w.theme } : {}), ...(adapt ? { adapt } : {}) });
     else problems.push(`${w.name}: nothing valid left; skipped it`);
   }
-  if (!workspaces.length) throw new Error("None of the workspaces had valid panels.\n" + problems.slice(0, 6).join("\n"));
-  return { setup: { summary: parsed.data.summary, theme: parsed.data.theme, workspaces }, problems };
+  const scope = parsed.data.scope;
+  if (!workspaces.length && !(scope === "bar" && parsed.data.theme)) throw new Error("None of the workspaces had valid panels.\n" + problems.slice(0, 6).join("\n"));
+  return { setup: { summary: parsed.data.summary, theme: parsed.data.theme, scope, workspaces }, problems };
+}
+
+export type ScopeChoice = Scope | "auto";
+
+/** The request as the agent reads it: the current interface, the workspace on screen, and the scope. */
+export function composePrompt(prompt: string, current: Setup | undefined, active: string | undefined, scope: ScopeChoice): string {
+  if (!current) return `The person's request: ${prompt}`;
+  const where = active ? `The person is looking at the workspace "${active}".` : "";
+  const rule = scope === "auto"
+    ? `Decide the scope from their words: "workspace" (only "${active ?? "the current workspace"}") unless they explicitly ask for every workspace / the whole app ("all") or for the top bar ("bar").`
+    : scope === "workspace" ? `They chose the scope "workspace": change only "${active}" (adding a new workspace is fine). Set "scope": "workspace".`
+    : scope === "all" ? `They chose the scope "all": you may change every workspace and the app theme. Set "scope": "all".`
+    : `They chose the scope "bar": change only the top bar's theme. Set "scope": "bar" and "workspaces": [].`;
+  return `The person's current interface:\n${JSON.stringify(current)}\n\n${where}\n${rule}\n\nTheir request: ${prompt}`;
 }
 
 /** Ask the agent for a setup, with one retry that shows it its own errors. */
-export async function compose(opts: { agent: string; prompt: string; current?: Setup; onPhase?: (p: string) => void }): Promise<ComposeResult> {
+export async function compose(opts: { agent: string; prompt: string; current?: Setup; active?: string; scope?: ScopeChoice; onPhase?: (p: string) => void }): Promise<ComposeResult> {
   const system = systemPrompt();
-  const base = opts.current
-    ? `The person's current interface:\n${JSON.stringify(opts.current)}\n\nTheir request: ${opts.prompt}`
-    : `The person's request: ${opts.prompt}`;
+  const base = composePrompt(opts.prompt, opts.current, opts.active, opts.scope ?? "auto");
   opts.onPhase?.("composing");
   const first = await composeWithAgent({ agent: opts.agent, system, prompt: base });
   try {
