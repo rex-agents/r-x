@@ -218,7 +218,23 @@ func (m *Model) fetchDesign() tea.Cmd {
 
 // Init starts the polls.
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(m.fetchDoc(), m.fetchData(), tick("ws", 2*time.Second), tick("data", 3*time.Second), tick("chat", 1500*time.Millisecond), tick("insights", 500*time.Millisecond), m.initHooks())
+	return tea.Batch(m.fetchDoc(), m.fetchData(), tick("ws", 2*time.Second), tick("data", 3*time.Second), tick("chat", 1500*time.Millisecond), tick("insights", 500*time.Millisecond), m.initHooks(), m.checkAuthority())
+}
+
+// checkAuthority warns when the authority is older than tui-next (it has no design chat).
+func (m *Model) checkAuthority() tea.Cmd {
+	if m.file != "" {
+		return nil
+	}
+	return func() tea.Msg {
+		var out any
+		if err := m.api.GetJSON("/api/next/design", &out); err != nil {
+			if old := ErrOldAuthority(err); old != err {
+				return flashMsg(old.Error())
+			}
+		}
+		return nil
+	}
 }
 
 func (m *Model) initHooks() tea.Cmd {
@@ -361,14 +377,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case designStarted:
 		m.sending = false
 		if msg.err != nil {
-			m.panelErr = errText(msg.err)
+			m.panelErr = errText(ErrOldAuthority(msg.err))
+			m.conv.Status = "idle"
 			return m, nil
 		}
 		m.convID, m.conv.Status = msg.id, "composing"
 		return m, tea.Batch(m.fetchDesign(), tick("design", 1200*time.Millisecond))
 	case designMsg:
 		if msg.err != nil {
-			m.panelErr = errText(msg.err)
+			m.panelErr = errText(ErrOldAuthority(msg.err))
 			return m, nil
 		}
 		was := m.conv.Status

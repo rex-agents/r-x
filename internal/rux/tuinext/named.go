@@ -150,3 +150,67 @@ func missingWorkspace(name string) wsspec.Workspace {
 		"t": {Type: "Text", Props: map[string]any{"text": "rux tui-next --list shows the workspaces. Or press ctrl+e and describe it: the composer makes **" + name + "** for you.", "tone": "muted"}},
 	}}}}}
 }
+
+// ErrOldAuthority explains a 404/405 from an endpoint tui-next needs: the authority running is
+// an older build (a POST to a path it doesn't know falls through to the web app's GET route).
+func ErrOldAuthority(err error) error {
+	if e, ok := err.(*authtui.APIError); ok && (strings.HasPrefix(e.Status, "404") || strings.HasPrefix(e.Status, "405")) {
+		return fmt.Errorf("the authority that's running is older than this rux: it has no %s (%s). Restart it with this build: rux authority stop, then rux authority start", e.Path, e.Status)
+	}
+	return err
+}
+
+// starter is a new workspace before anyone designs it: what it is, and how to design it.
+func starter(name string) wsspec.Workspace {
+	return wsspec.Workspace{Name: name, Layout: wsspec.Layout{Panel: "main"}, Panels: map[string]wsspec.Panel{"main": {Title: name, Icon: "sparkle", Spec: wsspec.Spec{Root: "s", Elements: map[string]wsspec.Element{
+		"s": {Type: "Stack", Props: map[string]any{"padding": 3.0, "gap": 3.0}, Children: []string{"h", "t", "a"}},
+		"h": {Type: "Heading", Props: map[string]any{"text": name}},
+		"t": {Type: "Text", Props: map[string]any{"text": "A new workspace. Press ctrl+e (or the field below) and describe what it should show: the composer builds it here.", "tone": "muted"}},
+		"a": {Type: "AskUI", Props: map[string]any{"placeholder": "Describe " + name + "…"}},
+	}}}}}
+}
+
+// Create adds a workspace called name to the authority's document, as a new version. With a
+// prompt the composer designs it (Create waits for it and returns its answer); without, it's
+// a starter to design later. It fails when a workspace has that name already.
+func Create(url, name, prompt string, cols, rows int) (string, error) {
+	c := authtui.NewClient(url)
+	st, err := c.Workspace(0)
+	if err != nil {
+		return "", err
+	}
+	d := termui.Default()
+	if st.Cursor != 0 && len(st.Doc) > 0 {
+		json.Unmarshal(st.Doc, &d)
+	}
+	if findWorkspace(d, name) >= 0 {
+		return "", fmt.Errorf("there's a workspace called %s already: open it with rux ws %s", name, name)
+	}
+	if strings.TrimSpace(prompt) == "" {
+		d.Workspaces = append(d.Workspaces, starter(name))
+		b, _ := json.Marshal(d)
+		if _, err := c.CommitWorkspace(b, "New workspace "+name); err != nil {
+			return "", err
+		}
+		return "Made " + name + ". Describe it with ctrl+e when it opens.", nil
+	}
+	id, err := c.Design("", prompt, name, authtui.DesignClient{Kind: "terminal", Cols: cols, Rows: rows})
+	if err != nil {
+		return "", ErrOldAuthority(err)
+	}
+	for start := time.Now(); time.Since(start) < 5*time.Minute; time.Sleep(time.Second) {
+		conv, err := c.DesignConversation(id)
+		if err != nil {
+			return "", ErrOldAuthority(err)
+		}
+		if conv.Status != "idle" || len(conv.Turns) == 0 {
+			continue
+		}
+		last := conv.Turns[len(conv.Turns)-1]
+		if last.Error != "" {
+			return "", errors.New(last.Error)
+		}
+		return last.Text, nil
+	}
+	return "", fmt.Errorf("the composer is still working on %s: rux ws %s opens it when it's done", name, name)
+}

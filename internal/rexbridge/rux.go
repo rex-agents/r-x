@@ -12,6 +12,7 @@ var RuxSpecs = map[string]Spec{
 	"tui":       {Title: "Rux: Open the Authority TUI"},
 	"--simple":  {Skip: true}, // rux_tui simple=true
 	"--next":    {Skip: true}, // preview: rux tui-next
+	"ws":        {Skip: true}, // preview: rux tui-next named workspaces
 	"--classic": {Skip: true}, // the classic TUI when RUX_TUI=next
 	"tui-next":  {Skip: true}, // preview until it reaches parity with the authority TUI
 	// rux parses these flags by hand, so they're declared here for the actions to pass them.
