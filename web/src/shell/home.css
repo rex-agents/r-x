@@ -1,26 +1,27 @@
 /* The homescreen (Home.tsx), after docs/design/agentic-os-homescreen Main / Light / Autocomplete.
-   Colors come from the theme; the few the theme has no token for are --home-* below, per mode.
-   The agent's mint is --agent when the shared signal tokens define it. */
+   Colors come from the theme. The void's art (grid, lines, halo, grain, tiles, pills) reads the
+   theme's --ambience-* tokens (ds/libraryTokens.ts, the theme's ambience dial); the rest of
+   --home-* below are per mode. The agent's mint is --agent when the shared signal tokens define it. */
 
 .home {
   --home-agent: var(--agent, #3ee0a0);
   --home-agent-ink: #052b1c;
   --home-agent-glow: 0 0 12px color-mix(in oklab, var(--home-agent) 60%, transparent);
-  --home-pill: color-mix(in oklab, var(--surface) 72%, transparent);
-  --home-chip-bg: color-mix(in oklab, var(--bg) 55%, transparent);
-  --home-ring: color-mix(in oklab, var(--accent) 38%, var(--border));
+  --home-pill: var(--ambience-pill);
+  --home-chip-bg: var(--ambience-chip-bg);
+  --home-ring: var(--ambience-ring);
   --home-rest: 0 12px 40px rgba(0, 0, 0, .45);
   --home-glow: 0 0 0 4px color-mix(in oklab, var(--accent) 10%, transparent), 0 12px 40px rgba(0, 0, 0, .5);
   --home-pop-shadow: 0 20px 60px rgba(0, 0, 0, .55);
-  --home-grid: color-mix(in oklab, var(--text) 10%, transparent);
-  --home-line: color-mix(in oklab, var(--text) 6%, transparent);
-  --home-line-strong: color-mix(in oklab, var(--text) 11%, transparent);
-  --home-halo: radial-gradient(closest-side, color-mix(in oklab, var(--home-agent) 9%, transparent), color-mix(in oklab, var(--accent) 4%, transparent) 55%, transparent);
-  --home-tile-bg: color-mix(in oklab, var(--surface) 85%, transparent);
-  --home-tile-shadow: 0 4px 18px rgba(0, 0, 0, .5);
-  --home-dim: color-mix(in oklab, var(--text) 45%, transparent);
-  --home-grain: .07; --home-blend: screen;
-  --home-cursor-shadow: drop-shadow(0 2px 6px rgba(0, 0, 0, .55));
+  --home-grid: var(--ambience-grid);
+  --home-line: var(--ambience-line);
+  --home-line-strong: var(--ambience-line-strong);
+  --home-halo: var(--ambience-halo);
+  --home-tile-bg: var(--ambience-tile-bg);
+  --home-tile-shadow: var(--ambience-tile-shadow);
+  --home-dim: var(--ambience-dim);
+  --home-grain: var(--ambience-grain); --home-blend: var(--ambience-blend);
+  --home-cursor-shadow: var(--ambience-cursor-shadow);
 
   position: relative; min-height: 100dvh; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box;
   background: var(--bg); color: var(--text); font-family: var(--font-sans);
@@ -29,19 +30,9 @@
   --home-agent: var(--agent, #1fc488);
   --home-agent-ink: #03261a;
   --home-agent-glow: 0 0 10px color-mix(in oklab, var(--home-agent) 45%, transparent);
-  --home-pill: color-mix(in oklab, var(--surface) 78%, transparent);
-  --home-chip-bg: color-mix(in oklab, var(--bg) 60%, transparent);
   --home-rest: 0 12px 40px rgba(17, 17, 19, .06);
   --home-glow: 0 0 0 4px color-mix(in oklab, var(--accent) 10%, transparent), 0 12px 40px rgba(17, 17, 19, .08);
   --home-pop-shadow: 0 20px 60px rgba(17, 17, 19, .12);
-  --home-grid: color-mix(in oklab, var(--text) 13%, transparent);
-  --home-line: color-mix(in oklab, var(--text) 8%, transparent);
-  --home-line-strong: color-mix(in oklab, var(--text) 14%, transparent);
-  --home-tile-bg: color-mix(in oklab, var(--surface) 90%, transparent);
-  --home-tile-shadow: 0 4px 14px rgba(17, 17, 19, .06);
-  --home-dim: color-mix(in oklab, var(--text) 35%, transparent);
-  --home-grain: .06; --home-blend: multiply;
-  --home-cursor-shadow: drop-shadow(0 2px 5px rgba(17, 17, 19, .18));
 }
 
 /* ---------- The void ---------- */
