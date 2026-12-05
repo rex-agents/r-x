@@ -20,6 +20,7 @@ import { SplitPaneBlock, SplitViewBlock } from "../blocks/split";
 import { AgentSession } from "../blocks/session";
 import * as Hig from "../blocks/hig";
 import * as Tv from "../blocks/tv";
+import { ThreadRecap } from "../blocks/recap";
 
 const n = <T,>(v: T | null | undefined) => (v === null ? undefined : v);
 
@@ -112,6 +113,8 @@ export const { registry, handlers } = defineRegistry(catalog, {
     TVButtonRow: (c) => <Tv.TVButtonRowBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Tv.TVButtonRowBlock>,
     TVAlert: (c) => <Tv.TVAlertBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Tv.TVAlertBlock>,
     TVHero: (c) => <Tv.TVHeroBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Tv.TVHeroBlock>,
+    // ----- The daily brief (blocks/recap.tsx) -----
+    ThreadRecap: ({ props }) => <ThreadRecap days={n(props.days)} project={n(props.project)} showFinished={n(props.showFinished)} />,
   },
   actions: blockActions,
 });

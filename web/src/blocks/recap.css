@@ -1,0 +1,33 @@
+/* ThreadRecap (recap.tsx): the daily brief, built from the HIG list (ds/hig.css). Only what the
+   brief adds: room between sections, the selected row, the running indicator, the "N more" row. */
+.recap { display: flex; flex-direction: column; gap: 22px; padding: 12px 0 20px; min-width: 0; height: 100%; overflow: auto; overscroll-behavior: contain; }
+.recap .hig-section-header { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recap-row { min-width: 0; }
+
+/* The selected thread (Chat and ThreadInfo show it): a tinted row, like an iPad split view's list. */
+.recap-row[data-selected] .hig-row[aria-current="true"] { background: color-mix(in srgb, var(--tint) 16%, transparent); }
+.recap-row[data-selected] .hig-row-title { font-weight: 600; }
+
+/* Working threads: the icon breathes. */
+.recap-row[data-running] .hig-row-icon { position: relative; }
+.recap-row[data-running] .hig-row-icon::after {
+  content: ""; position: absolute; inset: -3px; border-radius: 9px; border: 2px solid var(--tint);
+  opacity: 0; animation: recap-ring 1.8s ease-out infinite;
+}
+@keyframes recap-ring { 0% { opacity: .6; transform: scale(.85); } 100% { opacity: 0; transform: scale(1.15); } }
+@media (prefers-reduced-motion: reduce) { .recap-row[data-running] .hig-row-icon::after { animation: none; opacity: .5; transform: none; } }
+
+/* Trailing values: a PR number reads like one; problems take their tone. */
+.recap-row[data-state="failed"] .hig-row-value { color: var(--danger); }
+.recap-row[data-state="decision"] .hig-row-value, .recap-row[data-state="question"] .hig-row-value, .recap-row[data-state="stuck"] .hig-row-value { color: var(--warning); }
+/* The value is a short tag (a PR number or a status), so the title keeps the room. */
+.recap-row .hig-row-value { font-size: var(--ts-footnote); font-variant-numeric: tabular-nums; max-width: 30%; }
+.recap-row .hig-row { gap: 10px; }
+
+.recap-row[data-more] .hig-row-title { color: var(--tint); }
+.recap-row[data-empty] .hig-row-title { color: var(--label-secondary); }
+.recap-error { margin: 0 var(--margin, 16px); color: var(--danger); font: var(--ts-subheadline, 14px)/1.4 var(--font-sans); }
+
+/* Phones: a little less air between sections; TV: more. */
+[data-size-class="compact"] .recap, .recap:has([data-size-class="compact"]) { gap: 18px; }
+[data-size-class="tv"] .recap { gap: 32px; }

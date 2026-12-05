@@ -376,3 +376,19 @@ export function startLiveSampler() {
   overviewRes.subscribe(sample);
 }
 export const useLive = () => useSyncExternalStore((f) => { liveSubs.add(f); return () => liveSubs.delete(f); }, () => live);
+
+// ---------- The daily brief (ThreadRecap) ----------
+
+/** A thread as GET /api/threads?authority=all summarizes it: every authority of the pack. */
+export type PackThread = Thread & {
+  authority?: string; name?: string; needs_input?: boolean; last?: string;
+  decision?: { question?: string } | null; pr?: { pr?: number } | null; task_pr?: { pr?: number } | null;
+};
+export type DaysInfo = { tz: string; today: string };
+
+// The pack's threads change slower than this browser's own (polled every 4s above and merged over
+// these), and the authority's zone hardly ever: both are cheap, shared polls.
+const packThreadsRes = resource<PackThread[]>("/api/threads?authority=all", 10000);
+const daysInfoRes = resource<DaysInfo>("/api/days?limit=1", 300000);
+export const usePackThreads = () => useSyncExternalStore(packThreadsRes.subscribe, packThreadsRes.get);
+export const useDaysInfo = () => useSyncExternalStore(daysInfoRes.subscribe, daysInfoRes.get);

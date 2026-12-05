@@ -246,6 +246,7 @@ type thread struct {
 
 	upgradeTried bool                 // runner upgrade attempted this server run
 	lastText     string               // the latest assistant text, for wake-ups and summaries
+	lastSnip     string               // lastText as ThreadSummary.Last shows it (lastSnippet), made when lastText changes
 	outbox       []outItem            // user messages the runner hasn't acked; see outbox.go
 	queued       map[string]queuedMsg // user messages queued for the runner and not yet reported back, by id (runnerevents.go)
 	queuedSeq    uint64               // order of the entries in queued
@@ -1704,7 +1705,7 @@ func (t *thread) statusFromEventLocked(ev json.RawMessage) {
 		t.setStatusLocked("idle")
 	case "assistant":
 		if txt := assistantText(ev); txt != "" {
-			t.lastText = txt
+			t.lastText, t.lastSnip = txt, lastSnippet(txt)
 		}
 	}
 }

@@ -244,6 +244,27 @@ export const STARTERS: { id: string; name: string; description: string; setup: S
           },
         },
       }, {
+        // The daily brief: a live ThreadRecap sidebar drives the conversation and its details.
+        name: "Today",
+        layout: "today",
+        panels: {
+          today: {
+            title: "Today", icon: "calendar",
+            spec: spec({
+              type: "SplitView", props: { id: "today", label: "Daily brief, conversation and details" },
+              children: [
+                {
+                  type: "SplitPane",
+                  props: { title: "Today", width: 340, minWidth: 260, maxWidth: 460, actions: [{ icon: "plus", label: "New thread", action: { action: "openBlock", params: { block: "NewThread", title: "New thread" } } }] },
+                  children: [{ type: "ThreadRecap", props: { days: 2 } }],
+                },
+                { type: "SplitPane", props: { title: "Conversation" }, children: [{ type: "Chat", props: {} }] },
+                { type: "SplitPane", props: { title: "Details", width: 300, collapsed: true }, children: [{ type: "ThreadInfo", props: {} }] },
+              ],
+            }),
+          },
+        },
+      }, {
         name: "Map",
         layout: { split: "row", sizes: [62, 38], children: ["map", { split: "column", sizes: [62, 38], children: ["chat", "info"] }] },
         panels: {

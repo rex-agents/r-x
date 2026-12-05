@@ -9,7 +9,7 @@ export const COMPACT_MAX = 720;
 
 /** The device class (src/app/device.ts, the one detector) as a HIG size class. */
 export function sizeClassOfDevice(d: Device): SizeClass {
-  return d === "phone" ? "compact" : d === "tablet" ? "regular" : d;
+  return d === "phone" ? "compact" : d === "tablet" ? "regular" : d === "terminal" ? "desktop" : d; // the web never runs as a terminal
 }
 
 /** A container's class: compact when it's phone-narrow, else the device's class. */
