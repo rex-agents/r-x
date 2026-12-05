@@ -1,0 +1,47 @@
+/* Routes and their overlay layer (RouteView.tsx, Overlays.tsx). Modals reuse src/ds/hig.css. */
+
+.route-area { position: relative; display: flex; flex-direction: column; isolation: isolate; }
+.route-area > .route-surface { position: relative; z-index: 1; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.route-surface > .panel-body, .route-surface > .dockview-react, .route-surface > .workspace { flex: 1; min-height: 0; }
+.route-scene { background: transparent; }
+
+/* The backdrop: full-bleed art behind the route, never interactive. */
+.route-backdrop { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.route-backdrop + .route-surface .route-scene, .route-backdrop + .route-surface .panel-body { background: transparent; }
+
+/* Phones stack routes: a bar with Back over every route below "/". */
+.route-nav { flex: none; display: flex; align-items: center; gap: 4px; min-height: var(--bar, 44px); padding: 0 8px; border-bottom: 1px solid var(--separator, var(--border)); background: var(--bg); }
+.route-nav strong { flex: 1; text-align: center; margin-right: 44px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Dialogs size by intent: fit, wide, full. */
+.hig-modal.route-modal[data-kind="formSheet"][data-size="fit"] { height: auto; max-height: min(640px, 100%); width: min(460px, 100%); }
+.hig-modal.route-modal[data-kind="formSheet"][data-size="wide"] { width: min(720px, 100%); height: min(720px, 100%); }
+.hig-modal.route-modal[data-presentation="card"] { width: min(360px, 100%); height: auto; max-height: 86dvh; }
+.hig-modal.route-modal[data-kind="sheet"] { max-height: 92dvh; }
+.hig-modal.route-modal .hig-sheet-content > * { min-height: 0; }
+
+/* Drawers slide in from an edge of the workspace. */
+.route-drawer-overlay { position: fixed; inset: 0; z-index: 1000; background: rgb(0 0 0 / .24); display: flex; justify-content: flex-end; }
+.route-drawer-overlay:has(.route-drawer[data-anchor="start"]) { justify-content: flex-start; }
+.route-drawer { outline: none; height: 100%; width: min(380px, 92vw); background: var(--bg-elevated, var(--surface)); color: var(--label, var(--text)); border-left: 1px solid var(--separator, var(--border)); box-shadow: var(--shadow-2); display: flex; flex-direction: column; }
+.route-drawer[data-anchor="start"] { border-left: 0; border-right: 1px solid var(--separator, var(--border)); }
+.route-drawer[data-size="wide"] { width: min(560px, 96vw); }
+.route-drawer[data-entering] { animation: route-drawer-in calc(var(--dur, 180ms) * 1.8) var(--ease, ease-out); }
+.route-drawer[data-anchor="start"][data-entering] { animation-name: route-drawer-in-start; }
+@keyframes route-drawer-in { from { transform: translateX(100%); } }
+@keyframes route-drawer-in-start { from { transform: translateX(-100%); } }
+
+/* Popovers and menus sit next to what was pressed. */
+.route-anchor { position: fixed; pointer-events: none; visibility: hidden; }
+.route-menu { min-width: 200px; max-width: min(320px, calc(100vw - 24px)); border: 1px solid var(--separator, var(--border)); border-radius: var(--radius-lg, 10px); box-shadow: var(--shadow-2); outline: none; overflow: hidden; }
+.route-menu-body { padding: 4px; }
+.route-menu-body .ds-button, .route-action-group .ds-button { width: 100%; justify-content: flex-start; }
+
+/* Toasts: workspace news. Phones get a banner at the top. */
+.toast.route-toast { right: auto; left: 16px; } /* the app's own toasts stay on the right */
+.toast.route-banner { top: max(8px, var(--safe-top, 0px)); left: 8px; right: 8px; bottom: auto; width: auto; }
+
+.route-decision .hig-alert-button { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.route-key { font: 500 11px/1 var(--font-mono); padding: 2px 5px; border-radius: 4px; background: var(--fill-tertiary, rgb(127 127 127 / .2)); color: var(--label, var(--text)); }
+
+@media (prefers-reduced-motion: reduce) { .route-drawer[data-entering] { animation: none; } }

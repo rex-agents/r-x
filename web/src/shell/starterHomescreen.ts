@@ -9,6 +9,7 @@
 import type { Spec } from "@json-render/core";
 import { WORKSPACE_PRESETS } from "../ds/presets";
 import { spec, type Setup } from "./setup";
+import { MESSAGES_WORKSPACE } from "./starterMessages";
 
 const block = (type: string, props: Record<string, unknown> = {}) => spec({ type, props });
 const newThread = { icon: "plus", label: "New thread", action: { action: "openBlock", params: { block: "NewThread", title: "New thread" } } };
@@ -92,24 +93,11 @@ export function homescreenStarter(): { id: string; name: string; description: st
     description: "The homescreen canvas's workspaces, one theme each: Messages, Team, Code, Wiki, Notebook and two TV rooms.",
     setup: {
       summary: "Seven workspaces in one language, each with its own token theme: Messages (daylight), Team (dusk), Code (graphite), Wiki (paper), Notebook (ink), Living Room (cinema) and Den (ember).",
-      workspaces: [{
-        // Messages: conversations beside the chat, details on demand.
-        name: "Messages", theme: P.daylight,
-        layout: "messages",
-        panels: {
-          messages: {
-            title: "Messages", icon: "chat",
-            spec: spec({
-              type: "SplitView", props: { id: "messages", label: "Conversations and chat" },
-              children: [
-                { type: "SplitPane", props: { title: "Messages", width: 340, minWidth: 280, maxWidth: 440, actions: [newThread] }, children: [{ type: "ThreadList", props: { filter: "active" } }] },
-                { type: "SplitPane", props: {}, children: [{ type: "Chat", props: {} }] },
-                { type: "SplitPane", props: { title: "Details", width: 300, collapsed: true }, children: [{ type: "ThreadInfo", props: {} }] },
-              ],
-            }),
-          },
-        },
-      }, {
+      workspaces: [
+        // Messages: the routed workspace (starterMessages.ts: /, /t/:thread, /t/:thread/files, the /new
+        // sheet and the details dialog), in its artboard's daylight theme.
+        { ...MESSAGES_WORKSPACE, theme: P.daylight },
+      {
         // Team: projects and threads as channels, the lead's channel in the middle, the thread open beside it.
         name: "Team", theme: P.dusk,
         layout: "team",

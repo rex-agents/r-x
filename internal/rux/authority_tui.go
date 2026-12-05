@@ -59,12 +59,14 @@ func runNextTUI(args []string) {
 			return
 		case strings.HasPrefix(a, "-"):
 			usageExit(usageLine("tui-next"))
+		case strings.HasPrefix(a, "/"): // a route of the workspace: rux ws Messages /t/97/files
+			o.Route = a
 		default:
 			o.Workspace = strings.TrimSpace(strings.Join([]string{o.Workspace, a}, " "))
 		}
 	}
 	// Bare tui-next (and bare rux with RUX_TUI=next) opens on the void, the lead's home.
-	o.Void = o.Workspace == "" && o.File == ""
+	o.Void = o.Workspace == "" && o.File == "" && o.Route == ""
 	url, err := ensureAuthority() // live blocks need it, even for a workspace from a file
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "rux: %v\n", err)

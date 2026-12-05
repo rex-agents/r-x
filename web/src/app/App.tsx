@@ -19,6 +19,8 @@ import { forDevice, layoutPanels, tvFullScreenPanel, type Device } from "../shel
 import { TvFullScreenContext } from "../blocks/tv";
 import { layoutKey, openBlockIn, Workspace } from "../shell/Workspace";
 import { ThemedArea } from "../shell/workspaceTheme";
+import { RouteView, usesRoutes } from "../shell/RouteView";
+import { onActiveWorkspace, startRouter } from "../shell/router";
 import { getDevice, previewDevice, useDevice } from "./device";
 import { PanelContext } from "../shell/panelContext";
 import { dismissRun, newConversation, runAgent, useAgentRun } from "./agentRun";
@@ -184,6 +186,7 @@ export function App() {
   useThemeEffect(device);
   useEffect(startLiveSampler, []);
   useEffect(startWorkspaceSync, []);
+  useEffect(startRouter, []);
   const docRev = useApp((s) => s.docRev);
   const onboarded = useApp((s) => s.onboarded && s.workspaces.length > 0);
   const workspaces = useApp((s) => s.workspaces);
@@ -195,6 +198,7 @@ export function App() {
   const tvPanel = device === "tv" && active ? tvFullScreenPanel(active) : null;
   const dock = useRef<DockviewApi | null>(null);
   const actionHandlers = useMemo(() => handlers(() => undefined, () => uiState.getSnapshot()), []);
+  useEffect(() => onActiveWorkspace(), [active?.id, workspaces]); // the address bar follows (shell/router.ts)
 
   const openBlock = useCallback((block: string, title?: string, props?: Record<string, unknown>) => {
     const ws = getApp().workspaces.find((w) => w.id === getApp().active) ?? getApp().workspaces[0];
@@ -277,7 +281,9 @@ export function App() {
                 <Button size="sm" variant="ghost" icon="palette" label="Theme" onPress={() => openBlock("ThemeStudio", "Theme")} />
                 <Button size="sm" variant="ghost" icon="plus" label="Add a block" onPress={() => setCmd(true)} />
               </header>
-              {narrow ? <MobileWorkspace /> : active && (
+              {active && usesRoutes(active) ? (
+                <RouteView key={active.id} ws={active} device={device} layoutRev={`${wsKey}:${docRev}`} onApi={onApi} />
+              ) : narrow ? <MobileWorkspace /> : active && (
                 <ThemedArea ws={active} device={device} className="ws-main" id="main" aria-label={active.name}>
                   <Workspace key={active.id + ":" + wsKey + ":" + docRev + ":" + device} ws={active} device={device} onApi={onApi} />
                 </ThemedArea>

@@ -11,6 +11,7 @@ import { ICON_NAMES } from "../ds/icons";
 import { BLOCKS, describeCatalog } from "../render/catalog";
 import { NOT_ON_TV, TV_BLOCK_NAMES } from "../render/catalogTv";
 import { DEVICES, layoutPanels, setupSchema, STARTERS, type LayoutNode, type Scope, type Setup, type Variant } from "./setup";
+import { repairRoutes, ROUTES_GUIDE } from "./routes";
 
 export function systemPrompt(): string {
   const fonts = FONTS.map((f) => `- ${f.family} [${f.roles.join(", ")}]: ${f.note}`).join("\n");
@@ -57,6 +58,8 @@ On phones the app shows each workspace's panels as a tab bar, in layout order, s
 PANELS: each panel's "spec" is a flat json-render element map. "root" names the top element; children reference element keys. Element keys are short unique strings like "list" or "hdr". Live rux blocks (ThreadList, Chat, HostMonitor...) usually ARE the root of their own panel. Composed panels (welcome screens, dashboards) use a Stack root with padding 3-4.
 Dynamic values: {"$state": "/selection/thread"} reads shared state; {"$bindState": "/path"} two-way binds. Elements can have "visible": {"$state": "/path"} and "on": {"press": {"action": "openBlock", "params": {...}}}.
 Shared state: /selection/thread is the thread the person selected (ThreadList writes it; Chat and ThreadInfo follow it when they have no threadId).
+
+${ROUTES_GUIDE}
 
 THE BLOCKS (use only these, with only these props):
 ${describeCatalog()}
@@ -206,7 +209,12 @@ export function parseSetup(text: string): ComposeResult {
       problems.push(`${w.name}: ${missing.length} panel(s) weren't in the layout; added them as tabs`);
       layout = layout ? { split: "row", children: [layout, { tabs: missing }] } : { tabs: missing };
     }
-    if (layout && have.size) workspaces.push({ name: w.name, layout, panels, ...(w.theme ? { theme: w.theme } : {}), ...(adapt ? { adapt } : {}) });
+    // v2: routes and overlays, repaired like panels (routes.ts).
+    const routed = repairRoutes({ ...(w as Setup["workspaces"][number]), panels }, {
+      spec: (s, where) => repairSpec(dropMisplacedTv(s, where, false, problems), where, problems),
+      layout: repairLayout,
+    }, problems);
+    if (layout && have.size) workspaces.push({ name: w.name, layout, panels, ...(w.theme ? { theme: w.theme } : {}), ...(adapt ? { adapt } : {}), ...routed });
     else problems.push(`${w.name}: nothing valid left; skipped it`);
   }
   const scope = parsed.data.scope;

@@ -28,7 +28,9 @@ test("every element of the homescreen starter is a catalog block with valid prop
       for (const [k, el] of Object.entries(p.spec.elements)) {
         const def = (BLOCKS as Record<string, { props: z.ZodType }>)[el.type];
         assert.ok(def, `${w.name} ${k}: ${el.type}`);
-        const r = def.props.safeParse(el.props);
+        // A prop bound to state ({$state: path}) is resolved at render time; check the literal ones.
+        const literal = Object.fromEntries(Object.entries(el.props ?? {}).filter(([, v]) => !(v && typeof v === "object" && "$state" in v)));
+        const r = def.props.safeParse(literal);
         assert.ok(r.success, `${w.name} ${k}: ${JSON.stringify(r.error?.issues)}`);
       }
     }

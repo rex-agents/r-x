@@ -139,3 +139,30 @@ the server checks them (`internal/rux/next_validate_signals.go`). Theme tokens: 
 `-border`, the one colored border allowed, on waiting cards); `--material-leak`,
 `--backdrop-orbit` and `--you`. `colors.agent`, `colors.needs` and `colors.you` seed them, with the
 same contrast enforcement as the other roles (`src/ds/signalTokens.ts`).
+
+## Routes and overlays
+
+A workspace can be a tree of routes (the workspace document v2, `src/shell/routes.ts`; the
+Surfaces and Routes artboards in `docs/design/agentic-os-homescreen`). Its `layout` and `panels`
+stay the `/` route, so v1 workspaces are unchanged; `routes` adds more (`/t/:thread`,
+`/t/:thread/files`, `/new`), each a `scene` spec or a `layout` of panels, with its own `backdrop`,
+`theme` and `overlays`, inheriting the rest from its parent. A route with `present: "dialog" |
+"sheet" | "drawer" | "popover"` opens over the route under it (`over`, default its parent) and
+still has an address. `overlays` (workspace-wide or per route) are catalog-block specs of kind
+dialog, sheet, popover, drawer, toast or menu, opened with `openOverlay`; `navigate` goes to a
+route (`:params` fill from the current one, `..` goes back). Route params mirror state:
+`/route/params/*`, and `:thread` is `/selection/thread` both ways (picking a thread goes to
+`/t/<id>`).
+
+- `src/shell/router.ts` keeps each workspace's route and the open overlays, and the address:
+  `#/<workspace>/<path>`, e.g. `#/messages/t/97/files` (back and forward work).
+- `RouteView.tsx` draws a route as layers: backdrop, surface (scene or dockview panels), then
+  `Overlays.tsx`. Phones stack routes (a Back bar below `/`), and overlays adapt: a dialog is a
+  centered card, sheets and popovers rise from the bottom, a drawer is a full-height sheet, a
+  toast a top banner, a menu an action sheet.
+- Decisions: one from the thread a route is about opens as the workspace's own dialog (the
+  Decision card); others go to the lead's system layer (`presentDecision` / `setSystemLayer` in
+  `router.ts`, wired to `openLead`).
+- The server checks routes (`internal/rux/next_validate_routes.go`), including `navigate` and
+  `openOverlay` targets. The **Messages** starter (`src/shell/starterMessages.ts`,
+  `?starter=messages`) is the example.

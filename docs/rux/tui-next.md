@@ -95,6 +95,25 @@ tui-next says so: restart it with `rux authority stop` and `rux authority start`
   Live blocks still show the authority's threads; undo and the design chat are for the
   authority's workspaces only. Add `NAME` to pick one workspace of a file with several.
 
+## Routes and overlays
+
+A workspace can be a tree of routes, like the web's Messages starter (`/`, `/t/:thread`,
+`/t/:thread/files`, `/t/:thread/info` as a dialog, `/new` as a sheet; see `web/README.md`).
+`rux ws Messages /t/97/files` opens that route; the top bar shows the path. Picking a thread
+goes to `/t/<id>`. Overlays take their terminal forms: a dialog is a centered box, a sheet a
+full-screen box, a drawer a side column, a popover an inline list at the bottom, a menu a menu
+box, and a toast a status-line message. Focus stays in the top box.
+
+| Key | Does |
+| --- | --- |
+| `esc` | Close the top overlay, or a route shown as a dialog or sheet |
+| `backspace` | Up a level (`/t/97/files` → `/t/97`), when you aren't typing |
+| `ctrl+g` | Go to: the workspace's routes and the route's overlays |
+| `1`-`9`, `0` | Answer the decision of the route's thread (shown as the workspace's own dialog; `esc` sets it aside) |
+
+`rux tui-next --file internal/rux/termui/testdata/messages.json Messages /t/t1` runs the example
+from a file.
+
 ## Inline widgets in conversations
 
 In tui-next, an agent's reply can carry a spec, and the conversation draws it as a widget,

@@ -252,7 +252,7 @@ export function applyComposed(setup: Setup, scope: Scope, label: string) {
   const added = setup.workspaces.filter((w) => w !== mine && !state.workspaces.some((x) => x.name === w.name)).map((w) => ({ ...w, id: newId() }));
   const next: WorkspaceDef | null = mine ? { ...mine, id: cur.id, theme: mine.theme ?? setup.theme ?? cur.theme } : setup.theme ? { ...cur, theme: setup.theme } : null;
   if (!next && !added.length) return;
-  const reshaped = !!next && JSON.stringify([next.layout, next.panels, next.adapt]) !== JSON.stringify([cur.layout, cur.panels, cur.adapt]);
+  const reshaped = !!next && JSON.stringify([next.layout, next.panels, next.adapt, next.routes, next.overlays]) !== JSON.stringify([cur.layout, cur.panels, cur.adapt, cur.routes, cur.overlays]);
   changeThenCommit(() => setApp((s) => ({
     workspaces: [...s.workspaces.map((w) => (w.id === cur.id && next ? next : w)), ...added],
     // A reshaped workspace starts from its new layout tree on every device.

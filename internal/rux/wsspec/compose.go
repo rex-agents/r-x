@@ -251,7 +251,8 @@ func ParseSetup(text string, g *Guide) (Setup, []string, error) {
 			problems = append(problems, w.Name+": nothing valid left; skipped it")
 			continue
 		}
-		out.Workspaces = append(out.Workspaces, Workspace{Name: w.Name, Layout: layout, Panels: panels, Theme: w.Theme, Adapt: adapt})
+		routes, overlays := RepairRoutes(w, panels, g, &problems) // routes.go
+		out.Workspaces = append(out.Workspaces, Workspace{Name: w.Name, Layout: layout, Panels: panels, Theme: w.Theme, Adapt: adapt, Routes: routes, Overlays: overlays})
 	}
 	if len(out.Workspaces) == 0 && len(out.Theme) == 0 {
 		return out, problems, fmt.Errorf("none of the workspaces had valid panels\n%s", strings.Join(first(problems, 6), "\n"))
@@ -404,8 +405,8 @@ func ApplyComposed(cur Doc, s Setup, active string, newID func() string) (Doc, b
 }
 
 func sameShape(a, b Workspace) bool {
-	x, _ := json.Marshal([]any{a.Layout, a.Panels, a.Adapt})
-	y, _ := json.Marshal([]any{b.Layout, b.Panels, b.Adapt})
+	x, _ := json.Marshal([]any{a.Layout, a.Panels, a.Adapt, a.Routes, a.Overlays})
+	y, _ := json.Marshal([]any{b.Layout, b.Panels, b.Adapt, b.Routes, b.Overlays})
 	return string(x) == string(y)
 }
 
