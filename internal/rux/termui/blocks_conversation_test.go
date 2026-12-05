@@ -48,9 +48,9 @@ func TestConversationNames(t *testing.T) {
 // Without the kit (termui alone) or a host transcript, a Chat is still the host's chat view and
 // the other conversation blocks draw their plain forms, every line its width.
 func TestConversationBlocksWithoutTheKit(t *testing.T) {
-	saved := Kit
-	Kit = nil
-	defer func() { Kit = saved }()
+	saved := kitPainter
+	kitPainter = nil
+	defer func() { kitPainter = saved }()
 	var doc wsspec.Workspace
 	if err := json.Unmarshal([]byte(`{"name":"W","layout":"p","panels":{"p":{"title":"p","spec":{"root":"s","elements":{
 	  "s":{"type":"Stack","props":{},"children":["c","h","a","l","pill","cmp"]},

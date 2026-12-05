@@ -7,7 +7,8 @@ package termui
 // Conversations draw with termui/kit's Chat and Composer (kit/chat.go), the TUIChat artboard's
 // look: "22:39  C you" over the text, tool lines (✓ read  path), sources, the waiting decision
 // inline, a working line with the thread's step. kit imports termui, so termui can't call it:
-// kit installs itself in ConvKit from its init, and a host that can hand over a thread's turns
+// they draw through the KitPainter the kit installs (blocks_data.go: Chat, Composer, Box), and a
+// host that can hand over a thread's turns
 // implements Transcripts. Without either (termui's own tests, a host that only draws text), the
 // blocks fall back to Data.Chat.
 
@@ -35,8 +36,8 @@ type Transcripts interface {
 	Transcript(threadID string) (Transcript, bool)
 }
 
-// ConvTurn is one message as the kit draws it (kit.Message).
-type ConvTurn struct {
+// KitMessage is one message as the kit draws it (kit.Message).
+type KitMessage struct {
 	Role    string // "you", or a Level: lead, manager, thread, subagent
 	Name    string
 	Initial string
@@ -48,38 +49,31 @@ type ConvTurn struct {
 	Source  string
 	Quiet   bool
 	Spinner string
-	Items   []ConvItem
+	Items   []KitMsgItem
 }
 
-// ConvItem is a part of a message under its text (kit.Item).
-type ConvItem struct {
+// KitMsgItem is a part of a message under its text (kit.Item).
+type KitMsgItem struct {
 	Kind                                       string // text, tool, bullet, sources, decision, blank
 	Text, Status, Verb, Target, Note, NoteTone string
-	Chips                                      []ConvChip
+	Chips                                      []KitChip
 	Decision                                   *DecisionCard
 }
 
-// ConvChip is a source a message used (kit.Chip).
-type ConvChip struct {
+// KitChip is a source a message used (kit.Chip).
+type KitChip struct {
 	Name    string
 	Service bool
 }
 
-// ConvComposer is a composer as the kit draws it (kit.Composer).
-type ConvComposer struct {
+// KitComposer is a composer as the kit draws it (kit.Composer).
+type KitComposer struct {
 	Title, Value, Placeholder, Chip, Hint string
 	Focused                               bool
 }
 
-// ConvKit draws conversations, composers and boxes: termui/kit, installed from its init.
-type ConvKit interface {
-	Chat(t Theme, turns []ConvTurn, stacked bool, w int) []string
-	Composer(t Theme, c ConvComposer, w int) []string
-	Box(t Theme, title string, body []string, w int, tone string) []string
-}
-
-// Kit is the installed ConvKit, nil until termui/kit is linked in.
-var Kit ConvKit
+// The kit draws these through KitPainter (blocks_data.go): Chat (kit.Chat, stacked or gutter),
+// Composer (kit.Composer) and Box (kit's rounded box with a title in its top edge).
 
 func init() {
 	register("ConversationHeader", block{render: renderConvHeader})
@@ -168,26 +162,26 @@ func stepText(step string) string {
 // convTurns folds a transcript into the kit's messages: yours, and the agent's consecutive
 // entries as one message (its text, tool lines unless hidden, the sources hidden tools used),
 // then the waiting decision inside the last agent message, then the working line.
-func (c *Ctx) convTurns(t authapi.ThreadSummary, tr Transcript, showTools bool, w int) []ConvTurn {
+func (c *Ctx) convTurns(t authapi.ThreadSummary, tr Transcript, showTools bool, w int) []KitMessage {
 	level, status := ThreadLevel(t), t.Status
 	name := AgentName(t)
 	tag := ""
 	if level == LevelManager {
 		tag = monogramOf(name)
 	}
-	var out []ConvTurn
-	var cur *ConvTurn
-	var sources []ConvChip
+	var out []KitMessage
+	var cur *KitMessage
+	var sources []KitChip
 	seen := map[string]bool{}
 	closeTurn := func() {
 		if cur != nil && len(sources) > 0 {
-			cur.Items = append(cur.Items, ConvItem{Kind: "blank"}, ConvItem{Kind: "sources", Chips: sources})
+			cur.Items = append(cur.Items, KitMsgItem{Kind: "blank"}, KitMsgItem{Kind: "sources", Chips: sources})
 		}
 		cur, sources, seen = nil, nil, map[string]bool{}
 	}
-	agentTurn := func(at string) *ConvTurn {
+	agentTurn := func(at string) *KitMessage {
 		if cur == nil {
-			out = append(out, ConvTurn{Role: string(level), Name: name, Tag: tag, Status: status, At: at})
+			out = append(out, KitMessage{Role: string(level), Name: name, Tag: tag, Status: status, At: at})
 			cur = &out[len(out)-1]
 		}
 		return cur
@@ -204,13 +198,13 @@ func (c *Ctx) convTurns(t authapi.ThreadSummary, tr Transcript, showTools bool, 
 			if e.Queued {
 				text += " " + c.muted("(queued)")
 			}
-			out = append(out, ConvTurn{Role: "you", Name: "you", At: at, Text: text})
+			out = append(out, KitMessage{Role: "you", Name: "you", At: at, Text: text})
 		case "text":
 			m := agentTurn(at)
 			if m.Text == "" && len(m.Items) == 0 {
 				m.Text = e.Text
 			} else {
-				m.Items = append(m.Items, ConvItem{Kind: "blank"}, ConvItem{Kind: "text", Text: e.Text})
+				m.Items = append(m.Items, KitMsgItem{Kind: "blank"}, KitMsgItem{Kind: "text", Text: e.Text})
 			}
 		case "tool":
 			if !showTools {
@@ -229,12 +223,12 @@ func (c *Ctx) convTurns(t authapi.ThreadSummary, tr Transcript, showTools bool, 
 				st = "working"
 			}
 			if len(m.Items) > 0 && m.Items[len(m.Items)-1].Kind != "tool" || m.Text != "" && len(m.Items) == 0 {
-				m.Items = append(m.Items, ConvItem{Kind: "blank"})
+				m.Items = append(m.Items, KitMsgItem{Kind: "blank"})
 			}
-			m.Items = append(m.Items, ConvItem{Kind: "tool", Status: st, Verb: ToolVerb(e.Tool), Target: e.Label})
+			m.Items = append(m.Items, KitMsgItem{Kind: "tool", Status: st, Verb: ToolVerb(e.Tool), Target: e.Label})
 		case "note", "error":
 			closeTurn()
-			out = append(out, ConvTurn{Role: string(level), Name: name, Tag: tag, Status: status, At: at, Quiet: true, Text: c.muted(e.Text)})
+			out = append(out, KitMessage{Role: string(level), Name: name, Tag: tag, Status: status, At: at, Quiet: true, Text: c.muted(e.Text)})
 		}
 	}
 	closeTurn()
@@ -246,13 +240,13 @@ func (c *Ctx) convTurns(t authapi.ThreadSummary, tr Transcript, showTools bool, 
 		}
 		dc := &DecisionCard{Decision: t.Decision, Source: DecisionSource(t, projects), Age: age, Variant: "inline"}
 		if n := len(out); n > 0 && out[n-1].Role != "you" {
-			out[n-1].Items = append(out[n-1].Items, ConvItem{Kind: "blank"}, ConvItem{Kind: "decision", Decision: dc})
+			out[n-1].Items = append(out[n-1].Items, KitMsgItem{Kind: "blank"}, KitMsgItem{Kind: "decision", Decision: dc})
 		} else {
-			out = append(out, ConvTurn{Role: string(level), Name: name, Tag: tag, Status: status, Items: []ConvItem{{Kind: "decision", Decision: dc}}})
+			out = append(out, KitMessage{Role: string(level), Name: name, Tag: tag, Status: status, Items: []KitMsgItem{{Kind: "decision", Decision: dc}}})
 		}
 	}
 	if tr.Working {
-		out = append(out, ConvTurn{Role: string(level), Name: name, Tag: tag, Status: "working", Quiet: true, Text: stepText(t.Step) + "…", Spinner: "⠋"})
+		out = append(out, KitMessage{Role: string(level), Name: name, Tag: tag, Status: "working", Quiet: true, Text: stepText(t.Step) + "…", Spinner: "⠋"})
 	}
 	return out
 }
@@ -261,24 +255,24 @@ var pathish = regexp.MustCompile(`^(~|\.{0,2}/|[\w.-]+/)[\w./~@+*-]*$`)
 
 // sourceOf is the source a tool call used: a service for an MCP tool, a file for a read or a
 // write, a folder for a search; commands aren't sources.
-func sourceOf(tool, target string) (ConvChip, bool) {
+func sourceOf(tool, target string) (KitChip, bool) {
 	if m := mcpPrefix.FindStringSubmatch(tool); m != nil {
-		return ConvChip{Name: strings.ToLower(m[1]), Service: true}, true
+		return KitChip{Name: strings.ToLower(m[1]), Service: true}, true
 	}
 	target = strings.TrimSpace(target)
 	if !pathish.MatchString(target) {
-		return ConvChip{}, false
+		return KitChip{}, false
 	}
 	switch ToolVerb(tool) {
 	case "read", "wrote", "edited":
-		return ConvChip{Name: target}, true
+		return KitChip{Name: target}, true
 	case "searched":
 		if i := strings.Index(target, "*"); i > 0 {
 			target = strings.TrimRight(target[:strings.LastIndex(target[:i], "/")+1], "/")
 		}
-		return ConvChip{Name: target}, target != ""
+		return KitChip{Name: target}, target != ""
 	}
-	return ConvChip{}, false
+	return KitChip{}, false
 }
 
 func monogramOf(name string) string {
@@ -316,7 +310,7 @@ func convOptsOf(n *node) convOpts {
 // kit or the host's transcript isn't there.
 func (c *Ctx) kitConversation(n *node, id string, o convOpts, w, h int) ([]string, bool) {
 	tp, ok := c.Data.(Transcripts)
-	if !ok || Kit == nil {
+	if !ok || kitPainter == nil {
 		return nil, false
 	}
 	tr, ok := tp.Transcript(id)
@@ -335,13 +329,13 @@ func (c *Ctx) kitConversation(n *node, id string, o convOpts, w, h int) ([]strin
 	var foot []string
 	if o.composer != "none" {
 		draft := strings.ReplaceAll(tr.Draft, "\n", " ⏎ ")
-		foot = Kit.Composer(c.Theme, ConvComposer{Title: "you", Value: draft, Placeholder: "Message " + AgentName(t) + "…", Focused: focused, Hint: "enter send"}, w)
+		foot = kitPainter.Composer(c.Theme, KitComposer{Title: "you", Value: draft, Placeholder: "Message " + AgentName(t) + "…", Focused: focused, Hint: "enter send"}, w)
 	}
 	turns := c.convTurns(t, tr, o.showTools, w)
 	if o.limit > 0 && len(turns) > o.limit {
 		turns = turns[len(turns)-o.limit:]
 	}
-	body := Kit.Chat(c.Theme, turns, w >= 80, w) // TUIChat stacked; narrower, TUICompact's gutter
+	body := kitPainter.Chat(c.Theme, turns, w >= 80, w) // TUIChat stacked; narrower, TUICompact's gutter
 	if len(turns) == 0 {
 		body = []string{c.muted("No messages yet.")}
 	}
@@ -498,8 +492,8 @@ func renderAttachment(c *Ctx, n *node, w, h int) []string {
 	if foot != "" || str(n.p, "href") != "" {
 		body = append(body, spread(c.muted(ansi.Truncate(foot, bw-12, "…")), c.accent(cmpOr(str(n.p, "action"), "open")+" ›"), bw-4))
 	}
-	if Kit != nil {
-		return clip(Kit.Box(c.Theme, icon+" "+title, body, bw, ""), w, h)
+	if kitPainter != nil {
+		return clip(kitPainter.Box(c.Theme, icon+" "+title, body, bw, ""), w, h)
 	}
 	return clip(append([]string{c.bold(icon + " " + title)}, body...), w, h)
 }
@@ -684,8 +678,8 @@ func renderInspector(c *Ctx, n *node, w, h int) []string {
 		out = append(out, "")
 	}
 	var foot []string
-	if sections["reply"] && Kit != nil && h >= len(out)+4 {
-		foot = Kit.Composer(c.Theme, ConvComposer{Placeholder: "Reply to " + AgentName(t) + " (in its conversation)"}, w)
+	if sections["reply"] && kitPainter != nil && h >= len(out)+4 {
+		foot = kitPainter.Composer(c.Theme, KitComposer{Placeholder: "Reply to " + AgentName(t) + " (in its conversation)"}, w)
 	}
 	if sections["latest"] {
 		if tp, ok := c.Data.(Transcripts); ok {
@@ -723,9 +717,9 @@ func renderComposerBlock(c *Ctx, n *node, w, h int) []string {
 			}
 		}
 	}
-	cc := ConvComposer{Value: c.State.Str(composerKey(n)), Placeholder: ph, Chip: str(n.p, "chip"), Focused: c.Focus == n.id, Hint: "enter send"}
-	if Kit != nil {
-		return clip(Kit.Composer(c.Theme, cc, w), w, h)
+	cc := KitComposer{Value: c.State.Str(composerKey(n)), Placeholder: ph, Chip: str(n.p, "chip"), Focused: c.Focus == n.id, Hint: "enter send"}
+	if kitPainter != nil {
+		return clip(kitPainter.Composer(c.Theme, cc, w), w, h)
 	}
 	shown := cmpOr(cc.Value, c.muted(ph))
 	return clip([]string{"> " + ansi.Truncate(shown, w-2, "…")}, w, h)

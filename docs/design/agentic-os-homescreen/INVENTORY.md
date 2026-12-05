@@ -189,7 +189,7 @@ a shape plus a word, or a glyph in the terminal.
 | Token | Dark | Light | In code |
 |---|---|---|---|
 | agent | #3EE0A0 | #1FC488 | `--agent` matches |
-| agentText (readable agent text) | #3EE0A0 | #0B7A50 | `--agent-text` matches |
+| agent as text (readable mint text) | #3EE0A0 | #0B7A50 | use `--agent`; `--agent-text` is text *on* an agent fill (like `--accent-text`) |
 | agentInk (text on mint) | #052B1C | #03261A | **missing** (`--home-agent-ink` only) |
 | agentRing | rgba(62,224,160,.6) | rgba(16,150,100,.55) | **missing** |
 | agentSoft / agentLine | .14 / .08 | .14 | `--agent-soft` only |

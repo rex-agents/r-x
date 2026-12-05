@@ -43,7 +43,7 @@
 //   --ambience-tile-bg --ambience-tile-shadow --ambience-cursor-shadow
 //   "orbit" drops the grid, "halo" the grid and lines, "none" all of it.
 
-import { contrast, mix, parseHex, rgba, toHex, toOklch, type RGB } from "./color";
+import { contrast, fromOklch, mix, parseHex, rgba, toHex, toOklch, type RGB } from "./color";
 
 export type RegionSeeds = { background?: string; text?: string; muted?: string; line?: string; active?: string; agent?: string };
 export type SyntaxSeeds = Partial<Record<(typeof SYNTAX_ROLES)[number], string>>;
@@ -208,7 +208,13 @@ export function libraryVars(i: LibraryInputs): Record<string, string> {
   out["--danger-ink"] = inkOn(i.danger, "#2a0606", "danger");
 
   // ---- Tile tints: green, amber, blue, purple from the series, into the surface ----
-  [2, 3, 0, 6].forEach((s, n) => { out[`--tint-${n + 1}`] = toHex(mix(surface, parseHex(i.series[s]) as RGB, dark ? 0.24 : 0.14)); });
+  // The tint takes the series colour's hue (mix() would keep a tinted surface's hue, so on a warm or
+  // purple theme every tile came out the same colour).
+  const tint = (bg: RGB, hue: RGB, t: number): RGB => {
+    const x = toOklch(bg), y = toOklch(hue);
+    return fromOklch({ l: x.l + (y.l - x.l) * t, c: x.c + (y.c - x.c) * t, h: y.h });
+  };
+  [2, 3, 0, 6].forEach((s, n) => { out[`--tint-${n + 1}`] = toHex(tint(surface, parseHex(i.series[s]) as RGB, dark ? 0.24 : 0.14)); });
 
   // ---- Eyebrow ----
   Object.assign(out, { "--eyebrow-case": "uppercase", "--eyebrow-tracking": "0.06em", "--eyebrow-weight": "600", "--eyebrow-size": rem(Math.max(11, i.size * 0.75)) });

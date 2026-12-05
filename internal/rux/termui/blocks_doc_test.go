@@ -34,7 +34,7 @@ func TestDocumentReadsAndEdits(t *testing.T) {
 	d := docWorkspace(t, `{"path":"docs/dsl.md"}`)
 	out := frame(t, c, d, 0, 100, 30)
 	for _, want := range []string{"docs/dsl.md", "Workspaces DSL", "────", "A workspace is a surface: a scene of blocks.", "Surfaces",
-		"Messages │ list beside chat", "☑ status color", "☐ tablet layout", "▌ On tv, rows grow to 66pt.", `│ { "name": "Messages" }`} {
+		"Workspace  Layers", "Messages   list beside chat", "[x] status color", "[ ] tablet layout", "▌ On tv, rows grow to 66pt.", `  1 { "name": "Messages" }`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}

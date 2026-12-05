@@ -25,7 +25,6 @@ import (
 
 	"github.com/alecthomas/chroma/v2"
 	"github.com/alecthomas/chroma/v2/lexers"
-	"github.com/alecthomas/chroma/v2/styles"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -66,6 +65,7 @@ func init() {
 	register("FileExplorer", block{render: renderFiles, fill: true, focus: true, key: keyFiles})
 	register("CodeEditor", block{render: renderEditor, fill: true, focus: true, key: keyEditor})
 	register("Terminal", block{render: renderTerminal, fill: true, focus: true, typing: true})
+	register("RunLog", block{render: renderRunLog})
 }
 
 func (c *Ctx) ide() IDE {
@@ -329,17 +329,26 @@ func renderEditor(c *Ctx, n *node, w, h int) []string {
 	}
 	edit := c.editing(n)
 	focused := c.Focus == n.id
-	// The header: path, state, what the keys do.
-	name := c.bold(cleanText(p))
+	// The header (TUIKit 05): the file, its size and kind, then who's in it or what the keys do.
+	name := c.bold(cleanText(path.Base(p)))
 	if b.Dirty {
 		name += c.fg(c.Theme.Warning).Render(" ●")
 	}
+	meta := fmt.Sprintf("%d lines", len(b.Lines))
+	if ext := strings.TrimPrefix(path.Ext(p), "."); ext != "" {
+		meta += " · " + ext
+	}
+	name += c.muted(" · " + meta)
+	agent, marked := c.presence(n)
 	var hint string
 	switch {
 	case edit:
 		hint = c.accent("EDIT") + c.muted(" ctrl+s save · esc done")
 	case focused && b.Err == "" && !b.Binary && !b.TooLarge:
 		hint = c.muted("i edit · r reload")
+	}
+	if agent != "" && !edit {
+		hint = strings.TrimSpace(c.fg(c.Theme.Agent).Render("● "+agent) + "  " + hint)
 	}
 	if b.Status != "" {
 		col := c.Theme.Muted
@@ -381,8 +390,9 @@ func renderEditor(c *Ctx, n *node, w, h int) []string {
 		}
 		c.Local[n.id+"#left"] = left
 	}
-	hl := highlight(b, p, c.Theme.Mode == "light")
+	hl := highlight(b, p, c.Theme.Syntax)
 	gut := c.fg(c.Theme.Muted)
+	mark := c.fg(c.Theme.Agent).Render("+")
 	for i := top; i < len(b.Lines) && i < top+bodyH; i++ {
 		num := fmt.Sprintf("%*d", gw-1, i+1)
 		if edit && i == row {
@@ -400,9 +410,36 @@ func renderEditor(c *Ctx, n *node, w, h int) []string {
 		} else {
 			segs = []seg{{text: b.Lines[i]}}
 		}
-		out = append(out, num+" "+drawSegs(segs, left, tw, cur))
+		sep := " "
+		if marked[i+1] {
+			sep = mark
+		}
+		out = append(out, num+sep+drawSegs(segs, left, tw, cur))
 	}
 	return out
+}
+
+// presence is the agent a CodeEditor's presence prop puts in the file ("splitview editing") and
+// the lines it marks (1-based: its changed lines and its caret's). The web also shows a working
+// thread's edits live; the terminal draws what the composer gives.
+func (c *Ctx) presence(n *node) (string, map[int]bool) {
+	pr, _ := n.p["presence"].(map[string]any)
+	if pr == nil {
+		return "", nil
+	}
+	marked := map[int]bool{}
+	lines, _ := pr["lines"].([]any)
+	for _, l := range lines {
+		if f, ok := l.(float64); ok {
+			marked[int(f)] = true
+		}
+	}
+	if cur, _ := pr["cursor"].(map[string]any); cur != nil {
+		if f, ok := cur["line"].(float64); ok {
+			marked[int(f)] = true
+		}
+	}
+	return cmpOr(str(pr, "agent"), "an agent") + " " + cmpOr(str(pr, "state"), "editing"), marked
 }
 
 // cursor is the editor's cursor, kept inside the buffer.
@@ -601,10 +638,11 @@ var hlCache = map[*FileBuf]hlEntry{}
 
 const tabW = 4
 
-// highlight is b's lines as styled segments, chroma's lexer for the file name.
-func highlight(b *FileBuf, name string, light bool) [][]seg {
+// highlight is b's lines as styled segments: chroma's lexer for the file name, coloured from the
+// theme's syntax palette (Theme.Syntax, the web's --syn-*).
+func highlight(b *FileBuf, name string, syn Syntax) [][]seg {
 	hsh := fnv.New64a()
-	fmt.Fprintf(hsh, "%d|%v|%s|%d", b.Version, light, name, len(b.Lines))
+	fmt.Fprintf(hsh, "%d|%v|%s|%d", b.Version, syn, name, len(b.Lines))
 	key := hsh.Sum64()
 	if e, ok := hlCache[b]; ok && e.key == key {
 		return e.lines
@@ -617,47 +655,71 @@ func highlight(b *FileBuf, name string, light bool) [][]seg {
 	if lexer == nil && len(text) < 64<<10 {
 		lexer = lexers.Analyse(text)
 	}
+	lines := tokenLines(text, lexer, syn)
+	hlCache[b] = hlEntry{key: key, lines: lines}
+	return lines
+}
+
+// codeLines is a code fence's lines highlighted for its info string ("json", "go").
+func codeLines(src []string, lang string, syn Syntax) [][]seg {
+	text := strings.Join(src, "\n")
+	lexer := lexers.Get(lang)
+	if lexer == nil && lang == "" && len(text) < 64<<10 {
+		lexer = lexers.Analyse(text)
+	}
+	return tokenLines(text, lexer, syn)
+}
+
+// synStyle is a token's colour from the syntax palette (nothing for plain text).
+func synStyle(t chroma.TokenType, syn Syntax) (lipgloss.Style, bool) {
+	st := lipgloss.NewStyle()
+	var col lipgloss.TerminalColor
+	switch {
+	case t.InCategory(chroma.Comment):
+		return st.Foreground(syn.Comment).Italic(true), syn.Comment != nil
+	case t == chroma.KeywordConstant || t.InSubCategory(chroma.LiteralNumber):
+		col = syn.Number
+	case t == chroma.KeywordType || t == chroma.NameClass || t == chroma.NameBuiltin:
+		col = syn.Type
+	case t.InCategory(chroma.Keyword):
+		col = syn.Keyword
+	case t.InSubCategory(chroma.LiteralString):
+		col = syn.String
+	case t == chroma.NameTag:
+		col = syn.Tag
+	case t == chroma.NameFunction:
+		col = syn.Function
+	case t == chroma.NameAttribute || t == chroma.NameProperty:
+		col = syn.Property
+	}
+	if col == nil {
+		return st, false
+	}
+	return st.Foreground(col), true
+}
+
+func tokenLines(text string, lexer chroma.Lexer, syn Syntax) [][]seg {
 	if lexer == nil || len(text) > 1<<20 {
 		lexer = lexers.Fallback
 	}
 	lexer = chroma.Coalesce(lexer)
-	style := styles.Get("github-dark")
-	if light {
-		style = styles.Get("github")
-	}
-	lines := make([][]seg, 1, len(b.Lines))
+	lines := make([][]seg, 1, strings.Count(text, "\n")+1)
 	it, err := lexer.Tokenise(nil, text)
 	if err != nil {
 		return nil
 	}
-	cache := map[chroma.TokenType]lipgloss.Style{}
 	for tok := it(); tok != chroma.EOF; tok = it() {
-		st, ok := cache[tok.Type]
-		if !ok {
-			e := style.Get(tok.Type)
-			st = lipgloss.NewStyle()
-			if e.Colour.IsSet() {
-				st = st.Foreground(lipgloss.Color(e.Colour.String()))
-			}
-			if e.Bold == chroma.Yes {
-				st = st.Bold(true)
-			}
-			if e.Italic == chroma.Yes {
-				st = st.Italic(true)
-			}
-			cache[tok.Type] = st
-		}
+		st, set := synStyle(tok.Type, syn)
 		parts := strings.Split(tok.Value, "\n")
 		for i, part := range parts {
 			if i > 0 {
 				lines = append(lines, nil)
 			}
 			if part != "" {
-				lines[len(lines)-1] = append(lines[len(lines)-1], seg{text: part, st: st, set: true})
+				lines[len(lines)-1] = append(lines[len(lines)-1], seg{text: part, st: st, set: set})
 			}
 		}
 	}
-	hlCache[b] = hlEntry{key: key, lines: lines}
 	return lines
 }
 
@@ -785,6 +847,94 @@ func renderTerminal(c *Ctx, n *node, w, h int) []string {
 	if focused {
 		hint = c.accent("typing") + c.muted(" · ctrl+] leaves")
 	}
-	out := []string{spread(c.muted("▣ ")+c.bold(cleanText(cmpOr(label, target))), hint, w)}
+	owner, agent := "host", false
+	if id, ok := strings.CutPrefix(target, "thread:"); ok {
+		owner, agent = c.threadTitle(id), true
+	}
+	out := []string{spread(c.ownerHeader(cmpOr(str(n.p, "title"), "Terminal"), owner, agent, label), hint, w)}
 	return append(out, lines...)
+}
+
+// ownerHeader is "Terminal · ● splitview · zsh": what it is, whose it is (an agent's thread in
+// the agents' green, or the host), and where it runs.
+func (c *Ctx) ownerHeader(title, owner string, agent bool, where string) string {
+	col := c.Theme.Muted
+	if agent {
+		col = c.Theme.Agent
+	}
+	s := c.bold(cleanText(title)) + "  " + c.fg(col).Render("● "+cleanText(owner))
+	if where != "" {
+		s += "  " + c.muted(cleanText(where))
+	}
+	return s
+}
+
+// threadTitle is a thread's title (its id when the data doesn't have it).
+func (c *Ctx) threadTitle(id string) string {
+	if c.Data != nil {
+		for _, t := range c.Data.Threads() {
+			if t.ID == id && t.Title != "" {
+				return t.Title
+			}
+		}
+	}
+	return id
+}
+
+// ---- RunLog ----
+
+// runGlyph is a step's mark: ✓ done, the spinner running, ✕ failed, ? waiting, · pending.
+func (c *Ctx) runGlyph(status string) string {
+	switch status {
+	case "done":
+		return c.fg(c.Theme.Agent).Render("✓")
+	case "running":
+		return c.fg(c.Theme.Agent).Render("⠋")
+	case "failed":
+		return c.fg(c.Theme.Danger).Render("✕")
+	case "waiting":
+		return c.fg(c.Theme.Needs).Render("?")
+	}
+	return c.muted("·")
+}
+
+func renderRunLog(c *Ctx, n *node, w, h int) []string {
+	id := cmpOr(str(n.p, "thread"), c.State.Str("/selection/thread"))
+	owner := str(n.p, "owner")
+	if owner == "" {
+		owner = cmpOr(c.threadTitle(id), "your agent")
+	}
+	out := []string{ansi.Truncate(c.ownerHeader(cmpOr(str(n.p, "title"), "Terminal"), owner, true, cmpOr(str(n.p, "shell"), "zsh")), w, "…")}
+	if cmd := str(n.p, "command"); cmd != "" {
+		out = append(out, wrap(c.fg(c.Theme.Agent).Render(cleanText(owner))+" "+c.muted("$")+" "+cleanText(cmd), w)...)
+	}
+	steps, _ := n.p["steps"].([]any)
+	if len(steps) == 0 && c.Data != nil {
+		for _, t := range c.Data.Threads() {
+			if t.ID == id && t.Step != "" {
+				st := "done"
+				switch ThreadStatus(t) {
+				case StatusWorking, StatusProvisioning:
+					st = "running"
+				case StatusFailed:
+					st = "failed"
+				case StatusWaiting:
+					st = "waiting"
+				}
+				steps = []any{map[string]any{"text": t.Step, "status": st}}
+			}
+		}
+	}
+	if len(steps) == 0 && len(out) == 1 {
+		return append(out, c.muted("Nothing has run yet."))
+	}
+	for _, s := range steps {
+		m, _ := s.(map[string]any)
+		line := c.runGlyph(str(m, "status")) + " " + cleanText(str(m, "text"))
+		if d := str(m, "detail"); d != "" {
+			line += " " + c.muted(cleanText(d))
+		}
+		out = append(out, ansi.Truncate(line, w, "…"))
+	}
+	return out
 }

@@ -176,8 +176,6 @@ export const BLOCKS = {
   HostCharts: { group: "rux", props: z.object({ host: z.string().optional() }), description: "Each host's CPU load and memory over the last 6 hours (area chart), plus guests running." },
   SubscriptionUsage: { group: "rux", props: z.object({}), description: "Rings showing how much of the Claude subscription's limits (5-hour, weekly) are used and when they reset." },
   FileExplorer: { group: "rux", props: z.object({ thread: z.string().optional().describe("thread id; omitted = the selected thread") }), description: "A file tree of the selected thread's workspace (its guest's checkout). Opening a file shows it in the CodeEditor block. Fills its panel; pair it with CodeEditor." },
-  CodeEditor: { group: "rux", props: z.object({ thread: z.string().optional(), path: z.string().optional() }), description: "A code editor (syntax highlighting, search, save with Cmd-S) for files in the selected thread's workspace, with tabs for open files. Wide panel; pair it with FileExplorer for an IDE." },
-  Terminal: { group: "rux", props: z.object({ target: z.enum(["thread", "host"]).optional().describe("thread = a shell in the selected thread's guest (default); host = a shell on the host computer") }), description: "A live terminal: a shell inside the selected thread's guest, or on the host. Needs a wide or tall panel." },
   Access: { group: "rux", props: z.object({}), description: "The access registry: the host and every thread's guest, with buttons to open a terminal or browse files in each." },
   WorkspaceHistory: { group: "rux", props: z.object({}), description: "The timeline of every change to this workspace setup (by you, the composer or your lead agent) with undo, redo and restore to any point." },
   Chart: {

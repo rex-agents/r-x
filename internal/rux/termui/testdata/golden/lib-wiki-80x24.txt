@@ -1,0 +1,24 @@
+ Workspaces DSL │ Outline │ Page
+╭─ Workspaces DSL ─────────────────────────────────────────────────────────────╮
+│ docs/workspaces.md                                                           │
+│ Workspaces DSL                                                               │
+│ ──────────────                                                               │
+│                                                                              │
+│ A workspace is a surface: a backdrop, a scene of blocks and a token theme.   │
+│ Your @lead is the same in every one.                                         │
+│                                                                              │
+│ Surfaces                                                                     │
+│                                                                              │
+│ Workspace  Layers            On a phone                                      │
+│ ────────────────────────────────────────                                     │
+│ Void       backdrop + scene  Input first                                     │
+│ Messages   list beside chat  Stack                                           │
+│                                                                              │
+│ Example                                                                      │
+│                                                                              │
+│   1 { "name": "Messages", "theme": "daylight" }                              │
+│                                                                              │
+│ Breakpoints                                                                  │
+│                                                                              │
+│ • maintained by ◆ r-x · last edit by splitview                           70% │
+╰──────────────────────────────────────────────────────────────────────────────╯

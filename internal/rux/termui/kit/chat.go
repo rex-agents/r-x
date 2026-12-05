@@ -236,14 +236,10 @@ func (c Composer) Render(s Style, w int) []string {
 
 // ---- the conversation blocks (termui/blocks_conversation.go) ----
 
-// termui can't import the kit (the kit imports termui), so the kit installs itself: the catalog's
-// Conversation, Chat, LeadChat, AgentSession, Composer, AttachmentCard and ThreadInspector then
-// draw with Chat, Composer and Box.
-func init() { termui.Kit = blocksKit{} }
+// The painter (termui.go, installed from init) draws the catalog's Conversation, Chat, LeadChat,
+// AgentSession, Composer, AttachmentCard and ThreadInspector with Chat, Composer and Box.
 
-type blocksKit struct{}
-
-func (blocksKit) Chat(t termui.Theme, turns []termui.ConvTurn, stacked bool, w int) []string {
+func (painter) Chat(t termui.Theme, turns []termui.KitMessage, stacked bool, w int) []string {
 	c := Chat{Stacked: stacked, MarkW: 2, NameW: 8}
 	if w < 100 {
 		c.MarkW, c.NameW = 1, 5
@@ -263,11 +259,11 @@ func (blocksKit) Chat(t termui.Theme, turns []termui.ConvTurn, stacked bool, w i
 	return c.Render(NewStyle(t), w)
 }
 
-func (blocksKit) Composer(t termui.Theme, c termui.ConvComposer, w int) []string {
+func (painter) Composer(t termui.Theme, c termui.KitComposer, w int) []string {
 	return Composer{Title: c.Title, Value: c.Value, Placeholder: c.Placeholder, Chip: c.Chip, Focused: c.Focused, Hint: c.Hint}.Render(NewStyle(t), w)
 }
 
-func (blocksKit) Box(t termui.Theme, title string, body []string, w int, tone string) []string {
+func (painter) Box(t termui.Theme, title string, body []string, w int, tone string) []string {
 	return NewStyle(t).Box(title, body, w, tone, "")
 }
 

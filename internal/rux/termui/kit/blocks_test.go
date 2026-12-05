@@ -35,8 +35,10 @@ func (convData) Threads() []authapi.ThreadSummary {
 			Agents: []authapi.AgentSummary{{Name: "impl-claude", Status: "running", Step: "Edit focus.go"}, {Name: "impl-codex", Status: "done"}, {Name: "critic", Status: "provisioning"}}},
 	}
 }
-func (convData) Projects() []termui.Project { return []termui.Project{{ID: "r-x", Name: "r-x", Threads: 3, Working: 2}} }
-func (convData) Now() time.Time             { return convNow }
+func (convData) Projects() []termui.Project {
+	return []termui.Project{{ID: "r-x", Name: "r-x", Threads: 3, Working: 2}}
+}
+func (convData) Now() time.Time { return convNow }
 func (convData) Chat(id string, w, h int, focused bool) string {
 	return strings.Repeat("\n", max(h-1, 0)) + "(the host's chat view)"
 }

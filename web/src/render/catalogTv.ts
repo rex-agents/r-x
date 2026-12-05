@@ -18,8 +18,11 @@ const text = (max: number) => z.string().min(1).max(max);
 const threadFilter = z.enum(["active", "working", "waiting", "all"]).optional()
   .describe("active = not archived; working = agent busy; waiting = waiting for the person");
 
+const glyph = z.string().min(1).max(3).describe("The project's monogram, 2 letters (\"rx\" for r-x)");
+const cardStyle = z.enum(["lockup", "tile", "agent", "project-pill", "project-tile", "create"]);
+
 /** Block names in the TV group: they belong only in adapt.tv designs. */
-export const TV_BLOCK_NAMES = ["TVScreen", "TVTabBar", "TVSection", "TVShelf", "TVCard", "TVStatTile", "TVChart", "TVList", "TVButtonRow", "TVAlert", "TVHero"] as const;
+export const TV_BLOCK_NAMES = ["TVScreen", "TVTabBar", "TVSection", "TVShelf", "TVCard", "TVStatTile", "TVChart", "TVList", "TVButtonRow", "TVAlert", "TVHero", "TVVoiceHint"] as const;
 
 /** Blocks too dense for a TV (text entry, small controls, editors); never inside a TVScreen. */
 export const NOT_ON_TV = ["TextField", "SearchField", "Slider", "Toggle", "Stepper", "DatePicker", "Picker", "MenuButton", "SegmentedControl", "Chat", "CodeEditor", "Terminal", "FileExplorer", "Document", "NewThread", "ThemeStudio", "AskUI", "SplitView"] as const;
@@ -29,56 +32,75 @@ export const TV_BLOCKS = {
     group: "tv",
     props: z.object({
       label: text(60).describe("Accessible name for the screen"),
-      title: z.string().max(60).optional().describe("A title at the top-left (omit when a TVTabBar leads)"),
-      eyebrow: z.string().max(40).optional().describe("A small uppercase line above the title"),
+      title: z.string().max(60).optional().describe("The place's name (\"Living Room\"): the lockup at the top left of the header (beside a glass TVTabBar), or a title when there's no tab bar"),
+      subtitle: z.string().max(40).optional().describe("A mono note after the title (\"on jarvis\": the host)"),
+      eyebrow: z.string().max(40).optional().describe("A small uppercase line above the title (no tab bar only)"),
+      focusStyle: z.enum(["lift", "ring"]).optional().describe("How focus looks: lift (tvOS: cards rise 1.1× with a shadow, tilt and sheen; pill buttons) or ring (Fire TV: a solid ring and a small grow; rounded buttons). Omit to follow the theme's tvFocus (cinema lifts, ember rings)"),
+      backdrop: z.enum(["glow", "orbit", "none"]).optional().describe("glow (default): a soft accent glow from the top; orbit: a halo that takes the focused item's tone (mint working, amber needs you), an orbit ring with the agent's dot and a fade (pair it with a TVHero variant focus); none: flat"),
     }),
-    description: "THE ROOT of every TV panel: a full-screen 1920×1080 canvas with overscan-safe insets and the remote's focus engine (arrow keys move focus between items spatially, Select activates, Back returns to the tab bar or closes an alert). Children stack top to bottom: usually a TVTabBar, or TVHero / TVSection / TVShelf rows.",
+    description: "THE ROOT of every TV panel: a full-screen 1920×1080 canvas with overscan-safe insets and the remote's focus engine (arrow keys move focus between items spatially, Select activates, Back returns to the tab bar or closes an alert). Children stack top to bottom: usually a TVTabBar, or TVHero / TVSection / TVShelf rows. The header row also holds your lead agent's TV bar (\"● Your agent · 1 waiting\") at the right: the system draws it, don't add one.",
   },
   TVTabBar: {
     group: "tv",
     props: z.object({
       label: text(60).describe("Accessible name for the tabs"),
       tabs: z.array(z.object({ label: text(20), icon: icon.optional(), badge: z.union([z.string().max(4), z.number()]).optional() })).min(2).max(7)
-        .describe("One per child, in order; child N is tab N's content"),
+        .describe("One per child, in order; child N is tab N's content. Glass tabs read best as words alone; in the bar, give a search tab icon \"search\""),
+      variant: z.enum(["glass", "bar"]).optional().describe("glass (default, tvOS): a translucent pill centred at the top, the screen's title as a lockup on the left; bar (Fire TV): your avatar, then text tabs on the left with a dot on the current one, actions at the far right"),
+      avatar: z.string().min(1).max(2).optional().describe("bar only: your initial, in a ring of your color"),
+      actions: z.array(z.object({ icon, label: text(24), action: binding.optional() })).max(2).optional().describe("bar only: 1-2 icon buttons at the far right (settings)"),
     }),
-    description: "The tvOS top tab bar: translucent, centred at the top. Moving focus along it switches tabs; Down enters the tab's content; Back returns here. Each child is one tab's content (a TVSection, TVShelf, TVList... or a layout of them). 2-7 short tabs.",
+    description: "The top tab bar, with the screen's lockup and your agent's bar in the same header row. Moving focus along it switches tabs; Down enters the tab's content; Back returns here. Each child is one tab's content (a TVSection, TVShelf, TVList... or a layout of them). 2-7 short tabs.",
   },
   TVSection: {
     group: "tv",
     props: z.object({
-      title: z.string().max(60).optional().describe("Row title, in the TV headline style"),
+      title: z.string().max(60).optional().describe("Row title, in the TV headline style (30, bold)"),
+      caption: z.string().max(80).optional().describe("A muted line beside the title that follows focus: while a card inside is focused it says what that card is (\"r-x · 2 threads working\"), else this"),
       columns: z.number().int().min(1).max(6).optional().describe("Equal columns on the tvOS grid (40-unit gutters), default 1"),
+      gap: z.enum(["normal", "tight"]).optional().describe("Space between rows: normal (60), or tight (34) for a home tab that should fit one screen (hero, shelf, pills)"),
     }),
-    description: "A titled row on the TV grid, laying its children out in 1-6 equal columns: 4 TVStatTiles, 2 TVCharts, a TVChart beside a TVList, a TVButtonRow.",
+    description: "A titled row on the TV grid, laying its children out in 1-6 equal columns: 4 TVStatTiles, 2 TVCharts, a TVChart beside a TVList, a TVButtonRow. With columns 1 it stacks a tab's rows.",
   },
   TVShelf: {
     group: "tv",
     props: z.object({
       title: z.string().max(60).optional(),
-      source: z.enum(["threads"]).optional().describe("Fill with live agent threads as cards (selecting one selects the thread); omit to use TVCard children"),
+      caption: z.string().max(80).optional().describe("A muted line beside the title that follows focus (the focused card's \"title · activity\"), else this (\"Each tile is a project agent\")"),
+      source: z.enum(["threads", "projects"]).optional().describe("Live cards: threads (agent threads; selecting one selects it) or projects (one card per project agent with its rollup: working, waiting, failed); omit to use TVCard children"),
+      cardStyle: cardStyle.optional().describe("How live cards look. threads: agent (default: glyph tile, mono project, status shape, title, activity line, progress edge), lockup or tile. projects: project-pill (default: tvOS pills with a needs dot) or project-tile (Fire TV tinted tiles)"),
       filter: threadFilter,
       project: z.string().max(80).optional().describe("Only this project's threads (with source threads)"),
-      limit: z.number().int().min(1).max(30).optional().describe("Most cards to show (with source threads, default 12)"),
-      cardSize: z.enum(["small", "medium", "large"]).optional().describe("small 260, medium 410 (default), large 560 units wide, the tvOS grid's 6, 4 and 3 columns"),
+      limit: z.number().int().min(1).max(30).optional().describe("Most cards to show (live sources, default 12)"),
+      cardSize: z.enum(["small", "medium", "large"]).optional().describe("lockup/tile: small 260, medium 410 (default), large 560 units wide. agent: medium 420×236 with an activity line, small 400×225 compact (Fire TV), large 560"),
+      create: z.boolean().optional().describe("source projects: end with a \"New project\" card"),
+      createLabel: z.string().max(24).optional().describe("The create card's label (default \"New project\")"),
+      createAction: binding.optional().describe("What the create card does (default: opens Projects)"),
       empty: z.string().max(80).optional().describe("What it says when there's nothing to show"),
     }),
-    description: "A horizontal shelf (a Top Shelf-style row) of focusable cards that scrolls sideways as focus moves, bleeding to the screen's edges. It remembers the last focused card. Children are TVCard elements, or set source \"threads\" for live agent cards.",
+    description: "A horizontal shelf (a Top Shelf-style row) of focusable cards that scrolls sideways as focus moves, bleeding to the screen's edges. It remembers the last focused card. Children are TVCard elements, or set source \"threads\" (agent cards) or \"projects\" (project pills or tiles, from the live project rollup). Its cards feed a TVHero variant focus on the same screen.",
   },
   TVCard: {
     group: "tv",
     props: z.object({
       title: text(60), subtitle: z.string().max(80).optional(),
-      icon: icon.optional().describe("The card's art: this icon on a tone gradient"),
+      icon: icon.optional().describe("lockup/tile: the art, this icon on a tone gradient; create: the icon (default plus)"),
       tone: tone.optional(),
       badge: z.string().max(12).optional().describe("A short label on the art (\"LIVE\", \"3\")"),
-      status: z.string().max(24).optional().describe("A short status before the subtitle, in the tone's color"),
-      progress: z.number().min(0).max(1).optional().describe("0-1: a progress bar on the art"),
+      status: z.string().max(24).optional().describe("agent and project styles: one of provisioning, working, idle, waiting, failed, done (drawn as its shape, with the word for readers). lockup/tile: a short status before the subtitle"),
+      progress: z.number().min(0).max(1).optional().describe("0-1: a progress bar on the art (agent: the bottom edge)"),
       size: z.enum(["small", "medium", "large"]).optional(),
-      style: z.enum(["lockup", "tile"]).optional().describe("lockup (default): title under the art, moving with it; tile: title on the art"),
+      style: cardStyle.optional().describe("lockup (default): title under the art; tile: title on the art; agent: a thread card; project-pill / project-tile: a project agent; create: the \"New project\" tile"),
+      glyph: glyph.optional().describe("agent and project styles: the project's monogram"),
+      project: z.string().max(40).optional().describe("agent: the project's name, in mono at the top"),
+      line: z.string().max(80).optional().describe("agent: the activity line (\"Making sidebar rows 66pt on tvOS\")"),
+      tint: z.number().int().min(1).max(4).optional().describe("project-tile: its tint, 1-4 (green, amber, blue, purple)"),
+      caption: z.string().max(80).optional().describe("What the shelf's caption says while this card is focused"),
+      description: z.string().max(200).optional().describe("agent and project styles: what a TVHero variant focus says about it"),
       autofocus: z.boolean().optional().describe("Start focus here (one per screen)"),
       action: binding.optional(),
     }),
-    description: "A focusable card or lockup for a TVShelf (or TVSection). On focus it lifts, casts a shadow and tilts with a subtle parallax sheen (a highlight under reduce motion). Wire action or on.press.",
+    description: "A focusable card for a TVShelf (or TVSection). Styles: lockup and tile (icon art), agent (a thread), project-pill and project-tile (a project agent), create. On focus it lifts with a sheen, or rings, per the screen's focusStyle (a highlight under reduce motion). A status is always a shape plus a word, never color alone. Wire action or on.press.",
   },
   TVStatTile: {
     group: "tv",
@@ -128,10 +150,12 @@ export const TV_BLOCKS = {
       buttons: z.array(z.object({
         label: text(24), icon: icon.optional(),
         role: z.enum(["default", "primary", "destructive"]).optional().describe("At most two primary buttons"),
+        waveform: z.boolean().optional().describe("A moving audio waveform before the label (\"Listen to brief\")"),
+        agent: z.boolean().optional().describe("Your agent's mint dot before the label (\"Ask your agent\")"),
         action: binding.optional(),
       })).min(1).max(5),
     }),
-    description: "A row of 1-5 large TV buttons (translucent at rest, bright and lifted when focused).",
+    description: "A row of 1-5 large TV buttons: pills under the lift focus style, rounded under the ring (where the primary fills with the accent); bright when focused.",
   },
   TVAlert: {
     group: "tv",
@@ -149,9 +173,24 @@ export const TV_BLOCKS = {
   TVHero: {
     group: "tv",
     props: z.object({
-      eyebrow: z.string().max(40).optional(), title: text(60), summary: z.string().max(200).optional(),
-      icon: icon.optional().describe("Large art on the right"), tone: tone.optional(),
+      variant: z.enum(["banner", "focus"]).optional().describe("banner (default): a featured panel; focus: follows focus, showing the focused agent card"),
+      eyebrow: z.string().max(60).optional().describe("banner: a short accent line above the title (\"From your lead agent · on jarvis\")"),
+      title: z.string().min(1).max(60).optional().describe("banner: required. focus: shown until a card is focused"),
+      summary: z.string().max(200).optional().describe("banner: one or two sentences (or set source brief)"),
+      source: z.enum(["brief"]).optional().describe("banner: brief writes the summary from your threads (\"Two threads are running, one is ready for review, and two need you.\")"),
+      icon: icon.optional().describe("banner: large art on the right; omit for the orbit art (your agent's dot with project glyphs around it)"),
+      tone: tone.optional().describe("banner: its tint and eyebrow color (default accent)"),
+      pages: z.number().int().min(2).max(8).optional().describe("banner: pager dots, when it's one of several"),
+      askAction: binding.optional().describe("focus: what \"Ask your agent\" does (default: opens your agent's conversation)"),
     }),
-    description: "A full-width hero at the top of a TV screen: eyebrow, a big title and a one-line summary on a tone gradient. Children (usually one TVButtonRow or TVAlert) sit under the text.",
+    description: "A hero at the top of a TV screen. banner (Fire TV): a rounded panel with an accent eyebrow, a 76-unit title, a summary and children under the text (one TVButtonRow, e.g. \"Listen to brief\" with waveform and \"Review the 2 that need you\"), orbit art and pager dots. focus (tvOS): no panel and no children; it shows whichever agent card (thread or project, from the shelves on the screen) is focused: glyph and eyebrow, an 84-unit title, its status shape and word with the activity line, a description, and buttons for the item (\"Open thread\", \"Decide now\" when waiting, \"Open project\") and \"Ask your agent\". One focus hero per screen; use backdrop orbit with it.",
+  },
+  TVVoiceHint: {
+    group: "tv",
+    props: z.object({
+      label: z.string().min(1).max(60).optional().describe("Default \"Hold to talk to your agent\""),
+      placement: z.enum(["corner", "inline"]).optional().describe("corner (default): pinned to the bottom right of the screen; inline: at the right end of the next row's title line (put it just before that shelf)"),
+    }),
+    description: "A quiet hint that the remote's voice button talks to your agent: a microphone in a ring and one line. Never focusable; at most one per screen.",
   },
 } as const;

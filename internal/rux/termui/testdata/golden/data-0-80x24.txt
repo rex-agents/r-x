@@ -1,0 +1,24 @@
+ › Diff │ › Terminal │ ☰ Threads │ ↗ Log
+╭─ › Diff ─────────────────────────────────────────────────────────────────────╮
+│ packages/hig/SplitView.tsx  1 change · +3 -2 · file 1 of 2                   │
+│                                                                              │
+│ ╭─ before ───────────────────────────╮╭─ after ────────────────────────────╮ │
+│ │ 10  // One split view, four break… ││ 10  // One split view, four break… │ │
+│ │ 11  export function SplitView({ s… ││ 11  export function SplitView({ s… │ │
+│ │ 12    const bp = useBreakpoint();  ││ 12    const bp = useBreakpoint();  │ │
+│ │ 13    const collapsed = bp.width … ││ 13    const collapsed = bp.width … │ │
+│ │ 14    const rowHeight = 44;        ││ 14    const isTV = bp.name === 't… │ │
+│ │                                    ││ 15    const rowHeight = isTV ? 66… │ │
+│ │ 15    return (                     ││ 16    return (                     │ │
+│ │ 16      <div className='split' da… ││ 17      <div className='split' da… │ │
+│ │ 17        <Detail minTarget={44}>… ││ 18        <Detail focusLift={isTV… │ │
+│ │ 18      </div>                     ││ 19      </div>                     │ │
+│ ╰────────────────────────────────────╯╰────────────────────────────────────╯ │
+│ ]c next change  [c previous  f next file                                     │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯

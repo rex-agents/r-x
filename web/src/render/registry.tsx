@@ -14,18 +14,18 @@ import { AskUI, BlockGallery, ThemeStudio } from "../blocks/studio";
 import { blockActions } from "./actions";
 import { ActivityChart, ChartBlock, HostCharts, ProjectActivity, Pulse, SubscriptionUsage } from "../blocks/insights";
 import { AgentMap, ThreadTree } from "../blocks/tree";
-import { Access, CodeEditor, FileExplorer, Terminal } from "../blocks/ide";
+import { Access, FileExplorer } from "../blocks/ide";
 import { WorkspaceHistory } from "../blocks/history";
 import { SplitPaneBlock, SplitViewBlock } from "../blocks/split";
 import * as Hig from "../blocks/hig";
 import * as Tv from "../blocks/tv";
 import { ThreadRecap } from "../blocks/recap";
-import { DocumentBlock } from "../blocks/doc";
 import * as Signals from "../blocks/signals";
 import { NAV_COMPONENTS } from "./registryNav";
 import { CONVERSATION_COMPONENTS } from "./registryConversation";
 import { DATA_COMPONENTS } from "./registryData";
 import { SYSTEM_COMPONENTS } from "./registrySystem";
+import { DOC_COMPONENTS } from "./registryDocs";
 
 const n = <T,>(v: T | null | undefined) => (v === null ? undefined : v);
 
@@ -74,8 +74,6 @@ export const { registry, handlers } = defineRegistry(catalog, {
     HostCharts: ({ props }) => <HostCharts host={n(props.host)} />,
     SubscriptionUsage: () => <SubscriptionUsage />,
     FileExplorer: ({ props }) => <FileExplorer thread={props.thread} />,
-    CodeEditor: ({ props }) => <CodeEditor thread={props.thread} path={props.path} />,
-    Terminal: ({ props }) => <Terminal target={props.target ?? "thread"} />,
     Access: () => <Access />,
     WorkspaceHistory: () => <WorkspaceHistory />,
     Chart: ({ props }) => <ChartBlock kind={n(props.kind)} title={n(props.title)} subtitle={n(props.subtitle)} labels={props.labels} series={props.series} unit={n(props.unit)} height={n(props.height)} />,
@@ -116,10 +114,9 @@ export const { registry, handlers } = defineRegistry(catalog, {
     TVButtonRow: (c) => <Tv.TVButtonRowBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Tv.TVButtonRowBlock>,
     TVAlert: (c) => <Tv.TVAlertBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Tv.TVAlertBlock>,
     TVHero: (c) => <Tv.TVHeroBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Tv.TVHeroBlock>,
+    TVVoiceHint: (c) => <Tv.TVVoiceHintBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings} />,
     // ----- The daily brief (blocks/recap.tsx) -----
     ThreadRecap: ({ props }) => <ThreadRecap days={n(props.days)} project={n(props.project)} showFinished={n(props.showFinished)} />,
-    // ----- Documents (blocks/doc.tsx) -----
-    Document: ({ props }) => <DocumentBlock thread={n(props.thread)} path={n(props.path)} mode={n(props.mode)} outline={n(props.outline)} />,
     // ----- Signals (blocks/signals.tsx) -----
     AgentMark: (c) => <Signals.AgentMarkBlock props={c.props as Record<string, unknown>} emit={c.emit} />,
     StatusBadge: (c) => <Signals.StatusBadgeBlock props={c.props as Record<string, unknown>} emit={c.emit} />,
@@ -129,6 +126,7 @@ export const { registry, handlers } = defineRegistry(catalog, {
     ...CONVERSATION_COMPONENTS,
     ...DATA_COMPONENTS,
     ...SYSTEM_COMPONENTS,
+    ...DOC_COMPONENTS,      // documents and code (registryDocs.tsx)
   },
   actions: blockActions,
 });
