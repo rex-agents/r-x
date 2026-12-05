@@ -14,6 +14,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/rex-agents/r-x/internal/rux/wsdata"
 )
 
 // Setup is what the composer answers: a summary, a scope, a theme and workspaces.
@@ -158,6 +160,14 @@ func ParseSetup(text string, g *Guide) (Setup, []string, error) {
 	if err != nil {
 		return Setup{}, nil, err
 	}
+	// Blocks that are presets now (Fleet, Pulse, AgentMap…) become their sources and plain blocks.
+	if g != nil && len(g.Legacy) > 0 {
+		var m map[string]json.RawMessage
+		if json.Unmarshal(raw, &m) == nil && m["workspaces"] != nil {
+			m["workspaces"] = wsdata.ExpandWorkspacesJSON(m["workspaces"], g.Legacy)
+			raw, _ = json.Marshal(m)
+		}
+	}
 	var in Setup
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return Setup{}, nil, fmt.Errorf("the answer isn't a setup: %v", err)
@@ -253,6 +263,13 @@ func ParseSetup(text string, g *Guide) (Setup, []string, error) {
 		}
 		routes, overlays := RepairRoutes(w, panels, g, &problems) // routes.go
 		nw := Workspace{Name: w.Name, Chrome: w.Chrome, Layout: layout, Panels: panels, Theme: w.Theme, Adapt: adapt, Routes: routes, Overlays: overlays}
+		// Data sources (internal/rux/wsdata): keep the ones that can run; say what the specs read that isn't there.
+		if g != nil && len(w.Sources) > 0 {
+			nw.Sources = g.Data.Repair(w.Sources, w.Name, &problems)
+		}
+		if g != nil && g.Data != nil {
+			problems = append(problems, g.Data.CheckRefs(w.Name, map[string]any{"panels": nw.Panels, "adapt": nw.Adapt, "routes": nw.Routes, "overlays": nw.Overlays}, nw.Sources)...)
+		}
 		if nw.Chrome != "" && !slices.Contains(Chromes, nw.Chrome) {
 			problems = append(problems, fmt.Sprintf("%s: chrome %q isn't app or none; used the default", w.Name, nw.Chrome))
 			nw.Chrome = ""

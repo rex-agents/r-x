@@ -1,14 +1,14 @@
- rux next  1 Today  2 Lead  3 Projects  4 Tree  5 Monitor  6 Settings
+ rux next  Today                             built-in workspace · ctrl+e design
 ╭─ ⌂ Today ────────────────────────────────────────────────────────────────────╮
 │  Threads                                                                     │
 │ ──────────────────────────────────────────────────────────────────────────── │
 │    ● SplitView component                                                now  │
 │      r╭─ keys ───────────────────────────────────────────────────────╮       │
 │    ✕ R│ global                        workspaces                     │  now  │
-│      r│ ctrl+k  palette               1-9     switch                 │       │
+│      r│ ctrl+k  palette               esc     the void               │       │
 │       │ ctrl+h  the void              tab     focus                  │       │
 │       │ ?       this help             [ ]     tabs                   │       │
-│       │ q       back / quit           ctrl+e  design                 │       │
+│       │ ctrl+c  quit                  ctrl+e  design                 │       │
 │       │                                                              │       │
 │       │ routes                        agents                         │       │
 │       │ ctrl+g  go to                 1-9     answer                 │       │
@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- tab focus · [ ] tabs · 1-9 workspaces · q quit
+ tab focus · [ ] tabs · esc the void · ctrl+k palette · ctrl+c quit

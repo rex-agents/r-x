@@ -60,6 +60,7 @@ type API interface {
 	ThreadEvents(id string, min int) ([]authtui.StoredEvent, error)
 	Send(id, text string) error
 	GetJSON(path string, out any) error
+	Call(method, path string, body map[string]any) error // the "api" action's writes (sources.go)
 	StartLead(text string) (string, error)
 	CreateThread(r authtui.CreateReq) (string, error)
 	Decide(task, id, option string, decline bool) (authapi.DecisionOutcome, error)
@@ -120,6 +121,11 @@ type Model struct {
 	// Routes (routes.go): each workspace's route and open overlays, by name; the route to start at.
 	routes     map[string]*routeNav
 	startRoute string
+
+	// Data sources (sources.go): reads by URL, and an api write waiting to be confirmed.
+	src        map[string]*fetched
+	confirmKey string
+	confirmAt  time.Time
 }
 
 // New makes the model.
@@ -137,6 +143,7 @@ func New(api API, o Options) *Model {
 	m.only, m.file, m.startRoute = strings.TrimSpace(o.Workspace), o.File, o.Route
 	m.ctx = termui.NewCtx(dataAdapter{m}, g)
 	m.ctx.Zones, m.ctx.Paint = true, o.Paint
+	g.ExpandLegacy(&m.doc) // the built-in defaults name blocks that are presets now
 	if o.Void {
 		startHome(m)
 	}
@@ -227,7 +234,7 @@ func (m *Model) fetchDesign() tea.Cmd {
 
 // Init starts the polls.
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(m.fetchDoc(), m.fetchData(), tick("ws", 2*time.Second), tick("data", 3*time.Second), tick("chat", 1500*time.Millisecond), tick("insights", 500*time.Millisecond), m.initHooks(), m.checkAuthority())
+	return tea.Batch(m.fetchDoc(), m.fetchData(), tick("ws", 2*time.Second), tick("data", 3*time.Second), tick("chat", 1500*time.Millisecond), tick("insights", 500*time.Millisecond), tick("sources", time.Second), m.initHooks(), m.checkAuthority())
 }
 
 // checkAuthority warns when the authority is older than tui-next (it has no design chat).
@@ -328,6 +335,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "insights":
 			m.insightN++
 			return m, tea.Batch(m.fetchInsights(m.insightN%6 == 1 || m.metrics == nil), tick("insights", 5*time.Second))
+		case "sources": // the workspace's data sources (sources.go)
+			return m, tea.Batch(m.pollSources(nil), tick("sources", time.Second))
 		case "design":
 			if m.convID != "" && m.conv.Status != "idle" {
 				return m, tea.Batch(m.fetchDesign(), tick("design", 1200*time.Millisecond))
@@ -355,6 +364,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.doc, m.fileMod = msg.doc, msg.mod
+		m.ctx.Guide.ExpandLegacy(&m.doc) // legacy blocks (Fleet, Pulse…) are presets now
 		m.selectActive(m.workspace().Name)
 		return m, nil
 	case wsMsg:
@@ -452,6 +462,7 @@ func (m *Model) applyState(st authtui.WorkspaceState) {
 		return
 	}
 	name := m.workspace().Name
+	m.ctx.Guide.ExpandLegacy(&d) // legacy blocks (Fleet, Pulse, AgentMap…) are presets now
 	m.doc, m.local = d, false
 	m.selectActive(name)
 	if st.Entry != nil && st.Entry.By != "you" {
@@ -534,14 +545,9 @@ func (m *Model) key(k tea.KeyMsg) tea.Cmd {
 	if cmd, ok := m.routeKey(s); ok { // routes.go: esc closes an overlay, backspace goes back, ctrl+g
 		return cmd
 	}
-	if n, ok := strings.CutPrefix(s, "alt+"); ok && len(n) == 1 && n[0] >= '1' && n[0] <= '9' {
-		return m.switchTo(int(n[0] - '1')) // alt+1-9 switch workspaces even while typing
-	}
 	typing := m.ctx.Typing()
 	if !typing {
-		switch s {
-		case "q":
-			return tea.Quit
+		switch s { // only ctrl+c quits (above): q and esc never close the app
 		case "ctrl+z", "u":
 			return m.move("undo")
 		case "ctrl+y", "U":
@@ -552,8 +558,6 @@ func (m *Model) key(k tea.KeyMsg) tea.Cmd {
 		case "]":
 			m.ctx.CycleTabs(1)
 			return nil
-		case "1", "2", "3", "4", "5", "6", "7", "8", "9":
-			return m.switchTo(int(s[0] - '1'))
 		}
 	}
 	switch s {
@@ -589,6 +593,13 @@ func (m *Model) key(k tea.KeyMsg) tea.Cmd {
 		}
 		if m.panel {
 			m.panel = false
+			return nil
+		}
+		// Nothing else wants it: back to the void, where its chat and the palette (ctrl+k) go
+		// to another workspace. Not in a one-workspace app (rux tui-next NAME) or a file's.
+		if m.only == "" && m.file == "" {
+			homeOf(m).show = showVoid
+			m.ctx.Focus = ""
 		}
 		return nil
 	}
@@ -663,8 +674,8 @@ func (m *Model) chatAction(id string, a chatview.Action) tea.Cmd {
 			return tea.Batch(m.fetchEvents(tid), func() tea.Msg { return flashMsg("opened " + a.Text) })
 		}
 		return func() tea.Msg { return flashMsg("open " + a.Text + " in the web app") }
-	case chatview.Quit:
-		return tea.Quit
+	case chatview.Quit: // ctrl+d or /quit in a chat: only ctrl+c closes tui-next
+		return func() tea.Msg { return flashMsg("ctrl+c quits") }
 	case chatview.Back:
 		m.ctx.Blur()
 		return m.syncFocus()
@@ -802,6 +813,8 @@ func (m *Model) actions(acts []termui.Action) tea.Cmd {
 	var cmds []tea.Cmd
 	for _, a := range acts {
 		switch a.Name {
+		case "api", "refresh": // sources.go
+			cmds = append(cmds, m.dataAction(a))
 		case "selectThread":
 			if id, _ := a.Params["threadId"].(string); id != "" {
 				cmds = append(cmds, m.fetchEvents(id))
@@ -930,6 +943,15 @@ func (d dataAdapter) Threads() []authapi.ThreadSummary { return d.m.threads }
 func (d dataAdapter) Projects() []termui.Project       { return d.m.projects }
 func (d dataAdapter) Now() time.Time                   { return time.Now() }
 
+// Read answers a data source's read from what sources.go fetched (termui.Reader).
+func (d dataAdapter) Read(url string) (any, bool, string, time.Time) {
+	f := d.m.src[url]
+	if f == nil {
+		return nil, false, "", time.Time{}
+	}
+	return f.data, f.loaded, f.err, f.at
+}
+
 func (d dataAdapter) Overview() *termui.Overview { d.m.want["overview"] = true; return d.m.overview }
 func (d dataAdapter) Metrics() *termui.Metrics   { d.m.want["metrics"] = true; return d.m.metrics }
 func (d dataAdapter) History() *termui.History   { d.m.want["history"] = true; return d.m.history }
@@ -1013,22 +1035,10 @@ func (m *Model) View() string {
 func (m *Model) topBar() string {
 	t := m.ctx.Theme
 	brand := lipgloss.NewStyle().Bold(true).Foreground(t.Accent).Render(" rux ") + lipgloss.NewStyle().Foreground(t.Muted).Render("next ")
+	// Only the workspace on screen: no tabs. Others are a palette (ctrl+k) or the void (esc) away.
 	var tabs []string
-	for i, w := range m.doc.Workspaces {
-		if m.only != "" {
-			if !strings.EqualFold(w.Name, m.only) {
-				continue
-			}
-			tabs = append(tabs, lipgloss.NewStyle().Bold(true).Render(" "+w.Name+m.routeLabel(w)+" "))
-			continue
-		}
-		label := fmt.Sprintf(" %d %s%s ", i+1, w.Name, m.routeLabel(w))
-		if i == m.active {
-			label = lipgloss.NewStyle().Bold(true).Foreground(t.AccentText).Background(t.Accent).Render(label)
-		} else {
-			label = lipgloss.NewStyle().Foreground(t.Muted).Render(label)
-		}
-		tabs = append(tabs, zone.Mark("w:"+strconv.Itoa(i), label))
+	if w := m.workspace(); w.Name != "" {
+		tabs = append(tabs, lipgloss.NewStyle().Bold(true).Render(" "+w.Name+m.routeLabel(w)+" "))
 	}
 	right := "built-in workspace"
 	if m.file != "" {
@@ -1052,8 +1062,10 @@ func (m *Model) statusLine() string {
 		return fitW(" "+lipgloss.NewStyle().Foreground(t.Accent).Render(m.flash), m.w)
 	}
 	hints := append([]string{"tab focus", "[ ] tabs"}, m.routeHints()...)
-	if m.only == "" && len(m.doc.Workspaces) > 1 {
-		hints = append(hints, "1-9 workspaces")
+	if m.only == "" && m.file == "" {
+		hints = append(hints, "esc the void", "ctrl+k palette")
+	} else {
+		hints = append(hints, "ctrl+k palette")
 	}
 	if m.canUndo {
 		hints = append(hints, "ctrl+z undo")
@@ -1061,7 +1073,7 @@ func (m *Model) statusLine() string {
 	if m.canRedo {
 		hints = append(hints, "ctrl+y redo")
 	}
-	hints = append(hints, "q quit")
+	hints = append(hints, "ctrl+c quit")
 	if m.ctx.Typing() {
 		hints = []string{"enter send", "tab next", "esc back"}
 	}

@@ -1,15 +1,12 @@
-// Data views (catalog group Data, src/render/catalogData.ts): Table, Kanban, DiffView, LogStream,
-// HealthPanel, ProcessMonitor and SourcesPanel. Each is a presentational view (DataTable, Board,
-// DiffView, LogView, HealthView, ProcessView, SourcesView) fed by a live block that reads the rux
-// API; the rules are in dataModel.ts. Styled from tokens and atoms only (data.css). The terminal
+// Data views (catalog group Data, src/render/catalogData.ts): Table and Kanban draw any rows
+// (usually a workspace's data source, src/data), DiffView, LogStream and SourcesPanel. Each is a
+// presentational view (DataTable, Board, DiffView, LogView, SourcesView); the rules are in dataModel.ts. Styled from tokens and atoms only (data.css). The terminal
 // twins are internal/rux/termui/blocks_data.go (drawn by termui/kit, as TUIKit.dc.html).
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { useStateBinding } from "@json-render/react";
-import { useConversation, useLive, useMetrics, useOverview, useProjects, useThreads, type Thread } from "../app/api";
-import { useProjectRollup } from "../app/rollup";
+import { useConversation, useThreads } from "../app/api";
 import { SectionHeader } from "../ds/atoms";
-import { Sparkline } from "../ds/charts";
 import { Spinner } from "../ds/components";
 import { Icon } from "../ds/icons";
 import { StatusShape } from "../ds/signals";
@@ -17,23 +14,15 @@ import { STATUS_LOOK, type SignalStatus } from "../ds/signalsModel";
 // The diff body is stream A's DiffView (diffView.tsx): syntax-highlighted, unified or split.
 import { DiffView, parseDiff, type DiffFile } from "./diffView";
 import {
-  boardMove, bytesShort, filterLines, formatCell, guestRows, healthModel, lanesByProject, lanesByStatus, LOG_LEVELS, nextSort,
-  orderSources, parseSort, processModel, SOURCE_LOOK, sortRows, sourcesSummary, staticLanes, staticLogLines, staticRows,
-  threadLogLines, threadRows, GUEST_COLUMNS, THREAD_COLUMNS,
-  type CellValue, type HealthModel, type HealthStat, type KanbanLane, type LogLevel, type LogLine, type ProcessModel,
-  type SortSpec, type SourceItem, type TableColumn, type TableRow, type Tone,
+  boardMove, filterLines, formatCell, groupLanes, LOG_LEVELS, nextSort, orderSources, parseSort, SOURCE_LOOK, sortRows, sourcesSummary,
+  staticLanes, staticLogLines, staticRows, threadLogLines,
+  type CellValue, type KanbanLane, type LogLevel, type LogLine, type SortSpec, type SourceItem, type TableColumn, type TableRow,
 } from "./dataModel";
 import "./data.css";
 
 /** The selected thread in json-render state (as ThreadList's), and its setter. */
 function useSelection() {
   return useStateBinding<string | null>("/selection/thread");
-}
-
-/** Project names by id, from the projects API. */
-function useProjectNames(): Record<string, string> {
-  const ps = useProjects().data;
-  return useMemo(() => Object.fromEntries((ps ?? []).map((p) => [p.id, p.name])), [ps]);
 }
 
 /** A data view's frame: an eyebrow title with a count, a meta line or controls at the right. */
@@ -125,37 +114,27 @@ function Cell({ col, value, first }: { col: TableColumn; value: CellValue; first
   );
 }
 
-function pickColumns(base: readonly TableColumn[], keep?: readonly { key: string; label?: string }[] | null): TableColumn[] {
-  if (!keep?.length) return [...base];
-  return keep.map((k) => { const b = base.find((c) => c.key === k.key); return b ? { ...b, label: k.label || b.label } : null; }).filter((c): c is TableColumn => !!c);
+/** The columns: those given, else the first row's fields (up to 6). */
+function columnsOf(columns: TableColumn[] | undefined, rows: readonly unknown[]): TableColumn[] {
+  if (columns?.length) return columns;
+  const first = rows.find((r) => r && typeof r === "object") as Record<string, unknown> | undefined;
+  return Object.keys(first ?? {}).filter((k) => { const v = first![k]; return v === null || typeof v !== "object"; }).slice(0, 6).map((k) => ({ key: k, label: k }));
 }
 
-export function TableBlock(p: {
-  title?: string; source?: "threads" | "guests" | "static"; filter?: "active" | "all" | "working" | "waiting"; project?: string;
-  columns?: TableColumn[]; rows?: Record<string, CellValue>[]; sort?: string; limit?: number;
-}) {
-  const source = p.source ?? (p.rows ? "static" : "threads");
-  const threads = useThreads();
-  const overview = useOverview();
-  const names = useProjectNames();
-  const [selected, setSelected] = useSelection();
-  const [sort, setSort] = useState<SortSpec | undefined>(() => parseSort(p.sort) ?? (source === "threads" ? { key: "status", dir: "asc" } : undefined));
+export function TableBlock(p: { title?: string; columns?: TableColumn[]; rows?: unknown; sort?: string; limit?: number; select?: string; selectPath?: string }) {
+  const [selected, setSelected] = useStateBinding<string | null>(p.selectPath || "/selection/thread");
+  const [sort, setSort] = useState<SortSpec | undefined>(() => parseSort(p.sort));
   useEffect(() => { const s = parseSort(p.sort); if (s) setSort(s); }, [p.sort]);
-  const now = Date.now();
-  const { columns, rows, loading } = useMemo(() => {
-    if (source === "static") return { columns: p.columns ?? [], rows: staticRows(p.columns ?? [], p.rows ?? []), loading: false };
-    if (source === "guests") return { columns: pickColumns(GUEST_COLUMNS, p.columns), rows: guestRows(overview.data, threads.data ?? []), loading: !overview.data };
-    return { columns: pickColumns(THREAD_COLUMNS, p.columns), rows: threadRows(threads.data ?? [], now, { filter: p.filter, project: p.project, names }), loading: !threads.data };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source, p.columns, p.rows, p.filter, p.project, threads.data, overview.data, names]);
-  const shown = sortRows(rows, sort).slice(0, p.limit ?? 200);
+  const list = useMemo(() => (Array.isArray(p.rows) ? p.rows : []), [p.rows]);
+  const columns = useMemo(() => columnsOf(p.columns, list), [p.columns, list]);
+  const rows = useMemo(() => staticRows(columns, list, Date.now(), p.select), [columns, list, p.select]);
+  const shown = sortRows(rows, sort).slice(0, p.limit ?? 1000);
   const meta = sort ? <span className="dv-mono">sort: {columns.find((c) => c.key === sort.key)?.label.toLowerCase() ?? sort.key} {sort.dir === "asc" ? "▴" : "▾"} · {shown.length} of {rows.length}</span> : <span className="dv-mono">{rows.length}</span>;
   return (
     <Frame title={p.title} label="Table" meta={meta} className="dv-fill">
-      {loading ? <Loading what="rows" /> : (
-        <DataTable columns={columns} rows={shown} sort={sort} onSort={setSort} label={p.title || (source === "guests" ? "Guests" : source === "threads" ? "Threads" : "Table")}
-          selected={selected} onSelect={(r) => r.thread && setSelected(r.thread)}
-          empty={source === "threads" ? "No threads here yet." : source === "guests" ? "No guests on this host." : "No rows."} />
+      {!Array.isArray(p.rows) ? <Loading what="rows" /> : (
+        <DataTable columns={columns} rows={shown} sort={sort} onSort={setSort} label={p.title || "Table"}
+          selected={selected} onSelect={(r) => r.thread && setSelected(r.thread)} empty="No rows." />
       )}
     </Frame>
   );
@@ -207,26 +186,18 @@ export function Board({ lanes, selected, onSelect, label }: { lanes: readonly Ka
 }
 
 export function KanbanBlock(p: {
-  title?: string; group?: "status" | "project"; source?: "threads" | "static"; project?: string; showDone?: boolean;
+  title?: string; groups?: unknown; laneOrder?: string[]; cardTitle?: string; cardSubtitle?: string; cardStatus?: string; cardId?: string; selectPath?: string;
   lanes?: { title: string; status?: SignalStatus; cards?: { title: string; sub?: string; status?: SignalStatus; thread?: string }[] }[];
 }) {
-  const source = p.source ?? (p.lanes ? "static" : "threads");
-  const threads = useThreads();
-  const { rollups } = useProjectRollup();
-  const names = useProjectNames();
-  const [selected, setSelected] = useSelection();
-  const now = Date.now();
-  const lanes = useMemo(() => {
-    if (source === "static") return staticLanes(p.lanes ?? []);
-    const ts: Thread[] = threads.data ?? [];
-    return p.group === "project" ? lanesByProject(ts, rollups, now) : lanesByStatus(ts, now, { project: p.project, showDone: p.showDone, names });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source, p.lanes, p.group, p.project, p.showDone, threads.data, rollups, names]);
+  const [selected, setSelected] = useStateBinding<string | null>(p.selectPath || "/selection/thread");
+  const lanes = useMemo(() => (p.groups !== undefined
+    ? groupLanes(p.groups, { order: p.laneOrder, title: p.cardTitle, subtitle: p.cardSubtitle, status: p.cardStatus, id: p.cardId })
+    : staticLanes(p.lanes ?? [])), [p.groups, p.laneOrder, p.cardTitle, p.cardSubtitle, p.cardStatus, p.cardId, p.lanes]);
   const total = lanes.reduce((a, l) => a + l.cards.length, 0);
   return (
     <Frame title={p.title} count={p.title ? total : undefined} label="Board" className="dv-fill">
-      {source === "threads" && !threads.data ? <Loading what="threads" /> : lanes.length === 0 ? <div className="dv-empty">No threads yet.</div> :
-        <Board lanes={lanes} selected={selected} onSelect={setSelected} label={p.title || "Threads by status"} />}
+      {p.groups !== undefined && !Array.isArray(p.groups) ? <Loading what="cards" /> : lanes.length === 0 ? <div className="dv-empty">Nothing here yet.</div> :
+        <Board lanes={lanes} selected={selected} onSelect={setSelected} label={p.title || "Board"} />}
     </Frame>
   );
 }
@@ -369,94 +340,6 @@ export function LogStreamBlock(p: {
         <LogView lines={lines} style={p.style} levels={levels} onLevels={setLevels} follow={follow} onFollow={setFollow} live={source === "thread" && conv.state === "live"} />}
     </Frame>
   );
-}
-
-// ---------- Meters (Health, ProcessMonitor) ----------
-
-function Meter({ label, frac, value, tone, spark }: { label: string; frac: number; value: string; tone: Tone; spark?: number[] }) {
-  return (
-    <div className="dv-meter" data-tone={tone} role="group" aria-label={`${label}: ${value}`}>
-      <span className="dv-meter-label">{label}</span>
-      {spark ? <span className="dv-meter-spark"><Sparkline data={spark} height={18} /></span>
-        : <span className="dv-meter-track" aria-hidden="true"><span style={{ width: `${Math.round(frac * 100)}%` }} /></span>}
-      <span className="dv-meter-value">{value}</span>
-    </div>
-  );
-}
-
-/** Health: a line of numbers, the host's meters, threads by project as bars. */
-export function HealthView({ model }: { model: HealthModel }) {
-  return (
-    <div className="dv-health">
-      <dl className="dv-stats">
-        {model.stats.map((s) => <div key={s.label} data-tone={s.tone}><dt>{s.label}</dt><dd>{s.value}{s.sub && <span className="dv-dim"> {s.sub}</span>}</dd></div>)}
-      </dl>
-      {model.meters.length > 0 && <div className="dv-meters">{model.meters.map((m) => <Meter key={m.label} {...m} />)}</div>}
-      {model.projects.length > 0 && (
-        <div className="dv-meters" data-kind="projects" role="list" aria-label="Threads by project">
-          {model.projects.map((b) => <div role="listitem" key={b.label}><Meter label={b.label} frac={b.frac} value={String(b.value)} tone={b.tone} /></div>)}
-        </div>
-      )}
-    </div>
-  );
-}
-
-export function HealthPanelBlock(p: { title?: string; stats?: HealthStat[]; showHost?: boolean; showProjects?: boolean }) {
-  const threads = useThreads();
-  const overview = useOverview();
-  const metrics = useMetrics();
-  const live = useLive();
-  const { rollups } = useProjectRollup();
-  const model = useMemo(() => healthModel({ threads: threads.data ?? [], overview: overview.data, metrics: metrics.data, live, rollups, stats: p.stats, show: { host: p.showHost, projects: p.showProjects } }),
-    [threads.data, overview.data, metrics.data, live, rollups, p.stats, p.showHost, p.showProjects]);
-  return <Frame title={p.title} label="Health">{!threads.data ? <Loading what="health" /> : <HealthView model={model} />}</Frame>;
-}
-
-// ---------- ProcessMonitor ----------
-
-const PROC_COLUMNS: TableColumn[] = [
-  { key: "guest", label: "Guest", kind: "mono", width: 96, optional: true },
-  { key: "agent", label: "Agent" },
-  { key: "project", label: "Project", kind: "mono", width: 110, optional: true },
-  { key: "status", label: "State", kind: "status", width: 110 },
-  { key: "cpu", label: "CPU", kind: "number", width: 56 },
-  { key: "mem", label: "Mem", kind: "mono", align: "right", width: 64 },
-  { key: "step", label: "Step", kind: "mono", optional: true },
-];
-
-export function ProcessView({ model, selected, onSelect }: { model: ProcessModel; selected?: string | null; onSelect?: (thread: string) => void }) {
-  const [sort, setSort] = useState<SortSpec | undefined>();
-  const rows: TableRow[] = model.rows.map((r) => ({
-    id: r.id, thread: r.thread, status: r.status,
-    cells: { guest: r.guest, agent: r.agent, project: r.project, status: r.status, cpu: `${r.cpu}%`, mem: r.mem ? bytesShort(r.mem) : "—", step: r.step },
-    sort: { cpu: r.cpu, mem: r.mem },
-  }));
-  return (
-    <div className="dv-proc">
-      <div className="dv-proc-head">
-        <Meter label="cpu" frac={model.cpu} value={`${Math.round(model.cpu * 100)}%`} tone="agent" />
-        <Meter label="mem" frac={model.mem} value={`${Math.round(model.mem * 100)}%`} tone="you" />
-        <span className="dv-mono dv-dim">{model.summary}</span>
-      </div>
-      <DataTable columns={PROC_COLUMNS} rows={sortRows(rows, sort)} sort={sort} onSort={setSort} label="Agents" selected={selected}
-        onSelect={(r) => r.thread && onSelect?.(r.thread)} empty="No guests running." />
-    </div>
-  );
-}
-
-export function ProcessMonitorBlock(p: { title?: string; showAsleep?: boolean }) {
-  const overview = useOverview();
-  const threads = useThreads();
-  const names = useProjectNames();
-  const [selected, setSelected] = useSelection();
-  const model = useMemo(() => {
-    const m = processModel(overview.data, threads.data ?? [], names);
-    if (p.showAsleep && overview.data) {
-      for (const g of overview.data.guests.filter((x) => x.phase !== "running")) m.rows.push({ id: g.name, guest: g.name, agent: g.thread_title || g.name, project: "—", status: "idle", cpu: 0, mem: 0, step: g.phase, thread: g.thread_id });
-    }
-    return m;
-  }, [overview.data, threads.data, p.showAsleep, names]);
-  return <Frame title={p.title} label="Processes" className="dv-fill">{!overview.data ? <Loading what="the host" /> : <ProcessView model={model} selected={selected} onSelect={setSelected} />}</Frame>;
 }
 
 // ---------- SourcesPanel ----------

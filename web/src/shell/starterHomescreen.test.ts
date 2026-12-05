@@ -1,3 +1,4 @@
+import { hasExpression } from "../data/presets";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod";
@@ -48,9 +49,11 @@ test("every element of every example (routes, overlays, device designs) is a cat
         const def = (BLOCKS as Record<string, { props: z.ZodType }>)[el.type];
         assert.ok(def, `${where} ${k}: ${el.type}`);
         // A prop bound to state ({$state}, {$bindState}) is resolved at render time; check the literal ones.
-        const literal = Object.fromEntries(Object.entries(el.props ?? {}).filter(([, v]) => !(v && typeof v === "object" && ("$state" in v || "$bindState" in v))));
-        const r = def.props.safeParse(literal);
-        assert.ok(r.success, `${where} ${k} (${el.type}): ${JSON.stringify(r.error?.issues)}`);
+        // A prop holding an expression ({$state}, {$item}, {$computed}…) is resolved at render time; check the rest.
+        const props = (el.props ?? {}) as Record<string, unknown>;
+        const r = def.props.safeParse(props);
+        const issues = (r.error?.issues ?? []).filter((i) => !hasExpression(props[String(i.path[0])]));
+        assert.ok(!issues.length, `${where} ${k} (${el.type}): ${JSON.stringify(issues)}`);
         for (const c of el.children ?? []) assert.ok(sp.elements[c], `${where} ${k}: child ${c}`);
       }
     }

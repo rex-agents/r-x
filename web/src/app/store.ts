@@ -11,6 +11,7 @@ import type { ThemeSpec } from "../ds/theme";
 import { THEME_PRESETS } from "../ds/theme";
 import { dropFromLayout, type Device, type Scope, type Setup, type WorkspaceDef } from "../shell/setup";
 import { withTransition } from "../ds/motion";
+import { upgradeWorkspaces } from "../data/presets";
 
 /** Run a state change as a view transition, then record it. The browser runs the change later (in
  *  the transition's callback), so recording must follow it there or the commit sends the old state. */
@@ -53,7 +54,7 @@ function load(): AppState {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const { history: _old, notice: _n, ...rest } = JSON.parse(raw);
-      return { ...initial, ...rest, sync: { ...initial.sync, ...(rest.sync ?? {}), online: false } };
+      return { ...initial, ...rest, workspaces: upgradeWorkspaces(rest.workspaces ?? []), sync: { ...initial.sync, ...(rest.sync ?? {}), online: false } };
     }
   } catch { /* private mode or bad data: start fresh */ }
   return initial;
@@ -72,6 +73,8 @@ function save() {
 
 export function setApp(update: Partial<AppState> | ((s: AppState) => Partial<AppState>)) {
   const patch = typeof update === "function" ? update(state) : update;
+  // Legacy blocks (Fleet, Pulse, AgentMap…) arrive from old documents: they become their presets.
+  if (patch.workspaces) patch.workspaces = upgradeWorkspaces(patch.workspaces);
   state = { ...state, ...patch };
   subs.forEach((f) => f());
   save();

@@ -7,6 +7,9 @@ import type { Spec } from "@json-render/core";
 import { themeSpecSchema, type ThemeSpec } from "../ds/theme";
 import { homescreenStarter } from "./starterHomescreen";
 import { MESSAGES_STARTER } from "./starterMessages";
+import { READS } from "../data/catalog";
+import type { SourceDef } from "../data/eval";
+import { upgradeWorkspaces } from "../data/presets";
 
 export type LayoutNode = string | { tabs: string[] } | { split: "row" | "column"; sizes?: number[]; children: LayoutNode[] };
 
@@ -86,8 +89,32 @@ export const routeSchema = z.object({
 export const CHROMES = ["app", "none"] as const;
 export type Chrome = (typeof CHROMES)[number];
 
+// ---------- Data sources (src/data): what the workspace's specs draw ----------
+
+/** A source name: its value lands at /data/<name>. */
+export const SOURCE_NAME = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
+const where = z.record(z.string().min(1).max(64), z.unknown());
+/**
+ * One source: a read of the rux API ("get", with path params and a poll in seconds), or another
+ * source reshaped ("from"); either can filter, sort, limit, group, take the first or count.
+ */
+export const sourceSchema = z.object({
+  get: z.enum(Object.keys(READS) as [string, ...string[]]).optional().describe("A read (DATA › READS)"),
+  params: z.record(z.string(), z.unknown()).optional().describe("The read's path params, e.g. {\"thread\": {\"$state\": \"/selection/thread\"}}"),
+  poll: z.number().min(1).max(3600).optional().describe("Seconds between reloads (the read's default otherwise)"),
+  from: z.string().regex(SOURCE_NAME).optional().describe("Another source of this workspace to reshape"),
+  where: where.optional().describe("field → value | [values] | {eq, ne, gt, gte, lt, lte, in, contains, exists}; values may be {\"$state\": path}; \"*\" searches every field"),
+  sort: z.union([z.string(), z.array(z.string()).max(4)]).optional().describe("\"field\" or \"field:desc\" (a list for ties)"),
+  limit: z.number().int().min(0).max(1000).optional(),
+  groupBy: z.string().optional().describe("A field: the rows become [{key, count, items}]"),
+  first: z.boolean().optional().describe("Only the first row (or null)"),
+  count: z.boolean().optional().describe("Only how many rows"),
+  history: z.number().int().min(1).max(500).optional().describe("Keep the last n values, one per load: the value becomes [{at, value}] (a sparkline's data)"),
+}).refine((s) => !!s.get !== !!s.from, { message: "give exactly one of get and from" });
+
 export const workspaceSchema = z.object({
   name: z.string().min(1).max(40),
+  sources: z.record(z.string().regex(SOURCE_NAME), sourceSchema).optional(),
   chrome: z.enum(CHROMES).optional(),
   layout: layoutNode,
   panels: z.record(z.string(), panelSchema),
@@ -124,6 +151,8 @@ export type RouteDef = {
 };
 export type WorkspaceDef = {
   id: string; name: string; layout: LayoutNode; panels: Record<string, PanelDef>;
+  /** Live data its specs draw: each lands at /data/<name> (src/data). */
+  sources?: Record<string, SourceDef>;
   /** "none": no app top bar; the workspace fills the screen with its own chrome. Default "app". */
   chrome?: Chrome;
   /** This workspace's own look, over the app theme (which also styles the top bar). */
@@ -281,7 +310,7 @@ export const TV_DASHBOARD: Spec = spec({
   }],
 });
 
-export const STARTERS: { id: string; name: string; description: string; setup: Setup }[] = [
+const STARTERS_AS_WRITTEN: { id: string; name: string; description: string; setup: Setup }[] = [
   {
     id: "command-center",
     name: "Command center",
@@ -447,6 +476,9 @@ export const STARTERS: { id: string; name: string; description: string; setup: S
   homescreenStarter(),
   MESSAGES_STARTER, // a workspace as routes (starterMessages.ts)
 ];
+
+/** The starters, their legacy blocks (Fleet, Pulse, AgentMap…) as the presets they are now (data/presets.ts). */
+export const STARTERS = STARTERS_AS_WRITTEN.map((s) => ({ ...s, setup: { ...s.setup, workspaces: upgradeWorkspaces(s.setup.workspaces) } }));
 
 export const SUGGESTIONS = [
   "A calm, warm, editorial setup for long conversations with my agents. Big readable text.",

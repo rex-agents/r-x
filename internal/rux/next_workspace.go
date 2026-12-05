@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/rex-agents/r-x/internal/rux/wsdata"
 )
 
 // The /next app's workspace (its theme, workspaces, panels and saved layouts) lives here, on the
@@ -308,13 +310,15 @@ func (st *wsStore) history() wsHistory {
 // ---- the document ----
 
 type wsWorkspace struct {
-	ID     string                     `json:"id,omitempty"`
-	Name   string                     `json:"name"`
-	Chrome string                     `json:"chrome,omitempty"` // "app" (default) or "none": no app top bar, the workspace draws its own (wsspec.Chromes)
-	Layout json.RawMessage            `json:"layout"`
-	Panels map[string]json.RawMessage `json:"panels"`
-	Theme  json.RawMessage            `json:"theme,omitempty"` // this workspace's own look, over the app theme (which also styles the top bar)
-	Adapt  json.RawMessage            `json:"adapt,omitempty"` // designs per device: {"phone"|"tablet"|"desktop"|"tv"|"terminal": {layout?, panels?, theme?}}
+	ID     string `json:"id,omitempty"`
+	Name   string `json:"name"`
+	Chrome string `json:"chrome,omitempty"` // "app" (default) or "none": no app top bar, the workspace draws its own (wsspec.Chromes)
+	// Sources: the live data its specs draw, each at /data/<name> (internal/rux/wsdata, next_validate_sources.go).
+	Sources json.RawMessage            `json:"sources,omitempty"`
+	Layout  json.RawMessage            `json:"layout"`
+	Panels  map[string]json.RawMessage `json:"panels"`
+	Theme   json.RawMessage            `json:"theme,omitempty"` // this workspace's own look, over the app theme (which also styles the top bar)
+	Adapt   json.RawMessage            `json:"adapt,omitempty"` // designs per device: {"phone"|"tablet"|"desktop"|"tv"|"terminal": {layout?, panels?, theme?}}
 	// v2: the workspace as a tree of routes, and overlays every route can open (next_validate_routes.go).
 	Routes   json.RawMessage `json:"routes,omitempty"`
 	Overlays json.RawMessage `json:"overlays,omitempty"`
@@ -354,6 +358,8 @@ type nextGuideFile struct {
 	Blocks  []string               `json:"blocks"`
 	Icons   []string               `json:"icons"`
 	Schemas map[string]*jsonSchema `json:"schemas"` // each block's props (next_validate.go)
+	Data    *wsdata.Manifest       `json:"data"`    // the reads and writes sources and the api action use
+	Legacy  []wsdata.Preset        `json:"legacy"`  // the presets the old fixed blocks became (Fleet, Pulse, AgentMap…)
 }
 
 func loadNextGuide() (nextGuideFile, error) {
@@ -448,6 +454,7 @@ func checkAgentWorkspaces(ws []wsWorkspace, g *nextGuideFile) []string {
 		}
 		probs = append(probs, checkAdapt(name, w, known, g)...)
 		probs = append(probs, checkRoutes(name, w, known, g)...) // next_validate_routes.go
+		probs = append(probs, checkSources(name, w, g)...)       // next_validate_sources.go
 	}
 	if len(probs) > 20 {
 		probs = append(probs[:20], fmt.Sprintf("…and %d more", len(probs)-20))
@@ -576,6 +583,10 @@ func mergeAgentDoc(cur wsDoc, in map[string]json.RawMessage, g *nextGuideFile) (
 		json.Unmarshal(sm, &out.Summary)
 	}
 	if raw, ok := in["workspaces"]; ok {
+		// Blocks that are presets now (Fleet, Pulse, AgentMap…) become their sources and plain blocks.
+		if g != nil {
+			raw = wsdata.ExpandWorkspacesJSON(raw, g.Legacy)
+		}
 		var ws []wsWorkspace
 		if err := json.Unmarshal(raw, &ws); err != nil {
 			return out, nil, errors.New(`"workspaces" is a list of {name, layout, panels}`)

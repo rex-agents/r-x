@@ -1,20 +1,20 @@
 ╭─ ▣ Host ─────────────────────────────────────────────────────╮ ↗ Pulse │ ↗ Activity │ ▣ Load │ $ Spend
-│ mac-studio                                 10 CPUs · 64.0 GB │╭─ ↗ Pulse ────────────────────────────────────────────────────────────────────────────────────╮
-│ load 4.2  ███████████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░ 42% ││ Agents working         Waiting for you        Host load              Guests running          │
-│ 1 guests running   2 in all                                  ││ 1                      1                      4.2                    2                       │
-│                                                              ││ ▅██▅                   ▁███                   ▃▅▆█                   ▅███                    │
-│ ● Fix the login bug                                running ⟳ ││                                                                                              │
-│   rux-t1 · 55% CPU · 2.0 GB                                  ││ Live since you opened rux · 4 samples · $4.75 spent across threads                           │
-│ ● rux-t3                                             stopped ││                                                                                              │
+│                                                              │╭─ ↗ Pulse ────────────────────────────────────────────────────────────────────────────────────╮
+│   mac-studio                                     [10 CPUs]   ││                                                                                              │
+│                                                              ││   Agents working        Waiting for you       Host load             Guests running           │
+│   Load                                                       ││   2                     1                     4.2                   1                        │
+│   █████████████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░  42%   ││                                                                                              │
+│                                                              ││   Live since you opened this workspace.                                                      │
+│   Guests running  Guests total                               ││                                                                                              │
+│   1               2                                          ││                                                                                              │
 │                                                              ││                                                                                              │
-│                                                              ││                                                                                              │
-│                                                              ││                                                                                              │
-│                                                              ││                                                                                              │
-│                                                              ││                                                                                              │
-│                                                              ││                                                                                              │
-│                                                              ││                                                                                              │
-│                                                              ││                                                                                              │
-│                                                              ││                                                                                              │
+│   ╭──────────────────────────────────────────────────────╮   ││                                                                                              │
+│   │▸ ▣ rux-t1                                         55%│   ││                                                                                              │
+│   │   · running                                          │   ││                                                                                              │
+│   │                                                      │   ││                                                                                              │
+│   │  ▣ rux-t3                                          0%│   ││                                                                                              │
+│   │   · stopped                                          │   ││                                                                                              │
+│   ╰──────────────────────────────────────────────────────╯   ││                                                                                              │
 │                                                              ││                                                                                              │
 │                                                              ││                                                                                              │
 │                                                              ││                                                                                              │

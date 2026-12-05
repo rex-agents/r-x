@@ -12,6 +12,10 @@ import { BLOCKS, describeCatalog } from "../render/catalog";
 import { NOT_ON_TV, TV_BLOCK_NAMES } from "../render/catalogTv";
 import { DEVICES, drawsOwnChrome, layoutPanels, setupSchema, STARTERS, type LayoutNode, type Scope, type Setup, type Variant } from "./setup";
 import { repairRoutes, ROUTES_GUIDE } from "./routes";
+import { checkDataRefs, repairSources } from "../data/validate";
+import { expandLegacy, hasExpression } from "../data/presets";
+import { dataGuide } from "../data/guide";
+import type { SourceDef } from "../data/eval";
 
 export function systemPrompt(): string {
   const fonts = FONTS.map((f) => `- ${f.family} [${f.roles.join(", ")}]: ${f.note}`).join("\n");
@@ -27,6 +31,7 @@ OUTPUT: a single JSON object, no prose, no code fences:
   "scope": "workspace" | "all" | "bar",
   "theme": { ...ThemeSpec... },
   "workspaces": [ { "name": "...", "chrome": "none", "layout": LayoutNode, "panels": { "<panelId>": { "title": "...", "icon": "<icon>", "spec": { "root": "<elementKey>", "elements": { "<elementKey>": { "type": "<Block>", "props": { ... }, "children": ["<elementKey>", ...] } } } } },
+                    "sources"?: { "<name>": Source, live data its specs draw (see DATA) },
                     "theme"?: { ...ThemeSpec, this workspace's own look... },
                     "adapt"?: { "phone"?: Variant, "tablet"?: Variant, "desktop"?: Variant, "tv"?: Variant, "terminal"?: Variant } } ]
 }
@@ -63,7 +68,7 @@ LayoutNode is one of:
 Every panel id in a layout must exist in that workspace's "panels", and every panel must appear in the layout.
 On phones the app shows each workspace's panels as a tab bar, in layout order, so put the most important panel first.
 
-PANELS: each panel's "spec" is a flat json-render element map. "root" names the top element; children reference element keys. Element keys are short unique strings like "list" or "hdr". Live rux blocks (ThreadList, Chat, HostMonitor...) usually ARE the root of their own panel. Composed panels (welcome screens, dashboards) use a Stack root with padding 3-4.
+PANELS: each panel's "spec" is a flat json-render element map. "root" names the top element; children reference element keys. Element keys are short unique strings like "list" or "hdr". Live blocks (ThreadList, Chat, a Graph or Table of a source...) usually ARE the root of their own panel. Composed panels (welcome screens, dashboards) use a Stack root with padding 3-4.
 Dynamic values: {"$state": "/selection/thread"} reads shared state; {"$bindState": "/path"} two-way binds. Elements can have "visible": {"$state": "/path"} and "on": {"press": {"action": "openBlock", "params": {...}}}.
 Shared state: /selection/thread is the thread the person selected (ThreadList writes it; Chat and ThreadInfo follow it when they have no threadId).
 
@@ -71,6 +76,8 @@ ${ROUTES_GUIDE}
 
 THE BLOCKS (use only these, with only these props):
 ${describeCatalog()}
+
+${dataGuide()}
 
 ICONS for panels and buttons: ${ICON_NAMES.join(", ")}
 
@@ -92,16 +99,16 @@ GOOD UX RULES (follow them; they make the result feel designed):
 2. Chat is where work happens: give it the largest area. Pair it with a ThreadList so there's always a way to pick a thread.
 3. Panel, pane and section titles are 1-3 words. Every panel gets a fitting icon.
 4. Keep a clear hierarchy: one Heading level 2 per composed panel, sections at level 3. Don't skip levels.
-5. Prefer the live blocks over static text; static content should be short and useful (a welcome Callout, quick-action Buttons).
+5. Prefer live data over static text: a live block when one fits, else sources and your own view of them (see DATA); never hand-write rows that should be live. Static content should be short and useful (a welcome Callout, quick-action Buttons).
 6. Pick a theme that matches the request's mood: fonts, radius, density and motion should agree with each other. Accessibility asks (low vision, phone use) mean size 17+, comfortable density, Atkinson Hyperlegible Next and high-contrast colors.
 7. When the person asks for a change to their current interface, return the full updated content of what's in scope (see SCOPE), keeping what they didn't ask to change.
-8. Make it feel alive: unless they ask for something minimal, include an AgentMap (the tree view) somewhere, and a dashboard workspace mixing Pulse, ActivityChart, ProjectActivity, HostCharts and SubscriptionUsage. Live data beats static text.
+8. Make it feel alive: unless they ask for something minimal, include the agent tree (a Graph of a threads source, see DATA › RECIPES) somewhere, and a dashboard built from sources: Metrics with sparklines (a source with "history"), Charts of activityDays, projectActivity and hostHistory, Gauges of usageWindows. Live data beats static text.
 9. Charts need room: give a chart panel at least a third of a column; never squeeze more than 3 charts into one panel.
 10. For coding, an IDE workspace: FileExplorer (narrow, left), CodeEditor (largest), Terminal below the editor; a Chat tab nearby. Access is the place to open terminals or files for any host or agent.
-11. LeadChat is the person's lead agent, which can also change this workspace on request: a good tab beside Fleet or Pulse. WorkspaceHistory (the timeline of changes) fits a Studio or settings workspace.
+11. LeadChat is the person's lead agent, which can also change this workspace on request: a good tab beside a dashboard. WorkspaceHistory (the timeline of changes) fits a Studio or settings workspace.
 12. For browse-and-inspect flows (pick from a list, read it, inspect details) a SplitView is the native-feeling choice: make it the body of the workspace's panel, under its WorkspaceHeader, with SplitPane children (sidebar ThreadList, content Chat, inspector ThreadInfo), short pane titles, a few header actions, and tabs where a pane has distinct views. It collapses to a phone-style stack on narrow screens by itself.
 13. TV blocks (TVScreen, TVShelf, TVCard...) are for TV designs (adapt.tv) only; on phones, tablets and desktops use the other blocks.
-14. Daily brief: for a "Today" / daily brief / inbox of what needs the person, use the live ThreadRecap block, never hand-written ListRows (those go stale: specs can't bind rows to live threads). Make it the sidebar SplitPane of a SplitView, with Chat as the content and ThreadInfo as the inspector, e.g. {"type":"ThreadRecap","props":{"days":2}}. Its rows set /selection/thread.
+14. Daily brief: for a "Today" / daily brief / inbox of what needs the person, use the live ThreadRecap block, never hand-written ListRows (those go stale; for a different look, repeat rows over a threads source instead, see DATA). Make it the sidebar SplitPane of a SplitView, with Chat as the content and ThreadInfo as the inspector, e.g. {"type":"ThreadRecap","props":{"days":2}}. Its rows set /selection/thread.
 15. Docs, a wiki or notes: a Document (mode read for a wiki page, write for a notes editor) as the content of a SplitView, with a FileExplorer in the sidebar so opening a file shows it there.
 
 EXAMPLE workspace (the library's look, an IDE; compose your own from the blocks that fit the request, never copy it):
@@ -146,7 +153,7 @@ function repairSpec(spec: Spec, where: string, problems: string[]): Spec | null 
       // Expressions ($state etc.) are resolved at render time, so don't count them as wrong.
       for (const issue of r.error.issues) {
         const k = issue.path[0];
-        if (typeof k === "string" && !(props[k] && typeof props[k] === "object" && !Array.isArray(props[k]) && Object.keys(props[k] as object).some((x) => x.startsWith("$")))) {
+        if (typeof k === "string" && !hasExpression(props[k])) {
           problems.push(`${where}: ${el.type}.${k} ${issue.message.toLowerCase()}; removed it`);
           delete props[k];
         }
@@ -179,7 +186,9 @@ function repairLayout(node: LayoutNode, have: Set<string>): LayoutNode | null {
 /** Parse and repair the agent's text into a Setup, or throw with what's wrong. */
 export function parseSetup(text: string): ComposeResult {
   const problems: string[] = [];
-  const raw = extractJSON(text);
+  const raw = extractJSON(text) as { workspaces?: unknown };
+  // Blocks that are presets now (Fleet, Pulse, AgentMap…) become their sources and plain blocks.
+  if (Array.isArray(raw?.workspaces)) for (const w of raw.workspaces) expandLegacy(w);
   const parsed = setupSchema.safeParse(raw);
   if (!parsed.success) {
     throw new Error(parsed.error.issues.slice(0, 8).map((i) => `${i.path.join(".") || "(top)"}: ${i.message}`).join("\n"));
@@ -224,7 +233,10 @@ export function parseSetup(text: string): ComposeResult {
     }, problems);
     // A workspace that draws its own header or rail fills the screen, unless the agent said otherwise.
     const chrome = w.chrome ?? (drawsOwnChrome({ panels, adapt, routes: routed.routes }) ? "none" : undefined);
-    if (layout && have.size) workspaces.push({ name: w.name, ...(chrome ? { chrome } : {}), layout, panels, ...(w.theme ? { theme: w.theme } : {}), ...(adapt ? { adapt } : {}), ...routed });
+    // Data sources (src/data): keep the ones that can run, and say what the specs read that isn't there.
+    const sources = repairSources(w.sources as Record<string, SourceDef> | undefined, w.name, problems);
+    checkDataRefs([{ where: w.name, spec: { panels, adapt, ...routed } }], sources, problems);
+    if (layout && have.size) workspaces.push({ name: w.name, ...(chrome ? { chrome } : {}), ...(sources ? { sources } : {}), layout, panels, ...(w.theme ? { theme: w.theme } : {}), ...(adapt ? { adapt } : {}), ...routed });
     else problems.push(`${w.name}: nothing valid left; skipped it`);
   }
   const scope = parsed.data.scope;

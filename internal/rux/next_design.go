@@ -255,7 +255,7 @@ func designNote(req designReq, history []designTurn) string {
 		case req.Client.Cols < 160:
 			size = "medium (the tablet design applies)"
 		}
-		fmt.Fprintf(&b, "The person is in rux's terminal UI, %d×%d character cells: %s. Every block renders as text there: layouts, lists, Chat, charts (as braille and block characters) and controls work; AgentMap shows as an outline tree; FileExplorer, CodeEditor, Terminal, Access, ThemeStudio and BlockGallery show only as a card pointing to the web app, so prefer other blocks for this person. Fonts and type sizes don't apply; colors, density, radius and borders do. Splits narrower than 28 columns become tabs.\n", req.Client.Cols, req.Client.Rows, size)
+		fmt.Fprintf(&b, "The person is in rux's terminal UI, %d×%d character cells: %s. Every block renders as text there: layouts, lists, Chat, charts (as braille and block characters) and controls work; a Graph (map or outline) shows as an outline tree; FileExplorer, CodeEditor, Terminal, Access, ThemeStudio and BlockGallery show only as a card pointing to the web app, so prefer other blocks for this person. Fonts and type sizes don't apply; colors, density, radius and borders do. Splits narrower than 28 columns become tabs.\n", req.Client.Cols, req.Client.Rows, size)
 	case "web":
 		if req.Client.Device != "" {
 			fmt.Fprintf(&b, "The person is using the web app on a %s.\n", req.Client.Device)

@@ -12,7 +12,6 @@ package termui
 import (
 	"fmt"
 	"math"
-	"sort"
 	"strings"
 	"time"
 
@@ -103,13 +102,6 @@ type Insights interface {
 }
 
 func init() {
-	register("HostMonitor", block{render: renderHostMonitor})
-	register("Usage", block{render: renderUsage})
-	register("Pulse", block{render: renderPulse})
-	register("ActivityChart", block{render: renderActivity})
-	register("ProjectActivity", block{render: renderProjectActivity})
-	register("HostCharts", block{render: renderHostCharts})
-	register("SubscriptionUsage", block{render: renderSubscription})
 	register("WorkspaceHistory", block{render: renderHistory, fill: true, focus: true, key: keyHistory})
 }
 
@@ -152,107 +144,11 @@ func (c *Ctx) toneFor(frac float64) lipgloss.TerminalColor {
 	return c.Theme.Accent
 }
 
-func renderHostMonitor(c *Ctx, n *node, w, h int) []string {
-	in := c.insights()
-	if in == nil || in.Overview() == nil {
-		return c.waiting("the host")
-	}
-	ov := in.Overview()
-	load := 0.0
-	if len(ov.Host.Load) > 0 {
-		load = ov.Host.Load[0]
-	}
-	frac := math.Min(1, load/math.Max(1, float64(ov.Host.CPUs)))
-	running := 0
-	for _, g := range ov.Guests {
-		if g.Phase == "running" {
-			running++
-		}
-	}
-	var parts []string
-	if ov.Host.CPUs > 0 {
-		parts = append(parts, fmt.Sprintf("%d CPUs", ov.Host.CPUs))
-	}
-	if ov.Host.MemBytes > 0 {
-		parts = append(parts, bytesStr(ov.Host.MemBytes))
-	}
-	info := c.muted(strings.Join(parts, " · "))
-	loadLine := c.meter(fmt.Sprintf("Load %.1f", load), fmt.Sprintf("%.0f%%", frac*100), frac, w, c.toneFor(frac))
-	if kitPainter != nil {
-		loadLine = kitPainter.Bars(c.Theme, KitBars{Bars: []KitBar{{Label: fmt.Sprintf("load %.1f", load), Frac: frac, Value: fmt.Sprintf("%.0f%%", frac*100), Tone: loadTone(frac, "agent")}}}, w)[0]
-	}
-	out := []string{spread(c.bold(ov.Host.Name), info, w),
-		loadLine,
-		fmt.Sprintf("%s %s   %s %s", c.bold(fmt.Sprint(running)), c.muted("guests running"), c.bold(fmt.Sprint(len(ov.Guests))), c.muted("in all"))}
-	if _, ok := n.p["showGuests"]; ok && !boolp(n.p, "showGuests") {
-		return out
-	}
-	if len(ov.Guests) > 0 {
-		out = append(out, "")
-	}
-	for _, g := range ov.Guests {
-		phase := g.Phase
-		col := c.statusColor(phase)
-		if g.Streaming {
-			col, phase = c.Theme.Accent, phase+" ⟳"
-		}
-		name := cmpOr(g.ThreadTitle, g.Name)
-		out = append(out, spread(c.fg(col).Render("● ")+ansi.Truncate(name, max(w-14, 4), "…"), c.muted(phase), w))
-		if g.Phase == "running" {
-			out = append(out, "  "+c.muted(ansi.Truncate(fmt.Sprintf("%s · %.0f%% CPU · %s", g.Name, g.CPU, bytesStr(g.MemBytes)), w-2, "…")))
-		}
-	}
-	return out
-}
-
 func money(v float64) string {
 	if v >= 100 {
 		return fmt.Sprintf("$%.0f", v)
 	}
 	return fmt.Sprintf("$%.2f", v)
-}
-
-func renderUsage(c *Ctx, n *node, w, h int) []string {
-	if c.Data == nil {
-		return c.waiting("spend")
-	}
-	var ts []struct {
-		title string
-		cost  float64
-	}
-	total, today := 0.0, 0.0
-	for _, t := range c.Data.Threads() {
-		if t.Cost <= 0 {
-			continue
-		}
-		total += t.Cost
-		today += t.CostToday
-		ts = append(ts, struct {
-			title string
-			cost  float64
-		}{cmpOr(t.Title, t.ID), t.Cost})
-	}
-	sort.SliceStable(ts, func(i, j int) bool { return ts[i].cost > ts[j].cost })
-	out := []string{fmt.Sprintf("%s %s   %s %s", c.bold(money(total)), c.muted("all threads"), c.bold(money(today)), c.muted("today")), ""}
-	var kb KitBars
-	for i, t := range ts {
-		if i == 6 {
-			break
-		}
-		if kitPainter != nil {
-			kb.Bars = append(kb.Bars, KitBar{Label: t.title, Frac: t.cost / ts[0].cost, Value: money(t.cost), Tone: "accent"})
-			continue
-		}
-		out = append(out, c.meter(t.title, money(t.cost), t.cost/ts[0].cost, w, c.Theme.Accent))
-	}
-	if len(kb.Bars) > 0 {
-		kb.LabelW = min(w/2, 24)
-		out = append(out, kitPainter.Bars(c.Theme, kb, w)...)
-	}
-	if len(ts) == 0 {
-		out = append(out, c.muted("No spend reported yet."))
-	}
-	return append(out, "", c.muted(ansi.Truncate("API-equivalent spend reported by each thread's agent.", w, "…")))
 }
 
 // spark is a one-line sparkline.
@@ -271,67 +167,6 @@ func (c *Ctx) spark(data []float64, w int) string {
 	return c.fg(c.Theme.Accent).Render(sb.String())
 }
 
-func renderPulse(c *Ctx, n *node, w, h int) []string {
-	var live []LivePoint
-	if in := c.insights(); in != nil {
-		live = in.Live()
-	}
-	var last LivePoint
-	if len(live) > 0 {
-		last = live[len(live)-1]
-	}
-	pick := func(f func(LivePoint) float64) []float64 {
-		var d []float64
-		for _, p := range live {
-			d = append(d, f(p))
-		}
-		return d
-	}
-	tiles := []struct {
-		label, value string
-		data         []float64
-	}{
-		{"Agents working", fmt.Sprint(last.Working), pick(func(p LivePoint) float64 { return float64(p.Working) })},
-		{"Waiting for you", fmt.Sprint(last.Waiting), pick(func(p LivePoint) float64 { return float64(p.Waiting) })},
-		{"Host load", fmt.Sprintf("%.1f", last.Load), pick(func(p LivePoint) float64 { return p.Load })},
-		{"Guests running", fmt.Sprint(last.Guests), pick(func(p LivePoint) float64 { return float64(p.Guests) })},
-	}
-	cols := 2
-	if w >= 88 {
-		cols = 4
-	} else if w < 36 {
-		cols = 1
-	}
-	tw := (w - (cols-1)*2) / cols
-	var out []string
-	for i := 0; i < len(tiles); i += cols {
-		rows := make([]string, 3)
-		for j := i; j < i+cols && j < len(tiles); j++ {
-			t := tiles[j]
-			sp := c.spark(t.data, tw)
-			if len(t.data) < 3 {
-				sp = c.muted("gathering…")
-			}
-			cell := []string{c.muted(t.label), c.bold(t.value), sp}
-			for r := range rows {
-				if j > i {
-					rows[r] += "  "
-				}
-				rows[r] += fit(cell[r], tw)
-			}
-		}
-		out = append(out, rows...)
-		out = append(out, "")
-	}
-	spend := 0.0
-	if c.Data != nil {
-		for _, t := range c.Data.Threads() {
-			spend += t.Cost
-		}
-	}
-	return append(out, c.muted(ansi.Truncate(fmt.Sprintf("Live since you opened rux · %d samples · $%.2f spent across threads", len(live), spend), w, "…")))
-}
-
 func (c *Ctx) metrics() *Metrics {
 	if in := c.insights(); in != nil {
 		return in.Metrics()
@@ -339,147 +174,7 @@ func (c *Ctx) metrics() *Metrics {
 	return nil
 }
 
-func renderActivity(c *Ctx, n *node, w, h int) []string {
-	m := c.metrics()
-	if m == nil {
-		return c.waiting("activity")
-	}
-	pts, title, span := m.Days, "Turns per day", "in two weeks"
-	if str(n.p, "range") == "24h" {
-		pts, title, span = m.Hours, "Turns, last 24 hours", "today and overnight"
-	}
-	var labels []string
-	var data []float64
-	total := 0
-	for _, p := range pts {
-		labels = append(labels, p.Label)
-		data = append(data, float64(p.Turns))
-		total += p.Turns
-	}
-	out := []string{c.bold(title), c.muted(fmt.Sprintf("%d turns %s", total, span))}
-	if len(data) == 0 {
-		return append(out, c.muted("no data yet"))
-	}
-	ch := max(min(h-4, 8), 2)
-	switch str(n.p, "kind") {
-	case "heat":
-		if kitPainter != nil {
-			if hm, ok := weekdayHeat(pts, total); ok {
-				return kitPainter.Heatmap(c.Theme, hm, w)
-			}
-		}
-		return append(out, c.heat(data, w), c.muted(axis(labels, w)))
-	case "area":
-		out = append(out, c.braille([]series{{"turns", data}}, w-6, ch, "", true)...)
-	default:
-		out = append(out, c.columns(data, w-6, ch, "")...)
-	}
-	return append(out, "      "+c.muted(axis(labels, w-6)))
-}
-
-func renderProjectActivity(c *Ctx, n *node, w, h int) []string {
-	m := c.metrics()
-	if m == nil {
-		return c.waiting("activity")
-	}
-	var labels []string
-	var data []float64
-	for _, p := range m.Projects {
-		l := p.Project
-		if i := strings.LastIndex(l, "/"); i >= 0 {
-			l = l[i+1:]
-		}
-		labels = append(labels, l)
-		data = append(data, float64(p.Turns))
-	}
-	out := []string{c.bold("Turns by project"), c.muted("all time")}
-	if len(data) == 0 {
-		return append(out, c.muted("no data yet"))
-	}
-	if kitPainter != nil {
-		top := 0.0
-		for _, d := range data {
-			top = math.Max(top, d)
-		}
-		var kb KitBars
-		for i, d := range data {
-			if i == 8 {
-				break
-			}
-			kb.Bars = append(kb.Bars, KitBar{Label: labels[i], Frac: d / math.Max(top, 1), Value: fmt.Sprint(int(d)), Tone: "agent"})
-		}
-		return append(out[:1:1], kitPainter.Bars(c.Theme, KitBars{Title: "all time", Bars: kb.Bars}, w)...)
-	}
-	return append(out, c.rankBars(labels, data, "", w)...)
-}
-
-func renderHostCharts(c *Ctx, n *node, w, h int) []string {
-	m := c.metrics()
-	if m == nil {
-		return c.waiting("host history")
-	}
-	host := str(n.p, "host")
-	var out []string
-	for _, hs := range m.Hosts {
-		if host != "" && hs.Host != host {
-			continue
-		}
-		sub := "last 6 hours"
-		if hs.Samples < 4 {
-			sub = "filling in as samples arrive"
-		}
-		out = append(out, c.bold(hs.Host+": load and memory"), c.muted(sub))
-		out = append(out, c.braille([]series{{"CPU load", hs.Load}, {"Memory", hs.Mem}}, w-6, max(min(h/3, 6), 2), "%", false)...)
-		out = append(out, "      "+c.muted(axis(hs.Labels, w-6)),
-			c.fg(c.Theme.Accent).Render("━ ")+"CPU load  "+c.fg(c.Theme.Success).Render("━ ")+"Memory", "")
-		out = append(out, c.muted("Guests running ")+c.spark(hs.Guests, w-15), "")
-	}
-	if len(out) == 0 {
-		return []string{c.muted("No host history yet. Samples arrive every 30 seconds.")}
-	}
-	return out
-}
-
 var windowNames = map[string]string{"five_hour": "5-hour window", "seven_day": "This week", "seven_day_opus": "Opus this week", "seven_day_sonnet": "Sonnet this week"}
-
-func renderSubscription(c *Ctx, n *node, w, h int) []string {
-	m := c.metrics()
-	if m == nil {
-		return c.waiting("usage")
-	}
-	if len(m.Usage.Windows) == 0 {
-		note := cmpOr(m.Usage.Note, "API keys have no subscription limits.")
-		if strings.Contains(note, "403") || strings.Contains(strings.ToLower(note), "scope") {
-			note = "The Claude token rux uses can run models but isn't allowed to read usage. A token from claude login (with the user:profile scope) can."
-		}
-		return append([]string{c.fg(c.Theme.Info).Render("ℹ ") + c.bold("Subscription limits aren't available")}, wrap(c.muted(note), w)...)
-	}
-	now := time.Now()
-	if c.Data != nil {
-		now = c.Data.Now()
-	}
-	if kitPainter != nil {
-		return kitPainter.Progress(c.Theme, subscriptionProgress(m, now), w)
-	}
-	var out []string
-	for _, win := range m.Usage.Windows {
-		label := windowNames[win.Name]
-		if label == "" {
-			label = strings.ReplaceAll(win.Name, "_", " ")
-		}
-		val := fmt.Sprintf("%.0f%%", win.Pct)
-		if t, err := time.Parse(time.RFC3339, win.Resets); err == nil && t.After(now) {
-			hrs := int(math.Round(t.Sub(now).Hours()))
-			if hrs >= 24 {
-				val += fmt.Sprintf(" · resets in %dd", int(math.Round(float64(hrs)/24)))
-			} else {
-				val += fmt.Sprintf(" · resets in %dh", hrs)
-			}
-		}
-		out = append(out, c.meter(label, val, win.Pct/100, w, c.toneFor(win.Pct/100)))
-	}
-	return out
-}
 
 // ---- WorkspaceHistory: the versions, newest first; enter restores one ----
 

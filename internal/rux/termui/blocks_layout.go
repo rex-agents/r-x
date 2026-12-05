@@ -286,11 +286,14 @@ func (c *Ctx) panes(n *node) []pane {
 	var out []pane
 	kids := n.el.Children
 	for i, k := range kids {
-		e, ok := c.spec.Elements[k]
+		e, sc, ok := c.lookup(k)
 		if !ok || e.Type != "SplitPane" {
 			continue
 		}
-		p := c.State.Props(e.Props)
+		if sc == nil {
+			sc = c.scope
+		}
+		p := c.props(e.Props, sc)
 		role := str(p, "role")
 		if role == "" {
 			role = defaultRole(i, len(kids))

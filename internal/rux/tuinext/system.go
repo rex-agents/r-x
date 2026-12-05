@@ -405,8 +405,9 @@ func (s *sysState) paletteBox(m *Model, st kit.Style, w, h int) []string {
 // helpBox is the keys (TUIKit 20).
 func helpBox(m *Model, st kit.Style, w int) []string {
 	groups := []kit.KeyGroup{
-		{Title: "global", Keys: []kit.Arg{{Name: "ctrl+k", Value: "palette"}, {Name: "ctrl+h", Value: "the void"}, {Name: "?", Value: "this help"}, {Name: "q", Value: "back / quit"}}},
-		{Title: "workspaces", Keys: []kit.Arg{{Name: "1-9", Value: "switch"}, {Name: "tab", Value: "focus"}, {Name: "[ ]", Value: "tabs"}, {Name: "ctrl+e", Value: "design"}}},
+		// No workspace keys: the palette or the void's @ opens one; esc (once nothing else wants it) or ctrl+h is the void.
+		{Title: "global", Keys: []kit.Arg{{Name: "ctrl+k", Value: "palette"}, {Name: "ctrl+h", Value: "the void"}, {Name: "?", Value: "this help"}, {Name: "ctrl+c", Value: "quit"}}},
+		{Title: "workspaces", Keys: []kit.Arg{{Name: "esc", Value: "the void"}, {Name: "tab", Value: "focus"}, {Name: "[ ]", Value: "tabs"}, {Name: "ctrl+e", Value: "design"}}},
 		{Title: "routes", Keys: []kit.Arg{{Name: "ctrl+g", Value: "go to"}, {Name: "esc", Value: "close"}, {Name: "⌫", Value: "back"}}},
 		{Title: "agents", Keys: []kit.Arg{{Name: "1-9", Value: "answer"}, {Name: "0", Value: "decline"}, {Name: "ctrl+z", Value: "undo"}, {Name: "ctrl+y", Value: "redo"}}},
 	}

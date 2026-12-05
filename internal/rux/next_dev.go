@@ -10,7 +10,7 @@ import (
 
 // Development only (make dev, scripts/dev.sh): with RUX_NEXT_DEV set to a running Vite dev server
 // (http://127.0.0.1:5173), the authority forwards /next/ to it instead of serving the embedded
-// build, so the app at :7700/next/ hot-reloads as web/ changes. ReverseProxy passes the HMR
+// build, so the dev app (:7800/next/) hot-reloads as web/ changes. ReverseProxy passes the HMR
 // websocket's upgrade through. No CSP on these pages: Vite injects inline scripts.
 
 // nextDevProxy is the /next/ handler for RUX_NEXT_DEV, or nil when it isn't set.

@@ -206,7 +206,7 @@ func keyNotification(c *Ctx, n *node, k string) (bool, []Action) {
 		var acts []Action
 		if b, ok := m["action"].(map[string]any); ok {
 			if name, _ := b["action"].(string); name != "" {
-				params, _ := c.State.Resolve(b["params"]).(map[string]any)
+				params, _ := c.resolveFor(n, b["params"]).(map[string]any)
 				acts = append(acts, Action{Name: name, Params: params})
 			}
 		}
@@ -569,7 +569,7 @@ func keyForm(c *Ctx, n *node, k string) (bool, []Action) {
 		if s := mapOf(n.el.Props["submit"]); s != nil {
 			if b := mapOf(s["action"]); b != nil {
 				if name, _ := b["action"].(string); name != "" {
-					params, _ := c.State.Resolve(b["params"]).(map[string]any)
+					params, _ := c.resolveFor(n, b["params"]).(map[string]any)
 					acts = append(acts, Action{Name: name, Params: params})
 				}
 			}

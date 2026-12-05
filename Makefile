@@ -5,7 +5,7 @@ LDFLAGS := -X main.version=$(VERSION)
 # Everything install puts in BIN, for uninstall.
 INSTALLED := rox rix rox-rex rux rux-linux-arm64 rux-linux-amd64
 
-.PHONY: install uninstall build test vet web dev dev-install rox-simd rox-simd-test
+.PHONY: install uninstall build test vet web dev dev-tui dev-install rox-simd rox-simd-test
 
 install:
 	mkdir -p $(BIN)
@@ -33,11 +33,17 @@ uninstall:
 web:
 	cd web && npm ci && npm run build
 
-# The authority on this host at :7700, live-reloading: /next/ from Vite's dev server (hot reload),
-# the Go side rebuilt and restarted by gow on every .go change. Stops a running authority first;
-# extra flags go to it: make dev ARGS="--listen 0.0.0.0:7700". See scripts/dev.sh.
+# A development authority from this checkout, beside the installed release: its own home
+# (~/.rux-dev) and ports (:7800 for the web app), live-reloading (/next/ from Vite's dev server,
+# the Go side rebuilt and restarted by gow on every .go change). Override with
+# make dev DEV_HOME=~/.rux-dev2 DEV_PORT=7900 VITE_PORT=5174; extra authority flags in ARGS. See scripts/dev.sh.
 dev:
-	./scripts/dev.sh $(ARGS)
+	RUX_HOME="$(DEV_HOME)" DEV_PORT="$(DEV_PORT)" VITE_PORT="$(VITE_PORT)" ./scripts/dev.sh $(ARGS)
+
+# rux tui-next from this checkout against make dev's authority (run make dev first, in another
+# terminal); ARGS go to tui-next, e.g. make dev-tui ARGS=Code. DEV_HOME as for make dev.
+dev-tui:
+	RUX_HOME="$(DEV_HOME)" ./scripts/dev-tui.sh $(ARGS)
 
 # What make dev needs: gow (the Go file watcher) and the web app's packages.
 dev-install:

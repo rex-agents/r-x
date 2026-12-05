@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/rex-agents/r-x/internal/rux/uispec"
+	"github.com/rex-agents/r-x/internal/rux/wsdata"
 )
 
 func init() {
@@ -152,7 +154,18 @@ func renderMetric(c *Ctx, n *node, w, h int) []string {
 		}
 		line += " " + c.fg(col).Render(d)
 	}
-	return []string{c.muted(str(n.p, "label")), line}
+	out := []string{c.muted(str(n.p, "label")), line}
+	// trend: a sparkline under the number (a source's history).
+	var trend []float64
+	for _, v := range asList(n.p["trend"]) {
+		if f, ok := v.(float64); ok {
+			trend = append(trend, f)
+		}
+	}
+	if len(trend) >= 2 {
+		out = append(out, c.spark(trend, max(w, 8)))
+	}
+	return out
 }
 
 func renderCallout(c *Ctx, n *node, w, h int) []string {
@@ -476,6 +489,45 @@ func chartSeries(p map[string]any) []series {
 
 func asList(v any) []any { l, _ := v.([]any); return l }
 
+// chartData is a Chart's labels and series (web/src/blocks/chartModel.ts): rows with an x field and
+// y fields ("turns", or [{field, name}]), else the labels and series given.
+func chartData(p map[string]any) ([]string, []series) {
+	rows, ok := p["rows"].([]any)
+	if !ok {
+		return strs(p["labels"]), chartSeries(p)
+	}
+	x := str(p, "x")
+	type yf struct{ field, name string }
+	var ys []yf
+	switch y := p["y"].(type) {
+	case string:
+		ys = []yf{{y, y}}
+	case []any:
+		for _, e := range y {
+			if m, ok := e.(map[string]any); ok {
+				ys = append(ys, yf{str(m, "field"), cmpOr(str(m, "name"), str(m, "field"))})
+			}
+		}
+	}
+	labels := make([]string, len(rows))
+	for i, r := range rows {
+		if x != "" {
+			labels[i] = uispec.Str(wsdata.Field(r, x))
+		} else {
+			labels[i] = strconv.Itoa(i + 1)
+		}
+	}
+	var out []series
+	for _, y := range ys {
+		d := make([]float64, len(rows))
+		for i, r := range rows {
+			d[i] = uispec.Num(wsdata.Field(r, y.field), 0)
+		}
+		out = append(out, series{y.name, d})
+	}
+	return labels, out
+}
+
 func renderChart(c *Ctx, n *node, w, h int) []string {
 	var out []string
 	if t := str(n.p, "title"); t != "" {
@@ -484,8 +536,7 @@ func renderChart(c *Ctx, n *node, w, h int) []string {
 	if s := str(n.p, "subtitle"); s != "" {
 		out = append(out, c.muted(s))
 	}
-	ss := chartSeries(n.p)
-	labels := strs(n.p["labels"])
+	labels, ss := chartData(n.p)
 	unit := str(n.p, "unit")
 	if len(ss) == 0 || len(ss[0].data) == 0 {
 		return append(out, c.muted("no data"))

@@ -72,13 +72,6 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 	case msg.Action != tea.MouseActionPress || msg.Button != tea.MouseButtonLeft:
 		return nil
 	}
-	// The top bar's workspaces.
-	for i := range m.doc.Workspaces {
-		if z := zone.Get("w:" + strconv.Itoa(i)); z != nil && z.InBounds(msg) && m.only == "" {
-			m.active, m.ctx.Focus = i, ""
-			return m.noteViewing()
-		}
-	}
 	// The edge between two panels starts a drag.
 	for _, zid := range ids {
 		if !strings.HasPrefix(zid, "s:") {

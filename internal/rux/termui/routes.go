@@ -64,6 +64,7 @@ func TerminalForm(kind string) string {
 
 // RouteWorkspace draws ws at the state's path, with its presented route and open overlays.
 func (c *Ctx) RouteWorkspace(appTheme json.RawMessage, ws wsspec.Workspace, rs *RouteState, w, h int, termDark bool) []string {
+	c.ComputeSources(ws) // sources.go
 	r := ws.Resolve(rs.Path)
 	rs.Resolved, rs.Toast = r, ""
 	themes := append([]json.RawMessage{ws.Theme}, r.Themes...)

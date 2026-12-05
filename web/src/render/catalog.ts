@@ -7,6 +7,7 @@ import { schema } from "@json-render/react/schema";
 import { z } from "zod";
 import { ICON_NAMES } from "../ds/icons";
 import { THEME_PRESETS } from "../ds/theme";
+import { WRITES } from "../data/catalog";
 import { HIG_BLOCKS } from "./catalogHig";
 import { TV_BLOCKS } from "./catalogTv";
 import { RECAP_BLOCKS } from "./catalogRecap";
@@ -26,7 +27,7 @@ const tone = z.enum(["default", "muted", "accent", "success", "warning", "danger
 const gap = z.number().min(0).max(12).optional().describe("Spacing in theme units (0-12)");
 
 // Action names an element may bind to (ACTIONS below, plus json-render's built-in state actions).
-export const ACTION_NAMES = ["selectThread", "openBlock", "applyThemePreset", "askAgent", "navigate", "openOverlay", "closeOverlay", "setState", "pushState", "removeState"] as const;
+export const ACTION_NAMES = ["selectThread", "openBlock", "applyThemePreset", "askAgent", "navigate", "openOverlay", "closeOverlay", "api", "refresh", "setState", "pushState", "removeState"] as const;
 const actionBinding = z.object({
   action: z.enum(ACTION_NAMES).describe("An action name"),
   params: z.record(z.string(), z.unknown()).optional().describe("The action's params"),
@@ -115,8 +116,9 @@ export const BLOCKS = {
   Badge: { group: "content", props: z.object({ text: z.string(), tone: tone.optional(), dot: z.boolean().optional() }), description: "A small status label." },
   Metric: {
     group: "content",
-    props: z.object({ label: z.string(), value: z.union([z.string(), z.number()]), delta: z.string().optional(), tone: tone.optional() }),
-    description: "A big number with a label. Values can bind to state with {\"$state\": \"/path\"}.",
+    props: z.object({ label: z.string(), value: z.union([z.string(), z.number()]), delta: z.string().optional(), tone: tone.optional(),
+      trend: z.array(z.number()).optional().describe('A sparkline under the number: e.g. {"$computed": "pluck", "args": {"value": {"$state": "/data/working"}, "field": "value"}} of a source with "history"') }),
+    description: "A big number with a label, and optionally a sparkline. Values can bind to state with {\"$state\": \"/path\"}.",
   },
   Callout: {
     group: "content",
@@ -148,28 +150,9 @@ export const BLOCKS = {
   // ThreadList, TreeList and FileExplorer are in catalogNav.ts; Chat, LeadChat and AgentSession in catalogConversation.ts.
   ThreadInfo: { group: "rux", props: z.object({ threadId: z.string().optional() }), description: "Details of the selected thread: status, repo, branch, guest, spend, prompt." },
   NewThread: { group: "rux", props: z.object({ project: z.string().optional() }), description: "Form to start a new agent thread." },
-  Fleet: { group: "rux", props: z.object({ title: z.string().optional() }), description: "Counts of working / waiting / asleep / failed threads and a list of live ones." },
-  HostMonitor: { group: "rux", props: z.object({ showGuests: z.boolean().optional() }), description: "The host machine's load and every VM guest with CPU and memory." },
-  Usage: { group: "rux", props: z.object({}), description: "Agent spend in total, today, and the most expensive threads." },
-  Projects: { group: "rux", props: z.object({}), description: "The projects (repos) agents work in, with thread counts." },
   ThemeStudio: { group: "rux", props: z.object({}), description: "Live theme editor: colors, fonts, type scale, radius, density, with contrast checks. Lets the person fine-tune what you chose." },
   AskUI: { group: "rux", props: z.object({ placeholder: z.string().optional() }), description: "A prompt box to ask the agent to change this interface. Nice in a welcome or settings panel." },
   BlockGallery: { group: "rux", props: z.object({}), description: "A showcase of every design-system block. For exploring what's possible." },
-  AgentMap: {
-    group: "rux",
-    props: z.object({ showFinished: z.boolean().optional().describe("Include archived threads") }),
-    description: "THE TREE VIEW: a live, pannable/zoomable map of the lead, projects, threads and their worker sub-agents as connected cards. Working agents pulse and their edges flow; selecting a card sets /selection/thread and the camera glides to it. Spectacular as a big panel beside Chat. Fills its panel.",
-  },
-  ThreadTree: { group: "rux", props: z.object({ showFinished: z.boolean().optional() }), description: "The same hierarchy as a compact, collapsible outline tree. A denser alternative to ThreadList. Fills its panel." },
-  Pulse: { group: "rux", props: z.object({}), description: "Live stat tiles with moving sparklines: agents working, waiting for you, host load, guests running. Great at the top of a dashboard." },
-  ActivityChart: {
-    group: "rux",
-    props: z.object({ range: z.enum(["14d", "24h"]).optional().describe("Two weeks by day, or the last 24 hours by hour"), kind: z.enum(["bar", "area", "heat"]).optional() }),
-    description: "Chart of agent turns over time (bar, area, or a heat strip).",
-  },
-  ProjectActivity: { group: "rux", props: z.object({}), description: "Ranked bars of agent turns by project." },
-  HostCharts: { group: "rux", props: z.object({ host: z.string().optional() }), description: "Each host's CPU load and memory over the last 6 hours (area chart), plus guests running." },
-  SubscriptionUsage: { group: "rux", props: z.object({}), description: "Rings showing how much of the Claude subscription's limits (5-hour, weekly) are used and when they reset." },
   Access: { group: "rux", props: z.object({}), description: "The access registry: the host and every thread's guest, with buttons to open a terminal or browse files in each." },
   WorkspaceHistory: { group: "rux", props: z.object({}), description: "The timeline of every change to this workspace setup (by you, the composer or your lead agent) with undo, redo and restore to any point." },
   Chart: {
@@ -177,12 +160,38 @@ export const BLOCKS = {
     props: z.object({
       kind: z.enum(["line", "area", "bar", "rank", "heat"]).optional(),
       title: z.string().optional(), subtitle: z.string().optional(),
-      labels: z.array(z.string()).describe("X-axis labels (or category names for rank)"),
-      series: z.array(z.object({ name: z.string(), data: z.array(z.number()) })).max(8).describe("Line/area take up to 8 series; bar/rank/heat use the first"),
+      rows: z.array(z.unknown()).optional().describe('Rows to chart, usually a data source: {"$state": "/data/<source>"}; x and y name their fields'),
+      x: z.string().max(64).optional().describe("rows: the field for the x-axis labels (or rank's categories)"),
+      y: z.union([z.string().max(64), z.array(z.object({ field: z.string().max(64), name: z.string().max(40).optional() })).max(8)]).optional()
+        .describe('rows: the field to plot, or up to 8 series [{"field": "load", "name": "CPU"}]'),
+      labels: z.array(z.string()).optional().describe("Without rows: the x-axis labels"),
+      series: z.array(z.object({ name: z.string(), data: z.array(z.number()) })).max(8).optional().describe("Without rows: the series. Line/area take up to 8; bar/rank/heat use the first"),
       unit: z.string().optional().describe('"%", "$", or a word'),
+      max: z.number().optional().describe("The y-axis top (100 for percentages)"),
       height: z.number().min(80).max(400).optional(),
     }),
-    description: "A chart of data you provide (or bind with $state). Use for small custom dashboards; prefer the live chart blocks for rux data.",
+    description: 'A chart of any data: give rows (a data source) with x and y, e.g. {"kind": "bar", "rows": {"$state": "/data/days"}, "x": "label", "y": "turns"}, or labels and series yourself. kind: line, area, bar, rank (ranked bars, x = the categories), heat (a strip).',
+  },
+  Graph: {
+    group: "content",
+    props: z.object({
+      nodes: z.array(z.unknown()).describe('The rows, usually a data source: {"$state": "/data/<source>"}. Each row is a node; its parent field links it to another'),
+      look: z.enum(["map", "outline"]).optional().describe("map (default): a pannable, zoomable canvas of connected cards whose edges flow into working nodes; outline: a compact collapsible tree"),
+      id: z.string().min(1).max(64).optional().describe("The id field (default id)"),
+      parent: z.string().min(1).max(64).optional().describe("The parent id field (default parent): a row whose parent is another row hangs under it"),
+      title: z.string().min(1).max(64).optional().describe("The title field (default title)"),
+      subtitle: z.string().min(1).max(64).optional().describe("The subtitle field (default: the status)"),
+      status: z.string().min(1).max(64).optional().describe("The status field (default status): colors the node; running/working ones pulse and their edges flow"),
+      time: z.string().min(1).max(64).optional().describe("A time field: shown as “5m ago” and sorts siblings newest first"),
+      group: z.string().min(1).max(64).optional().describe("Group the top nodes by this field (e.g. project), one card per value"),
+      groupLabels: z.array(z.unknown()).optional().describe('Rows {id, name} naming the groups, e.g. {"$state": "/data/projects"}'),
+      root: z.string().max(60).optional().describe("A root card everything hangs from (e.g. your lead's name); omit for a forest"),
+      rootSubtitle: z.string().max(80).optional(),
+      selectPath: z.string().regex(/^\//).max(80).optional().describe("Where selecting a node writes its id (default /selection/thread, which Chat and ThreadInfo follow)"),
+      label: z.string().max(60).optional().describe("Accessible name"),
+      empty: z.string().max(80).optional().describe("What it says with no rows"),
+    }),
+    description: 'A graph of any rows that link to a parent: agents and their sub-agents, projects, files, hosts and guests. {"type": "Graph", "props": {"nodes": {"$state": "/data/threads"}, "group": "project", "groupLabels": {"$state": "/data/projects"}, "time": "updated", "root": "Your lead"}} is the agent tree. Spectacular as a big panel beside Chat. Fills its panel.',
   },
 
   // ----- HIG components (src/render/catalogHig.ts) -----
@@ -220,6 +229,19 @@ export const ACTIONS = {
   },
   openOverlay: { params: z.object({ id: z.string().describe("An overlay id of this workspace or route") }), description: "Open one of this workspace's overlays (a dialog, sheet, popover, drawer, toast or menu)." },
   closeOverlay: { params: z.object({ id: z.string().optional() }), description: "Close an overlay (the top one without an id); closing a route shown as a dialog or sheet goes back." },
+  // Data (src/data): writes to the rux API and reloading sources. See DATA in the guide.
+  api: {
+    params: z.object({
+      call: z.enum(Object.keys(WRITES) as [string, ...string[]]).describe("The write (DATA › WRITES)"),
+      body: z.record(z.string(), z.unknown()).optional().describe("Its body fields; they may also be given beside call"),
+      refresh: z.array(z.string()).optional().describe("More reads to reload after it (the ones it changes reload anyway)"),
+    }).catchall(z.unknown()),
+    description: "Call a rux API write (DATA › WRITES), e.g. {\"call\": \"interrupt\", \"thread\": {\"$item\": \"id\"}}; its path params (thread, guest) and body fields go beside call. /calls/<call> holds its outcome (status pending|ok|error, error).",
+  },
+  refresh: {
+    params: z.object({ reads: z.array(z.string()).optional().describe("Reads to reload (DATA › READS); none: every source on screen") }),
+    description: "Reload data sources now.",
+  },
 } as const;
 
 export type BlockName = keyof typeof BLOCKS;

@@ -1,13 +1,13 @@
  ☰ Threads                                                                                       ↗ Pulse
- ● Fix the login bug  r-x                                                                        Agents working                  Waiting for you
- ? Write the release notes  r-x                                                                  1                               1
- ○ Landing page copy  web                                                                        ▅██▅                            ▁███
+ ● Fix the login bug  r-x
+ ? Write the release notes  r-x                                                                    Agents working                Waiting for you
+ ○ Landing page copy  web                                                                          2                             1
 
-                                                                                                 Host load                       Guests running
-                                                                                                 4.2                             2
-                                                                                                 ▃▅▆█                            ▅███
+                                                                                                   Host load                     Guests running
+                                                                                                   4.2                           1
 
-                                                                                                 Live since you opened rux · 4 samples · $4.75 spent across th…
+                                                                                                   Live since you opened this workspace.
+
 
 
 

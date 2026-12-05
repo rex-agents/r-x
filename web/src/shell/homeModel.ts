@@ -78,9 +78,9 @@ const BY_BLOCK: [string, (ws: string) => string][] = [
   ["Terminal", () => "Put a terminal under the editor"],
   ["Chat", () => "Catch me up on the latest conversation"],
   ["ThreadList", () => "Which threads finished overnight?"],
-  ["AgentMap", () => "Who’s working on what right now?"],
-  ["HostMonitor", () => "Is anything on the host running hot?"],
-  ["Usage", () => "Where did today’s spend go?"],
+  ["Graph", () => "Who’s working on what right now?"],
+  ["Gauge", () => "Is anything on the host running hot?"],
+  ["Chart", () => "What were my agents busiest with this week?"],
   ["WorkspaceHistory", (ws) => `What changed in ${ws} this week?`],
 ];
 

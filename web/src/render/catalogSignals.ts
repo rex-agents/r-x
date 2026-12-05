@@ -30,7 +30,7 @@ export const SIGNAL_BLOCKS = {
       detail: z.string().max(120).optional().describe("Muted text after the name: guest · branch · model · spend"),
       thread: thread.optional().describe('A thread id, or "selected": the mark, name and status of that live thread'),
     }),
-    description: "An agent's mark by level, the same everywhere: ◉ lead, ◆ manager, ● thread, ◦ sub-agent, optionally with its name. Use in hand-built agent lists and headers; the live blocks (ThreadList, AgentMap, ThreadTree) already draw marks.",
+    description: "An agent's mark by level, the same everywhere: ◉ lead, ◆ manager, ● thread, ◦ sub-agent, optionally with its name. Use in hand-built agent lists and headers; ThreadList already draws marks.",
   },
   StatusBadge: {
     group: "content",

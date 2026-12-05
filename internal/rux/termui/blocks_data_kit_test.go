@@ -76,6 +76,15 @@ func (kitData) Live() []termui.LivePoint {
 }
 func (kitData) History() *termui.History { return nil }
 
+// Read answers sources' reads from the artboards' data (termui.Reader).
+func (k kitData) Read(url string) (any, bool, string, time.Time) {
+	v, ok := termui.FixtureReads(k.Threads(), k.Projects(), k.Overview(), k.Metrics())[url]
+	if !ok {
+		return nil, true, "404 not in the fixture", kitNow
+	}
+	return v, true, "", kitNow
+}
+
 func kitGolden(t *testing.T, name, got string) {
 	t.Helper()
 	path := filepath.Join("testdata", "golden", name+".txt")
@@ -110,6 +119,20 @@ func kitFrame(t *testing.T, c *termui.Ctx, d wsspec.Doc, ws, w, h int) string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
+// kitGuide is guide.json: the data catalog the views' sources read.
+func kitGuide(t *testing.T) *wsspec.Guide {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "web", "next", "guide.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := wsspec.ParseGuide(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g
+}
+
 func dataDoc(t *testing.T) wsspec.Doc {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("testdata", "data.json"))
@@ -131,7 +154,7 @@ func TestDataViewsGolden(t *testing.T) {
 	d := dataDoc(t)
 	for wi, ws := range d.Workspaces {
 		for _, sz := range [][2]int{{160, 40}, {80, 24}} {
-			c := termui.NewCtx(kitData{}, nil)
+			c := termui.NewCtx(kitData{}, kitGuide(t))
 			kitFrame(t, c, d, wi, sz[0], sz[1])
 			name := fmt.Sprintf("data-%d-%dx%d", wi, sz[0], sz[1])
 			got := kitFrame(t, c, d, wi, sz[0], sz[1])
@@ -147,7 +170,7 @@ func TestDataViewsGolden(t *testing.T) {
 func TestDataViewsKeys(t *testing.T) {
 	lipgloss.SetColorProfile(termenv.Ascii)
 	d := dataDoc(t)
-	c := termui.NewCtx(kitData{}, nil)
+	c := termui.NewCtx(kitData{}, kitGuide(t))
 	kitFrame(t, c, d, 0, 160, 40)
 	for i := 0; i < 8 && c.FocusedType() != "Table"; i++ {
 		c.MoveFocus(1)
@@ -160,38 +183,45 @@ func TestDataViewsKeys(t *testing.T) {
 		t.Fatalf("the table starts sorted by status:\n%s", out)
 	}
 	c.Key("s")
-	if out = kitFrame(t, c, d, 0, 160, 40); !strings.Contains(out, "sort: id ▴") {
+	if out = kitFrame(t, c, d, 0, 160, 40); !strings.Contains(out, "sort: thread ▴") {
 		t.Errorf("s sorts by the first column:\n%s", out)
 	}
 	c.Key("down")
 	if _, acts := c.Key("enter"); len(acts) != 1 || acts[0].Name != "selectThread" {
 		t.Errorf("enter on a row: %v", acts)
 	}
-	c = termui.NewCtx(kitData{}, nil)
+	c = termui.NewCtx(kitData{}, kitGuide(t))
 	kitFrame(t, c, d, 1, 160, 40)
 	for i := 0; i < 8 && c.FocusedType() != "Kanban"; i++ {
 		c.MoveFocus(1)
 	}
 	c.Key("right")
-	if _, acts := c.Key("enter"); len(acts) != 1 || acts[0].Params["threadId"] != "t-12" {
-		t.Errorf("right then enter selects the first waiting card: %v", acts)
+	if _, acts := c.Key("enter"); len(acts) != 1 || acts[0].Params["threadId"] != "t-41" {
+		t.Errorf("right then enter selects the next lane's first card (idle, newest first): %v", acts)
 	}
 }
 
 // TestInsightsThroughTheKit: the insight blocks draw the kit's heatmap, bars and progress.
+// The old insight blocks, now presets (sources + Chart, Gauge, Metric, ListSection), as a document
+// that still names them gets them.
 func TestInsightsThroughTheKit(t *testing.T) {
 	lipgloss.SetColorProfile(termenv.Ascii)
+	g := kitGuide(t)
 	el := func(typ, props string) wsspec.Doc {
 		var d wsspec.Doc
 		json.Unmarshal([]byte(`{"workspaces":[{"id":"i","name":"I","layout":"p","panels":{"p":{"title":"p","spec":{"root":"r","elements":{"r":{"type":"`+typ+`","props":`+props+`}}}}}}]}`), &d)
+		if !g.ExpandLegacy(&d) {
+			t.Fatalf("%s isn't a legacy preset", typ)
+		}
 		return d
 	}
 	var all []string
 	for _, x := range []struct{ typ, props string }{
 		{"ActivityChart", `{"kind":"heat"}`}, {"ProjectActivity", `{}`}, {"SubscriptionUsage", `{}`}, {"HostMonitor", `{"showGuests":false}`},
 	} {
-		c := termui.NewCtx(kitData{}, nil)
-		all = append(all, "== "+x.typ, kitFrame(t, c, el(x.typ, x.props), 0, 80, 14))
+		c := termui.NewCtx(kitData{}, g)
+		d := el(x.typ, x.props)
+		all = append(all, "== "+x.typ, kitFrame(t, c, d, 0, 80, 14))
 	}
 	kitGolden(t, "insights-kit-80x14", strings.Join(all, "\n"))
 }

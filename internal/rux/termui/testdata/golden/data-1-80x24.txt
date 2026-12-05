@@ -1,16 +1,16 @@
  ▦ Board │ ▣ Processes │ ↗ Health │ ▤ Sources
 ╭─ ▦ Board ────────────────────────────────────────────────────────────────────╮
-│ ╭─ working 2 ───╮  ╭─ waiting 2 ───╮  ╭─ idle 1 ──────╮  ╭─ done 1 ──────╮   │
-│ │ ● SplitView … │  │ ? Decide: au… │  │ ○ Green theme │  │ ✓ HIG compon… │   │
-│ │   r-x · 12m   │  │   rox-macos … │  │   chrisdmacr… │  │   r-x · 1d    │   │
-│ │               │  │               │  │               │  │               │   │
-│ │ ● tui-next: … │  │ ? Stuck: Pro… │  │               │  │               │   │
-│ │   r-x · 2h    │  │   home-lab ·… │  │               │  │               │   │
-│ ╰───────────────╯  ╰───────────────╯  ╰───────────────╯  ╰───────────────╯   │
+│ ╭─ running 2 ───────────────────────╮  ╭─ idle 3 ──────────────────────────╮ │
+│ │ ● SplitView component             │  │ ○ Green theme                     │ │
+│ │   p-rx                            │  │   p-cm                            │ │
+│ │                                   │  │                                   │ │
+│ │ ● tui-next: component TUI         │  │ ○ Decide: auto-update trust       │ │
+│ │   p-rx                            │  │   p-rm                            │ │
+│ │                                   │  │                                   │ │
+│ │                                   │  │ ○ Stuck: Proxmox nodes            │ │
+│ │                                   │  │   p-hl                            │ │
+│ ╰───────────────────────────────────╯  ╰───────────────────────────────────╯ │
 │ ←→ column  ↑↓ card  ⏎ open                                                   │
-│                                                                              │
-│                                                                              │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │

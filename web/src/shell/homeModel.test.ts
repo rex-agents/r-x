@@ -47,7 +47,7 @@ test("keyboard: arrows wrap, enter and tab pick, esc closes, other keys pass thr
 });
 
 test("ideas: waiting threads first, one per workspace from its blocks, no duplicates", () => {
-  const ideas = homeIdeas({ waiting: 2, workspaces: [{ name: "Code", blocks: ["FileExplorer", "CodeEditor"] }, { name: "Ops", blocks: ["Fleet", "HostMonitor"] }, { name: "Empty", blocks: [] }] });
+  const ideas = homeIdeas({ waiting: 2, workspaces: [{ name: "Code", blocks: ["FileExplorer", "CodeEditor"] }, { name: "Ops", blocks: ["Graph", "Gauge"] }, { name: "Empty", blocks: [] }] });
   assert.equal(ideas[0].text, "Show the 2 threads waiting on me");
   assert.deepEqual(ideas.filter((i) => i.ws).map((i) => i.ws), ["Code", "Ops"]);
   assert.equal(new Set(ideas.map((i) => i.text)).size, ideas.length);

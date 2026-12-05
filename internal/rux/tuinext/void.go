@@ -4,8 +4,9 @@ package tuinext
 // terminal kit (termui/kit). The void is the terminal's home: the lead's presence, a composer
 // to message your agents, suggestions (1–9 runs one) and @ to pick a workspace (↑↓, ↵ picks,
 // esc closes; a name no workspace has makes a new one). Sending opens the lead chat: the
-// conversation with the lead, and the threads, health and sources beside it. ctrl+h comes back
-// to the void from anywhere; alt+1–9 opens a workspace; ctrl+e opens the design chat on it.
+// conversation with the lead, and the threads, health and sources beside it. There are no
+// workspace tabs or number keys: @ here, or the palette (ctrl+k), opens a workspace, and esc in
+// a workspace (once nothing else wants it) or ctrl+h comes back here. ctrl+e opens the design chat.
 //
 // It hooks into the model like the IDE panes (ide.go): an update hook takes keys and the mouse
 // while a home screen shows, and View draws homeView instead of the workspace.
@@ -122,10 +123,6 @@ func homeKey(m *Model, h *homeState, k tea.KeyMsg) (bool, tea.Cmd) {
 		h.leave(m) // the design chat works on the workspace on screen
 		return false, nil
 	}
-	if n, ok := strings.CutPrefix(s, "alt+"); ok && len(n) == 1 && n[0] >= '1' && n[0] <= '9' {
-		h.leave(m)
-		return true, m.switchTo(int(n[0] - '1'))
-	}
 	if h.show == showLead {
 		return true, leadKey(m, h, k)
 	}
@@ -205,8 +202,6 @@ func voidKey(m *Model, h *homeState, k tea.KeyMsg) tea.Cmd {
 	}
 	if h.value == "" && !open {
 		switch {
-		case s == "q":
-			return tea.Quit
 		case len(s) == 1 && s[0] >= '1' && s[0] <= '9':
 			return m.runSuggestion(h, v, int(s[0]-'1'))
 		}

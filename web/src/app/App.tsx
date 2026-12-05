@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DockviewApi } from "dockview-react";
-import { ActionProvider, Renderer, StateProvider, VisibilityProvider } from "@json-render/react";
+import { JSONUIProvider, Renderer } from "@json-render/react";
 import { applyTheme, DEVICE_THEME, mergeTheme, resolveTheme } from "../ds/theme";
 import { useRootSizeClass } from "../ds/sizeClass";
 import { Button, Spinner } from "../ds/components";
@@ -31,7 +31,12 @@ import { getDevice, previewDevice, useDevice } from "./device";
 import { PanelContext } from "../shell/panelContext";
 import { dismissRun, newConversation, runAgent, useAgentRun } from "./agentRun";
 import { startLiveSampler } from "./api";
+import { runSources } from "../data/runtime";
+import { makeFunctions } from "../data/eval";
 import { authorName, commit, getApp, redo, setApp, startWorkspaceSync, uiState, undo, useApp } from "./store";
+
+/** The $computed functions (src/data/eval.ts), the terminal's twins in internal/rux/wsdata. */
+const FUNCTIONS = makeFunctions();
 
 function useMedia(q: string) {
   const [m, setM] = useState(() => matchMedia(q).matches);
@@ -200,6 +205,9 @@ export function App() {
   const barePid = active && !usesRoutes(active) ? barePanel(active, device) : null;
   const dock = useRef<DockviewApi | null>(null);
   const actionHandlers = useMemo(() => handlers(() => undefined, () => uiState.getSnapshot()), []);
+  // The workspace on screen keeps its data sources live at /data/<name> (src/data/runtime.ts); the void runs none.
+  const sourcesKey = JSON.stringify(active?.sources ?? null);
+  useEffect(() => (home || !active?.sources ? undefined : runSources(active.sources)), [active?.id, sourcesKey, home]);
   useEffect(() => onActiveWorkspace(), [active?.id, workspaces]); // the address bar follows (shell/router.ts)
 
   const openBlock = useCallback((block: string, title?: string, props?: Record<string, unknown>) => {
@@ -252,42 +260,39 @@ export function App() {
   const onApi = useCallback((a: DockviewApi | null) => { dock.current = a; }, []);
 
   return (
-    <StateProvider store={uiState}>
-      <VisibilityProvider>
-        <ActionProvider handlers={actionHandlers}>
-          <a className="skip-link" href="#main">Skip to content</a>
-          {onboarded && !home && (
-            // There's no app top bar (every workspace fills the screen and draws its own header): the
-            // second skip link is the way to every workspace, the void and undo.
-            <button type="button" className="skip-link" onClick={() => setCmd(true)} aria-keyshortcuts="Meta+K Control+K">Workspaces and commands (⌘K)</button>
+    // JSONUIProvider: state, visibility, actions, and the $computed functions data views format with.
+    <JSONUIProvider registry={registry} store={uiState} handlers={actionHandlers} functions={FUNCTIONS}>
+      <a className="skip-link" href="#main">Skip to content</a>
+      {onboarded && !home && (
+        // There's no app top bar (every workspace fills the screen and draws its own header): the
+        // second skip link is the way to every workspace, the void and undo.
+        <button type="button" className="skip-link" onClick={() => setCmd(true)} aria-keyshortcuts="Meta+K Control+K">Workspaces and commands (⌘K)</button>
+      )}
+      {!onboarded || setup || home ? (
+        // The void: home, and the first run (or starting over), where what you type designs a workspace.
+        <Home onNewWorkspace={() => setCmd(true)}
+          design={!onboarded || setup} onDesigned={() => { setSetup(false); showHome(false); }} />
+      ) : tvPanel ? (
+        <TvFullScreen panelId={tvPanel} />
+      ) : (
+        <div className="app" data-chrome="none">
+          <PreviewChip />
+          {active && usesRoutes(active) ? (
+            <RouteView key={active.id} ws={active} device={device} layoutRev={`${wsKey}:${docRev}`} onApi={onApi} />
+          ) : active && barePid ? (
+            <BareWorkspace key={active.id + ":" + docRev + ":" + device} ws={active} panelId={barePid} device={device} />
+          ) : narrow ? <MobileWorkspace /> : active && (
+            <ThemedArea ws={active} device={device} className="ws-main" id="main" aria-label={active.name}>
+              <Workspace key={active.id + ":" + wsKey + ":" + docRev + ":" + device} ws={active} device={device} onApi={onApi} />
+            </ThemedArea>
           )}
-          {!onboarded || setup || home ? (
-            // The void: home, and the first run (or starting over), where what you type designs a workspace.
-            <Home onNewWorkspace={() => setCmd(true)}
-              design={!onboarded || setup} onDesigned={() => { setSetup(false); showHome(false); }} />
-          ) : tvPanel ? (
-            <TvFullScreen panelId={tvPanel} />
-          ) : (
-            <div className="app" data-chrome="none">
-              <PreviewChip />
-              {active && usesRoutes(active) ? (
-                <RouteView key={active.id} ws={active} device={device} layoutRev={`${wsKey}:${docRev}`} onApi={onApi} />
-              ) : active && barePid ? (
-                <BareWorkspace key={active.id + ":" + docRev + ":" + device} ws={active} panelId={barePid} device={device} />
-              ) : narrow ? <MobileWorkspace /> : active && (
-                <ThemedArea ws={active} device={device} className="ws-main" id="main" aria-label={active.name}>
-                  <Workspace key={active.id + ":" + wsKey + ":" + docRev + ":" + device} ws={active} device={device} onApi={onApi} />
-                </ThemedArea>
-              )}
-            </div>
-          )}
-          <CommandBar open={cmd} onOpenChange={setCmd} onOpenBlock={(b) => openBlock(b)} onResetLayout={resetLayout} onSetup={() => { setSetup(true); showHome(true); }} />
-          {/* The system layer: only the lead is global, over every workspace. */}
-          {onboarded && <LeadCorner onPalette={() => setCmd(true)} onHome={() => showHome(true)} />}
-          <RunToast />
-          <ChangeNotice />
-        </ActionProvider>
-      </VisibilityProvider>
-    </StateProvider>
+        </div>
+      )}
+      <CommandBar open={cmd} onOpenChange={setCmd} onOpenBlock={(b) => openBlock(b)} onResetLayout={resetLayout} onSetup={() => { setSetup(true); showHome(true); }} />
+      {/* The system layer: only the lead is global, over every workspace. */}
+      {onboarded && <LeadCorner onPalette={() => setCmd(true)} onHome={() => showHome(true)} />}
+      <RunToast />
+      <ChangeNotice />
+    </JSONUIProvider>
   );
 }

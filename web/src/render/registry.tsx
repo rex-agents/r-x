@@ -9,11 +9,11 @@ import {
 } from "../ds/components";
 import { Markdown } from "../blocks/md";
 import { NewThread, ThreadInfo } from "../blocks/threads";
-import { Fleet, HostMonitor, Projects, Usage } from "../blocks/ops";
 import { AskUI, BlockGallery, ThemeStudio } from "../blocks/studio";
 import { blockActions } from "./actions";
-import { ActivityChart, ChartBlock, HostCharts, ProjectActivity, Pulse, SubscriptionUsage } from "../blocks/insights";
-import { AgentMap, ThreadTree } from "../blocks/tree";
+import { ChartBlock } from "../blocks/insights";
+import { GraphBlock, type GraphProps } from "../blocks/tree";
+import { Sparkline } from "../ds/charts";
 import { Access } from "../blocks/ide";
 import { WorkspaceHistory } from "../blocks/history";
 import { SplitPaneBlock, SplitViewBlock } from "../blocks/split";
@@ -46,7 +46,11 @@ export const { registry, handlers } = defineRegistry(catalog, {
     Text: ({ props }) => <div className="ds-text" data-tone={props.tone ?? "default"} data-size={props.size ?? "md"}><Markdown text={String(props.text ?? "")} /></div>,
     Eyebrow: ({ props }) => <Eyebrow>{props.text}</Eyebrow>,
     Badge: ({ props }) => <Badge tone={n(props.tone)} dot={n(props.dot)}>{props.text}</Badge>,
-    Metric: ({ props }) => <Metric label={props.label} value={props.value} delta={n(props.delta)} tone={n(props.tone)} />,
+    Metric: ({ props }) => {
+      const m = <Metric label={props.label} value={props.value ?? ""} delta={n(props.delta)} tone={n(props.tone)} />;
+      const trend = Array.isArray(props.trend) ? props.trend.filter((v): v is number => typeof v === "number") : [];
+      return trend.length >= 2 ? <div className="metric-trend">{m}<Sparkline data={trend} /></div> : m;
+    },
     Callout: ({ props }) => (
       <div className="callout" data-tone={props.tone ?? "info"} role="note">
         {props.title && <strong>{props.title}</strong>}
@@ -62,23 +66,14 @@ export const { registry, handlers } = defineRegistry(catalog, {
     // ThreadList, TreeList and FileExplorer: registryNav.tsx. Chat, LeadChat and AgentSession: registryConversation.tsx.
     ThreadInfo: ({ props }) => <ThreadInfo threadId={n(props.threadId)} />,
     NewThread: ({ props }) => <NewThread project={n(props.project)} />,
-    Fleet: ({ props }) => <Fleet title={n(props.title)} />,
-    HostMonitor: ({ props }) => <HostMonitor showGuests={props.showGuests ?? true} />,
-    Usage: () => <Usage />,
-    Projects: () => <Projects />,
     ThemeStudio: () => <ThemeStudio />,
     AskUI: ({ props }) => <AskUI placeholder={n(props.placeholder)} />,
     BlockGallery: () => <BlockGallery />,
-    AgentMap: ({ props }) => <AgentMap showFinished={props.showFinished ?? false} />,
-    ThreadTree: ({ props }) => <ThreadTree showFinished={props.showFinished ?? false} />,
-    Pulse: () => <Pulse />,
-    ActivityChart: ({ props }) => <ActivityChart range={n(props.range)} kind={n(props.kind)} />,
-    ProjectActivity: () => <ProjectActivity />,
-    HostCharts: ({ props }) => <HostCharts host={n(props.host)} />,
-    SubscriptionUsage: () => <SubscriptionUsage />,
+    Graph: ({ props }) => <GraphBlock {...(Object.fromEntries(Object.entries(props).filter(([, v]) => v !== null)) as unknown as GraphProps)} />,
     Access: () => <Access />,
     WorkspaceHistory: () => <WorkspaceHistory />,
-    Chart: ({ props }) => <ChartBlock kind={n(props.kind)} title={n(props.title)} subtitle={n(props.subtitle)} labels={props.labels} series={props.series} unit={n(props.unit)} height={n(props.height)} />,
+    Chart: ({ props }) => <ChartBlock kind={n(props.kind)} title={n(props.title)} subtitle={n(props.subtitle)} rows={n(props.rows)} x={n(props.x)} y={n(props.y)}
+      labels={n(props.labels)} series={n(props.series)} unit={n(props.unit)} max={n(props.max)} height={n(props.height)} />,
     // ----- HIG components (blocks/hig.tsx) -----
     TabView: (c) => <Hig.TabViewBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.TabViewBlock>,
     NavigationStack: (c) => <Hig.NavigationStackBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.NavigationStackBlock>,

@@ -23,6 +23,7 @@ const (
 // Workspace renders ws into w×h with the app theme under it. termDark is whether the
 // terminal's background is dark.
 func (c *Ctx) Workspace(appTheme json.RawMessage, ws wsspec.Workspace, w, h int, termDark bool) []string {
+	c.ComputeSources(ws) // sources.go: /data from what the host has read
 	c.Size = SizeClass(w, h)
 	device := Device(c.Size)
 	if _, ok := ws.Adapt["terminal"]; ok {
@@ -31,6 +32,7 @@ func (c *Ctx) Workspace(appTheme json.RawMessage, ws wsspec.Workspace, w, h int,
 	layout, panels, vt := ws.ForDevice(device)
 	c.Theme = ResolveTheme(wsspec.MergeTheme(appTheme, ws.Theme, vt), termDark)
 	c.focusables, c.nodes, c.Problems, c.panelOrder, c.groups, c.tabSets = nil, map[string]*node{}, nil, nil, map[string]string{}, nil
+	c.scopes, c.scope = map[string]*scope{}, nil
 	c.zoned, c.splits, c.device = nil, map[string]splitInfo{}, device
 	if c.Paint {
 		// Painting the theme's background: colors are chosen against it, not the terminal's.

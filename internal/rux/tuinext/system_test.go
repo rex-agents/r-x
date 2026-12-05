@@ -50,11 +50,13 @@ func plain(m *Model) string {
 }
 
 func systemAPI() *fakeAPI {
+	// Updated is now, so the goldens read "now" whatever day the tests run (fixed timestamps drift).
+	justNow := time.Now().UTC().Format(time.RFC3339)
 	return &fakeAPI{threads: []authapi.ThreadSummary{
 		{ID: "lead1", Kind: "lead", Title: "jarvis", Status: "waiting",
 			Decision: &authapi.Decision{ID: "d1", Question: "Trust the new signing certificate?", Options: []authapi.DecisionOption{{ID: "a", Label: "trust it"}}}},
-		{ID: "t1", Title: "SplitView component", Project: "r-x", Status: "working", Updated: "2026-12-05T11:00:00Z"},
-		{ID: "t2", Title: "Rebuild docs site", Project: "rex/docs", Status: "failed", Updated: "2026-12-05T10:00:00Z"},
+		{ID: "t1", Title: "SplitView component", Project: "r-x", Status: "working", Updated: justNow},
+		{ID: "t2", Title: "Rebuild docs site", Project: "rex/docs", Status: "failed", Updated: justNow},
 	}}
 }
 
@@ -111,7 +113,7 @@ func TestHelp(t *testing.T) {
 		homeOf(m).leave(m)
 		run(m, key("?"))
 		out := plain(m)
-		for _, want := range []string{"╭─ keys", "ctrl+k  palette", "ctrl+h  the void", "ctrl+g  go to"} {
+		for _, want := range []string{"╭─ keys", "ctrl+k  palette", "ctrl+h  the void", "ctrl+c  quit", "ctrl+g  go to"} {
 			if !strings.Contains(out, want) {
 				t.Fatalf("%dx%d: the keys lack %q:\n%s", size[0], size[1], want, out)
 			}

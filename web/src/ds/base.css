@@ -305,3 +305,6 @@ button.skip-link { border: 0; font: inherit; cursor: pointer; }
 .ds-menu-item[data-tone="danger"] svg { color: var(--danger); }
 .ds-menu-gutter { width: 15px; flex: none; }
 .ds-menu-sep { height: 1px; background: var(--border); margin: var(--u) calc(var(--u) * -1); border: 0; }
+
+/* A Metric with a sparkline under it (the Metric block's trend): the number, then its recent values. */
+.metric-trend { display: grid; gap: 6px; align-content: start; min-width: 0; }

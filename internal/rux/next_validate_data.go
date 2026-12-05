@@ -1,10 +1,10 @@
 package rux
 
 // Structure checks for the data views (web/src/render/catalogData.ts) that their JSON Schemas
-// can't express: each block's source and the props that go with it agree (static rows only with
-// source static, live filters only with a live source), a static table's rows and sort name its
-// columns and its status cells are status words, a DiffView has exactly one of patch and src, a
-// folder is watched and a service connected, and none of them takes children.
+// can't express: a Table's columns are distinct and its sort names one, rows it was written with
+// (not bound to a source) carry only fields a column shows; a Kanban has groups or lanes, not
+// both; a LogStream's source and lines agree; a DiffView has exactly one of patch and src; a
+// folder is watched and a service connected; and none of them takes children.
 
 import (
 	"encoding/json"
@@ -17,15 +17,7 @@ func init() {
 	registerBlockCheck("data", func(s blockScope) []string { return checkDataBlocks(s.Where, s.Elements) })
 }
 
-var dataBlocks = map[string]bool{"Table": true, "Kanban": true, "DiffView": true, "LogStream": true, "HealthPanel": true, "ProcessMonitor": true, "SourcesPanel": true}
-
-// The live tables' column keys (THREAD_COLUMNS and GUEST_COLUMNS in web/src/blocks/dataModel.ts).
-var tableColumns = map[string][]string{
-	"threads": {"id", "title", "project", "status", "age", "cost"},
-	"guests":  {"name", "thread", "status", "cpu", "mem"},
-}
-
-var signalStatusWords = map[string]bool{"provisioning": true, "working": true, "idle": true, "waiting": true, "failed": true, "done": true}
+var dataBlocks = map[string]bool{"Table": true, "Kanban": true, "DiffView": true, "LogStream": true, "SourcesPanel": true}
 
 func checkDataBlocks(where string, els map[string]specElement) []string {
 	var probs []string
@@ -52,25 +44,18 @@ func checkDataBlocks(where string, els map[string]specElement) []string {
 		case "Table":
 			checkTable(bad, p, has, strp)
 		case "Kanban":
-			source := strp("source")
-			if source == "" && has("lanes") {
-				source = "static"
-			}
 			switch {
-			case source == "static" && !has("lanes"):
-				bad(` has source "static" but no lanes; give lanes [{title, status?, cards: [{title, sub?}]}]`)
-			case source != "static" && has("lanes"):
-				bad(` has lanes with source %q; lanes are for source "static"`, source)
+			case has("groups") && has("lanes"):
+				bad(` has both groups and lanes; groups are a source's {key, count, items}, lanes ones you write: give one`)
+			case !has("groups") && !has("lanes"):
+				bad(` needs groups (a source with groupBy: {"$state": "/data/<source>"}) or lanes`)
 			}
-			if source == "static" {
-				for _, f := range []string{"group", "project", "showDone"} {
+			if has("lanes") {
+				for _, f := range []string{"laneOrder", "cardTitle", "cardSubtitle", "cardStatus", "cardId"} {
 					if has(f) {
-						bad(`: %s is for live threads, not source "static"`, f)
+						bad(`: %s reads groups, not lanes you write`, f)
 					}
 				}
-			}
-			if strp("group") == "project" && has("project") {
-				bad(`: group "project" draws a lane per project; drop project, or group by status to show one project's threads`)
 			}
 		case "DiffView":
 			switch {
@@ -107,13 +92,6 @@ func checkDataBlocks(where string, els map[string]specElement) []string {
 					}
 				}
 			}
-		case "HealthPanel":
-			off := func(name string) bool { return string(p[name]) == "false" }
-			var stats []any
-			json.Unmarshal(p["stats"], &stats)
-			if off("showHost") && off("showProjects") && len(stats) == 0 {
-				bad(" shows only the thread counts with showHost and showProjects off; add stats or turn one back on")
-			}
 		case "SourcesPanel":
 			var items []struct {
 				Name  string `json:"name"`
@@ -140,68 +118,29 @@ func checkDataBlocks(where string, els map[string]specElement) []string {
 }
 
 func checkTable(bad func(string, ...any), p map[string]json.RawMessage, has func(string) bool, strp func(string) string) {
-	source := strp("source")
-	if source == "" {
-		source = "threads"
-		if has("rows") {
-			source = "static"
-		}
+	if !has("rows") {
+		bad(` needs rows: a data source ({"$state": "/data/<source>"}) or rows you write`)
 	}
 	var cols []struct {
-		Key  string `json:"key"`
-		Kind string `json:"kind"`
+		Key string `json:"key"`
 	}
 	json.Unmarshal(p["columns"], &cols)
 	known := map[string]bool{}
-	if source == "static" {
-		switch {
-		case len(cols) == 0:
-			bad(` has source "static" but no columns; give columns [{key, label, kind?}] and rows`)
-		case !has("rows"):
-			bad(` has source "static" but no rows`)
+	for _, c := range cols {
+		if known[c.Key] {
+			bad(`: column %q is given twice`, c.Key)
 		}
-		for _, f := range []string{"filter", "project"} {
-			if has(f) {
-				bad(`: %s is for source "threads"`, f)
-			}
-		}
-		for _, c := range cols {
-			if known[c.Key] {
-				bad(`: column %q is given twice`, c.Key)
-			}
-			known[c.Key] = true
-		}
-		var rows []map[string]any
-		json.Unmarshal(p["rows"], &rows)
+		known[c.Key] = true
+	}
+	// Rows written into the spec (not bound to a source) show what the columns name.
+	var rows []map[string]any
+	if json.Unmarshal(p["rows"], &rows) == nil && len(cols) > 0 {
 		for i, r := range rows {
 			for _, key := range sortedMapKeys(r) {
-				if !known[key] && key != "id" && key != "thread" {
+				if !known[key] && key != "id" && key != "thread" && (strp("select") == "" || key != strp("select")) {
 					bad(`: rows[%d] has %q, which no column shows (columns: %s)`, i, key, keyList(known))
 					break
 				}
-			}
-			for _, c := range cols {
-				if c.Kind != "status" {
-					continue
-				}
-				if s, ok := r[c.Key].(string); ok && !signalStatusWords[s] {
-					bad(`: rows[%d].%s is %q; a status column takes provisioning, working, idle, waiting, failed or done`, i, c.Key, s)
-				}
-			}
-		}
-	} else {
-		if has("rows") {
-			bad(` has rows with source %q; rows are for source "static"`, source)
-		}
-		if source == "guests" && (has("filter") || has("project")) {
-			bad(`: filter and project are for source "threads"`)
-		}
-		for _, k := range tableColumns[source] {
-			known[k] = true
-		}
-		for _, c := range cols {
-			if !known[c.Key] {
-				bad(`: column %q isn't a %s column (%s)`, c.Key, source, strings.Join(tableColumns[source], ", "))
 			}
 		}
 	}

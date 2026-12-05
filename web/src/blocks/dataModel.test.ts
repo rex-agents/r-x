@@ -1,12 +1,12 @@
 import "../testing/browserGlobals";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { ChatItem, Metrics, Overview, Thread } from "../app/api";
-import { projectRollups } from "../app/rollup";
+import type { ChatItem, Thread } from "../app/api";
 import {
-  boardMove, filterLines, guestRows, healthModel, lanesByProject, lanesByStatus, nextSort, orderSources, parseSort, processModel,
-  sortRows, sourcesSummary, splitRows, staticLanes, staticLogLines, staticRows, threadLogLines, threadRows, THREAD_COLUMNS, type SourceItem,
+  boardMove, filterLines, groupLanes, nextSort, orderSources, parseSort, sortRows, sourcesSummary, splitRows, staticLanes, staticLogLines,
+  staticRows, threadLogLines, type SourceItem, type TableColumn,
 } from "./dataModel";
+import { applySource } from "../data/eval";
 import { BLOCKS, blockSchemas } from "../render/catalog";
 import { DATA_BLOCKS } from "../render/catalogData";
 
@@ -25,20 +25,28 @@ const threads: Thread[] = [
   th("mgr", "idle", 5, { kind: "manager" }),
 ];
 
-test("thread rows leave out the lead and managers, and archived threads unless all", () => {
-  assert.deepEqual(threadRows(threads, NOW).map((r) => r.id), ["t-97", "t-12", "t-41", "t-07"]);
-  assert.deepEqual(threadRows(threads, NOW, { filter: "all" }).map((r) => r.id), ["t-97", "t-12", "t-41", "t-07", "t-96"]);
-  assert.deepEqual(threadRows(threads, NOW, { filter: "waiting" }).map((r) => r.id), ["t-12"]);
-  const r = threadRows(threads, NOW)[0];
-  assert.equal(r.cells.status, "working");
-  assert.equal(r.cells.age, "12m");
-  assert.equal(r.cells.project, "p-rx");
+const COLS: TableColumn[] = [
+  { key: "title", label: "Thread" }, { key: "status", label: "Status", kind: "status" },
+  { key: "updated", label: "Age", kind: "age" }, { key: "cost", label: "Cost", kind: "money" }, { key: "usage/usd", label: "USD", kind: "number" },
+];
+
+test("rows of any data: status words map to signals, times to ages, nested fields; selection reads thread, else id", () => {
+  const rows = staticRows(COLS, threads, NOW);
+  assert.deepEqual(rows.map((r) => r.cells.status), ["working", "idle", "idle", "failed", "idle", "working", "idle"]);
+  assert.equal(rows[0].cells.updated, "12m");
+  assert.equal(rows[0].thread, "t-97");
+  const nested = staticRows(COLS, [{ id: "x", usage: { usd: 3 }, thread: "t9" }], NOW);
+  assert.equal(nested[0].cells["usage/usd"], 3);
+  assert.equal(nested[0].thread, "t9");
+  assert.equal(staticRows(COLS, [{ id: "x", name: "n" }], NOW, "name")[0].thread, "n");
+  assert.equal(staticRows(COLS, [{ status: "bogus" }], NOW)[0].cells.status, "idle");
+  assert.equal(staticRows([{ key: "m", label: "M", kind: "bytes" }], [{ m: 2048 }], NOW)[0].cells.m, "2K");
 });
 
 test("sorting: status by what moves first, age by recency, desc, blanks last, stable", () => {
-  const rows = threadRows(threads, NOW);
-  assert.deepEqual(sortRows(rows, { key: "status", dir: "asc" }).map((r) => r.cells.status), ["working", "waiting", "failed", "idle"]);
-  assert.deepEqual(sortRows(rows, { key: "age", dir: "asc" }).map((r) => r.id), ["t-97", "t-07", "t-41", "t-12"]);
+  const rows = staticRows(COLS, threads.slice(0, 4), NOW);
+  assert.deepEqual(sortRows(rows, { key: "status", dir: "asc" }).map((r) => r.cells.status), ["working", "failed", "idle", "idle"]);
+  assert.deepEqual(sortRows(rows, { key: "updated", dir: "asc" }).map((r) => r.id), ["t-97", "t-07", "t-41", "t-12"]);
   assert.deepEqual(sortRows(rows, { key: "cost", dir: "desc" }).map((r) => r.id)[0], "t-97");
   assert.deepEqual(sortRows(rows, { key: "cost", dir: "asc" }).map((r) => r.id), ["t-97", "t-12", "t-41", "t-07"]); // blanks keep order, last
   assert.deepEqual(parseSort("cost:desc"), { key: "cost", dir: "desc" });
@@ -47,28 +55,24 @@ test("sorting: status by what moves first, age by recency, desc, blanks last, st
   assert.deepEqual(nextSort(undefined, "title"), { key: "title", dir: "asc" });
 });
 
-test("static rows read a status column; numbers sort numerically", () => {
+test("static rows: numbers sort numerically", () => {
   const cols = [{ key: "name", label: "Name" }, { key: "state", label: "State", kind: "status" as const }, { key: "n", label: "N", kind: "number" as const }];
-  const rows = staticRows(cols, [{ name: "b", state: "idle", n: 10 }, { name: "a", state: "working", n: 9 }, { name: "c", state: "bogus", n: 100 }]);
-  assert.equal(rows[2].status, undefined);
+  const rows = staticRows(cols, [{ name: "b", state: "idle", n: 10 }, { name: "a", state: "working", n: 9 }, { name: "c", state: "done", n: 100 }]);
   assert.deepEqual(sortRows(rows, { key: "n", dir: "asc" }).map((r) => r.cells.name), ["a", "b", "c"]);
   assert.deepEqual(sortRows(rows, { key: "state", dir: "asc" }).map((r) => r.cells.name), ["a", "b", "c"]);
 });
 
-test("kanban by status: lanes in order, failed only when any, done capped, cards newest first", () => {
-  const lanes = lanesByStatus(threads, NOW);
-  assert.deepEqual(lanes.map((l) => `${l.title} ${l.cards.length}`), ["working 1", "waiting 1", "failed 1", "idle 1", "done 1"]);
-  assert.equal(lanes[1].cards[0].sub, "p-rx".replace("p-rx", "p-rm") + " · 3d");
-  assert.deepEqual(lanesByStatus(threads.filter((t) => t.status !== "failed"), NOW, { showDone: false }).map((l) => l.id), ["working", "waiting", "idle"]);
-  const many = Array.from({ length: 9 }, (_, i) => th(`d${i}`, "idle", i, { archived: true }));
-  assert.equal(lanesByStatus(many, NOW).find((l) => l.id === "done")!.cards.length, 5);
-});
-
-test("kanban by project follows the rollup; static lanes give cards their lane's status", () => {
-  const rollups = projectRollups(threads, [{ id: "p-rx", name: "r-x" }, { id: "p-rm", name: "rox-macos" }, { id: "p-empty", name: "empty" }]);
-  const lanes = lanesByProject(threads, rollups, NOW);
-  assert.deepEqual(lanes.map((l) => l.title), ["r-x", "rox-macos", "p-cm"]);
-  assert.equal(lanes[1].status, "waiting");
+test("kanban lanes from a groupBy source: laneOrder first, status keys take their look, cards read the fields", () => {
+  const groups = applySource(threads, { groupBy: "status" }, () => undefined);
+  const lanes = groupLanes(groups, { order: ["failed", "running"], subtitle: "project" });
+  assert.deepEqual(lanes.map((l) => `${l.title} ${l.cards.length}`), ["failed 1", "running 2", "idle 4"]);
+  assert.equal(lanes[1].status, "working");
+  assert.deepEqual(lanes[2].cards.map((c) => c.sub), ["p-rm", "p-cm", "p-rx", "p-rx"]);
+  assert.equal(lanes[0].cards[0].thread, "t-07");
+  const byProject = groupLanes(applySource(threads, { groupBy: "project" }, () => undefined), { status: "status" });
+  assert.equal(byProject[0].title, "p-rx");
+  assert.equal(byProject[0].status, "idle"); // not a status word
+  assert.deepEqual(groupLanes("loading"), []);
   const st = staticLanes([{ title: "waiting", status: "waiting", cards: [{ title: "a" }, { title: "b", status: "failed" }] }]);
   assert.deepEqual(st[0].cards.map((c) => c.status), ["waiting", "failed"]);
 });
@@ -111,26 +115,6 @@ const overview: Overview = {
   ],
 };
 
-test("health: counts, host meters with tones, projects ranked with their tone", () => {
-  const metrics = { usage: { windows: [{ name: "seven_day", pct: 20, resets: "" }, { name: "five_hour", pct: 95, resets: "" }] } } as unknown as Metrics;
-  const rollups = projectRollups(threads, [{ id: "p-rx", name: "r-x" }, { id: "p-rm", name: "rox-macos" }]);
-  const h = healthModel({ threads, overview, metrics, rollups, live: [{ load: 1 }, { load: 2 }, { load: 3 }], stats: [{ label: "tests", value: "98.4%", tone: "agent" }] });
-  assert.deepEqual(h.stats.map((s) => `${s.label} ${s.value}`), ["tests 98.4%", "working 1", "needs you 1", "failed 1"]);
-  assert.deepEqual(h.meters.map((m) => [m.label, m.value, m.tone]), [["cpu", "31%", "agent"], ["mem", "5%", "you"], ["tok", "95% of 5-hour", "danger"]]);
-  assert.deepEqual(h.meters[0].spark, [1, 2, 3]);
-  assert.deepEqual(h.projects.map((p) => [p.label, p.value, p.tone]), [["r-x", 2, "danger"], ["rox-macos", 1, "needs"], ["p-cm", 1, "agent"]]);
-  assert.deepEqual(healthModel({ threads, overview, show: { host: false, projects: false }, rollups }).meters, []);
-});
-
-test("process monitor: running guests as agents, busiest first; guests as rows", () => {
-  const p = processModel(overview, threads);
-  assert.deepEqual(p.rows.map((r) => [r.guest, r.agent, r.status, r.cpu]), [["rux-b", "T t-12", "waiting", 40], ["rux-a", "T t-97", "working", 12]]);
-  assert.equal(p.summary, "2 running · 1 waiting · 1 asleep");
-  assert.equal(Math.round(p.cpu * 100), 31);
-  assert.deepEqual(guestRows(overview, threads).map((r) => r.cells.status), ["working", "waiting", "idle"]);
-  assert.deepEqual(processModel(undefined).rows, []);
-});
-
 test("sources: folders first, a summary", () => {
   const items: SourceItem[] = [{ name: "github", kind: "service", state: "connected" }, { name: "~/r-x", kind: "folder", state: "watching" }, { name: "linear", kind: "service", state: "sign-in" }];
   assert.deepEqual(orderSources(items).map((i) => i.name), ["~/r-x", "github", "linear"]);
@@ -143,17 +127,16 @@ test("split diff rows pair removals with the additions after them", () => {
 });
 
 test("the data blocks are in the catalog, with schemas that check their props", () => {
-  for (const name of ["Table", "Kanban", "DiffView", "LogStream", "HealthPanel", "ProcessMonitor", "SourcesPanel"]) {
+  for (const name of ["Table", "Kanban", "DiffView", "LogStream", "SourcesPanel"]) {
     assert.ok(name in BLOCKS, name);
     assert.ok(name in DATA_BLOCKS, name);
   }
+  for (const gone of ["HealthPanel", "ProcessMonitor"]) assert.ok(!(gone in BLOCKS), gone);
   assert.ok(blockSchemas().Table);
   const T = DATA_BLOCKS.Table.props;
-  assert.ok(T.safeParse({ source: "threads", sort: "status" }).success);
-  assert.ok(T.safeParse({ source: "static", columns: [{ key: "a", label: "A" }], rows: [{ a: 1 }] }).success);
-  assert.ok(!T.safeParse({ source: "nope" }).success);
+  assert.ok(T.safeParse({ rows: [{ a: 1 }], columns: [{ key: "a", label: "A", kind: "bytes" }] }).success);
+  assert.ok(!T.safeParse({ columns: [{ key: "a", label: "A" }] }).success, "rows are required");
   assert.ok(DATA_BLOCKS.SourcesPanel.props.safeParse({ items: [{ name: "github", kind: "service", state: "sign-in" }] }).success);
   assert.ok(!DATA_BLOCKS.SourcesPanel.props.safeParse({ items: [{ name: "github", kind: "service", state: "bad" }] }).success);
   assert.ok(DATA_BLOCKS.LogStream.props.safeParse({ source: "static", lines: [{ text: "ok", step: "ok" }] }).success);
-  assert.deepEqual(THREAD_COLUMNS.map((c) => c.key), ["id", "title", "project", "status", "age", "cost"]);
 });

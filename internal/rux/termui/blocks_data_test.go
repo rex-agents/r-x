@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/rex-agents/r-x/internal/rux/authapi"
+	"github.com/rex-agents/r-x/internal/rux/wsdata"
 )
 
 // The data views' rules, as web/src/blocks/dataModel.test.ts checks them (the kit-drawn goldens
@@ -33,41 +34,63 @@ func ids(rows []dataRow) string {
 	return strings.Join(out, " ")
 }
 
-func TestDataThreadRowsAndSort(t *testing.T) {
-	names := map[string]string{"p-rx": "r-x"}
-	rows := threadTableRows(dataThreads(), now, "", "", names)
-	if got := ids(rows); got != "t-97 t-12 t-41 t-07" {
-		t.Fatalf("active job threads: %s", got)
+// threadRowsAny is dataThreads as JSON rows, as a threads source holds them.
+func threadRowsAny() []any {
+	var out []any
+	for _, t := range dataThreads() {
+		r := map[string]any{"id": t.ID, "title": t.Title, "project": t.Project, "status": t.Status, "updated": t.Updated, "kind": t.Kind}
+		if t.Cost > 0 {
+			r["cost"] = t.Cost
+		}
+		out = append(out, r)
 	}
-	if got := ids(threadTableRows(dataThreads(), now, "all", "", nil)); got != "t-97 t-12 t-41 t-07 t-96" {
-		t.Errorf("all: %s", got)
+	return out
+}
+
+var threadColumns = []any{
+	map[string]any{"key": "title", "label": "Thread"},
+	map[string]any{"key": "status", "label": "Status", "kind": "status"},
+	map[string]any{"key": "updated", "label": "Age", "kind": "age"},
+	map[string]any{"key": "cost", "label": "Cost", "kind": "money"},
+}
+
+// Any rows: status words map to signal statuses, times to ages; sorting by them.
+func TestDataTableAnyRows(t *testing.T) {
+	cols, rows := dataTable(map[string]any{"rows": threadRowsAny()[:5], "columns": threadColumns}, now)
+	if len(cols) != 4 || cols[0].title != "THREAD" || !cols[3].right {
+		t.Fatalf("columns: %+v", cols)
 	}
-	if got := ids(threadTableRows(dataThreads(), now, "waiting", "", nil)); got != "t-12" {
-		t.Errorf("waiting: %s", got)
+	if r := rows[0]; r.cells["status"] != "working" || r.cells["updated"] != "12m" || r.cells["cost"] != "$0.31" || r.thread != "t-97" {
+		t.Errorf("row cells: %+v", r)
 	}
-	if r := rows[0]; r.cells["project"] != "r-x" || r.cells["status"] != "working" || r.cells["age"] != "12m" || r.cells["cost"] != "$0.31" {
-		t.Errorf("row cells: %v", r.cells)
+	if rows[4].cells["status"] != "done" {
+		t.Errorf("archived is done: %v", rows[4].cells)
 	}
 	sortData(rows, "status", false)
-	if got := ids(rows); got != "t-97 t-12 t-07 t-41" {
-		t.Errorf("by status (working, waiting, failed, idle): %s", got)
+	if got := ids(rows); got != "t-97 t-07 t-12 t-41 t-96" {
+		t.Errorf("by status (working, failed, idle, done): %s", got)
 	}
-	sortData(rows, "age", false)
-	if got := ids(rows); got != "t-97 t-07 t-41 t-12" {
+	sortData(rows, "updated", false)
+	if got := ids(rows); got != "t-97 t-07 t-41 t-96 t-12" {
 		t.Errorf("by age: %s", got)
 	}
-	sortData(rows, "title", true)
-	if got := ids(rows); got != "t-97 t-07 t-41 t-12" {
-		t.Errorf("by title desc: %s", got)
+	// No columns: the first row's plain fields; select picks the row's id field.
+	cols, rows = dataTable(map[string]any{"rows": []any{map[string]any{"name": "g1", "cpu": 3.0, "nested": map[string]any{"x": 1}}}, "select": "name"}, now)
+	if len(cols) != 2 || cols[0].key != "cpu" || rows[0].thread != "g1" {
+		t.Errorf("inferred: %+v %+v", cols, rows)
+	}
+	_, rows = dataTable(map[string]any{"rows": []any{map[string]any{"m": 2048.0, "u": map[string]any{"usd": 3.0}}}, "columns": []any{map[string]any{"key": "m", "label": "M", "kind": "bytes"}, map[string]any{"key": "u/usd", "label": "U", "kind": "number"}}}, now)
+	if rows[0].cells["m"] != bytesStr(2048) || rows[0].cells["u/usd"] != "3" {
+		t.Errorf("bytes and nested: %v", rows[0].cells)
 	}
 }
 
 func TestDataStaticTable(t *testing.T) {
 	p := map[string]any{
 		"columns": []any{map[string]any{"key": "name", "label": "Name"}, map[string]any{"key": "state", "label": "State", "kind": "status"}, map[string]any{"key": "n", "label": "N", "kind": "number"}},
-		"rows":    []any{map[string]any{"name": "b", "state": "idle", "n": 10.0}, map[string]any{"name": "a", "state": "working", "n": 9.0, "thread": "t-1"}, map[string]any{"name": "c", "state": "bogus"}},
+		"rows":    []any{map[string]any{"name": "b", "state": "idle", "n": 10.0}, map[string]any{"name": "a", "state": "working", "n": 9.0, "thread": "t-1"}, map[string]any{"name": "c"}},
 	}
-	cols, rows := staticTable(p)
+	cols, rows := dataTable(p, now)
 	if len(cols) != 3 || !cols[2].right || cols[0].title != "NAME" {
 		t.Fatalf("columns: %+v", cols)
 	}
@@ -88,26 +111,19 @@ func TestDataStaticTable(t *testing.T) {
 	}
 }
 
+// Lanes from a groupBy source: laneOrder first, status keys take their look, cards read fields.
 func TestDataLanes(t *testing.T) {
-	lanes := lanesByStatus(dataThreads(), now, "", true, map[string]string{"p-rm": "rox-macos"})
+	groups := wsdata.Apply(threadRowsAny(), wsdata.Source{GroupBy: "status"}, nil)
+	lanes := groupLanes(map[string]any{"groups": groups, "laneOrder": []any{"failed", "running"}, "cardSubtitle": "project"})
 	var got []string
 	for _, l := range lanes {
-		got = append(got, l.Title+" "+strconv.Itoa(len(l.Cards)))
+		got = append(got, l.Title+" "+strconv.Itoa(len(l.Cards))+" "+l.Status)
 	}
-	if strings.Join(got, ", ") != "working 1, waiting 1, failed 1, idle 1, done 1" {
+	if strings.Join(got, ", ") != "failed 1 failed, running 2 working, idle 3 idle, archived 1 done" {
 		t.Fatalf("lanes: %v", got)
 	}
-	if lanes[1].Cards[0].Sub != "rox-macos · 3d" || lanes[1].threads[0] != "t-12" {
-		t.Errorf("waiting card: %+v %v", lanes[1].Cards[0], lanes[1].threads)
-	}
-	noFail := lanesByStatus(dataThreads()[:3], now, "", false, nil)
-	if len(noFail) != 3 {
-		t.Errorf("no failed lane without failures, no done lane without showDone: %d lanes", len(noFail))
-	}
-	rs := ProjectRollups(dataThreads(), []Project{{ID: "p-rx", Name: "r-x"}, {ID: "p-rm", Name: "rox-macos"}})
-	bp := lanesByProject(dataThreads(), rs, now)
-	if len(bp) != 3 || bp[0].Title != "r-x" || bp[1].Status != "waiting" {
-		t.Errorf("by project: %+v", bp)
+	if lanes[1].Cards[0].Sub != "p-rx" || lanes[1].threads[0] != "t-97" {
+		t.Errorf("card: %+v %v", lanes[1].Cards[0], lanes[1].threads)
 	}
 	// Moving across a board skips empty lanes and clamps the card.
 	board := []dataLane{{KitLane: KitLane{Cards: make([]KitCard, 3)}}, {}, {KitLane: KitLane{Cards: make([]KitCard, 1)}}}
@@ -119,6 +135,45 @@ func TestDataLanes(t *testing.T) {
 	}
 	if l, c := boardMove(board, 0, 2, "down"); l != 0 || c != 2 {
 		t.Errorf("down clamps: %d %d", l, c)
+	}
+}
+
+// The graph model (graphModel.ts): parents, groups with labels, newest first, a titled root.
+func TestGraphModel(t *testing.T) {
+	rows := threadRowsAny()
+	rows = append(rows, map[string]any{"id": "sub", "title": "critic", "parent": "t-97", "status": "working", "project": "p-rx"})
+	root := graphModel(rows, map[string]any{"group": "project", "groupLabels": []any{map[string]any{"id": "p-rx", "name": "r-x"}}, "time": "updated", "root": "You"}, now)
+	if root.title != "You" || root.sub != "3 of 8 working" {
+		t.Fatalf("root: %+v", root)
+	}
+	var groups []string
+	for _, g := range root.children {
+		groups = append(groups, g.title+" "+g.sub)
+	}
+	if strings.Join(groups, ", ") != "(none) 1/1 working, r-x 2/5 working, p-cm 0/1 working, p-rm 0/1 working" {
+		t.Errorf("groups: %v", groups)
+	}
+	var rx *gnode
+	for _, g := range root.children {
+		if g.title == "r-x" {
+			rx = g
+		}
+	}
+	if rx == nil || rx.children[0].id != "mgr" || rx.children[1].id != "t-97" || rx.children[1].children[0].id != "sub" || rx.children[1].sub != "running · 12m ago" {
+		t.Errorf("r-x: %+v", rx)
+	}
+	if graphModel("loading", nil, now) != nil {
+		t.Error("not a list: nil")
+	}
+	// The outline, and ↵ writes the node's id to selectPath.
+	c := NewCtx(fixtureData(), nil)
+	n := &node{id: "p/g", p: map[string]any{"nodes": rows, "selectPath": "/selection/item"}}
+	if len(c.graphRows(n)) != 8 {
+		t.Fatalf("rows: %d", len(c.graphRows(n)))
+	}
+	c.Local[n.id] = 0
+	if _, acts := keyGraph(c, n, "enter"); len(acts) != 1 || acts[0].Name != "setState" || acts[0].Params["path"] != "/selection/item" {
+		t.Errorf("enter: %+v", acts)
 	}
 }
 
@@ -143,35 +198,6 @@ func TestDataParsePatch(t *testing.T) {
 	}
 	if got := parsePatch("@@ -1 +1 @@\n-a\n+b\n"); len(got) != 1 || got[0].add != 1 {
 		t.Errorf("a bare hunk: %+v", got)
-	}
-}
-
-func TestDataProcessesAndHealth(t *testing.T) {
-	var ov Overview
-	ov.Host.CPUs, ov.Host.MemBytes, ov.Host.Load = 10, 64<<30, []float64{3.1}
-	ov.Guests = []Guest{{Name: "rux-a", Phase: "running", CPU: 12, MemBytes: 1 << 30, ThreadTitle: "SplitView component", Streaming: true},
-		{Name: "rux-b", Phase: "running", CPU: 40, MemBytes: 2 << 30, ThreadTitle: "auto-update trust"}, {Name: "rux-c", Phase: "stopped"}}
-	rows, cpu, _, sum, threads := processRows(&ov, dataThreads(), nil, false)
-	if len(rows) != 2 || rows[0][1].Text != "auto-update trust" || rows[0][3].Status != "waiting" || threads[1] != "t-97" {
-		t.Fatalf("rows: %+v %v", rows, threads)
-	}
-	if sum != "2 running · 1 waiting · 1 asleep" || int(cpu*100) != 31 {
-		t.Errorf("summary %q cpu %v", sum, cpu)
-	}
-	c := NewCtx(fixtureData(), nil)
-	kh := c.healthOf(&node{p: map[string]any{"stats": []any{map[string]any{"label": "tests", "value": "98.4%", "tone": "agent"}}}})
-	var got []string
-	for _, s := range kh.Stats {
-		got = append(got, s.Label+" "+s.Value+" "+s.Tone)
-	}
-	if strings.Join(got, ", ") != "tests 98.4% agent, working 1 agent, needs you 2 needs" {
-		t.Errorf("stats: %v", got)
-	}
-	if len(kh.Meters) != 3 || kh.Meters[0].Label != "cpu" || kh.Meters[2].Value != "42% of 5-hour" {
-		t.Errorf("meters: %+v", kh.Meters)
-	}
-	if len(kh.Projects) == 0 || kh.Projects[0].Label != "r-x" {
-		t.Errorf("projects: %+v", kh.Projects)
 	}
 }
 

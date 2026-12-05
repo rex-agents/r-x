@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"sort"
+
+	"github.com/rex-agents/r-x/internal/rux/wsdata"
 )
 
 // Doc is the whole workspace document as the server stores it.
@@ -26,11 +28,13 @@ type Workspace struct {
 	// Chrome is the app's chrome over the workspace: "app" (the default, also "") draws the app's
 	// top bar above it; "none" lets it fill the screen with its own WorkspaceHeader, Rail and
 	// StatusBar. Only the lead stays global either way (setup.ts CHROMES).
-	Chrome string             `json:"chrome,omitempty"`
-	Layout Layout             `json:"layout"`
-	Panels map[string]Panel   `json:"panels"`
-	Theme  json.RawMessage    `json:"theme,omitempty"`
-	Adapt  map[string]Variant `json:"adapt,omitempty"`
+	Chrome string `json:"chrome,omitempty"`
+	// Sources are the live data its specs draw, each at /data/<name> (internal/rux/wsdata).
+	Sources map[string]wsdata.Source `json:"sources,omitempty"`
+	Layout  Layout                   `json:"layout"`
+	Panels  map[string]Panel         `json:"panels"`
+	Theme   json.RawMessage          `json:"theme,omitempty"`
+	Adapt   map[string]Variant       `json:"adapt,omitempty"`
 	// v2: the workspace as a tree of routes (its layout and panels are "/"), and overlays (routes.go).
 	Routes   Routes   `json:"routes,omitempty"`
 	Overlays Overlays `json:"overlays,omitempty"`
@@ -240,6 +244,30 @@ type Guide struct {
 	Schemas map[string]*Schema `json:"schemas"`
 	// Presets are the theme presets (name → theme), from web/src/ds/theme.ts.
 	Presets map[string]json.RawMessage `json:"presets,omitempty"`
+	// Data is the catalog of reads and writes sources and the api action use (web/src/data/catalog.ts).
+	Data *wsdata.Manifest `json:"data,omitempty"`
+	// Legacy are the presets the old fixed blocks became (web/src/data/presets.ts): a document
+	// that still names one (Fleet, Pulse, AgentMap…) is expanded with them (wsdata.ExpandLegacy).
+	Legacy []wsdata.Preset `json:"legacy,omitempty"`
+}
+
+// ExpandLegacy rewrites the doc's legacy blocks (Fleet, Pulse, AgentMap…) as their presets; it
+// reports whether anything changed. A nil guide or one without presets changes nothing.
+func (g *Guide) ExpandLegacy(d *Doc) bool {
+	if g == nil || len(g.Legacy) == 0 || d == nil {
+		return false
+	}
+	raw, _ := json.Marshal(d.Workspaces)
+	out := wsdata.ExpandWorkspacesJSON(raw, g.Legacy)
+	if string(out) == string(raw) {
+		return false
+	}
+	var ws []Workspace
+	if json.Unmarshal(out, &ws) != nil {
+		return false
+	}
+	d.Workspaces = ws
+	return true
 }
 
 // ParseGuide reads guide.json.

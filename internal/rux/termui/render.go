@@ -1,7 +1,7 @@
 // Package termui renders a /next workspace (internal/rux/wsspec) in the terminal: the same
 // document, catalog and json-render specs the web app draws with React, drawn with text. Each
 // catalog block has a terminal component here (blocks_*.go); blocks with no sensible terminal
-// form degrade to one that has (an AgentMap becomes an outline tree, a CodeEditor a card that
+// form degrade to one that has (a Graph's map becomes an outline tree, a CodeEditor a card that
 // says where to open it). The renderer is pure: Ctx.Workspace returns the frame as text, and
 // Ctx.Key turns a key on the focused element into state changes and actions for the host.
 package termui
@@ -17,6 +17,7 @@ import (
 
 	"github.com/rex-agents/r-x/internal/rux/authapi"
 	"github.com/rex-agents/r-x/internal/rux/uispec"
+	"github.com/rex-agents/r-x/internal/rux/wsdata"
 	"github.com/rex-agents/r-x/internal/rux/wsspec"
 )
 
@@ -100,6 +101,13 @@ type Ctx struct {
 	zoned      []string
 	splits     map[string]splitInfo
 	device     string
+	// Repeats (scope.go): each repeated copy's item by its key, the item being drawn, and the
+	// $computed functions.
+	scopes map[string]*scope
+	scope  *scope
+	fns    map[string]wsdata.Func
+	// Data sources' history samples (sources.go), by workspace and source.
+	hist map[string]*history
 }
 
 // NewCtx is a context with a default theme and empty state.
@@ -108,6 +116,7 @@ func NewCtx(d Data, g *wsspec.Guide) *Ctx {
 }
 
 type node struct {
+	scope          *scope // the repeat item it was drawn for, if any
 	id, key, panel string
 	split          string // the SplitView it is in, for its navigation stack
 	el             wsspec.Element
@@ -212,7 +221,7 @@ func (c *Ctx) fire(n *node, event string) []Action {
 			}
 		case map[string]any:
 			name, _ := x["action"].(string)
-			params, _ := c.State.Resolve(x["params"]).(map[string]any)
+			params, _ := c.resolve(x["params"], n.scope).(map[string]any)
 			if name != "" {
 				out = append(out, Action{Name: name, Params: params})
 			}
@@ -285,14 +294,26 @@ func (c *Ctx) el(key string, w, h, depth int) []string {
 	if w <= 0 || h <= 0 {
 		return nil
 	}
-	e, ok := c.spec.Elements[key]
+	e, sc, ok := c.lookup(key)
 	if !ok || depth > 24 {
 		return nil
 	}
-	if e.Visible != nil && !c.State.Visible(e.Visible) {
+	// A repeated copy draws with its item, and so does everything inside it.
+	if sc != nil {
+		prev := c.scope
+		c.scope = sc
+		defer func() { c.scope = prev }()
+	}
+	sc = c.scope
+	if e.Visible != nil && !c.cond(e.Visible, sc) {
 		return nil
 	}
-	n := &node{id: c.panel + "/" + key, key: key, panel: c.panel, split: c.curSplit, el: e, p: c.State.Props(e.Props)}
+	id := c.panel + "/" + key
+	if sc != nil && !strings.Contains(key, "#") {
+		id += "#" + sc.id
+	}
+	c.expand(&e, sc)
+	n := &node{id: id, key: key, panel: c.panel, split: c.curSplit, el: e, p: c.props(e.Props, sc), scope: sc}
 	b, known := registry[e.Type]
 	if !known {
 		if len(e.Children) > 0 {
@@ -315,7 +336,7 @@ func (c *Ctx) el(key string, w, h, depth int) []string {
 
 // fills reports whether an element takes all the height it's given.
 func (c *Ctx) fills(key string) bool {
-	e, ok := c.spec.Elements[key]
+	e, _, ok := c.lookup(key)
 	if !ok {
 		return false
 	}

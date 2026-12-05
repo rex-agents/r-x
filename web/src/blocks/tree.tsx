@@ -1,69 +1,30 @@
-// The agent tree, two ways. AgentMap is the canvas: the lead, its projects, their managers'
-// threads and every worker under them, laid out as a tidy tree you can pan, pinch and zoom; the
-// camera glides to whatever you select, and edges into working agents flow. It's a real ARIA tree
-// (arrow keys walk it). ThreadTree is the same hierarchy as a compact outline.
+// The Graph block, two looks over any rows with an id and a parent (blocks/graphModel.ts builds the
+// tree; which fields mean what is the block's props). The map is a canvas: a tidy tree you can
+// pan, pinch and zoom, the camera gliding to whatever you select, edges into working nodes
+// flowing; it's a real ARIA tree (arrow keys walk it). The outline is the same tree as a compact,
+// collapsible list. Selecting a node writes its id to a state path (/selection/thread by default),
+// so agents map onto Chat and ThreadInfo, and anything else onto whatever reads that path.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPE } from "react";
 import { Tree, TreeItem, TreeItemContent, Button as AriaButton } from "react-aria-components";
 import { useStateBinding } from "@json-render/react";
-import { ago, money, statusLabel, threadTone, usePack, useProjects, useThreads, type Thread } from "../app/api";
-import { Button, Empty, Row, Spinner, Switch } from "../ds/components";
+import { Button, Empty, Row, Spinner } from "../ds/components";
 import { Icon } from "../ds/icons";
 import { motionOK } from "../ds/motion";
+import { graphModel, type GraphFields, type TNode } from "./graphModel";
 
-export type TNode = {
-  id: string; kind: "lead" | "project" | "thread"; title: string; sub: string; tone: string;
-  working: boolean; thread?: string; children: TNode[]; parent?: TNode; cost?: number; hidden?: number;
-};
+export type GraphProps = GraphFields & { nodes: unknown; look?: "map" | "outline"; selectPath?: string; label?: string; empty?: string };
 
-const isManager = (t: Thread) => t.kind === "manager" || / · manager$/.test(t.title ?? "");
-const isWorking = (t: Thread) => t.status === "running" || t.status === "working";
-
-export function useForest(showDone: boolean): TNode | null {
-  const { data: threads } = useThreads();
-  const { data: pack } = usePack();
-  const { data: projects } = useProjects();
-  return useMemo(() => {
-    if (!threads) return null;
-    const all = threads.filter((t) => t.status !== "destroyed" && (showDone || !t.archived));
-    const byId = new Map(all.map((t) => [t.id, t]));
-    const kids = new Map<string, Thread[]>();
-    for (const t of all) if (t.parent && byId.has(t.parent)) (kids.get(t.parent) ?? kids.set(t.parent, []).get(t.parent)!).push(t);
-    const node = (t: Thread, parent?: TNode): TNode => {
-      const n: TNode = {
-        id: t.id, kind: "thread", title: t.title || t.id, thread: t.id, tone: threadTone(t), working: isWorking(t), cost: t.cost, parent,
-        sub: `${statusLabel(t)}${t.updated ? " · " + ago(t.updated) : ""}`, children: [],
-      };
-      n.children = (kids.get(t.id) ?? []).filter((c) => !isManager(c)).sort(byRecent).map((c) => node(c, n));
-      return n;
-    };
-    const working = all.filter(isWorking).length;
-    const root: TNode = { id: "lead", kind: "lead", title: pack?.leader ?? "rux", sub: `${working} of ${all.length} threads working`, tone: working ? "accent" : "success", working: working > 0, children: [] };
-    const groups = new Map<string, Thread[]>();
-    for (const t of all) {
-      if (t.parent && byId.has(t.parent) && !isManager(byId.get(t.parent)!)) continue; // under its parent thread
-      const p = t.project || "(no project)";
-      (groups.get(p) ?? groups.set(p, []).get(p)!).push(t);
-    }
-    const name = (id: string) => projects?.find((p) => p.id === id)?.name ?? id;
-    for (const [pid, ts] of [...groups].sort((a, b) => latest(b[1]) - latest(a[1]))) {
-      const mgr = ts.find(isManager);
-      const rest = ts.filter((t) => t !== mgr);
-      const w = ts.filter(isWorking).length + rest.reduce((a, t) => a + (kids.get(t.id) ?? []).filter(isWorking).length, 0);
-      const pn: TNode = {
-        id: "p:" + pid, kind: "project", title: name(pid), thread: mgr?.id, parent: root,
-        tone: mgr ? threadTone(mgr) : "muted", working: w > 0 || (mgr ? isWorking(mgr) : false),
-        sub: `${mgr ? "manager " + statusLabel(mgr) : "no manager"} · ${w}/${rest.length} working`, children: [],
-      };
-      pn.children = rest.sort(byRecent).map((t) => node(t, pn));
-      root.children.push(pn);
-    }
-    return root;
-  }, [threads, pack, projects, showDone]);
+function useGraph(p: GraphProps) {
+  const root = useMemo(() => graphModel(p.nodes, p), [p.nodes, p.id, p.parent, p.title, p.subtitle, p.status, p.time, p.group, p.groupLabels, p.root, p.rootSubtitle]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [sel, setSel] = useStateBinding<string | null>(p.selectPath || "/selection/thread");
+  return { root, sel, setSel };
 }
-const stamp = (t: Thread) => Date.parse(t.updated ?? "") || 0;
-const byRecent = (a: Thread, b: Thread) => stamp(b) - stamp(a);
-const latest = (ts: Thread[]) => Math.max(0, ...ts.map(stamp));
+
+/** The Graph block: the map (default) or the outline. */
+export function GraphBlock(p: GraphProps) {
+  return p.look === "outline" ? <GraphOutline {...p} /> : <GraphMap {...p} />;
+}
 
 // ---------- layout ----------
 
@@ -72,6 +33,7 @@ type Placed = { n: TNode; x: number; y: number; depth: number; collapsed: boolea
 
 function layout(root: TNode, collapsed: Set<string>) {
   const out: Placed[] = [];
+  const shown = !!root.title; // an untitled root isn't drawn: its children are the tops
   let row = 0;
   const count = (n: TNode): number => n.children.reduce((a, c) => a + 1 + count(c), 0);
   const walk = (n: TNode, depth: number): number => {
@@ -82,19 +44,18 @@ function layout(root: TNode, collapsed: Set<string>) {
     out.push({ n, x: depth * (CW + GX), y, depth, collapsed: shut, hidden: shut ? count(n) : 0 });
     return y;
   };
-  walk(root, 0);
-  const W = Math.max(...out.map((p) => p.x + CW)), H = Math.max(CH, row * (CH + GY) - GY);
-  return { placed: out, W, H, at: new Map(out.map((p) => [p.n.id, p])) };
+  walk(root, shown ? 0 : -1);
+  const placed = shown ? out : out.filter((p) => p.n !== root);
+  const W = Math.max(CW, ...placed.map((p) => p.x + CW)), H = Math.max(CH, row * (CH + GY) - GY);
+  return { placed, W, H, at: new Map(placed.map((p) => [p.n.id, p])), shown };
 }
 
 // ---------- the map ----------
 
-export function AgentMap({ showFinished = false }: { showFinished?: boolean }) {
-  const [showDone, setShowDone] = useState(showFinished);
-  const root = useForest(showDone);
+function GraphMap(props: GraphProps) {
+  const { root, sel, setSel } = useGraph(props);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
-  const [sel, setSel] = useStateBinding<string | null>("/selection/thread");
-  const [focusId, setFocusId] = useState<string>("lead");
+  const [focusId, setFocusId] = useState<string>("");
   const view = useRef<HTMLDivElement>(null);
   const [cam, setCam] = useState({ x: 40, y: 40, k: 1 });
   const [glide, setGlide] = useState(false);
@@ -127,32 +88,35 @@ export function AgentMap({ showFinished = false }: { showFinished?: boolean }) {
   // Follow the selection: the world moves so the selected card comes to the middle.
   useEffect(() => {
     if (!sel || !L) return;
-    const hit = L.placed.find((p) => p.n.thread === sel);
+    const hit = L.placed.find((p) => p.n.key === sel);
     if (hit) { setFocusId(hit.n.id); centerOn(hit.n.id); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sel, !!L]);
 
-  if (!root || !L) return <Row justify="center" style={{ padding: 32 }}><Spinner label="Loading the agent tree" /></Row>;
-  const selNode = L.placed.find((p) => p.n.thread && p.n.thread === sel)?.n;
+  if (!root || !L) return <Row justify="center" style={{ padding: 32 }}><Spinner label="Loading" /></Row>;
+  if (!L.placed.length) return <Empty>{props.empty ?? "Nothing to show yet."}</Empty>;
+  const selNode = L.placed.find((p) => p.n.key && p.n.key === sel)?.n;
+  const focus = L.at.has(focusId) ? focusId : L.placed[0].n.id;
   const lineage = new Set<string>();
   if (selNode) { for (let n: TNode | undefined = selNode; n; n = n.parent) lineage.add(n.id); const down = (n: TNode) => n.children.forEach((c) => { lineage.add(c.id); down(c); }); down(selNode); }
 
-  const choose = (n: TNode) => { setFocusId(n.id); if (n.thread) setSel(n.thread); else centerOn(n.id); };
+  const choose = (n: TNode) => { setFocusId(n.id); if (n.key) setSel(n.key); else centerOn(n.id); };
   const toggle = (n: TNode) => setCollapsed((s) => { const t = new Set(s); if (t.has(n.id)) t.delete(n.id); else t.add(n.id); return t; });
 
   const onKey = (e: React.KeyboardEvent) => {
-    const p = L.at.get(focusId);
+    const p = L.at.get(focus);
     if (!p) return;
     const n = p.n;
+    const up = n.parent && L.at.has(n.parent.id) ? n.parent : undefined;
     const sibs = n.parent?.children ?? [n];
     const i = sibs.indexOf(n);
     let next: TNode | undefined;
     switch (e.key) {
       case "ArrowRight": if (p.collapsed) toggle(n); else next = n.children[0]; break;
-      case "ArrowLeft": if (n.children.length && !p.collapsed && n.kind !== "lead") toggle(n); else next = n.parent; break;
+      case "ArrowLeft": if (n.children.length && !p.collapsed && n.kind !== "root") toggle(n); else next = up; break;
       case "ArrowDown": next = sibs[i + 1]; break;
       case "ArrowUp": next = sibs[i - 1]; break;
-      case "Home": next = root; break;
+      case "Home": next = L.placed[0].n; break;
       case "Enter": case " ": choose(n); break;
       case "+": case "=": toCam(cam.x, cam.y, cam.k * 1.2); break;
       case "-": toCam(cam.x, cam.y, cam.k / 1.2); break;
@@ -208,9 +172,9 @@ export function AgentMap({ showFinished = false }: { showFinished?: boolean }) {
   return (
     <div className="map" ref={view} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel}>
       <div className="map-world" data-glide={glide || undefined} style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.k})`, width: L.W, height: L.H }}
-        role="tree" aria-label="Agent tree: the lead, projects, threads and their workers" onKeyDown={onKey}>
+        role="tree" aria-label={props.label || "Graph"} onKeyDown={onKey}>
         <svg className="map-edges" width={L.W} height={L.H} aria-hidden="true">
-          {L.placed.filter((p) => p.n.parent && !L.at.get(p.n.parent.id)?.collapsed).map((p) => {
+          {L.placed.filter((p) => p.n.parent && L.at.has(p.n.parent.id) && !L.at.get(p.n.parent.id)?.collapsed).map((p) => {
             const a = L.at.get(p.n.parent!.id)!;
             const x1 = a.x + CW, y1 = a.y + CH / 2, x2 = p.x, y2 = p.y + CH / 2, mx = (x1 + x2) / 2;
             const d = `M${x1},${y1}C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
@@ -228,20 +192,20 @@ export function AgentMap({ showFinished = false }: { showFinished?: boolean }) {
           const dim = selNode && !lineage.has(n.id);
           return (
             <div key={n.id} data-node={n.id} className="map-card" data-kind={n.kind} data-tone={n.tone} data-working={n.working || undefined}
-              data-selected={(n.thread && n.thread === sel) || undefined} data-dim={dim || undefined}
+              data-selected={(n.key && n.key === sel) || undefined} data-dim={dim || undefined}
               role="treeitem" aria-level={p.depth + 1} aria-setsize={sibs.length} aria-posinset={sibs.indexOf(n) + 1}
-              aria-expanded={n.children.length ? !p.collapsed : undefined} aria-selected={!!(n.thread && n.thread === sel)}
+              aria-expanded={n.children.length ? !p.collapsed : undefined} aria-selected={!!(n.key && n.key === sel)}
               aria-label={`${n.title}, ${n.sub}${p.hidden ? `, ${p.hidden} hidden` : ""}`}
-              tabIndex={n.id === focusId ? 0 : -1}
+              tabIndex={n.id === focus ? 0 : -1}
               style={{ transform: `translate(${p.x}px, ${p.y}px)`, ["--i" as string]: idx }}
               onFocus={() => setFocusId(n.id)}
               onClick={() => choose(n)}>
               <span className="map-dot" aria-hidden="true" />
               <div className="map-text">
-                <div className="map-title">{n.kind === "lead" && <Icon name="sparkle" width={14} height={14} />}{n.kind === "project" && <Icon name="folder" width={14} height={14} />}{n.title}</div>
-                <div className="map-sub">{n.sub}{n.cost ? ` · ${money(n.cost)}` : ""}</div>
+                <div className="map-title">{n.kind === "root" && <Icon name="sparkle" width={14} height={14} />}{n.kind === "group" && <Icon name="folder" width={14} height={14} />}{n.title}</div>
+                <div className="map-sub">{n.sub}</div>
               </div>
-              {n.children.length > 0 && n.kind !== "lead" && (
+              {n.children.length > 0 && n.kind !== "root" && (
                 <button type="button" className="map-fold" tabIndex={-1} aria-hidden="true" onClick={(e) => { e.stopPropagation(); toggle(n); }}>
                   {p.collapsed ? `+${p.hidden}` : "–"}
                 </button>
@@ -255,7 +219,6 @@ export function AgentMap({ showFinished = false }: { showFinished?: boolean }) {
         <Button size="sm" variant="ghost" icon="plus" label="Zoom in" onPress={() => toCam(cam.x, cam.y, cam.k * 1.2)} />
         <Button size="sm" variant="ghost" label="Zoom out" onPress={() => toCam(cam.x, cam.y, cam.k / 1.2)}><span aria-hidden="true" style={{ fontWeight: 700 }}>–</span></Button>
         <Button size="sm" variant="ghost" icon="grid" label="Fit everything" onPress={fit} />
-        <Switch label="Finished" isSelected={showDone} onChange={setShowDone} />
       </div>
 
       {L.W * cam.k > vw || L.H * cam.k > vh ? (
@@ -271,11 +234,11 @@ export function AgentMap({ showFinished = false }: { showFinished?: boolean }) {
 
 // ---------- the outline ----------
 
-export function ThreadTree({ showFinished = false }: { showFinished?: boolean }) {
-  const root = useForest(showFinished);
-  const [sel, setSel] = useStateBinding<string | null>("/selection/thread");
-  if (!root) return <Row justify="center" style={{ padding: 32 }}><Spinner label="Loading threads" /></Row>;
-  if (!root.children.length) return <Empty>No threads yet.</Empty>;
+function GraphOutline(props: GraphProps) {
+  const { root, sel, setSel } = useGraph(props);
+  if (!root) return <Row justify="center" style={{ padding: 32 }}><Spinner label="Loading" /></Row>;
+  const tops = root.title ? [root] : root.children;
+  if (!tops.length) return <Empty>{props.empty ?? "Nothing to show yet."}</Empty>;
   const item = (n: TNode) => (
     <TreeItem key={n.id} id={n.id} textValue={n.title} className="tree-item" hasChildItems={n.children.length > 0}>
       <TreeItemContent>
@@ -291,19 +254,19 @@ export function ThreadTree({ showFinished = false }: { showFinished?: boolean })
       {n.children.map(item)}
     </TreeItem>
   );
-  const selectedKey = (() => { const f = (n: TNode): string | undefined => (n.thread === sel ? n.id : n.children.map(f).find(Boolean)); return root.children.map(f).find(Boolean); })();
+  const selectedKey = (() => { const f = (n: TNode): string | undefined => (n.key === sel ? n.id : n.children.map(f).find(Boolean)); return tops.map(f).find(Boolean); })();
   return (
     <div className="ds-scroll ds-fill" style={{ padding: 8 }}>
-      <Tree aria-label="Threads by project" className="tree" selectionMode="single" defaultExpandedKeys={root.children.map((c) => c.id)}
+      <Tree aria-label={props.label || "Graph"} className="tree" selectionMode="single" defaultExpandedKeys={tops.flatMap((c) => [c.id, ...(root.title ? c.children.map((g) => g.id) : [])])}
         selectedKeys={selectedKey ? [selectedKey] : []}
         onSelectionChange={(keys) => {
           if (keys === "all") return;
           const id = [...keys][0];
           const find = (n: TNode): TNode | undefined => (n.id === id ? n : n.children.map(find).find(Boolean));
-          const n = find(root);
-          if (n?.thread) setSel(n.thread);
+          const n = tops.map(find).find(Boolean);
+          if (n?.key) setSel(n.key);
         }}>
-        {root.children.map(item)}
+        {tops.map(item)}
       </Tree>
     </div>
   );

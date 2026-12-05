@@ -1,19 +1,19 @@
  ☰ Threads │ ▦ Tree                   ╭─ ✉ Conversation ──────────────────────────────────────────────────────────────╮╭─ ↗ Pulse ─────────────────────────────╮
-╭─ ☰ Threads ────────────────────────╮│ you: what's the status of t1?                                                 ││ Agents working     Waiting for you    │
-│ ▸ ● Fix the login bug           2m ││ agent: tests pass; opening the PR.                                            ││ 1                  1                  │
-│     r-x · working · fix/login      ││                                                                               ││ ▅██▅               ▁███               │
+╭─ ☰ Threads ────────────────────────╮│ you: what's the status of t1?                                                 ││                                       │
+│ ▸ ● Fix the login bug           2m ││ agent: tests pass; opening the PR.                                            ││   Agents working                      │
+│     r-x · working · fix/login      ││                                                                               ││   2                                   │
 │   ? Write the release notes    30m ││                                                                               ││                                       │
-│     r-x · waiting                  ││                                                                               ││ Host load          Guests running     │
-│   ○ Landing page copy           5h ││                                                                               ││ 4.2                2                  │
-│     web · idle                     ││                                                                               ││ ▃▅▆█               ▅███               │
+│     r-x · waiting                  ││                                                                               ││   Waiting for you                     │
+│   ○ Landing page copy           5h ││                                                                               ││   1                                   │
+│     web · idle                     ││                                                                               ││                                       │
+│                                    ││                                                                               ││   Host load                           │
+│                                    ││                                                                               ││   4.2                                 │
 │                                    ││                                                                               ││                                       │
-│                                    ││                                                                               ││ Live since you opened rux · 4 sample… │
+│                                    ││                                                                               ││   Guests running                      │
+│                                    ││                                                                               ││   1                                   │
 │                                    ││                                                                               ││                                       │
-│                                    ││                                                                               ││                                       │
-│                                    ││                                                                               ││                                       │
-│                                    ││                                                                               ││                                       │
-│                                    ││                                                                               ││                                       │
-│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││   Live since you opened this          │
+│                                    ││                                                                               ││   workspace.                          │
 │                                    ││                                                                               ││                                       │
 │                                    ││                                                                               ││                                       │
 │                                    ││                                                                               │╰───────────────────────────────────────╯

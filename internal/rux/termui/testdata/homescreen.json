@@ -975,11 +975,104 @@
        "title": "Health",
        "icon": "activity",
        "spec": {
-        "root": "healthpanel-1",
+        "root": "stack-1",
         "elements": {
-         "healthpanel-1": {
-          "type": "HealthPanel",
-          "props": {}
+         "stack-1": {
+          "type": "Stack",
+          "props": {
+           "gap": 3,
+           "padding": 3,
+           "scroll": true
+          },
+          "children": [
+           "heading-2",
+           "grid-3",
+           "gauge-7",
+           "chart-8"
+          ]
+         },
+         "heading-2": {
+          "type": "Heading",
+          "props": {
+           "level": 3,
+           "text": ""
+          },
+          "visible": false
+         },
+         "grid-3": {
+          "type": "Grid",
+          "props": {
+           "minWidth": 90,
+           "gap": 3
+          },
+          "children": [
+           "metric-4",
+           "metric-5",
+           "metric-6"
+          ]
+         },
+         "metric-4": {
+          "type": "Metric",
+          "props": {
+           "label": "working",
+           "value": {
+            "$state": "/data/healthpanel_88_working"
+           }
+          }
+         },
+         "metric-5": {
+          "type": "Metric",
+          "props": {
+           "label": "needs you",
+           "value": {
+            "$state": "/data/healthpanel_88_waiting"
+           },
+           "tone": "warning"
+          }
+         },
+         "metric-6": {
+          "type": "Metric",
+          "props": {
+           "label": "failed",
+           "value": {
+            "$state": "/data/healthpanel_88_failed"
+           },
+           "tone": {
+            "$cond": {
+             "$state": "/data/healthpanel_88_failed",
+             "neq": 0
+            },
+            "$then": "danger",
+            "$else": "default"
+           }
+          }
+         },
+         "gauge-7": {
+          "type": "Gauge",
+          "props": {
+           "label": "cpu",
+           "value": {
+            "$state": "/data/healthpanel_88_host/load/0"
+           },
+           "max": {
+            "$state": "/data/healthpanel_88_host/cpus"
+           },
+           "style": "linear"
+          },
+          "visible": true
+         },
+         "chart-8": {
+          "type": "Chart",
+          "props": {
+           "kind": "rank",
+           "title": "Threads by project",
+           "rows": {
+            "$state": "/data/healthpanel_88_byProject"
+           },
+           "x": "key",
+           "y": "count"
+          },
+          "visible": true
          }
         }
        }
@@ -1003,6 +1096,54 @@
        }
       }
      }
+    }
+   },
+   "sources": {
+    "healthpanel_88_threads": {
+     "get": "threads",
+     "where": {
+      "archived": {
+       "ne": true
+      },
+      "status": {
+       "ne": "destroyed"
+      }
+     }
+    },
+    "healthpanel_88_working": {
+     "from": "healthpanel_88_threads",
+     "where": {
+      "status": [
+       "running",
+       "working"
+      ]
+     },
+     "count": true
+    },
+    "healthpanel_88_waiting": {
+     "from": "healthpanel_88_threads",
+     "where": {
+      "status": "idle",
+      "connected": true
+     },
+     "count": true
+    },
+    "healthpanel_88_failed": {
+     "from": "healthpanel_88_threads",
+     "where": {
+      "status": [
+       "failed",
+       "lost"
+      ]
+     },
+     "count": true
+    },
+    "healthpanel_88_host": {
+     "get": "host"
+    },
+    "healthpanel_88_byProject": {
+     "from": "healthpanel_88_threads",
+     "groupBy": "project"
     }
    }
   },
@@ -2251,11 +2392,72 @@
      "title": "Projects",
      "icon": "folder",
      "spec": {
-      "root": "projects-1",
+      "root": "stack-1",
       "elements": {
-       "projects-1": {
-        "type": "Projects",
-        "props": {}
+       "stack-1": {
+        "type": "Stack",
+        "props": {
+         "gap": 3,
+         "padding": 3,
+         "scroll": true
+        },
+        "children": [
+         "listsection-2",
+         "text-4"
+        ]
+       },
+       "listsection-2": {
+        "type": "ListSection",
+        "props": {},
+        "repeat": {
+         "statePath": "/data/projects_154_projects",
+         "key": "id"
+        },
+        "children": [
+         "listrow-3"
+        ]
+       },
+       "listrow-3": {
+        "type": "ListRow",
+        "props": {
+         "title": {
+          "$item": "name"
+         },
+         "value": {
+          "$template": "${threads} threads"
+         },
+         "subtitle": {
+          "$computed": "ago",
+          "args": {
+           "value": {
+            "$item": "activity"
+           }
+          }
+         },
+         "icon": "folder"
+        },
+        "on": {
+         "press": {
+          "action": "setState",
+          "params": {
+           "path": "/selection/project",
+           "value": {
+            "$template": "${id}"
+           }
+          }
+         }
+        }
+       },
+       "text-4": {
+        "type": "Text",
+        "props": {
+         "text": "No projects yet.",
+         "tone": "muted"
+        },
+        "visible": {
+         "$state": "/data/projects_154_n",
+         "eq": 0
+        }
        }
       }
      }
@@ -2264,12 +2466,34 @@
      "title": "Activity",
      "icon": "activity",
      "spec": {
-      "root": "activitychart-1",
+      "root": "stack-1",
       "elements": {
-       "activitychart-1": {
-        "type": "ActivityChart",
+       "stack-1": {
+        "type": "Stack",
         "props": {
-         "range": "14d"
+         "padding": 3,
+         "gap": 2,
+         "scroll": true
+        },
+        "children": [
+         "chart-2"
+        ]
+       },
+       "chart-2": {
+        "type": "Chart",
+        "props": {
+         "kind": "bar",
+         "rows": {
+          "$state": "/data/activitychart_155_turns"
+         },
+         "x": "label",
+         "y": [
+          {
+           "field": "turns",
+           "name": "Agent turns"
+          }
+         ],
+         "title": "Turns per day"
         }
        }
       }
@@ -2449,16 +2673,205 @@
        "title": "Pulse",
        "icon": "activity",
        "spec": {
-        "root": "pulse-1",
+        "root": "stack-1",
         "elements": {
-         "pulse-1": {
-          "type": "Pulse",
-          "props": {}
+         "stack-1": {
+          "type": "Stack",
+          "props": {
+           "gap": 3,
+           "padding": 3,
+           "scroll": true
+          },
+          "children": [
+           "grid-2",
+           "text-7"
+          ]
+         },
+         "grid-2": {
+          "type": "Grid",
+          "props": {
+           "minWidth": 160,
+           "gap": 3
+          },
+          "children": [
+           "metric-3",
+           "metric-4",
+           "metric-5",
+           "metric-6"
+          ]
+         },
+         "metric-3": {
+          "type": "Metric",
+          "props": {
+           "label": "Agents working",
+           "value": {
+            "$computed": "last",
+            "args": {
+             "value": {
+              "$state": "/data/pulse_169_working"
+             },
+             "field": "value"
+            }
+           },
+           "trend": {
+            "$computed": "pluck",
+            "args": {
+             "value": {
+              "$state": "/data/pulse_169_working"
+             },
+             "field": "value"
+            }
+           }
+          }
+         },
+         "metric-4": {
+          "type": "Metric",
+          "props": {
+           "label": "Waiting for you",
+           "value": {
+            "$computed": "last",
+            "args": {
+             "value": {
+              "$state": "/data/pulse_169_waiting"
+             },
+             "field": "value"
+            }
+           },
+           "trend": {
+            "$computed": "pluck",
+            "args": {
+             "value": {
+              "$state": "/data/pulse_169_waiting"
+             },
+             "field": "value"
+            }
+           }
+          }
+         },
+         "metric-5": {
+          "type": "Metric",
+          "props": {
+           "label": "Host load",
+           "value": {
+            "$computed": "number",
+            "args": {
+             "value": {
+              "$computed": "last",
+              "args": {
+               "value": {
+                "$state": "/data/pulse_169_host"
+               },
+               "field": "value/load/0"
+              }
+             },
+             "digits": 1
+            }
+           },
+           "trend": {
+            "$computed": "pluck",
+            "args": {
+             "value": {
+              "$state": "/data/pulse_169_host"
+             },
+             "field": "value/load/0"
+            }
+           }
+          }
+         },
+         "metric-6": {
+          "type": "Metric",
+          "props": {
+           "label": "Guests running",
+           "value": {
+            "$computed": "last",
+            "args": {
+             "value": {
+              "$state": "/data/pulse_169_running"
+             },
+             "field": "value"
+            }
+           },
+           "trend": {
+            "$computed": "pluck",
+            "args": {
+             "value": {
+              "$state": "/data/pulse_169_running"
+             },
+             "field": "value"
+            }
+           }
+          }
+         },
+         "text-7": {
+          "type": "Text",
+          "props": {
+           "text": "Live since you opened this workspace.",
+           "size": "sm",
+           "tone": "muted"
+          }
          }
         }
        }
       }
      }
+    }
+   },
+   "sources": {
+    "projects_154_projects": {
+     "get": "projects"
+    },
+    "projects_154_n": {
+     "from": "projects_154_projects",
+     "count": true
+    },
+    "activitychart_155_turns": {
+     "get": "activityDays"
+    },
+    "pulse_169_threads": {
+     "get": "threads",
+     "where": {
+      "archived": {
+       "ne": true
+      },
+      "status": {
+       "ne": "destroyed"
+      }
+     }
+    },
+    "pulse_169_working": {
+     "from": "pulse_169_threads",
+     "where": {
+      "status": [
+       "running",
+       "working"
+      ]
+     },
+     "count": true,
+     "history": 60
+    },
+    "pulse_169_waiting": {
+     "from": "pulse_169_threads",
+     "where": {
+      "status": "idle",
+      "connected": true
+     },
+     "count": true,
+     "history": 60
+    },
+    "pulse_169_host": {
+     "get": "host",
+     "history": 60
+    },
+    "pulse_169_guests": {
+     "get": "guests"
+    },
+    "pulse_169_running": {
+     "from": "pulse_169_guests",
+     "where": {
+      "phase": "running"
+     },
+     "count": true,
+     "history": 60
     }
    }
   },
@@ -2539,11 +2952,146 @@
      "title": "Fleet",
      "icon": "activity",
      "spec": {
-      "root": "fleet-1",
+      "root": "stack-1",
       "elements": {
-       "fleet-1": {
-        "type": "Fleet",
-        "props": {}
+       "stack-1": {
+        "type": "Stack",
+        "props": {
+         "gap": 3,
+         "padding": 3,
+         "scroll": true
+        },
+        "children": [
+         "heading-2",
+         "grid-3",
+         "listsection-8"
+        ]
+       },
+       "heading-2": {
+        "type": "Heading",
+        "props": {
+         "level": 3,
+         "text": ""
+        },
+        "visible": false
+       },
+       "grid-3": {
+        "type": "Grid",
+        "props": {
+         "minWidth": 110,
+         "gap": 3
+        },
+        "children": [
+         "metric-4",
+         "metric-5",
+         "metric-6",
+         "metric-7"
+        ]
+       },
+       "metric-4": {
+        "type": "Metric",
+        "props": {
+         "label": "Working",
+         "value": {
+          "$state": "/data/fleet_171_working"
+         }
+        }
+       },
+       "metric-5": {
+        "type": "Metric",
+        "props": {
+         "label": "Waiting for you",
+         "value": {
+          "$state": "/data/fleet_171_waiting"
+         }
+        }
+       },
+       "metric-6": {
+        "type": "Metric",
+        "props": {
+         "label": "Asleep",
+         "value": {
+          "$state": "/data/fleet_171_asleep"
+         }
+        }
+       },
+       "metric-7": {
+        "type": "Metric",
+        "props": {
+         "label": "Failed",
+         "value": {
+          "$state": "/data/fleet_171_failed"
+         },
+         "tone": {
+          "$cond": {
+           "$state": "/data/fleet_171_failed",
+           "neq": 0
+          },
+          "$then": "danger",
+          "$else": "default"
+         }
+        }
+       },
+       "listsection-8": {
+        "type": "ListSection",
+        "props": {
+         "header": "Live threads"
+        },
+        "repeat": {
+         "statePath": "/data/fleet_171_live",
+         "key": "id"
+        },
+        "children": [
+         "listrow-9"
+        ],
+        "visible": {
+         "$state": "/data/fleet_171_liveCount",
+         "neq": 0
+        }
+       },
+       "listrow-9": {
+        "type": "ListRow",
+        "props": {
+         "title": {
+          "$item": "title"
+         },
+         "subtitle": {
+          "$item": "project"
+         },
+         "icon": "bolt",
+         "value": {
+          "$computed": "statusLabel",
+          "args": {
+           "value": {
+            "$item": "status"
+           },
+           "connected": {
+            "$item": "connected"
+           }
+          }
+         },
+         "iconTone": {
+          "$computed": "tone",
+          "args": {
+           "value": {
+            "$item": "status"
+           },
+           "connected": {
+            "$item": "connected"
+           }
+          }
+         }
+        },
+        "on": {
+         "press": {
+          "action": "selectThread",
+          "params": {
+           "threadId": {
+            "$item": "id"
+           }
+          }
+         }
+        }
        }
       }
      }
@@ -2552,11 +3100,72 @@
      "title": "Projects",
      "icon": "folder",
      "spec": {
-      "root": "projects-1",
+      "root": "stack-1",
       "elements": {
-       "projects-1": {
-        "type": "Projects",
-        "props": {}
+       "stack-1": {
+        "type": "Stack",
+        "props": {
+         "gap": 3,
+         "padding": 3,
+         "scroll": true
+        },
+        "children": [
+         "listsection-2",
+         "text-4"
+        ]
+       },
+       "listsection-2": {
+        "type": "ListSection",
+        "props": {},
+        "repeat": {
+         "statePath": "/data/projects_172_projects",
+         "key": "id"
+        },
+        "children": [
+         "listrow-3"
+        ]
+       },
+       "listrow-3": {
+        "type": "ListRow",
+        "props": {
+         "title": {
+          "$item": "name"
+         },
+         "value": {
+          "$template": "${threads} threads"
+         },
+         "subtitle": {
+          "$computed": "ago",
+          "args": {
+           "value": {
+            "$item": "activity"
+           }
+          }
+         },
+         "icon": "folder"
+        },
+        "on": {
+         "press": {
+          "action": "setState",
+          "params": {
+           "path": "/selection/project",
+           "value": {
+            "$template": "${id}"
+           }
+          }
+         }
+        }
+       },
+       "text-4": {
+        "type": "Text",
+        "props": {
+         "text": "No projects yet.",
+         "tone": "muted"
+        },
+        "visible": {
+         "$state": "/data/projects_172_n",
+         "eq": 0
+        }
        }
       }
      }
@@ -2795,16 +3404,158 @@
        "title": "Projects",
        "icon": "folder",
        "spec": {
-        "root": "projects-1",
+        "root": "stack-1",
         "elements": {
-         "projects-1": {
-          "type": "Projects",
-          "props": {}
+         "stack-1": {
+          "type": "Stack",
+          "props": {
+           "gap": 3,
+           "padding": 3,
+           "scroll": true
+          },
+          "children": [
+           "listsection-2",
+           "text-4"
+          ]
+         },
+         "listsection-2": {
+          "type": "ListSection",
+          "props": {},
+          "repeat": {
+           "statePath": "/data/projects_188_projects",
+           "key": "id"
+          },
+          "children": [
+           "listrow-3"
+          ]
+         },
+         "listrow-3": {
+          "type": "ListRow",
+          "props": {
+           "title": {
+            "$item": "name"
+           },
+           "value": {
+            "$template": "${threads} threads"
+           },
+           "subtitle": {
+            "$computed": "ago",
+            "args": {
+             "value": {
+              "$item": "activity"
+             }
+            }
+           },
+           "icon": "folder"
+          },
+          "on": {
+           "press": {
+            "action": "setState",
+            "params": {
+             "path": "/selection/project",
+             "value": {
+              "$template": "${id}"
+             }
+            }
+           }
+          }
+         },
+         "text-4": {
+          "type": "Text",
+          "props": {
+           "text": "No projects yet.",
+           "tone": "muted"
+          },
+          "visible": {
+           "$state": "/data/projects_188_n",
+           "eq": 0
+          }
          }
         }
        }
       }
      }
+    }
+   },
+   "sources": {
+    "fleet_171_threads": {
+     "get": "threads",
+     "where": {
+      "archived": {
+       "ne": true
+      },
+      "status": {
+       "ne": "destroyed"
+      }
+     }
+    },
+    "fleet_171_working": {
+     "from": "fleet_171_threads",
+     "where": {
+      "status": [
+       "running",
+       "working"
+      ]
+     },
+     "count": true
+    },
+    "fleet_171_waiting": {
+     "from": "fleet_171_threads",
+     "where": {
+      "status": "idle",
+      "connected": true
+     },
+     "count": true
+    },
+    "fleet_171_asleep": {
+     "from": "fleet_171_threads",
+     "where": {
+      "status": [
+       "asleep",
+       "sleeping"
+      ]
+     },
+     "count": true
+    },
+    "fleet_171_failed": {
+     "from": "fleet_171_threads",
+     "where": {
+      "status": [
+       "failed",
+       "lost"
+      ]
+     },
+     "count": true
+    },
+    "fleet_171_live": {
+     "from": "fleet_171_threads",
+     "where": {
+      "connected": true,
+      "status": [
+       "running",
+       "working",
+       "idle"
+      ]
+     },
+     "sort": "updated:desc"
+    },
+    "fleet_171_liveCount": {
+     "from": "fleet_171_live",
+     "count": true
+    },
+    "projects_172_projects": {
+     "get": "projects"
+    },
+    "projects_172_n": {
+     "from": "projects_172_projects",
+     "count": true
+    },
+    "projects_188_projects": {
+     "get": "projects"
+    },
+    "projects_188_n": {
+     "from": "projects_188_projects",
+     "count": true
     }
    }
   }

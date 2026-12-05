@@ -1,5 +1,5 @@
-// Catalog group: data views (stream F): Table, Kanban, DiffView, LogStream, HealthPanel,
-// ProcessMonitor, SourcesPanel. Spread into BLOCKS in catalog.ts; each entry renders through
+// Catalog group: data views (stream F): Table and Kanban (of any rows, usually a data source),
+// DiffView, LogStream, SourcesPanel. Spread into BLOCKS in catalog.ts; each entry renders through
 // registryData.tsx (spread into registry.tsx) with blocks/data.tsx, the server checks what its
 // schema can't in internal/rux/next_validate_data.go, and the terminal draws it through termui/kit
 // in internal/rux/termui/blocks_data.go.
@@ -16,50 +16,50 @@ import { LOG_LEVELS, SOURCE_STATES } from "../blocks/dataModel";
 const title = z.string().min(1).max(60).optional().describe("A title over it (an eyebrow); omit inside a titled pane");
 const thread = z.string().min(1).max(80);
 const status = z.enum(SIGNAL_STATUSES);
-const key = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/, "letters, digits, - and _");
-const cell = z.union([z.string().max(200), z.number(), z.null()]);
 
-export const DATA_BLOCK_NAMES = ["Table", "Kanban", "DiffView", "LogStream", "HealthPanel", "ProcessMonitor", "SourcesPanel"] as const;
+export const DATA_BLOCK_NAMES = ["Table", "Kanban", "DiffView", "LogStream", "SourcesPanel"] as const;
 
 export const DATA_BLOCKS = {
   Table: {
-    group: "rux",
+    group: "content",
     props: z.object({
       title,
-      source: z.enum(["threads", "guests", "static"]).optional().describe("threads (default): live job threads (ID, thread, project, status, age, cost); guests: the host's VM guests (guest, thread, state, cpu, mem); static: your columns and rows"),
-      filter: z.enum(["active", "all", "working", "waiting"]).optional().describe("threads: which (default active; all includes finished)"),
-      project: z.string().max(80).optional().describe("threads: only this project's (project id)"),
+      rows: z.array(z.unknown()).max(1000).describe('The rows, usually a data source: {"$state": "/data/<source>"}; or rows you write, each {columnKey: value}'),
       columns: z.array(z.object({
-        key: key.describe("The row field it shows"),
+        key: z.string().min(1).max(64).describe('The row field it shows ("usage/usd" reads a nested one)'),
         label: z.string().min(1).max(24).describe("Its header (shown in caps)"),
-        kind: z.enum(["text", "mono", "number", "money", "status", "age"]).optional().describe("status draws a status word as its shape + word (the value must be provisioning|working|idle|waiting|failed|done); mono for ids, paths, branches; number/money right-aligned"),
+        kind: z.enum(["text", "mono", "number", "money", "bytes", "status", "age"]).optional().describe("status draws a status as its shape + word (running, idle, failed… map to the six signal states); age shows a time as 5m; mono for ids, paths, branches; number, money and bytes right-aligned"),
         align: z.enum(["left", "right"]).optional(),
         optional: z.boolean().optional().describe("Hidden when the table is narrow (a phone)"),
-      })).min(1).max(8).optional().describe("static: the columns (1-8). For threads/guests, the columns to keep, by key"),
-      rows: z.array(z.record(z.string(), cell)).max(200).optional().describe('static: the rows, each {columnKey: value}; an "id" field names the row; a "thread" field makes selecting it select that thread'),
-      sort: z.string().regex(/^[A-Za-z0-9_-]{1,32}(:(asc|desc))?$/, '"key" or "key:desc"').optional().describe('The starting sort, "status" or "cost:desc"; headers (and s) change it'),
-      limit: z.number().int().min(1).max(200).optional().describe("At most this many rows"),
+      })).min(1).max(8).optional().describe("The columns (1-8); without them, the first row's fields"),
+      sort: z.string().regex(/^[A-Za-z0-9_./-]{1,64}(:(asc|desc))?$/, '"key" or "key:desc"').optional().describe('The starting sort, "status" or "cost:desc"; headers (and s) change it'),
+      limit: z.number().int().min(1).max(1000).optional().describe("At most this many rows"),
+      select: z.string().max(64).optional().describe('The field selecting a row writes (default: its "thread", else its "id")'),
+      selectPath: z.string().regex(/^\//).max(80).optional().describe("Where it writes it (default /selection/thread, which Chat, ThreadInfo and LogStream follow)"),
     }),
-    description: "A dense table: caps headers over a rule, rows with a status column drawn as shape + word, the selected row tinted. Live threads (selecting a row sets /selection/thread, which Chat, DiffView and LogStream follow), the host's guests, or static columns and rows you give. Sortable (click a header, or s); ↑↓ move, ↵ selects. On a phone the optional columns drop. Use for scanning many things at once; for a few, a ThreadList reads better.",
+    description: 'A dense table of any rows: caps headers over a rule, a status column drawn as shape + word, the selected row tinted. Sortable (click a header, or s); ↑↓ move, ↵ selects. On a phone the optional columns drop. E.g. threads: {"rows": {"$state": "/data/jobs"}, "columns": [{"key": "title", "label": "Thread"}, {"key": "status", "label": "Status", "kind": "status"}, {"key": "updated", "label": "Age", "kind": "age"}, {"key": "cost", "label": "Cost", "kind": "money"}]}.',
   },
   Kanban: {
-    group: "rux",
+    group: "content",
     props: z.object({
       title,
-      group: z.enum(["status", "project"]).optional().describe("status (default): lanes working, waiting, failed (only when some), idle, done; project: a lane per project with live threads"),
-      source: z.enum(["threads", "static"]).optional().describe("threads (default): live job threads (no lead, no managers); static: your lanes"),
-      project: z.string().max(80).optional().describe("threads by status: only this project's"),
-      showDone: z.boolean().optional().describe("threads by status: the done lane (default true; its 5 latest)"),
+      groups: z.array(z.unknown()).max(12).optional().describe('Lanes from a source with groupBy: {"$state": "/data/<source>"} (each {key, count, items}); the card fields below read its items'),
+      laneOrder: z.array(z.string().max(40)).max(12).optional().describe('groups: the lanes in this order (by key), e.g. ["working", "idle", "failed"]; others follow'),
+      cardTitle: z.string().max(64).optional().describe("groups: the card title field (default title)"),
+      cardSubtitle: z.string().max(64).optional().describe("groups: the muted second line's field"),
+      cardStatus: z.string().max(64).optional().describe("groups: the status field (default status); colors and shapes the card"),
+      cardId: z.string().max(64).optional().describe("groups: the field selecting a card writes (default id)"),
+      selectPath: z.string().regex(/^\//).max(80).optional().describe("Where selecting writes it (default /selection/thread)"),
       lanes: z.array(z.object({
         title: z.string().min(1).max(30),
         status: status.optional().describe("Colors and shapes the lane title; its cards' default status"),
         cards: z.array(z.object({
-          title: z.string().min(1).max(80), sub: z.string().max(80).optional().describe("The muted second line: project · age"),
+          title: z.string().min(1).max(80), sub: z.string().max(80).optional().describe("The muted second line"),
           status: status.optional(), thread: thread.optional().describe("Selecting the card selects this thread"),
         })).max(30).optional(),
-      })).min(1).max(6).optional().describe("static: 1-6 lanes of cards"),
+      })).min(1).max(6).optional().describe("Or lanes you write: 1-6 lanes of cards"),
     }),
-    description: "A board: lanes by status (title in its status's shape and tone, with a count) holding two-line cards (status shape + title; project · age). Waiting cards carry the amber border. ←→ between lanes, ↑↓ between cards, ↵ selects the thread (/selection/thread). On a phone the lanes become a segmented control. Use to see where every job stands; give it a wide panel.",
+    description: 'A board of any rows in lanes: lane titles in their status\'s shape and tone with a count, two-line cards (status shape + title; a muted line). ←→ between lanes, ↑↓ between cards, ↵ selects. On a phone the lanes become a segmented control. E.g. jobs by status: a source {"from": "jobs", "groupBy": "status"} and {"groups": {"$state": "/data/byStatus"}, "laneOrder": ["running", "idle", "failed"], "cardSubtitle": "project"}. Give it a wide panel.',
   },
   DiffView: {
     group: "rux",
@@ -88,28 +88,6 @@ export const DATA_BLOCKS = {
       })).max(500).optional().describe("static: the lines, oldest first"),
     }),
     description: "A live log in mono: filter chips by level, \"following ● live\", then time, level (info in mint, warn amber, error red), source and text per line. From a thread (its tool calls and words, live) or lines you give; style run draws a run's steps (✓ passes, ✕ failures, an arc for the running one) like a terminal's test output. Fills its panel.",
-  },
-  HealthPanel: {
-    group: "rux",
-    props: z.object({
-      title,
-      stats: z.array(z.object({
-        label: z.string().min(1).max(20), value: z.string().min(1).max(16),
-        tone: z.enum(["agent", "needs", "danger", "you", "muted", "text"]).optional().describe("agent = good (mint), needs = amber, danger = red"),
-        sub: z.string().max(24).optional(),
-      })).max(4).optional().describe('Numbers rux doesn\'t know yet, first in the line: [{label:"tests", value:"98.4%", tone:"agent"}, {label:"open PRs", value:"3"}]'),
-      showHost: z.boolean().optional().describe("The host's cpu (with a sparkline), memory and the token window meters (default true)"),
-      showProjects: z.boolean().optional().describe("Threads by project as bars, amber where one waits (default true)"),
-    }),
-    description: "At-a-glance health: a line of numbers (working, needs you, failed, plus any you add), the host's cpu/mem/token meters, and threads by project as bars (mint, amber where something waits, red where one failed). The lead chat's right column; good in a sidebar or inspector.",
-  },
-  ProcessMonitor: {
-    group: "rux",
-    props: z.object({
-      title,
-      showAsleep: z.boolean().optional().describe("Also list guests that aren't running"),
-    }),
-    description: "Like top, for agents: the host's cpu and memory meters and a summary, then one row per running guest: guest, agent (its thread), project, state (shape + word), cpu, mem and its current step. Busiest first; selecting a row selects its thread. Wide panel.",
   },
   SourcesPanel: {
     group: "rux",
