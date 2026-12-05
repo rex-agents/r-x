@@ -147,8 +147,10 @@ export function Toolbar({ label, items, placement = "automatic", children }: {
   const [ref, sc] = useSizeClass<HTMLDivElement>();
   const bottom = placement === "bottom" || (placement === "automatic" && sc === "compact");
   const max = bottom ? 4 : 8;
-  const shown = items.length > max ? items.slice(0, max - 1) : items;
-  const rest = items.length > max ? items.slice(max - 1) : [];
+  // The prominent action always stays on the bar; the rest overflow into More, in order.
+  const ordered = [...items.filter((a) => a.prominent), ...items.filter((a) => !a.prominent)];
+  const shown = items.length > max ? ordered.slice(0, max - 1) : items;
+  const rest = items.length > max ? ordered.slice(max - 1) : [];
   const bar = (
     <AriaToolbar aria-label={label} className="hig-toolbar material-chrome" data-placement={bottom ? "bottom" : "top"}>
       {shown.map((a, i) => <BarButton key={i} a={a} />)}

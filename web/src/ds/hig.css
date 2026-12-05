@@ -135,7 +135,7 @@
 .hig-navstack-body[data-readable] { max-width: var(--readable); margin: 0 auto; }
 
 /* ---------- Toolbar ---------- */
-.hig-toolbar-host { display: flex; flex-direction: column; min-height: 0; }
+.hig-toolbar-host { display: flex; flex-direction: column; min-height: 0; height: 100%; }
 .hig-toolbar-content { flex: 1; min-height: 0; overflow: auto; }
 .hig-toolbar { display: flex; align-items: center; gap: 2px; min-height: var(--bar); padding: 0 calc(var(--margin) - 8px); }
 .hig-toolbar[data-placement="top"] { border-bottom: 1px solid var(--separator); }
