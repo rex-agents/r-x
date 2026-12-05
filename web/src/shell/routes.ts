@@ -356,7 +356,8 @@ function surfaceSpecs(s: Surface): Spec[] {
 
 /**
  * Whether a route's surface already draws a thread's waiting decision in place: a Chat on that
- * thread (threadId omitted follows the selection), a Decision on it (thread omitted or
+ * thread (threadId omitted follows the selection), a Conversation on it that doesn't hide it
+ * (decision "none"), a Decision on it (thread omitted or
  * "selected" follows the selection) or an AgentSession on "thread/<id>". `followed` is the
  * thread the selection (or the route's :thread) points at.
  */
@@ -366,6 +367,8 @@ export function surfaceShowsDecision(s: Surface, threadId: string, followed: str
     for (const el of Object.values(spec.elements ?? {})) {
       const p = (el.props ?? {}) as Record<string, unknown>;
       if (el.type === "Chat" && (p.threadId ? p.threadId === threadId : follows)) return true;
+      // Conversation draws the decision in its stream (or pinned) unless told "none".
+      if (el.type === "Conversation" && p.decision !== "none" && (!p.thread || p.thread === "selected" ? follows : p.thread === threadId)) return true;
       if (el.type === "Decision" && !p.question && (!p.thread || p.thread === "selected" ? follows : p.thread === threadId)) return true;
       if (el.type === "AgentSession" && p.agent === `thread/${threadId}`) return true;
     }
@@ -388,3 +391,4 @@ export function decisionOwner(r: Pick<Resolved, "params"> & Partial<Pick<Resolve
   if (r.surface && surfaceShowsDecision(r.surface, threadId, followed)) return "inline";
   return "workspace";
 }
+

@@ -6,6 +6,7 @@
 
 .conv { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); }
 .conv-log { flex: 1; min-height: 0; overflow-y: auto; }
+.ds-stack > .conv:not(:only-child) { flex: 1 1 0; height: auto; }
 .conv-col { display: flex; flex-direction: column; min-height: 100%; box-sizing: border-box; }
 .conv-col > :first-child { margin-top: auto; }
 .conv .md { gap: 8px; }

@@ -5,7 +5,7 @@ import { STARTERS } from "./setup";
 import { parseSetup, systemPrompt } from "./compose";
 import { MESSAGES_WORKSPACE } from "./starterMessages";
 import {
-  backPath, decisionOwner, fillPath, formatHash, matchRoute, parseHash, pathForSelection, presentationFor, resolveLink, resolveRoute, routeChain, validPattern,
+  backPath, decisionOwner, fillPath, formatHash, matchRoute, parseHash, pathForSelection, presentationFor, resolveLink, resolveRoute, routeChain, surfaceShowsDecision, validPattern,
 } from "./routes";
 
 const one = (type: string, props: Record<string, unknown> = {}) => ({ root: "a", elements: { a: { type, props } } });
@@ -166,4 +166,11 @@ test("the composer is told about routes, and the Messages starter is valid", () 
   assert.equal(resolveRoute(m, "/t/97", "desktop").surface.kind, "scene");
   assert.equal(resolveRoute(m, "/t/97/files", "desktop").surface.kind, "panels");
   assert.equal(resolveRoute(m, "/new", "phone").under?.path, "/");
+});
+
+test("a Conversation on the route's thread draws its decision inline, so no dialog repeats it", () => {
+  const surface = (props: Record<string, unknown>) => ({ kind: "scene", from: "/t/:thread", spec: one("Conversation", props) }) as never;
+  assert.equal(surfaceShowsDecision(surface({ density: "bubbles" }), "t1", "t1"), true);
+  assert.equal(surfaceShowsDecision(surface({ thread: "t2" }), "t1", "t1"), false);
+  assert.equal(surfaceShowsDecision(surface({ decision: "none" }), "t1", "t1"), false);
 });

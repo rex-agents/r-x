@@ -10,6 +10,13 @@
 .doc-empty { align-items: center; justify-content: center; gap: 10px; color: var(--muted); padding: 24px; text-align: center; font-size: var(--step--1); }
 .doc-empty p { margin: 0; max-width: 34ch; }
 .doc-scroll { flex: 1; min-height: 0; overflow: auto; }
+/* A Document among other blocks in a scrolling Stack (Release Room: the page, then a checklist and a
+   decision) flows at its own height and lets the Stack scroll; its page drops the bottom padding. */
+.ds-stack.ds-scroll > .doc { height: auto; flex: none; min-height: auto; background: none; }
+.ds-stack.ds-scroll > .doc > .doc-scroll { flex: none; overflow: visible; }
+.ds-stack.ds-scroll > .doc .doc-page { padding: 0; justify-content: stretch; grid-template-columns: minmax(0, 1fr); }
+/* …and its siblings share the reading column, so the page, its checklist and decisions line up. */
+.ds-stack.ds-scroll:has(> .doc) > * { width: min(100%, var(--measure, 70ch)); align-self: center; }
 .doc-muted { color: var(--muted); }
 .doc-pad { margin: 0; padding: 14px 16px; font-size: 13px; }
 

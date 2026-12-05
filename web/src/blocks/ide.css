@@ -1,6 +1,10 @@
 /* IDE blocks: explorer, editor, terminal, access registry. Tokens from ds/base.css. */
 
 .ide-explorer, .ide-editor, .ide-term { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; }
+/* Stacked in one column (Code: the editor over its run log): the editor takes the room, the run log
+   its content height (at most 40%), as on the canvas. */
+.ds-stack > .ide-editor { flex: 1 1 0; height: auto; }
+.ds-stack > .ide-run { flex: 0 1 auto; height: auto; max-height: 40%; }
 
 .ide-bar { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 12px; min-height: 36px; border-bottom: var(--bw, 1px) solid var(--border); flex: none; min-width: 0; }
 .ide-bar-title { flex: 1; min-width: 0; font-size: var(--step--1); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -148,7 +148,7 @@ export const TV_BLOCKS = {
     props: z.object({
       label: text(60).describe("Accessible name for the group"),
       buttons: z.array(z.object({
-        label: text(24), icon: icon.optional(),
+        label: text(32), icon: icon.optional(),
         role: z.enum(["default", "primary", "destructive"]).optional().describe("At most two primary buttons"),
         waveform: z.boolean().optional().describe("A moving audio waveform before the label (\"Listen to brief\")"),
         agent: z.boolean().optional().describe("Your agent's mint dot before the label (\"Ask your agent\")"),

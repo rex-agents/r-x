@@ -19,6 +19,9 @@
 .tl-heading { margin: 0; padding: 8px 14px 4px; font-size: var(--eyebrow-size); font-weight: var(--eyebrow-weight); text-transform: var(--eyebrow-case); letter-spacing: var(--eyebrow-tracking); color: var(--muted); }
 .tl-search { padding: 4px 10px 8px; }
 .tl-list { display: flex; flex-direction: column; gap: 2px; overflow: auto; min-height: 0; flex: 1 1 auto; padding: 0 var(--tl-pad, 14px) 14px; }
+/* In a Stack beside other blocks (Code's side column: threads, then the latest message) the list
+   keeps its rows' height and scrolls past 50%; the Conversation below takes the rest. */
+.ds-stack > .tl:not(:only-child) { flex: 0 1 auto; max-height: 50%; }
 .tl-empty { padding: 18px 14px; color: var(--muted); font-size: 14px; }
 .tl-row { display: flex; align-items: flex-start; gap: 12px; padding: 10px; border-radius: 12px; color: var(--text); }
 .tl-row[data-depth] { margin-left: calc(var(--tl-indent, 1) * 24px); }

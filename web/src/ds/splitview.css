@@ -15,8 +15,8 @@
 
 .ds-split-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
 .ds-split-pane[data-role="sidebar"] { order: 0; flex: none; }
-.ds-split-pane[data-role="content"] { order: 2; flex: 1 1 0; background: var(--surface); }
-.ds-split-pane[data-role="inspector"] { order: 4; flex: none; background: var(--surface); }
+.ds-split-pane[data-role="content"] { order: 2; flex: 1 1 0; background: var(--bg); }
+.ds-split-pane[data-role="inspector"] { order: 4; flex: none; background: var(--bg); }
 .ds-split-handle[data-side="sidebar"] { order: 1; }
 .ds-split-handle[data-side="inspector"] { order: 3; }
 
