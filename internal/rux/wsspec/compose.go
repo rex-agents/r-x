@@ -165,8 +165,8 @@ func ParseSetup(text string, g *Guide) (Setup, []string, error) {
 	if in.Scope != "" && !slices.Contains([]string{"workspace", "all", "bar"}, in.Scope) {
 		return Setup{}, nil, fmt.Errorf("scope %q isn't workspace, all or bar", in.Scope)
 	}
-	if len(in.Workspaces) > 8 {
-		return Setup{}, nil, errors.New("workspaces: give at most 8")
+	if len(in.Workspaces) > 12 {
+		return Setup{}, nil, errors.New("workspaces: give at most 12")
 	}
 	var problems []string
 	out := Setup{Summary: in.Summary, Scope: in.Scope, Theme: in.Theme}

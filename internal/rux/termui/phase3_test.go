@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 
+	"github.com/rex-agents/r-x/internal/rux/authapi"
 	"github.com/rex-agents/r-x/internal/rux/wsspec"
 )
 
@@ -65,5 +67,32 @@ func TestPaintFillsTheBackground(t *testing.T) {
 	out := c.PaintLines([]string{"hi \x1b[0mthere"}, 20)
 	if !strings.HasPrefix(out[0], "\x1b[48;2;246;243;238m") || strings.Count(out[0], "48;2;246;243;238") != 2 || ansi.StringWidth(out[0]) != 20 {
 		t.Fatalf("painted: %q", out[0])
+	}
+}
+
+func TestThreadRecapSections(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.Ascii)
+	at := func(m int) string { return now.Add(-time.Duration(m) * time.Minute).Format(time.RFC3339) }
+	d := fakeData{threads: []authapi.ThreadSummary{
+		{ID: "a", Title: "Ship it", Status: "idle", Updated: at(5), Decision: &authapi.Decision{Question: "Open the PR?"}},
+		{ID: "b", Title: "Refactor", Status: "working", Updated: at(1), Step: "go test ./..."},
+		{ID: "c", Title: "Docs", Status: "idle", Updated: at(30)},
+		{ID: "m", Title: "manager", Kind: "manager", Status: "working", Updated: at(1)},
+	}}
+	var doc wsspec.Doc
+	json.Unmarshal([]byte(`{"workspaces":[{"name":"W","layout":"p","panels":{"p":{"title":"P","spec":{"root":"r","elements":{"r":{"type":"ThreadRecap","props":{}}}}}}}]}`), &doc)
+	c := NewCtx(d, nil)
+	out := ansi.Strip(strings.Join(c.Workspace(nil, doc.Workspaces[0], 120, 30, true), "\n"))
+	for _, want := range []string{"NEEDS YOU", "? Ship it", "Open the PR?", "TODAY", "● Refactor", "go test ./...", "✓ Docs"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "manager") || strings.Index(out, "Refactor") > strings.Index(out, "Docs") {
+		t.Errorf("managers stay out, working threads come first:\n%s", out)
+	}
+	c.Focus = "p/r"
+	if _, acts := c.Key("enter"); len(acts) != 1 || acts[0].Params["threadId"] != "a" {
+		t.Errorf("enter on the first row: %v", acts)
 	}
 }

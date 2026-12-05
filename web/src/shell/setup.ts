@@ -62,7 +62,7 @@ export const setupSchema = z.object({
   summary: z.string().max(400).optional(),
   scope: z.enum(SCOPES).optional(),
   theme: themeSpecSchema.optional(),
-  workspaces: z.array(workspaceSchema).max(8), // empty only for a top-bar change (parseSetup checks)
+  workspaces: z.array(workspaceSchema).max(12), // empty only for a top-bar change (parseSetup checks)
 });
 
 export type PanelDef = { title: string; icon?: string; spec: Spec };

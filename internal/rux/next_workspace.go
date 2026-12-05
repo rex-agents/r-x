@@ -403,8 +403,8 @@ func layoutRefs(raw json.RawMessage, out *[]string, depth int) error {
 // itself. The app repairs small things too, but an agent learns more from a precise message.
 func checkAgentWorkspaces(ws []wsWorkspace, g *nextGuideFile) []string {
 	var probs []string
-	if len(ws) == 0 || len(ws) > 8 {
-		probs = append(probs, "give 1 to 8 workspaces")
+	if len(ws) == 0 || len(ws) > 12 {
+		probs = append(probs, "give 1 to 12 workspaces")
 	}
 	known := map[string]bool{}
 	if g != nil {
