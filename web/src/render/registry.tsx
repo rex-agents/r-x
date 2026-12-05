@@ -8,16 +8,15 @@ import {
   Badge, Button, Card, Divider, Eyebrow, Grid, Heading, Metric, Row, Stack, Tabs,
 } from "../ds/components";
 import { Markdown } from "../blocks/md";
-import { Chat, NewThread, ThreadInfo } from "../blocks/threads";
+import { NewThread, ThreadInfo } from "../blocks/threads";
 import { Fleet, HostMonitor, Projects, Usage } from "../blocks/ops";
 import { AskUI, BlockGallery, ThemeStudio } from "../blocks/studio";
 import { blockActions } from "./actions";
 import { ActivityChart, ChartBlock, HostCharts, ProjectActivity, Pulse, SubscriptionUsage } from "../blocks/insights";
 import { AgentMap, ThreadTree } from "../blocks/tree";
 import { Access } from "../blocks/ide";
-import { LeadChat, WorkspaceHistory } from "../blocks/history";
+import { WorkspaceHistory } from "../blocks/history";
 import { SplitPaneBlock, SplitViewBlock } from "../blocks/split";
-import { AgentSession } from "../blocks/session";
 import * as Hig from "../blocks/hig";
 import * as Tv from "../blocks/tv";
 import { ThreadRecap } from "../blocks/recap";
@@ -60,8 +59,7 @@ export const { registry, handlers } = defineRegistry(catalog, {
       const round = props.shape === "round" && !!props.icon;
       return <Button variant={n(props.variant)} shape={n(props.shape)} icon={n(props.icon)} size={n(props.size)} role={n(props.role)} shortcut={n(props.shortcut)} label={round ? props.label : undefined} onPress={() => emit("press")}>{round ? undefined : props.label}</Button>;
     },
-    // ThreadList, TreeList and FileExplorer: registryNav.tsx.
-    Chat: ({ props }) => <Chat threadId={n(props.threadId)} showTools={props.showTools ?? true} />,
+    // ThreadList, TreeList and FileExplorer: registryNav.tsx. Chat, LeadChat and AgentSession: registryConversation.tsx.
     ThreadInfo: ({ props }) => <ThreadInfo threadId={n(props.threadId)} />,
     NewThread: ({ props }) => <NewThread project={n(props.project)} />,
     Fleet: ({ props }) => <Fleet title={n(props.title)} />,
@@ -80,8 +78,6 @@ export const { registry, handlers } = defineRegistry(catalog, {
     SubscriptionUsage: () => <SubscriptionUsage />,
     Access: () => <Access />,
     WorkspaceHistory: () => <WorkspaceHistory />,
-    LeadChat: () => <LeadChat />,
-    AgentSession: ({ props }) => <AgentSession agent={props.agent} prompt={n(props.prompt)} model={n(props.model)} project={n(props.project)} widgets={n(props.widgets)} />,
     Chart: ({ props }) => <ChartBlock kind={n(props.kind)} title={n(props.title)} subtitle={n(props.subtitle)} labels={props.labels} series={props.series} unit={n(props.unit)} height={n(props.height)} />,
     // ----- HIG components (blocks/hig.tsx) -----
     TabView: (c) => <Hig.TabViewBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.TabViewBlock>,

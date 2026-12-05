@@ -145,12 +145,7 @@ export const BLOCKS = {
   },
 
   // ----- Live rux blocks -----
-  // ThreadList, TreeList and FileExplorer are in catalogNav.ts (stream B).
-  Chat: {
-    group: "rux",
-    props: z.object({ threadId: z.string().optional().describe("Omit to follow /selection/thread"), showTools: z.boolean().optional().describe("Show the agent's tool calls (default true)") }),
-    description: "Live conversation with a thread's agent, with a composer to send messages. Fills its panel; give it its own panel, usually the biggest.",
-  },
+  // ThreadList, TreeList and FileExplorer are in catalogNav.ts; Chat, LeadChat and AgentSession in catalogConversation.ts.
   ThreadInfo: { group: "rux", props: z.object({ threadId: z.string().optional() }), description: "Details of the selected thread: status, repo, branch, guest, spend, prompt." },
   NewThread: { group: "rux", props: z.object({ project: z.string().optional() }), description: "Form to start a new agent thread." },
   Fleet: { group: "rux", props: z.object({ title: z.string().optional() }), description: "Counts of working / waiting / asleep / failed threads and a list of live ones." },
@@ -177,18 +172,6 @@ export const BLOCKS = {
   SubscriptionUsage: { group: "rux", props: z.object({}), description: "Rings showing how much of the Claude subscription's limits (5-hour, weekly) are used and when they reset." },
   Access: { group: "rux", props: z.object({}), description: "The access registry: the host and every thread's guest, with buttons to open a terminal or browse files in each." },
   WorkspaceHistory: { group: "rux", props: z.object({}), description: "The timeline of every change to this workspace setup (by you, the composer or your lead agent) with undo, redo and restore to any point." },
-  LeadChat: { group: "rux", props: z.object({}), description: "The conversation with your lead agent, which can also reconfigure this workspace when you ask it to. Medium or large panel." },
-  AgentSession: {
-    group: "rux",
-    props: z.object({
-      agent: z.string().regex(/^(lead|new|project\/[^/\s]+|thread\/[^/\s]+)$/).describe('Who to talk to: "lead", "project/NAME" (that project\'s manager), "thread/ID", or "new" (starts a thread with the first message)'),
-      prompt: z.string().max(4000).optional().describe('For "new": the first message, prefilled in the composer'),
-      model: z.string().max(80).optional().describe('For "new": the model to start it with'),
-      project: z.string().max(80).optional().describe('For "new": the project (id) to start it in'),
-      widgets: z.union([z.boolean(), z.string().max(400)]).optional().describe("true, or the blocks to use: the agent is told it may answer with json-render widgets, drawn inline"),
-    }),
-    description: "A full agent session (Claude Code style): the conversation with one agent and a composer. The main panel of an agent app; pair it with side panels (ThreadList, ThreadInfo, files). Fills its panel; give it the biggest area.",
-  },
   Chart: {
     group: "content",
     props: z.object({

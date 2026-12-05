@@ -25,19 +25,34 @@ const WidgetBrief = "You're talking to me in a terminal that draws json-render s
 	"reply with a fenced ```json-render block holding {root, elements} made of /next catalog blocks (rux workspace --catalog lists them), " +
 	"for example Metric, KeyValue, Chart, Callout, Badge, ListRow. Keep prose short around it."
 
+// Chat and Conversation are conversations too (blocks_conversation.go): registered here, after
+// blocks_live.go's older Chat (init runs in file-name order), so the kit draws them all.
 func init() {
-	for _, name := range []string{"AgentSession", "LeadChat", "NewThread"} {
+	for _, name := range []string{"AgentSession", "LeadChat", "NewThread", "Chat", "Conversation"} {
 		register(name, block{render: renderSession, fill: true, focus: true, key: keySession})
 	}
 }
 
-// sessionAgent is the block's agent prop, from its type for LeadChat and NewThread.
+// sessionAgent is the block's agent: its agent prop, from its type for LeadChat and NewThread,
+// from threadId for Chat and thread for Conversation ("selected" follows /selection/thread).
 func sessionAgent(n *node) string {
 	switch n.el.Type {
 	case "LeadChat":
 		return "lead"
 	case "NewThread":
 		return "new"
+	case "Chat":
+		if id := str(n.p, "threadId"); id != "" {
+			return "thread/" + id
+		}
+		return "selected"
+	case "Conversation":
+		switch th := cmpOr(str(n.p, "thread"), "selected"); {
+		case th == "selected" || th == "lead" || strings.HasPrefix(th, "project/") || strings.HasPrefix(th, "thread/"):
+			return th
+		default:
+			return "thread/" + th
+		}
 	}
 	return cmpOr(str(n.p, "agent"), "lead")
 }
@@ -52,6 +67,8 @@ func (c *Ctx) sessionThread(n *node) string {
 		return ""
 	}
 	switch {
+	case agent == "selected":
+		return c.selected()
 	case agent == "lead":
 		for _, t := range c.Data.Threads() {
 			if t.Kind == "lead" && !deadStatus(t.Status) {
@@ -82,6 +99,32 @@ func renderSession(c *Ctx, n *node, w, h int) []string {
 	agent := sessionAgent(n)
 	id := c.sessionThread(n)
 	focused := c.Focus == n.id
+	// With the kit and the host's transcript: the library's conversation (blocks_conversation.go).
+	if id != "" && c.Data != nil {
+		o := convOptsOf(n)
+		if o.header == "" || o.header == "auto" {
+			o.header = "centered"
+			if agent == "lead" {
+				o.header = "lead"
+			}
+		}
+		if lines, ok := c.kitConversation(n, id, o, w, h); ok {
+			return lines
+		}
+	}
+	// The older Chat: the host's chat view, as before.
+	if n.el.Type == "Chat" {
+		if id == "" {
+			return []string{c.muted("Pick a thread to see its conversation.")}
+		}
+		if c.Data == nil {
+			return []string{c.muted("(no connection)")}
+		}
+		return strings.Split(c.Data.Chat(id, w, h, focused), "\n")
+	}
+	if id == "" && agent == "selected" {
+		return []string{c.muted("Pick a thread to see its conversation.")}
+	}
 	t, known := c.threadByID(id)
 	who := agent
 	switch {
@@ -202,7 +245,9 @@ func (c *Ctx) SessionDecision() (string, *authapi.Decision) {
 	return "", nil
 }
 
-func isSession(t string) bool { return t == "AgentSession" || t == "LeadChat" || t == "NewThread" }
+func isSession(t string) bool {
+	return t == "AgentSession" || t == "LeadChat" || t == "NewThread" || t == "Chat" || t == "Conversation"
+}
 
 // keySession types into a session that has no thread yet; a session with a thread hands its
 // keys to the host's chat view (ChatThread).

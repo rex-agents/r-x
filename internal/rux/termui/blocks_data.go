@@ -182,6 +182,11 @@ type KitPainter interface {
 	Health(t Theme, x KitHealth, w int) []string
 	Heatmap(t Theme, x KitHeatmap, w int) []string
 	Progress(t Theme, x KitProgress, w int) []string
+	// The conversation blocks (blocks_conversation.go): kit.Chat (stacked, or the gutter layout),
+	// kit.Composer, and the kit's titled box.
+	Chat(t Theme, msgs []KitMessage, stacked bool, w int) []string
+	Composer(t Theme, c KitComposer, w int) []string
+	Box(t Theme, title string, body []string, w int, tone string) []string
 }
 
 var kitPainter KitPainter
