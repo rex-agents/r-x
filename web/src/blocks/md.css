@@ -1,0 +1,65 @@
+/* Markdown (md.tsx): the parts the base rules in shell/shell.css don't cover. Tokens only: links
+   are --link/--link-line, the agent's highlight and mentions --agent-*, code --syn-*. */
+
+.md a { color: var(--link, var(--accent)); text-decoration: underline; text-decoration-color: var(--link-line, currentColor); text-underline-offset: 3px; }
+.md a:hover { text-decoration-color: currentColor; }
+.md-wikilink { color: var(--link, var(--accent)); text-decoration: underline; text-decoration-color: var(--link-line, currentColor); text-underline-offset: 3px; }
+
+/* the agent's highlight: changed text, washed in the agents' mint with a mint underline */
+.md-mark { color: inherit; background: var(--agent-soft); box-shadow: inset 0 -1.5px 0 var(--agent); border-radius: 3px; padding: 1px 2px; }
+
+/* @lead */
+.md-mention {
+  display: inline-flex; align-items: center; gap: 5px; padding: 0 7px; border-radius: 6px; vertical-align: 1px;
+  background: var(--agent-soft); color: var(--agent-text); font-family: var(--font-mono); font-size: .8em; line-height: 1.6;
+}
+.md-mention-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--agent); flex: none; }
+
+/* task lists */
+.md-tasks { list-style: none; padding-left: 0; gap: 6px; }
+.md-tasks .md-tasks { padding-left: 29px; margin-top: 6px; }
+.md-task > label { display: flex; align-items: flex-start; gap: 12px; min-height: 30px; cursor: default; }
+.md-task input { flex: none; width: 17px; height: 17px; margin: .2em 0 0; accent-color: var(--accent); }
+.md-task input:not(:disabled) { cursor: pointer; }
+.md-task[data-done] > label .md-task-text { color: var(--muted); text-decoration: line-through; }
+
+/* tables: a bordered, rounded card; caps-free header on the surface */
+.md-table-wrap { overflow-x: auto; border: var(--bw, 1px) solid var(--border); border-radius: calc(var(--radius-lg, 14px)); }
+.md-table-wrap:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.md-table { width: 100%; border-collapse: collapse; font-size: .875em; line-height: 1.45; }
+.md-table th { background: var(--surface); text-align: left; font-weight: 600; padding: 10px 14px; white-space: nowrap; }
+.md-table td { padding: 10px 14px; border-top: var(--bw, 1px) solid var(--border); vertical-align: top; }
+.md-table td:first-child { font-weight: 500; }
+.md-table td:not(:first-child) { color: color-mix(in oklab, var(--text) 75%, var(--muted)); }
+.md-table .md-code { background: none; padding: 0; font-size: .93em; color: var(--text); }
+
+/* callouts: > [!agent] an agent's note */
+.md-callout { padding: 14px 18px; border-radius: var(--radius-lg, 12px); background: var(--surface); border: var(--bw, 1px) solid var(--border); font-family: var(--font-sans); font-size: .82em; line-height: 1.55; }
+.md-callout[data-kind="agent"] { background: var(--agent-soft); border-color: transparent; }
+.md-callout[data-kind="warning"] { background: var(--needs-soft); border-color: var(--needs-border); }
+.md-callout-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-weight: 600; color: var(--text); }
+.md-callout-body p { margin: 0; }
+.md-callout-body p + p { margin-top: 8px; }
+
+/* numbered code: the editor's metrics, the theme's syntax colours */
+.md-codeblock { position: relative; border-radius: var(--radius-lg, 14px); background: var(--surface); border: var(--bw, 1px) solid var(--border); }
+.md-codeblock-pre { margin: 0; padding: 16px 0; overflow-x: auto; font-family: var(--font-mono); font-size: 13.5px; line-height: 22px; color: var(--text); tab-size: 2; }
+.md-codeblock-pre:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: inherit; }
+.md-codeblock-pre code { display: block; min-width: max-content; font: inherit; }
+.md-cl { display: flex; min-height: 22px; }
+.md-ln { flex: none; width: 40px; padding-right: 14px; text-align: right; color: color-mix(in oklab, var(--muted), transparent 35%); user-select: none; }
+.md-lc { white-space: pre; padding-right: 16px; }
+.md-codeblock-copy {
+  position: absolute; top: 8px; right: 8px; opacity: 0; border: var(--bw, 1px) solid var(--border); background: var(--bg); color: var(--muted);
+  font: 600 11px var(--font-sans); padding: 3px 8px; border-radius: 6px; min-height: 24px; cursor: pointer; transition: opacity var(--dur, .15s);
+}
+.md-codeblock:hover .md-codeblock-copy, .md-codeblock-copy:focus-visible { opacity: 1; }
+.syn-keyword { color: var(--syn-keyword); }
+.syn-string { color: var(--syn-string); }
+.syn-number { color: var(--syn-number); }
+.syn-function { color: var(--syn-function); }
+.syn-type { color: var(--syn-type); }
+.syn-property { color: var(--syn-property); }
+.syn-tag { color: var(--syn-tag); }
+.syn-comment { color: var(--syn-comment); font-style: italic; }
+.syn-punct { color: var(--muted); }
