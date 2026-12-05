@@ -12,7 +12,8 @@ import { registry, handlers } from "../render/registry";
 import { setShellHandlers } from "../render/actions";
 import { CommandBar } from "../shell/CommandBar";
 import { Onboarding } from "../shell/Onboarding";
-import { forDevice, layoutPanels, type Device } from "../shell/setup";
+import { forDevice, layoutPanels, tvFullScreenPanel, type Device } from "../shell/setup";
+import { TvFullScreenContext } from "../blocks/tv";
 import { layoutKey, openBlockIn, Workspace } from "../shell/Workspace";
 import { ThemedArea } from "../shell/workspaceTheme";
 import { getDevice, previewDevice, useDevice } from "./device";
@@ -146,6 +147,22 @@ function MobileWorkspace() {
   );
 }
 
+/** TVs: a TV design that is one TVScreen fills the screen, with no top bar, tabs or panel headers (tvOS HIG). ⌘K still works. */
+function TvFullScreen({ panelId }: { panelId: string }) {
+  const base = useApp((s) => s.workspaces.find((w) => w.id === s.active) ?? s.workspaces[0]);
+  const def = base ? forDevice(base, "tv").panels[panelId] : undefined;
+  if (!base || !def) return null;
+  return (
+    <div className="app tv-app">
+      <ThemedArea ws={base} device="tv" className="tv-main" id="main" aria-label={base.name}>
+        <TvFullScreenContext.Provider value={true}>
+          <PanelContext.Provider value={{ workspaceId: base.id, panelId }}><Renderer key={base.id + panelId} spec={def.spec} registry={registry} /></PanelContext.Provider>
+        </TvFullScreenContext.Provider>
+      </ThemedArea>
+    </div>
+  );
+}
+
 const DEVICE_NAMES: Record<Device, string> = { phone: "phone", tablet: "tablet", desktop: "desktop", tv: "TV", terminal: "terminal" };
 
 /** While previewing another device, say so, with a way back. */
@@ -171,6 +188,7 @@ export function App() {
   const [cmd, setCmd] = useState(false);
   const [setup, setSetup] = useState(false);
   const narrow = device === "phone";
+  const tvPanel = device === "tv" && active ? tvFullScreenPanel(active) : null;
   const dock = useRef<DockviewApi | null>(null);
   const actionHandlers = useMemo(() => handlers(() => undefined, () => uiState.getSnapshot()), []);
 
@@ -220,6 +238,8 @@ export function App() {
           <a className="skip-link" href="#main">Skip to content</a>
           {!onboarded || setup ? (
             <Onboarding onDone={() => setSetup(false)} />
+          ) : tvPanel ? (
+            <TvFullScreen panelId={tvPanel} />
           ) : (
             <div className="app">
               <header className="topbar">

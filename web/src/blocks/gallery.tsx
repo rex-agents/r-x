@@ -11,6 +11,7 @@ import {
 import { MenuButton } from "../ds/components";
 import { SizeClassScope, useSizeClass, type SizeClass } from "../ds/sizeClass";
 import { TEXT_STYLES } from "../ds/theme";
+import { TVAlert, TVButtonRow, TVCard, TVChart, TVList, TVScreen, TVSection, TVShelf, TVStatTile, TVTabBar } from "../ds/tv";
 import "./gallery.css";
 
 const FRAME: Record<SizeClass, number> = { compact: 390, regular: 834, desktop: 1280, tv: 1920 };
@@ -262,6 +263,47 @@ function Disclosure() {
   );
 }
 
+/** The TV set (catalog group "tv"): a 16:9 preview of a TVScreen. Click it, then use the arrow keys, Enter and Escape as a remote. */
+function TvComponents() {
+  const cards = [
+    { title: "Fix the login bug", subtitle: "r-x · fix/login", status: "Working", tone: "success" as const, icon: "bolt", progress: 0.6 },
+    { title: "Review host phase 2", subtitle: "r-x · feat/review", status: "Working", tone: "success" as const, icon: "bolt" },
+    { title: "Upgrade the Go toolchain", subtitle: "r-x · chore/go", status: "Waiting", tone: "warning" as const, icon: "bell", badge: "2" },
+    { title: "Tart runner address", subtitle: "r-x · fix/tart", status: "Asleep", tone: "default" as const, icon: "moon" },
+    { title: "Docs pass", subtitle: "docs · main", status: "Done", tone: "accent" as const, icon: "check" },
+  ];
+  const overview = (
+    <TVSection>
+      <TVSection columns={4}>
+        <TVStatTile label="Working" value={6} icon="bolt" tone="success" trend={[2, 3, 3, 5, 4, 6]} />
+        <TVStatTile label="Waiting" value={2} icon="bell" tone="warning" />
+        <TVStatTile label="Threads" value={14} icon="threads" tone="accent" />
+        <TVStatTile label="Guests" value={9} icon="server" tone="info" />
+      </TVSection>
+      <TVShelf title="Working now">{cards.map((c) => <TVCard key={c.title} {...c} />)}</TVShelf>
+      <TVSection title="Activity" columns={2}>
+        <TVChart title="Turns per day" labels={["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]} data={[40, 62, 55, 80, 71, 30, 92]} />
+        <TVList items={[{ id: "a", title: "jarvis", subtitle: "9 guests", value: "41%", icon: "server", tone: "success" }, { id: "b", title: "friday", subtitle: "3 guests", value: "12%", icon: "server" }]} />
+      </TVSection>
+      <TVSection title="Actions">
+        <TVButtonRow label="Actions" buttons={[{ label: "Open map", icon: "layout", role: "primary" }, { label: "Refresh", icon: "refresh" }]} />
+        <TVAlert triggerLabel="Show an alert" title="Stop all agents?" message="Six agents are working. They'll stop after their current step."
+          actions={[{ label: "Stop all", role: "destructive" }, { label: "Cancel", role: "cancel" }]} />
+      </TVSection>
+    </TVSection>
+  );
+  return (
+    <Section title="TV components" note="For TV designs (adapt.tv). Focus is the cursor: arrow keys move it spatially, Enter selects, Escape is Back (to the tab bar, or out of an alert). Focused cards lift, cast a shadow and tilt; with reduce motion they highlight instead. Sized on a 1920×1080 canvas with overscan-safe insets, so this preview is a scaled TV.">
+      <TVScreen label="TV preview">
+        <TVTabBar label="Preview" tabs={[
+          { id: "o", label: "Overview", icon: "house", content: overview },
+          { id: "l", label: "Threads", icon: "threads", content: <TVList title="Threads" items={cards.map((c) => ({ id: c.title, title: c.title, subtitle: c.subtitle, value: c.status, icon: c.icon, tone: c.tone }))} /> },
+        ]} />
+      </TVScreen>
+    </Section>
+  );
+}
+
 /** Every HIG section, for the BlockGallery. */
 export function HigSections() {
   return (<>
@@ -272,5 +314,6 @@ export function HigSections() {
     <Controls />
     <Indicators />
     <Disclosure />
+    <TvComponents />
   </>);
 }

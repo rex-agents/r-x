@@ -19,6 +19,7 @@ import { LeadChat, WorkspaceHistory } from "../blocks/history";
 import { SplitPaneBlock, SplitViewBlock } from "../blocks/split";
 import { AgentSession } from "../blocks/session";
 import * as Hig from "../blocks/hig";
+import * as Tv from "../blocks/tv";
 
 const n = <T,>(v: T | null | undefined) => (v === null ? undefined : v);
 
@@ -99,6 +100,18 @@ export const { registry, handlers } = defineRegistry(catalog, {
     Progress: (c) => <Hig.ProgressBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.ProgressBlock>,
     Gauge: (c) => <Hig.GaugeBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.GaugeBlock>,
     Label: (c) => <Hig.LabelBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Hig.LabelBlock>,
+    // ----- TV components (blocks/tv.tsx) -----
+    TVScreen: (c) => <Tv.TVScreenBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Tv.TVScreenBlock>,
+    TVTabBar: (c) => <Tv.TVTabBarBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Tv.TVTabBarBlock>,
+    TVSection: (c) => <Tv.TVSectionBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Tv.TVSectionBlock>,
+    TVShelf: (c) => <Tv.TVShelfBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Tv.TVShelfBlock>,
+    TVCard: (c) => <Tv.TVCardBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Tv.TVCardBlock>,
+    TVStatTile: (c) => <Tv.TVStatTileBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Tv.TVStatTileBlock>,
+    TVChart: (c) => <Tv.TVChartBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Tv.TVChartBlock>,
+    TVList: (c) => <Tv.TVListBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Tv.TVListBlock>,
+    TVButtonRow: (c) => <Tv.TVButtonRowBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Tv.TVButtonRowBlock>,
+    TVAlert: (c) => <Tv.TVAlertBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Tv.TVAlertBlock>,
+    TVHero: (c) => <Tv.TVHeroBlock props={c.props as Record<string, unknown>} emit={c.emit} bindings={c.bindings}>{c.children}</Tv.TVHeroBlock>,
   },
   actions: blockActions,
 });

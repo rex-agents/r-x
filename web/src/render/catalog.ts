@@ -8,6 +8,7 @@ import { z } from "zod";
 import { ICON_NAMES } from "../ds/icons";
 import { THEME_PRESETS } from "../ds/theme";
 import { HIG_BLOCKS } from "./catalogHig";
+import { TV_BLOCKS } from "./catalogTv";
 
 const tone = z.enum(["default", "muted", "accent", "success", "warning", "danger", "info"]);
 const gap = z.number().min(0).max(12).optional().describe("Spacing in theme units (0-12)");
@@ -198,6 +199,9 @@ export const BLOCKS = {
 
   // ----- HIG components (src/render/catalogHig.ts) -----
   ...HIG_BLOCKS,
+
+  // ----- TV components (src/render/catalogTv.ts): only in a workspace's adapt.tv design -----
+  ...TV_BLOCKS,
 } as const;
 
 export const ACTIONS = {
@@ -264,6 +268,7 @@ export function describeCatalog(): string {
     "CONTENT BLOCKS:\n" + groups.content.join("\n"),
     "CONTROLS (bind value with {\"$bindState\": \"/path\"}; they adapt to phone, tablet and desktop):\n" + groups.controls.join("\n"),
     "LIVE RUX BLOCKS (connected to real data; most fill their panel):\n" + groups.rux.join("\n"),
+    "TV BLOCKS (ONLY inside a workspace's adapt.tv design, never in base panels or other devices; a TV panel's root is a TVScreen; no other dense controls in a TVScreen):\n" + groups.tv.join("\n"),
     "ACTIONS (for on.press etc.; setState/pushState/removeState are also built in):\n" + actions,
   ].join("\n\n");
 }

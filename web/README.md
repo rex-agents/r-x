@@ -58,3 +58,25 @@ semantic color roles (`--label-*`, `--fill-*`, `--separator`, `--bg-grouped*`, `
 rem text styles (`--ts-*`, `.ts-*`), materials (`.material-*`) and a system appearance mode.
 The audit is `docs/research/next-ui-hig-audit.md`; the Gallery workspace shows everything with a
 size-class switcher. Links: `&appearance=light|dark|system`, `&device=phone|tablet|desktop|tv`.
+
+## TV components
+
+`src/ds/tv.tsx` (+ `tv.css`, pure logic in `tvModel.ts`) is a 10-foot, remote-driven set after the
+tvOS HIG (`docs/research/tvos-hig.md`), catalog group `tv` (`src/render/catalogTv.ts`): TVScreen,
+TVTabBar, TVSection, TVShelf, TVCard, TVStatTile, TVChart, TVList, TVButtonRow, TVAlert and TVHero.
+They belong only in a workspace's `adapt.tv` design (the composer drops them elsewhere, and the
+server refuses them, `internal/rux/next_validate_tv.go`).
+
+- **Canvas.** A TVScreen lays out a 1920×1080-unit canvas (`--u` = 1/1920 of its width, from
+  container query units) with overscan insets of 60 (top and bottom) and 80 (sides), the tvOS type
+  scale and grid. It looks the same on any TV browser and as a scaled preview in the gallery.
+- **Focus engine.** Arrow keys and remote D-pad keys move focus geometrically to the nearest
+  focusable in that direction (`findNext`), preferring items in line. Enter/Select activates.
+  Escape/Backspace/TV Back is Menu/Back: it cancels an alert, or returns focus to the selected tab.
+  Shelves remember their last focused card. Initial focus is the first content item (or one marked
+  `autofocus`), and focus that falls to the page comes back.
+- **Focus effect.** Focused cards lift, cast a shadow and tilt with a sheen that follows the
+  pointer, or the direction focus came from. Under reduce motion they show a highlight instead.
+- **Full screen.** On a TV, a workspace whose TV design is one TVScreen panel fills the screen with
+  no app chrome. The command-center starter's **TV** workspace is a sample fleet dashboard. Link:
+  `?starter=command-center&workspace=TV&device=tv`.

@@ -190,8 +190,9 @@ Tokens SplitView could adopt: `--separator`, `--separator-opaque`, `--label-seco
 1. Drag and drop to reorder `ListSection` rows and `Collection` tiles, with a keyboard alternative
    (React Aria `useDragAndDrop`).
 2. Swipe from the edge to go back in `NavigationStack` and SplitView's stack.
-3. Spatial (arrow-key) focus movement between components for TV and keyboard users, where the
-   TV browser doesn't provide it.
+3. ~~Spatial (arrow-key) focus movement between components for TV and keyboard users~~: done
+   for TV designs on `ui-next-tvos` (`TVScreen`'s focus engine; see `docs/research/tvos-hig.md`).
+   Outside a TVScreen it's still React Aria's per-collection arrow keys.
 4. Keyboard shortcuts at app level, and a discoverable list of them (a "Keyboard shortcuts"
    sheet, like iPadOS's ⌘ hold overlay).
 5. Audio graphs and sonified chart summaries (HIG Charts, accessibility).
