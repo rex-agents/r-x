@@ -163,7 +163,8 @@
 .dv-stats [data-tone="you"] dd { color: var(--you); }
 .dv-stats [data-tone="muted"] dd { color: var(--muted); font-weight: 500; }
 .dv-meters { display: flex; flex-direction: column; gap: 7px; }
-.dv-meter { --fill: var(--agent); display: grid; grid-template-columns: 12ch minmax(60px, 1fr) 14ch; gap: 10px; align-items: center; font-family: var(--font-mono); font-size: 12px; }
+.dv-meter { --fill: var(--agent); display: grid; grid-template-columns: 5ch minmax(40px, 1fr) minmax(4ch, max-content); gap: 10px; align-items: center; font-family: var(--font-mono); font-size: 12px; }
+.dv-meters[data-kind="projects"] .dv-meter { grid-template-columns: minmax(6ch, 12ch) minmax(40px, 1fr) 3ch; }
 .dv-meter[data-tone="needs"] { --fill: var(--needs); }
 .dv-meter[data-tone="danger"] { --fill: var(--danger); }
 .dv-meter[data-tone="you"] { --fill: var(--you); }
