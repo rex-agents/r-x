@@ -72,8 +72,9 @@ blocks included). Specs made of `rux ui` components are drawn as before.
   TextField, Picker, Progress, ListRow, …), live rux blocks (ThreadList, Chat, ThreadInfo, Fleet,
   Projects, ThreadTree; AgentMap shows as the same outline tree), agent sessions (AgentSession,
   LeadChat, NewThread), the monitor's blocks (HostMonitor, Pulse, Usage, ActivityChart,
-  ProjectActivity, HostCharts, SubscriptionUsage), WorkspaceHistory and ThemeStudio (the presets).
-  Access and BlockGallery show as a card that says where to open them.
+  ProjectActivity, HostCharts, SubscriptionUsage), WorkspaceHistory, ThemeStudio (the presets)
+  and the IDE blocks (FileExplorer, CodeEditor, Terminal; see below). Access and BlockGallery show
+  as a card that says where to open them.
 - **A `terminal` design**: when a workspace's `adapt` has one, tui-next uses it at every size
   instead of the phone, tablet or desktop design.
 - **Long panels scroll**: a panel whose content is taller than it ends with a "↓ more" line;
@@ -93,6 +94,21 @@ the conversation: press `1`-`9` to pick one (with the composer empty), `0` to de
 links in the transcript (`rux:thread/ID`) open that thread where the selection shows. `LeadChat`
 and `NewThread` are sessions for `lead` and `new`. A workspace whose only focusable block is a session (Lead)
 opens with nothing focused, so `1`-`9` still switch workspaces: press `tab` (or click it) to talk.
+
+## Files, the editor and a shell
+
+The IDE blocks work on a thread's workspace (the selected thread, or the one in their `thread`
+prop), through the same authority API as `/next`:
+
+- **FileExplorer**: the files as a tree, folders first. `enter` (or `→` / `←`) opens and closes a
+  folder, `r` reloads, and `enter` on a file opens it in the CodeEditor beside it.
+- **CodeEditor**: the file (or its own `path`) with syntax highlighting and line numbers. Arrows
+  and `pgup` / `pgdn` scroll, `←` / `→` pan. `i` edits (typing, `enter` keeps the indent,
+  `backspace`, `delete`, arrows), `ctrl+s` saves, `esc` stops editing. `r` reloads, unless there
+  are unsaved changes.
+- **Terminal**: a real shell in the thread's guest (`target: "host"`: on the host), sized to
+  the panel. Every key goes to the shell, `ctrl+c`, `tab` and `esc` included: **`ctrl+]`** leaves
+  it. After the shell exits, `enter` starts a new one.
 
 ## The mouse
 
@@ -119,7 +135,7 @@ with `rux workspace`.
 | `ctrl+e` | Open or close the design chat |
 | `ctrl+z` / `ctrl+y` (or `u` / `U`) | Undo / redo the workspace (a version on the server; the browser follows) |
 | `ctrl+r` | Refresh now |
-| `q`, `ctrl+c` | Quit (`q` only when you aren't typing) |
+| `q`, `ctrl+c` | Quit (`q` only when you aren't typing; in a Terminal, `ctrl+]` first) |
 
 ## The design chat
 
