@@ -7,12 +7,15 @@ package rux
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -49,6 +52,10 @@ const (
 func (s *server) handleNextCompose(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Agent, System, Prompt, Model string
+		// Async starts the run and answers at once with a job id to poll (GET
+		// /api/next/compose/{id}), so no proxy between the app and rux (a review link, tailscale
+		// serve, a phone network) has to hold a request open for the agent's 20-90 seconds.
+		Async bool
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxComposeBody)).Decode(&req); err != nil {
 		httpErr(w, 400, "bad request: "+err.Error())
@@ -69,6 +76,17 @@ func (s *server) handleNextCompose(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 409, "that agent isn't installed on this machine")
 		return
 	}
+	if req.Async {
+		id, err := composeJobs.start(func(ctx context.Context) (string, error) {
+			return runComposeAgent(ctx, agent, req.System, req.Prompt, req.Model)
+		})
+		if err != nil {
+			httpErr(w, 429, err.Error())
+			return
+		}
+		writeJSONResp(w, 202, map[string]any{"job": id})
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), composeTimeout)
 	defer cancel()
 	text, err := runComposeAgent(ctx, agent, req.System, req.Prompt, req.Model)
@@ -77,6 +95,94 @@ func (s *server) handleNextCompose(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSONResp(w, 200, map[string]any{"text": text})
+}
+
+// handleNextComposeJob is GET /api/next/compose/{id}: an async compose run's state,
+// {"status": "running"} or {"status": "done", "text"} or {"status": "error", "error"}.
+func (s *server) handleNextComposeJob(w http.ResponseWriter, r *http.Request) {
+	j, ok := composeJobs.get(r.PathValue("id"))
+	if !ok {
+		httpErr(w, 404, "no such compose run (it finished more than 10 minutes ago, or rux restarted)")
+		return
+	}
+	switch {
+	case !j.done:
+		writeJSONResp(w, 200, map[string]any{"status": "running"})
+	case j.err != "":
+		writeJSONResp(w, 200, map[string]any{"status": "error", "error": j.err})
+	default:
+		writeJSONResp(w, 200, map[string]any{"status": "done", "text": j.text})
+	}
+}
+
+// composeJob is one async compose run.
+type composeJob struct {
+	done      bool
+	text, err string
+	finished  time.Time
+}
+
+// composeJobStore holds async compose runs: a few at a time, kept 10 minutes after they finish.
+type composeJobStore struct {
+	mu   sync.Mutex
+	jobs map[string]*composeJob
+}
+
+const (
+	maxComposeJobs = 4
+	composeJobKeep = 10 * time.Minute
+)
+
+var composeJobs = &composeJobStore{jobs: map[string]*composeJob{}}
+
+type composeBusyError struct{}
+
+func (composeBusyError) Error() string {
+	return "the agent is already composing several interfaces; try again when one finishes"
+}
+
+func (c *composeJobStore) start(run func(context.Context) (string, error)) (string, error) {
+	c.mu.Lock()
+	running := 0
+	for id, j := range c.jobs {
+		if j.done && time.Since(j.finished) > composeJobKeep {
+			delete(c.jobs, id)
+		} else if !j.done {
+			running++
+		}
+	}
+	if running >= maxComposeJobs {
+		c.mu.Unlock()
+		return "", composeBusyError{}
+	}
+	b := make([]byte, 12)
+	rand.Read(b)
+	id := hex.EncodeToString(b)
+	j := &composeJob{}
+	c.jobs[id] = j
+	c.mu.Unlock()
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), composeTimeout)
+		defer cancel()
+		text, err := run(ctx)
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		j.done, j.text, j.finished = true, text, time.Now()
+		if err != nil {
+			j.err = err.Error()
+		}
+	}()
+	return id, nil
+}
+
+func (c *composeJobStore) get(id string) (composeJob, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	j, ok := c.jobs[id]
+	if !ok {
+		return composeJob{}, false
+	}
+	return *j, true
 }
 
 func runComposeAgent(ctx context.Context, a *composeAgent, system, prompt, model string) (string, error) {
