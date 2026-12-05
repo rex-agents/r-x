@@ -2292,6 +2292,7 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("GET /api/next/metrics", s.handleNextMetrics)
 	s.routesNextIDE(app)       // files, terminal, access registry (next_ide.go)
 	s.routesNextWorkspace(app) // the workspace setup and its history (next_workspace.go)
+	s.routesNextDesign(app)    // the design conversation with the composer (next_design.go)
 	app.HandleFunc("POST /api/capabilities", s.handleCapabilitiesRefresh)
 	app.HandleFunc("GET /api/update", s.handleUpdate)
 	app.HandleFunc("POST /api/update", s.handleUpdate)

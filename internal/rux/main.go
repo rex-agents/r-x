@@ -56,6 +56,7 @@ func isTTY(w io.Writer) bool {
 var (
 	tuiFn       = runAuthorityTUI
 	simpleTUIFn = runSimpleTUI
+	nextTUIFn   = runNextTUI
 	agentChatFn = runAgentChatCmd
 	agentCmdFn  = runAgentCmd
 )

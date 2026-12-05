@@ -1,0 +1,824 @@
+// Package tuinext is rux tui-next: the authority's /next workspaces drawn in the terminal with
+// terminal components (internal/rux/termui), live as they change, with a design chat (ctrl+e)
+// that asks the composer to change them through the server's design conversation
+// (internal/rux/next_design.go). It's a client of the authority's HTTP API, like bare rux.
+package tuinext
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/bubbles/textarea"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+	zone "github.com/lrstanley/bubblezone"
+
+	"github.com/rex-agents/r-x/internal/rux/authapi"
+	"github.com/rex-agents/r-x/internal/rux/authtui"
+	"github.com/rex-agents/r-x/internal/rux/chatview"
+	"github.com/rex-agents/r-x/internal/rux/termui"
+	"github.com/rex-agents/r-x/internal/rux/wsspec"
+)
+
+// Options configure the TUI.
+type Options struct {
+	Guide []byte // guide.json, the catalog's schemas (nil: props aren't checked)
+}
+
+// Run opens the TUI on the authority at url.
+func Run(url string, o Options) error {
+	zone.NewGlobal()
+	m := New(authtui.NewClient(url), o)
+	m.termDark = lipgloss.HasDarkBackground()
+	_, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
+	return err
+}
+
+// API is what the TUI needs of the authority (authtui.Client; a fake in tests).
+type API interface {
+	Workspace(rev int) (authtui.WorkspaceState, error)
+	CommitWorkspace(doc json.RawMessage, label string) (authtui.WorkspaceState, error)
+	MoveWorkspace(op string, v int) (authtui.WorkspaceState, error)
+	WorkspaceViewing(name, device string) error
+	Design(conversation, prompt, workspace string, client authtui.DesignClient) (string, error)
+	DesignConversation(id string) (authtui.DesignConv, error)
+	Threads(authority string) ([]authapi.ThreadSummary, error)
+	Projects() ([]authtui.Project, error)
+	ThreadEvents(id string, min int) ([]authtui.StoredEvent, error)
+	Send(id, text string) error
+}
+
+type chatState struct {
+	view   *chatview.View
+	events []authtui.StoredEvent
+	status string
+	dirty  bool
+}
+
+// Model is the TUI's state.
+type Model struct {
+	api      API
+	ctx      *termui.Ctx
+	w, h     int
+	termDark bool
+
+	doc      wsspec.Doc
+	local    bool // showing the built-in defaults: the authority has no workspace yet
+	rev      int
+	version  int
+	canUndo  bool
+	canRedo  bool
+	active   int
+	viewing  string
+	threads  []authapi.ThreadSummary
+	projects []termui.Project
+	chats    map[string]*chatState
+	flash    string
+	flashAt  time.Time
+
+	// The design chat.
+	panel    bool
+	input    textarea.Model
+	conv     authtui.DesignConv
+	convID   string
+	sending  bool
+	panelErr string
+}
+
+// New makes the model.
+func New(api API, o Options) *Model {
+	var g *wsspec.Guide
+	if len(o.Guide) > 0 {
+		g, _ = wsspec.ParseGuide(o.Guide)
+	}
+	ta := textarea.New()
+	ta.Placeholder = "Describe a change: \"a review workspace with my threads and the chat\""
+	ta.ShowLineNumbers = false
+	ta.SetHeight(3)
+	ta.CharLimit = 4000
+	m := &Model{api: api, chats: map[string]*chatState{}, input: ta, termDark: true, doc: termui.Default(), local: true}
+	m.ctx = termui.NewCtx(dataAdapter{m}, g)
+	return m
+}
+
+// ---- messages ----
+
+type (
+	wsMsg struct {
+		st  authtui.WorkspaceState
+		err error
+	}
+	dataMsg struct {
+		threads  []authapi.ThreadSummary
+		projects []authtui.Project
+		err      error
+	}
+	eventsMsg struct {
+		id  string
+		evs []authtui.StoredEvent
+	}
+	designMsg struct {
+		conv authtui.DesignConv
+		err  error
+	}
+	designStarted struct {
+		id  string
+		err error
+	}
+	tickMsg  struct{ kind string }
+	flashMsg string
+)
+
+func tick(kind string, d time.Duration) tea.Cmd {
+	return tea.Tick(d, func(time.Time) tea.Msg { return tickMsg{kind} })
+}
+
+func (m *Model) fetchWorkspace() tea.Cmd {
+	rev := m.rev
+	return func() tea.Msg {
+		st, err := m.api.Workspace(rev)
+		return wsMsg{st, err}
+	}
+}
+
+func (m *Model) fetchData() tea.Cmd {
+	return func() tea.Msg {
+		ts, err := m.api.Threads("")
+		ps, _ := m.api.Projects()
+		return dataMsg{ts, ps, err}
+	}
+}
+
+func (m *Model) fetchEvents(id string) tea.Cmd {
+	return func() tea.Msg {
+		evs, err := m.api.ThreadEvents(id, 200)
+		if err != nil {
+			return nil
+		}
+		return eventsMsg{id, evs}
+	}
+}
+
+func (m *Model) fetchDesign() tea.Cmd {
+	id := m.convID
+	return func() tea.Msg {
+		c, err := m.api.DesignConversation(id)
+		return designMsg{c, err}
+	}
+}
+
+// Init starts the polls.
+func (m *Model) Init() tea.Cmd {
+	return tea.Batch(m.fetchWorkspace(), m.fetchData(), tick("ws", 2*time.Second), tick("data", 3*time.Second), tick("chat", 1500*time.Millisecond))
+}
+
+// Update handles a message.
+func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.w, m.h = msg.Width, msg.Height
+		m.input.SetWidth(m.panelWidth() - 4)
+		return m, m.noteViewing()
+	case tickMsg:
+		switch msg.kind {
+		case "ws":
+			return m, tea.Batch(m.fetchWorkspace(), tick("ws", 2*time.Second))
+		case "data":
+			return m, tea.Batch(m.fetchData(), tick("data", 3*time.Second))
+		case "chat":
+			cmds := []tea.Cmd{tick("chat", 1500*time.Millisecond)}
+			if id := m.ctx.State.Str("/selection/thread"); id != "" {
+				cmds = append(cmds, m.fetchEvents(id))
+			}
+			return m, tea.Batch(cmds...)
+		case "design":
+			if m.convID != "" && m.conv.Status != "idle" {
+				return m, tea.Batch(m.fetchDesign(), tick("design", 1200*time.Millisecond))
+			}
+		}
+		return m, nil
+	case wsMsg:
+		if msg.err != nil || msg.st.Unchanged {
+			return m, nil
+		}
+		m.applyState(msg.st)
+		return m, m.noteViewing()
+	case dataMsg:
+		if msg.err == nil {
+			m.threads = msg.threads
+			m.projects = m.projects[:0]
+			for _, p := range msg.projects {
+				m.projects = append(m.projects, termui.Project{ID: p.ID, Name: p.Name, Repo: p.Repo, Threads: p.Threads, Working: m.working(p.ID)})
+			}
+			for _, t := range m.threads {
+				if cs := m.chats[t.ID]; cs != nil && cs.status != t.Status {
+					cs.status, cs.dirty = t.Status, true
+				}
+			}
+		}
+		return m, nil
+	case eventsMsg:
+		cs := m.chat(msg.id)
+		if len(msg.evs) != len(cs.events) || (len(msg.evs) > 0 && msg.evs[len(msg.evs)-1].ID != cs.events[len(cs.events)-1].ID) {
+			cs.events, cs.dirty = msg.evs, true
+		}
+		return m, nil
+	case designStarted:
+		m.sending = false
+		if msg.err != nil {
+			m.panelErr = errText(msg.err)
+			return m, nil
+		}
+		m.convID, m.conv.Status = msg.id, "composing"
+		return m, tea.Batch(m.fetchDesign(), tick("design", 1200*time.Millisecond))
+	case designMsg:
+		if msg.err != nil {
+			m.panelErr = errText(msg.err)
+			return m, nil
+		}
+		was := m.conv.Status
+		m.conv = msg.conv
+		if was == "composing" && msg.conv.Status == "idle" {
+			return m, m.fetchWorkspace() // the composer committed a version: show it now
+		}
+		return m, nil
+	case flashMsg:
+		m.flash, m.flashAt = string(msg), time.Now()
+		return m, nil
+	case tea.KeyMsg:
+		return m, m.key(msg)
+	case tea.MouseMsg:
+		if msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonWheelUp || msg.Button == tea.MouseButtonWheelDown {
+			if cs := m.focusedChat(); cs != nil {
+				cmd, _ := cs.view.Mouse(msg)
+				return m, cmd
+			}
+		}
+		return m, nil
+	}
+	// Spinner and blink ticks for the chat views.
+	var cmds []tea.Cmd
+	for _, cs := range m.chats {
+		cmds = append(cmds, cs.view.Tick(msg))
+	}
+	if m.panel {
+		var cmd tea.Cmd
+		m.input, cmd = m.input.Update(msg)
+		cmds = append(cmds, cmd)
+	}
+	return m, tea.Batch(cmds...)
+}
+
+func errText(err error) string {
+	if e, ok := err.(*authtui.APIError); ok {
+		return e.Message()
+	}
+	return err.Error()
+}
+
+func (m *Model) working(project string) int {
+	n := 0
+	for _, t := range m.threads {
+		if t.Project == project && t.Status == "working" {
+			n++
+		}
+	}
+	return n
+}
+
+// applyState shows a version from the server.
+func (m *Model) applyState(st authtui.WorkspaceState) {
+	m.rev, m.version, m.canUndo, m.canRedo = st.Rev, st.Cursor, st.CanUndo, st.CanRedo
+	if len(st.Doc) == 0 || st.Cursor == 0 {
+		return // nothing on the server yet: keep the built-in defaults
+	}
+	var d wsspec.Doc
+	if err := json.Unmarshal(st.Doc, &d); err != nil || len(d.Workspaces) == 0 {
+		return
+	}
+	name := m.workspace().Name
+	m.doc, m.local = d, false
+	m.active = 0
+	for i, w := range d.Workspaces {
+		if w.Name == name {
+			m.active = i
+		}
+	}
+	if st.Entry != nil && st.Entry.By != "you" {
+		m.flash, m.flashAt = fmt.Sprintf("v%d: %s (%s)", st.Entry.V, st.Entry.Label, cmpOr(st.Entry.Who, st.Entry.By)), time.Now()
+	}
+}
+
+func (m *Model) workspace() wsspec.Workspace {
+	if m.active < len(m.doc.Workspaces) {
+		return m.doc.Workspaces[m.active]
+	}
+	if len(m.doc.Workspaces) > 0 {
+		return m.doc.Workspaces[0]
+	}
+	return wsspec.Workspace{}
+}
+
+func (m *Model) noteViewing() tea.Cmd {
+	name := m.workspace().Name
+	key := name + "@" + termui.Device(termui.SizeClass(m.w, m.h))
+	if name == "" || key == m.viewing || m.local {
+		return nil
+	}
+	m.viewing = key
+	dev := termui.Device(termui.SizeClass(m.w, m.h))
+	return func() tea.Msg { m.api.WorkspaceViewing(name, dev); return nil }
+}
+
+func (m *Model) chat(id string) *chatState {
+	cs := m.chats[id]
+	if cs == nil {
+		cs = &chatState{view: chatview.New(), dirty: true}
+		for _, t := range m.threads {
+			if t.ID == id {
+				cs.status = t.Status
+			}
+		}
+		m.chats[id] = cs
+	}
+	return cs
+}
+
+func (m *Model) focusedChat() *chatState {
+	if id := m.ctx.ChatThread(); id != "" {
+		return m.chat(id)
+	}
+	return nil
+}
+
+// ---- keys ----
+
+func (m *Model) key(k tea.KeyMsg) tea.Cmd {
+	s := k.String()
+	switch s {
+	case "ctrl+c":
+		return tea.Quit
+	case "ctrl+e":
+		m.panel = !m.panel
+		if m.panel {
+			return m.input.Focus()
+		}
+		m.input.Blur()
+		return nil
+	}
+	if m.panel && m.input.Focused() {
+		return m.panelKey(k)
+	}
+	typing := m.ctx.Typing()
+	if !typing {
+		switch s {
+		case "q":
+			return tea.Quit
+		case "ctrl+z", "u":
+			return m.move("undo")
+		case "ctrl+y", "U":
+			return m.move("redo")
+		case "[":
+			m.ctx.CycleTabs(-1)
+			return nil
+		case "]":
+			m.ctx.CycleTabs(1)
+			return nil
+		case "1", "2", "3", "4", "5", "6", "7", "8", "9":
+			if i := int(s[0] - '1'); i < len(m.doc.Workspaces) {
+				m.active, m.ctx.Focus = i, ""
+				return m.noteViewing()
+			}
+		}
+	}
+	switch s {
+	case "tab":
+		m.ctx.MoveFocus(1)
+		return m.syncFocus()
+	case "shift+tab":
+		m.ctx.MoveFocus(-1)
+		return m.syncFocus()
+	}
+	if cs := m.focusedChat(); cs != nil {
+		if s == "esc" && cs.view.Value() == "" && !cs.view.Working() {
+			if !m.ctx.Back() {
+				m.ctx.MoveFocus(-1)
+			}
+			return m.syncFocus()
+		}
+		cmd, act := cs.view.Key(k)
+		return tea.Batch(cmd, m.chatAction(m.ctx.ChatThread(), act))
+	}
+	if s == "esc" {
+		if m.ctx.Back() {
+			return m.syncFocus()
+		}
+		if m.panel {
+			m.panel = false
+		}
+		return nil
+	}
+	ok, acts := m.ctx.Key(s)
+	if !ok && s == "enter" && m.panel {
+		return m.input.Focus()
+	}
+	return tea.Batch(m.actions(acts), m.syncFocus())
+}
+
+// syncFocus gives the focused chat's composer the keys, and takes them from the others.
+func (m *Model) syncFocus() tea.Cmd {
+	m.render() // focus can land on elements the frame only now shows
+	m.ctx.SettleFocus()
+	id := m.ctx.ChatThread()
+	var cmd tea.Cmd
+	for tid, cs := range m.chats {
+		if tid == id {
+			cmd = cs.view.Focus()
+		} else {
+			cs.view.Blur()
+		}
+	}
+	return cmd
+}
+
+func (m *Model) chatAction(id string, a chatview.Action) tea.Cmd {
+	switch a.Kind {
+	case chatview.Send:
+		text := a.Text
+		return func() tea.Msg {
+			if err := m.api.Send(id, text); err != nil {
+				return flashMsg("not sent: " + errText(err))
+			}
+			return nil
+		}
+	case chatview.Quit:
+		return tea.Quit
+	case chatview.Back:
+		m.ctx.MoveFocus(-1)
+		return m.syncFocus()
+	}
+	return nil
+}
+
+func (m *Model) panelKey(k tea.KeyMsg) tea.Cmd {
+	switch k.String() {
+	case "esc":
+		m.input.Blur()
+		if strings.TrimSpace(m.input.Value()) == "" {
+			m.panel = false
+		}
+		return nil
+	case "tab":
+		m.input.Blur()
+		return nil
+	case "enter":
+		text := strings.TrimSpace(m.input.Value())
+		switch text {
+		case "":
+			return nil
+		case "/undo", "/redo":
+			m.input.Reset()
+			return m.move(text[1:])
+		case "/new":
+			m.input.Reset()
+			m.convID, m.conv = "", authtui.DesignConv{}
+			return nil
+		}
+		m.input.Reset()
+		return m.ask(text)
+	case "alt+enter", "ctrl+j":
+		m.input.InsertString("\n")
+		return nil
+	}
+	var cmd tea.Cmd
+	m.input, cmd = m.input.Update(k)
+	return cmd
+}
+
+// ask sends a request to the composer.
+func (m *Model) ask(text string) tea.Cmd {
+	if m.conv.Status == "composing" || m.sending {
+		m.panelErr = "the composer is still working on your last request"
+		return nil
+	}
+	m.sending, m.panelErr = true, ""
+	m.conv.Turns = append(m.conv.Turns, authtui.DesignTurn{Role: "user", Text: text, At: time.Now()})
+	m.conv.Status = "composing"
+	conv, ws := m.convID, m.workspace().Name
+	if m.local {
+		ws = ""
+	}
+	client := authtui.DesignClient{Kind: "terminal", Cols: m.w, Rows: m.h}
+	return func() tea.Msg {
+		id, err := m.api.Design(conv, text, ws, client)
+		return designStarted{id, err}
+	}
+}
+
+func (m *Model) move(op string) tea.Cmd {
+	return func() tea.Msg {
+		st, err := m.api.MoveWorkspace(op, 0)
+		if err != nil {
+			return flashMsg(errText(err))
+		}
+		return wsMsg{st: st}
+	}
+}
+
+// actions does what elements asked for.
+func (m *Model) actions(acts []termui.Action) tea.Cmd {
+	var cmds []tea.Cmd
+	for _, a := range acts {
+		switch a.Name {
+		case "selectThread":
+			if id, _ := a.Params["threadId"].(string); id != "" {
+				cmds = append(cmds, m.fetchEvents(id))
+			}
+		case "askAgent":
+			m.panel = true
+			cmds = append(cmds, m.input.Focus())
+			if p, _ := a.Params["prompt"].(string); strings.TrimSpace(p) != "" {
+				cmds = append(cmds, m.ask(p))
+			}
+		case "applyThemePreset":
+			name, _ := a.Params["preset"].(string)
+			th, ok := termui.Presets[name]
+			if !ok {
+				cmds = append(cmds, func() tea.Msg { return flashMsg("no theme preset " + name) })
+				continue
+			}
+			cmds = append(cmds, m.change(fmt.Sprintf("Theme: %s", name), func(d *wsspec.Doc, i int) {
+				if a.Params["scope"] == "app" {
+					d.Theme = json.RawMessage(th)
+					for j := range d.Workspaces {
+						d.Workspaces[j].Theme = nil
+					}
+				} else {
+					d.Workspaces[i].Theme = json.RawMessage(th)
+				}
+			}))
+		case "openBlock":
+			block, _ := a.Params["block"].(string)
+			title, _ := a.Params["title"].(string)
+			props, _ := a.Params["props"].(map[string]any)
+			cmds = append(cmds, m.change("Opened "+cmpOr(title, block), func(d *wsspec.Doc, i int) {
+				w := &d.Workspaces[i]
+				id := strings.ToLower(block)
+				for n := 2; w.Panels[id].Title != ""; n++ {
+					id = fmt.Sprintf("%s%d", strings.ToLower(block), n)
+				}
+				if w.Panels == nil {
+					w.Panels = map[string]wsspec.Panel{}
+				}
+				w.Panels[id] = wsspec.Panel{Title: cmpOr(title, block), Spec: wsspec.Spec{Root: "b", Elements: map[string]wsspec.Element{"b": {Type: block, Props: props}}}}
+				w.Layout = wsspec.Layout{Split: "row", Sizes: []float64{70, 30}, Children: []wsspec.Layout{w.Layout, {Panel: id}}}
+			}))
+		}
+	}
+	return tea.Batch(cmds...)
+}
+
+// change edits the workspace on screen and commits it as a new version by the person.
+func (m *Model) change(label string, edit func(d *wsspec.Doc, active int)) tea.Cmd {
+	b, _ := json.Marshal(m.doc)
+	var d wsspec.Doc
+	json.Unmarshal(b, &d)
+	if len(d.Workspaces) == 0 {
+		return nil
+	}
+	i := min(m.active, len(d.Workspaces)-1)
+	edit(&d, i)
+	m.doc, m.local = d, false
+	out, _ := json.Marshal(d)
+	return func() tea.Msg {
+		st, err := m.api.CommitWorkspace(out, label)
+		if err != nil {
+			return flashMsg("not saved: " + errText(err))
+		}
+		st.Doc = out
+		return wsMsg{st: st}
+	}
+}
+
+// ---- data for the live blocks ----
+
+type dataAdapter struct{ m *Model }
+
+func (d dataAdapter) Threads() []authapi.ThreadSummary { return d.m.threads }
+func (d dataAdapter) Projects() []termui.Project      { return d.m.projects }
+func (d dataAdapter) Now() time.Time                  { return time.Now() }
+
+func (d dataAdapter) Chat(id string, w, h int, focused bool) string {
+	cs := d.m.chat(id)
+	cs.view.SetSize(w, h)
+	if cs.dirty {
+		cs.dirty = false
+		raw, ts := make([]json.RawMessage, len(cs.events)), make([]int64, len(cs.events))
+		for i, e := range cs.events {
+			raw[i], ts[i] = e.Ev, e.TS
+		}
+		title := id
+		for _, t := range d.m.threads {
+			if t.ID == id {
+				title = cmpOr(t.Title, id)
+			}
+		}
+		cs.view.Set(chatview.Conv{Key: id, Snap: chatview.DecodeAt(raw, ts).Snapshot(cs.status), Header: title + " · " + cmpOr(cs.status, "…"),
+			Placeholder: "Message the agent…", Left: "you", Where: id})
+	}
+	return cs.view.View()
+}
+
+// ---- view ----
+
+func (m *Model) panelWidth() int {
+	if m.w < 100 {
+		return m.w
+	}
+	return min(max(m.w/3, 40), 60)
+}
+
+// render draws the workspace into the body's area and returns its lines.
+func (m *Model) render() []string {
+	bw, bh := m.w, m.h-2
+	if m.panel && m.w >= 100 {
+		bw = m.w - m.panelWidth()
+	}
+	if bw < 10 || bh < 3 {
+		return nil
+	}
+	return m.ctx.Workspace(m.doc.Theme, m.workspace(), bw, bh, m.termDark)
+}
+
+// View draws the frame.
+func (m *Model) View() string {
+	if m.w == 0 {
+		return ""
+	}
+	body := m.render()
+	m.ctx.SettleFocus()
+	if m.panel {
+		pw := m.panelWidth()
+		pane := m.designPanel(pw, m.h-2)
+		if m.w < 100 {
+			body = pane
+		} else {
+			for i := range body {
+				body[i] += pane[i]
+			}
+		}
+	}
+	out := append([]string{m.topBar()}, body...)
+	out = append(out, m.statusLine())
+	return zone.Scan(strings.Join(out, "\n"))
+}
+
+func (m *Model) topBar() string {
+	t := m.ctx.Theme
+	brand := lipgloss.NewStyle().Bold(true).Foreground(t.Accent).Render(" rux ") + lipgloss.NewStyle().Foreground(t.Muted).Render("next ")
+	var tabs []string
+	for i, w := range m.doc.Workspaces {
+		label := fmt.Sprintf(" %d %s ", i+1, w.Name)
+		if i == m.active {
+			tabs = append(tabs, lipgloss.NewStyle().Bold(true).Foreground(t.AccentText).Background(t.Accent).Render(label))
+		} else {
+			tabs = append(tabs, lipgloss.NewStyle().Foreground(t.Muted).Render(label))
+		}
+	}
+	right := "built-in workspace"
+	if !m.local {
+		right = fmt.Sprintf("v%d", m.version)
+	}
+	right = lipgloss.NewStyle().Foreground(t.Muted).Render(right + " · ctrl+e design ")
+	left := brand + strings.Join(tabs, "")
+	gap := m.w - ansi.StringWidth(left) - ansi.StringWidth(right)
+	if gap < 1 {
+		return fitW(left, m.w)
+	}
+	return left + strings.Repeat(" ", gap) + right
+}
+
+func (m *Model) statusLine() string {
+	t := m.ctx.Theme
+	muted := lipgloss.NewStyle().Foreground(t.Muted)
+	if m.flash != "" && time.Since(m.flashAt) < 6*time.Second {
+		return fitW(" "+lipgloss.NewStyle().Foreground(t.Accent).Render(m.flash), m.w)
+	}
+	hints := []string{"tab focus", "[ ] tabs", "1-9 workspaces"}
+	if m.canUndo {
+		hints = append(hints, "ctrl+z undo")
+	}
+	if m.canRedo {
+		hints = append(hints, "ctrl+y redo")
+	}
+	hints = append(hints, "q quit")
+	if m.ctx.Typing() {
+		hints = []string{"enter send", "tab next", "esc back"}
+	}
+	s := " " + strings.Join(hints, " · ")
+	if n := len(m.ctx.Problems); n > 0 {
+		s += lipgloss.NewStyle().Foreground(t.Warning).Render(fmt.Sprintf("  ⚠ %d block(s) not shown", n))
+	}
+	return fitW(muted.Render(s), m.w)
+}
+
+// designPanel is the design chat: the conversation with the composer and a composer box.
+func (m *Model) designPanel(w, h int) []string {
+	t := m.ctx.Theme
+	bold := lipgloss.NewStyle().Bold(true)
+	muted := lipgloss.NewStyle().Foreground(t.Muted)
+	acc := lipgloss.NewStyle().Foreground(t.Accent)
+	iw := w - 4
+	var lines []string
+	lines = append(lines, acc.Render("✦ ")+bold.Render("Design this workspace"), muted.Render("The composer changes what's on screen; every change is a version (ctrl+z undoes)."), "")
+	if len(m.conv.Turns) == 0 {
+		for _, s := range []string{"a review workspace: threads, chat and details", "make it calm and dark with a green accent", "add a dashboard of my fleet and projects"} {
+			lines = append(lines, muted.Render("· "+s))
+		}
+	}
+	for _, turn := range m.conv.Turns {
+		switch turn.Role {
+		case "user":
+			lines = append(lines, acc.Render("you"))
+			lines = append(lines, wrapW(turn.Text, iw)...)
+		default:
+			lines = append(lines, acc.Render("composer")+muted.Render(versionNote(turn)))
+			if turn.Error != "" {
+				lines = append(lines, wrapW(lipgloss.NewStyle().Foreground(t.Danger).Render("✗ "+turn.Error), iw)...)
+			} else {
+				lines = append(lines, wrapW(turn.Text, iw)...)
+			}
+			for _, p := range turn.Problems {
+				lines = append(lines, wrapW(muted.Render("  repaired: "+p), iw)...)
+			}
+		}
+		lines = append(lines, "")
+	}
+	if m.conv.Status == "composing" {
+		lines = append(lines, acc.Render("⠿ ")+muted.Render(cmpOr(m.conv.Phase, "composing")+"…"))
+	}
+	if m.panelErr != "" {
+		lines = append(lines, lipgloss.NewStyle().Foreground(t.Danger).Render(m.panelErr))
+	}
+	inputH := 5
+	room := h - 2 - inputH
+	if len(lines) > room {
+		lines = lines[len(lines)-room:]
+	}
+	for len(lines) < room {
+		lines = append(lines, "")
+	}
+	m.input.SetWidth(iw)
+	in := strings.Split(m.input.View(), "\n")
+	lines = append(lines, muted.Render(strings.Repeat("─", iw)))
+	lines = append(lines, in...)
+	lines = append(lines, muted.Render("enter send · /undo /redo /new · esc close"))
+	b := lipgloss.RoundedBorder()
+	col := t.Border
+	if m.input.Focused() {
+		col = t.Accent
+	}
+	st := lipgloss.NewStyle().Foreground(col)
+	out := []string{st.Render(b.TopLeft + strings.Repeat(b.Top, w-2) + b.TopRight)}
+	for i := 0; i < h-2; i++ {
+		l := ""
+		if i < len(lines) {
+			l = lines[i]
+		}
+		out = append(out, st.Render(b.Left)+" "+fitW(l, w-4)+" "+st.Render(b.Right))
+	}
+	return append(out, st.Render(b.BottomLeft+strings.Repeat(b.Bottom, w-2)+b.BottomRight))
+}
+
+func versionNote(t authtui.DesignTurn) string {
+	if t.Version > 0 {
+		return fmt.Sprintf(" · v%d, %s", t.Version, cmpOr(t.Scope, "workspace"))
+	}
+	return ""
+}
+
+func fitW(s string, w int) string {
+	if ansi.StringWidth(s) > w {
+		s = ansi.Truncate(s, w, "…")
+	}
+	return s + strings.Repeat(" ", max(w-ansi.StringWidth(s), 0))
+}
+
+func wrapW(s string, w int) []string {
+	var out []string
+	for _, p := range strings.Split(s, "\n") {
+		out = append(out, strings.Split(ansi.Wrap(p, max(w, 8), ""), "\n")...)
+	}
+	return out
+}
+
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+

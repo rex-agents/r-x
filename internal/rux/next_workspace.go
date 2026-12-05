@@ -775,6 +775,13 @@ func (s *server) handleWorkspaceGuest(w http.ResponseWriter, r *http.Request) {
 			io.WriteString(w, g.Guide)
 		case q.Get("history") != "":
 			writeJSONResp(w, 200, st.history())
+		case q.Get("design") != "":
+			c, ok := s.designStore().get(q.Get("design"))
+			if !ok {
+				http.Error(w, "no such conversation", 404)
+				return
+			}
+			writeJSONResp(w, 200, c)
 		default:
 			cur, err := st.state(0)
 			if err != nil {
@@ -808,13 +815,24 @@ func (s *server) handleWorkspaceGuest(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var req struct {
-			Op    string          `json:"op"`
-			V     int             `json:"v"`
-			Label string          `json:"label"`
-			Setup json.RawMessage `json:"setup"`
+			Op     string          `json:"op"`
+			V      int             `json:"v"`
+			Label  string          `json:"label"`
+			Setup  json.RawMessage `json:"setup"`
+			DryRun bool            `json:"dryRun"`
+			Design *designReq      `json:"design"`
 		}
 		if err := json.Unmarshal(body, &req); err != nil {
 			http.Error(w, "expected JSON", 400)
+			return
+		}
+		if req.Design != nil {
+			id, err := s.startDesign(*req.Design, cmpOr(s.personaName(), "your lead"))
+			if err != nil {
+				http.Error(w, err.Error(), 409)
+				return
+			}
+			writeJSONResp(w, 202, map[string]any{"conversation": id})
 			return
 		}
 		if req.Op != "" {
@@ -851,6 +869,10 @@ func (s *server) handleWorkspaceGuest(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(probs) > 0 {
 			writeJSONResp(w, 422, map[string]any{"problems": probs})
+			return
+		}
+		if req.DryRun {
+			writeJSONResp(w, 200, map[string]any{"ok": true, "dryRun": true})
 			return
 		}
 		doc, _ := json.Marshal(next)
