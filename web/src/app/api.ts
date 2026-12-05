@@ -261,7 +261,7 @@ export async function interruptThread(id: string) {
   await postJSON(`/api/threads/${encodeURIComponent(id)}/interrupt`, {});
 }
 
-export async function createThread(req: { prompt: string; project?: string; title?: string }): Promise<{ id?: string }> {
+export async function createThread(req: { prompt: string; project?: string; title?: string; model?: string }): Promise<{ id?: string }> {
   const r = await postJSON<{ id?: string }>("/api/threads", req);
   refreshThreads();
   return r;

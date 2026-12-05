@@ -166,6 +166,17 @@ export const BLOCKS = {
   Access: { group: "rux", props: z.object({}), description: "The access registry: the host and every thread's guest, with buttons to open a terminal or browse files in each." },
   WorkspaceHistory: { group: "rux", props: z.object({}), description: "The timeline of every change to this workspace setup (by you, the composer or your lead agent) with undo, redo and restore to any point." },
   LeadChat: { group: "rux", props: z.object({}), description: "The conversation with your lead agent, which can also reconfigure this workspace when you ask it to. Medium or large panel." },
+  AgentSession: {
+    group: "rux",
+    props: z.object({
+      agent: z.string().regex(/^(lead|new|project\/[^/\s]+|thread\/[^/\s]+)$/).describe('Who to talk to: "lead", "project/NAME" (that project\'s manager), "thread/ID", or "new" (starts a thread with the first message)'),
+      prompt: z.string().max(4000).optional().describe('For "new": the first message, prefilled in the composer'),
+      model: z.string().max(80).optional().describe('For "new": the model to start it with'),
+      project: z.string().max(80).optional().describe('For "new": the project (id) to start it in'),
+      widgets: z.union([z.boolean(), z.string().max(400)]).optional().describe("true, or the blocks to use: the agent is told it may answer with json-render widgets, drawn inline"),
+    }),
+    description: "A full agent session (Claude Code style): the conversation with one agent and a composer. The main panel of an agent app; pair it with side panels (ThreadList, ThreadInfo, files). Fills its panel; give it the biggest area.",
+  },
   Chart: {
     group: "content",
     props: z.object({
