@@ -28,9 +28,6 @@ func init() {
 
 	// Not in the terminal yet: a card that says what the block is and where it lives.
 	for name, note := range map[string]string{
-		"FileExplorer": "Files: open in /next",
-		"CodeEditor":   "Code editor: open in /next",
-		"Terminal":     "Terminal: open in /next, or rux agent --native",
 		"Access":       "Access registry: open in /next",
 		"BlockGallery": "Block gallery: open in /next",
 	} {
