@@ -11,7 +11,7 @@
 /* @lead */
 .md-mention {
   display: inline-flex; align-items: center; gap: 5px; padding: 0 7px; border-radius: 6px; vertical-align: 1px;
-  background: var(--agent-soft); color: var(--agent-text); font-family: var(--font-mono); font-size: .8em; line-height: 1.6;
+  background: var(--agent-soft); color: var(--agent); font-family: var(--font-mono); font-size: .8em; line-height: 1.6;
 }
 .md-mention-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--agent); flex: none; }
 

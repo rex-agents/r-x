@@ -12,7 +12,7 @@ function themeFrom(el: HTMLElement) {
   // The terminal sits on the chrome tone (Code's graphite #131417), its ANSI colours the theme's
   // roles and syntax palette: green is the agents' mint, magenta the keyword purple.
   const bg = v("--chrome-bg", v("--bg", "#0f1115")), text = v("--text", "#e8eaf0"), muted = v("--muted", "#a1a7b3");
-  const red = v("--danger", "#ff7a7a"), green = v("--agent-text", v("--success", "#5fd08a")), yellow = v("--syn-string", v("--warning", "#f0b955"));
+  const red = v("--danger", "#ff7a7a"), green = v("--agent", v("--success", "#5fd08a")), yellow = v("--syn-string", v("--warning", "#f0b955"));
   const blue = v("--accent", "#7aa2ff"), cyan = v("--syn-tag", v("--info", "#6cc4ff")), magenta = v("--syn-keyword", v("--series-6", "#c792ea"));
   return {
     background: bg, foreground: text, cursor: blue, cursorAccent: bg, selectionBackground: v("--accent-soft", "#7aa2ff44"),

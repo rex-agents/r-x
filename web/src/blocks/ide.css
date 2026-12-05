@@ -29,7 +29,7 @@
 .ide-owner { display: flex; align-items: center; gap: 16px; min-height: 34px; padding: 0 8px 0 14px; border-bottom: var(--bw, 1px) solid var(--border); flex: none; min-width: 0; font-size: 12px; color: var(--chrome-text, var(--text)); }
 .ide-owner-title { font-weight: 600; white-space: nowrap; }
 .ide-owner-who { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono); color: var(--muted); white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.ide-owner-who[data-agent] { color: var(--agent-text); }
+.ide-owner-who[data-agent] { color: var(--agent); }
 .ide-owner-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
 .ide-owner-who[data-agent] .ide-owner-dot { background: var(--agent); }
 .ide-owner-who:not([data-live]) .ide-owner-dot { opacity: .45; }
@@ -39,11 +39,11 @@
 /* the run log: the terminal's metrics, structured */
 .ide-run-body { flex: 1; min-height: 0; overflow: auto; padding: 10px 16px 14px; font-family: var(--font-mono); font-size: 12.5px; line-height: 20px; color: color-mix(in oklab, var(--text) 85%, var(--muted)); }
 .ide-run-cmd { white-space: pre-wrap; overflow-wrap: anywhere; }
-.ide-run-who { color: var(--agent-text); }
+.ide-run-who { color: var(--agent); }
 .ide-run-muted { color: var(--muted); }
 .ide-run-steps { list-style: none; margin: 0; padding: 0; }
 .ide-run-steps li { display: flex; align-items: baseline; gap: 8px; }
-.ide-run-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 12px; color: var(--agent-text); align-self: center; }
+.ide-run-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 12px; color: var(--agent); align-self: center; }
 .ide-run-steps li[data-status="failed"] .ide-run-mark { color: var(--danger); }
 
 /* editor: a quiet reload when there's no bar (the bar shows only for a status, unsaved or read-only) */

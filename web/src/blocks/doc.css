@@ -4,7 +4,7 @@
 
 .doc {
   --doc-soft: color-mix(in oklab, var(--text) 80%, var(--muted));
-  position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; container-type: inline-size;
+  position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; container-type: inline-size; background: var(--bg);
 }
 .doc-error { margin: 8px; padding: 8px 10px; border-radius: var(--radius-sm); color: var(--danger); background: var(--danger-soft); font-size: var(--step--1); overflow-wrap: anywhere; }
 .doc-empty { align-items: center; justify-content: center; gap: 10px; color: var(--muted); padding: 24px; text-align: center; font-size: var(--step--1); }
@@ -45,7 +45,7 @@
 .doc-title { margin: 0 0 14px; font-family: var(--font-display); font-size: clamp(32px, 6cqi, 48px); font-weight: var(--weight-heading, 600); letter-spacing: -.015em; line-height: 1.05; color: var(--text); text-transform: none; }
 .doc-byline { display: flex; align-items: center; gap: 0 8px; flex-wrap: wrap; margin: 0; font-size: 13px; color: var(--muted); line-height: 1.9; }
 .doc-maint { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px 0 4px; border-radius: var(--radius-pill, 999px); border: var(--bw, 1px) solid var(--border); color: var(--text); }
-.doc-thread { font-family: var(--font-mono); color: var(--agent-text); }
+.doc-thread { font-family: var(--font-mono); color: var(--agent); }
 .doc-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
 .doc-chips .source-chip { height: 21px; font-size: 11px; color: var(--muted); }
 .doc-reload { display: inline-grid; place-items: center; width: 24px; height: 21px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; opacity: .6; }
@@ -79,7 +79,7 @@
 .doc-tag { padding: 1px 8px; border-radius: var(--radius-pill, 999px); background: color-mix(in oklab, var(--link, var(--accent)) 14%, transparent); color: var(--link, var(--accent)); }
 .doc-props-project { display: inline-flex; align-items: center; gap: 6px; }
 .doc-link { color: var(--link, var(--accent)); }
-.doc-props-agents { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0 4px; }
+.doc-props-agents { display: inline; }
 .doc-agent-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--agent); flex: none; margin-right: 2px; }
 .doc-props .source-chip { height: 21px; font-size: 11px; color: var(--muted); }
 
@@ -119,13 +119,13 @@
 @media (pointer: coarse) { .doc-editor, .doc-blk-input { font-size: max(16px, 1em); } } /* no zoom-on-focus on iOS */
 
 /* the ghost-text completion and its hint */
-.doc-ghost { color: color-mix(in oklab, var(--agent-text) 58%, transparent); }
+.doc-ghost { color: color-mix(in oklab, var(--agent) 58%, transparent); }
 .doc-caret { display: inline-block; width: 2px; height: 1.1em; margin-left: 1px; vertical-align: -3px; background: var(--agent); }
 .doc-ghost-hint { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 10px; font-family: var(--font-sans); font-size: 13px; color: var(--muted); }
 .doc-ghost-hint b { color: var(--text); font-weight: 600; }
 .doc-ghost-hint .doc-agent-dot { box-shadow: var(--agent-glow); }
 .doc-key { font: 12px var(--font-mono); padding: 1px 7px; border-radius: 6px; border: var(--bw, 1px) solid var(--border); background: transparent; color: var(--text); cursor: pointer; }
-.doc-key[data-agent] { border-color: var(--agent-ring); color: var(--agent-text); }
+.doc-key[data-agent] { border-color: var(--agent-ring); color: var(--agent); }
 .doc-key:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 /* the save state, bottom right: quiet until there's something to say */
