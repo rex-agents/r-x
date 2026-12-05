@@ -9,6 +9,7 @@ import { composeWithAgent } from "../app/api";
 import { FONTS } from "../ds/fonts";
 import { ICON_NAMES } from "../ds/icons";
 import { BLOCKS, describeCatalog } from "../render/catalog";
+import { NOT_ON_TV, TV_BLOCK_NAMES } from "../render/catalogTv";
 import { DEVICES, layoutPanels, setupSchema, STARTERS, type LayoutNode, type Scope, type Setup, type Variant } from "./setup";
 
 export function systemPrompt(): string {
@@ -37,7 +38,8 @@ The app knows which kind of screen it's on: "phone" (narrow, touch), "tablet" (t
 - "layout": that screen's own arrangement. It may use the workspace's panels and the variant's extra "panels"; only the panels it names show on that screen. Without it, the base layout is used (plus variant panels as tabs).
 - "panels": extra panels for that screen, or replacements for base panels with the same id (e.g. a compact ThreadList on phones).
 - "theme": tweaks on top of the workspace's theme for that screen only (e.g. bigger type and comfortable density on tv; tighter density on desktop).
-Good adaptations: phones show 2-4 essential panels as a tab bar in layout order (Chat first, a compact list second); tablets use 2 columns; TVs show a few large, glanceable panels (AgentMap, Pulse, HostCharts, Fleet) with type size 20 and no dense lists or editors; desktops can be dense. TVs already get bigger type by default.
+Good adaptations: phones show 2-4 essential panels as a tab bar in layout order (Chat first, a compact list second); tablets use 2 columns; desktops can be dense. TVs already get bigger type by default.
+DESIGNING FOR TV (when the person mentions a TV, a big screen across the room, a wall display or a remote): give the workspace an "adapt": { "tv": { "layout": "tv", "panels": { "tv": { "title": ..., "icon": ..., "spec": <root TVScreen> } } } }. A TV design that is ONE panel whose root is a TVScreen fills the TV with no app chrome and is driven by the remote (arrow keys move focus between items, Select activates, Back returns to the tab bar). Build it only from the TV BLOCKS: a TVTabBar of 2-5 tabs at the top; per tab a TVSection (columns 1) stacking rows: a TVSection with columns 3-4 of TVStatTiles (live where possible), TVShelf rows of cards (source "threads" for live agents), a TVSection with 2 TVCharts, a TVList, a TVButtonRow or TVAlert; a TVHero to open a tab. Keep it glanceable: big numbers, few words, 3-5 rows per tab. Never use TV blocks outside adapt.tv (they're dropped), and never put text fields, toggles, sliders, steppers, pickers, menus, Chat, editors or terminals in a TVScreen.
 
 LAYOUT (tiling, like an IDE; people can drag, split, float and pop out panels afterwards):
 LayoutNode is one of:
@@ -82,6 +84,7 @@ GOOD UX RULES (follow them; they make the result feel designed):
 10. For coding, an IDE workspace: FileExplorer (narrow, left), CodeEditor (largest), Terminal below the editor; a Chat tab nearby. Access is the place to open terminals or files for any host or agent.
 11. LeadChat is the person's lead agent, which can also change this workspace on request: a good tab beside Fleet or Pulse. WorkspaceHistory (the timeline of changes) fits a Studio or settings workspace.
 12. For browse-and-inspect flows (pick from a list, read it, inspect details) a SplitView is the native-feeling choice: make it the root of one panel with SplitPane children (sidebar ThreadList, content Chat, inspector ThreadInfo), short pane titles, a few header actions, and tabs where a pane has distinct views. It collapses to a phone-style stack on narrow screens by itself.
+13. TV blocks (TVScreen, TVShelf, TVCard...) are for TV designs (adapt.tv) only; on phones, tablets and desktops use the other blocks.
 
 EXAMPLE workspace (one of several valid styles):
 ${example}`;
@@ -95,6 +98,21 @@ function extractJSON(text: string): unknown {
   const a = body.indexOf("{"), b = body.lastIndexOf("}");
   if (a < 0 || b <= a) throw new Error("The agent didn't return JSON.");
   return JSON.parse(body.slice(a, b + 1));
+}
+
+/**
+ * TV blocks belong only in TV designs, and dense controls never sit in a TVScreen: drop what's
+ * misplaced (repairSpec then prunes dangling children), recording each.
+ */
+export function dropMisplacedTv(spec: Spec, where: string, tv: boolean, problems: string[]): Spec {
+  const tvRoot = spec.elements?.[spec.root]?.type === "TVScreen";
+  const elements: Spec["elements"] = {};
+  for (const [k, el] of Object.entries(spec.elements ?? {})) {
+    if (!tv && (TV_BLOCK_NAMES as readonly string[]).includes(el.type)) { problems.push(`${where}: ${el.type} is a TV block; it only belongs in adapt.tv, so it was removed`); continue; }
+    if (tv && tvRoot && (NOT_ON_TV as readonly string[]).includes(el.type)) { problems.push(`${where}: ${el.type} is too dense for a TV screen; removed it`); continue; }
+    elements[k] = el;
+  }
+  return { ...spec, elements };
 }
 
 /** Drop unknown blocks and invalid props from a spec, recording what was removed. */
@@ -152,7 +170,8 @@ export function parseSetup(text: string): ComposeResult {
   for (const w of parsed.data.workspaces) {
     const panels: Setup["workspaces"][number]["panels"] = {};
     for (const [pid, p] of Object.entries(w.panels)) {
-      const s = repairSpec(p.spec as Spec, `${w.name} › ${p.title}`, problems);
+      const where = `${w.name} › ${p.title}`;
+      const s = repairSpec(dropMisplacedTv(p.spec as Spec, where, false, problems), where, problems);
       if (s) panels[pid] = { title: p.title, icon: p.icon, spec: s };
     }
     const have = new Set(Object.keys(panels));
@@ -163,7 +182,8 @@ export function parseSetup(text: string): ComposeResult {
       if (!v) continue;
       const vp: NonNullable<Variant["panels"]> = {};
       for (const [pid, p] of Object.entries(v.panels ?? {})) {
-        const sp = repairSpec(p.spec as Spec, `${w.name} › ${d} › ${p.title}`, problems);
+        const where = `${w.name} › ${d} › ${p.title}`;
+        const sp = repairSpec(dropMisplacedTv(p.spec as Spec, where, d === "tv", problems), where, problems);
         if (sp) vp[pid] = { title: p.title, icon: p.icon, spec: sp };
       }
       const vhave = new Set([...have, ...Object.keys(vp)]);
