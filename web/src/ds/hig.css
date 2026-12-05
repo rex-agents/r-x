@@ -46,7 +46,7 @@
 @keyframes hig-dissolve { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .ds-popover, .ds-modal, .hig-modal, .hig-alert, .hig-popover, .hig-action-sheet, .panel-body[data-reveal] { animation: hig-dissolve 150ms ease-out !important; }
-  .chat-steps[data-live] .chat-steps-head .names, .chat-empty-mark, .live-chip[data-on] .live-orb, .assembling span, .skeleton span, .map-card[data-working]::before { animation: none !important; }
+  .chat-steps[data-live] .chat-steps-head .names, .chat-empty-mark, .live-chip[data-on] .live-orb, .skeleton span, .map-card[data-working]::before { animation: none !important; }
   .hig-swipe-row, .hig-sheet-body, .hig-tabbar-item, .hig-row { transition-property: opacity, background-color, color !important; }
   .hig-pages { scroll-behavior: auto; }
 }
@@ -490,3 +490,45 @@
 @media (prefers-reduced-motion: reduce) {
   [data-size-class="tv"] :is(.hig-row, .hig-tile, .hig-tabbar-item, .ds-button):is([data-focus-visible], :focus-visible) { transform: none; }
 }
+
+/* ---------- Slots: a workspace's own parts (render/slots.tsx) ----------
+   Only drawn when a workspace fills the slot, so nothing here touches the defaults. */
+.hig-slot-trigger { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: default; border-radius: var(--radius-sm); outline: none; }
+.hig-slot-trigger[data-focus-visible] { box-shadow: var(--focus-ring); }
+.hig-tabbar-host { display: flex; flex-direction: column; flex: none; min-height: 0; }
+.hig-tabview[data-layout="sidebar"] .hig-tabbar-host { width: 220px; border-right: 1px solid var(--separator); background: var(--material, var(--surface-2)); }
+.hig-tabview[data-layout="sidebar"] .hig-tabbar-host .hig-tabbar { flex: 1; width: auto; border-right: 0; background: none; }
+.hig-tabbar-header { padding: 12px 14px 4px; }
+.hig-tabbar-footer { padding: 8px 14px 12px; border-top: 1px solid var(--separator); }
+.hig-navstack-header { padding: 0 var(--margin) 10px; }
+.hig-sheet-actions { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.hig-sheet-header:has(.hig-sheet-actions) .hig-sheet-title { flex: 1; }
+.hig-sheet-footer { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px var(--margin); border-top: 1px solid var(--separator); }
+.hig-alert-actions[data-own] { gap: 8px; padding: 12px 16px 16px; justify-content: flex-end; flex-wrap: wrap; }
+.hig-alert-footer { padding: 0 16px 14px; }
+.hig-action-own { display: flex; flex-direction: column; gap: 6px; padding: 10px; }
+.hig-action-footer { display: flex; justify-content: center; gap: 8px; padding: 8px; }
+.hig-context-own { padding: 6px; outline: none; display: flex; flex-direction: column; gap: 2px; }
+.hig-section-header[data-own] { text-transform: none; letter-spacing: normal; }
+.hig-row-lead { flex: none; display: inline-flex; align-items: center; }
+.hig-tile[data-own] { gap: 6px; }
+.hig-collection-empty { grid-column: 1 / -1; padding: 24px 0; text-align: center; color: var(--label-secondary); }
+.hig-disclosure-heading[data-trailing] { display: flex; align-items: center; gap: 8px; }
+.hig-disclosure-heading[data-trailing] .hig-disclosure-trigger { flex: 1; width: auto; min-width: 0; }
+.hig-disclosure-trailing { flex: none; display: flex; align-items: center; gap: 4px; }
+/* The core blocks' parts (ds/components.tsx, blocks/content.tsx). */
+.ds-card-head { display: flex; align-items: center; gap: calc(var(--u) * 2); margin-bottom: calc(var(--u) * 3); min-width: 0; }
+.ds-card-title { flex: 1; min-width: 0; }
+.ds-card-actions { flex: none; display: flex; align-items: center; gap: var(--u); }
+.ds-card-foot { margin-top: calc(var(--u) * 3); padding-top: calc(var(--u) * 3); border-top: var(--bw) solid var(--border); display: flex; align-items: center; gap: calc(var(--u) * 2); }
+.ds-tabs-head { display: flex; align-items: center; gap: calc(var(--u) * 2); border-bottom: var(--bw) solid var(--border); }
+.ds-tabs-head .ds-tablist { flex: 1; min-width: 0; border-bottom: 0; }
+.ds-tabs-trailing { flex: none; display: flex; align-items: center; gap: var(--u); padding-right: var(--u); }
+.ds-metric-top { display: flex; align-items: center; gap: calc(var(--u) * 2); min-width: 0; }
+.ds-metric-accessory { margin-left: auto; display: flex; align-items: center; }
+.ds-metric-foot { display: flex; align-items: center; gap: var(--u); flex-wrap: wrap; }
+.callout[data-leading] { flex-direction: row; align-items: flex-start; gap: calc(var(--u) * 3); }
+.callout-leading { flex: none; display: flex; align-items: center; }
+.callout-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.callout-actions { display: flex; flex-wrap: wrap; gap: var(--u); margin-top: 4px; }
+.kv-rows { display: grid; gap: calc(var(--u) * 2); min-width: 0; }

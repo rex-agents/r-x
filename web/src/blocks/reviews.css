@@ -1,0 +1,50 @@
+/* The review queue (reviews.tsx) in a conversation. Theme tokens only, like threadui.css. */
+
+.rv { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(var(--u) * 2.5); min-width: 0; overflow-wrap: anywhere; }
+.rv p { margin: 0; }
+.rv-head { display: flex; align-items: center; gap: calc(var(--u) * 2); min-width: 0; }
+.rv-head svg { width: 15px; height: 15px; flex: none; color: var(--muted); }
+.rv-head b { font-weight: 600; }
+.rv-head .rv-faint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-faint { color: var(--muted); font-size: var(--step--1); }
+.rv-err { color: var(--danger); font-size: var(--step--1); }
+.rv-warn { color: var(--warning); font-size: var(--step--1); }
+
+.rv-review { display: grid; gap: calc(var(--u) * 2); padding: calc(var(--u) * 3); border: var(--bw) solid var(--border); border-radius: var(--radius); background: var(--bg); min-width: 0; }
+.rv-review[data-stopped] { opacity: .7; }
+.rv-rh { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--u) * 2); }
+.rv-rt { display: grid; gap: 2px; flex: 1 1 180px; min-width: 0; }
+.rv-acts, .rv-nacts, .rv-row { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--u) * 1.5); }
+.rv-row > .ds-field { flex: 1 1 140px; min-width: 0; }
+.rv-open { text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+.rv-open svg { width: 13px; height: 13px; }
+.rv-share { display: grid; gap: calc(var(--u) * 2); padding: calc(var(--u) * 2.5); border-radius: var(--radius-sm); background: var(--surface); }
+.rv-url { flex: 1 1 220px; min-width: 0; font-family: var(--font-mono); font-size: var(--step--1); }
+.rv-links { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 1.5); }
+.rv-link { display: inline-flex; align-items: center; gap: 6px; padding: 0 2px 0 10px; border: var(--bw) solid var(--border); border-radius: 999px; font-size: var(--step--1); }
+.rv-link small { color: var(--muted); }
+
+.rv-qh { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 2); margin-top: calc(var(--u) * 1); }
+.rv-group { display: grid; gap: calc(var(--u) * 2); }
+.rv-round { font-size: var(--step--1); color: var(--muted); font-weight: 600; letter-spacing: .02em; }
+
+.rv-note { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: calc(var(--u) * 2.5); align-items: start; padding: calc(var(--u) * 2.5); border: var(--bw) solid var(--border); border-radius: var(--radius); min-width: 0; }
+.rv-note:not([data-open]) { opacity: .72; }
+@media (max-width: 560px) { .rv-note { grid-template-columns: auto minmax(0, 1fr); } .rv-nacts { grid-column: 2; } }
+.rv-body { display: grid; gap: 4px; min-width: 0; }
+.rv-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--step--1); }
+.rv-text { white-space: pre-wrap; }
+.rv-where { color: var(--muted); font-size: var(--step--1); font-family: var(--font-mono); overflow-wrap: anywhere; }
+.rv-react { color: var(--accent); }
+.rv-shot { margin-top: 4px; max-width: min(100%, 420px); }
+.rv-shot img { display: block; max-width: 100%; max-height: 260px; border-radius: var(--radius-sm); border: var(--bw) solid var(--border); }
+
+.rv-pick { display: inline-flex; cursor: pointer; padding-top: 2px; }
+.rv-pick .mk { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--border-strong, var(--muted)); display: grid; place-items: center; background: var(--bg); }
+.rv-pick .mk[data-on] { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
+.rv-pick .mk svg { width: 12px; height: 12px; }
+.rv-pick[data-focus-visible] .mk { box-shadow: var(--focus-ring); }
+
+.rv-send { display: grid; gap: calc(var(--u) * 2); padding-top: calc(var(--u) * 2); border-top: var(--bw) solid var(--border); }
+.rv-send > .ds-button { justify-self: end; }
+.rv-shot.zoom-img { justify-self: start; width: fit-content; }

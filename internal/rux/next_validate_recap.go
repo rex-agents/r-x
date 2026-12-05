@@ -9,6 +9,10 @@ import (
 	"sort"
 )
 
+func init() {
+	registerBlockCheck("recap", func(s blockScope) []string { return checkRecapBlocks(s.Where, s.Elements) })
+}
+
 func checkRecapBlocks(where string, els map[string]specElement) []string {
 	var probs []string
 	keys := make([]string, 0, len(els))

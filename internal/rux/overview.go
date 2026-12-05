@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
 	"os/exec"
 	"sort"
 	"strconv"
@@ -138,16 +137,17 @@ func tailscaleBin() string {
 	return "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
 }
 
-func (s *server) hostInfo() ovHost { return hostInfo() }
+// hostInfo is this machine's, under the authority's name (its host's, or its name in the pack),
+// which is what the apps call it.
+func (s *server) hostInfo() ovHost {
+	h := hostInfo()
+	h.Name = s.authName()
+	return h
+}
 
 // hostInfo reads this machine's name, CPUs, memory and load.
 func hostInfo() ovHost {
-	h := ovHost{}
-	if b, err := exec.Command("scutil", "--get", "LocalHostName").Output(); err == nil {
-		h.Name = strings.TrimSpace(string(b))
-	} else {
-		h.Name, _ = os.Hostname()
-	}
+	h := ovHost{Name: hostName()}
 	if b, err := exec.Command("sysctl", "-n", "hw.ncpu", "hw.memsize", "vm.loadavg").Output(); err == nil {
 		lines := strings.Split(strings.TrimSpace(string(b)), "\n")
 		if len(lines) >= 3 {

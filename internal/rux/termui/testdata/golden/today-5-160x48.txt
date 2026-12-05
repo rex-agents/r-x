@@ -2,19 +2,19 @@
 │ Theme presets                                                                ││ ● v2 A review workspace                                           claude 30m │
 │ enter applies one to every workspace · ctrl+e for anything finer             ││   v1 Today                                                            you 2h │
 │                                                                              ││                                                                              │
-│ ▸ Hyperlegible dark                                               ██████████ ││                                                                              │
+│ ▸ Cinema dark                                                     ██████████ ││                                                                              │
+│   Daylight light                                                  ██████████ ││                                                                              │
+│   Dusk light                                                      ██████████ ││                                                                              │
+│   Ember dark                                                      ██████████ ││                                                                              │
+│   Graphite dark                                                   ██████████ ││                                                                              │
+│   Ink dark                                                        ██████████ ││                                                                              │
+│   Hyperlegible dark                                               ██████████ ││                                                                              │
 │   Midnight dark                                                   ██████████ ││                                                                              │
 │   Paper light                                                     ██████████ ││                                                                              │
+│   Parchment light                                                 ██████████ ││                                                                              │
 │   Soft light                                                      ██████████ ││                                                                              │
 │   Terminal dark                                                   ██████████ ││                                                                              │
-│                                                                              ││                                                                              │
-│                                                                              ││                                                                              │
-│                                                                              ││                                                                              │
-│                                                                              ││                                                                              │
-│                                                                              ││                                                                              │
-│                                                                              ││                                                                              │
-│                                                                              ││                                                                              │
-│                                                                              ││                                                                              │
+│   Void dark                                                       ██████████ ││                                                                              │
 │                                                                              ││                                                                              │
 │                                                                              ││                                                                              │
 │                                                                              ││                                                                              │

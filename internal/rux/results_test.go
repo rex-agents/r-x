@@ -332,7 +332,7 @@ func TestDecisionFlow(t *testing.T) {
 		t.Errorf("summary: %+v", sum.Decision)
 	}
 	m := task.view()
-	if n := pushNoteFor(&m, evJSON(lastEventOf(t, task, "rux_decision")), "", ""); n == nil || n.Kind != authapi.PushInput || n.URL != "#/t/T" || !strings.Contains(n.Body, "Which implementation") {
+	if n := pushNoteFor(&m, evJSON(lastEventOf(t, task, "rux_decision")), "", ""); n == nil || n.Kind != authapi.PushInput || n.URL != "/next/?thread=T" || !strings.Contains(n.Body, "Which implementation") {
 		t.Errorf("note: %+v", n)
 	}
 	// A wrong id, or an option it doesn't have, doesn't answer it, and leaves it waiting.
@@ -690,4 +690,13 @@ func TestTimelineDecision(t *testing.T) {
 func evJSON(v any) json.RawMessage {
 	b, _ := json.Marshal(v)
 	return b
+}
+
+func lastOutboxText(th *thread) string {
+	th.mu.Lock()
+	defer th.mu.Unlock()
+	if len(th.outbox) == 0 {
+		return ""
+	}
+	return th.outbox[len(th.outbox)-1].Msg.Text
 }

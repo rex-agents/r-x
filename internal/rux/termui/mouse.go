@@ -75,6 +75,11 @@ func (c *Ctx) Click(id string, x, y int) (bool, []Action) {
 			return false, nil
 		}
 		c.Focus = rest
+		if c.doubleClicked(id) {
+			if ok, acts := c.gesture(n, "doubleClick", "mouse"); ok {
+				return ok, c.apply(acts)
+			}
+		}
 		if per := c.Local[rest+":per"]; per > 0 {
 			row := y - c.Local[rest+":head"]
 			if row < 0 {
@@ -223,7 +228,7 @@ func ResizeLayout(ws *wsspec.Workspace, device, path string, sizes []float64) bo
 	return true
 }
 
-// PaintLines fills each line's background with the theme's, w wide (rux tui-next --paint).
+// PaintLines fills each line's background with the theme's, w wide (rux tui --paint).
 func (c *Ctx) PaintLines(lines []string, w int) []string {
 	probe := lipgloss.NewStyle().Background(c.Theme.Background).Render("\x00")
 	on, _, _ := strings.Cut(probe, "\x00")

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/rex-agents/r-x/internal/rux/uispec"
+	"github.com/rex-agents/r-x/internal/rux/wsdata"
 )
 
 func init() {
@@ -47,10 +49,10 @@ func init() {
 	register("Slider", block{render: renderProgress, degraded: "Progress"})
 	register("Stepper", block{render: renderProgress, degraded: "Progress"})
 	register("DatePicker", block{render: renderField, degraded: "TextField"})
-	register("MenuButton", block{render: renderButton, focus: true, key: keyPress, degraded: "Button"})
-	register("Alert", block{render: renderButton, focus: true, key: keyPress, degraded: "Button"})
-	register("ConfirmationDialog", block{render: renderButton, focus: true, key: keyPress, degraded: "Button"})
-	register("Collection", block{render: renderGrid, degraded: "Grid"})
+	register("MenuButton", block{render: renderTrigger, focus: true, key: keyPress, degraded: "Button"})
+	register("Alert", block{render: renderTrigger, focus: true, key: keyPress, degraded: "Button"})
+	register("ConfirmationDialog", block{render: renderTrigger, focus: true, key: keyPress, degraded: "Button"})
+	register("Collection", block{render: renderCollection, key: keyCollection, degraded: "Grid"})
 }
 
 var (
@@ -119,8 +121,11 @@ func renderText(c *Ctx, n *node, w, h int) []string {
 	if t := str(n.p, "tone"); t != "" && t != "default" {
 		st = st.Foreground(c.Theme.Tone(t))
 	}
-	if str(n.p, "size") == "lg" {
+	if str(n.p, "size") == "lg" || str(n.p, "weight") == "bold" {
 		st = st.Bold(true)
+	}
+	if boolp(n.p, "truncate") {
+		return []string{fit(c.inline(str(n.p, "text"), st), w)}
 	}
 	return wrap(c.inline(str(n.p, "text"), st), w)
 }
@@ -143,7 +148,13 @@ func renderMetric(c *Ctx, n *node, w, h int) []string {
 		st = st.Foreground(c.Theme.Tone(t))
 	}
 	line := st.Render(val)
-	if d := str(n.p, "delta"); d != "" {
+	// The workspace's parts: leading and accessory around the number, title in the label's place,
+	// footer in the delta's and the trend's.
+	if l, ok := c.slotInline(n, "leading", w/3); ok {
+		line = l + " " + line
+	}
+	foot, hasFoot := c.slot(n, "footer", w, max(h-2, 1))
+	if d := str(n.p, "delta"); d != "" && !hasFoot {
 		col := c.Theme.Muted
 		if strings.HasPrefix(d, "+") {
 			col = c.Theme.Success
@@ -152,18 +163,55 @@ func renderMetric(c *Ctx, n *node, w, h int) []string {
 		}
 		line += " " + c.fg(col).Render(d)
 	}
-	return []string{c.muted(str(n.p, "label")), line}
+	if a, ok := c.slotInline(n, "accessory", w/3); ok {
+		line = spread(line, a, w)
+	}
+	title, ok := c.slotInline(n, "title", w)
+	if !ok {
+		title = c.muted(str(n.p, "label"))
+	}
+	out := []string{title, line}
+	if hasFoot {
+		return append(out, foot...)
+	}
+	// trend: a sparkline under the number (a source's history).
+	var trend []float64
+	for _, v := range asList(n.p["trend"]) {
+		if f, ok := v.(float64); ok {
+			trend = append(trend, f)
+		}
+	}
+	if len(trend) >= 2 {
+		out = append(out, c.spark(trend, max(w, 8)))
+	}
+	return out
 }
 
 func renderCallout(c *Ctx, n *node, w, h int) []string {
 	col := c.Theme.Tone(cmpOr(str(n.p, "tone"), "info"))
 	bar := c.fg(col).Render("▌ ")
 	var out []string
-	if t := str(n.p, "title"); t != "" {
-		out = append(out, bar+lipgloss.NewStyle().Bold(true).Foreground(col).Render(t))
+	// The workspace's parts: leading before the title, title, body for the text, actions under it.
+	lead, hasLead := c.slotInline(n, "leading", (w-2)/3)
+	title, ok := c.slotInline(n, "title", max(w-2-ansi.StringWidth(lead)-1, 1))
+	if !ok && str(n.p, "title") != "" {
+		title = lipgloss.NewStyle().Bold(true).Foreground(col).Render(str(n.p, "title"))
 	}
-	for _, l := range wrap(c.inline(str(n.p, "text"), lipgloss.NewStyle()), w-2) {
+	if hasLead {
+		title = strings.TrimSpace(lead + " " + title)
+	}
+	if title != "" {
+		out = append(out, bar+title)
+	}
+	body, ok := c.slot(n, "body", w-2, max(h-len(out), 1))
+	if !ok {
+		body = wrap(c.inline(str(n.p, "text"), lipgloss.NewStyle()), w-2)
+	}
+	for _, l := range body {
 		out = append(out, bar+l)
+	}
+	if a, ok := c.slotInline(n, "actions", w-2); ok {
+		out = append(out, bar+a)
 	}
 	return out
 }
@@ -178,9 +226,14 @@ func renderKeyValue(c *Ctx, n *node, w, h int) []string {
 	}
 	lw = min(lw, w/2)
 	var out []string
-	for _, it := range items {
+	for i, it := range items {
 		m, ok := it.(map[string]any)
 		if !ok {
+			continue
+		}
+		// An item template draws the pair its own way, $item = {label, value}.
+		if l, ok := c.template(n, "item", map[string]any{"label": cmpOr(str(m, "label"), str(m, "key")), "value": m["value"]}, i, w, max(h-len(out), 1)); ok {
+			out = append(out, l...)
 			continue
 		}
 		out = append(out, c.muted(fit(cmpOr(str(m, "label"), str(m, "key")), lw))+"  "+uispec.Str(m["value"]))
@@ -281,12 +334,24 @@ func renderProgress(c *Ctx, n *node, w, h int) []string {
 }
 
 func renderListRow(c *Ctx, n *node, w, h int) []string {
-	title := str(n.p, "title")
-	if ic := str(n.p, "icon"); ic != "" {
+	// The workspace's parts: leading (the icon's place), title, subtitle, trailing (the value's),
+	// accessory (the chevron's) and actions (the swipe actions, shown while it has focus).
+	title, ok := c.slotInline(n, "title", w*2/3)
+	if !ok {
+		title = str(n.p, "title")
+	}
+	if lead, ok := c.slotInline(n, "leading", w/4); ok {
+		title = lead + " " + title
+	} else if ic := str(n.p, "icon"); ic != "" {
 		title = Icon(ic) + " " + title
 	}
-	trail := cmpOr(str(n.p, "value"), str(n.p, "trailing"))
-	if str(n.p, "accessory") == "chevron" || n.el.On["press"] != nil {
+	trail, ok := c.slotInline(n, "trailing", w/3)
+	if !ok {
+		trail = cmpOr(str(n.p, "value"), str(n.p, "trailing"))
+	}
+	if acc, ok := c.slotInline(n, "accessory", w/4); ok {
+		trail = strings.TrimSpace(trail + " " + acc)
+	} else if str(n.p, "accessory") == "chevron" || n.el.On["press"] != nil {
 		trail = strings.TrimSpace(trail + " ›")
 	}
 	left := title
@@ -297,8 +362,17 @@ func renderListRow(c *Ctx, n *node, w, h int) []string {
 	}
 	gap := w - ansi.StringWidth(left) - ansi.StringWidth(trail)
 	out := []string{left + strings.Repeat(" ", max(gap, 1)) + c.muted(trail)}
-	if s := str(n.p, "subtitle"); s != "" {
+	if s, ok := c.slot(n, "subtitle", w-2, max(h-1, 1)); ok {
+		for _, l := range s {
+			out = append(out, "  "+l)
+		}
+	} else if s := str(n.p, "subtitle"); s != "" {
 		out = append(out, "  "+c.muted(s))
+	}
+	if c.Focus == n.id {
+		if a, ok := c.slotInline(n, "actions", w-2); ok {
+			out = append(out, "  "+a)
+		}
 	}
 	return out
 }
@@ -336,8 +410,8 @@ func (c *Ctx) Typing() bool {
 	switch c.FocusedType() {
 	case "TextField", "SearchField":
 		return true
-	case "Chat":
-		return c.ChatThread() != "" // an empty Chat has no composer
+	case "Chat", "Conversation":
+		return c.ChatThread() != "" // an empty one has no composer
 	case "AgentSession", "LeadChat", "NewThread":
 		return true // its chat's composer, or its own
 	}
@@ -401,9 +475,18 @@ func choiceValue(n *node, i int) any {
 		if v, ok := m["value"]; ok {
 			return v
 		}
+		// A HIG option ({id, label}) is chosen by its id, as on the web.
+		if v, ok := m["id"]; ok {
+			return v
+		}
 		return m["label"]
 	}
 	return l[i]
+}
+
+// optionRow is an option as $item and /event/item: {id, label, selected} (blocks/hig.tsx optionRow).
+func optionRow(n *node, i int, label string, cur int) map[string]any {
+	return map[string]any{"id": choiceValue(n, i), "label": label, "selected": i == cur}
 }
 
 func renderChoice(c *Ctx, n *node, w, h int) []string {
@@ -417,6 +500,14 @@ func renderChoice(c *Ctx, n *node, w, h int) []string {
 	var out []string
 	if l := str(n.p, "label"); l != "" {
 		out = append(out, c.muted(l))
+	}
+	// An option template draws each segment's content, the option as $item.
+	if n.hasSlot("option") {
+		drawn := make([]string, len(opts))
+		for i, o := range opts {
+			drawn[i], _ = c.templateInline(n, "option", optionRow(n, i, o, cur), i, w)
+		}
+		opts = drawn
 	}
 	return append(out, c.tabStrip(opts, cur, c.Focus == n.id, w))
 }
@@ -438,12 +529,12 @@ func keyChoice(c *Ctx, n *node, k string) (bool, []Action) {
 	case "right", "l":
 		cur = (cur + 1) % len(opts)
 	default:
-		return false, nil
+		return c.rowKey(n, k, optionRow(n, cur, opts[cur], cur))
 	}
 	if p := bindPath(n, "value"); p != "" {
 		c.State.Set(p, choiceValue(n, cur))
 	}
-	return true, c.fire(n, "change")
+	return true, append(c.fire(n, "change"), c.itemEvent(n, "select", optionRow(n, cur, opts[cur], cur))...)
 }
 
 // ---- Chart ----
@@ -476,19 +567,59 @@ func chartSeries(p map[string]any) []series {
 
 func asList(v any) []any { l, _ := v.([]any); return l }
 
-func renderChart(c *Ctx, n *node, w, h int) []string {
-	var out []string
-	if t := str(n.p, "title"); t != "" {
-		out = append(out, lipgloss.NewStyle().Bold(true).Render(t))
+// chartData is a Chart's labels and series (web/src/blocks/chartModel.ts): rows with an x field and
+// y fields ("turns", or [{field, name}]), else the labels and series given.
+func chartData(p map[string]any) ([]string, []series) {
+	rows, ok := p["rows"].([]any)
+	if !ok {
+		return strs(p["labels"]), chartSeries(p)
 	}
-	if s := str(n.p, "subtitle"); s != "" {
-		out = append(out, c.muted(s))
+	x := str(p, "x")
+	type yf struct{ field, name string }
+	var ys []yf
+	switch y := p["y"].(type) {
+	case string:
+		ys = []yf{{y, y}}
+	case []any:
+		for _, e := range y {
+			if m, ok := e.(map[string]any); ok {
+				ys = append(ys, yf{str(m, "field"), cmpOr(str(m, "name"), str(m, "field"))})
+			}
+		}
 	}
-	ss := chartSeries(n.p)
-	labels := strs(n.p["labels"])
+	labels := make([]string, len(rows))
+	for i, r := range rows {
+		if x != "" {
+			labels[i] = uispec.Str(wsdata.Field(r, x))
+		} else {
+			labels[i] = strconv.Itoa(i + 1)
+		}
+	}
+	var out []series
+	for _, y := range ys {
+		d := make([]float64, len(rows))
+		for i, r := range rows {
+			d[i] = uispec.Num(wsdata.Field(r, y.field), 0)
+		}
+		out = append(out, series{y.name, d})
+	}
+	return labels, out
+}
+
+func renderChart(c *Ctx, n *node, w, h int) (out []string) {
+	out = c.chartHead(n, w)
+	labels, ss := chartData(n.p)
 	unit := str(n.p, "unit")
 	if len(ss) == 0 || len(ss[0].data) == 0 {
+		if l, ok := c.slot(n, "empty", w, max(h, 1)); ok {
+			return l
+		}
 		return append(out, c.muted("no data"))
+	}
+	// The footer slot goes under the plot (web: ChartFrame's footer).
+	if foot, ok := c.slot(n, "footer", w, 2); ok {
+		h -= len(foot)
+		defer func() { out = append(out, foot...) }()
 	}
 	ch := max(min(int(num(n.p, "height", 160)/24), h-len(out)-2), 2)
 	switch str(n.p, "kind") {
@@ -508,6 +639,26 @@ func renderChart(c *Ctx, n *node, w, h int) []string {
 			leg = append(leg, c.fg(c.seriesColors()[i%8]).Render("━ ")+s.name)
 		}
 		out = append(out, strings.Join(leg, "  "))
+	}
+	return out
+}
+
+// chartHead is the title and subtitle, or the header slot; the actions slot at the first line's right.
+func (c *Ctx) chartHead(n *node, w int) []string {
+	out, ok := c.slot(n, "header", w, 2)
+	if !ok {
+		if t := str(n.p, "title"); t != "" {
+			out = append(out, lipgloss.NewStyle().Bold(true).Render(t))
+		}
+		if s := str(n.p, "subtitle"); s != "" {
+			out = append(out, c.muted(s))
+		}
+	}
+	if a, ok := c.slotLine(n, "actions", w/2); ok {
+		if len(out) == 0 {
+			out = []string{""}
+		}
+		out[0] = spread(ansi.Truncate(out[0], w-ansi.StringWidth(a)-1, "…"), a, w)
 	}
 	return out
 }

@@ -48,7 +48,7 @@ func (s *server) startQuorum(ctx context.Context, o quorumOptions) error {
 	if o.Vault == nil {
 		o.Vault = &hostVault{base: quorum.RixVault{}, local: newLocalVault()}
 	}
-	cfg := quorum.Config{Dir: s.dataDir, Name: s.authName(), AdvertiseURL: o.Advertise,
+	cfg := quorum.Config{Dir: s.dataDir, Name: s.authName(), NameNow: s.authName, AdvertiseURL: o.Advertise,
 		LocalReport: s.quorumReport, Execute: s.executePlacement, Vault: o.Vault, Logf: o.Logf,
 		SSHAgentSocket: rixPackAgent, SSHAgentRelease: rixPackAgentRelease,
 		LeaderVault: func() bool { return s.defaultVault() == "leader" }}

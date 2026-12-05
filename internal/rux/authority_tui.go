@@ -7,27 +7,13 @@ import (
 	"os"
 	"strings"
 
-	"github.com/rex-agents/r-x/internal/rux/authtui"
 	"github.com/rex-agents/r-x/internal/rux/tuinext"
 )
 
-// runAuthorityTUI is bare `rux`: make sure the local authority runs, then open the authority
-// TUI on it. The TUI is only a client of the authority's HTTP API.
-func runAuthorityTUI() {
-	url, err := ensureAuthority()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "rux: %v\n", err)
-		os.Exit(1)
-	}
-	if err := authtui.Run(url, authtui.Options{Logo: trexLogo, Mascot: mascotLogo, Self: selfExe()}); err != nil {
-		fmt.Fprintf(os.Stderr, "rux: %v\n", err)
-		os.Exit(1)
-	}
-}
-
-// runNextTUI is rux tui-next (rux --next): the authority's /next workspaces drawn in the
-// terminal (internal/rux/tuinext), on the same API as bare rux.
-func runNextTUI(args []string) {
+// runTUI is bare rux (and rux tui ARGS): make sure the local authority runs, then draw the web
+// app's workspaces in the terminal (internal/rux/tuinext). It's only a client of the authority's
+// HTTP API.
+func runTUI(args []string) {
 	var o tuinext.Options
 	list := false
 	create, prompt := "", ""
@@ -37,32 +23,36 @@ func runNextTUI(args []string) {
 			list = true
 		case a == "--workspace" || a == "-w":
 			if i++; i >= len(args) {
-				usageExit(usageLine("tui-next"))
+				usageExit(usageLine("tui"))
 			}
 			o.Workspace = args[i]
 		case a == "--new":
 			if i++; i >= len(args) {
-				usageExit(usageLine("tui-next"))
+				usageExit(usageLine("tui"))
 			}
 			create = args[i]
 			prompt = strings.Join(args[i+1:], " ") // the rest describes it
 			i = len(args)
 		case a == "--file" || a == "-f":
 			if i++; i >= len(args) {
-				usageExit(usageLine("tui-next"))
+				usageExit(usageLine("tui"))
 			}
 			o.File = args[i]
 		case a == "--paint":
 			o.Paint = true
 		case a == "-h" || a == "--help":
-			fmt.Println(usageLine("tui-next"))
+			fmt.Println(usageLine("tui"))
 			return
 		case strings.HasPrefix(a, "-"):
-			usageExit(usageLine("tui-next"))
+			usageExit(usageLine("tui"))
+		case strings.HasPrefix(a, "/"): // a route of the workspace: rux ws Messages /t/97/files
+			o.Route = a
 		default:
 			o.Workspace = strings.TrimSpace(strings.Join([]string{o.Workspace, a}, " "))
 		}
 	}
+	// Bare rux opens on the void, the lead's home.
+	o.Void = o.Workspace == "" && o.File == "" && o.Route == ""
 	url, err := ensureAuthority() // live blocks need it, even for a workspace from a file
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "rux: %v\n", err)
@@ -113,13 +103,13 @@ func termSize() (int, int) {
 func runWS(args []string) {
 	switch {
 	case len(args) == 0 || args[0] == "ls" || args[0] == "list":
-		runNextTUI(append([]string{"--list"}, args[min(len(args), 1):]...))
+		runTUI(append([]string{"--list"}, args[min(len(args), 1):]...))
 	case args[0] == "new":
 		if len(args) < 2 {
 			usageExit(usageLine("ws"))
 		}
-		runNextTUI(append([]string{"--new"}, args[1:]...))
+		runTUI(append([]string{"--new"}, args[1:]...))
 	default:
-		runNextTUI(args)
+		runTUI(args)
 	}
 }

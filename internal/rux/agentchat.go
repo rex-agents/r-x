@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"golang.org/x/term"
 
 	"github.com/rex-agents/r-x/internal/rux/authtui"
 )
@@ -128,7 +127,6 @@ func runAgentNative(ref string, force bool) int {
 // runAgentChat opens the conversation ref names ("": by this directory). It's the seam
 // `rux thread open` calls (openThreadFn).
 func runAgentChat(ref string) {
-	firstRunSetup()
 	url, err := ensureAuthority()
 	if err != nil {
 		fail("rux agent: %v", err)
@@ -148,7 +146,7 @@ func runAgentChat(ref string) {
 	if err != nil {
 		fail("rux agent: %v", err)
 	}
-	if err := authtui.RunChat(url, tg, authtui.Options{Logo: trexLogo, Mascot: mascotLogo, Run: kittyRun}); err != nil {
+	if err := authtui.RunChat(url, tg, authtui.Options{Run: kittyRun}); err != nil {
 		fail("rux agent: %v", err)
 	}
 }
@@ -212,34 +210,10 @@ func resolveAgentRef(ref, wd string, ts []threadView, ps []projectView) (authtui
 	return authtui.Target{}, fmt.Errorf("no thread, project or sub-agent %q (rux thread ls and rux project ls list them)", ref)
 }
 
-// runSimpleTUI is `rux --simple`: the authority TUI with no chat (nav, monitor and settings).
-func runSimpleTUI() {
-	url, err := ensureAuthority()
-	if err != nil {
-		fail("rux: %v", err)
-	}
-	if err := authtui.Run(url, authtui.Options{Logo: trexLogo, Mascot: mascotLogo, Simple: true, Self: selfExe()}); err != nil {
-		fail("rux: %v", err)
-	}
-}
-
 // kittyRun runs a program that hears shift+enter (as authtui.ShiftEnterMsg) where the terminal
 // reports it.
 func kittyRun(m tea.Model, opts ...tea.ProgramOption) (tea.Model, error) {
 	var kk kittyKeys
 	_, run := kk.run(m, opts...)
 	return run()
-}
-
-// firstRunSetup shows the first-run screen (name the authority, describe its mascot) when a
-// person is at the keyboard and the authority has no name yet.
-func firstRunSetup() {
-	if !needsSetup(authorityHome(), term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))) {
-		return
-	}
-	url, err := ensureAuthority()
-	if err != nil {
-		return
-	}
-	_, _, _ = authtui.RunSetup(url, authtui.Options{Logo: trexLogo, Mascot: mascotLogo})
 }

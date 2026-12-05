@@ -1,0 +1,39 @@
+ rux   1 Today   2 Activity   3 TV   4 Wiki                         ◉ lead · watching 3 folders, 4 services                                                        ● jarvis  v89
+
+╭─ lead ───────────────────────────────────────────────────────────────────────────────────────────────╮  ╭─ threads 7 ────────────────────────────────────────────────────────╮
+│                                                                                                      │  │ ● SplitView component     r-x          12m                         │
+│          ✓ read   ~/Developer/r-x/workspaces/*.workspace       6 files                               │  │ ● tui-next: renderer      r-x          2h                          │
+│          ✓ wrote  ~/Developer/r-x/workspaces/tv.workspace      +84                                   │  │ ? auto-update trust       rox-macos    3d                          │
+│          ? check  layout names panel "lead", which isn’t defined                                     │  │ ? Proxmox nodes           home-lab     3d                          │
+│          ✓ fixed  pointed it at lead-chat                      +1 −1                                 │  │ ○ Green theme             cm           5h                          │
+│                                                                                                      │  │ ✕ Rebuild docs site       rex/docs     2h                          │
+│          Your new TV workspace is after Today and Activity. It uses the                              │  │ ✓ HIG component audit     r-x          1d                          │
+│          standard components for now:                                                                │  ╰────────────────────────────────────────────────────────────────────╯
+│          • top strip: agents working, waiting on you, host load                                      │  ╭─ health ───────────────────────────────────────────────────────────╮
+│          • left: the live map of your lead, projects and threads                                     │  │ tests 98.4% ?1.2     open PRs 3     needs you 2                    │
+│          • middle: running threads with your usage below                                             │  │                                                                    │
+│          • right: the last 24 hours, ranked by project                                               │  │ cpu  ▃▄▄▆█▇▅▄▃▄▆▇██▆▄▃▃▄▅▆▇▆▄▃▄▅▆▇   31%                           │
+│                                                                                                      │  │ mem  ███████████████████░░░░░░░░░░░  62%                           │
+│          sources  [› ~/Developer/r-x] [› github]                                                     │  │ tok  ████████████░░░░░░░░░░░░░░░░░░  41% of daily                  │
+│                                                                                                      │  │                                                                    │
+│ 22:44  C you                                                                                         │  │ r-x        ████████████████████████░░░░░░ 4                        │
+│          what’s blocking the release?                                                                │  │ home-lab   ██████░░░░░░░░░░░░░░░░░░░░░░░░ 1                        │
+│                                                                                                      │  │ rox-macos  ██████░░░░░░░░░░░░░░░░░░░░░░░░ 1                        │
+│ 22:44  ◉ lead                                                                                        │  ╰────────────────────────────────────────────────────────────────────╯
+│          One decision is blocking it. (rox-macos manager · 3d)                                       │  ╭─ sources ──────────────────────────────────────────────────────────╮
+│          ? Decision · rox-macos manager · 3d                                                         │  │ ▸ ~/Developer/r-x       ● watching                                 │
+│                                                                                                      │  │ ▸ ~/Notes               ● watching                                 │
+│          Trust the new signing certificate for auto-update?                                          │  │ › github                ● connected                                │
+│                                                                                                      │  │ › linear                ● sign in again                            │
+│             1  trust it and ship build 412                                                           │  │ › truenas               ● unreachable                              │
+│             2  show the diff                                                                         │  ╰────────────────────────────────────────────────────────────────────╯
+│             0  not now                                                                               │
+│                                                                                                      │
+│          opening a PR is safe · nothing merges                                                       │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ you ────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ › /approve rox-macos                                                                                 │
+│   /approve  /open  /threads  /tv  @r-x  @home-lab                                                    │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+ctrl+k palette · ctrl+h void · ⇥ next pane · / command · @ mention · ? keys                                                                                ? 2 need you  48k tok

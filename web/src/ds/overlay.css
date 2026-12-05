@@ -1,0 +1,56 @@
+/* Overlay frames (overlay.tsx): scrim, frame, route tag, footer bar. Tokens only: --scrim,
+   --scrim-blur, --material-popover, --shadow-sheet, --radius-pill. */
+
+.ov-scrim {
+  position: fixed; inset: 0; z-index: 1000; display: flex; align-items: flex-start; justify-content: center;
+  padding: max(10vh, 16px) 16px 16px; box-sizing: border-box;
+  background: var(--scrim); backdrop-filter: blur(var(--scrim-blur)); -webkit-backdrop-filter: blur(var(--scrim-blur));
+}
+.ov-scrim[data-entering] { animation: ov-fade calc(var(--dur, 180ms) * 1.4) var(--ease, ease-out); }
+.ov-scrim[data-place="center"] { align-items: center; padding-top: 16px; }
+
+.ov-frame {
+  outline: none; display: flex; flex-direction: column; box-sizing: border-box; max-height: calc(100dvh - 32px);
+  width: min(580px, 100%); border-radius: 20px; overflow: hidden;
+  background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow-sheet);
+}
+.ov-frame[data-size="fit"] { width: min(460px, 100%); }
+.ov-frame[data-size="wide"] { width: min(720px, 100%); }
+.ov-frame[data-size="full"] { width: 100%; height: 100%; max-height: none; border-radius: 0; border: 0; }
+.ov-frame[data-entering] { animation: ov-rise calc(var(--dur, 180ms) * 2) cubic-bezier(.2, .8, .2, 1); }
+.ov-frame > [role="dialog"] { outline: none; display: flex; flex-direction: column; flex: 1; min-height: 0; }
+
+.ov-head { flex: none; display: flex; align-items: flex-start; gap: 12px; padding: 18px 18px 6px 24px; }
+.ov-head-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.ov-tag {
+  margin: 2px 0 12px -4px; padding: 3px 8px; border-radius: 6px; background: var(--surface-2); color: var(--muted);
+  font: 500 11px/1.4 var(--font-mono); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+}
+.ov-title { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; }
+.ov-subtitle { margin: 4px 0 0; color: var(--muted); font-size: 14px; line-height: 1.4; }
+.ov-subtitle:empty { display: none; }
+.ov-subtitle-inline { margin: 0 0 8px; }
+.ov-close {
+  flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%;
+  background: var(--surface-2); color: var(--muted); cursor: pointer;
+}
+.ov-close[data-hovered] { color: var(--text); background: var(--hover); }
+.ov-close[data-focus-visible] { outline: none; box-shadow: var(--focus-ring); }
+.ov-body { flex: 1; min-height: 0; overflow: auto; padding: 14px 24px 20px; }
+.ov-foot {
+  flex: none; display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 0 20px; box-sizing: border-box;
+  border-top: 1px solid var(--border);
+}
+.ov-hint { color: var(--muted); font: 11px/1 var(--font-mono); white-space: nowrap; }
+.ov-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.ov-actions:empty { display: none; }
+.ov-actions-inline { justify-content: flex-end; margin-top: 12px; }
+
+/* Phones: the frame comes up from the bottom. */
+.ov-scrim[data-kind="bottom"] { align-items: flex-end; padding: 0; }
+.ov-scrim[data-kind="bottom"] .ov-frame { width: 100%; max-height: 92dvh; border-radius: 20px 20px 0 0; border-bottom: 0; }
+
+@keyframes ov-fade { from { opacity: 0; } }
+@keyframes ov-rise { from { opacity: 0; transform: translateY(14px) scale(.985); } }
+@media (prefers-reduced-motion: reduce) { .ov-scrim[data-entering], .ov-frame[data-entering] { animation: ov-fade 120ms ease-out; } }
+@media (prefers-reduced-transparency: reduce) { .ov-scrim { backdrop-filter: none; -webkit-backdrop-filter: none; } }

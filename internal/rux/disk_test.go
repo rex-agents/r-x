@@ -578,3 +578,37 @@ func TestDiskAndHealthNotices(t *testing.T) {
 		t.Fatal("a healthy thread has no notice")
 	}
 }
+
+// A thread whose runner never connected (the guest couldn't download it) stays starting; once the
+// connect wait is over, restart takes it out of there instead of refusing it as "starting".
+func TestRestartAThreadStuckStarting(t *testing.T) {
+	s, th, _ := testServer(t)
+	s.roxBin = "/nonexistent/rox"
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/threads/{id}/restart", s.handleRestartGuest)
+	restart := func() int {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("POST", "/api/threads/t1/restart", nil))
+		return w.Code
+	}
+	th.mu.Lock()
+	th.meta.Connected = false
+	th.setStatusLocked("starting")
+	th.mu.Unlock()
+	old := connectWait.Load()
+	t.Cleanup(func() { connectWait.Store(old) })
+	connectWait.Store(int64(time.Hour))
+	if code := restart(); code != 409 {
+		t.Fatalf("restart while the runner may still connect: %d", code)
+	}
+	// Went to starting before this authority started (the time isn't stored): the authority's own
+	// uptime counts.
+	th.mu.Lock()
+	th.startingAt = time.Time{}
+	th.mu.Unlock()
+	s.started = time.Now().Add(-2 * time.Hour)
+	if code := restart(); code != 202 {
+		t.Fatalf("restart a stuck thread: %d", code)
+	}
+	waitOutbox(t, "the restart", func() bool { return th.view().Status == "asleep" })
+}

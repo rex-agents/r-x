@@ -6,9 +6,21 @@
 import { z } from "zod";
 import { contrast, ensureContrast, mix, parseHex, rgba, toHex, toOklch, withLightness, type RGB } from "./color";
 import { FONT_NAMES, fontDef, fontStack, loadFonts } from "./fonts";
+import { WORKSPACE_PRESETS } from "./presets";
+import { signalVars } from "./signalTokens";
+import { libraryVars, SYNTAX_ROLES } from "./libraryTokens";
 
 const hex = z.string().regex(/^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, "a hex color like #1a2b3c");
 const font = z.enum(FONT_NAMES);
+// A region's own tones (libraryTokens.ts): dusk's dark channel list beside a light main area.
+const region = (what: string) => z.object({
+  background: hex.optional().describe(`The ${what}'s background`),
+  text: hex.optional().describe("Its text; derived to read on its background when omitted"),
+  muted: hex.optional().describe("Its secondary text; derived when omitted"),
+  line: hex.optional().describe("Its dividers and outlines; derived when omitted"),
+  active: hex.optional().describe("Its selected row's fill; an accent tint when omitted"),
+  agent: hex.optional().describe("The agents' hue on it; the theme's agent hue, made to read, when omitted"),
+}).partial();
 
 export const themeSpecSchema = z.object({
   name: z.string().max(60).optional().describe("A short name for the theme"),
@@ -21,11 +33,23 @@ export const themeSpecSchema = z.object({
     accent: hex.optional().describe("Brand/interactive color: focus rings, primary buttons, selection"),
     accentText: hex.optional().describe("Text on accent-filled controls; derived when omitted"),
     success: hex.optional(), warning: hex.optional(), danger: hex.optional(), info: hex.optional(),
+    // Signal hues (signalTokens.ts): the agents' own, separate from accent, and what needs the person.
+    agent: hex.optional().describe("The agents' hue: lead, managers, working threads. Separate from accent, which stays the person's"),
+    needs: hex.optional().describe("Decisions and anything waiting for the person; the one colored border"),
+    you: hex.optional().describe("The person's own cursor, bubbles and avatar; the accent when omitted"),
+    // Regions, link and syntax (libraryTokens.ts).
+    sidebar: region("sidebar").optional().describe("The sidebar region's own tones; the surface when omitted"),
+    rail: region("workspace rail / tool ribbon").optional().describe("The rail beside the sidebar; the sidebar's tones when omitted"),
+    chrome: region("chrome (header, tab strip, status bar)").optional().describe("Bars around the content; the background when omitted"),
+    link: hex.optional().describe("Links in text, when they shouldn't be the accent"),
+    syntax: z.object(Object.fromEntries(SYNTAX_ROLES.map((r) => [r, hex.optional()])) as Record<(typeof SYNTAX_ROLES)[number], z.ZodOptional<typeof hex>>)
+      .partial().optional().describe("Code colors: keyword, string, number, function, type, property, tag, comment"),
   }).partial().optional(),
   fonts: z.object({
     sans: font.optional().describe("Body and UI text"),
     display: font.optional().describe("Headings and titles"),
     mono: font.optional().describe("Code, logs, terminals"),
+    reading: font.optional().describe("Long-form reading and writing bodies (a serif for a notebook); the sans when omitted"),
   }).partial().optional(),
   type: z.object({
     size: z.number().optional().describe("Base text size in px (13-20)"),
@@ -35,15 +59,21 @@ export const themeSpecSchema = z.object({
     headingWeight: z.number().optional().describe("Heading weight (400-850)"),
     tracking: z.number().optional().describe("Letter spacing in em (-0.03 to 0.06)"),
     headingCase: z.enum(["none", "uppercase"]).optional(),
+    measure: z.number().optional().describe("Reading column width in characters (45-100, default 70)"),
   }).partial().optional(),
   shape: z.object({
     radius: z.number().optional().describe("Corner radius in px (0-24); 0 is brutalist, 16+ is soft"),
     borderWidth: z.number().optional().describe("Border width in px (0-3)"),
     gap: z.number().optional().describe("Gap between workspace panels in px (0-16)"),
+    controls: z.enum(["pill", "rounded"]).optional().describe("Composers, decision options and pill buttons: fully round (pill) or the theme radius (rounded, default)"),
   }).partial().optional(),
   density: z.enum(["compact", "cozy", "comfortable"]).optional().describe("Spacing and control height"),
   elevation: z.number().optional().describe("Shadow strength 0-1; 0 is flat"),
   motion: z.enum(["none", "subtle", "lively"]).optional(),
+  selection: z.enum(["fill", "tint"]).optional().describe("Selected rows: filled with the accent and its text color (fill), or an accent tint (tint, default)"),
+  focus: z.enum(["ring", "glow"]).optional().describe("Keyboard focus: a 2px ring (default) or a soft accent glow with a tinted border"),
+  tvFocus: z.enum(["lift", "ring"]).optional().describe("Focus on a TV: cards lift with a sheen (lift, default) or get a white ring (ring)"),
+  ambience: z.enum(["void", "orbit", "halo", "none"]).optional().describe("The home and TV backdrop's art: grid, rings and halo (void, default), rings and halo (orbit), halo only, or none"),
 });
 
 export type ThemeSpec = z.infer<typeof themeSpecSchema>;
@@ -133,7 +163,7 @@ export function resolveTheme(spec: ThemeSpec, opts: { moreContrast?: boolean; pr
   const surface2 = withLightness(surface, toOklch(surface).l + (dark ? 0.04 : -0.035));
   const accentSeed = seed(c.accent, dark ? "#7aa2ff" : "#2f5bd3", "accent");
 
-  const pass = (token: string, fg: RGB, against: RGB[], min: number, label: string): RGB => {
+  const pass = (token: string, fg: RGB, against: RGB[], min: number, label: string, names?: string[]): RGB => {
     let out = fg;
     for (const b of against) out = ensureContrast(out, b, min);
     // A second pass in case fixing for one background broke the other.
@@ -142,7 +172,14 @@ export function resolveTheme(spec: ThemeSpec, opts: { moreContrast?: boolean; pr
       const worst = Math.min(...against.map((b) => contrast(fg, b)));
       fixes.push({ token, message: `${label} was ${worst.toFixed(1)}:1; raised to ${Math.min(...against.map((b) => contrast(out, b))).toFixed(1)}:1 (needs ${min}:1)` });
     }
-    for (const b of against) checks.push({ pair: `${token} on ${b === bg ? "background" : b === surface ? "surface" : "surface 2"}`, ratio: contrast(out, b), min });
+    against.forEach((b, i) => checks.push({ pair: `${token} on ${names?.[i] ?? (b === bg ? "background" : b === surface ? "surface" : "surface 2")}`, ratio: contrast(out, b), min }));
+    return out;
+  };
+  // Derived colors (nothing the person wrote): pushed to the floor without a fix note, still checked.
+  const derive = (token: string, fg: RGB, against: RGB[], min: number, names?: string[]): RGB => {
+    let out = fg;
+    for (let k = 0; k < 2; k++) for (const b of against) out = ensureContrast(out, b, min);
+    against.forEach((b, i) => checks.push({ pair: `${token} on ${names?.[i] ?? (b === bg ? "background" : b === surface ? "surface" : "surface 2")}`, ratio: contrast(out, b), min }));
     return out;
   };
 
@@ -191,7 +228,8 @@ export function resolveTheme(spec: ThemeSpec, opts: { moreContrast?: boolean; pr
   const fs = fontDef(spec.fonts?.sans, "sans");
   const fd = fontDef(spec.fonts?.display ?? spec.fonts?.sans, "display");
   const fm = fontDef(spec.fonts?.mono, "mono");
-  for (const [role, name, got] of [["sans", spec.fonts?.sans, fs], ["display", spec.fonts?.display, fd], ["mono", spec.fonts?.mono, fm]] as const) {
+  const fr = fontDef(spec.fonts?.reading ?? spec.fonts?.sans, "sans");
+  for (const [role, name, got] of [["sans", spec.fonts?.sans, fs], ["display", spec.fonts?.display, fd], ["mono", spec.fonts?.mono, fm], ["reading", spec.fonts?.reading, fr]] as const) {
     if (name && got.family.toLowerCase() !== name.toLowerCase()) fixes.push({ token: `fonts.${role}`, message: `${name} isn't one of the offered fonts; used ${got.family}` });
   }
 
@@ -212,7 +250,7 @@ export function resolveTheme(spec: ThemeSpec, opts: { moreContrast?: boolean; pr
     "--separator": more ? toHex(borderStrong) : rgba(text, dark ? 0.16 : 0.13), "--separator-opaque": toHex(more ? borderStrong : border),
     "--bg-grouped": toHex(groupedBg), "--bg-grouped-cell": toHex(groupedCell), "--bg-elevated": toHex(elevated),
     "--tint": toHex(accent), "--link": toHex(accent), "--placeholder": toHex(label3), "--destructive": toHex(danger),
-    "--font-sans": fontStack(fs), "--font-display": fontStack(fd), "--font-mono": fontStack(fm),
+    "--font-sans": fontStack(fs), "--font-display": fontStack(fd), "--font-mono": fontStack(fm), "--font-reading": fontStack(fr),
     "--text-size": rem(size), "--line": String(lineHeight), "--weight": String(weight),
     "--weight-heading": String(headingWeight), "--tracking": `${tracking}em`,
     "--heading-case": t.headingCase ?? "none",
@@ -239,15 +277,29 @@ export function resolveTheme(spec: ThemeSpec, opts: { moreContrast?: boolean; pr
     "--dur": motion === "none" ? "0ms" : motion === "lively" ? "220ms" : "140ms",
     "--ease": motion === "lively" ? "cubic-bezier(.2,.9,.25,1.15)" : "cubic-bezier(.2,.7,.2,1)",
     "color-scheme": mode,
+    // Signals: --agent, --needs and their kin (signalTokens.ts), contrast-checked like the roles above.
+    ...signalVars({ dark, more, elevation, bg, surface, text, accent, seeds: c, uiFloor: f.ui, textFloor: f.text, seed, pass, derive }),
     // Chart series: the validated categorical palette (dataviz reference), stepped per mode.
     ...Object.fromEntries((dark ? SERIES_DARK : SERIES_LIGHT).map((c, i) => [`--series-${i + 1}`, c])),
   };
+  // The design library's tokens (libraryTokens.ts): regions, selection, focus, syntax, link,
+  // reading, pill and bubble radii, scrim and popover, tile tints, eyebrow, ambience.
+  Object.assign(vars, libraryVars({
+    spec, dark, more, elevation, radius, size, bg, surface, text, muted, accent, accentText, border, borderStrong,
+    agent: parseHex(vars["--agent"])!, needs: parseHex(vars["--needs"])!, danger, series: dark ? SERIES_DARK : SERIES_LIGHT,
+    floors: f, seed, pass, derive, check: (pair, ratio, min) => checks.push({ pair, ratio, min }),
+  }));
   return { spec, mode, vars, fixes, checks };
 }
 
 /** Load the fonts a theme uses. */
 export function loadThemeFonts(spec: ThemeSpec) {
-  loadFonts([fontDef(spec.fonts?.sans, "sans"), fontDef(spec.fonts?.display ?? spec.fonts?.sans, "display"), fontDef(spec.fonts?.mono, "mono")]);
+  loadFonts(themeFonts(spec));
+}
+
+/** The fonts a theme uses: sans, display, mono and the reading body. */
+function themeFonts(spec: ThemeSpec) {
+  return [fontDef(spec.fonts?.sans, "sans"), fontDef(spec.fonts?.display ?? spec.fonts?.sans, "display"), fontDef(spec.fonts?.mono, "mono"), fontDef(spec.fonts?.reading ?? spec.fonts?.sans, "sans")];
 }
 
 /** What each kind of screen gets on top of the theme unless a design says otherwise: TVs are read
@@ -264,7 +316,8 @@ export function applyTheme(t: ResolvedTheme, el: HTMLElement = document.document
   const meta = document.querySelector('meta[name="theme-color"]') ?? Object.assign(document.createElement("meta"), { name: "theme-color" });
   meta.setAttribute("content", t.vars["--bg"]);
   if (!meta.parentNode) document.head.appendChild(meta);
-  loadFonts([fontDef(t.spec.fonts?.sans, "sans"), fontDef(t.spec.fonts?.display ?? t.spec.fonts?.sans, "display"), fontDef(t.spec.fonts?.mono, "mono")]);
+  el.dataset.ambience = t.spec.ambience ?? "void";
+  loadFonts(themeFonts(t.spec));
 }
 
 export const THEME_PRESETS: Record<string, ThemeSpec> = {
@@ -274,8 +327,9 @@ export const THEME_PRESETS: Record<string, ThemeSpec> = {
     fonts: { sans: "Inter", display: "Inter", mono: "JetBrains Mono" },
     shape: { radius: 8, borderWidth: 1, gap: 4 }, density: "cozy",
   },
-  paper: {
-    name: "Paper", mode: "light",
+  // The warm editorial look that was "paper" before the homescreen canvas's paper (presets.ts).
+  parchment: {
+    name: "Parchment", mode: "light",
     colors: { background: "#f6f3ee", text: "#1d1b18", accent: "#b4441c" },
     fonts: { sans: "Source Serif 4", display: "Fraunces", mono: "IBM Plex Mono" },
     type: { size: 16, scale: 1.25, lineHeight: 1.6 },
@@ -302,4 +356,6 @@ export const THEME_PRESETS: Record<string, ThemeSpec> = {
     type: { size: 18, lineHeight: 1.65, weight: 450 },
     shape: { radius: 6, borderWidth: 2, gap: 6 }, density: "comfortable", elevation: 0,
   },
+  // The homescreen canvas's workspace themes: daylight, dusk, graphite, paper, ink, cinema, ember.
+  ...WORKSPACE_PRESETS,
 };

@@ -15,8 +15,8 @@
 
 .ds-split-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
 .ds-split-pane[data-role="sidebar"] { order: 0; flex: none; }
-.ds-split-pane[data-role="content"] { order: 2; flex: 1 1 0; background: var(--surface); }
-.ds-split-pane[data-role="inspector"] { order: 4; flex: none; background: var(--surface); }
+.ds-split-pane[data-role="content"] { order: 2; flex: 1 1 0; background: var(--bg); }
+.ds-split-pane[data-role="inspector"] { order: 4; flex: none; background: var(--bg); }
 .ds-split-handle[data-side="sidebar"] { order: 1; }
 .ds-split-handle[data-side="inspector"] { order: 3; }
 
@@ -43,6 +43,11 @@
     var(--bg);
   -webkit-backdrop-filter: blur(var(--material-regular-blur, var(--material-blur, 0px))) saturate(1.5);
   backdrop-filter: blur(var(--material-regular-blur, var(--material-blur, 0px))) saturate(1.5);
+}
+/* A theme that seeds its sidebar region paints it solid, in the region's own tone (dusk's dark
+   sidebar beside a light content pane); the base roles inside are the region's (base.css). */
+[data-regions~="sidebar"] .ds-split-pane[data-role="sidebar"] {
+  background: var(--sidebar-bg); -webkit-backdrop-filter: none; backdrop-filter: none;
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .ds-split-pane[data-role="sidebar"] { background: var(--bg-elevated, var(--surface-2)); backdrop-filter: none; -webkit-backdrop-filter: none; }
@@ -185,3 +190,7 @@
 
 /* The gallery's example: a framed, fixed-height split. */
 .split-demo { height: 320px; border-radius: inherit; overflow: hidden; }
+
+/* A pane's replaced regions (SplitPane parts / the catalog's slots). */
+.ds-split-custom { flex: 1; display: flex; align-items: center; min-width: 0; }
+.ds-split-footer { flex: none; border-top: 1px solid var(--separator, var(--border)); }

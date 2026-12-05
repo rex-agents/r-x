@@ -21,6 +21,26 @@
 @media (pointer: coarse) { :root { --touch: 44px; } }
 @media (prefers-reduced-motion: reduce) { :root { --dur: 0ms; } }
 
+/* Theme regions (libraryTokens.ts): inside data-region="sidebar|rail|chrome" the base roles are
+   the region's, so blocks in a dark sidebar beside a light main area need no changes. The Region
+   atom (atoms.tsx) and ThemedArea's region prop set it. */
+[data-region] { background: var(--bg); color: var(--text); }
+[data-region="sidebar"] {
+  --bg: var(--sidebar-bg); --surface: var(--sidebar-bg); --text: var(--sidebar-text); --label: var(--sidebar-text);
+  --muted: var(--sidebar-muted); --label-secondary: var(--sidebar-muted); --border: var(--sidebar-line); --separator: var(--sidebar-line);
+  --agent: var(--sidebar-agent); --agent-text: var(--sidebar-agent); --sel-bg: var(--sidebar-sel-bg); --sel-text: var(--sidebar-sel-text); --sel-muted: var(--sidebar-sel-muted); --sel-border: var(--sidebar-sel-border);
+}
+[data-region="rail"] {
+  --bg: var(--rail-bg); --surface: var(--rail-bg); --text: var(--rail-text); --label: var(--rail-text);
+  --muted: var(--rail-muted); --label-secondary: var(--rail-muted); --border: var(--rail-line); --separator: var(--rail-line);
+  --agent: var(--rail-agent); --agent-text: var(--rail-agent); --sel-bg: var(--rail-sel-bg); --sel-text: var(--rail-sel-text); --sel-muted: var(--rail-sel-muted); --sel-border: var(--rail-sel-border);
+}
+[data-region="chrome"] {
+  --bg: var(--chrome-bg); --surface: var(--chrome-bg); --text: var(--chrome-text); --label: var(--chrome-text);
+  --muted: var(--chrome-muted); --label-secondary: var(--chrome-muted); --border: var(--chrome-line); --separator: var(--chrome-line);
+  --agent: var(--chrome-agent); --agent-text: var(--chrome-agent); --sel-bg: var(--chrome-sel-bg); --sel-text: var(--chrome-sel-text); --sel-muted: var(--chrome-sel-muted); --sel-border: var(--chrome-sel-border);
+}
+
 *, *::before, *::after { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
 body {
@@ -41,6 +61,7 @@ code, kbd, pre, .mono { font-family: var(--font-mono); font-size: .92em; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .skip-link { position: fixed; left: 8px; top: -100px; z-index: 10000; padding: 8px 12px; background: var(--accent); color: var(--accent-text); border-radius: var(--radius); }
 .skip-link:focus { top: 8px; }
+button.skip-link { border: 0; font: inherit; cursor: pointer; }
 
 /* Scrollbars that follow the theme. */
 * { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
@@ -105,6 +126,16 @@ code, kbd, pre, .mono { font-family: var(--font-mono); font-size: .92em; }
 .ds-button[data-size="lg"] { min-height: max(calc(var(--control) + 14px), var(--touch)); padding: 0 calc(var(--u) * 5); font-size: var(--step-1); border-radius: calc(var(--radius) * 1.25); }
 .ds-button[data-size="sm"] { min-height: max(calc(var(--control) - 8px), var(--touch)); padding: 0 calc(var(--u) * 2.5); font-size: var(--step--1); }
 .ds-button[data-icon-only] { padding: 0; }
+/* The design library's additions: inverted (the text color as the fill: the void's primary), needs
+   (an amber tint for anything waiting on the person), and shapes: pill, round (a circle, for
+   icon-only send/+/close) and control (the theme's shape.controls: pill or its radius). */
+.ds-button[data-variant="inverted"] { background: var(--text); color: var(--bg); border-color: transparent; }
+.ds-button[data-variant="inverted"][data-hovered] { background: color-mix(in oklab, var(--text), var(--bg) 14%); }
+.ds-button[data-variant="needs"] { background: var(--needs-soft); color: var(--text); border-color: var(--needs-border); }
+.ds-button[data-variant="needs"][data-hovered] { background: color-mix(in oklab, var(--needs-soft), var(--needs) 14%); }
+.ds-button[data-shape="pill"] { border-radius: var(--radius-pill, 999px); }
+.ds-button[data-shape="control"] { border-radius: var(--radius-control, var(--radius)); }
+.ds-button[data-shape="round"] { border-radius: 50%; padding: 0; aspect-ratio: 1; }
 .ds-button svg { width: 1.15em; height: 1.15em; flex: none; }
 
 .ds-field { display: flex; flex-direction: column; gap: calc(var(--u) * 1.5); min-width: 0; }
@@ -274,3 +305,6 @@ code, kbd, pre, .mono { font-family: var(--font-mono); font-size: .92em; }
 .ds-menu-item[data-tone="danger"] svg { color: var(--danger); }
 .ds-menu-gutter { width: 15px; flex: none; }
 .ds-menu-sep { height: 1px; background: var(--border); margin: var(--u) calc(var(--u) * -1); border: 0; }
+
+/* A Metric with a sparkline under it (the Metric block's trend): the number, then its recent values. */
+.metric-trend { display: grid; gap: 6px; align-content: start; min-width: 0; }

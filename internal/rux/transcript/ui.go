@@ -15,8 +15,8 @@ import (
 	"github.com/rex-agents/r-x/internal/rux/uispec"
 )
 
-// The terminal's translation of rux's rich UI (uispec): the same specs the web app renders with
-// web/ui.js, drawn with text. It is best effort: charts become sparklines and bars, a Graph a
+// The terminal's translation of rux's rich UI (uispec): the same specs the web app renders
+// (web/src/blocks/threadui.tsx), drawn with text. It is best effort: charts become sparklines and bars, a Graph a
 // column layout with its edges listed, Tabs every tab in turn, and inputs show their values
 // (answers are given in the web app, or by replying in words).
 
@@ -409,6 +409,14 @@ func (r *uiRender) el(id string, w int) []string {
 		return []string{StAccent.Render("▣ ") + StText.Render(cmpOr(s("caption"), s("alt"), "image")) + StFaint.Render("  open it in the web app")}
 	case "AgentLink":
 		return strings.Split(r.t.inlineCard(Link{Ref: s("ref"), Text: s("title"), Quote: s("summary")}, w), "\n")
+	case "Agents":
+		return r.agents(p, w)
+	case "Reviews":
+		return reviewsBlock(s("thread"), s("review"), w) // ui_reviews.go
+	case "Notifications":
+		// Push permission is the browser's: the terminal says where to turn them on.
+		out := []string{StAccent.Render("◉ ") + StBold.Render(cmpOr(s("title"), "Notifications"))}
+		return append(out, wrapStyled(StDim, "Push notifications are turned on per device in the rux app: open rux on your phone and ask your lead to turn on notifications. rux authority push devices lists the devices that get them.", w)...)
 	case "PullRequest":
 		repo, n, ok := authapi.ParsePRRef(s("repo"), int(num(p["number"], 0)), s("url"))
 		if !ok {
@@ -1080,7 +1088,7 @@ func (r *uiRender) diff(title, patch string, w int) []string {
 	return out
 }
 
-// InlineSpec, when set, draws specs of another catalog inline (rux tui-next sets it to draw
+// InlineSpec, when set, draws specs of another catalog inline (the terminal UI sets it to draw
 // /next workspace specs with its terminal components); ok is false for specs it doesn't take,
 // which then render as rux ui specs.
 var InlineSpec func(spec string, w int) (string, bool)

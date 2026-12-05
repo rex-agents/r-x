@@ -29,6 +29,9 @@
 .ask:focus-visible { box-shadow: var(--focus-ring); }
 .ask svg { color: var(--accent); }
 .ws-main { flex: 1; min-height: 0; }
+/* chrome "none": the workspace is the whole screen, its one panel with no tab strip (App.tsx BareWorkspace). */
+.ws-bare { display: flex; flex-direction: column; }
+.ws-bare > .panel-body { flex: 1; background: var(--bg); }
 .workspace { height: 100%; }
 
 .panel-body { height: 100%; overflow: auto; display: flex; flex-direction: column; color: var(--text); background: var(--surface); font-family: var(--font-sans); }
@@ -36,31 +39,6 @@
 .dv-actions { display: flex; align-items: center; height: 100%; padding: 0 4px; gap: 2px; }
 .dv-actions .ds-button { min-height: 28px; min-width: 28px; }
 @media (pointer: coarse) { .dv-actions .ds-button { min-height: 40px; min-width: 40px; } }
-
-/* ---------- Chat ---------- */
-.chat { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.chat-head { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 3); padding: calc(var(--u) * 2.5) calc(var(--u) * 4); border-bottom: var(--bw) solid var(--border); }
-.chat-title { font-family: var(--font-display); font-weight: var(--weight-heading); font-size: var(--step-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: var(--heading-case); margin-bottom: 2px; }
-.chat-log { flex: 1; display: flex; flex-direction: column; gap: calc(var(--u) * 3); padding: calc(var(--u) * 4); }
-.chat-log > :first-child { margin-top: auto; }
-.chat-meta { display: flex; gap: 6px; font-size: var(--step--1); color: var(--muted); margin-bottom: 4px; font-variant-numeric: tabular-nums; }
-.chat-meta span:first-child { font-weight: 650; color: var(--text); }
-.chat-user { align-self: flex-end; max-width: min(85%, 720px); }
-.chat-user .chat-meta { justify-content: flex-end; }
-.chat-user-body { background: var(--accent-soft); border-radius: var(--radius-lg); border-bottom-right-radius: var(--radius-sm); padding: calc(var(--u) * 2.5) calc(var(--u) * 3.5); }
-.chat-user[data-pending] .chat-user-body { opacity: .7; }
-.chat-agent { max-width: min(100%, 780px); }
-.chat-tool { display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: var(--step--1); color: var(--muted); padding: 2px 0; min-width: 0; }
-.chat-tool svg { width: 14px; height: 14px; flex: none; }
-.chat-tool .name { color: var(--text); flex: none; }
-.chat-tool .sum { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chat-turn { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; }
-.chat-turn::before, .chat-turn::after { content: ""; flex: 1; border-top: 1px dashed var(--border); }
-.chat-note { align-self: center; font-size: var(--step--1); color: var(--muted); background: var(--surface-2); padding: 3px 12px; border-radius: 999px; }
-.chat-note[data-tone="danger"] { color: var(--danger); background: var(--danger-soft); border-radius: var(--radius); }
-.chat-working { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--step--1); }
-.chat-composer { display: flex; gap: calc(var(--u) * 2); align-items: flex-end; padding: calc(var(--u) * 3); border-top: var(--bw) solid var(--border); padding-bottom: max(calc(var(--u) * 3), env(safe-area-inset-bottom)); }
-.chat-composer .ds-field { flex: 1; }
 
 /* ---------- Markdown ---------- */
 .md { display: flex; flex-direction: column; gap: calc(var(--u) * 2); overflow-wrap: anywhere; }
@@ -87,30 +65,6 @@
 .color-row input[type="color"]:focus-visible { box-shadow: var(--focus-ring); }
 .color-row code { font-size: var(--step--1); color: var(--muted); }
 
-/* ---------- Onboarding ---------- */
-.onboarding { min-height: 100dvh; display: grid; place-items: start center; padding: max(6vh, 24px) 16px 48px; background:
-  radial-gradient(1200px 500px at 50% -10%, var(--accent-softer), transparent 70%), var(--bg); }
-.onboarding-inner { width: min(860px, 100%); display: flex; flex-direction: column; gap: calc(var(--u) * 8); }
-.onboarding .logo { font-size: var(--step-2); }
-.steps { list-style: none; display: flex; gap: calc(var(--u) * 6); padding: 0; margin: 0; color: var(--muted); flex-wrap: wrap; }
-.steps li { display: flex; align-items: center; gap: 10px; font-weight: 550; }
-.steps li span { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--border-strong); font-size: 13px; }
-.steps li[data-active] { color: var(--text); }
-.steps li[data-active] span { border-color: var(--accent); color: var(--accent); }
-.steps li[data-done] span { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-.agent-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: calc(var(--u) * 3); }
-.suggestions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: calc(var(--u) * 2); }
-.suggestion {
-  display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: calc(var(--u) * 3) calc(var(--u) * 3.5);
-  border-radius: var(--radius); border: var(--bw) solid var(--border); background: var(--surface); color: var(--text);
-  min-height: var(--touch); cursor: default; transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
-}
-.suggestion svg { width: 16px; height: 16px; color: var(--accent); flex: none; margin-top: 3px; }
-.suggestion:hover:not(:disabled) { border-color: var(--accent); }
-.suggestion:active:not(:disabled) { transform: scale(.99); }
-.suggestion:focus-visible { box-shadow: var(--focus-ring); }
-.suggestion:disabled { opacity: .5; }
-
 /* ---------- Toast ---------- */
 .toast {
   position: fixed; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 2000; width: min(440px, calc(100vw - 32px));
@@ -126,12 +80,6 @@
 .toast details { color: var(--muted); }
 .toast details ul { margin: 4px 0 0; padding-left: 1.2em; max-height: 160px; overflow: auto; }
 
-/* ---------- Command bar ---------- */
-.cmd { display: flex; flex-direction: column; min-height: 0; outline: none; max-height: inherit; }
-.cmd-input { padding: calc(var(--u) * 3); border-bottom: var(--bw) solid var(--border); }
-.cmd-input .ds-input { font-size: var(--step-1); border: 0; background: transparent; box-shadow: none !important; padding-left: 4px; }
-.cmd-list { padding: var(--u); max-height: 56vh; }
-.cmd-list .ds-list-item svg { color: var(--muted); flex: none; }
 
 /* ---------- Mobile ---------- */
 .mobile { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -163,6 +111,8 @@
   color: var(--text); font-size: var(--step--1); font-weight: 600; cursor: default;
 }
 .preview-chip:hover { background: var(--accent-soft); }
+/* No app bar to sit in: it floats at the top, over the workspace. */
+.app > .preview-chip { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 40; }
 /* Previewing a smaller device on a bigger screen: show it at that size, framed. */
 html[data-preview="phone"] .app { max-width: 430px; margin: 0 auto; border-inline: 1px solid var(--border); }
 html[data-preview="tablet"] .app { max-width: 1180px; margin: 0 auto; border-inline: 1px solid var(--border); }
@@ -171,9 +121,7 @@ html[data-preview] body { background: var(--surface-2); }
 html[data-device="tv"] { --touch: 56px; --focus-ring: 0 0 0 3px var(--bg), 0 0 0 7px var(--focus); }
 html[data-device="tv"] :focus-visible:not(.tv-screen *) { transform: scale(1.02); transition: transform var(--dur) var(--ease); }
 
-/* ---------- Command bar: asking the agent ---------- */
-.cmd-input[data-mode="ask"] .ds-textarea { min-height: calc(var(--control) * 2.6); max-height: 45vh; }
-.cmd-ask { display: flex; flex-direction: column; gap: calc(var(--u) * 2); padding: calc(var(--u) * 2) calc(var(--u) * 3) calc(var(--u) * 3); }
+/* ---------- ⌘K palette: the ask mode's scope switch (CommandBar.tsx; the rest is palette.css) ---------- */
 .cmd-scope { display: flex; gap: 2px; padding: 2px; border-radius: calc(var(--radius-sm) + 2px); background: var(--press); align-self: flex-start; max-width: 100%; overflow-x: auto; }
 .cmd-scope .ds-segment { border: 0; background: none; font: inherit; font-size: var(--step--1); }
 .cmd-scope .ds-segment[data-selected] { background: var(--surface-2); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / .18), 0 0 0 .5px var(--border-strong); }

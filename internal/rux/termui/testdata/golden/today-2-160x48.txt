@@ -1,10 +1,10 @@
 ╭─ ▤ Projects ─────────────────────────╮╭─ ☰ Threads ──────────────────────────────────╮╭─ ✉ Chat ─────────────────────────────────────────────────────────────╮
-│ ▸ r-x                  1 working · 3 ││ ▌ ● Fix the login bug                     2m ││ you: what's the status of t1?                                        │
-│   rex-agents/r-x                     ││     r-x · working · fix/login                ││ agent: tests pass; opening the PR.                                   │
-│   web                      1 threads ││   ● Write the release notes              30m ││                                                                      │
-│                                      ││     r-x · waiting                            ││                                                                      │
-│                                      ││   ● Landing page copy                     5h ││                                                                      │
-│                                      ││     web · idle                               ││                                                                      │
+│                                      ││ ▌ ● Fix the login bug                     2m ││ you: what's the status of t1?                                        │
+│   ╭──────────────────────────────╮   ││     r-x · working · fix/login                ││ agent: tests pass; opening the PR.                                   │
+│   │▸ ▤ r-x              3 threads│   ││   ? Write the release notes              30m ││                                                                      │
+│   │                              │   ││     r-x · waiting                            ││                                                                      │
+│   │  ▤ web              1 threads│   ││   ○ Landing page copy                     5h ││                                                                      │
+│   ╰──────────────────────────────╯   ││     web · idle                               ││                                                                      │
 │                                      ││                                              ││                                                                      │
 │                                      ││                                              ││                                                                      │
 │                                      ││                                              ││                                                                      │

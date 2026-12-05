@@ -1,0 +1,695 @@
+{
+  "theme": {
+    "name": "Graphite",
+    "mode": "dark",
+    "colors": {
+      "background": "#0F1012",
+      "surface": "#1A1B1F",
+      "text": "#E4E4E7",
+      "muted": "#8C8D94",
+      "accent": "#8EA2FF",
+      "accentText": "#0B0B10",
+      "success": "#3EE0A0",
+      "agent": "#3EE0A0",
+      "sidebar": {
+        "background": "#121316"
+      },
+      "chrome": {
+        "background": "#131417"
+      },
+      "syntax": {
+        "keyword": "#C9A3FF",
+        "string": "#F2C97D",
+        "number": "#F59E7A",
+        "type": "#8EA2FF",
+        "tag": "#7FC8F8",
+        "comment": "#6B6C73"
+      }
+    },
+    "fonts": {
+      "sans": "Inter",
+      "display": "Inter",
+      "mono": "Geist Mono"
+    },
+    "type": {
+      "size": 14,
+      "headingWeight": 600
+    },
+    "selection": "tint",
+    "shape": {
+      "radius": 6,
+      "borderWidth": 1,
+      "gap": 0
+    },
+    "density": "compact",
+    "elevation": 0.3
+  },
+  "workspaces": [
+    {
+      "id": "fcode",
+      "layout": {
+        "children": [
+          {
+            "children": [
+              "diff",
+              "run"
+            ],
+            "sizes": [
+              64,
+              36
+            ],
+            "split": "column"
+          },
+          {
+            "children": [
+              "table",
+              "log"
+            ],
+            "sizes": [
+              50,
+              50
+            ],
+            "split": "column"
+          }
+        ],
+        "sizes": [
+          62,
+          38
+        ],
+        "split": "row"
+      },
+      "name": "Data Code",
+      "panels": {
+        "diff": {
+          "icon": "code",
+          "spec": {
+            "elements": {
+              "root": {
+                "props": {
+                  "mode": "split",
+                  "patch": "diff --git a/packages/hig/SplitView.tsx b/packages/hig/SplitView.tsx\n--- a/packages/hig/SplitView.tsx\n+++ b/packages/hig/SplitView.tsx\n@@ -10,9 +10,10 @@ type SplitViewProps = {\n // One split view, four breakpoints: phone, tablet, desktop, tv\n export function SplitView({ sidebar, detail, collapseBelow = 900 }: SplitViewProps) {\n   const bp = useBreakpoint();\n   const collapsed = bp.width \u003c collapseBelow;\n-  const rowHeight = 44;\n+  const isTV = bp.name === 'tv';\n+  const rowHeight = isTV ? 66 : 44;\n\n   return (\n     \u003cdiv className='split' data-breakpoint={bp.name}\u003e\n-      \u003cDetail minTarget={44}\u003e{detail}\u003c/Detail\u003e\n+      \u003cDetail focusLift={isTV} minTarget={rowHeight}\u003e{detail}\u003c/Detail\u003e\n     \u003c/div\u003e\ndiff --git a/docs/workspaces.md b/docs/workspaces.md\n--- a/docs/workspaces.md\n+++ b/docs/workspaces.md\n@@ -12,6 +12,7 @@\n ## Breakpoints\n\n Layouts are fluid in each range.\n-On tv, rows keep the desktop height.\n+On tv, every focusable row\n+grows to 66pt and lifts.\n\n | phone   | \u003c 600px  |\n"
+                },
+                "type": "DiffView"
+              }
+            },
+            "root": "root"
+          },
+          "title": "Diff"
+        },
+        "log": {
+          "icon": "activity",
+          "spec": {
+            "elements": {
+              "root": {
+                "props": {
+                  "lines": [
+                    {
+                      "level": "info",
+                      "source": "splitview",
+                      "text": "ran `pnpm test SplitView --breakpoints tv`",
+                      "time": "22:41:02"
+                    },
+                    {
+                      "level": "info",
+                      "source": "splitview",
+                      "text": "✓ collapses to a sheet below 900px",
+                      "time": "22:41:09"
+                    },
+                    {
+                      "level": "warn",
+                      "source": "splitview",
+                      "text": "row height 44 \u003c 66 at breakpoint tv",
+                      "time": "22:41:11"
+                    },
+                    {
+                      "level": "info",
+                      "source": "lead",
+                      "text": "read ~/Developer/r-x/packages/hig/panes.tsx",
+                      "time": "22:41:12"
+                    },
+                    {
+                      "level": "info",
+                      "source": "splitview",
+                      "text": "wrote packages/hig/SplitView.tsx (+1 -0)",
+                      "time": "22:41:18"
+                    },
+                    {
+                      "level": "error",
+                      "source": "tui-next",
+                      "text": "renderer.ts:88 focus ring overflows cell",
+                      "time": "22:41:20"
+                    },
+                    {
+                      "level": "info",
+                      "source": "tui-next",
+                      "text": "retrying with clipped ring",
+                      "time": "22:41:21"
+                    },
+                    {
+                      "level": "info",
+                      "source": "splitview",
+                      "text": "✓ sidebar rows meet 66pt on tv",
+                      "time": "22:41:24"
+                    }
+                  ],
+                  "source": "static"
+                },
+                "type": "LogStream"
+              }
+            },
+            "root": "root"
+          },
+          "title": "Log"
+        },
+        "run": {
+          "icon": "terminal",
+          "spec": {
+            "elements": {
+              "root": {
+                "props": {
+                  "lines": [
+                    {
+                      "source": "splitview",
+                      "text": "pnpm test SplitView --breakpoints phone,tablet,desktop,tv"
+                    },
+                    {
+                      "meta": "phone, tablet",
+                      "step": "ok",
+                      "text": "collapses to a sheet below 900px"
+                    },
+                    {
+                      "meta": "desktop",
+                      "step": "ok",
+                      "text": "sidebar rows meet 44pt touch targets"
+                    },
+                    {
+                      "meta": "tv 1920×1080",
+                      "step": "run",
+                      "text": "focus lift and 66pt rows"
+                    }
+                  ],
+                  "source": "static",
+                  "style": "run"
+                },
+                "type": "LogStream"
+              }
+            },
+            "root": "root"
+          },
+          "title": "Terminal"
+        },
+        "table": {
+          "icon": "threads",
+          "spec": {
+            "elements": {
+              "root": {
+                "props": {
+                  "columns": [
+                    {
+                      "key": "title",
+                      "label": "Thread"
+                    },
+                    {
+                      "key": "project",
+                      "kind": "mono",
+                      "label": "Project",
+                      "optional": true
+                    },
+                    {
+                      "key": "status",
+                      "kind": "status",
+                      "label": "Status"
+                    },
+                    {
+                      "align": "right",
+                      "key": "updated",
+                      "kind": "age",
+                      "label": "Age"
+                    },
+                    {
+                      "key": "cost",
+                      "kind": "money",
+                      "label": "Cost",
+                      "optional": true
+                    }
+                  ],
+                  "rows": {
+                    "$state": "/data/root_rows"
+                  },
+                  "sort": "status"
+                },
+                "type": "Table"
+              }
+            },
+            "root": "root"
+          },
+          "title": "Threads"
+        }
+      },
+      "sources": {
+        "root_rows": {
+          "get": "threads",
+          "where": {
+            "archived": {
+              "ne": true
+            },
+            "kind": {
+              "ne": "lead"
+            }
+          }
+        }
+      },
+      "theme": {
+        "colors": {
+          "accent": "#8EA2FF",
+          "accentText": "#0B0B10",
+          "agent": "#3EE0A0",
+          "background": "#0F1012",
+          "chrome": {
+            "background": "#131417"
+          },
+          "muted": "#8C8D94",
+          "sidebar": {
+            "background": "#121316"
+          },
+          "success": "#3EE0A0",
+          "surface": "#1A1B1F",
+          "syntax": {
+            "comment": "#6B6C73",
+            "keyword": "#C9A3FF",
+            "number": "#F59E7A",
+            "string": "#F2C97D",
+            "tag": "#7FC8F8",
+            "type": "#8EA2FF"
+          },
+          "text": "#E4E4E7"
+        },
+        "density": "compact",
+        "elevation": 0.3,
+        "fonts": {
+          "display": "Inter",
+          "mono": "Geist Mono",
+          "sans": "Inter"
+        },
+        "mode": "dark",
+        "name": "Graphite",
+        "selection": "tint",
+        "shape": {
+          "borderWidth": 1,
+          "gap": 0,
+          "radius": 6
+        },
+        "type": {
+          "headingWeight": 600,
+          "size": 14
+        }
+      }
+    },
+    {
+      "id": "fboard",
+      "layout": {
+        "children": [
+          {
+            "children": [
+              "board",
+              "top"
+            ],
+            "sizes": [
+              55,
+              45
+            ],
+            "split": "column"
+          },
+          {
+            "children": [
+              "health",
+              "sources"
+            ],
+            "sizes": [
+              55,
+              45
+            ],
+            "split": "column"
+          }
+        ],
+        "sizes": [
+          66,
+          34
+        ],
+        "split": "row"
+      },
+      "name": "Data Board",
+      "panels": {
+        "board": {
+          "icon": "grid",
+          "spec": {
+            "elements": {
+              "root": {
+                "props": {
+                  "cardSubtitle": "project",
+                  "groups": {
+                    "$state": "/data/root_lanes"
+                  },
+                  "laneOrder": [
+                    "running",
+                    "working",
+                    "provisioning",
+                    "idle",
+                    "failed",
+                    "done"
+                  ]
+                },
+                "type": "Kanban"
+              }
+            },
+            "root": "root"
+          },
+          "title": "Board"
+        },
+        "health": {
+          "icon": "activity",
+          "spec": {
+            "elements": {
+              "root": {
+                "children": [
+                  "root__h",
+                  "root__nums",
+                  "root__load",
+                  "root__proj"
+                ],
+                "props": {
+                  "gap": 3,
+                  "padding": 3,
+                  "scroll": true
+                },
+                "type": "Stack"
+              },
+              "root__f": {
+                "props": {
+                  "label": "failed",
+                  "tone": {
+                    "$cond": {
+                      "$state": "/data/root_failed",
+                      "neq": 0
+                    },
+                    "$else": "default",
+                    "$then": "danger"
+                  },
+                  "value": {
+                    "$state": "/data/root_failed"
+                  }
+                },
+                "type": "Metric"
+              },
+              "root__h": {
+                "props": {
+                  "level": 3,
+                  "text": ""
+                },
+                "type": "Heading",
+                "visible": false
+              },
+              "root__load": {
+                "props": {
+                  "label": "cpu",
+                  "max": {
+                    "$state": "/data/root_host/cpus"
+                  },
+                  "style": "linear",
+                  "value": {
+                    "$state": "/data/root_host/load/0"
+                  }
+                },
+                "type": "Gauge",
+                "visible": true
+              },
+              "root__n": {
+                "props": {
+                  "label": "needs you",
+                  "tone": "warning",
+                  "value": {
+                    "$state": "/data/root_waiting"
+                  }
+                },
+                "type": "Metric"
+              },
+              "root__nums": {
+                "children": [
+                  "root__w",
+                  "root__n",
+                  "root__f"
+                ],
+                "props": {
+                  "gap": 3,
+                  "minWidth": 90
+                },
+                "type": "Grid"
+              },
+              "root__proj": {
+                "props": {
+                  "kind": "rank",
+                  "rows": {
+                    "$state": "/data/root_byProject"
+                  },
+                  "title": "Threads by project",
+                  "x": "key",
+                  "y": "count"
+                },
+                "type": "Chart",
+                "visible": true
+              },
+              "root__w": {
+                "props": {
+                  "label": "working",
+                  "value": {
+                    "$state": "/data/root_working"
+                  }
+                },
+                "type": "Metric"
+              }
+            },
+            "root": "root"
+          },
+          "title": "Health"
+        },
+        "sources": {
+          "icon": "folder",
+          "spec": {
+            "elements": {
+              "root": {
+                "props": {
+                  "items": [
+                    {
+                      "kind": "folder",
+                      "name": "~/Developer/r-x",
+                      "state": "watching"
+                    },
+                    {
+                      "kind": "folder",
+                      "name": "~/Developer/ui-next",
+                      "state": "watching"
+                    },
+                    {
+                      "kind": "folder",
+                      "name": "~/Notes",
+                      "state": "watching"
+                    },
+                    {
+                      "kind": "service",
+                      "name": "github",
+                      "state": "connected"
+                    },
+                    {
+                      "kind": "service",
+                      "name": "linear",
+                      "state": "sign-in"
+                    },
+                    {
+                      "kind": "service",
+                      "name": "proxmox",
+                      "state": "connected"
+                    },
+                    {
+                      "kind": "service",
+                      "name": "truenas",
+                      "state": "unreachable"
+                    }
+                  ]
+                },
+                "type": "SourcesPanel"
+              }
+            },
+            "root": "root"
+          },
+          "title": "Sources"
+        },
+        "top": {
+          "icon": "server",
+          "spec": {
+            "elements": {
+              "root": {
+                "props": {
+                  "columns": [
+                    {
+                      "key": "name",
+                      "kind": "mono",
+                      "label": "Guest"
+                    },
+                    {
+                      "key": "project",
+                      "kind": "mono",
+                      "label": "Project",
+                      "optional": true
+                    },
+                    {
+                      "key": "phase",
+                      "kind": "status",
+                      "label": "State"
+                    },
+                    {
+                      "key": "cpu",
+                      "kind": "number",
+                      "label": "CPU"
+                    },
+                    {
+                      "key": "mem_bytes",
+                      "kind": "bytes",
+                      "label": "Mem",
+                      "optional": true
+                    }
+                  ],
+                  "rows": {
+                    "$state": "/data/root_guests"
+                  },
+                  "selectPath": "/selection/guest"
+                },
+                "type": "Table"
+              }
+            },
+            "root": "root"
+          },
+          "title": "Processes"
+        }
+      },
+      "sources": {
+        "root_byProject": {
+          "from": "root_threads",
+          "groupBy": "project"
+        },
+        "root_failed": {
+          "count": true,
+          "from": "root_threads",
+          "where": {
+            "status": [
+              "failed",
+              "lost"
+            ]
+          }
+        },
+        "root_guests": {
+          "get": "guests",
+          "sort": "cpu:desc",
+          "where": {
+            "phase": "running"
+          }
+        },
+        "root_host": {
+          "get": "host"
+        },
+        "root_jobs": {
+          "get": "threads",
+          "sort": "updated:desc",
+          "where": {
+            "archived": {
+              "ne": true
+            },
+            "kind": {
+              "ne": "lead"
+            },
+            "status": {
+              "ne": "destroyed"
+            }
+          }
+        },
+        "root_lanes": {
+          "from": "root_jobs",
+          "groupBy": "status"
+        },
+        "root_threads": {
+          "get": "threads",
+          "where": {
+            "archived": {
+              "ne": true
+            },
+            "status": {
+              "ne": "destroyed"
+            }
+          }
+        },
+        "root_waiting": {
+          "count": true,
+          "from": "root_threads",
+          "where": {
+            "connected": true,
+            "status": "idle"
+          }
+        },
+        "root_working": {
+          "count": true,
+          "from": "root_threads",
+          "where": {
+            "status": [
+              "running",
+              "working"
+            ]
+          }
+        }
+      },
+      "theme": {
+        "colors": {
+          "accent": "#8EA2FF",
+          "accentText": "#0B0B10",
+          "agent": "#3EE0A0",
+          "background": "#0F1012",
+          "chrome": {
+            "background": "#131417"
+          },
+          "muted": "#8C8D94",
+          "sidebar": {
+            "background": "#121316"
+          },
+          "success": "#3EE0A0",
+          "surface": "#1A1B1F",
+          "syntax": {
+            "comment": "#6B6C73",
+            "keyword": "#C9A3FF",
+            "number": "#F59E7A",
+            "string": "#F2C97D",
+            "tag": "#7FC8F8",
+            "type": "#8EA2FF"
+          },
+          "text": "#E4E4E7"
+        },
+        "density": "compact",
+        "elevation": 0.3,
+        "fonts": {
+          "display": "Inter",
+          "mono": "Geist Mono",
+          "sans": "Inter"
+        },
+        "mode": "dark",
+        "name": "Graphite",
+        "selection": "tint",
+        "shape": {
+          "borderWidth": 1,
+          "gap": 0,
+          "radius": 6
+        },
+        "type": {
+          "headingWeight": 600,
+          "size": 14
+        }
+      }
+    }
+  ]
+}

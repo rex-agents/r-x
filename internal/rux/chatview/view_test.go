@@ -170,13 +170,13 @@ func TestNativeNotes(t *testing.T) {
 	}
 }
 
-// A friend's feedback shows as a note, marked once it's sent to the agent.
+// A friend's feedback (in threads from when they could be shared) shows as a note, marked if it was sent to the agent.
 func TestDecodeFeedback(t *testing.T) {
 	evs := []json.RawMessage{
 		json.RawMessage(`{"type":"rux_feedback","fid":"fb-1","name":"Sam","text":"bigger logo","about":"the file shot.png"}`),
 	}
 	d := Decode(evs)
-	if len(d.Entries) != 1 || !strings.Contains(d.Entries[0].Text, "💬 Sam (on the file shot.png): bigger logo") || !strings.Contains(d.Entries[0].Text, "web app") {
+	if len(d.Entries) != 1 || !strings.Contains(d.Entries[0].Text, "💬 Sam (on the file shot.png): bigger logo") {
 		t.Fatalf("entries %+v", d.Entries)
 	}
 	d = Decode(append(evs, json.RawMessage(`{"type":"rux_feedback_sent","fid":"fb-1"}`)))

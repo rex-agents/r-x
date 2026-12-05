@@ -120,10 +120,8 @@ func liveLink(l authapi.AgentLink, pack *authapi.Pack) authapi.AgentLink {
 // linkStop is a conversation a link was opened from, for esc to come back to.
 type linkStop struct {
 	thread, sub string
-	tg          Target   // rux agent's target then
-	mgr         *mgrConv // the authority TUI's not-yet-started manager or lead, if that was open
-	sel         int      // the link that was opened
-	docked      bool     // it was the list's docked panel
+	tg          Target // rux agent's target then
+	sel         int    // the link that was opened
 }
 
 // openable says why l can't be opened, or "" when it can.
@@ -147,73 +145,6 @@ func linkQuote(v *chatview.View, i int) string {
 		return ls[i].Quote
 	}
 	return ""
-}
-
-// openLink opens link a of the open conversation, keeping the way back.
-func (m *Model) openLink(a chatview.Action) tea.Cmd {
-	l, known := m.links.lookup(&m.pack)(a.Text)
-	if why := openable(l, known); why != "" {
-		m.flash = why
-		m.chat.Flash = why
-		return nil
-	}
-	m.linkBack = append(m.linkBack, linkStop{thread: m.convID, sub: m.convSub, mgr: m.mgr, sel: a.Index})
-	quote := linkQuote(m.chat, a.Index)
-	if m.opts.Simple {
-		m.linkBack = m.linkBack[:len(m.linkBack)-1]
-	}
-	cmd := m.openConv(l.Thread, l.Sub)
-	m.chat.Highlight(quote)
-	return cmd
-}
-
-// linkReturn is esc in a conversation an agent link opened: back to the one it was opened from.
-func (m *Model) linkReturn() (tea.Cmd, bool) {
-	n := len(m.linkBack)
-	if n == 0 {
-		return nil, false
-	}
-	st := m.linkBack[n-1]
-	m.linkBack = m.linkBack[:n-1]
-	if st.mgr != nil {
-		m.mgr, m.convID, m.convSub, m.tab = st.mgr, "", "", tabThread
-		m.layoutConversation()
-		m.repaint()
-		return m.chat.Focus(), true
-	}
-	cmd := m.openConv(st.thread, st.sub)
-	m.chat.FocusLink(st.sel)
-	if st.docked {
-		if m.tab, m.dockFocus = tabPack, true; !m.docked() {
-			m.tab, m.dockFocus = tabThread, false
-		}
-	}
-	return cmd, true
-}
-
-// linkChip is the footer's hint for the conversation's agent links, "" when it has none.
-func (m *Model) linkChip() string {
-	if len(m.chat.Links()) == 0 {
-		return ""
-	}
-	return chip("ctrl+g", "links")
-}
-
-// linkBackName is what esc goes back to from a conversation a link opened.
-func (m *Model) linkBackName() string {
-	st := m.linkBack[len(m.linkBack)-1]
-	switch {
-	case st.mgr != nil && st.mgr.lead:
-		return "lead"
-	case st.mgr != nil:
-		return "manager"
-	case st.sub != "":
-		return "sub-agent"
-	}
-	if t := m.threadByID(st.thread); t != nil {
-		return role(t)
-	}
-	return "conversation"
 }
 
 // Pull request cards (authapi/pr.go): the authority fetches each PR from GitHub (GET

@@ -171,21 +171,6 @@ func (p *localPack) Subscribe(ctx context.Context) (<-chan authapi.PackEvent, er
 	return out, nil
 }
 
-// authName is this authority's name in the pack: ~/.rux/authority.json "name", else the host name.
-func (s *server) authName() string {
-	if n := s.personaName(); n != "" {
-		return n
-	}
-	h, _ := os.Hostname()
-	if i := strings.IndexByte(h, '.'); i > 0 {
-		h = h[:i]
-	}
-	if h == "" {
-		h = "local"
-	}
-	return h
-}
-
 // localHost reads this machine's OS, CPUs, memory and load, and counts guest slots.
 func (s *server) localHost() authapi.HostInfo {
 	h := authapi.HostInfo{OS: runtime.GOOS, CPUs: runtime.NumCPU()}

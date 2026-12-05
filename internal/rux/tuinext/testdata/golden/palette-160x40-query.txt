@@ -1,0 +1,40 @@
+  rux  next                                                     ·    ·   · ·  ·     · · ·    ·                                                         ◉ jarvis
+                                                        ·   · ·                                  · ·  ·   ·
+                                               ·  ··                                                          · · ·
+                                       ··  ·                                                                           · ·
+                                    ·                                                                                      ·  ·
+                              · ·         ╭──────────────────────────────────────────────────────────────────────────╮           ·
+                          ·  ·            │ › proj                                                                   │             ··
+                       ·                  │                                                                          │                 ·
+                     ··                   │  ◉ Ask your lead: “proj”   ⏎                                             │                   ··
+                   ·                      │                                                                          │                      ·
+               ● splitview com…           │ GO TO                                                                    │                        ·
+                ··                        │  PR Projects                Chat · Projects · Threads · alt+3            │ ·                       ··
+                                        · │                                                                          │  ··                       ·
+              ·                       ·   │ 2 of 9 · ⏎ open  ⌃⏎ ask lead  ↑↓ move  esc                               │                            ·
+             ·                    ╭───────╰──────────────────────────────────────────────────────────────────────────╯───────╮                    ··
+             ·                    │ ›   Ask anything, or type @ for a workspace                                       ctrl+k │                     ·
+             ·                    ╰──────────────────────────────────────────────────────────────────────────────────────────╯                     ·
+             ·                       ·                                                                                     ·                       ·
+             ·                       ·                        1  What changed in my folders today?                        ··                       ·
+              ·                       ·                        2  Why did Rebuild docs site fail?                                                 ·
+              ··                        ·                            3  Review the open PRs                             ··                       ·
+                 ·                       ··                     4  Why did the last build fail?                        ·                       ··
+                  ·                         ·                5  Summarize what my threads did today                  ·
+                   ··                         · ·              6  Update the docs for the last PR                · ·                        ··
+                       ·                          ·             7  Turn today’s notes into tasks             ·  ·                        · ·
+                        ··                            · ·       8  Add a folder as a new project       · ·                            ·
+                            ·                            ·   ·         9  Connect an MC…         ·   ·                             · ·
+                               · ·                               ·  · ·   ·    ··  ·    ·  · ·                                  ·
+                                   ·                                                                                        ··
+                                      ·  · ·                                                                         ·   ·
+                                              ·   ·                                                          ·   · ·
+                                                     · ·   ·   ·                                     · · ·
+                                                                 ·  ·    ·   ··   ·    ·  · ·   ·
+
+
+
+
+  ? 1 decision · lead · ctrl+k
+  ✕ Rebuild docs site failed
+ ⏎ ask   ↑↓ pick   1–9 run a suggestion   @ open a workspace   ctrl+k palette   alt+1–9 workspaces   ctrl+e design   q quit

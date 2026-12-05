@@ -32,6 +32,17 @@ type Theme struct {
 	Danger     lipgloss.TerminalColor
 	Info       lipgloss.TerminalColor
 	Background lipgloss.TerminalColor // the theme's own background, for --paint
+	// Signals (signals.go; web/src/ds/signalTokens.ts): the agents' own hue, separate from Accent,
+	// and Needs, for decisions and anything waiting for the person.
+	Agent lipgloss.TerminalColor
+	Needs lipgloss.TerminalColor
+	// Library roles (TUIKit; web/src/ds/libraryTokens.ts): Service is connectors and services
+	// (cyan in the kit; the info hue), Selection the fill of a selected row or cell (the accent
+	// mixed into the background, the artboards' #1F2633 on graphite; nil when the theme's colors
+	// aren't known, then use reverse video), and Syntax the code colors.
+	Service   lipgloss.TerminalColor
+	Selection lipgloss.TerminalColor
+	Syntax    Syntax
 
 	Rounded bool // shape.radius > 0
 	Borders bool // shape.borderWidth > 0
@@ -40,10 +51,21 @@ type Theme struct {
 	Density int  // 0 compact, 1 cozy, 2 comfortable
 }
 
+// Syntax is the code colors (colors.syntax in a theme spec; ds/libraryTokens.ts --syn-*).
+type Syntax struct {
+	Keyword, String, Number, Function, Type, Property, Tag, Comment lipgloss.TerminalColor
+}
+
+// syntaxDefaults are TUIKit's palette per mode (graphite's on dark, paper's on light).
+var syntaxDefaults = map[string]map[string]string{
+	"dark":  {"keyword": "#c9a3ff", "string": "#f2c97d", "number": "#f59e7a", "function": "#7fc8f8", "type": "#8ea2ff", "property": "#e4e4e7", "tag": "#7fc8f8", "comment": "#6b6c73"},
+	"light": {"keyword": "#8a3fd1", "string": "#a15c00", "number": "#c2410c", "function": "#0b6ba8", "type": "#2f55d4", "property": "#2f55d4", "tag": "#0b6ba8", "comment": "#6b6b73"},
+}
+
 // The defaults per mode (ds/theme.ts seeds), used where the spec gives no color.
 var defaults = map[string]map[string]string{
-	"dark":  {"background": "#0f1115", "text": "#e6e6e6", "muted": "#9aa0aa", "accent": "#7aa2ff", "success": "#4cc38a", "warning": "#e5b53c", "danger": "#ef6461", "info": "#5cb8e6"},
-	"light": {"background": "#fafaf9", "text": "#1d1b18", "muted": "#6b6660", "accent": "#3a5bd9", "success": "#1f8a4c", "warning": "#a46a00", "danger": "#c4302b", "info": "#1f6fa8"},
+	"dark":  {"background": "#0f1115", "text": "#e6e6e6", "muted": "#9aa0aa", "accent": "#7aa2ff", "success": "#4cc38a", "warning": "#e5b53c", "danger": "#ef6461", "info": "#5cb8e6", "agent": "#3ee0a0", "needs": "#f5b94a"},
+	"light": {"background": "#fafaf9", "text": "#1d1b18", "muted": "#6b6660", "accent": "#3a5bd9", "success": "#1f8a4c", "warning": "#a46a00", "danger": "#c4302b", "info": "#1f6fa8", "agent": "#0b8a5a", "needs": "#a86a00"},
 }
 
 // ResolveTheme maps a merged theme spec (wsspec.MergeTheme) to terminal colors. termDark is
@@ -106,6 +128,25 @@ func ResolveTheme(spec map[string]any, termDark bool) Theme {
 	t.Warning = hue("warning", "3")
 	t.Danger = hue("danger", "1")
 	t.Info = hue("info", "6")
+	t.Agent = hue("agent", "2")
+	t.Needs = hue("needs", "3")
+	t.Service = t.Info
+	syn, _ := colors["syntax"].(map[string]any)
+	synHue := func(role, ansi string) lipgloss.TerminalColor {
+		hex, _ := syn[role].(string)
+		c, ok := parseHex(hex)
+		if !ok {
+			c, _ = parseHex(syntaxDefaults[mode][role])
+		}
+		if !matches || contrast(c, against) < 3 {
+			c = lift(c, against, 3)
+		}
+		return complete(c, ansi)
+	}
+	t.Syntax = Syntax{
+		Keyword: synHue("keyword", "5"), String: synHue("string", "3"), Number: synHue("number", "1"), Function: synHue("function", "6"),
+		Type: synHue("type", "4"), Property: synHue("property", ""), Tag: synHue("tag", "6"), Comment: synHue("comment", "8"),
+	}
 	ac, _ := parseHex(color("accent"))
 	if luminance(ac) > 0.45 {
 		t.AccentText = lipgloss.Color("#000000")
@@ -115,6 +156,9 @@ func ResolveTheme(spec map[string]any, termDark bool) Theme {
 	t.Border = t.Muted
 	bgc, _ := parseHex(color("background"))
 	t.Background = complete(bgc, "")
+	if ac, ok := t.Accent.(lipgloss.CompleteColor); ok {
+		t.Selection = lipgloss.Color(mix(bgc, mustHex(ac.TrueColor), 0.18).hex())
+	}
 	if shape, ok := spec["shape"].(map[string]any); ok {
 		if r, ok := shape["radius"].(float64); ok {
 			t.Rounded = r > 0
@@ -135,7 +179,8 @@ func ResolveTheme(spec map[string]any, termDark bool) Theme {
 	return t
 }
 
-// Tone is the color of a catalog tone (default, muted, accent, success, warning, danger, info).
+// Tone is the color of a catalog tone (default, muted, accent, success, warning, danger, info) or
+// a signal role (agent, needs).
 func (t Theme) Tone(tone string) lipgloss.TerminalColor {
 	switch tone {
 	case "muted":
@@ -150,6 +195,10 @@ func (t Theme) Tone(tone string) lipgloss.TerminalColor {
 		return t.Danger
 	case "info":
 		return t.Info
+	case "agent":
+		return t.Agent
+	case "needs":
+		return t.Needs
 	}
 	return t.Text
 }
@@ -331,12 +380,22 @@ func ansiByHue(c rgb) int {
 	return base
 }
 
-// Presets are the web app's built-in themes (ds/theme.ts THEME_PRESETS), for applyThemePreset.
-// Follow-up: emit them into guide.json so this copy goes.
+// Presets are the web app's built-in themes (ds/theme.ts THEME_PRESETS, with the homescreen
+// canvas's workspace themes from ds/presets.ts), for applyThemePreset when guide.json has none.
+// web/src/ds/presets.test.ts checks this copy has every web preset.
 var Presets = map[string]string{
-	"midnight": `{"name":"Midnight","mode":"dark","colors":{"background":"#0e1116","accent":"#7aa2ff"},"shape":{"radius":8,"borderWidth":1,"gap":4},"density":"cozy"}`,
-	"paper":    `{"name":"Paper","mode":"light","colors":{"background":"#f6f3ee","text":"#1d1b18","accent":"#b4441c"},"shape":{"radius":4,"borderWidth":1,"gap":8},"density":"comfortable"}`,
-	"terminal": `{"name":"Terminal","mode":"dark","colors":{"background":"#050805","text":"#c8f7c5","accent":"#4ce06b"},"type":{"headingCase":"uppercase"},"shape":{"radius":0,"borderWidth":1,"gap":2},"density":"compact"}`,
-	"soft":     `{"name":"Soft","mode":"light","colors":{"background":"#eef0f7","accent":"#6b5cff"},"shape":{"radius":18,"borderWidth":0,"gap":12},"density":"comfortable"}`,
-	"legible":  `{"name":"Hyperlegible","mode":"dark","colors":{"background":"#000000","text":"#ffffff","accent":"#ffd400"},"shape":{"radius":6,"borderWidth":2,"gap":6},"density":"comfortable"}`,
+	"midnight":  `{"name":"Midnight","mode":"dark","colors":{"background":"#0e1116","accent":"#7aa2ff"},"shape":{"radius":8,"borderWidth":1,"gap":4},"density":"cozy"}`,
+	"parchment": `{"name":"Parchment","mode":"light","colors":{"background":"#f6f3ee","text":"#1d1b18","accent":"#b4441c"},"shape":{"radius":4,"borderWidth":1,"gap":8},"density":"comfortable"}`,
+	"terminal":  `{"name":"Terminal","mode":"dark","colors":{"background":"#050805","text":"#c8f7c5","accent":"#4ce06b"},"type":{"headingCase":"uppercase"},"shape":{"radius":0,"borderWidth":1,"gap":2},"density":"compact"}`,
+	"soft":      `{"name":"Soft","mode":"light","colors":{"background":"#eef0f7","accent":"#6b5cff"},"shape":{"radius":18,"borderWidth":0,"gap":12},"density":"comfortable"}`,
+	"legible":   `{"name":"Hyperlegible","mode":"dark","colors":{"background":"#000000","text":"#ffffff","accent":"#ffd400"},"shape":{"radius":6,"borderWidth":2,"gap":6},"density":"comfortable"}`,
+	// The homescreen canvas's workspace themes (web/src/ds/presets.ts).
+	"daylight": `{"name":"Daylight","mode":"light","colors":{"background":"#FFFFFF","surface":"#F5F5F7","text":"#1D1D1F","muted":"#66666B","accent":"#2B66F7","accentText":"#FFFFFF","success":"#0B7A50","agent":"#0B7A50","sidebar":{"background":"#F5F5F7"}},"fonts":{"sans":"Inter","display":"Inter","mono":"Geist Mono"},"type":{"size":15,"headingWeight":700},"shape":{"radius":14,"borderWidth":1,"gap":0,"controls":"pill"},"density":"cozy","elevation":0.2,"selection":"fill"}`,
+	"dusk":     `{"name":"Dusk","mode":"light","colors":{"background":"#FFFFFF","surface":"#F6F6F8","text":"#16161A","muted":"#62626B","accent":"#4F5BD5","accentText":"#FFFFFF","success":"#0B7A50","agent":"#0B7A50","sidebar":{"background":"#17182B","text":"#ECECF4","muted":"#A3A4BC","line":"#3C3D4D","active":"#313659","agent":"#3EE0A0"},"rail":{"background":"#0F1020","text":"#ECECF4","muted":"#A3A4BC","agent":"#3EE0A0"}},"fonts":{"sans":"Inter","display":"Inter","mono":"Geist Mono"},"type":{"size":15,"headingWeight":700},"shape":{"radius":8,"borderWidth":1,"gap":0,"controls":"rounded"},"density":"cozy","elevation":0.25,"selection":"tint"}`,
+	"graphite": `{"name":"Graphite","mode":"dark","colors":{"background":"#0F1012","surface":"#1A1B1F","text":"#E4E4E7","muted":"#8C8D94","accent":"#8EA2FF","accentText":"#0B0B10","success":"#3EE0A0","agent":"#3EE0A0","sidebar":{"background":"#121316"},"chrome":{"background":"#131417"},"syntax":{"keyword":"#C9A3FF","string":"#F2C97D","number":"#F59E7A","type":"#8EA2FF","tag":"#7FC8F8","comment":"#6B6C73","function":"#E4E4E7","property":"#E4E4E7"}},"fonts":{"sans":"Inter","display":"Inter","mono":"Geist Mono"},"type":{"size":14,"headingWeight":600},"selection":"tint","shape":{"radius":6,"borderWidth":1,"gap":0},"density":"compact","elevation":0.3}`,
+	"paper":    `{"name":"Paper","mode":"light","colors":{"background":"#FFFFFF","surface":"#F6F7F8","text":"#18181B","muted":"#5F5F66","accent":"#2F55D4","accentText":"#FFFFFF","success":"#0B7A50","agent":"#0B7A50","sidebar":{"background":"#F6F7F8"},"syntax":{"keyword":"#8A3FD1","string":"#A15C00","type":"#2F55D4","property":"#2F55D4","comment":"#6B6B73","function":"#18181B"}},"fonts":{"sans":"Inter","display":"Newsreader","mono":"Geist Mono"},"type":{"size":16,"scale":1.25,"lineHeight":1.6,"headingWeight":600,"measure":80},"selection":"tint","shape":{"radius":6,"borderWidth":1,"gap":0},"density":"comfortable","elevation":0.15}`,
+	"ink":      `{"name":"Ink","mode":"dark","colors":{"background":"#18181C","surface":"#1F1F24","text":"#ECECEF","muted":"#92929B","accent":"#7AB8FF","success":"#3EE0A0","agent":"#3EE0A0","sidebar":{"background":"#141417"},"rail":{"background":"#121215"},"link":"#8CC2FF"},"fonts":{"sans":"Inter","display":"Source Serif 4","mono":"Geist Mono","reading":"Source Serif 4"},"type":{"size":16,"scale":1.25,"lineHeight":1.65,"headingWeight":700,"measure":76},"selection":"tint","shape":{"radius":6,"borderWidth":1,"gap":0},"density":"cozy","elevation":0.3}`,
+	"cinema":   `{"name":"Cinema","mode":"dark","colors":{"background":"#0B0D14","surface":"#1A1C26","text":"#F5F5F7","muted":"#9A9BA6","accent":"#8EA2FF","accentText":"#0B0D14","success":"#3EE0A0","warning":"#F5B94A","agent":"#3EE0A0","needs":"#F5B94A"},"fonts":{"sans":"Inter","display":"Inter","mono":"Geist Mono"},"type":{"size":17,"headingWeight":800},"shape":{"radius":16,"borderWidth":0,"gap":8,"controls":"pill"},"density":"comfortable","elevation":0.8,"motion":"lively","tvFocus":"lift"}`,
+	"ember":    `{"name":"Ember","mode":"dark","colors":{"background":"#141017","surface":"#221C26","text":"#FBF6F2","muted":"#B3A7A2","accent":"#FFB07A","accentText":"#2A1407","success":"#3EE0A0","warning":"#F5B94A","info":"#8EA2FF","agent":"#3EE0A0","needs":"#F5B94A","you":"#8EA2FF"},"fonts":{"sans":"Plus Jakarta Sans","display":"Plus Jakarta Sans","mono":"Geist Mono"},"type":{"size":17,"headingWeight":800},"shape":{"radius":14,"borderWidth":0,"gap":8,"controls":"pill"},"density":"comfortable","elevation":0.7,"motion":"subtle","tvFocus":"ring"}`,
+	"void":     `{"name":"Void","mode":"dark","colors":{"background":"#08080A","surface":"#141418","text":"#EDEDEF","muted":"#8B8B93","accent":"#8EA2FF","accentText":"#0B0B10","success":"#3EE0A0","warning":"#F5B94A","agent":"#3EE0A0","needs":"#F5B94A","you":"#8EA2FF","sidebar":{"background":"#0B0B0E","line":"#1E1E23"},"chrome":{"background":"#08080A","line":"#1E1E23"}},"fonts":{"sans":"Geist","display":"Geist","mono":"Geist Mono"},"type":{"size":15,"headingWeight":700},"shape":{"radius":14,"borderWidth":1,"gap":0,"controls":"pill"},"density":"cozy","elevation":0.5,"selection":"tint","focus":"glow"}`,
 }

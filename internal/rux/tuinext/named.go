@@ -1,7 +1,7 @@
 package tuinext
 
-// Named workspaces as apps of their own: rux tui-next NAME opens one workspace in isolation (no
-// workspace tabs; the design chat changes only it), and rux tui-next --file PATH runs a
+// Named workspaces as apps of their own: rux ws NAME opens one workspace in isolation (no
+// workspace tabs; the design chat changes only it), and rux tui --file PATH runs a
 // workspace document from a file, reloading it when the file changes, so an agent can build a
 // terminal app by writing JSON.
 
@@ -147,11 +147,11 @@ func missingWorkspace(name string) wsspec.Workspace {
 	return wsspec.Workspace{Name: name, Layout: wsspec.Layout{Panel: "missing"}, Panels: map[string]wsspec.Panel{"missing": {Title: name, Spec: wsspec.Spec{Root: "s", Elements: map[string]wsspec.Element{
 		"s": {Type: "Stack", Props: map[string]any{"padding": 3.0, "gap": 4.0}, Children: []string{"h", "t"}},
 		"h": {Type: "Heading", Props: map[string]any{"text": "No workspace called " + name + " yet"}},
-		"t": {Type: "Text", Props: map[string]any{"text": "rux tui-next --list shows the workspaces. Or press ctrl+e and describe it: the composer makes **" + name + "** for you.", "tone": "muted"}},
+		"t": {Type: "Text", Props: map[string]any{"text": "rux ws lists the workspaces. Or press ctrl+e and describe it: the composer makes **" + name + "** for you.", "tone": "muted"}},
 	}}}}}
 }
 
-// ErrOldAuthority explains a 404/405 from an endpoint tui-next needs: the authority running is
+// ErrOldAuthority explains a 404/405 from an endpoint the terminal UI needs: the authority running is
 // an older build (a POST to a path it doesn't know falls through to the web app's GET route).
 func ErrOldAuthority(err error) error {
 	if e, ok := err.(*authtui.APIError); ok && (strings.HasPrefix(e.Status, "404") || strings.HasPrefix(e.Status, "405")) {

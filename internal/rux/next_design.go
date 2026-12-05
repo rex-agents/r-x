@@ -1,7 +1,7 @@
 package rux
 
 // The design conversation: a client-neutral, server-side way to ask the composer to change the
-// /next workspace, used by the terminal UI (rux tui-next) and open to the web app and to agents
+// /next workspace, used by the terminal UI (rux) and open to the web app and to agents
 // (rux workspace design). A client posts a request; the server runs the compose agent in the
 // background with the catalog's own brief (guide.json's guide), repairs and validates what comes
 // back (wsspec, the same checks as the browser), applies it within its scope and commits it as a
@@ -255,7 +255,7 @@ func designNote(req designReq, history []designTurn) string {
 		case req.Client.Cols < 160:
 			size = "medium (the tablet design applies)"
 		}
-		fmt.Fprintf(&b, "The person is in rux's terminal UI, %d×%d character cells: %s. Every block renders as text there: layouts, lists, Chat, charts (as braille and block characters) and controls work; AgentMap shows as an outline tree; FileExplorer, CodeEditor, Terminal, Access, ThemeStudio and BlockGallery show only as a card pointing to the web app, so prefer other blocks for this person. Fonts and type sizes don't apply; colors, density, radius and borders do. Splits narrower than 28 columns become tabs.\n", req.Client.Cols, req.Client.Rows, size)
+		fmt.Fprintf(&b, "The person is in rux's terminal UI, %d×%d character cells: %s. Every block renders as text there: layouts, lists, Chat, charts (as braille and block characters) and controls work; a Graph (map or outline) shows as an outline tree; FileExplorer, CodeEditor, Terminal, Access, ThemeStudio and BlockGallery show only as a card pointing to the web app, so prefer other blocks for this person. Fonts and type sizes don't apply; colors, density, radius and borders do. Splits narrower than 28 columns become tabs.\n", req.Client.Cols, req.Client.Rows, size)
 	case "web":
 		if req.Client.Device != "" {
 			fmt.Fprintf(&b, "The person is using the web app on a %s.\n", req.Client.Device)

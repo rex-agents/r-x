@@ -62,3 +62,22 @@ test("sections are insetGrouped ListSections; N more expands; an empty day says 
   assert.equal(empty[0].props.title, "Nothing yet today");
   assert.equal(empty[0].props.onPress, undefined);
 });
+
+test("slots: group and item templates draw per section and row; a press selects and fires select + itemPress", () => {
+  const sections = buildRecap(threads, { now: NOW, tz: "UTC" });
+  const seen: unknown[] = [], fired: [string, unknown][] = [];
+  let picked = "";
+  const tree = RecapList({
+    sections, onSelect: (id) => { picked = id; }, onMore: () => undefined,
+    slots: { group: (s) => { seen.push(s); return "G"; }, item: (r) => { seen.push(r); return "R"; } },
+    fire: (name, row) => { fired.push([name, row]); return true; },
+  });
+  assert.equal(find(tree, ListRow).length, 0);
+  assert.deepEqual(find(tree, ListSection).map((s) => s.props.header), [undefined, undefined]);
+  assert.deepEqual(seen.filter((x) => (x as { header?: string }).header).map((x) => x), [
+    { id: "needs", header: "Needs you", total: 1, more: 0 }, { id: "today", header: "Today", total: 2, more: 0 }]);
+  const buttons = find(tree, "button");
+  (buttons[1].props.onClick as () => void)();
+  assert.equal(picked, "t1");
+  assert.deepEqual(fired.map(([n, r]) => [n, (r as { id: string }).id]), [["select", "t1"], ["itemPress", "t1"]]);
+});

@@ -317,7 +317,7 @@ func runStatusLine(args []string) {
 	if base == "" {
 		base = authorityURL(authorityHome())
 	}
-	name := loadAuthorityConfig(authorityHome()).Name
+	name := hostName() // the authority on this machine is named after it
 	fmt.Println(statusLine(&http.Client{Timeout: 800 * time.Millisecond}, base, name, *project, *label))
 }
 
@@ -352,7 +352,7 @@ func countScope(ts []threadView, project string) scopeCounts {
 	return c
 }
 
-// statusLine renders the line: the persona's name, the scope, and its threads' states, or a dim
+// statusLine renders the line: the authority's name, the scope, and its threads' states, or a dim
 // "authority offline" when base doesn't answer in time.
 func statusLine(c *http.Client, base, name, project, label string) string {
 	const (

@@ -1,0 +1,3563 @@
+{
+ "summary": "Eight workspaces composed from one design library, each with its own token theme: Messages (daylight), Release Room (void), Team (dusk), Code (graphite), Wiki (paper), Notebook (ink), Living Room (cinema) and Den (ember).",
+ "workspaces": [
+  {
+   "id": "messages",
+   "name": "Messages",
+   "chrome": "none",
+   "theme": {
+    "name": "Daylight",
+    "mode": "light",
+    "colors": {
+     "background": "#FFFFFF",
+     "surface": "#F5F5F7",
+     "text": "#1D1D1F",
+     "muted": "#66666B",
+     "accent": "#2B66F7",
+     "accentText": "#FFFFFF",
+     "success": "#0B7A50",
+     "agent": "#0B7A50",
+     "sidebar": {
+      "background": "#F5F5F7"
+     }
+    },
+    "fonts": {
+     "sans": "Inter",
+     "display": "Inter",
+     "mono": "Geist Mono"
+    },
+    "type": {
+     "size": 15,
+     "headingWeight": 700
+    },
+    "shape": {
+     "radius": 14,
+     "borderWidth": 1,
+     "gap": 0,
+     "controls": "pill"
+    },
+    "density": "cozy",
+    "elevation": 0.2,
+    "selection": "fill"
+   },
+   "layout": "messages",
+   "panels": {
+    "messages": {
+     "title": "Messages",
+     "icon": "chat",
+     "spec": {
+      "root": "splitview-1",
+      "elements": {
+       "pinnedstrip-4": {
+        "type": "PinnedStrip",
+        "props": {
+         "source": "projects"
+        }
+       },
+       "threadlist-5": {
+        "type": "ThreadList",
+        "props": {
+         "variant": "rich",
+         "filter": {
+          "$state": "/ui/messages/filter"
+         },
+         "project": {
+          "$state": "/selection/project"
+         }
+        }
+       },
+       "sidebar-3": {
+        "type": "Sidebar",
+        "props": {
+         "title": "Messages",
+         "variant": "large",
+         "search": "Search threads and projects",
+         "actions": [
+          {
+           "icon": "pencil",
+           "label": "New thread",
+           "action": {
+            "action": "navigate",
+            "params": {
+             "to": "/new"
+            }
+           }
+          },
+          {
+           "icon": "filter",
+           "label": "Filters",
+           "action": {
+            "action": "openOverlay",
+            "params": {
+             "id": "filters"
+            }
+           }
+          }
+         ]
+        },
+        "children": [
+         "pinnedstrip-4",
+         "threadlist-5"
+        ]
+       },
+       "splitpane-2": {
+        "type": "SplitPane",
+        "props": {
+         "width": 340,
+         "minWidth": 280,
+         "maxWidth": 440,
+         "collapsible": false
+        },
+        "children": [
+         "sidebar-3"
+        ]
+       },
+       "heading-8": {
+        "type": "Heading",
+        "props": {
+         "text": "No conversation open",
+         "level": 2
+        }
+       },
+       "text-9": {
+        "type": "Text",
+        "props": {
+         "text": "Pick a thread on the left, or start one in its own guest.",
+         "tone": "muted"
+        }
+       },
+       "button-10": {
+        "type": "Button",
+        "props": {
+         "label": "New thread",
+         "icon": "plus",
+         "variant": "primary"
+        },
+        "on": {
+         "press": {
+          "action": "navigate",
+          "params": {
+           "to": "/new"
+          }
+         }
+        }
+       },
+       "stack-7": {
+        "type": "Stack",
+        "props": {
+         "padding": 4,
+         "gap": 3,
+         "align": "center"
+        },
+        "children": [
+         "heading-8",
+         "text-9",
+         "button-10"
+        ]
+       },
+       "splitpane-6": {
+        "type": "SplitPane",
+        "props": {},
+        "children": [
+         "stack-7"
+        ]
+       },
+       "splitview-1": {
+        "type": "SplitView",
+        "props": {
+         "id": "messages",
+         "label": "Threads and conversation"
+        },
+        "children": [
+         "splitpane-2",
+         "splitpane-6"
+        ]
+       }
+      }
+     }
+    }
+   },
+   "adapt": {
+    "terminal": {
+     "layout": {
+      "split": "row",
+      "sizes": [
+       34,
+       66
+      ],
+      "children": [
+       "tlist",
+       "tchat"
+      ]
+     },
+     "panels": {
+      "tlist": {
+       "title": "Messages",
+       "icon": "chat",
+       "spec": {
+        "root": "threadlist-1",
+        "elements": {
+         "threadlist-1": {
+          "type": "ThreadList",
+          "props": {
+           "variant": "dense",
+           "filter": "active"
+          }
+         }
+        }
+       }
+      },
+      "tchat": {
+       "title": "Conversation",
+       "icon": "chat",
+       "spec": {
+        "root": "conversation-1",
+        "elements": {
+         "conversation-1": {
+          "type": "Conversation",
+          "props": {
+           "density": "bubbles"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "routes": {
+    "/t/:thread": {
+     "title": "Conversation",
+     "scene": {
+      "root": "splitview-1",
+      "elements": {
+       "pinnedstrip-4": {
+        "type": "PinnedStrip",
+        "props": {
+         "source": "projects"
+        }
+       },
+       "threadlist-5": {
+        "type": "ThreadList",
+        "props": {
+         "variant": "rich",
+         "filter": {
+          "$state": "/ui/messages/filter"
+         },
+         "project": {
+          "$state": "/selection/project"
+         }
+        }
+       },
+       "sidebar-3": {
+        "type": "Sidebar",
+        "props": {
+         "title": "Messages",
+         "variant": "large",
+         "search": "Search threads and projects",
+         "actions": [
+          {
+           "icon": "pencil",
+           "label": "New thread",
+           "action": {
+            "action": "navigate",
+            "params": {
+             "to": "/new"
+            }
+           }
+          },
+          {
+           "icon": "filter",
+           "label": "Filters",
+           "action": {
+            "action": "openOverlay",
+            "params": {
+             "id": "filters"
+            }
+           }
+          }
+         ]
+        },
+        "children": [
+         "pinnedstrip-4",
+         "threadlist-5"
+        ]
+       },
+       "splitpane-2": {
+        "type": "SplitPane",
+        "props": {
+         "width": 340,
+         "minWidth": 280,
+         "maxWidth": 440,
+         "collapsible": false
+        },
+        "children": [
+         "sidebar-3"
+        ]
+       },
+       "conversation-7": {
+        "type": "Conversation",
+        "props": {
+         "thread": "selected",
+         "density": "bubbles",
+         "header": "centered",
+         "composer": "pill"
+        },
+        "on": {
+         "info": {
+          "action": "navigate",
+          "params": {
+           "to": "/t/:thread/info"
+          }
+         }
+        }
+       },
+       "splitpane-6": {
+        "type": "SplitPane",
+        "props": {},
+        "children": [
+         "conversation-7"
+        ]
+       },
+       "splitview-1": {
+        "type": "SplitView",
+        "props": {
+         "id": "messages",
+         "label": "Threads and conversation"
+        },
+        "children": [
+         "splitpane-2",
+         "splitpane-6"
+        ]
+       }
+      }
+     },
+     "overlays": {
+      "more": {
+       "kind": "menu",
+       "title": "More",
+       "spec": {
+        "root": "stack-1",
+        "elements": {
+         "button-2": {
+          "type": "Button",
+          "props": {
+           "label": "Files and shell",
+           "icon": "folder",
+           "variant": "ghost"
+          },
+          "on": {
+           "press": {
+            "action": "navigate",
+            "params": {
+             "to": "/t/:thread/files"
+            }
+           }
+          }
+         },
+         "button-3": {
+          "type": "Button",
+          "props": {
+           "label": "Thread details",
+           "icon": "info",
+           "variant": "ghost"
+          },
+          "on": {
+           "press": {
+            "action": "navigate",
+            "params": {
+             "to": "/t/:thread/info"
+            }
+           }
+          }
+         },
+         "button-4": {
+          "type": "Button",
+          "props": {
+           "label": "New thread",
+           "icon": "plus",
+           "variant": "ghost"
+          },
+          "on": {
+           "press": {
+            "action": "navigate",
+            "params": {
+             "to": "/new"
+            }
+           }
+          }
+         },
+         "stack-1": {
+          "type": "Stack",
+          "props": {
+           "gap": 1,
+           "padding": 1
+          },
+          "children": [
+           "button-2",
+           "button-3",
+           "button-4"
+          ]
+         }
+        }
+       }
+      },
+      "details": {
+       "kind": "popover",
+       "title": "Details",
+       "spec": {
+        "root": "threadinspector-1",
+        "elements": {
+         "threadinspector-1": {
+          "type": "ThreadInspector",
+          "props": {
+           "sections": [
+            "details"
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "/t/:thread/files": {
+     "title": "Files",
+     "layout": {
+      "split": "row",
+      "sizes": [
+       22,
+       78
+      ],
+      "children": [
+       "files",
+       {
+        "split": "column",
+        "sizes": [
+         64,
+         36
+        ],
+        "children": [
+         "editor",
+         {
+          "tabs": [
+           "term",
+           "chat"
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     "panels": {
+      "files": {
+       "title": "Files",
+       "icon": "folder",
+       "spec": {
+        "root": "treelist-1",
+        "elements": {
+         "treelist-1": {
+          "type": "TreeList",
+          "props": {
+           "source": "files",
+           "title": "Files"
+          }
+         }
+        }
+       }
+      },
+      "editor": {
+       "title": "Editor",
+       "icon": "code",
+       "spec": {
+        "root": "codeeditor-1",
+        "elements": {
+         "codeeditor-1": {
+          "type": "CodeEditor",
+          "props": {}
+         }
+        }
+       }
+      },
+      "term": {
+       "title": "Shell",
+       "icon": "terminal",
+       "spec": {
+        "root": "terminal-1",
+        "elements": {
+         "terminal-1": {
+          "type": "Terminal",
+          "props": {
+           "target": "thread"
+          }
+         }
+        }
+       }
+      },
+      "chat": {
+       "title": "Conversation",
+       "icon": "chat",
+       "spec": {
+        "root": "conversation-1",
+        "elements": {
+         "conversation-1": {
+          "type": "Conversation",
+          "props": {
+           "density": "bubbles",
+           "header": "none"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "/t/:thread/info": {
+     "title": "Details",
+     "present": "dialog",
+     "scene": {
+      "root": "stack-1",
+      "elements": {
+       "threadinspector-2": {
+        "type": "ThreadInspector",
+        "props": {
+         "sections": [
+          "started",
+          "plan",
+          "details"
+         ]
+        }
+       },
+       "button-4": {
+        "type": "Button",
+        "props": {
+         "label": "Done",
+         "variant": "primary"
+        },
+        "on": {
+         "press": {
+          "action": "navigate",
+          "params": {
+           "to": ".."
+          }
+         }
+        }
+       },
+       "row-3": {
+        "type": "Row",
+        "props": {
+         "justify": "end"
+        },
+        "children": [
+         "button-4"
+        ]
+       },
+       "stack-1": {
+        "type": "Stack",
+        "props": {
+         "gap": 3,
+         "padding": 1
+        },
+        "children": [
+         "threadinspector-2",
+         "row-3"
+        ]
+       }
+      }
+     }
+    },
+    "/new": {
+     "title": "New thread",
+     "present": "sheet",
+     "over": "/",
+     "scene": {
+      "root": "newthread-1",
+      "elements": {
+       "newthread-1": {
+        "type": "NewThread",
+        "props": {}
+       }
+      }
+     }
+    },
+    "/p/:project": {
+     "title": "Project",
+     "scene": {
+      "root": "splitview-1",
+      "elements": {
+       "threadlist-3": {
+        "type": "ThreadList",
+        "props": {
+         "variant": "rich",
+         "project": {
+          "$state": "/route/params/project"
+         }
+        }
+       },
+       "splitpane-2": {
+        "type": "SplitPane",
+        "props": {
+         "title": "Threads",
+         "width": 340
+        },
+        "children": [
+         "threadlist-3"
+        ]
+       },
+       "conversation-5": {
+        "type": "Conversation",
+        "props": {
+         "density": "bubbles"
+        }
+       },
+       "splitpane-4": {
+        "type": "SplitPane",
+        "props": {},
+        "children": [
+         "conversation-5"
+        ]
+       },
+       "splitview-1": {
+        "type": "SplitView",
+        "props": {
+         "id": "messages-project",
+         "label": "A project's threads and its agent"
+        },
+        "children": [
+         "splitpane-2",
+         "splitpane-4"
+        ]
+       }
+      }
+     }
+    }
+   },
+   "overlays": {
+    "filters": {
+     "kind": "drawer",
+     "title": "Filters",
+     "anchor": "end",
+     "spec": {
+      "root": "stack-1",
+      "elements": {
+       "heading-2": {
+        "type": "Heading",
+        "props": {
+         "text": "Show",
+         "level": 3
+        }
+       },
+       "segmentedcontrol-3": {
+        "type": "SegmentedControl",
+        "props": {
+         "label": "Threads to show",
+         "options": [
+          {
+           "id": "active",
+           "label": "Active"
+          },
+          {
+           "id": "working",
+           "label": "Working"
+          },
+          {
+           "id": "waiting",
+           "label": "Waiting"
+          },
+          {
+           "id": "all",
+           "label": "All"
+          }
+         ],
+         "value": {
+          "$bindState": "/ui/messages/filter"
+         }
+        }
+       },
+       "text-4": {
+        "type": "Text",
+        "props": {
+         "text": "Waiting threads need you: a decision or a question.",
+         "tone": "muted",
+         "size": "sm"
+        }
+       },
+       "stack-1": {
+        "type": "Stack",
+        "props": {
+         "gap": 3,
+         "padding": 3
+        },
+        "children": [
+         "heading-2",
+         "segmentedcontrol-3",
+         "text-4"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "release-room",
+   "name": "Release Room",
+   "chrome": "none",
+   "theme": {
+    "name": "Void",
+    "mode": "dark",
+    "colors": {
+     "background": "#08080A",
+     "surface": "#141418",
+     "text": "#EDEDEF",
+     "muted": "#8B8B93",
+     "accent": "#8EA2FF",
+     "accentText": "#0B0B10",
+     "success": "#3EE0A0",
+     "warning": "#F5B94A",
+     "agent": "#3EE0A0",
+     "needs": "#F5B94A",
+     "you": "#8EA2FF",
+     "sidebar": {
+      "background": "#0B0B0E",
+      "line": "#1E1E23"
+     },
+     "chrome": {
+      "background": "#08080A",
+      "line": "#1E1E23"
+     }
+    },
+    "fonts": {
+     "sans": "Geist",
+     "display": "Geist",
+     "mono": "Geist Mono"
+    },
+    "type": {
+     "size": 15,
+     "headingWeight": 700
+    },
+    "shape": {
+     "radius": 14,
+     "borderWidth": 1,
+     "gap": 0,
+     "controls": "pill"
+    },
+    "density": "cozy",
+    "elevation": 0.5,
+    "selection": "tint",
+    "focus": "glow"
+   },
+   "layout": "room",
+   "panels": {
+    "room": {
+     "title": "Release Room",
+     "icon": "file",
+     "spec": {
+      "root": "stack-1",
+      "elements": {
+       "workspaceheader-2": {
+        "type": "WorkspaceHeader",
+        "props": {
+         "variant": "bar",
+         "glyph": "RR",
+         "title": "Release Room",
+         "presence": true,
+         "you": "C"
+        }
+       },
+       "notification-7": {
+        "type": "Notification",
+        "props": {
+         "from": "Your agent",
+         "when": "Just now",
+         "title": "Changelog draft is ready for review."
+        }
+       },
+       "row-6": {
+        "type": "Row",
+        "props": {
+         "justify": "end"
+        },
+        "children": [
+         "notification-7"
+        ]
+       },
+       "document-8": {
+        "type": "Document",
+        "props": {
+         "mode": "read",
+         "path": "release-notes/week-49.md",
+         "outline": false,
+         "byline": {
+          "maintainer": "Your agent",
+          "reviewed": true
+         }
+        }
+       },
+       "checklist-9": {
+        "type": "Checklist",
+        "props": {
+         "title": "Before we ship",
+         "source": "markdown",
+         "variant": "checkbox",
+         "markdown": "- [x] Changelog reviewed\n- [x] Screenshots updated"
+        }
+       },
+       "decision-10": {
+        "type": "Decision",
+        "props": {
+         "variant": "row",
+         "question": "Approve the signing certificate",
+         "source": "Your agent needs you for this one",
+         "options": [
+          {
+           "label": "Approve"
+          }
+         ]
+        }
+       },
+       "statuspill-11": {
+        "type": "StatusPill",
+        "props": {
+         "agent": "lead",
+         "caption": "Drafting release notes"
+        }
+       },
+       "stack-5": {
+        "type": "Stack",
+        "props": {
+         "gap": 4,
+         "padding": 6,
+         "scroll": true
+        },
+        "children": [
+         "row-6",
+         "document-8",
+         "checklist-9",
+         "decision-10",
+         "statuspill-11"
+        ]
+       },
+       "splitpane-4": {
+        "type": "SplitPane",
+        "props": {
+         "role": "content"
+        },
+        "children": [
+         "stack-5"
+        ]
+       },
+       "leadchat-13": {
+        "type": "LeadChat",
+        "props": {
+         "density": "byline",
+         "header": "lead",
+         "composer": "panel"
+        }
+       },
+       "splitpane-12": {
+        "type": "SplitPane",
+        "props": {
+         "role": "inspector",
+         "width": 340,
+         "minWidth": 280,
+         "collapsible": false
+        },
+        "children": [
+         "leadchat-13"
+        ]
+       },
+       "splitview-3": {
+        "type": "SplitView",
+        "props": {
+         "id": "room",
+         "label": "The release notes and your agent"
+        },
+        "children": [
+         "splitpane-4",
+         "splitpane-12"
+        ]
+       },
+       "stack-1": {
+        "type": "Stack",
+        "props": {
+         "gap": 0
+        },
+        "children": [
+         "workspaceheader-2",
+         "splitview-3"
+        ]
+       }
+      }
+     }
+    }
+   },
+   "adapt": {
+    "terminal": {
+     "layout": {
+      "split": "row",
+      "sizes": [
+       62,
+       38
+      ],
+      "children": [
+       {
+        "split": "column",
+        "sizes": [
+         50,
+         50
+        ],
+        "children": [
+         "tdoc",
+         "tlead"
+        ]
+       },
+       {
+        "split": "column",
+        "sizes": [
+         45,
+         55
+        ],
+        "children": [
+         "tthreads",
+         "thealth"
+        ]
+       }
+      ]
+     },
+     "panels": {
+      "tdoc": {
+       "title": "Release notes",
+       "icon": "file",
+       "spec": {
+        "root": "document-1",
+        "elements": {
+         "document-1": {
+          "type": "Document",
+          "props": {
+           "mode": "read",
+           "path": "release-notes/week-49.md"
+          }
+         }
+        }
+       }
+      },
+      "tlead": {
+       "title": "Lead",
+       "icon": "crown",
+       "spec": {
+        "root": "leadchat-1",
+        "elements": {
+         "leadchat-1": {
+          "type": "LeadChat",
+          "props": {}
+         }
+        }
+       }
+      },
+      "tthreads": {
+       "title": "Threads",
+       "icon": "threads",
+       "spec": {
+        "root": "threadlist-1",
+        "elements": {
+         "threadlist-1": {
+          "type": "ThreadList",
+          "props": {
+           "variant": "dense",
+           "filter": "active"
+          }
+         }
+        }
+       }
+      },
+      "thealth": {
+       "title": "Health",
+       "icon": "activity",
+       "spec": {
+        "root": "stack-1",
+        "elements": {
+         "stack-1": {
+          "type": "Stack",
+          "props": {
+           "gap": 3,
+           "padding": 3,
+           "scroll": true
+          },
+          "children": [
+           "heading-2",
+           "grid-3",
+           "gauge-7",
+           "chart-8"
+          ]
+         },
+         "heading-2": {
+          "type": "Heading",
+          "props": {
+           "level": 3,
+           "text": ""
+          },
+          "visible": false
+         },
+         "grid-3": {
+          "type": "Grid",
+          "props": {
+           "minWidth": 90,
+           "gap": 3
+          },
+          "children": [
+           "metric-4",
+           "metric-5",
+           "metric-6"
+          ]
+         },
+         "metric-4": {
+          "type": "Metric",
+          "props": {
+           "label": "working",
+           "value": {
+            "$state": "/data/healthpanel_88_working"
+           }
+          }
+         },
+         "metric-5": {
+          "type": "Metric",
+          "props": {
+           "label": "needs you",
+           "value": {
+            "$state": "/data/healthpanel_88_waiting"
+           },
+           "tone": "warning"
+          }
+         },
+         "metric-6": {
+          "type": "Metric",
+          "props": {
+           "label": "failed",
+           "value": {
+            "$state": "/data/healthpanel_88_failed"
+           },
+           "tone": {
+            "$cond": {
+             "$state": "/data/healthpanel_88_failed",
+             "neq": 0
+            },
+            "$then": "danger",
+            "$else": "default"
+           }
+          }
+         },
+         "gauge-7": {
+          "type": "Gauge",
+          "props": {
+           "label": "cpu",
+           "value": {
+            "$state": "/data/healthpanel_88_host/load/0"
+           },
+           "max": {
+            "$state": "/data/healthpanel_88_host/cpus"
+           },
+           "style": "linear"
+          },
+          "visible": true
+         },
+         "chart-8": {
+          "type": "Chart",
+          "props": {
+           "kind": "rank",
+           "title": "Threads by project",
+           "rows": {
+            "$state": "/data/healthpanel_88_byProject"
+           },
+           "x": "key",
+           "y": "count"
+          },
+          "visible": true
+         }
+        }
+       }
+      }
+     }
+    },
+    "phone": {
+     "layout": "plead",
+     "panels": {
+      "plead": {
+       "title": "Lead",
+       "icon": "crown",
+       "spec": {
+        "root": "leadchat-1",
+        "elements": {
+         "leadchat-1": {
+          "type": "LeadChat",
+          "props": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "sources": {
+    "healthpanel_88_threads": {
+     "get": "threads",
+     "where": {
+      "archived": {
+       "ne": true
+      },
+      "status": {
+       "ne": "destroyed"
+      }
+     }
+    },
+    "healthpanel_88_working": {
+     "from": "healthpanel_88_threads",
+     "where": {
+      "status": [
+       "running",
+       "working"
+      ]
+     },
+     "count": true
+    },
+    "healthpanel_88_waiting": {
+     "from": "healthpanel_88_threads",
+     "where": {
+      "status": "idle",
+      "connected": true
+     },
+     "count": true
+    },
+    "healthpanel_88_failed": {
+     "from": "healthpanel_88_threads",
+     "where": {
+      "status": [
+       "failed",
+       "lost"
+      ]
+     },
+     "count": true
+    },
+    "healthpanel_88_host": {
+     "get": "host"
+    },
+    "healthpanel_88_byProject": {
+     "from": "healthpanel_88_threads",
+     "groupBy": "project"
+    }
+   }
+  },
+  {
+   "id": "team",
+   "name": "Team",
+   "chrome": "none",
+   "theme": {
+    "name": "Dusk",
+    "mode": "light",
+    "colors": {
+     "background": "#FFFFFF",
+     "surface": "#F6F6F8",
+     "text": "#16161A",
+     "muted": "#62626B",
+     "accent": "#4F5BD5",
+     "accentText": "#FFFFFF",
+     "success": "#0B7A50",
+     "agent": "#0B7A50",
+     "sidebar": {
+      "background": "#17182B",
+      "text": "#ECECF4",
+      "muted": "#A3A4BC",
+      "line": "#3C3D4D",
+      "active": "#313659",
+      "agent": "#3EE0A0"
+     },
+     "rail": {
+      "background": "#0F1020",
+      "text": "#ECECF4",
+      "muted": "#A3A4BC",
+      "agent": "#3EE0A0"
+     }
+    },
+    "fonts": {
+     "sans": "Inter",
+     "display": "Inter",
+     "mono": "Geist Mono"
+    },
+    "type": {
+     "size": 15,
+     "headingWeight": 700
+    },
+    "shape": {
+     "radius": 8,
+     "borderWidth": 1,
+     "gap": 0,
+     "controls": "rounded"
+    },
+    "density": "cozy",
+    "elevation": 0.25,
+    "selection": "tint"
+   },
+   "layout": "team",
+   "panels": {
+    "team": {
+     "title": "Team",
+     "icon": "user",
+     "spec": {
+      "root": "splitview-1",
+      "elements": {
+       "sidebarsection-4": {
+        "type": "SidebarSection",
+        "props": {
+         "source": "lead"
+        }
+       },
+       "sidebarsection-5": {
+        "type": "SidebarSection",
+        "props": {
+         "title": "Projects",
+         "source": "projects"
+        }
+       },
+       "threadlist-7": {
+        "type": "ThreadList",
+        "props": {
+         "variant": "dense",
+         "nest": false,
+         "preview": false
+        }
+       },
+       "sidebarsection-6": {
+        "type": "SidebarSection",
+        "props": {
+         "title": "Threads"
+        },
+        "children": [
+         "threadlist-7"
+        ]
+       },
+       "sidebar-3": {
+        "type": "Sidebar",
+        "props": {
+         "title": "Team",
+         "variant": "compact",
+         "actions": [
+          {
+           "icon": "pencil",
+           "label": "New thread",
+           "action": {
+            "action": "openBlock",
+            "params": {
+             "block": "NewThread",
+             "title": "New thread"
+            }
+           }
+          }
+         ],
+         "rail": {
+          "source": "workspaces",
+          "canAdd": true
+         }
+        },
+        "children": [
+         "sidebarsection-4",
+         "sidebarsection-5",
+         "sidebarsection-6"
+        ]
+       },
+       "splitpane-2": {
+        "type": "SplitPane",
+        "props": {
+         "width": 318,
+         "minWidth": 260,
+         "collapsible": false
+        },
+        "children": [
+         "sidebar-3"
+        ]
+       },
+       "conversation-9": {
+        "type": "Conversation",
+        "props": {
+         "thread": "project/r-x",
+         "density": "channel",
+         "header": "channel",
+         "composer": "boxed",
+         "placeholder": "Message #r-x, or @ a thread"
+        }
+       },
+       "splitpane-8": {
+        "type": "SplitPane",
+        "props": {},
+        "children": [
+         "conversation-9"
+        ]
+       },
+       "threadinspector-12": {
+        "type": "ThreadInspector",
+        "props": {
+         "thread": "selected",
+         "sections": [
+          "started",
+          "plan",
+          "latest"
+         ]
+        }
+       },
+       "composer-13": {
+        "type": "Composer",
+        "props": {
+         "variant": "inline",
+         "target": "selected"
+        }
+       },
+       "stack-11": {
+        "type": "Stack",
+        "props": {
+         "gap": 0
+        },
+        "children": [
+         "threadinspector-12",
+         "composer-13"
+        ]
+       },
+       "splitpane-10": {
+        "type": "SplitPane",
+        "props": {
+         "width": 340,
+         "minWidth": 280,
+         "collapsible": false
+        },
+        "children": [
+         "stack-11"
+        ]
+       },
+       "splitview-1": {
+        "type": "SplitView",
+        "props": {
+         "id": "team",
+         "label": "Channels, the project's channel and a thread"
+        },
+        "children": [
+         "splitpane-2",
+         "splitpane-8",
+         "splitpane-10"
+        ]
+       }
+      }
+     }
+    }
+   },
+   "adapt": {
+    "terminal": {
+     "layout": {
+      "split": "row",
+      "sizes": [
+       28,
+       44,
+       28
+      ],
+      "children": [
+       "tthreads",
+       "tchannel",
+       "tthread"
+      ]
+     },
+     "panels": {
+      "tthreads": {
+       "title": "Team",
+       "icon": "threads",
+       "spec": {
+        "root": "threadlist-1",
+        "elements": {
+         "threadlist-1": {
+          "type": "ThreadList",
+          "props": {
+           "variant": "dense",
+           "filter": "active"
+          }
+         }
+        }
+       }
+      },
+      "tchannel": {
+       "title": "# r-x",
+       "icon": "chat",
+       "spec": {
+        "root": "conversation-1",
+        "elements": {
+         "conversation-1": {
+          "type": "Conversation",
+          "props": {
+           "thread": "project/r-x",
+           "density": "channel"
+          }
+         }
+        }
+       }
+      },
+      "tthread": {
+       "title": "Thread",
+       "icon": "info",
+       "spec": {
+        "root": "threadinspector-1",
+        "elements": {
+         "threadinspector-1": {
+          "type": "ThreadInspector",
+          "props": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "code",
+   "name": "Code",
+   "chrome": "none",
+   "theme": {
+    "name": "Graphite",
+    "mode": "dark",
+    "colors": {
+     "background": "#0F1012",
+     "surface": "#1A1B1F",
+     "text": "#E4E4E7",
+     "muted": "#8C8D94",
+     "accent": "#8EA2FF",
+     "accentText": "#0B0B10",
+     "success": "#3EE0A0",
+     "agent": "#3EE0A0",
+     "sidebar": {
+      "background": "#121316"
+     },
+     "chrome": {
+      "background": "#131417"
+     },
+     "syntax": {
+      "keyword": "#C9A3FF",
+      "string": "#F2C97D",
+      "number": "#F59E7A",
+      "type": "#8EA2FF",
+      "tag": "#7FC8F8",
+      "comment": "#6B6C73",
+      "function": "#E4E4E7",
+      "property": "#E4E4E7"
+     }
+    },
+    "fonts": {
+     "sans": "Inter",
+     "display": "Inter",
+     "mono": "Geist Mono"
+    },
+    "type": {
+     "size": 14,
+     "headingWeight": 600
+    },
+    "selection": "tint",
+    "shape": {
+     "radius": 6,
+     "borderWidth": 1,
+     "gap": 0
+    },
+    "density": "compact",
+    "elevation": 0.3
+   },
+   "layout": "code",
+   "panels": {
+    "code": {
+     "title": "Code",
+     "icon": "code",
+     "spec": {
+      "root": "stack-1",
+      "elements": {
+       "workspaceheader-2": {
+        "type": "WorkspaceHeader",
+        "props": {
+         "variant": "bar",
+         "switcher": "projects",
+         "branch": "selected",
+         "presence": true,
+         "you": "C",
+         "actions": [
+          {
+           "label": "Run",
+           "icon": "arrowRight",
+           "variant": "primary"
+          }
+         ]
+        }
+       },
+       "treelist-5": {
+        "type": "TreeList",
+        "props": {
+         "source": "files",
+         "title": "Explorer",
+         "group": "project",
+         "markers": true
+        }
+       },
+       "splitpane-4": {
+        "type": "SplitPane",
+        "props": {
+         "width": 232,
+         "minWidth": 180,
+         "collapsible": false
+        },
+        "children": [
+         "treelist-5"
+        ]
+       },
+       "codeeditor-8": {
+        "type": "CodeEditor",
+        "props": {
+         "path": "packages/hig/SplitView.tsx",
+         "presence": {
+          "agent": "splitview",
+          "lines": [
+           14,
+           19
+          ],
+          "cursor": {
+           "line": 19
+          },
+          "state": "editing"
+         }
+        }
+       },
+       "runlog-9": {
+        "type": "RunLog",
+        "props": {
+         "owner": "splitview",
+         "command": "pnpm test SplitView --breakpoints phone,tablet,desktop,tv",
+         "steps": [
+          {
+           "text": "collapses to a sheet below 900px",
+           "detail": "phone, tablet",
+           "status": "done"
+          },
+          {
+           "text": "sidebar rows meet 44pt touch targets",
+           "detail": "desktop",
+           "status": "done"
+          },
+          {
+           "text": "focus lift and 66pt rows",
+           "detail": "tv 1920×1080",
+           "status": "running"
+          }
+         ]
+        }
+       },
+       "stack-7": {
+        "type": "Stack",
+        "props": {
+         "gap": 0
+        },
+        "children": [
+         "codeeditor-8",
+         "runlog-9"
+        ]
+       },
+       "splitpane-6": {
+        "type": "SplitPane",
+        "props": {},
+        "children": [
+         "stack-7"
+        ]
+       },
+       "conversationheader-12": {
+        "type": "ConversationHeader",
+        "props": {
+         "variant": "project",
+         "subject": "project/r-x",
+         "presence": false
+        }
+       },
+       "threadlist-13": {
+        "type": "ThreadList",
+        "props": {
+         "variant": "cards",
+         "project": "p-rx",
+         "nest": false,
+         "title": "Threads"
+        }
+       },
+       "conversation-14": {
+        "type": "Conversation",
+        "props": {
+         "thread": "selected",
+         "density": "byline",
+         "header": "none",
+         "limit": 1,
+         "decision": "none",
+         "composer": "pill",
+         "placeholder": "Ask r-x, or @ a thread"
+        }
+       },
+       "stack-11": {
+        "type": "Stack",
+        "props": {
+         "gap": 0
+        },
+        "children": [
+         "conversationheader-12",
+         "threadlist-13",
+         "conversation-14"
+        ]
+       },
+       "splitpane-10": {
+        "type": "SplitPane",
+        "props": {
+         "width": 300,
+         "minWidth": 260,
+         "collapsible": false
+        },
+        "children": [
+         "stack-11"
+        ]
+       },
+       "splitview-3": {
+        "type": "SplitView",
+        "props": {
+         "id": "code",
+         "label": "Files, the editor and the project's threads"
+        },
+        "children": [
+         "splitpane-4",
+         "splitpane-6",
+         "splitpane-10"
+        ]
+       },
+       "statusbar-15": {
+        "type": "StatusBar",
+        "props": {
+         "right": [
+          {
+           "kind": "text",
+           "label": "Ln 19, Col 61"
+          },
+          {
+           "kind": "text",
+           "label": "TSX"
+          },
+          {
+           "kind": "text",
+           "label": "breakpoint: desktop"
+          }
+         ]
+        }
+       },
+       "stack-1": {
+        "type": "Stack",
+        "props": {
+         "gap": 0
+        },
+        "children": [
+         "workspaceheader-2",
+         "splitview-3",
+         "statusbar-15"
+        ]
+       }
+      }
+     }
+    }
+   },
+   "adapt": {
+    "terminal": {
+     "layout": {
+      "split": "row",
+      "sizes": [
+       24,
+       50,
+       26
+      ],
+      "children": [
+       "tfiles",
+       {
+        "split": "column",
+        "sizes": [
+         70,
+         30
+        ],
+        "children": [
+         "teditor",
+         "trun"
+        ]
+       },
+       "tthreads"
+      ]
+     },
+     "panels": {
+      "tfiles": {
+       "title": "Explorer",
+       "icon": "folder",
+       "spec": {
+        "root": "treelist-1",
+        "elements": {
+         "treelist-1": {
+          "type": "TreeList",
+          "props": {
+           "source": "files"
+          }
+         }
+        }
+       }
+      },
+      "teditor": {
+       "title": "Editor",
+       "icon": "code",
+       "spec": {
+        "root": "codeeditor-1",
+        "elements": {
+         "codeeditor-1": {
+          "type": "CodeEditor",
+          "props": {
+           "path": "packages/hig/SplitView.tsx"
+          }
+         }
+        }
+       }
+      },
+      "trun": {
+       "title": "Run",
+       "icon": "terminal",
+       "spec": {
+        "root": "runlog-1",
+        "elements": {
+         "runlog-1": {
+          "type": "RunLog",
+          "props": {
+           "command": "pnpm test SplitView"
+          }
+         }
+        }
+       }
+      },
+      "tthreads": {
+       "title": "Threads",
+       "icon": "threads",
+       "spec": {
+        "root": "threadlist-1",
+        "elements": {
+         "threadlist-1": {
+          "type": "ThreadList",
+          "props": {
+           "variant": "dense",
+           "project": "p-rx"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "wiki",
+   "name": "Wiki",
+   "chrome": "none",
+   "theme": {
+    "name": "Paper",
+    "mode": "light",
+    "colors": {
+     "background": "#FFFFFF",
+     "surface": "#F6F7F8",
+     "text": "#18181B",
+     "muted": "#5F5F66",
+     "accent": "#2F55D4",
+     "accentText": "#FFFFFF",
+     "success": "#0B7A50",
+     "agent": "#0B7A50",
+     "sidebar": {
+      "background": "#F6F7F8"
+     },
+     "syntax": {
+      "keyword": "#8A3FD1",
+      "string": "#A15C00",
+      "type": "#2F55D4",
+      "property": "#2F55D4",
+      "comment": "#6B6B73",
+      "function": "#18181B"
+     }
+    },
+    "fonts": {
+     "sans": "Inter",
+     "display": "Newsreader",
+     "mono": "Geist Mono"
+    },
+    "type": {
+     "size": 16,
+     "scale": 1.25,
+     "lineHeight": 1.6,
+     "headingWeight": 600,
+     "measure": 80
+    },
+    "selection": "tint",
+    "shape": {
+     "radius": 6,
+     "borderWidth": 1,
+     "gap": 0
+    },
+    "density": "comfortable",
+    "elevation": 0.15
+   },
+   "layout": "wiki",
+   "panels": {
+    "wiki": {
+     "title": "Wiki",
+     "icon": "bookmark",
+     "spec": {
+      "root": "stack-1",
+      "elements": {
+       "workspaceheader-2": {
+        "type": "WorkspaceHeader",
+        "props": {
+         "variant": "wordmark",
+         "title": "Wiki",
+         "search": {
+          "placeholder": "Search docs, or ask your agent",
+          "shortcut": "⌘K"
+         },
+         "you": "C"
+        }
+       },
+       "treelist-5": {
+        "type": "TreeList",
+        "props": {
+         "source": "docs",
+         "group": "project",
+         "variant": "sans",
+         "markers": false
+        }
+       },
+       "splitpane-4": {
+        "type": "SplitPane",
+        "props": {
+         "width": 248,
+         "minWidth": 200,
+         "collapsible": false
+        },
+        "children": [
+         "treelist-5"
+        ]
+       },
+       "document-7": {
+        "type": "Document",
+        "props": {
+         "mode": "read",
+         "path": "docs/workspaces.md"
+        }
+       },
+       "splitpane-6": {
+        "type": "SplitPane",
+        "props": {},
+        "children": [
+         "document-7"
+        ]
+       },
+       "outline-10": {
+        "type": "Outline",
+        "props": {}
+       },
+       "suggestededit-11": {
+        "type": "SuggestedEdit",
+        "props": {
+         "path": "docs/workspaces.md",
+         "section": "Breakpoints",
+         "from": "r-x",
+         "by": "splitview",
+         "reason": "PR #97 changed the tv row height, so this page is out of date. Here's the change I'd write:",
+         "before": "On tv, rows keep the desktop height.",
+         "after": "On tv, every focusable row grows to 66pt and lifts on focus.",
+         "consequence": "Leaves an uncommitted change in r-x"
+        }
+       },
+       "composer-12": {
+        "type": "Composer",
+        "props": {
+         "variant": "compact",
+         "target": "lead",
+         "placeholder": "Ask about this page",
+         "chip": "Wiki"
+        }
+       },
+       "stack-9": {
+        "type": "Stack",
+        "props": {
+         "gap": 5,
+         "padding": 4,
+         "scroll": true
+        },
+        "children": [
+         "outline-10",
+         "suggestededit-11",
+         "composer-12"
+        ]
+       },
+       "splitpane-8": {
+        "type": "SplitPane",
+        "props": {
+         "width": 300,
+         "minWidth": 240,
+         "collapsible": false
+        },
+        "children": [
+         "stack-9"
+        ]
+       },
+       "splitview-3": {
+        "type": "SplitView",
+        "props": {
+         "id": "wiki",
+         "label": "Pages, the page and its outline"
+        },
+        "children": [
+         "splitpane-4",
+         "splitpane-6",
+         "splitpane-8"
+        ]
+       },
+       "stack-1": {
+        "type": "Stack",
+        "props": {
+         "gap": 0
+        },
+        "children": [
+         "workspaceheader-2",
+         "splitview-3"
+        ]
+       }
+      }
+     }
+    }
+   },
+   "adapt": {
+    "terminal": {
+     "layout": {
+      "split": "row",
+      "sizes": [
+       28,
+       72
+      ],
+      "children": [
+       "tpages",
+       "tpage"
+      ]
+     },
+     "panels": {
+      "tpages": {
+       "title": "Pages",
+       "icon": "bookmark",
+       "spec": {
+        "root": "treelist-1",
+        "elements": {
+         "treelist-1": {
+          "type": "TreeList",
+          "props": {
+           "source": "docs"
+          }
+         }
+        }
+       }
+      },
+      "tpage": {
+       "title": "Page",
+       "icon": "file",
+       "spec": {
+        "root": "document-1",
+        "elements": {
+         "document-1": {
+          "type": "Document",
+          "props": {
+           "mode": "read",
+           "path": "docs/workspaces.md"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "notebook",
+   "name": "Notebook",
+   "chrome": "none",
+   "theme": {
+    "name": "Ink",
+    "mode": "dark",
+    "colors": {
+     "background": "#18181C",
+     "surface": "#1F1F24",
+     "text": "#ECECEF",
+     "muted": "#92929B",
+     "accent": "#7AB8FF",
+     "success": "#3EE0A0",
+     "agent": "#3EE0A0",
+     "sidebar": {
+      "background": "#141417"
+     },
+     "rail": {
+      "background": "#121215"
+     },
+     "link": "#8CC2FF"
+    },
+    "fonts": {
+     "sans": "Inter",
+     "display": "Source Serif 4",
+     "mono": "Geist Mono",
+     "reading": "Source Serif 4"
+    },
+    "type": {
+     "size": 16,
+     "scale": 1.25,
+     "lineHeight": 1.65,
+     "headingWeight": 700,
+     "measure": 76
+    },
+    "selection": "tint",
+    "shape": {
+     "radius": 6,
+     "borderWidth": 1,
+     "gap": 0
+    },
+    "density": "cozy",
+    "elevation": 0.3
+   },
+   "layout": "notebook",
+   "panels": {
+    "notebook": {
+     "title": "Notebook",
+     "icon": "pencil",
+     "spec": {
+      "root": "splitview-1",
+      "elements": {
+       "treelist-4": {
+        "type": "TreeList",
+        "props": {
+         "source": "notes",
+         "variant": "sans",
+         "value": "r-x/Workspaces as a DSL",
+         "items": [
+          {
+           "label": "Daily",
+           "children": [
+            {
+             "label": "2026-12-05",
+             "status": "working"
+            }
+           ]
+          },
+          {
+           "label": "r-x",
+           "glyph": "rx",
+           "children": [
+            {
+             "label": "Workspaces as a DSL"
+            },
+            {
+             "label": "Breakpoints"
+            },
+            {
+             "label": "Agent hierarchy",
+             "status": "working"
+            },
+            {
+             "label": "HIG components"
+            }
+           ]
+          },
+          {
+           "label": "home-lab",
+           "glyph": "hl",
+           "children": [
+            {
+             "label": "Proxmox runbook"
+            }
+           ]
+          },
+          {
+           "label": "chrisdmacrae.com",
+           "glyph": "cm",
+           "children": [
+            {
+             "label": "Theme ideas"
+            }
+           ]
+          },
+          {
+           "label": "Inbox",
+           "children": [
+            {
+             "label": "Ideas"
+            }
+           ]
+          }
+         ]
+        }
+       },
+       "sidebar-3": {
+        "type": "Sidebar",
+        "props": {
+         "title": "Notebook",
+         "subtitle": "~/Notes",
+         "variant": "compact",
+         "actions": [
+          {
+           "icon": "pencil",
+           "label": "New note"
+          }
+         ],
+         "rail": {
+          "variant": "icons",
+          "lead": true,
+          "items": [
+           {
+            "label": "Files",
+            "icon": "folder",
+            "active": true
+           },
+           {
+            "label": "Search",
+            "icon": "search"
+           },
+           {
+            "label": "Graph",
+            "icon": "share"
+           },
+           {
+            "label": "Daily",
+            "icon": "calendar"
+           }
+          ]
+         }
+        },
+        "children": [
+         "treelist-4"
+        ]
+       },
+       "splitpane-2": {
+        "type": "SplitPane",
+        "props": {
+         "width": 300,
+         "minWidth": 240,
+         "collapsible": false
+        },
+        "children": [
+         "sidebar-3"
+        ]
+       },
+       "tabstrip-7": {
+        "type": "TabStrip",
+        "props": {
+         "variant": "document",
+         "tabs": [
+          {
+           "id": "dsl",
+           "label": "Workspaces as a DSL",
+           "agent": true
+          },
+          {
+           "id": "daily",
+           "label": "2026-12-05"
+          },
+          {
+           "id": "bp",
+           "label": "Breakpoints"
+          }
+         ],
+         "value": "dsl"
+        }
+       },
+       "document-8": {
+        "type": "Document",
+        "props": {
+         "mode": "write",
+         "path": "notes/Workspaces as a DSL.md",
+         "ghost": "stays put, so a workspace can look like paper, a cinema or a terminal while the lead agent, project tiles and thread dots read the same everywhere."
+        }
+       },
+       "statusbar-9": {
+        "type": "StatusBar",
+        "props": {
+         "left": [
+          {
+           "kind": "agent",
+           "label": "lead · read + write",
+           "status": "working"
+          },
+          {
+           "kind": "text",
+           "label": "3 backlinks"
+          }
+         ],
+         "right": [
+          {
+           "kind": "text",
+           "label": "412 words"
+          },
+          {
+           "kind": "path",
+           "label": "saved to ~/Notes/r-x"
+          }
+         ]
+        }
+       },
+       "stack-6": {
+        "type": "Stack",
+        "props": {
+         "gap": 0
+        },
+        "children": [
+         "tabstrip-7",
+         "document-8",
+         "statusbar-9"
+        ]
+       },
+       "splitpane-5": {
+        "type": "SplitPane",
+        "props": {},
+        "children": [
+         "stack-6"
+        ]
+       },
+       "outline-12": {
+        "type": "Outline",
+        "props": {
+         "title": "In this note"
+        }
+       },
+       "stack-11": {
+        "type": "Stack",
+        "props": {
+         "gap": 4,
+         "padding": 4
+        },
+        "children": [
+         "outline-12"
+        ]
+       },
+       "splitpane-10": {
+        "type": "SplitPane",
+        "props": {
+         "width": 260,
+         "minWidth": 220,
+         "collapsible": false
+        },
+        "children": [
+         "stack-11"
+        ]
+       },
+       "splitview-1": {
+        "type": "SplitView",
+        "props": {
+         "id": "notebook",
+         "label": "Notes, the note and its outline"
+        },
+        "children": [
+         "splitpane-2",
+         "splitpane-5",
+         "splitpane-10"
+        ]
+       }
+      }
+     }
+    }
+   },
+   "adapt": {
+    "terminal": {
+     "layout": {
+      "split": "row",
+      "sizes": [
+       28,
+       72
+      ],
+      "children": [
+       "tnotes",
+       "tnote"
+      ]
+     },
+     "panels": {
+      "tnotes": {
+       "title": "Notes",
+       "icon": "folder",
+       "spec": {
+        "root": "treelist-1",
+        "elements": {
+         "treelist-1": {
+          "type": "TreeList",
+          "props": {
+           "source": "files"
+          }
+         }
+        }
+       }
+      },
+      "tnote": {
+       "title": "Note",
+       "icon": "pencil",
+       "spec": {
+        "root": "document-1",
+        "elements": {
+         "document-1": {
+          "type": "Document",
+          "props": {
+           "mode": "write",
+           "path": "notes/Workspaces as a DSL.md"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "living-room",
+   "name": "Living Room",
+   "theme": {
+    "name": "Cinema",
+    "mode": "dark",
+    "colors": {
+     "background": "#0B0D14",
+     "surface": "#1A1C26",
+     "text": "#F5F5F7",
+     "muted": "#9A9BA6",
+     "accent": "#8EA2FF",
+     "accentText": "#0B0D14",
+     "success": "#3EE0A0",
+     "warning": "#F5B94A",
+     "agent": "#3EE0A0",
+     "needs": "#F5B94A"
+    },
+    "fonts": {
+     "sans": "Inter",
+     "display": "Inter",
+     "mono": "Geist Mono"
+    },
+    "type": {
+     "size": 17,
+     "headingWeight": 800
+    },
+    "shape": {
+     "radius": 16,
+     "borderWidth": 0,
+     "gap": 8,
+     "controls": "pill"
+    },
+    "density": "comfortable",
+    "elevation": 0.8,
+    "motion": "lively",
+    "tvFocus": "lift"
+   },
+   "layout": {
+    "split": "row",
+    "sizes": [
+     58,
+     42
+    ],
+    "children": [
+     "threads",
+     {
+      "split": "column",
+      "children": [
+       "projects",
+       "activity"
+      ]
+     }
+    ]
+   },
+   "panels": {
+    "threads": {
+     "title": "Threads",
+     "icon": "threads",
+     "spec": {
+      "root": "threadlist-1",
+      "elements": {
+       "threadlist-1": {
+        "type": "ThreadList",
+        "props": {
+         "variant": "cards",
+         "filter": "active"
+        }
+       }
+      }
+     }
+    },
+    "projects": {
+     "title": "Projects",
+     "icon": "folder",
+     "spec": {
+      "root": "stack-1",
+      "elements": {
+       "stack-1": {
+        "type": "Stack",
+        "props": {
+         "gap": 3,
+         "padding": 3,
+         "scroll": true
+        },
+        "children": [
+         "listsection-2",
+         "text-4"
+        ]
+       },
+       "listsection-2": {
+        "type": "ListSection",
+        "props": {},
+        "repeat": {
+         "statePath": "/data/projects_154_projects",
+         "key": "id"
+        },
+        "children": [
+         "listrow-3"
+        ]
+       },
+       "listrow-3": {
+        "type": "ListRow",
+        "props": {
+         "title": {
+          "$item": "name"
+         },
+         "value": {
+          "$template": "${threads} threads"
+         },
+         "subtitle": {
+          "$computed": "ago",
+          "args": {
+           "value": {
+            "$item": "activity"
+           }
+          }
+         },
+         "icon": "folder"
+        },
+        "on": {
+         "press": {
+          "action": "setState",
+          "params": {
+           "statePath": "/selection/project",
+           "value": {
+            "$template": "${id}"
+           }
+          }
+         }
+        }
+       },
+       "text-4": {
+        "type": "Text",
+        "props": {
+         "text": "No projects yet.",
+         "tone": "muted"
+        },
+        "visible": {
+         "$state": "/data/projects_154_n",
+         "eq": 0
+        }
+       }
+      }
+     }
+    },
+    "activity": {
+     "title": "Activity",
+     "icon": "activity",
+     "spec": {
+      "root": "stack-1",
+      "elements": {
+       "stack-1": {
+        "type": "Stack",
+        "props": {
+         "padding": 3,
+         "gap": 2,
+         "scroll": true
+        },
+        "children": [
+         "chart-2"
+        ]
+       },
+       "chart-2": {
+        "type": "Chart",
+        "props": {
+         "kind": "bar",
+         "rows": {
+          "$state": "/data/activitychart_155_turns"
+         },
+         "x": "label",
+         "y": [
+          {
+           "field": "turns",
+           "name": "Agent turns"
+          }
+         ],
+         "title": "Turns per day"
+        }
+       }
+      }
+     }
+    }
+   },
+   "adapt": {
+    "tv": {
+     "layout": "tv",
+     "panels": {
+      "tv": {
+       "title": "Living Room",
+       "icon": "window",
+       "spec": {
+        "root": "tvscreen-1",
+        "elements": {
+         "tvhero-4": {
+          "type": "TVHero",
+          "props": {
+           "variant": "focus",
+           "title": "Your agents"
+          }
+         },
+         "tvshelf-5": {
+          "type": "TVShelf",
+          "props": {
+           "title": "Threads",
+           "source": "threads",
+           "filter": "active",
+           "cardStyle": "agent"
+          }
+         },
+         "tvshelf-6": {
+          "type": "TVShelf",
+          "props": {
+           "source": "projects",
+           "cardStyle": "project-pill"
+          }
+         },
+         "tvvoicehint-7": {
+          "type": "TVVoiceHint",
+          "props": {}
+         },
+         "tvsection-3": {
+          "type": "TVSection",
+          "props": {
+           "gap": "tight"
+          },
+          "children": [
+           "tvhero-4",
+           "tvshelf-5",
+           "tvshelf-6",
+           "tvvoicehint-7"
+          ]
+         },
+         "tvlist-8": {
+          "type": "TVList",
+          "props": {
+           "title": "Every active thread",
+           "source": "threads",
+           "filter": "active",
+           "limit": 12
+          }
+         },
+         "tvshelf-9": {
+          "type": "TVShelf",
+          "props": {
+           "title": "Projects",
+           "source": "projects",
+           "cardStyle": "project-tile",
+           "create": true
+          }
+         },
+         "tvchart-11": {
+          "type": "TVChart",
+          "props": {
+           "title": "Turns per day",
+           "source": "turns14d",
+           "kind": "bar",
+           "tone": "accent"
+          }
+         },
+         "tvchart-12": {
+          "type": "TVChart",
+          "props": {
+           "title": "Host load",
+           "source": "load",
+           "kind": "line",
+           "tone": "info"
+          }
+         },
+         "tvsection-10": {
+          "type": "TVSection",
+          "props": {
+           "title": "Activity",
+           "columns": 2
+          },
+          "children": [
+           "tvchart-11",
+           "tvchart-12"
+          ]
+         },
+         "tvtabbar-2": {
+          "type": "TVTabBar",
+          "props": {
+           "label": "Living Room",
+           "tabs": [
+            {
+             "label": "Home"
+            },
+            {
+             "label": "Threads"
+            },
+            {
+             "label": "Projects"
+            },
+            {
+             "label": "Activity"
+            }
+           ]
+          },
+          "children": [
+           "tvsection-3",
+           "tvlist-8",
+           "tvshelf-9",
+           "tvsection-10"
+          ]
+         },
+         "tvscreen-1": {
+          "type": "TVScreen",
+          "props": {
+           "label": "Living Room",
+           "title": "Living Room",
+           "subtitle": "on jarvis",
+           "backdrop": "orbit",
+           "focusStyle": "lift"
+          },
+          "children": [
+           "tvtabbar-2"
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
+    "terminal": {
+     "layout": {
+      "split": "row",
+      "sizes": [
+       60,
+       40
+      ],
+      "children": [
+       "tthreads",
+       "tpulse"
+      ]
+     },
+     "panels": {
+      "tthreads": {
+       "title": "Threads",
+       "icon": "threads",
+       "spec": {
+        "root": "threadlist-1",
+        "elements": {
+         "threadlist-1": {
+          "type": "ThreadList",
+          "props": {
+           "variant": "dense",
+           "filter": "active"
+          }
+         }
+        }
+       }
+      },
+      "tpulse": {
+       "title": "Pulse",
+       "icon": "activity",
+       "spec": {
+        "root": "stack-1",
+        "elements": {
+         "stack-1": {
+          "type": "Stack",
+          "props": {
+           "gap": 3,
+           "padding": 3,
+           "scroll": true
+          },
+          "children": [
+           "grid-2",
+           "text-7"
+          ]
+         },
+         "grid-2": {
+          "type": "Grid",
+          "props": {
+           "minWidth": 160,
+           "gap": 3
+          },
+          "children": [
+           "metric-3",
+           "metric-4",
+           "metric-5",
+           "metric-6"
+          ]
+         },
+         "metric-3": {
+          "type": "Metric",
+          "props": {
+           "label": "Agents working",
+           "value": {
+            "$computed": "last",
+            "args": {
+             "value": {
+              "$state": "/data/pulse_169_working"
+             },
+             "field": "value"
+            }
+           },
+           "trend": {
+            "$computed": "pluck",
+            "args": {
+             "value": {
+              "$state": "/data/pulse_169_working"
+             },
+             "field": "value"
+            }
+           }
+          }
+         },
+         "metric-4": {
+          "type": "Metric",
+          "props": {
+           "label": "Waiting for you",
+           "value": {
+            "$computed": "last",
+            "args": {
+             "value": {
+              "$state": "/data/pulse_169_waiting"
+             },
+             "field": "value"
+            }
+           },
+           "trend": {
+            "$computed": "pluck",
+            "args": {
+             "value": {
+              "$state": "/data/pulse_169_waiting"
+             },
+             "field": "value"
+            }
+           }
+          }
+         },
+         "metric-5": {
+          "type": "Metric",
+          "props": {
+           "label": "Host load",
+           "value": {
+            "$computed": "number",
+            "args": {
+             "value": {
+              "$computed": "last",
+              "args": {
+               "value": {
+                "$state": "/data/pulse_169_host"
+               },
+               "field": "value/load/0"
+              }
+             },
+             "digits": 1
+            }
+           },
+           "trend": {
+            "$computed": "pluck",
+            "args": {
+             "value": {
+              "$state": "/data/pulse_169_host"
+             },
+             "field": "value/load/0"
+            }
+           }
+          }
+         },
+         "metric-6": {
+          "type": "Metric",
+          "props": {
+           "label": "Guests running",
+           "value": {
+            "$computed": "last",
+            "args": {
+             "value": {
+              "$state": "/data/pulse_169_running"
+             },
+             "field": "value"
+            }
+           },
+           "trend": {
+            "$computed": "pluck",
+            "args": {
+             "value": {
+              "$state": "/data/pulse_169_running"
+             },
+             "field": "value"
+            }
+           }
+          }
+         },
+         "text-7": {
+          "type": "Text",
+          "props": {
+           "text": "Live since you opened this workspace.",
+           "size": "sm",
+           "tone": "muted"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "sources": {
+    "projects_154_projects": {
+     "get": "projects"
+    },
+    "projects_154_n": {
+     "from": "projects_154_projects",
+     "count": true
+    },
+    "activitychart_155_turns": {
+     "get": "activityDays"
+    },
+    "pulse_169_threads": {
+     "get": "threads",
+     "where": {
+      "archived": {
+       "ne": true
+      },
+      "status": {
+       "ne": "destroyed"
+      }
+     }
+    },
+    "pulse_169_working": {
+     "from": "pulse_169_threads",
+     "where": {
+      "status": [
+       "running",
+       "working"
+      ]
+     },
+     "count": true,
+     "history": 60
+    },
+    "pulse_169_waiting": {
+     "from": "pulse_169_threads",
+     "where": {
+      "status": "idle",
+      "connected": true
+     },
+     "count": true,
+     "history": 60
+    },
+    "pulse_169_host": {
+     "get": "host",
+     "history": 60
+    },
+    "pulse_169_guests": {
+     "get": "guests"
+    },
+    "pulse_169_running": {
+     "from": "pulse_169_guests",
+     "where": {
+      "phase": "running"
+     },
+     "count": true,
+     "history": 60
+    }
+   }
+  },
+  {
+   "id": "den",
+   "name": "Den",
+   "theme": {
+    "name": "Ember",
+    "mode": "dark",
+    "colors": {
+     "background": "#141017",
+     "surface": "#221C26",
+     "text": "#FBF6F2",
+     "muted": "#B3A7A2",
+     "accent": "#FFB07A",
+     "accentText": "#2A1407",
+     "success": "#3EE0A0",
+     "warning": "#F5B94A",
+     "info": "#8EA2FF",
+     "agent": "#3EE0A0",
+     "needs": "#F5B94A",
+     "you": "#8EA2FF"
+    },
+    "fonts": {
+     "sans": "Plus Jakarta Sans",
+     "display": "Plus Jakarta Sans",
+     "mono": "Geist Mono"
+    },
+    "type": {
+     "size": 17,
+     "headingWeight": 800
+    },
+    "shape": {
+     "radius": 14,
+     "borderWidth": 0,
+     "gap": 8,
+     "controls": "pill"
+    },
+    "density": "comfortable",
+    "elevation": 0.7,
+    "motion": "subtle",
+    "tvFocus": "ring"
+   },
+   "layout": {
+    "split": "row",
+    "sizes": [
+     58,
+     42
+    ],
+    "children": [
+     "brief",
+     {
+      "split": "column",
+      "children": [
+       "fleet",
+       "projects"
+      ]
+     }
+    ]
+   },
+   "panels": {
+    "brief": {
+     "title": "Tonight",
+     "icon": "calendar",
+     "spec": {
+      "root": "threadrecap-1",
+      "elements": {
+       "threadrecap-1": {
+        "type": "ThreadRecap",
+        "props": {
+         "days": 1
+        }
+       }
+      }
+     }
+    },
+    "fleet": {
+     "title": "Fleet",
+     "icon": "activity",
+     "spec": {
+      "root": "stack-1",
+      "elements": {
+       "stack-1": {
+        "type": "Stack",
+        "props": {
+         "gap": 3,
+         "padding": 3,
+         "scroll": true
+        },
+        "children": [
+         "heading-2",
+         "grid-3",
+         "listsection-8"
+        ]
+       },
+       "heading-2": {
+        "type": "Heading",
+        "props": {
+         "level": 3,
+         "text": ""
+        },
+        "visible": false
+       },
+       "grid-3": {
+        "type": "Grid",
+        "props": {
+         "minWidth": 110,
+         "gap": 3
+        },
+        "children": [
+         "metric-4",
+         "metric-5",
+         "metric-6",
+         "metric-7"
+        ]
+       },
+       "metric-4": {
+        "type": "Metric",
+        "props": {
+         "label": "Working",
+         "value": {
+          "$state": "/data/fleet_171_working"
+         }
+        }
+       },
+       "metric-5": {
+        "type": "Metric",
+        "props": {
+         "label": "Waiting for you",
+         "value": {
+          "$state": "/data/fleet_171_waiting"
+         }
+        }
+       },
+       "metric-6": {
+        "type": "Metric",
+        "props": {
+         "label": "Asleep",
+         "value": {
+          "$state": "/data/fleet_171_asleep"
+         }
+        }
+       },
+       "metric-7": {
+        "type": "Metric",
+        "props": {
+         "label": "Failed",
+         "value": {
+          "$state": "/data/fleet_171_failed"
+         },
+         "tone": {
+          "$cond": {
+           "$state": "/data/fleet_171_failed",
+           "neq": 0
+          },
+          "$then": "danger",
+          "$else": "default"
+         }
+        }
+       },
+       "listsection-8": {
+        "type": "ListSection",
+        "props": {
+         "header": "Live threads"
+        },
+        "repeat": {
+         "statePath": "/data/fleet_171_live",
+         "key": "id"
+        },
+        "children": [
+         "listrow-9"
+        ],
+        "visible": {
+         "$state": "/data/fleet_171_liveCount",
+         "neq": 0
+        }
+       },
+       "listrow-9": {
+        "type": "ListRow",
+        "props": {
+         "title": {
+          "$item": "title"
+         },
+         "subtitle": {
+          "$item": "project"
+         },
+         "icon": "bolt",
+         "value": {
+          "$computed": "statusLabel",
+          "args": {
+           "value": {
+            "$item": "status"
+           },
+           "connected": {
+            "$item": "connected"
+           }
+          }
+         },
+         "iconTone": {
+          "$computed": "tone",
+          "args": {
+           "value": {
+            "$item": "status"
+           },
+           "connected": {
+            "$item": "connected"
+           }
+          }
+         }
+        },
+        "on": {
+         "press": {
+          "action": "selectThread",
+          "params": {
+           "threadId": {
+            "$item": "id"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "projects": {
+     "title": "Projects",
+     "icon": "folder",
+     "spec": {
+      "root": "stack-1",
+      "elements": {
+       "stack-1": {
+        "type": "Stack",
+        "props": {
+         "gap": 3,
+         "padding": 3,
+         "scroll": true
+        },
+        "children": [
+         "listsection-2",
+         "text-4"
+        ]
+       },
+       "listsection-2": {
+        "type": "ListSection",
+        "props": {},
+        "repeat": {
+         "statePath": "/data/projects_172_projects",
+         "key": "id"
+        },
+        "children": [
+         "listrow-3"
+        ]
+       },
+       "listrow-3": {
+        "type": "ListRow",
+        "props": {
+         "title": {
+          "$item": "name"
+         },
+         "value": {
+          "$template": "${threads} threads"
+         },
+         "subtitle": {
+          "$computed": "ago",
+          "args": {
+           "value": {
+            "$item": "activity"
+           }
+          }
+         },
+         "icon": "folder"
+        },
+        "on": {
+         "press": {
+          "action": "setState",
+          "params": {
+           "statePath": "/selection/project",
+           "value": {
+            "$template": "${id}"
+           }
+          }
+         }
+        }
+       },
+       "text-4": {
+        "type": "Text",
+        "props": {
+         "text": "No projects yet.",
+         "tone": "muted"
+        },
+        "visible": {
+         "$state": "/data/projects_172_n",
+         "eq": 0
+        }
+       }
+      }
+     }
+    }
+   },
+   "adapt": {
+    "tv": {
+     "layout": "tv",
+     "panels": {
+      "tv": {
+       "title": "Den",
+       "icon": "window",
+       "spec": {
+        "root": "tvscreen-1",
+        "elements": {
+         "tvbuttonrow-5": {
+          "type": "TVButtonRow",
+          "props": {
+           "label": "Brief",
+           "buttons": [
+            {
+             "label": "Listen to brief",
+             "role": "primary",
+             "waveform": true
+            },
+            {
+             "label": "Review what needs you",
+             "action": {
+              "action": "openBlock",
+              "params": {
+               "block": "LeadChat",
+               "title": "Your agent"
+              }
+             }
+            }
+           ]
+          }
+         },
+         "tvhero-4": {
+          "type": "TVHero",
+          "props": {
+           "eyebrow": "From your lead agent · on jarvis",
+           "title": "Tonight’s brief",
+           "source": "brief",
+           "pages": 3
+          },
+          "children": [
+           "tvbuttonrow-5"
+          ]
+         },
+         "tvshelf-6": {
+          "type": "TVShelf",
+          "props": {
+           "title": "Your projects",
+           "caption": "Each tile is a project agent",
+           "source": "projects",
+           "cardStyle": "project-tile",
+           "create": true
+          }
+         },
+         "tvvoicehint-7": {
+          "type": "TVVoiceHint",
+          "props": {
+           "placement": "inline",
+           "label": "Press and hold the voice button to ask your agent"
+          }
+         },
+         "tvshelf-8": {
+          "type": "TVShelf",
+          "props": {
+           "title": "Threads",
+           "caption": "Agents working for your projects",
+           "source": "threads",
+           "cardStyle": "agent",
+           "cardSize": "small"
+          }
+         },
+         "tvsection-3": {
+          "type": "TVSection",
+          "props": {
+           "gap": "tight"
+          },
+          "children": [
+           "tvhero-4",
+           "tvshelf-6",
+           "tvvoicehint-7",
+           "tvshelf-8"
+          ]
+         },
+         "tvlist-9": {
+          "type": "TVList",
+          "props": {
+           "title": "Find a thread",
+           "source": "threads",
+           "filter": "all"
+          }
+         },
+         "tvshelf-10": {
+          "type": "TVShelf",
+          "props": {
+           "title": "Waiting for you",
+           "source": "threads",
+           "filter": "waiting",
+           "cardStyle": "agent"
+          }
+         },
+         "tvshelf-11": {
+          "type": "TVShelf",
+          "props": {
+           "title": "Projects",
+           "source": "projects",
+           "cardStyle": "project-tile",
+           "create": true
+          }
+         },
+         "tvchart-13": {
+          "type": "TVChart",
+          "props": {
+           "title": "Turns per day",
+           "source": "turns14d",
+           "kind": "bar",
+           "tone": "accent"
+          }
+         },
+         "tvchart-14": {
+          "type": "TVChart",
+          "props": {
+           "title": "Last 24 hours",
+           "source": "turns24h",
+           "kind": "area",
+           "tone": "success"
+          }
+         },
+         "tvsection-12": {
+          "type": "TVSection",
+          "props": {
+           "title": "Library",
+           "columns": 2
+          },
+          "children": [
+           "tvchart-13",
+           "tvchart-14"
+          ]
+         },
+         "tvtabbar-2": {
+          "type": "TVTabBar",
+          "props": {
+           "label": "Den",
+           "variant": "bar",
+           "avatar": "C",
+           "tabs": [
+            {
+             "label": "Home"
+            },
+            {
+             "label": "Find",
+             "icon": "search"
+            },
+            {
+             "label": "Threads"
+            },
+            {
+             "label": "Projects"
+            },
+            {
+             "label": "Library"
+            }
+           ],
+           "actions": [
+            {
+             "icon": "gear",
+             "label": "Settings",
+             "action": {
+              "action": "openBlock",
+              "params": {
+               "block": "ThemeStudio",
+               "title": "Settings"
+              }
+             }
+            }
+           ]
+          },
+          "children": [
+           "tvsection-3",
+           "tvlist-9",
+           "tvshelf-10",
+           "tvshelf-11",
+           "tvsection-12"
+          ]
+         },
+         "tvscreen-1": {
+          "type": "TVScreen",
+          "props": {
+           "label": "Den",
+           "backdrop": "none",
+           "focusStyle": "ring"
+          },
+          "children": [
+           "tvtabbar-2"
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
+    "terminal": {
+     "layout": {
+      "split": "row",
+      "sizes": [
+       60,
+       40
+      ],
+      "children": [
+       "tbrief",
+       "tprojects"
+      ]
+     },
+     "panels": {
+      "tbrief": {
+       "title": "Tonight",
+       "icon": "calendar",
+       "spec": {
+        "root": "threadrecap-1",
+        "elements": {
+         "threadrecap-1": {
+          "type": "ThreadRecap",
+          "props": {
+           "days": 1
+          }
+         }
+        }
+       }
+      },
+      "tprojects": {
+       "title": "Projects",
+       "icon": "folder",
+       "spec": {
+        "root": "stack-1",
+        "elements": {
+         "stack-1": {
+          "type": "Stack",
+          "props": {
+           "gap": 3,
+           "padding": 3,
+           "scroll": true
+          },
+          "children": [
+           "listsection-2",
+           "text-4"
+          ]
+         },
+         "listsection-2": {
+          "type": "ListSection",
+          "props": {},
+          "repeat": {
+           "statePath": "/data/projects_188_projects",
+           "key": "id"
+          },
+          "children": [
+           "listrow-3"
+          ]
+         },
+         "listrow-3": {
+          "type": "ListRow",
+          "props": {
+           "title": {
+            "$item": "name"
+           },
+           "value": {
+            "$template": "${threads} threads"
+           },
+           "subtitle": {
+            "$computed": "ago",
+            "args": {
+             "value": {
+              "$item": "activity"
+             }
+            }
+           },
+           "icon": "folder"
+          },
+          "on": {
+           "press": {
+            "action": "setState",
+            "params": {
+             "statePath": "/selection/project",
+             "value": {
+              "$template": "${id}"
+             }
+            }
+           }
+          }
+         },
+         "text-4": {
+          "type": "Text",
+          "props": {
+           "text": "No projects yet.",
+           "tone": "muted"
+          },
+          "visible": {
+           "$state": "/data/projects_188_n",
+           "eq": 0
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "sources": {
+    "fleet_171_threads": {
+     "get": "threads",
+     "where": {
+      "archived": {
+       "ne": true
+      },
+      "status": {
+       "ne": "destroyed"
+      }
+     }
+    },
+    "fleet_171_working": {
+     "from": "fleet_171_threads",
+     "where": {
+      "status": [
+       "running",
+       "working"
+      ]
+     },
+     "count": true
+    },
+    "fleet_171_waiting": {
+     "from": "fleet_171_threads",
+     "where": {
+      "status": "idle",
+      "connected": true
+     },
+     "count": true
+    },
+    "fleet_171_asleep": {
+     "from": "fleet_171_threads",
+     "where": {
+      "status": [
+       "asleep",
+       "sleeping"
+      ]
+     },
+     "count": true
+    },
+    "fleet_171_failed": {
+     "from": "fleet_171_threads",
+     "where": {
+      "status": [
+       "failed",
+       "lost"
+      ]
+     },
+     "count": true
+    },
+    "fleet_171_live": {
+     "from": "fleet_171_threads",
+     "where": {
+      "connected": true,
+      "status": [
+       "running",
+       "working",
+       "idle"
+      ]
+     },
+     "sort": "updated:desc"
+    },
+    "fleet_171_liveCount": {
+     "from": "fleet_171_live",
+     "count": true
+    },
+    "projects_172_projects": {
+     "get": "projects"
+    },
+    "projects_172_n": {
+     "from": "projects_172_projects",
+     "count": true
+    },
+    "projects_188_projects": {
+     "get": "projects"
+    },
+    "projects_188_n": {
+     "from": "projects_188_projects",
+     "count": true
+    }
+   }
+  }
+ ]
+}

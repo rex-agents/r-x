@@ -25,7 +25,6 @@ import (
 
 	"github.com/alecthomas/chroma/v2"
 	"github.com/alecthomas/chroma/v2/lexers"
-	"github.com/alecthomas/chroma/v2/styles"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -66,6 +65,7 @@ func init() {
 	register("FileExplorer", block{render: renderFiles, fill: true, focus: true, key: keyFiles})
 	register("CodeEditor", block{render: renderEditor, fill: true, focus: true, key: keyEditor})
 	register("Terminal", block{render: renderTerminal, fill: true, focus: true, typing: true})
+	register("RunLog", block{render: renderRunLog})
 }
 
 func (c *Ctx) ide() IDE {
@@ -130,7 +130,27 @@ func fileRows(paths []string, open func(dir string) bool) []fileRow {
 func (c *Ctx) dirOpen(n *node, dir string) bool { return c.Local[n.id+"#open:"+dir] == 1 }
 
 func (c *Ctx) visibleFiles(n *node, t *FileTree) []fileRow {
+	// A search slot filters by /nav/query (the field there binds it), every folder open.
+	if q := strings.ToLower(strings.TrimSpace(c.State.Str("/nav/query"))); q != "" && n.hasSlot("search") {
+		var paths []string
+		for _, p := range t.Paths {
+			if strings.Contains(strings.ToLower(p), q) {
+				paths = append(paths, p)
+			}
+		}
+		return fileRows(paths, func(string) bool { return true })
+	}
 	return fileRows(t.Paths, func(d string) bool { return c.dirOpen(n, d) })
+}
+
+// fileItem is a file row's $item, a TreeList row's shape (blocks_navslots.go treeItem).
+func (c *Ctx) fileItem(n *node, r fileRow, selected bool) map[string]any {
+	id := r.path
+	if r.dir {
+		id += "/"
+	}
+	open := c.State.Str("/ide/file") == r.path && c.State.Str("/ide/thread") == c.filesThread(n)
+	return treeItem(treeLine{id: id, label: r.name, depth: r.depth, folder: r.dir, open: r.dir && c.dirOpen(n, r.path), active: !r.dir && open}, selected || (!r.dir && open))
 }
 
 func renderFiles(c *Ctx, n *node, w, h int) []string {
@@ -149,21 +169,39 @@ func renderFiles(c *Ctx, n *node, w, h int) []string {
 	if t.Err != "" {
 		return wrap(c.fg(c.Theme.Danger).Render("Files: "+t.Err), w)
 	}
-	head := c.muted(ansi.Truncate(cmpOr(path.Base(t.Root), "files"), w, "…"))
+	heads := []string{c.muted(ansi.Truncate(cmpOr(path.Base(t.Root), "files"), w, "…"))}
+	if l, ok := c.slot(n, "header", w, 2); ok {
+		heads = l
+	} else {
+		if s, ok := c.slotLine(n, "title", w); ok {
+			heads[0] = s
+		}
+		if a, ok := c.slotLine(n, "actions", w/2); ok {
+			heads[0] = spread(ansi.Truncate(heads[0], max(w-ansi.StringWidth(a)-1, 1), "…"), a, w)
+		}
+	}
+	if s, ok := c.slotLine(n, "search", w); ok {
+		heads = append(heads, s)
+	}
+	head := heads[0]
 	rows := c.visibleFiles(n, t)
+	foot := len(n.el.Slots["footer"])
 	if len(rows) == 0 {
-		return []string{head, c.muted("(no files)")}
+		if l, ok := c.slot(n, "empty", w, max(h-len(heads), 1)); ok {
+			return append(heads, l...)
+		}
+		return append(heads, c.muted("(no files)"))
 	}
 	focused := c.Focus == n.id
 	cur := min(c.Local[n.id], len(rows)-1)
-	bodyH := max(h-1, 1)
+	bodyH := max(h-len(heads)-foot, 1)
 	if t.Truncated {
 		bodyH = max(bodyH-1, 1)
 	}
 	top := scrollTop(c.Local[n.id+"#top"], cur, bodyH, len(rows))
 	c.Local[n.id+"#top"] = top
 	open := c.State.Str("/ide/file")
-	out := []string{head}
+	out := append([]string{head}, heads[1:]...)
 	for i := top; i < len(rows) && i < top+bodyH; i++ {
 		r := rows[i]
 		icon := "  "
@@ -187,10 +225,23 @@ func renderFiles(c *Ctx, n *node, w, h int) []string {
 			mark, st = c.accent("▸"), st.Bold(true).Foreground(c.Theme.Accent)
 		}
 		line := mark + strings.Repeat("  ", r.depth) + c.muted(icon) + st.Render(name)
+		if l, ok := c.template(n, "item", c.fileItem(n, r, false), i, max(w-1-2*r.depth, 1), 1); ok {
+			line = mark + strings.Repeat("  ", r.depth) + first(l)
+			if focused && i == cur {
+				line = mark + c.selLine(strings.Repeat("  ", r.depth)+first(l), w-1)
+			}
+		}
 		out = append(out, ansi.Truncate(line, w, "…"))
 	}
 	if t.Truncated {
 		out = append(out, c.muted("(list truncated)"))
+	}
+	if foot > 0 {
+		for len(out) < h-foot {
+			out = append(out, "")
+		}
+		f, _ := c.slot(n, "footer", w, foot)
+		out = append(out, f...)
 	}
 	return out
 }
@@ -206,7 +257,7 @@ func scrollTop(top, cur, h, n int) int {
 	return max(min(top, n-h), 0)
 }
 
-func keyFiles(c *Ctx, n *node, k string) (bool, []Action) {
+func keyFiles(c *Ctx, n *node, k string) (used bool, acts []Action) {
 	ide := c.ide()
 	th := c.filesThread(n)
 	if ide == nil || th == "" {
@@ -224,8 +275,22 @@ func keyFiles(c *Ctx, n *node, k string) (bool, []Action) {
 	if len(rows) == 0 {
 		return false, nil
 	}
+	prev := min(c.Local[n.id], len(rows)-1)
+	if k == "m" || k == "shift+f10" {
+		return c.itemKey(n, k, c.fileItem(n, rows[prev], false))
+	}
 	cur, done, enter := listKey(c.Local[n.id], len(rows), k)
 	r := rows[cur]
+	// The cursor is the terminal's pointer: the row it lands on gets itemHoverStart.
+	defer func() {
+		if now := min(c.Local[n.id], len(rows)-1); now != prev && now >= 0 {
+			acts = append(acts, c.itemMoved(n, c.fileItem(n, rows[prev], false), c.fileItem(n, rows[now], false))...)
+		}
+	}()
+	var ev []Action
+	if enter {
+		_, ev = c.itemKey(n, "enter", c.fileItem(n, r, false))
+	}
 	switch {
 	case k == "right" || k == "l":
 		if r.dir {
@@ -254,12 +319,12 @@ func keyFiles(c *Ctx, n *node, k string) (bool, []Action) {
 		} else {
 			c.Local[n.id+"#open:"+r.path] = 1
 		}
-		return true, nil
+		return true, ev
 	}
-	return true, []Action{
+	return true, append(append([]Action{
 		{Name: "setState", Params: map[string]any{"path": "/ide/thread", "value": th}},
 		{Name: "setState", Params: map[string]any{"path": "/ide/file", "value": r.path}},
-	}
+	}, ev...), c.itemEvent(n, "select", c.fileItem(n, r, true))...)
 }
 
 // ---- CodeEditor ----
@@ -294,7 +359,7 @@ func (c *Ctx) Captures() bool {
 	switch n.el.Type {
 	case "Terminal":
 		return true
-	case "CodeEditor":
+	case "CodeEditor", "Document": // a Document edits with the CodeEditor's editor (blocks_doc.go)
 		return c.editing(n)
 	}
 	return false
@@ -312,11 +377,16 @@ func (c *Ctx) FocusedTerm() string {
 // gutterW is the width of the line numbers for n lines.
 func gutterW(n int) int { return max(len(fmt.Sprint(n)), 3) + 1 }
 
-func renderEditor(c *Ctx, n *node, w, h int) []string {
+func renderEditor(c *Ctx, n *node, w, h int) (lines []string) {
 	if c.ide() == nil {
 		return c.noIDE()
 	}
 	th, p := c.editorFile(n)
+	if th == "" || p == "" {
+		if l, ok := c.slot(n, "empty", w, h); ok {
+			return l
+		}
+	}
 	switch {
 	case th == "":
 		return []string{c.muted("Select a thread, then open a file in its files.")}
@@ -329,17 +399,26 @@ func renderEditor(c *Ctx, n *node, w, h int) []string {
 	}
 	edit := c.editing(n)
 	focused := c.Focus == n.id
-	// The header: path, state, what the keys do.
-	name := c.bold(cleanText(p))
+	// The header (TUIKit 05): the file, its size and kind, then who's in it or what the keys do.
+	name := c.bold(cleanText(path.Base(p)))
 	if b.Dirty {
 		name += c.fg(c.Theme.Warning).Render(" ●")
 	}
+	meta := fmt.Sprintf("%d lines", len(b.Lines))
+	if ext := strings.TrimPrefix(path.Ext(p), "."); ext != "" {
+		meta += " · " + ext
+	}
+	name += c.muted(" · " + meta)
+	agent, marked := c.presence(n)
 	var hint string
 	switch {
 	case edit:
 		hint = c.accent("EDIT") + c.muted(" ctrl+s save · esc done")
 	case focused && b.Err == "" && !b.Binary && !b.TooLarge:
 		hint = c.muted("i edit · r reload")
+	}
+	if agent != "" && !edit {
+		hint = strings.TrimSpace(c.fg(c.Theme.Agent).Render("● "+agent) + "  " + hint)
 	}
 	if b.Status != "" {
 		col := c.Theme.Muted
@@ -349,6 +428,19 @@ func renderEditor(c *Ctx, n *node, w, h int) []string {
 		hint = c.fg(col).Render(b.Status) + "  " + hint
 	}
 	out := []string{spread(name, hint, w)}
+	// The toolbar slot replaces the header line; a footer slot takes the last line.
+	if l, ok := c.slotLine(n, "toolbar", w); ok {
+		out[0] = l
+	}
+	foot, _ := c.slot(n, "footer", w, 1)
+	defer func() {
+		if len(foot) > 0 {
+			for len(lines) < h-1 {
+				lines = append(lines, "")
+			}
+			lines = append(lines[:min(len(lines), h-1)], foot...)
+		}
+	}()
 	switch {
 	case b.Err != "":
 		return append(out, wrap(c.fg(c.Theme.Danger).Render(b.Err), w)...)
@@ -360,7 +452,7 @@ func renderEditor(c *Ctx, n *node, w, h int) []string {
 	if len(b.Lines) == 0 {
 		b.Lines = []string{""}
 	}
-	bodyH := max(h-1, 1)
+	bodyH := max(h-1-len(foot), 1)
 	gw := gutterW(len(b.Lines))
 	tw := max(w-gw, 1)
 	row, col := c.cursor(n, b)
@@ -381,8 +473,9 @@ func renderEditor(c *Ctx, n *node, w, h int) []string {
 		}
 		c.Local[n.id+"#left"] = left
 	}
-	hl := highlight(b, p, c.Theme.Mode == "light")
+	hl := highlight(b, p, c.Theme.Syntax)
 	gut := c.fg(c.Theme.Muted)
+	mark := c.fg(c.Theme.Agent).Render("+")
 	for i := top; i < len(b.Lines) && i < top+bodyH; i++ {
 		num := fmt.Sprintf("%*d", gw-1, i+1)
 		if edit && i == row {
@@ -400,9 +493,36 @@ func renderEditor(c *Ctx, n *node, w, h int) []string {
 		} else {
 			segs = []seg{{text: b.Lines[i]}}
 		}
-		out = append(out, num+" "+drawSegs(segs, left, tw, cur))
+		sep := " "
+		if marked[i+1] {
+			sep = mark
+		}
+		out = append(out, num+sep+drawSegs(segs, left, tw, cur))
 	}
 	return out
+}
+
+// presence is the agent a CodeEditor's presence prop puts in the file ("splitview editing") and
+// the lines it marks (1-based: its changed lines and its caret's). The web also shows a working
+// thread's edits live; the terminal draws what the composer gives.
+func (c *Ctx) presence(n *node) (string, map[int]bool) {
+	pr, _ := n.p["presence"].(map[string]any)
+	if pr == nil {
+		return "", nil
+	}
+	marked := map[int]bool{}
+	lines, _ := pr["lines"].([]any)
+	for _, l := range lines {
+		if f, ok := l.(float64); ok {
+			marked[int(f)] = true
+		}
+	}
+	if cur, _ := pr["cursor"].(map[string]any); cur != nil {
+		if f, ok := cur["line"].(float64); ok {
+			marked[int(f)] = true
+		}
+	}
+	return cmpOr(str(pr, "agent"), "an agent") + " " + cmpOr(str(pr, "state"), "editing"), marked
 }
 
 // cursor is the editor's cursor, kept inside the buffer.
@@ -601,10 +721,11 @@ var hlCache = map[*FileBuf]hlEntry{}
 
 const tabW = 4
 
-// highlight is b's lines as styled segments, chroma's lexer for the file name.
-func highlight(b *FileBuf, name string, light bool) [][]seg {
+// highlight is b's lines as styled segments: chroma's lexer for the file name, coloured from the
+// theme's syntax palette (Theme.Syntax, the web's --syn-*).
+func highlight(b *FileBuf, name string, syn Syntax) [][]seg {
 	hsh := fnv.New64a()
-	fmt.Fprintf(hsh, "%d|%v|%s|%d", b.Version, light, name, len(b.Lines))
+	fmt.Fprintf(hsh, "%d|%v|%s|%d", b.Version, syn, name, len(b.Lines))
 	key := hsh.Sum64()
 	if e, ok := hlCache[b]; ok && e.key == key {
 		return e.lines
@@ -617,47 +738,71 @@ func highlight(b *FileBuf, name string, light bool) [][]seg {
 	if lexer == nil && len(text) < 64<<10 {
 		lexer = lexers.Analyse(text)
 	}
+	lines := tokenLines(text, lexer, syn)
+	hlCache[b] = hlEntry{key: key, lines: lines}
+	return lines
+}
+
+// codeLines is a code fence's lines highlighted for its info string ("json", "go").
+func codeLines(src []string, lang string, syn Syntax) [][]seg {
+	text := strings.Join(src, "\n")
+	lexer := lexers.Get(lang)
+	if lexer == nil && lang == "" && len(text) < 64<<10 {
+		lexer = lexers.Analyse(text)
+	}
+	return tokenLines(text, lexer, syn)
+}
+
+// synStyle is a token's colour from the syntax palette (nothing for plain text).
+func synStyle(t chroma.TokenType, syn Syntax) (lipgloss.Style, bool) {
+	st := lipgloss.NewStyle()
+	var col lipgloss.TerminalColor
+	switch {
+	case t.InCategory(chroma.Comment):
+		return st.Foreground(syn.Comment).Italic(true), syn.Comment != nil
+	case t == chroma.KeywordConstant || t.InSubCategory(chroma.LiteralNumber):
+		col = syn.Number
+	case t == chroma.KeywordType || t == chroma.NameClass || t == chroma.NameBuiltin:
+		col = syn.Type
+	case t.InCategory(chroma.Keyword):
+		col = syn.Keyword
+	case t.InSubCategory(chroma.LiteralString):
+		col = syn.String
+	case t == chroma.NameTag:
+		col = syn.Tag
+	case t == chroma.NameFunction:
+		col = syn.Function
+	case t == chroma.NameAttribute || t == chroma.NameProperty:
+		col = syn.Property
+	}
+	if col == nil {
+		return st, false
+	}
+	return st.Foreground(col), true
+}
+
+func tokenLines(text string, lexer chroma.Lexer, syn Syntax) [][]seg {
 	if lexer == nil || len(text) > 1<<20 {
 		lexer = lexers.Fallback
 	}
 	lexer = chroma.Coalesce(lexer)
-	style := styles.Get("github-dark")
-	if light {
-		style = styles.Get("github")
-	}
-	lines := make([][]seg, 1, len(b.Lines))
+	lines := make([][]seg, 1, strings.Count(text, "\n")+1)
 	it, err := lexer.Tokenise(nil, text)
 	if err != nil {
 		return nil
 	}
-	cache := map[chroma.TokenType]lipgloss.Style{}
 	for tok := it(); tok != chroma.EOF; tok = it() {
-		st, ok := cache[tok.Type]
-		if !ok {
-			e := style.Get(tok.Type)
-			st = lipgloss.NewStyle()
-			if e.Colour.IsSet() {
-				st = st.Foreground(lipgloss.Color(e.Colour.String()))
-			}
-			if e.Bold == chroma.Yes {
-				st = st.Bold(true)
-			}
-			if e.Italic == chroma.Yes {
-				st = st.Italic(true)
-			}
-			cache[tok.Type] = st
-		}
+		st, set := synStyle(tok.Type, syn)
 		parts := strings.Split(tok.Value, "\n")
 		for i, part := range parts {
 			if i > 0 {
 				lines = append(lines, nil)
 			}
 			if part != "" {
-				lines[len(lines)-1] = append(lines[len(lines)-1], seg{text: part, st: st, set: true})
+				lines[len(lines)-1] = append(lines[len(lines)-1], seg{text: part, st: st, set: set})
 			}
 		}
 	}
-	hlCache[b] = hlEntry{key: key, lines: lines}
 	return lines
 }
 
@@ -777,6 +922,9 @@ func renderTerminal(c *Ctx, n *node, w, h int) []string {
 	}
 	target := c.termTarget(n)
 	if target == "" {
+		if l, ok := c.slot(n, "empty", w, h); ok {
+			return l
+		}
 		return []string{c.muted("Select a thread for a shell in its guest (or set target: host).")}
 	}
 	focused := c.Focus == n.id
@@ -785,6 +933,116 @@ func renderTerminal(c *Ctx, n *node, w, h int) []string {
 	if focused {
 		hint = c.accent("typing") + c.muted(" · ctrl+] leaves")
 	}
-	out := []string{spread(c.muted("▣ ")+c.bold(cleanText(cmpOr(label, target))), hint, w)}
-	return append(out, lines...)
+	owner, agent := "host", false
+	if id, ok := strings.CutPrefix(target, "thread:"); ok {
+		owner, agent = c.threadTitle(id), true
+	}
+	// The actions slot stands where the hint is; the header slot replaces the whole line.
+	if l, ok := c.slotLine(n, "actions", max(w/2, 1)); ok {
+		hint = l
+	}
+	head := spread(c.ownerHeader(cmpOr(str(n.p, "title"), "Terminal"), owner, agent, label), hint, w)
+	if l, ok := c.slotLine(n, "header", w); ok {
+		head = l
+	}
+	return append([]string{head}, lines...)
+}
+
+// ownerHeader is "Terminal · ● splitview · zsh": what it is, whose it is (an agent's thread in
+// the agents' green, or the host), and where it runs.
+func (c *Ctx) ownerHeader(title, owner string, agent bool, where string) string {
+	col := c.Theme.Muted
+	if agent {
+		col = c.Theme.Agent
+	}
+	s := c.bold(cleanText(title)) + "  " + c.fg(col).Render("● "+cleanText(owner))
+	if where != "" {
+		s += "  " + c.muted(cleanText(where))
+	}
+	return s
+}
+
+// threadTitle is a thread's title (its id when the data doesn't have it).
+func (c *Ctx) threadTitle(id string) string {
+	if c.Data != nil {
+		for _, t := range c.Data.Threads() {
+			if t.ID == id && t.Title != "" {
+				return t.Title
+			}
+		}
+	}
+	return id
+}
+
+// ---- RunLog ----
+
+// runGlyph is a step's mark: ✓ done, the spinner running, ✕ failed, ? waiting, · pending.
+func (c *Ctx) runGlyph(status string) string {
+	switch status {
+	case "done":
+		return c.fg(c.Theme.Agent).Render("✓")
+	case "running":
+		return c.fg(c.Theme.Agent).Render("⠋")
+	case "failed":
+		return c.fg(c.Theme.Danger).Render("✕")
+	case "waiting":
+		return c.fg(c.Theme.Needs).Render("?")
+	}
+	return c.muted("·")
+}
+
+func renderRunLog(c *Ctx, n *node, w, h int) []string {
+	id := cmpOr(str(n.p, "thread"), c.State.Str("/selection/thread"))
+	owner := str(n.p, "owner")
+	if owner == "" {
+		owner = cmpOr(c.threadTitle(id), "your agent")
+	}
+	out := []string{ansi.Truncate(c.ownerHeader(cmpOr(str(n.p, "title"), "Terminal"), owner, true, cmpOr(str(n.p, "shell"), "zsh")), w, "…")}
+	if l, ok := c.slotLine(n, "header", w); ok {
+		out[0] = l
+	}
+	if cmd := str(n.p, "command"); cmd != "" {
+		if l, ok := c.slot(n, "command", w, max(h-1, 1)); ok {
+			out = append(out, l...)
+		} else {
+			out = append(out, wrap(c.fg(c.Theme.Agent).Render(cleanText(owner))+" "+c.muted("$")+" "+cleanText(cmd), w)...)
+		}
+	}
+	steps, _ := n.p["steps"].([]any)
+	if len(steps) == 0 && c.Data != nil {
+		for _, t := range c.Data.Threads() {
+			if t.ID == id && t.Step != "" {
+				st := "done"
+				switch ThreadStatus(t) {
+				case StatusWorking, StatusProvisioning:
+					st = "running"
+				case StatusFailed:
+					st = "failed"
+				case StatusWaiting:
+					st = "waiting"
+				}
+				steps = []any{map[string]any{"text": t.Step, "status": st}}
+			}
+		}
+	}
+	if len(steps) == 0 && str(n.p, "command") == "" {
+		if l, ok := c.slot(n, "empty", w, max(h-1, 1)); ok {
+			return append(out, l...)
+		}
+		return append(out, c.muted("Nothing has run yet."))
+	}
+	for i, s := range steps {
+		m, _ := s.(map[string]any)
+		// A step template draws the step ($item: {text, status, detail}).
+		if l, ok := c.template(n, "step", m, i, w, 1); ok {
+			out = append(out, l...)
+			continue
+		}
+		line := c.runGlyph(str(m, "status")) + " " + cleanText(str(m, "text"))
+		if d := str(m, "detail"); d != "" {
+			line += " " + c.muted(cleanText(d))
+		}
+		out = append(out, ansi.Truncate(line, w, "…"))
+	}
+	return out
 }

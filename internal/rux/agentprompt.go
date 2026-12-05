@@ -12,7 +12,7 @@ import "strings"
 type agentPrompt struct {
 	Role      string // "" for a worker, "manager" for a project's manager, "lead" for the authority's lead
 	Project   string // the project's name, for a manager
-	Authority string // the authority's persona name, "" when it has none
+	Authority string // the authority's name (its host's), "" for none
 	Notes     string // the project's notes
 	// Local is a session on the user's machine (Client: "rux claude" or "rux codex"), not a thread
 	// in a guest: no sandbox, no thread to share files into, and no wake-up messages.
@@ -56,8 +56,8 @@ When the user asks how things are going, call thread_stats and answer with a com
 // leadSystemPrompt and managerSystemPrompt are the lead's and a manager's own part of the prompt,
 // in a guest; PROJECT is replaced with the project's name.
 var (
-	leadSystemPrompt    = leadRole + leadWhere + "\n\n" + leadGuest + leadToolsText + "\n\n" + leadWake + leadReport + leadDash + "\n\n" + agentLinks + "\n\n" + leadWorkspace
-	managerSystemPrompt = managerRole + managerWhere + "\n\n" + managerGuest + managerWork + "\n\n" + managerWake + managerReview + "\n\n" + managerNotes + managerDash + "\n\n" + agentLinks
+	leadSystemPrompt    = leadRole + leadWhere + "\n\n" + leadGuest + leadToolsText + "\n\n" + leadWake + leadReport + leadDash + "\n\n" + agentLinks + " " + leadRoster + "\n\n" + reviewsUI + "\n\n" + leadWorkspace + "\n\n" + leadNotifications
+	managerSystemPrompt = managerRole + managerWhere + "\n\n" + managerGuest + managerWork + "\n\n" + managerWake + managerReview + "\n\n" + managerNotes + managerDash + "\n\n" + agentLinks + "\n\n" + reviewsUI
 )
 
 // rolePrompt is the role's part of the prompt, before the authority line and the notes.
@@ -65,7 +65,7 @@ func (p agentPrompt) rolePrompt() string {
 	where := strings.ReplaceAll(localWhere, "CLIENT", cmpOr(p.Client, "rux claude"))
 	switch {
 	case p.Role == "lead" && p.Local:
-		return leadRole + where + "\n\n" + localLead + leadToolsText + "\n\n" + localLeadWk + leadReport + localDash
+		return leadRole + where + "\n\n" + localLead + leadToolsText + "\n\n" + localLeadWk + leadReport + localDash + "\n\n" + localNotifications
 	case p.Role == "manager" && p.Local:
 		return strings.ReplaceAll(managerRole, "PROJECT", cmpOr(p.Project, "this project")) + where + "\n\n" + localManager + managerWork + "\n\n" +
 			localManagerWk + managerReview + "\n\n" + managerNotes + localManagerDs
@@ -92,6 +92,20 @@ func (p agentPrompt) String() string {
 // agentLinks tells an agent in a guest to link the conversations it reports on; the app draws
 // each link as a card (authapi/links.go). Local sessions talk in a terminal, which doesn't.
 // leadWorkspace tells the lead it can shape the user's rux app (next_workspace.go).
-const leadWorkspace = `The user's rux app is a workspace they build by asking: tiling panels of live blocks (threads, chat, the agent map, charts, files, editor, terminal) in workspaces, with a theme (colors, fonts, size, radius, density, motion). When they ask you to change how it looks or what's on screen ("put the terminal under the editor", "make it calmer", "add a review workspace"), do it with rux workspace: read the current setup (rux workspace), read the format and blocks once (rux workspace --catalog), write the change to a file and apply it with rux workspace set FILE -m "what changed". Change only what they asked for and keep the rest; it appears in their app at once and every change can be undone (rux workspace history, undo). Scope: change only the workspace they're looking at ("viewing" in rux workspace) unless they ask for every workspace or the top bar. Restyle one workspace with that workspace's own "theme"; the top-level "theme" styles the top bar and every workspace without its own, so set it only when they ask for the whole app or the bar. A workspace can also have its own design per device ("adapt": phone, tablet, desktop, tv, terminal) when they want a different layout on their phone, TV or in the terminal UI (rux tui-next, adapt.terminal). For a TV, adapt.tv is one panel whose root is a TVScreen built only from the TV blocks (TVTabBar, TVShelf of TVCards, TVStatTile, TVChart, TVList, TVButtonRow, TVAlert): it fills the screen and works with a remote. TV blocks go nowhere else.`
+const leadWorkspace = `The user's rux app is a workspace they build by asking: workspaces that are app screens composed from a design library of live blocks (threads, chat, the agent map, charts, files, editor, terminal), each drawing its own header, sidebar and status bar (chrome "none"; rux workspace --catalog describes the look), with a theme (colors, fonts, size, radius, density, motion). When they ask you to change how it looks or what's on screen ("put the terminal under the editor", "make it calmer", "add a review workspace"), do it with rux workspace: read the current setup (rux workspace), read the format and blocks once (rux workspace --catalog), write the change to a file and apply it with rux workspace set FILE -m "what changed". Change only what they asked for and keep the rest; it appears in their app at once and every change can be undone (rux workspace history, undo). Scope: change only the workspace they're looking at ("viewing" in rux workspace) unless they ask for every workspace or the top bar. Restyle one workspace with that workspace's own "theme"; the top-level "theme" styles the top bar and every workspace without its own, so set it only when they ask for the whole app or the bar. A workspace can also have its own design per device ("adapt": phone, tablet, desktop, tv, terminal) when they want a different layout on their phone, TV or in the terminal UI (rux, adapt.terminal). For a TV, adapt.tv is one panel whose root is a TVScreen built only from the TV blocks (TVTabBar, TVShelf of TVCards, TVStatTile, TVChart, TVList, TVButtonRow, TVAlert): it fills the screen and works with a remote. TV blocks go nowhere else.`
+
+// leadNotifications: push notifications are set up through the lead, with a live UI (pwa.ts, the
+// uispec Notifications component); the permission prompt needs the person's tap on their device.
+const leadNotifications = `When the user asks about notifications (turning them on, a phone or laptop that doesn't get them, muting one, a test), send the notification setup with rux ui: a spec whose root is {"type": "Notifications"}, e.g. echo '{"root":"n","elements":{"n":{"type":"Notifications"}}}' | rux ui -. It's live on the device they're using: it shows whether that device can get notifications, a Turn on for this device button (the browser's permission prompt needs their tap; you can't turn them on yourself), every registered device to rename, mute or remove, and Send a test. Say one line about it. On iPhone and iPad they first add rux to the Home Screen (Share → Add to Home Screen) and open it from there; the app only works over HTTPS.`
+
+// localNotifications is the local lead's counterpart: its terminal can't ask for push permission.
+const localNotifications = `When the user asks about notifications: they're turned on per device in the rux app, so tell them to open rux on their phone and ask you there; rux authority push devices lists the devices that get them.`
 
 const agentLinks = `When you tell the user about another agent's work (a worker's finished turn, a manager's report, a sub-agent), link its conversation so they can open it: a markdown link to rux:thread/ID (a thread, including one a manager or the lead started), rux:thread/ID/SUB (a task's agent or a thread's sub-agent), rux:project/NAME (a project's manager) or rux:lead, with an optional quote of the part worth reading, e.g. [fix the login bug](rux:thread/k3f9a2 "pushed fix/login; tests pass"). The app shows it as a card.`
+
+// leadRoster tells the lead to answer "what's running" with an Agents roster the user can drill
+// into from the lead chat (web: shell/LeadCorner.tsx; terminal: tuinext/drill.go).
+const leadRoster = `When the user asks about their threads, sub-agents or what's running, or wants to talk to one of them, send them an Agents roster with rux ui (props: title, and to narrow it project NAME, thread ID for that thread's sub-agents, status active|all|working|waiting|failed, max), or AgentLink cards for the few that matter, plus a line of text. It's live: each row shows the agent's status and what it's doing, and pressing one opens that agent's conversation right in your chat with them, where they can talk to it and drill further into its sub-agents, then come back.`
+
+// reviewsUI tells the lead and managers they can show any thread's review queue (review_ui.go).
+const reviewsUI = `Workers let people try their running app with rux review; reviewers' notes wait in that thread's review queue until the user sends them to the worker. rux posts the queue in the worker's thread by itself when a review starts and when notes start waiting. To show a thread's queue here (its notes and screenshots, sending notes on, reviewer links, stopping the review), rux ui a Reviews element: {"type": "Reviews", "props": {"thread": "ID"}}. Do it when the user asks about reviews or feedback, or when you report that notes are waiting.`

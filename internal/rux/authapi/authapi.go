@@ -1,5 +1,5 @@
 // Package authapi holds the wire types shared by the rux authority HTTP API
-// and its clients (the authority TUI and the web app). JSON tags are the wire
+// and its clients (the terminal UI, rux agent and the web app). JSON tags are the wire
 // format; the web app mirrors them. See docs/rux/authority.md.
 package authapi
 
@@ -417,7 +417,6 @@ const (
 	EventThreadStatus = "thread.status"
 	EventPackClients  = "pack.clients" // payload: []ClientInfo, sent when the set changes
 	EventTheme        = "theme"        // payload: ThemeInfo, sent when the theme changes
-	EventPersona      = "persona"      // payload: Persona, sent when the name or mascot changes
 	EventPrefs        = "prefs"        // payload: Prefs, sent when a display preference changes
 	// EventAgentStatus is sent when an agent of a task changes what a roster shows (its status,
 	// step, tokens, cost or result), at most once a second per agent. Payload: AgentStatus.
@@ -452,41 +451,11 @@ type ThreadEvent struct {
 	Event     any    `json:"event"`
 }
 
-// Mascot is the custom logo that replaces the rux T-rex. Mask is the shape, one string per row,
-// "#" where a dot is drawn and " " elsewhere (at most 40 wide and 16 tall). Colors are three
-// "#rrggbb" gradient stops, drawn from the top left to the bottom right.
-type Mascot struct {
-	Prompt  string   `json:"prompt,omitempty"` // what the user asked for
-	Mask    []string `json:"mask"`
-	Colors  []string `json:"colors"`
-	Model   string   `json:"model,omitempty"`   // the model that drew it
-	Created string   `json:"created,omitempty"` // RFC 3339
-}
-
-// Persona is GET /api/persona: who this authority is. Name is empty until the first-run setup
-// has named it (Setup is false then, and clients show the setup screen). Mascot is nil while the
-// authority uses the T-rex.
+// Persona is GET /api/persona: the authority's name. An authority is named after the host it
+// runs on (in a pack, the name it joined under), read each time, so renaming the host renames
+// it; there is nothing to set.
 type Persona struct {
-	Name     string  `json:"name"`
-	HostName string  `json:"host_name"` // the default name to suggest: this host's name
-	Setup    bool    `json:"setup"`     // the authority has been named
-	Mascot   *Mascot `json:"mascot,omitempty"`
-	// Default is the T-rex, so a client that draws the mascot has a shape when Mascot is nil.
-	Default *Mascot `json:"default,omitempty"`
-}
-
-// PersonaName is the body of PUT /api/persona/name. The name is lowercase letters, digits and
-// hyphens, 1 to 32 characters. An authority that is in a pack can't be renamed (the API answers 409).
-type PersonaName struct {
 	Name string `json:"name"`
-}
-
-// MascotRequest is the body of POST /api/persona/mascot: draw a mascot for Prompt. The answer
-// is the Mascot; with Save it is also kept, otherwise it is only a preview (keep it with
-// PUT /api/persona/mascot). DELETE /api/persona/mascot goes back to the T-rex.
-type MascotRequest struct {
-	Prompt string `json:"prompt"`
-	Save   bool   `json:"save,omitempty"`
 }
 
 // NativeHandoff is the answer to POST /api/threads/{id}/native, which hands the thread's

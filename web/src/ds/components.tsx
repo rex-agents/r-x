@@ -18,6 +18,10 @@ import { Ticker } from "./motion";
 import { formatShortcut, useShortcut } from "./sizeClass";
 
 type Tone = "default" | "muted" | "accent" | "success" | "warning" | "danger" | "info";
+
+/** A workspace's own parts of a row-drawing component: a per-row template and the row element's
+ *  extra DOM props (its per-row events). Both optional: without them it draws as it always has. */
+export type RowSlots<T> = { render?: (row: T, index: number, selected: boolean) => ReactNode; props?: (row: T, index: number) => Record<string, unknown> };
 const gapOf = (g?: number) => (g === undefined ? undefined : `calc(var(--u) * ${g})`);
 
 export function Stack({ gap = 3, padding, align, grow, scroll, children, style }: {
@@ -59,21 +63,33 @@ export function TextBlock({ tone = "default", size = "md", children, mono }: { t
 
 export function Eyebrow({ children }: { children?: ReactNode }) { return <div className="ds-eyebrow">{children}</div>; }
 
-export function Card({ variant = "raised", padding, children, title, labelledBy }: {
+export function Card({ variant = "raised", padding, children, title, labelledBy, header, actions, footer }: {
   variant?: "raised" | "flat" | "outline" | "accent"; padding?: number; children?: ReactNode; title?: string; labelledBy?: string;
+  /** Optional parts: a header row (header, then actions at its end) above the content, a footer under it. */
+  header?: ReactNode; actions?: ReactNode; footer?: ReactNode;
 }) {
+  const head = header !== undefined || actions !== undefined;
   return (
     <section className="ds-card" data-variant={variant} style={{ padding: gapOf(padding) }} aria-label={title && !labelledBy ? title : undefined} aria-labelledby={labelledBy}>
+      {head && <div className="ds-card-head"><div className="ds-card-title">{header}</div>{actions !== undefined && <div className="ds-card-actions">{actions}</div>}</div>}
       {children}
+      {footer !== undefined && <div className="ds-card-foot">{footer}</div>}
     </section>
   );
 }
 
 export function Divider() { return <hr className="ds-divider" />; }
 
+/** The design library's variants: inverted = the text color as the fill (the void's primary);
+ *  needs = an amber tint for anything waiting on the person. */
+export type ButtonLibraryVariant = "inverted" | "needs";
+
 export type ButtonProps = Omit<AriaButtonProps, "children" | "className"> & {
   /** HIG styles: primary = bordered prominent, default = bordered, tinted, ghost = borderless, danger = destructive bordered. */
-  variant?: "default" | "primary" | "tinted" | "ghost" | "danger"; size?: "sm" | "md" | "lg"; icon?: string; children?: ReactNode; label?: string; tooltip?: string;
+  variant?: "default" | "primary" | "tinted" | "ghost" | "danger" | ButtonLibraryVariant; size?: "sm" | "md" | "lg"; icon?: string; children?: ReactNode; label?: string; tooltip?: string;
+  /** rounded (default): the theme radius; pill: fully round ends; round: a circle (icon-only send,
+   *  +, close); control: the theme's shape.controls (pill or rounded), for composers and options. */
+  shape?: "rounded" | "pill" | "round" | "control";
   /** HIG roles: destructive tints the label red; cancel uses a regular weight. */
   role?: "destructive" | "cancel";
   /** A keyboard shortcut like "mod+s" (⌘ on Apple platforms, Ctrl elsewhere): pressing it presses the button. */
@@ -81,11 +97,11 @@ export type ButtonProps = Omit<AriaButtonProps, "children" | "className"> & {
 };
 
 /** A button. Icon-only buttons need `label`, which becomes the accessible name and the tooltip. */
-export function Button({ variant = "default", size = "md", icon, children, label, tooltip, role, shortcut, ...rest }: ButtonProps) {
+export function Button({ variant = "default", size = "md", shape, icon, children, label, tooltip, role, shortcut, ...rest }: ButtonProps) {
   const iconOnly = !children && !!icon;
   useShortcut(rest.isDisabled ? undefined : shortcut, rest.onPress ? () => (rest.onPress as () => void)() : undefined);
   const btn = (
-    <AriaButton {...rest} className="ds-button" data-variant={variant} data-size={size} data-role={role} data-icon-only={iconOnly || undefined}
+    <AriaButton {...rest} className="ds-button" data-variant={variant} data-size={size} data-shape={shape} data-role={role} data-icon-only={iconOnly || undefined}
       aria-label={iconOnly ? label : rest["aria-label"]} aria-keyshortcuts={shortcut ? shortcutAria(shortcut) : undefined}>
       {icon && <Icon name={icon} />}{children}
     </AriaButton>
@@ -150,22 +166,26 @@ export function Slider({ label, value, onChange, min, max, step = 1, format }: {
   );
 }
 
-export function Select<T extends string>({ label, value, onChange, options, hideLabel }: {
+export function Select<T extends string>({ label, value, onChange, options, hideLabel, option }: {
   label: string; value: T; onChange: (v: T) => void; options: { id: T; label: string; description?: string }[]; hideLabel?: boolean;
+  /** Each option's content in the list and its events (the button shows the chosen one's label). */
+  option?: RowSlots<{ id: T; label: string; description?: string }>;
 }) {
   return (
     <AriaSelect className="ds-field" selectedKey={value} onSelectionChange={(k) => k != null && onChange(k as T)}>
       <Label className={hideLabel ? "sr-only" : "ds-label"}>{label}</Label>
       <AriaButton className="ds-button ds-select-button">
-        <SelectValue />
+        {option?.render ? <SelectValue>{() => options.find((o) => o.id === value)?.label ?? ""}</SelectValue> : <SelectValue />}
         <Icon name="chevronDown" />
       </AriaButton>
       <Popover className="ds-popover" offset={4}>
         <ListBox className="ds-listbox">
-          {options.map((o) => (
-            <ListBoxItem key={o.id} id={o.id} className="ds-option" textValue={o.label}>
-              <span>{o.label}</span>
-              {o.description && <span className="ds-help" style={{ marginLeft: "auto" }}>{o.description}</span>}
+          {options.map((o, i) => (
+            <ListBoxItem key={o.id} id={o.id} className="ds-option" textValue={o.label} {...option?.props?.(o, i)}>
+              {option?.render ? option.render(o, i, o.id === value) : (<>
+                <span>{o.label}</span>
+                {o.description && <span className="ds-help" style={{ marginLeft: "auto" }}>{o.description}</span>}
+              </>)}
             </ListBoxItem>
           ))}
         </ListBox>
@@ -174,14 +194,21 @@ export function Select<T extends string>({ label, value, onChange, options, hide
   );
 }
 
-export function Tabs({ label, tabs, selected, onChange }: {
-  label: string; tabs: { id: string; label: ReactNode; content: ReactNode }[]; selected?: string; onChange?: (id: string) => void;
+export function Tabs({ label, tabs, selected, onChange, tabProps, trailing }: {
+  label: string; tabs: { id: string; label: ReactNode; content: ReactNode; name?: string }[]; selected?: string; onChange?: (id: string) => void;
+  /** A tab element's extra props (its per-row events). */
+  tabProps?: (index: number) => Record<string, unknown>;
+  /** Drawn at the end of the tab list's row (a button, a count). */
+  trailing?: ReactNode;
 }) {
+  const list = (
+    <TabList className="ds-tablist" aria-label={label}>
+      {tabs.map((t, i) => <Tab key={t.id} id={t.id} className="ds-tab" aria-label={t.name} {...tabProps?.(i)}>{t.label}</Tab>)}
+    </TabList>
+  );
   return (
     <AriaTabs className="ds-tabs" selectedKey={selected} onSelectionChange={(k: Key) => onChange?.(String(k))}>
-      <TabList className="ds-tablist" aria-label={label}>
-        {tabs.map((t) => <Tab key={t.id} id={t.id} className="ds-tab">{t.label}</Tab>)}
-      </TabList>
+      {trailing !== undefined ? <div className="ds-tabs-head">{list}<div className="ds-tabs-trailing">{trailing}</div></div> : list}
       {tabs.map((t) => <TabPanel key={t.id} id={t.id} className="ds-tabpanel">{t.content}</TabPanel>)}
     </AriaTabs>
   );
@@ -190,14 +217,16 @@ export function Tabs({ label, tabs, selected, onChange }: {
 export type MenuEntry = { id: string; label: string; icon?: string; tone?: "default" | "danger"; separatorBefore?: boolean; shortcut?: string; isDisabled?: boolean };
 
 /** The items of a menu, with separators, icons and shortcut hints. */
-export function MenuItems({ label, items, onAction }: { label: string; items: MenuEntry[]; onAction: (id: string) => void }) {
+export function MenuItems({ label, items, onAction, item }: { label: string; items: MenuEntry[]; onAction: (id: string) => void; item?: RowSlots<MenuEntry> }) {
   return (
     <Menu className="ds-menu" aria-label={label} onAction={(k) => onAction(String(k))} disabledKeys={items.filter((i) => i.isDisabled).map((i) => i.id)}>
-      {items.flatMap((it) => [
+      {items.flatMap((it, i) => [
         ...(it.separatorBefore ? [<Separator key={`${it.id}-sep`} className="ds-menu-sep" />] : []),
-        <MenuItem key={it.id} id={it.id} textValue={it.label} className="ds-option ds-menu-item" data-tone={it.tone === "danger" ? "danger" : undefined}>
-          {it.icon ? <Icon name={it.icon} /> : <span className="ds-menu-gutter" aria-hidden="true" />}<span>{it.label}</span>
-          {it.shortcut && <kbd className="ds-menu-shortcut" aria-hidden="true">{formatShortcut(it.shortcut)}</kbd>}
+        <MenuItem key={it.id} id={it.id} textValue={it.label} className="ds-option ds-menu-item" data-tone={it.tone === "danger" ? "danger" : undefined} {...item?.props?.(it, i)}>
+          {item?.render ? item.render(it, i, false) : (<>
+            {it.icon ? <Icon name={it.icon} /> : <span className="ds-menu-gutter" aria-hidden="true" />}<span>{it.label}</span>
+            {it.shortcut && <kbd className="ds-menu-shortcut" aria-hidden="true">{formatShortcut(it.shortcut)}</kbd>}
+          </>)}
         </MenuItem>,
       ])}
     </Menu>
@@ -206,16 +235,22 @@ export function MenuItems({ label, items, onAction }: { label: string; items: Me
 
 /** A button that opens a menu (React Aria: arrow keys, typeahead, Escape, focus return). With
  *  `title` it's a pull-down button (title and chevron); without, an icon button. */
-export function MenuButton({ label, icon = "dots", items, onAction, size = "sm", title, variant }: {
+export function MenuButton({ label, icon = "dots", items, onAction, size = "sm", title, variant, trigger, item }: {
   label: string; icon?: string; items: MenuEntry[]; onAction: (id: string) => void; size?: "sm" | "md" | "lg"; title?: string; variant?: ButtonProps["variant"];
+  /** A workspace's own trigger content (inside a plain pressable named by label: put no buttons in it). */
+  trigger?: ReactNode;
+  /** Each menu item's content and its events. */
+  item?: RowSlots<MenuEntry>;
 }) {
   return (
     <MenuTrigger>
-      {title
+      {trigger !== undefined
+        ? <AriaButton className="hig-slot-trigger" aria-label={label}>{trigger}</AriaButton>
+        : title
         ? <Button variant={variant ?? "default"} size={size} aria-label={label === title ? undefined : label}>{title}<Icon name="chevronDown" className="ds-pulldown-chevron" /></Button>
         : <Button variant={variant ?? "ghost"} size={size} icon={icon} label={label} />}
       <Popover className="ds-popover ds-menu-popover" offset={4} placement="bottom end">
-        <MenuItems label={label} items={items} onAction={onAction} />
+        <MenuItems label={label} items={items} onAction={onAction} item={item} />
       </Popover>
     </MenuTrigger>
   );
@@ -225,12 +260,20 @@ export function Badge({ tone = "default", dot, pulse, children }: { tone?: Tone;
   return <span className="ds-badge" data-tone={tone}>{dot && <span className="ds-dot" data-pulse={pulse || undefined} aria-hidden="true" />}{children}</span>;
 }
 
-export function Metric({ label, value, delta, tone }: { label: string; value: ReactNode; delta?: string; tone?: Tone }) {
+export function Metric({ label, value, delta, tone, slots }: {
+  label: string; value: ReactNode; delta?: string; tone?: Tone;
+  /** A workspace's own parts: leading and accessory beside the number, title (the label's place),
+   *  footer (the delta's place, and the trend's). */
+  slots?: { leading?: ReactNode; title?: ReactNode; footer?: ReactNode; accessory?: ReactNode };
+}) {
+  const num = <span className="value">{typeof value === "number" ? <Ticker value={value} /> : value}</span>;
   return (
     <div className="ds-metric" role="group" aria-label={label}>
-      <span className="value">{typeof value === "number" ? <Ticker value={value} /> : value}</span>
-      <span className="label">{label}</span>
-      {delta && <span className="delta ds-text" data-tone={tone ?? "muted"}>{delta}</span>}
+      {slots?.leading !== undefined || slots?.accessory !== undefined
+        ? <div className="ds-metric-top">{slots.leading}{num}{slots.accessory !== undefined && <span className="ds-metric-accessory">{slots.accessory}</span>}</div>
+        : num}
+      {slots?.title !== undefined ? <span className="label">{slots.title}</span> : <span className="label">{label}</span>}
+      {slots?.footer !== undefined ? <div className="ds-metric-foot">{slots.footer}</div> : delta && <span className="delta ds-text" data-tone={tone ?? "muted"}>{delta}</span>}
     </div>
   );
 }

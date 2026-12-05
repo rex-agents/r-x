@@ -1,25 +1,25 @@
  ☰ Threads │ ▦ Tree                   ╭─ ✉ Conversation ──────────────────────────────────────────────────────────────╮╭─ ↗ Pulse ─────────────────────────────╮
-╭─ ☰ Threads ────────────────────────╮│ you: what's the status of t1?                                                 ││ Agents working     Waiting for you    │
-│ ▸ ● Fix the login bug           2m ││ agent: tests pass; opening the PR.                                            ││ 1                  1                  │
-│     r-x · working · fix/login      ││                                                                               ││ ▅██▅               ▁███               │
-│   ● Write the release notes    30m ││                                                                               ││                                       │
-│     r-x · waiting                  ││                                                                               ││ Host load          Guests running     │
-│   ● Landing page copy           5h ││                                                                               ││ 4.2                2                  │
-│     web · idle                     ││                                                                               ││ ▃▅▆█               ▅███               │
+╭─ ☰ Threads ────────────────────────╮│ you: what's the status of t1?                                                 ││                                       │
+│ ▸ ● Fix the login bug           2m ││ agent: tests pass; opening the PR.                                            ││   Agents working                      │
+│     r-x · working · fix/login      ││                                                                               ││   2                                   │
+│   ? Write the release notes    30m ││                                                                               ││                                       │
+│     r-x · waiting                  ││                                                                               ││   Waiting for you                     │
+│   ○ Landing page copy           5h ││                                                                               ││   1                                   │
+│     web · idle                     ││                                                                               ││                                       │
+│                                    ││                                                                               ││   Host load                           │
+│                                    ││                                                                               ││   4.2                                 │
 │                                    ││                                                                               ││                                       │
-│                                    ││                                                                               ││ Live since you opened rux · 4 sample… │
+│                                    ││                                                                               ││   Guests running                      │
+│                                    ││                                                                               ││   1                                   │
 │                                    ││                                                                               ││                                       │
-│                                    ││                                                                               ││                                       │
-│                                    ││                                                                               ││                                       │
-│                                    ││                                                                               ││                                       │
-│                                    ││                                                                               ││                                       │
-│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││   Live since you opened this          │
+│                                    ││                                                                               ││   workspace.                          │
 │                                    ││                                                                               ││                                       │
 │                                    ││                                                                               ││                                       │
 │                                    ││                                                                               │╰───────────────────────────────────────╯
 │                                    ││                                                                               │ ♛ Lead │ ↗ Fleet │ ▣ Host
 │                                    ││                                                                               │╭─ ♛ Lead ──────────────────────────────╮
-│                                    ││                                                                               ││ ◆ lead ● waiting         opus · $3.50 │
+│                                    ││                                                                               ││ ◉ lead ? waiting         opus · $3.50 │
 │                                    ││                                                                               ││ you: what's the status of lead1?      │
 │                                    ││                                                                               ││ agent: tests pass; opening the PR.    │
 │                                    ││                                                                               ││                                       │
@@ -37,12 +37,12 @@
 │                                    ││                                                                               ││                                       │
 │                                    ││                                                                               ││                                       │
 │                                    ││                                                                               ││                                       │
-│                                    ││                                                                               ││                                       │
-│                                    ││                                                                               ││                                       │
 │                                    ││                                                                               ││ > message…                            │
 │                                    ││                                                                               ││ ───────────────────────────────────── │
-│                                    ││                                                                               ││ ? Which branch should I keep?         │
-│                                    ││                                                                               ││   1 fix/login (tests pass) (suggeste… │
-│                                    ││                                                                               ││   2 fix/login-alt                     │
-│                                    ││ > message…                                                                    ││   1-9 answers (with an empty compose… │
+│                                    ││                                                                               ││ ? Decision · lead                     │
+│                                    ││                                                                               ││ Which branch should I keep?           │
+│                                    ││                                                                               ││    1  fix/login (tests pass) (sugges… │
+│                                    ││                                                                               ││    2  fix/login-alt                   │
+│                                    ││                                                                               ││    0  Not now                         │
+│                                    ││ > message…                                                                    ││ opening a PR is safe · nothing merge… │
 ╰────────────────────────────────────╯╰───────────────────────────────────────────────────────────────────────────────╯╰───────────────────────────────────────╯

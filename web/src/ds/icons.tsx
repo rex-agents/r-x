@@ -66,8 +66,16 @@ const paths: Record<string, string> = {
   chevronUp: "M6 15l6-6 6 6",
   grabber: "M5 9h14M5 15h14",
   house: "M4 11l8-7 8 7M6 9.5V20h12V9.5",
+  expand: "M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7",
+  collapse: "M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7",
   photo: "M4 5h16v14H4zM8.5 10a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM20 15l-5-5-8 9",
   tray: "M4 13l2.5-8h11L20 13v6H4zM4 13h4.5l1 2h5l1-2H20",
+  // The design library's additions (INVENTORY.md §1.7): a pull request, a service plug, the mic
+  // and the void's logo (two concentric circles).
+  pr: "M6 3a2.5 2.5 0 110 5 2.5 2.5 0 010-5zM6 8v8M6 16a2.5 2.5 0 110 5 2.5 2.5 0 010-5zM18 16a2.5 2.5 0 110 5 2.5 2.5 0 010-5zM18 16V9a3 3 0 00-3-3h-4M13 3.5L10.5 6 13 8.5",
+  plug: "M9 3v5M15 3v5M6 8h12v3a6 6 0 01-12 0zM12 17v4",
+  mic: "M12 3a3 3 0 013 3v6a3 3 0 01-6 0V6a3 3 0 013-3zM5.5 11a6.5 6.5 0 0013 0M12 17.5V21",
+  void: "M12 3a9 9 0 110 18 9 9 0 010-18zM12 8.5a3.5 3.5 0 110 7 3.5 3.5 0 010-7z",
 };
 
 export type IconName = keyof typeof paths;

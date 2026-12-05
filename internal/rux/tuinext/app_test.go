@@ -30,6 +30,7 @@ type fakeAPI struct {
 	moves    []string
 	sent     []string
 	commits  []string
+	paths    map[string]string // GetJSON answers by path (sources_test.go); others get the overview
 }
 
 func (f *fakeAPI) Workspace(rev int) (authtui.WorkspaceState, error) {
@@ -66,9 +67,17 @@ func (f *fakeAPI) ThreadEvents(string, int) ([]authtui.StoredEvent, error) { ret
 func (f *fakeAPI) Send(id, text string) error                              { f.sent = append(f.sent, id+":"+text); return nil }
 func (f *fakeAPI) GetJSON(path string, out any) error {
 	f.got = append(f.got, path)
+	if body, ok := f.paths[path]; ok {
+		return json.Unmarshal([]byte(body), out)
+	}
 	return json.Unmarshal([]byte(`{"host":{"name":"h","cpus":4,"load":[1]},"guests":[],"entries":[{"v":1,"label":"x"}],"days":[{"label":"a","turns":1}]}`), out)
 }
 func (f *fakeAPI) Interrupt(id string) error { f.sent = append(f.sent, "interrupt:"+id); return nil }
+func (f *fakeAPI) Call(method, path string, body map[string]any) error {
+	b, _ := json.Marshal(body)
+	f.sent = append(f.sent, method+" "+path+" "+string(b))
+	return nil
+}
 func (f *fakeAPI) StartLead(text string) (string, error) {
 	f.sent = append(f.sent, "lead:"+text)
 	return "lead1", nil
@@ -142,7 +151,7 @@ func TestTUINextDesignChatAppliesLive(t *testing.T) {
 	run(m, m.fetchData()())
 	run(m, m.fetchWorkspace()())
 	out := screen(m)
-	if !strings.Contains(out, "built-in workspace") || !strings.Contains(out, "Fix the login bug") || !strings.Contains(out, "1 Today") {
+	if !strings.Contains(out, "built-in workspace") || !strings.Contains(out, "Fix the login bug") || !strings.Contains(strings.SplitN(out, "\n", 2)[0], "Today") || strings.Contains(strings.SplitN(out, "\n", 2)[0], "Lead") {
 		t.Fatalf("defaults with live threads:\n%s", out)
 	}
 
@@ -166,7 +175,7 @@ func TestTUINextDesignChatAppliesLive(t *testing.T) {
 	api.conv = authtui.DesignConv{ID: "c1", Status: "idle", Turns: []authtui.DesignTurn{{Role: "user", Text: "make it calm"}, {Role: "agent", Text: "A quiet workspace.", Version: 7, Scope: "workspace"}}}
 	run(m, m.fetchDesign()())
 	out = screen(m)
-	for _, want := range []string{"1 Calm", "Breathe", "A quiet workspace.", "v7, workspace"} {
+	for _, want := range []string{" Calm ", "Breathe", "A quiet workspace.", "v7, workspace"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}
@@ -319,7 +328,7 @@ func TestTUINextLeadDecisionIsAnsweredWithADigit(t *testing.T) {
 	api := &fakeAPI{threads: []authapi.ThreadSummary{{ID: "lead1", Kind: "lead", Status: "waiting",
 		Decision: &authapi.Decision{ID: "d1", Question: "Keep which branch?", Options: []authapi.DecisionOption{{ID: "a", Label: "fix/login"}, {ID: "b", Label: "alt"}}}}}}
 	m := one(t, api, "LeadChat", `{}`)
-	if out := screen(m); !strings.Contains(out, "? Keep which branch?") || !strings.Contains(out, "2 alt") {
+	if out := screen(m); !strings.Contains(out, "? Decision · lead") || !strings.Contains(out, "Keep which branch?") || !strings.Contains(out, " 2  alt") {
 		t.Fatalf("decision:\n%s", out)
 	}
 	run(m, key("2"))
@@ -330,8 +339,15 @@ func TestTUINextLeadDecisionIsAnsweredWithADigit(t *testing.T) {
 
 func TestTUINextInsightsFetchOnlyWhatIsShown(t *testing.T) {
 	api := &fakeAPI{}
+	// HostMonitor is a preset now: its sources read /api/overview once (host and guests share it).
+	guide, err := os.ReadFile("../web/next/guide.json")
+	if err != nil {
+		t.Fatal(err)
+	}
 	m := one(t, api, "HostMonitor", `{}`)
-	run(m, tickMsg{"insights"})
+	m.ctx.Guide, _ = wsspec.ParseGuide(guide)
+	m.ctx.Guide.ExpandLegacy(&m.doc)
+	drain(m, m.pollSources(nil), 0)
 	if strings.Join(api.got, ",") != "/api/overview" {
 		t.Fatalf("fetched: %v", api.got)
 	}
@@ -350,9 +366,10 @@ func TestTUINextInsightsFetchOnlyWhatIsShown(t *testing.T) {
 	}
 }
 
-// Arriving on a workspace whose only focusable block takes typing (Lead) leaves keys as
-// commands: 1-9 still switch workspaces, and nothing is typed into the session.
-func TestTUINextDigitsLeaveATypingWorkspace(t *testing.T) {
+// There are no workspace tabs or number keys: the palette (or the void's @) opens a workspace,
+// and esc, once nothing else wants it, goes back to the void. Arriving on a workspace whose only
+// focusable block takes typing (Lead) still leaves keys as commands.
+func TestTUINextEscGoesToTheVoidAndDigitsDontSwitch(t *testing.T) {
 	lipgloss.SetColorProfile(termenv.Ascii)
 	zone.NewGlobal()
 	api := &fakeAPI{}
@@ -360,25 +377,31 @@ func TestTUINextDigitsLeaveATypingWorkspace(t *testing.T) {
 	run(m, tea.WindowSizeMsg{Width: 160, Height: 40})
 	run(m, m.fetchData()())
 	m.View()
-	run(m, key("2"))
+	run(m, m.switchTo(1)) // as the palette does
 	m.View()
 	if m.active != 1 || m.ctx.Typing() {
 		t.Fatalf("on Lead: active %d, typing %v (focus %q)", m.active, m.ctx.Typing(), m.ctx.Focus)
 	}
-	run(m, key("3"))
-	run(m, key("enter"))
-	if m.active != 2 || len(api.sent) != 0 {
-		t.Fatalf("3 should switch to Projects: active %d, sent %v", m.active, api.sent)
+	out := m.View()
+	if strings.Contains(out, "Projects") && strings.Contains(strings.SplitN(out, "\n", 2)[0], "Projects") {
+		t.Fatalf("the top bar shows only the workspace on screen:\n%s", strings.SplitN(out, "\n", 2)[0])
 	}
-	// tab focuses the session; esc lets go again; alt+1 switches even while typing.
-	run(m, key("2"))
-	m.View()
+	run(m, key("3"))
+	run(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("1"), Alt: true})
+	if m.active != 1 || len(api.sent) != 0 {
+		t.Fatalf("digits don't switch workspaces: active %d, sent %v", m.active, api.sent)
+	}
+	// tab focuses the session; esc lets go; esc again is the void.
 	run(m, key("tab"))
 	if !m.ctx.Typing() {
 		t.Fatalf("tab should focus the session (focus %q)", m.ctx.Focus)
 	}
-	run(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("1"), Alt: true})
-	if m.active != 0 {
-		t.Fatalf("alt+1: active %d", m.active)
+	run(m, key("esc"))
+	if m.ctx.Typing() || homeOf(m).show != showWorkspaces {
+		t.Fatalf("the first esc lets go of the session (typing %v, show %d)", m.ctx.Typing(), homeOf(m).show)
+	}
+	run(m, key("esc"))
+	if homeOf(m).show != showVoid {
+		t.Fatalf("the second esc goes to the void (show %d)", homeOf(m).show)
 	}
 }

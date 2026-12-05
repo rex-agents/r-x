@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Workspace autocomplete</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#8EA2FF}a:hover{color:#B8C4FF}
+button{font:inherit;cursor:pointer}
+.sugg{scrollbar-width:none}
+.sugg::-webkit-scrollbar{display:none}
+.t-dark input::placeholder{color:#8B8B93}
+.t-light input::placeholder{color:#63636B}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@keyframes spin{to{transform:rotate(360deg)}}
+.comet{-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1.5px));mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1.5px))}
+@keyframes breathe{0%,100%{opacity:.75;transform:scale(1)}50%{opacity:1;transform:scale(1.04)}}
+@keyframes ping{0%{box-shadow:0 0 0 0 rgba(62,224,160,.55),0 0 12px rgba(62,224,160,.6)}100%{box-shadow:0 0 0 9px rgba(62,224,160,0),0 0 12px rgba(62,224,160,.6)}}
+@keyframes glow{0%,100%{opacity:.8}50%{opacity:1}}
+@keyframes drift{0%,100%{transform:translate(0,0)}35%{transform:translate(7px,-5px)}70%{transform:translate(-4px,3px)}}
+.ping{animation:ping 1.8s ease-out infinite}
+.glow{animation:glow 3.6s ease-in-out infinite}
+.drift{animation:drift 7s ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){.spin,.comet,.breathe,.ping,.glow,.drift{animation:none!important}}
+</style>
+</helmet>
+<div class="t-{{theme}}" style="min-height: 100vh; background: {{t.bg}}; color: {{t.fg}}; font-family: 'Geist', 'Inter', system-ui, sans-serif; display: flex; flex-direction: column; position: relative; overflow: hidden; box-sizing: border-box">
+<sc-if value="{{ambience}}" hint-placeholder-val="{{ true }}">
+<div aria-hidden="true" style="position: absolute; inset: 0; pointer-events: none; overflow: hidden">
+<div style="position: absolute; inset: 0; background-image: radial-gradient({{t.grid}} 1px, transparent 1.4px); background-size: 28px 28px; -webkit-mask-image: radial-gradient(ellipse 60% 62% at 50% 36%, #000 0%, transparent 100%); mask-image: radial-gradient(ellipse 60% 62% at 50% 36%, #000 0%, transparent 100%)"></div>
+<div style="position: absolute; left: 50%; top: calc(18vh + 178px); width: 0; height: 0">
+<div class="breathe" style="position: absolute; left: -460px; top: -460px; width: 920px; height: 920px; border-radius: 50%; background: {{t.halo}}; animation: breathe 9s ease-in-out infinite; animation-play-state: {{play}}"></div>
+<div style="position: absolute; left: -190px; top: -190px; width: 380px; height: 380px; border-radius: 50%; border: 1px solid {{t.lineStrong}}"></div>
+<div class="comet" style="position: absolute; left: -190px; top: -190px; width: 380px; height: 380px; border-radius: 50%; background: conic-gradient(from 0deg, transparent 0deg, transparent 230deg, {{t.comet}} 360deg); animation: spin 11s linear infinite; animation-play-state: {{play}}"></div>
+<sc-for list="{{orbits}}" as="o" hint-placeholder-count="4">
+<div style="position: absolute; left: {{o.off}}px; top: {{o.off}}px; width: {{o.size}}px; height: {{o.size}}px; border-radius: 50%; border: 1px {{o.stroke}} {{t.line}}"></div>
+<div class="spin" style="position: absolute; left: {{o.off}}px; top: {{o.off}}px; width: {{o.size}}px; height: {{o.size}}px; animation: spin {{o.dur}}s linear infinite {{o.dir}}; animation-delay: {{o.delay}}s; animation-play-state: {{play}}">
+<sc-for list="{{o.bodies}}" as="b" hint-placeholder-count="2">
+<div style="position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: rotate({{b.angle}}deg) translateY(-{{o.r}}px)">
+<div style="position: absolute; left: 0; top: 0; transform: rotate({{b.unangle}}deg)">
+<div class="spin" style="position: absolute; left: 0; top: 0; animation: spin {{o.dur}}s linear infinite {{o.undir}}; animation-delay: {{o.delay}}s; animation-play-state: {{play}}">
+<sc-if value="{{b.isTile}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; box-sizing: border-box; border-radius: 10px; background: {{t.tileBg}}; border: 1px solid {{t.lineStrong}}; color: {{t.muted}}; font-family: 'Geist Mono', monospace; font-size: 10px; font-weight: 500; display: flex; align-items: center; justify-content: center; opacity: {{b.opacity}}; box-shadow: {{t.tileShadow}}">{{b.glyph}}</div>
+</sc-if>
+<sc-if value="{{b.isDot}}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; left: -{{b.half}}px; top: -{{b.half}}px; width: {{b.size}}px; height: {{b.size}}px; border-radius: 50%; background: {{b.color}}; box-shadow: {{b.glow}}"></div>
+</sc-if>
+</div>
+</div>
+</div>
+</sc-for>
+</div>
+</sc-for>
+</div>
+<svg style="position: absolute; inset: 0; width: 100%; height: 100%; opacity: {{t.grain}}; mix-blend-mode: {{t.blend}}"><filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" stitchTiles="stitch"></feTurbulence><feColorMatrix type="saturate" values="0"></feColorMatrix></filter><rect width="100%" height="100%" filter="url(#grain)"></rect></svg>
+</div>
+</sc-if>
+<header style="position: relative; display: flex; justify-content: space-between; align-items: center; padding: 18px 24px">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{t.muted}}" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="3.5"></circle></svg>
+<div style="display: flex; align-items: center; gap: 8px">
+<button aria-label="All workspaces" style="width: 44px; height: 44px; border-radius: 22px; border: 0; background: transparent; color: {{t.muted}}; display: flex; align-items: center; justify-content: center">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"></rect><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"></rect><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"></rect><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"></rect></svg>
+</button>
+<div style="display: flex; align-items: center">
+<button aria-label="Your agent" style="position: relative; z-index: 1; width: 32px; height: 32px; padding: 0; border-radius: 16px; border: 1.5px solid {{t.agentRing}}; background: {{t.surface}}; display: flex; align-items: center; justify-content: center">
+<span class="glow" style="width: 10px; height: 10px; border-radius: 5px; background: {{t.agent}}; box-shadow: {{t.agentGlow}}; animation-play-state: {{play}}"></span>
+</button>
+<button aria-label="Account" style="margin-left: -6px; width: 32px; height: 32px; border-radius: 16px; border: 1.5px solid {{t.bg}}; background: {{t.surface2}}; color: {{t.fg}}; font-size: 13px; font-weight: 500; display: flex; align-items: center; justify-content: center">C</button>
+</div>
+</div>
+</header>
+<main style="position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; padding: 18vh 24px 0">
+<div style="position: relative; width: 100%; max-width: 680px">
+<div style="display: flex; justify-content: center; margin-bottom: 18px">
+<div role="status" style="display: inline-flex; align-items: center; gap: 12px; padding: 8px 20px 8px 14px; border-radius: 999px; background: {{t.pillBg}}; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border: 1px solid {{t.border}}; box-shadow: {{t.rest}}">
+<span class="{{dotClass}}" style="width: 12px; height: 12px; flex-shrink: 0; border-radius: 6px; background: {{t.agent}}; box-shadow: {{t.agentGlow}}; animation-play-state: {{play}}"></span>
+<span style="display: flex; flex-direction: column; line-height: 1.3">
+<span style="font-size: 14px; font-weight: 600">Your agent</span>
+<span style="font-size: 12px; color: {{t.muted}}">{{agentLine}}</span>
+</span>
+</div>
+</div>
+<sc-if value="{{showCursor}}" hint-placeholder-val="{{ true }}">
+<div class="drift" aria-hidden="true" style="position: absolute; left: {{cursor.left}}; top: {{cursor.top}}; z-index: 3; pointer-events: none; animation-play-state: {{play}}">
+<svg width="20" height="22" viewBox="0 0 20 22" style="display: block; filter: {{t.cursorShadow}}"><path d="M2.5 1.5 L2.5 17.5 L7 13.3 L10.2 20 L12.9 18.8 L9.8 12.2 L16 12.2 Z" fill="{{t.agent}}" stroke="{{t.agentInk}}" stroke-width="1.3" stroke-linejoin="round"></path></svg>
+<span style="position: absolute; left: 15px; top: 19px; white-space: nowrap; font-family: 'Geist Mono', monospace; font-size: 12px; font-weight: 500; padding: 3px 10px; border-radius: 999px; background: {{t.agent}}; color: {{t.agentInk}}; box-shadow: {{t.agentGlow}}">{{cursor.label}}</span>
+</div>
+</sc-if>
+<div style="display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 18px; border-radius: 28px; background: {{t.pillBg}}; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border: 1px solid {{ring}}; box-shadow: {{ringShadow}}">
+<sc-if value="{{hasChip}}" hint-placeholder-val="{{ false }}">
+<span style="display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 4px 0 4px; border-radius: 16px; background: {{t.surface2}}; border: 1px solid {{t.border}}; font-size: 14px; white-space: nowrap; flex-shrink: 0">
+<span style="width: 24px; height: 24px; border-radius: 12px; background: {{t.accentSoft}}; color: {{t.accent}}; font-family: 'Geist Mono', monospace; font-size: 10px; font-weight: 500; display: flex; align-items: center; justify-content: center">{{chip.glyph}}</span>
+<span>{{chip.name}}</span>
+<button aria-label="Remove workspace" onClick="{{clearChip}}" style="width: 24px; height: 24px; border-radius: 12px; border: 0; background: transparent; color: {{t.muted}}; display: flex; align-items: center; justify-content: center">
+<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+</button>
+</span>
+</sc-if>
+<label for="prompt" class="sr">Message your agents</label>
+<input id="prompt" value="{{value}}" onChange="{{onChange}}" onKeyDown="{{onKeyDown}}" onFocus="{{onFocus}}" onBlur="{{onBlur}}" placeholder="{{placeholder}}" autocomplete="off" spellcheck="false" style="flex: 1; min-width: 0; height: 40px; background: transparent; border: 0; outline: none; color: {{t.fg}}; font: inherit; font-size: 16px">
+<button aria-label="Send" style="width: 40px; height: 40px; flex-shrink: 0; border-radius: 20px; border: 0; background: {{sendBg}}; color: {{sendFg}}; display: flex; align-items: center; justify-content: center">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"></path></svg>
+</button>
+</div>
+<sc-if value="{{open}}" hint-placeholder-val="{{ false }}">
+<div style="margin-top: 10px; background: {{t.pillBg}}; -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); border: 1px solid {{t.border}}; border-radius: 20px; padding: 6px; box-shadow: {{t.popShadow}}">
+<div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 12px 8px; font-size: 12px; color: {{t.muted}}">
+<span style="letter-spacing: 0.04em; text-transform: uppercase">Workspaces</span>
+<span style="font-family: 'Geist Mono', monospace">↑↓ move · ↵ open · esc close</span>
+</div>
+<sc-for list="{{filtered}}" as="w" hint-placeholder-count="5">
+<button onClick="{{w.pick}}" onMouseEnter="{{w.hover}}" style="width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; min-height: 52px; border: 0; border-radius: 14px; background: {{w.bg}}; color: {{t.fg}}; text-align: left">
+<span style="width: 32px; height: 32px; flex-shrink: 0; border-radius: 9px; background: {{w.tileBg}}; color: {{w.tileFg}}; border: 1px solid {{t.border}}; font-family: 'Geist Mono', monospace; font-size: 11px; font-weight: 500; display: flex; align-items: center; justify-content: center">{{w.glyph}}</span>
+<span style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+<span style="font-size: 14px; font-weight: 500">{{w.pre}}<span style="color: {{t.accent}}">{{w.hit}}</span>{{w.post}}</span>
+<span style="font-size: 13px; color: {{t.muted}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{w.desc}}</span>
+</span>
+<span style="margin-left: auto; font-family: 'Geist Mono', monospace; font-size: 12px; color: {{t.muted}}; opacity: {{w.kbdOpacity}}">↵</span>
+</button>
+</sc-for>
+<sc-if value="{{noMatches}}" hint-placeholder-val="{{ false }}">
+<div style="padding: 14px 12px; font-size: 14px; color: {{t.muted}}">No workspace matches “{{query}}”</div>
+</sc-if>
+<div style="height: 1px; background: {{t.border}}; margin: 6px 6px"></div>
+<button style="width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; min-height: 48px; border: 0; border-radius: 14px; background: transparent; color: {{t.muted}}; text-align: left; font-size: 14px">
+<span style="width: 32px; height: 32px; border-radius: 9px; border: 1px dashed {{t.border}}; display: flex; align-items: center; justify-content: center">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+</span>
+<span>New workspace from DSL…</span>
+</button>
+</div>
+</sc-if>
+<sc-if value="{{showSugg}}" hint-placeholder-val="{{ true }}">
+<div class="sugg" onScroll="{{onScroll}}" style="height: 400px; margin-top: 22px; overflow-y: auto; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 55%, transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 55%, transparent 100%)">
+<div style="height: 6px"></div>
+<sc-for list="{{sugg}}" as="s" hint-placeholder-count="8">
+<div style="height: 50px; display: flex; justify-content: center; align-items: center">
+<button onClick="{{s.pick}}" tabindex="{{s.tab}}" style="width: 100%; max-width: 580px; height: 42px; padding: 0 20px; box-sizing: border-box; border-radius: 21px; border: 1px solid {{t.border}}; background: {{t.chipBg}}; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: {{t.fgSoft}}; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 10px; transform-origin: center; transform: {{s.transform}}; opacity: {{s.opacity}}; filter: {{s.filter}}">
+<span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{s.text}}</span>
+<sc-if value="{{s.hasWs}}" hint-placeholder-val="{{ false }}">
+<span style="flex-shrink: 0; font-size: 13px; color: {{t.accent}}">@{{s.ws}}</span>
+</sc-if>
+</button>
+</div>
+</sc-for>
+<div style="height: 320px"></div>
+</div>
+</sc-if>
+</div>
+</main>
+<footer style="z-index: 1; position: absolute; left: 0; right: 0; bottom: 22px; display: flex; justify-content: center; gap: 18px; font-size: 12px; color: {{t.muted}}">
+<span><span style="font-family: 'Geist Mono', monospace; padding: 2px 6px; border-radius: 6px; border: 1px solid {{t.border}}">@</span> open a workspace</span>
+<span><span style="font-family: 'Geist Mono', monospace; padding: 2px 6px; border-radius: 6px; border: 1px solid {{t.border}}">scroll</span> more ideas</span>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"demo":{"editor":"enum","options":["idle","autocomplete"],"default":"autocomplete"},"ambience":{"editor":"boolean","default":true},"motion":{"editor":"boolean","default":true},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'dark';
+    const demo = this.props.demo ?? 'autocomplete';
+    const T = {
+      dark: { bg: '#07070A', fg: '#EDEDEF', fgSoft: '#C9C9CF', muted: '#8B8B93', surface: '#121215', surface2: '#1B1B1F', border: '#26262B', accent: '#8EA2FF', accentSoft: 'rgba(142,162,255,0.14)', ringFocus: '#3D4366', glow: '0 0 0 4px rgba(142,162,255,0.10), 0 12px 40px rgba(0,0,0,0.5)', rest: '0 12px 40px rgba(0,0,0,0.45)', popShadow: '0 20px 60px rgba(0,0,0,0.55)',
+        pillBg: 'rgba(16,16,20,0.72)', chipBg: 'rgba(7,7,10,0.55)', grid: 'rgba(255,255,255,0.10)', line: 'rgba(255,255,255,0.06)', lineStrong: 'rgba(255,255,255,0.11)', comet: 'rgba(62,224,160,0.85)', halo: 'radial-gradient(closest-side, rgba(62,224,160,0.09), rgba(142,162,255,0.04) 55%, transparent)', tileBg: 'rgba(18,18,22,0.85)', tileShadow: '0 4px 18px rgba(0,0,0,0.5)', dot: '#3EE0A0', dotDim: 'rgba(237,237,239,0.45)', dotGlow: '0 0 10px 2px rgba(62,224,160,0.5)', grain: 0.07, blend: 'screen',
+        agent: '#3EE0A0', agentInk: '#052B1C', agentRing: 'rgba(62,224,160,0.6)', agentGlow: '0 0 12px rgba(62,224,160,0.6)', cursorShadow: 'drop-shadow(0 2px 6px rgba(0,0,0,0.55))' },
+      light: { bg: '#F7F7F6', fg: '#111113', fgSoft: '#3A3A40', muted: '#63636B', surface: '#FFFFFF', surface2: '#EFEFF1', border: '#E3E3E7', accent: '#3B4FD8', accentSoft: 'rgba(59,79,216,0.10)', ringFocus: '#AEB8F0', glow: '0 0 0 4px rgba(59,79,216,0.10), 0 12px 40px rgba(17,17,19,0.08)', rest: '0 12px 40px rgba(17,17,19,0.06)', popShadow: '0 20px 60px rgba(17,17,19,0.12)',
+        pillBg: 'rgba(255,255,255,0.78)', chipBg: 'rgba(247,247,246,0.6)', grid: 'rgba(17,17,19,0.13)', line: 'rgba(17,17,19,0.08)', lineStrong: 'rgba(17,17,19,0.14)', comet: 'rgba(20,170,115,0.7)', halo: 'radial-gradient(closest-side, rgba(31,196,136,0.08), rgba(59,79,216,0.02) 55%, transparent)', tileBg: 'rgba(255,255,255,0.9)', tileShadow: '0 4px 14px rgba(17,17,19,0.06)', dot: '#1FC488', dotDim: 'rgba(17,17,19,0.35)', dotGlow: '0 0 8px 1px rgba(31,196,136,0.4)', grain: 0.06, blend: 'multiply',
+        agent: '#1FC488', agentInk: '#03261A', agentRing: 'rgba(16,150,100,0.6)', agentGlow: '0 0 10px rgba(31,196,136,0.45)', cursorShadow: 'drop-shadow(0 2px 5px rgba(17,17,19,0.18))' }
+    };
+    const t = T[theme] || T.dark;
+    const st = this.state || {};
+    const value = st.value ?? (demo === 'autocomplete' ? '@' : '');
+    const focused = st.focused ?? (demo === 'autocomplete');
+    const chip = st.chip ?? null;
+    const active = st.active ?? 0;
+    const scrollTop = st.scrollTop ?? 0;
+
+    const WS = [
+      { id: 'messages', name: 'Messages', glyph: 'MS', desc: 'Threads and projects, Messages style' },
+      { id: 'team', name: 'Team', glyph: 'TM', desc: 'Projects as channels, threads as jobs' },
+      { id: 'code', name: 'Code', glyph: 'CD', desc: 'r-x and ui-next in an editor' },
+      { id: 'wiki', name: 'Wiki', glyph: 'WK', desc: 'Docs folders your project agents keep' },
+      { id: 'notebook', name: 'Notebook', glyph: 'NB', desc: 'Markdown in ~/Notes' },
+      { id: 'living', name: 'Living Room', glyph: 'LR', desc: 'TV, served from jarvis' }
+    ];
+    const byName = {};
+    WS.forEach((w) => { byName[w.name] = w; });
+
+    const m = value.match(/(^|\s)@(\S*)$/);
+    const open = !!m;
+    const query = m ? m[2] : '';
+    const q = query.toLowerCase();
+    const list = WS.filter((w) => w.name.toLowerCase().includes(q));
+    const act = list.length ? Math.min(active, list.length - 1) : 0;
+
+    const choose = (w) => {
+      this.setState({ chip: w, value: value.replace(/(^|\s)@\S*$/, '$1'), active: 0, focused: true });
+    };
+
+    const filtered = list.map((w, i) => {
+      const at = q ? w.name.toLowerCase().indexOf(q) : 0;
+      const isActive = i === act;
+      return {
+        ...w,
+        pre: w.name.slice(0, at),
+        hit: w.name.slice(at, at + q.length),
+        post: w.name.slice(at + q.length),
+        bg: isActive ? t.surface2 : 'transparent',
+        tileBg: isActive ? t.accentSoft : t.surface2,
+        tileFg: isActive ? t.accent : t.fg,
+        kbdOpacity: isActive ? 1 : 0,
+        pick: () => choose(w),
+        hover: () => this.setState({ active: i })
+      };
+    });
+
+    const SUG = [
+      { text: 'What changed in my folders today?' },
+      { text: 'Review the 3 open PRs in r-x', ws: 'Code' },
+      { text: 'Why are two Proxmox nodes stuck?', ws: 'Messages' },
+      { text: 'Summarize RX-112 from Linear', ws: 'Team' },
+      { text: 'Update the docs for PR #97', ws: 'Wiki' },
+      { text: 'Turn today’s notes into tasks', ws: 'Notebook' },
+      { text: 'Add a folder as a new project' },
+      { text: 'Connect an MCP server' },
+      { text: 'Show threads waiting on me' },
+      { text: 'Search ~/Developer for SplitView' },
+      { text: 'Sign in to Linear again' },
+      { text: 'What’s running on jarvis?' }
+    ];
+    const ROW = 50;
+    const sugg = SUG.map((s, i) => {
+      const d = (i * ROW - scrollTop) / ROW;
+      let scale, opacity, blur;
+      if (d >= 0) {
+        scale = Math.max(0.3, 1 - 0.1 * d);
+        opacity = Math.max(0, 1 - 0.15 * d);
+        blur = Math.min(2.5, Math.max(0, d - 2) * 0.5);
+      } else {
+        scale = Math.max(0.3, 1 + 0.12 * d);
+        opacity = Math.max(0, 1 + 1.6 * d);
+        blur = Math.min(2.5, -d * 1.5);
+      }
+      return {
+        text: s.text,
+        ws: s.ws || '',
+        hasWs: !!s.ws,
+        tab: opacity < 0.2 ? -1 : 0,
+        transform: 'scale(' + scale.toFixed(3) + ')',
+        opacity: opacity.toFixed(3),
+        filter: blur > 0.05 ? 'blur(' + blur.toFixed(2) + 'px)' : 'none',
+        pick: () => this.setState({ value: s.text, chip: s.ws ? byName[s.ws] : chip, focused: true })
+      };
+    });
+
+    const onKeyDown = (e) => {
+      if (open && list.length) {
+        if (e.key === 'ArrowDown') { e.preventDefault(); this.setState({ active: (act + 1) % list.length }); return; }
+        if (e.key === 'ArrowUp') { e.preventDefault(); this.setState({ active: (act - 1 + list.length) % list.length }); return; }
+        if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); choose(list[act]); return; }
+      }
+      if (open && e.key === 'Escape') { this.setState({ value: value.replace(/@\S*$/, '') }); return; }
+      if (e.key === 'Backspace' && value === '' && chip) { this.setState({ chip: null }); }
+    };
+
+    const ORB = [
+      { size: 640, dur: 90, dir: 'normal', stroke: 'solid', delay: -20, bodies: [{ angle: 40, dot: 'accent' }, { angle: 215, dot: 'dim' }] },
+      { size: 960, dur: 150, dir: 'reverse', stroke: 'dashed', delay: -60, bodies: [{ angle: 70, glyph: 'CD' }, { angle: 190, glyph: 'WK' }, { angle: 300, glyph: 'MS' }] },
+      { size: 1340, dur: 220, dir: 'normal', stroke: 'solid', delay: -110, bodies: [{ angle: 20, glyph: 'TM' }, { angle: 130, dot: 'accent' }, { angle: 245, glyph: 'NB' }, { angle: 330, glyph: 'LR' }] },
+      { size: 1800, dur: 320, dir: 'reverse', stroke: 'solid', delay: -40, bodies: [{ angle: 160, dot: 'dim' }, { angle: 285, dot: 'accent' }] }
+    ];
+    const orbits = ORB.map((o, oi) => ({
+      size: o.size,
+      off: -o.size / 2,
+      r: o.size / 2,
+      dur: o.dur,
+      dir: o.dir,
+      undir: o.dir === 'normal' ? 'reverse' : 'normal',
+      delay: o.delay,
+      stroke: o.stroke,
+      bodies: o.bodies.map((b) => {
+        const accentDot = b.dot === 'accent';
+        const size = accentDot ? 6 : 4;
+        return {
+          angle: b.angle,
+          unangle: -b.angle,
+          isTile: !!b.glyph,
+          isDot: !b.glyph,
+          glyph: b.glyph || '',
+          opacity: oi > 1 ? 0.7 : 0.9,
+          size,
+          half: size / 2,
+          color: accentDot ? t.dot : t.dotDim,
+          glow: accentDot ? t.dotGlow : 'none'
+        };
+      })
+    }));
+
+    const hasText = value.trim().length > 0 && !open;
+    let agentLine = 'Awake · watching 3 folders, 4 services';
+    if (open) agentLine = 'Listening · pick a workspace';
+    else if (hasText) agentLine = chip ? 'Listening · in ' + chip.name : 'Listening…';
+    else if (chip) agentLine = 'Ready in ' + chip.name;
+    const listening = open || hasText || focused;
+    const showCursor = open || (!hasText && value === '' && scrollTop < 30);
+    const cursor = open
+      ? { left: 'calc(100% - 150px)', top: '186px', label: 'your agent · suggests' }
+      : { left: 'calc(50% + 170px)', top: '210px', label: 'your agent' };
+    return {
+      agentLine,
+      dotClass: listening ? 'ping' : 'glow',
+      showCursor,
+      cursor,
+      ambience: this.props.ambience ?? true,
+      play: (this.props.motion ?? true) ? 'running' : 'paused',
+      orbits,
+      theme,
+      t,
+      value,
+      open,
+      query,
+      filtered,
+      noMatches: open && list.length === 0,
+      showSugg: !open && value === '',
+      sugg,
+      chip: chip || { name: '', glyph: '' },
+      hasChip: !!chip,
+      placeholder: chip ? 'Ask ' + chip.name + '…' : 'Ask anything, or type @ for a workspace',
+      ring: focused || open ? t.ringFocus : t.border,
+      ringShadow: focused || open ? t.glow : t.rest,
+      sendBg: hasText ? t.accent : t.surface2,
+      sendFg: hasText ? (theme === 'dark' ? '#0B0B10' : '#FFFFFF') : t.muted,
+      onChange: (e) => this.setState({ value: e.target.value, active: 0 }),
+      onKeyDown,
+      onFocus: () => this.setState({ focused: true }),
+      onBlur: () => this.setState({ focused: false }),
+      onScroll: (e) => this.setState({ scrollTop: e.target.scrollTop }),
+      clearChip: () => this.setState({ chip: null })
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"sort"
+
+	"github.com/rex-agents/r-x/internal/rux/wsdata"
 )
 
 // Doc is the whole workspace document as the server stores it.
@@ -21,12 +23,64 @@ type Doc struct {
 
 // Workspace is one workspace: its layout tree, panels, own theme and per-device designs.
 type Workspace struct {
-	ID     string             `json:"id,omitempty"`
-	Name   string             `json:"name"`
-	Layout Layout             `json:"layout"`
-	Panels map[string]Panel   `json:"panels"`
-	Theme  json.RawMessage    `json:"theme,omitempty"`
-	Adapt  map[string]Variant `json:"adapt,omitempty"`
+	ID   string `json:"id,omitempty"`
+	Name string `json:"name"`
+	// Chrome is the app's chrome over the workspace: "app" (the default, also "") draws the app's
+	// top bar above it; "none" lets it fill the screen with its own WorkspaceHeader, Rail and
+	// StatusBar. Only the lead stays global either way (setup.ts CHROMES).
+	Chrome string `json:"chrome,omitempty"`
+	// Sources are the live data its specs draw, each at /data/<name> (internal/rux/wsdata).
+	Sources map[string]wsdata.Source `json:"sources,omitempty"`
+	Layout  Layout                   `json:"layout"`
+	Panels  map[string]Panel         `json:"panels"`
+	Theme   json.RawMessage          `json:"theme,omitempty"`
+	Adapt   map[string]Variant       `json:"adapt,omitempty"`
+	// v2: the workspace as a tree of routes (its layout and panels are "/"), and overlays (routes.go).
+	Routes   Routes   `json:"routes,omitempty"`
+	Overlays Overlays `json:"overlays,omitempty"`
+}
+
+// Chromes are the values Workspace.Chrome takes.
+var Chromes = []string{"app", "none"}
+
+// ChromeBlocks are the blocks that are a workspace's own chrome; with one of them the app's top bar
+// would be a second header (setup.ts CHROME_BLOCKS).
+var ChromeBlocks = map[string]bool{"WorkspaceHeader": true, "Rail": true}
+
+// DrawsOwnChrome reports whether any spec of the workspace (its panels, device designs and
+// routes) places a WorkspaceHeader or a Rail.
+func (w Workspace) DrawsOwnChrome() bool {
+	has := func(s Spec) bool {
+		for _, el := range s.Elements {
+			if ChromeBlocks[el.Type] {
+				return true
+			}
+		}
+		return false
+	}
+	for _, p := range w.Panels {
+		if has(p.Spec) {
+			return true
+		}
+	}
+	for _, v := range w.Adapt {
+		for _, p := range v.Panels {
+			if has(p.Spec) {
+				return true
+			}
+		}
+	}
+	for _, r := range w.Routes {
+		if r.Scene != nil && has(*r.Scene) {
+			return true
+		}
+		for _, p := range r.Panels {
+			if has(p.Spec) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Variant is a workspace's design for one device.
@@ -52,12 +106,15 @@ type Spec struct {
 // Element is one element of a spec. Fields json-render knows that the terminal doesn't use are
 // kept in Extra, so a spec read and written back loses nothing.
 type Element struct {
-	Type     string                     `json:"type"`
-	Props    map[string]any             `json:"props,omitempty"`
-	Children []string                   `json:"children,omitempty"`
-	Visible  any                        `json:"visible,omitempty"`
-	On       map[string]any             `json:"on,omitempty"`
-	Extra    map[string]json.RawMessage `json:"-"`
+	Type     string         `json:"type"`
+	Props    map[string]any `json:"props,omitempty"`
+	Children []string       `json:"children,omitempty"`
+	// Slots are named parts of a block a workspace replaces with its own elements (the guide's
+	// per-block "slots"); a template slot (Guide.TemplateSlots) is drawn once per row.
+	Slots   map[string][]string        `json:"slots,omitempty"`
+	Visible any                        `json:"visible,omitempty"`
+	On      map[string]any             `json:"on,omitempty"`
+	Extra   map[string]json.RawMessage `json:"-"`
 }
 
 func (e *Element) UnmarshalJSON(b []byte) error {
@@ -68,7 +125,7 @@ func (e *Element) UnmarshalJSON(b []byte) error {
 	}
 	var all map[string]json.RawMessage
 	json.Unmarshal(b, &all)
-	for _, k := range []string{"type", "props", "children", "visible", "on"} {
+	for _, k := range []string{"type", "props", "children", "slots", "visible", "on"} {
 		delete(all, k)
 	}
 	if len(all) > 0 {
@@ -76,6 +133,24 @@ func (e *Element) UnmarshalJSON(b []byte) error {
 	}
 	*e = Element(p)
 	return nil
+}
+
+// Kids are an element's children, then its slots' elements (slot names in order): every element it
+// draws, for walks that need parents.
+func (e Element) Kids() []string {
+	if len(e.Slots) == 0 {
+		return e.Children
+	}
+	out := append([]string{}, e.Children...)
+	names := make([]string, 0, len(e.Slots))
+	for n := range e.Slots {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		out = append(out, e.Slots[n]...)
+	}
+	return out
 }
 
 func (e Element) MarshalJSON() ([]byte, error) {
@@ -188,8 +263,37 @@ type Guide struct {
 	Blocks  []string           `json:"blocks"`
 	Icons   []string           `json:"icons"`
 	Schemas map[string]*Schema `json:"schemas"`
+	// Slots are each block's named slots (block → slot → what goes there); TemplateSlots are the
+	// slot names drawn once per row; Gestures the event names any element may bind in "on".
+	Slots         map[string]map[string]string `json:"slots,omitempty"`
+	TemplateSlots []string                     `json:"templateSlots,omitempty"`
+	Gestures      []string                     `json:"gestures,omitempty"`
 	// Presets are the theme presets (name → theme), from web/src/ds/theme.ts.
 	Presets map[string]json.RawMessage `json:"presets,omitempty"`
+	// Data is the catalog of reads and writes sources and the api action use (web/src/data/catalog.ts).
+	Data *wsdata.Manifest `json:"data,omitempty"`
+	// Legacy are the presets the old fixed blocks became (web/src/data/presets.ts): a document
+	// that still names one (Fleet, Pulse, AgentMap…) is expanded with them (wsdata.ExpandLegacy).
+	Legacy []wsdata.Preset `json:"legacy,omitempty"`
+}
+
+// ExpandLegacy rewrites the doc's legacy blocks (Fleet, Pulse, AgentMap…) as their presets; it
+// reports whether anything changed. A nil guide or one without presets changes nothing.
+func (g *Guide) ExpandLegacy(d *Doc) bool {
+	if g == nil || len(g.Legacy) == 0 || d == nil {
+		return false
+	}
+	raw, _ := json.Marshal(d.Workspaces)
+	out := wsdata.ExpandWorkspacesJSON(raw, g.Legacy)
+	if string(out) == string(raw) {
+		return false
+	}
+	var ws []Workspace
+	if json.Unmarshal(out, &ws) != nil {
+		return false
+	}
+	d.Workspaces = ws
+	return true
 }
 
 // ParseGuide reads guide.json.

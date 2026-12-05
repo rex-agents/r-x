@@ -3,6 +3,7 @@ package uispec
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -68,22 +69,35 @@ func TestJSONSchemaCoversTheCatalog(t *testing.T) {
 	}
 }
 
-// The web app and the terminal each render every component in the catalog, and nothing else.
+// The web app and the terminal each render every component in the catalog, and the web app
+// nothing else. The web app's renderer is web/src/blocks/threadui.tsx: its NAMES (json-render's
+// catalog for it) and a registry entry ("Name: ...") for each, in it or a threadui*.tsx beside it.
 func TestRenderersMatchTheCatalog(t *testing.T) {
-	js, err := os.ReadFile("../web/ui.js")
-	if err != nil {
-		t.Fatal(err)
+	const blocks = "../../../web/src/blocks"
+	files, err := filepath.Glob(filepath.Join(blocks, "threadui*.tsx"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no web renderer in %s (%v)", blocks, err)
 	}
-	block := string(js)
-	if i := strings.Index(block, "const C = {"); i >= 0 {
-		block = block[i:]
-		if j := strings.Index(block, "\n    };"); j >= 0 {
-			block = block[:j]
+	src := ""
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		src += string(b) + "\n"
+	}
+	names := map[string]bool{}
+	if m := regexp.MustCompile(`(?s)const NAMES = \[(.*?)\]`).FindStringSubmatch(src); m != nil {
+		for _, n := range regexp.MustCompile(`"([A-Z][A-Za-z]*)"`).FindAllStringSubmatch(m[1], -1) {
+			names[n[1]] = true
 		}
 	}
-	web := map[string]bool{}
-	for _, m := range regexp.MustCompile(`(?m)^      ([A-Z][A-Za-z]*): `).FindAllStringSubmatch(block, -1) {
-		web[m[1]] = true
+	if len(names) == 0 {
+		t.Fatal("no NAMES list in web/src/blocks/threadui.tsx")
+	}
+	registered := map[string]bool{}
+	for _, m := range regexp.MustCompile(`(?m)^\s+([A-Z][A-Za-z]*):`).FindAllStringSubmatch(src, -1) {
+		registered[m[1]] = true
 	}
 	term, err := os.ReadFile("../transcript/ui.go")
 	if err != nil {
@@ -94,16 +108,16 @@ func TestRenderersMatchTheCatalog(t *testing.T) {
 		tui[m[1]] = true
 	}
 	for _, c := range Catalog {
-		if !web[c.Name] {
-			t.Errorf("web/ui.js doesn't render %s", c.Name)
+		if !names[c.Name] || !registered[c.Name] {
+			t.Errorf("web/src/blocks/threadui.tsx doesn't render %s (in NAMES: %v, in the registry: %v)", c.Name, names[c.Name], registered[c.Name])
 		}
 		if !tui[c.Name] {
 			t.Errorf("transcript/ui.go doesn't render %s", c.Name)
 		}
 	}
-	for name := range web {
+	for name := range names {
 		if !Known(name) {
-			t.Errorf("web/ui.js renders %s, which isn't in the catalog", name)
+			t.Errorf("web/src/blocks/threadui.tsx renders %s, which isn't in the catalog", name)
 		}
 	}
 }

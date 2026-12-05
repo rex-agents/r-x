@@ -1,0 +1,40 @@
+ rux next  Today                                                                                                             built-in workspace · ctrl+e design
+╭─ ⌂ Today ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│  Threads                           │ Pick a thread to see its conversation.                                                │ Thread                          │
+│ ───────────────────────────────────│                                                                                       │──────────────────────────────── │
+│    ● SplitView component       now │                                                                                       │ No thread selected.             │
+│      r-x · working                 │                                                                                       │                                 │
+│    ✕ Rebuild docs site         now │                                                                                       │                                 │
+│      rex/docs · failed             │                                                                                       │                                 │
+│                                    │                                                                                       │                                 │
+│                                    │                                                                                       │                                 │
+│                                    │                                                                                       │                                 │
+│                                    │                                                                                       │                                 │
+│                                    │                                                                                       │                                 │
+│                                    │          ╭─ keys ───────────────────────────────────────────────────────╮             │                                 │
+│                                    │          │ global                        workspaces                     │             │                                 │
+│                                    │          │ ctrl+k  palette               esc     the void               │             │                                 │
+│                                    │          │ ctrl+h  the void              tab     focus                  │             │                                 │
+│                                    │          │ ?       this help             [ ]     tabs                   │             │                                 │
+│                                    │          │ ctrl+c  quit                  ctrl+e  design                 │             │                                 │
+│                                    │          │                                                              │             │                                 │
+│                                    │          │ routes                        agents                         │             │                                 │
+│                                    │          │ ctrl+g  go to                 1-9     answer                 │             │                                 │
+│                                    │          │ esc     close                 0       decline                │             │                                 │
+│                                    │          │ ⌫       back                  ctrl+z  undo                   │             │                                 │
+│                                    │          │                               ctrl+y  redo                   │             │                                 │
+│                                    │          ╰──────────────────────────────────────────────────────────────╯             │                                 │
+│                                    │                                                                                       │                                 │
+│                                    │                                                                                       │                                 │
+│                                    │                                                                                       │                                 │
+│                                    │                                                                                       │                                 │
+│                                    │                                                                                       │                                 │
+│                                    │                                                                                       │                                 │
+│                                    │                                                                                       │                                 │
+│                                    │                                                                                       │                                 │
+│                                    │                                                                                       │                                 │
+│                                    │                                                                                       │                                 │
+│                                    │                                                                                       │                                 │
+│                                    │                                                                                       │                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ tab focus · [ ] tabs · esc the void · ctrl+k palette · ctrl+c quit

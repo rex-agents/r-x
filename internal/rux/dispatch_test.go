@@ -40,12 +40,11 @@ func runMain(t *testing.T, args ...string) (stdout, stderr string, code int) {
 
 // stubEntryPoints replaces the TUI, rux agent and Rex-pane entry points for the test.
 func stubEntryPoints(t *testing.T) (got *string, gotArgs *[]string) {
-	sTUI, sSimple, sChat, sCmd := tuiFn, simpleTUIFn, agentChatFn, agentCmdFn
-	t.Cleanup(func() { tuiFn, simpleTUIFn, agentChatFn, agentCmdFn = sTUI, sSimple, sChat, sCmd })
+	sTUI, sChat, sCmd := tuiFn, agentChatFn, agentCmdFn
+	t.Cleanup(func() { tuiFn, agentChatFn, agentCmdFn = sTUI, sChat, sCmd })
 	var g string
 	var ga []string
-	tuiFn = func() { g, ga = "tui", nil }
-	simpleTUIFn = func() { g, ga = "simple", nil }
+	tuiFn = func(a []string) { g, ga = "tui", a }
 	agentChatFn = func(a []string) { g, ga = "chat", a }
 	agentCmdFn = func(a []string) { g, ga = "agentcmd", a }
 	return &g, &ga
@@ -61,7 +60,8 @@ func TestMainDispatch(t *testing.T) {
 		deprecated bool
 	}{
 		{nil, "tui", nil, false},
-		{[]string{"--simple"}, "simple", nil, false},
+		{[]string{"tui", "Messages"}, "tui", []string{"Messages"}, false},
+		{[]string{"tui-next", "--list"}, "tui", []string{"--list"}, true},
 		{[]string{"agent"}, "chat", []string{}, false},
 		{[]string{"agent", "api"}, "chat", []string{"api"}, false},
 		{[]string{"agent", "t-1/s-1"}, "chat", []string{"t-1/s-1"}, false},
@@ -82,22 +82,17 @@ func TestMainDispatch(t *testing.T) {
 	}
 }
 
-// TestTUISwitch: RUX_TUI=next makes bare rux open tui-next; rux --classic always opens the
-// classic TUI.
-func TestTUISwitch(t *testing.T) {
+// TestClassicTUIGone: the classic TUI's switches are gone; bare rux is the terminal UI.
+func TestClassicTUIGone(t *testing.T) {
 	got, _ := stubEntryPoints(t)
-	sNext := nextTUIFn
-	t.Cleanup(func() { nextTUIFn = sNext })
-	nextTUIFn = func(a []string) { *got = "next" }
-	t.Setenv("RUX_TUI", "next")
-	for args, want := range map[string]string{"": "next", "--classic": "tui", "--next": "next"} {
+	t.Setenv("RUX_TUI", "classic")
+	if _, _, code := runMain(t); code != 0 || *got != "tui" {
+		t.Errorf("bare rux → %q (exit %d)", *got, code)
+	}
+	for _, flag := range []string{"--simple", "--classic", "--next"} {
 		*got = ""
-		var a []string
-		if args != "" {
-			a = []string{args}
-		}
-		if _, _, code := runMain(t, a...); code != 0 || *got != want {
-			t.Errorf("RUX_TUI=next rux %q → %q, want %q", args, *got, want)
+		if _, _, code := runMain(t, flag); code == 0 || *got != "" {
+			t.Errorf("rux %s → %q (exit %d), want an unknown command", flag, *got, code)
 		}
 	}
 }
@@ -183,7 +178,7 @@ func TestRootHelp(t *testing.T) {
 				t.Errorf("rux %q: no group %q", args, g)
 			}
 		}
-		for _, w := range []string{"rux --simple", "rux agent [PROJECT|THREAD|THREAD/SUB]", "rux claude", "rux codex", "rux thread ls|open|start|archive"} {
+		for _, w := range []string{"rux ws", "rux agent [PROJECT|THREAD|THREAD/SUB]", "rux claude", "rux codex", "rux thread ls|open|start|archive"} {
 			if !strings.Contains(stdout, w) {
 				t.Errorf("rux %q: no %q", args, w)
 			}

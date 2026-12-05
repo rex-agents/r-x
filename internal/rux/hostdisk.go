@@ -57,7 +57,7 @@ func (s *server) diskWatch(last string) string {
 	}
 	log.Printf("host disk: %s", body)
 	n := authapi.PushNote{Kind: authapi.PushError, Title: title, Body: pushBody(body),
-		Tag: "rux-disk", URL: "#/monitor", Authority: s.authName(), TS: time.Now().UnixMilli()}
+		Tag: "rux-disk", URL: pushAppURL, Authority: s.authName(), TS: time.Now().UnixMilli()}
 	go s.pushDeliver(n)
 	return lvl
 }

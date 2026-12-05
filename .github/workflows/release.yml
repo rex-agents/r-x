@@ -36,6 +36,13 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # The embedded web app (internal/rux/web/next) isn't committed; the Go build and tests need it.
+      - run: cd web && npm ci && npm run build
       - run: go vet ./...
       - run: go test ./...
 
@@ -73,6 +80,11 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - uses: goreleaser/goreleaser-action@v6
         with:
           version: "~> v2"

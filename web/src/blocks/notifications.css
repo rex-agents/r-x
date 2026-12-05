@@ -1,0 +1,25 @@
+/* The Notifications component (blocks/notifications.tsx): theme tokens only, as threadui.css. */
+.tui-push .tui-card-h .t { display: inline-flex; align-items: center; gap: 6px; }
+.tui-push .tui-card-h svg { width: 15px; height: 15px; color: var(--accent); }
+.tui-push-this { display: grid; gap: calc(var(--u) * 2); }
+.tui-push-this-h { display: flex; align-items: center; gap: 8px; }
+.tui-push-this p { margin: 0; }
+.tui-push-msg { margin: 0; font-size: var(--step--1); color: var(--muted); }
+.tui-push-msg[data-tone="success"] { color: var(--success); }
+.tui-push-msg[data-tone="danger"] { color: var(--danger); }
+.tui-push-devices { display: grid; gap: calc(var(--u) * 2); }
+.tui-push-dev { display: grid; gap: 4px; padding: calc(var(--u) * 2.5); border: var(--bw) solid var(--border); border-radius: var(--radius-sm); background: var(--surface); min-width: 0; }
+.tui-push-dev[data-muted] { opacity: .78; }
+.tui-push-dev-h { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tui-push-dev-h > b { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tui-push-dev-a { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-left: -6px; }
+.tui-push-gap { flex: 1; }
+.tui-push-kind[aria-pressed="false"] { text-decoration: line-through; opacity: .75; }
+.tui-push-rm:hover { color: var(--danger); }
+.tui-push-err { font-size: var(--step--1); color: var(--danger); overflow-wrap: anywhere; }
+.tui-push-rename, .tui-push-contact form { flex: 1; display: flex; gap: 6px; min-width: 0; }
+.tui-push-rename input, .tui-push-contact input { flex: 1; min-width: 0; font: inherit; color: var(--text); background: var(--bg); border: var(--bw) solid var(--border); border-radius: var(--radius-sm); padding: 4px 8px; }
+.tui-push-rename input:focus-visible, .tui-push-contact input:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.tui-push-contact { font-size: var(--step--1); color: var(--muted); display: grid; gap: 6px; }
+.tui-push-contact summary { cursor: pointer; }
+.tui-push-contact[open] form { margin-top: 6px; }

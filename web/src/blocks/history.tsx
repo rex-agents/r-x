@@ -4,9 +4,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { authorName, moveTo, redo, undo, useApp, type Author, type VersionEntry } from "../app/store";
 import { postJSON, refreshThreads, useThreads, type Thread } from "../app/api";
-import { Badge, Button, Empty, Heading, Row, Slider, Spinner, Stack, TextBlock, TextField } from "../ds/components";
+import { Badge, Button, Empty, Row, Slider, Spinner, Stack } from "../ds/components";
 import { Icon } from "../ds/icons";
-import { Chat } from "./threads";
+import { Slot, useTemplate } from "../render/slots";
+import { anyItemEvent, itemProps, useItemEvents, type BlockEvents } from "../render/itemEvents";
+import { Conversation, useConvSlots } from "./conversation";
+import { Composer, ConversationHeaderView } from "./conversationParts";
+import type { ComposerVariant, Density, HeaderVariant } from "./conversationModel";
 import "./history.css";
 
 type History = { rev: number; cursor: number; lineage: number[]; entries: VersionEntry[] };
@@ -56,8 +60,15 @@ function useHistory() {
   return { h, err };
 }
 
-export function WorkspaceHistory() {
+/** A version as an item template's $item and the item events' /event/item (the terminal's is the
+ *  same, termui/blocks_insights.go). */
+export const versionItem = (e: VersionEntry, cursor: number) => ({ v: e.v, label: e.label, by: e.by, who: e.who ?? "", at: e.at, current: e.v === cursor });
+
+export function WorkspaceHistory({ events }: { events?: BlockEvents } = {}) {
   const { h, err } = useHistory();
+  const itemTpl = useTemplate("item");
+  const fire = useItemEvents(events);
+  const pressable = anyItemEvent(events);
   const sync = useApp((s) => s.sync);
   const [busy, setBusy] = useState<number | null>(null);
   const scrubTimer = useRef<number | undefined>(undefined);
@@ -69,7 +80,7 @@ export function WorkspaceHistory() {
 
   if (err) return <Empty>Couldn't load the history: {err}</Empty>;
   if (!h) return <Row justify="center" style={{ padding: 24 }}><Spinner label="Loading history" /></Row>;
-  if (!h.entries.length) return <Empty>No versions yet. Every change you, the composer or your lead make to this workspace shows up here, and any of them can be restored.</Empty>;
+  if (!h.entries.length) return <Slot name="empty"><Empty>No versions yet. Every change you, the composer or your lead make to this workspace shows up here, and any of them can be restored.</Empty></Slot>;
 
   const restore = async (v: number) => { setBusy(v); await moveTo("restore", v); setBusy(null); };
   const idx = chrono.findIndex((e) => e.v === h.cursor);
@@ -80,13 +91,15 @@ export function WorkspaceHistory() {
   let lastDay = "";
   return (
     <Stack padding={3} gap={3} grow scroll>
-      <Row justify="between">
-        <Row gap={1}>
-          <Button size="sm" icon="undo" isDisabled={!sync.canUndo} onPress={() => undo()}>Undo</Button>
-          <Button size="sm" icon="redo" isDisabled={!sync.canRedo} onPress={() => redo()}>Redo</Button>
+      <Slot name="toolbar">
+        <Row justify="between">
+          <Row gap={1}>
+            <Button size="sm" icon="undo" isDisabled={!sync.canUndo} onPress={() => undo()}>Undo</Button>
+            <Button size="sm" icon="redo" isDisabled={!sync.canRedo} onPress={() => redo()}>Redo</Button>
+          </Row>
+          <span className="ds-help">{h.entries.length} version{h.entries.length === 1 ? "" : "s"} · nothing is ever lost</span>
         </Row>
-        <span className="ds-help">{h.entries.length} version{h.entries.length === 1 ? "" : "s"} · nothing is ever lost</span>
-      </Row>
+      </Slot>
 
       {chrono.length > 1 && (
         <div className="hist-scrub">
@@ -103,22 +116,33 @@ export function WorkspaceHistory() {
       )}
 
       <ol className="hist-list" aria-label="Versions, newest first">
-        {ordered.map((e) => {
+        {ordered.map((e, i) => {
           const day = dayOf(e.at);
           const head = day !== lastDay ? (lastDay = day) : null;
           const current = e.v === h.cursor;
           const branch = onLine.has(e.v) ? null : e.v > tip ? "undone" : "other branch";
           const ch = changes(e, byV.get(e.parent));
+          const row = versionItem(e, h.cursor);
+          // A version is pressable only when the workspace binds its events (a Restore click stays Restore's).
+          const press = pressable ? {
+            ...itemProps(fire, row), tabIndex: 0,
+            onClick: (ev: React.MouseEvent) => { if (ev.detail < 2 && !(ev.target as HTMLElement).closest("button")) fire("itemPress", row, ev); },
+            onKeyDown: (ev: React.KeyboardEvent) => {
+              if (ev.target !== ev.currentTarget) return;
+              if (ev.key === "Enter") { fire("itemPress", row); fire("itemDoubleClick", row); ev.preventDefault(); }
+              else itemProps(fire, row).onKeyDown(ev);
+            },
+          } : {};
           return (
             <li key={e.v} className="hist-item" data-current={current || undefined} data-branch={branch ? true : undefined} data-by={e.by}>
               {head && <div className="hist-day">{head}</div>}
-              <div className="hist-row">
+              <div className="hist-row" {...press}>
                 <span className="hist-node" aria-hidden="true"><Icon name={AUTHOR_ICON[e.by] ?? "dots"} width={14} height={14} /></span>
-                <div className="hist-main">
+                {itemTpl ? <div className="hist-main">{itemTpl(row, i, e.v)}</div> : <div className="hist-main">
                   <div className="hist-label">{e.label}{current && <Badge tone="accent">now</Badge>}{branch && <Badge>{branch}</Badge>}</div>
                   <div className="hist-meta">{authorName(e)} · <time dateTime={e.at} title={new Date(e.at).toLocaleString()}>{ago(e.at)}</time> · v{e.v}</div>
                   {ch.length > 0 && <div className="hist-changes">{ch.map((c) => <span key={c}>{c}</span>)}</div>}
-                </div>
+                </div>}
                 {!current && <Button size="sm" variant="ghost" icon="history" isDisabled={busy !== null} onPress={() => restore(e.v)} aria-label={`Restore version ${e.v}: ${e.label}`}>{busy === e.v ? "…" : "Restore"}</Button>}
               </div>
             </li>
@@ -148,41 +172,50 @@ const LEAD_STARTERS = [
   "Add a review workspace with the agent map and a conversation",
 ];
 
-export function LeadChat() {
+export type LeadChatProps = {
+  /** byline (default: "Your agent · Just now" over bordered bubbles), bubbles or channel. */
+  density?: Density;
+  /** lead (default), another header variant, or none. */
+  header?: HeaderVariant | "auto" | "none";
+  /** panel (default), another composer variant, or none. */
+  composer?: ComposerVariant | "auto" | "none";
+  showTools?: boolean;
+  /** The element's events, for the per-row ones the conversation's messages fire. */
+  events?: BlockEvents;
+};
+
+/** The conversation with your lead (Workspace's side panel): a Conversation in byline density
+ *  under the lead's header, with the panel composer. Before today's lead exists, the first
+ *  message starts it; the workspace's empty slot replaces what it says then (the starters). */
+export function LeadChat({ density = "byline", header = "lead", composer = "panel", showTools = false, events }: LeadChatProps = {}) {
   const { data, error } = useThreads();
+  const S = useConvSlots();
   const lead = leadOf(data);
-  const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string>();
+  const [draft, setDraft] = useState<string>();
   if (error && !data) return <Empty>Couldn't load threads: {error}</Empty>;
   if (!data) return <Row justify="center" style={{ padding: 24 }}><Spinner label="Finding your lead" /></Row>;
-  if (lead) return (
-    <div className="lead-chat">
-      <div className="lead-hint" role="note"><Icon name="crown" width={14} height={14} /> Your lead can change this workspace too: try “put a terminal under the editor”. Every change can be undone.</div>
-      <Chat threadId={lead.id} />
-    </div>
-  );
+  if (lead) return <Conversation threadId={lead.id} density={density} header={header} composer={composer} showTools={showTools} events={events} />;
   const go = async (t: string) => {
     if (!t.trim() || busy) return;
-    setBusy(true); setErr(undefined);
-    try { await sendToLead(t.trim()); setText(""); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+    setBusy(true);
+    try { await sendToLead(t.trim()); } finally { setBusy(false); }
   };
+  const cv = composer === "auto" ? "panel" : composer;
   return (
-    <Stack padding={4} gap={3} grow scroll>
-      <Row gap={2}><span className="lead-crown" aria-hidden="true"><Icon name="crown" width={20} height={20} /></span><Heading level={2}>Your lead</Heading></Row>
-      <TextBlock tone="muted">Your lead agent works across every project: it can start and steer threads, report how things are going, and reshape this workspace when you ask. Today's lead starts with your first message.</TextBlock>
-      <form onSubmit={(e) => { e.preventDefault(); go(text); }}>
-        <Stack gap={2}>
-          <TextField label="Message your lead" multiline value={text} onChange={setText} onSubmit={() => go(text)} placeholder="Ask anything, or describe a change to your workspace…" />
-          <Row justify="between">
-            <span role="status" aria-live="polite">{busy ? <Row gap={2}><Spinner label="" /><span>Starting your lead…</span></Row> : err ? <span className="ds-error">{err}</span> : null}</span>
-            <Button type="submit" variant="primary" icon="send" isDisabled={!text.trim() || busy}>Send</Button>
-          </Row>
-        </Stack>
-      </form>
-      <div className="suggestions">
-        {LEAD_STARTERS.map((s) => <button key={s} type="button" className="suggestion" disabled={busy} onClick={() => go(s)}><Icon name="crown" /><span>{s}</span></button>)}
+    <div className="conv" data-density={density}>
+      {S.header !== undefined ? S.header : header !== "none" && <ConversationHeaderView variant={header === "auto" ? "lead" : header} title="Lead" meta="asleep" />}
+      <div className="conv-log ds-scroll">
+        <div className="conv-col">
+          {S.empty !== undefined ? S.empty : <>
+          <p className="conv-lead-text">Your lead works across every project: it starts and steers threads, tells you how things are going, and reshapes this workspace when you ask. Today's lead starts with your first message, and every change it makes can be undone.</p>
+          <div className="conv-lead-starters" role="list" aria-label="Things to ask">
+            {LEAD_STARTERS.map((s) => <button key={s} role="listitem" type="button" className="conv-lead-starter" disabled={busy} onClick={() => setDraft(s)}>{s}</button>)}
+          </div>
+          </>}
+        </div>
       </div>
-    </Stack>
+      {(S.composer !== undefined || cv !== "none") && <div className="conv-foot" data-variant={cv}>{S.composer !== undefined ? S.composer : <Composer variant={cv === "none" ? "panel" : cv} value={draft} placeholder="Message your agent…" label="Message your lead" onSend={go} />}{S.footer}</div>}
+    </div>
   );
 }

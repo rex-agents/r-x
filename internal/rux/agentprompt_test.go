@@ -38,6 +38,12 @@ func TestAgentPrompt(t *testing.T) {
 			t.Errorf("local %s prompt links agents; its terminal can't draw them", p.Role)
 		}
 	}
+	if g := (agentPrompt{Role: "lead"}).String(); !strings.Contains(g, `{"type": "Notifications"}`) || !strings.Contains(g, "rux ui") {
+		t.Error("the lead isn't told to send the notification setup")
+	}
+	if l := (agentPrompt{Role: "lead", Local: true}).String(); strings.Contains(l, "rux ui") || !strings.Contains(l, "open rux on their phone") {
+		t.Error("the local lead's notifications line")
+	}
 	if w := (agentPrompt{}).String(); w != shareSystemPrompt+"\n\n"+spawnSystemPrompt+" "+agentLinks {
 		t.Errorf("worker prompt changed")
 	}

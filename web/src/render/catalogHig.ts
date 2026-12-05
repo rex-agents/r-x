@@ -4,6 +4,7 @@
 
 import { z } from "zod";
 import { ICON_NAMES } from "../ds/icons";
+import { ITEM_EVENTS_NOTE } from "./itemEvents";
 
 // Kept local (not imported from catalog.ts) to avoid an import cycle; the same shape as there.
 const HIG_ACTIONS = ["selectThread", "openBlock", "applyThemePreset", "askAgent", "setState", "pushState", "removeState"] as const;
@@ -33,6 +34,9 @@ const trigger = {
   triggerIcon: icon.optional(),
   triggerVariant: z.enum(["default", "primary", "tinted", "ghost", "danger"]).optional(),
 };
+// The slots every modal (Sheet, Alert, ConfirmationDialog) takes the same way.
+const TRIGGER_SLOT = "What presents it, in place of the trigger button: an Icon, a Label, an Avatar (no buttons: it is pressed as one)";
+
 const alertAction = z.object({
   label: label(30), role: z.enum(["default", "cancel", "destructive"]).optional().describe("cancel dismisses; destructive is red"),
   action: binding.optional(),
@@ -48,7 +52,12 @@ export const HIG_BLOCKS = {
         .describe("One per child, in order; child N is tab N's content"),
       style: z.enum(["automatic", "tabBar", "sidebar"]).optional().describe("automatic: bottom tab bar on phones, a floating top tab bar on tablets, a sidebar on desktop"),
     }),
-    description: "Top-level sections of a panel, adapting by size class: an iPhone-style bottom tab bar (icon over label), a floating tab bar on tablets, a source-list sidebar on desktop. Use 3-5 tabs. Children are the tabs' contents.",
+    slots: {
+      tab: "Each tab's look inside the tab (it keeps selection and arrow keys); $item is {label, icon, badge, index, selected}",
+      header: "Above the tabs in the sidebar layout (desktop): a title, an Avatar, a SearchField",
+      footer: "Under the tabs in the sidebar layout: a Button, a PresenceStack",
+    },
+    description: "Top-level sections of a panel, adapting by size class: an iPhone-style bottom tab bar (icon over label), a floating tab bar on tablets, a source-list sidebar on desktop. Use 3-5 tabs. Children are the tabs' contents. " + ITEM_EVENTS_NOTE.replace("rows", "tabs").replace("the row", "the tab"),
   },
   NavigationStack: {
     group: "layout",
@@ -62,15 +71,27 @@ export const HIG_BLOCKS = {
       searchState: z.string().regex(/^\/[A-Za-z0-9_/-]{1,80}$/, "a state path like /search/threads").optional().describe("State path for the search text"),
       readable: z.boolean().optional().describe("Keep content in a readable column (about 70 characters)"),
     }),
+    slots: {
+      leading: "The bar's leading end, in place of the back button: a Button, an Avatar",
+      title: "The title's content (large and inline; the title prop still names the region): a Label, Text with a Badge",
+      actions: "The bar's trailing buttons, in place of actions: Buttons, a MenuButton, a PresenceStack",
+      search: "In place of the search field: a SearchField bound to your own state, a SegmentedControl",
+      header: "Under the title, above the search and content: a summary line, Chips, a SourceChip",
+    },
     description: "A navigation bar over scrolling content, as in iPhone and iPad apps (large title that collapses into the bar as you scroll) and a Mac window toolbar on desktop. Optional back button, actions and search. Children are the content; make it the root of a panel.",
   },
   Toolbar: {
     group: "layout",
     props: z.object({
       label: label().describe("Accessible name"),
-      items: z.array(barAction).min(1).max(10),
+      items: z.array(barAction).min(1).max(10).optional().describe("The bar's buttons (with the actions slot: its More menu). Give items or the actions slot"),
       placement: z.enum(["automatic", "top", "bottom"]).optional().describe("automatic: a bottom bar on phones (extra items go in a More menu), top elsewhere"),
     }),
+    slots: {
+      leading: "The bar's leading end: a Label, an Avatar, a title",
+      actions: "Your own buttons on the bar, in place of the items' (items then all go in its More menu); they join its arrow keys",
+      trailing: "The bar's trailing end: a SearchField, a PresenceStack, a CountBadge",
+    },
     description: "A bar of actions with arrow-key focus. A bottom toolbar on phones, a top/window toolbar on tablets and desktop. Children, if any, are the content it acts on.",
   },
   Sheet: {
@@ -81,6 +102,12 @@ export const HIG_BLOCKS = {
       presentation: z.enum(["automatic", "sheet", "formSheet", "popover", "fullScreen"]).optional().describe("automatic: a sheet with detents on phones, a centered form sheet on tablets, a popover on desktop"),
       detents: z.array(z.enum(["medium", "large"])).min(1).max(2).optional().describe("Sheet heights on phones (default both: drag the grabber between them)"),
     }),
+    slots: {
+      trigger: TRIGGER_SLOT,
+      header: "The header's title, in place of the title text (title still names the dialog)",
+      actions: "Buttons in the header beside Close: Done, Save",
+      footer: "A bar under the content: Cancel and confirm Buttons, a note",
+    },
     description: "A button that presents its children modally for a focused task: a bottom sheet with medium/large detents on phones, a form sheet on tablets, a popover on desktop, or full screen.",
   },
   Alert: {
@@ -90,6 +117,13 @@ export const HIG_BLOCKS = {
       title: label(80), message: z.string().max(300).optional(),
       actions: z.array(alertAction).min(1).max(3).describe("1-3 buttons; at most one cancel"),
     }),
+    slots: {
+      trigger: TRIGGER_SLOT,
+      header: "In place of the title and message: an Icon over a Heading, Text",
+      body: "Under the title and message: a KeyValue, a Progress, a SourceChip",
+      actions: "Your own buttons in place of the actions' (pressing one runs its action and closes the alert); keep the cancel first and the default last",
+      footer: "Under the buttons: a small note, a Toggle (\"Don't ask again\")",
+    },
     description: "A button that shows an alert: important information that needs a decision. Short title, optional message, 1-3 buttons (cancel, destructive). Use sparingly.",
   },
   ConfirmationDialog: {
@@ -100,16 +134,29 @@ export const HIG_BLOCKS = {
       actions: z.array(alertAction).min(1).max(6).describe("The choices; a Cancel is always added"),
       cancelLabel: z.string().max(20).optional(),
     }),
+    slots: {
+      trigger: TRIGGER_SLOT,
+      header: "In place of the title and message",
+      body: "Under the title and message: what the choice affects",
+      actions: "Your own choice buttons in place of the actions' (pressing one runs it and closes the sheet)",
+      footer: "The Cancel button's place on phones, under the choices elsewhere: a Button (pressing it closes the sheet)",
+    },
     description: "An action sheet: choices about something the person just started (e.g. delete or archive). A bottom sheet on phones, a popover on tablets and desktop.",
   },
   ContextMenu: {
     group: "layout",
     props: z.object({ label: label().describe("What the menu is for"), items: z.array(menuItem).min(1).max(12) }),
+    slots: { menu: "The menu's content in place of items: ghost Buttons, a Text, a Divider (pressing a button closes it)" },
     description: "Wraps its children with a context menu (right-click, long-press, Shift+F10). Shortcuts only: make the same actions available elsewhere too.",
   },
   DisclosureGroup: {
     group: "layout",
     props: z.object({ title: label(), expanded: z.boolean().optional().describe("Start expanded") }),
+    slots: {
+      title: "The title's content inside the toggle (no buttons): Text with a CountBadge",
+      leading: "Before the title, after the chevron (no buttons): an Icon, a StatusShape",
+      trailing: "At the end of the header, outside the toggle: a Button, a Badge",
+    },
     description: "A titled section that expands to show its children.",
   },
   PageView: {
@@ -125,6 +172,10 @@ export const HIG_BLOCKS = {
       header: z.string().max(60).optional(), footer: z.string().max(200).optional(),
       style: z.enum(["insetGrouped", "plain", "sidebar"]).optional().describe("insetGrouped (default): rounded groups, like Settings"),
     }),
+    slots: {
+      header: "In place of the header text: a SectionHeader with actions, Text with a CountBadge",
+      footer: "In place of the footer text: Text with a link, a SourceChip",
+    },
     description: "A section of a list with a header and footer. Children are ListRow elements (or controls). Stack several in a Stack for a Settings-style screen.",
   },
   ListRow: {
@@ -139,6 +190,14 @@ export const HIG_BLOCKS = {
       swipeActions: z.array(z.object({ label: label(20), icon: icon.optional(), tone: z.enum(["default", "danger", "accent", "warning"]).optional(), action: binding })).max(3).optional()
         .describe("Trailing swipe actions (also on hover and in the row's context menu)"),
     }),
+    slots: {
+      leading: "In place of the icon: an Avatar, a GlyphTile, a StatusShape",
+      title: "The title's content (title still names the row): Text, HighlightText",
+      subtitle: "In place of the subtitle: Text, Chips",
+      trailing: "In place of the value: a Badge, a Sparkline, Text",
+      accessory: "In place of the accessory: a CountBadge, an Icon, a Spinner",
+      actions: "The swipe actions (drag left; hover or focus on desktop): Buttons",
+    },
     description: "A list row: icon, title, subtitle, trailing value and accessory. Wire on.press. Put it in a ListSection.",
   },
   Collection: {
@@ -150,14 +209,19 @@ export const HIG_BLOCKS = {
       selectionMode: z.enum(["none", "single", "multiple"]).optional(),
       value: z.array(z.string()).optional().describe("Selected ids; bind with $bindState"),
     }),
-    description: "A grid of tiles with two-dimensional arrow-key navigation and optional selection.",
+    slots: {
+      item: "Each tile's content, inside the tile (it keeps arrow keys and selection); $item is the item with selected",
+      empty: "Shown when there are no items: an Empty",
+    },
+    description: "A grid of tiles with two-dimensional arrow-key navigation and optional selection. " + ITEM_EVENTS_NOTE.replace("rows", "tiles").replace("the row", "the item (with selected)"),
   },
 
   // ----- Controls -----
   SegmentedControl: {
     group: "controls",
     props: z.object({ label: label(), options: z.array(option).min(2).max(5), value: z.string().optional().describe("Selected id; bind with $bindState"), fill: z.boolean().optional() }),
-    description: "2-5 mutually exclusive choices in a segmented control.",
+    slots: { option: "Each segment's content (no buttons): an Icon and Text, a CountBadge; $item is {id, label, selected}" },
+    description: "2-5 mutually exclusive choices in a segmented control. " + ITEM_EVENTS_NOTE.replace("rows", "segments").replace("the row", "the option"),
   },
   Toggle: {
     group: "controls",
@@ -177,7 +241,8 @@ export const HIG_BLOCKS = {
   Picker: {
     group: "controls",
     props: z.object({ label: label(), options: z.array(option).min(2).max(40), value: z.string().optional(), style: z.enum(["menu", "inline", "wheel"]).optional().describe("menu (default) is a pop-up button; inline a checked list; wheel a scrolling drum") }),
-    description: "Choose one of a set of options.",
+    slots: { option: "Each option's content in the list, wheel or pop-up menu (no buttons); $item is {id, label, selected}" },
+    description: "Choose one of a set of options. " + ITEM_EVENTS_NOTE.replace("rows", "options").replace("the row", "the option"),
   },
   DatePicker: {
     group: "controls",
@@ -203,7 +268,11 @@ export const HIG_BLOCKS = {
   MenuButton: {
     group: "controls",
     props: z.object({ title: z.string().max(30).optional().describe("A pull-down button with this title; omit for an icon button"), icon: icon.optional(), label: label(40), items: z.array(menuItem).min(1).max(16) }),
-    description: "A pull-down button (title and chevron) or an icon button that opens a menu of actions.",
+    slots: {
+      trigger: "What opens the menu, in place of the button's look (no buttons): an Avatar, an Icon and Text",
+      item: "Each menu item's content (no buttons); $item is the item as given ({label, icon, tone, shortcut, action})",
+    },
+    description: "A pull-down button (title and chevron) or an icon button that opens a menu of actions. Its items fire itemPress, itemHoverStart and itemHoverEnd, with /event/item the item.",
   },
   Progress: {
     group: "content",

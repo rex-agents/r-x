@@ -1,0 +1,162 @@
+── system blocks 160x40 ──
+╭─ P ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ ╭──────────────────────────────────────────────────────────────────────╮                                                                                     │
+│ │ ◉ Your agent · Just now                                              │                                                                                     │
+│ │ Changelog draft is ready for review.                                 │                                                                                     │
+│ ╰──────────────────────────────────────────────────────────────────────╯                                                                                     │
+│ ╭──────────────────────────────────────────────╮                                                                                                             │
+│ │ ◉ lead · just now                            │                                                                                                             │
+│ │ SplitView passed at all four breakpoints.    │                                                                                                             │
+│ │ Merge after #96?                             │                                                                                                             │
+│ │  o open   l later  esc dismiss               │                                                                                                             │
+│ ╰──────────────────────────────────────────────╯                                                                                                             │
+│ ◉ ◦◦ C  Your agent + 2 helpers · working                                                                                                                     │
+│ ◉ ◦  Your agent + 1 helper                                                                                                                                   │
+│ [▸ ~/Developer/r-x ●] [› linear ●] [› truenas ●]                                                                                                             │
+│ ▲ your agent · writing                                                                                                                                       │
+│ ╭─ keys ───────────────────────────────────────────────────────────────────╮                                                                                 │
+│ │ global                              workspaces                           │                                                                                 │
+│ │ ctrl+k  palette                     1-9     switch                       │                                                                                 │
+│ │ ctrl+h  the void                    tab     focus                        │                                                                                 │
+│ │ ?       this help                   [ ]     tabs                         │                                                                                 │
+│ │ q       back / quit                 ctrl+e  design                       │                                                                                 │
+│ │                                                                          │                                                                                 │
+│ │ routes                              decisions                            │                                                                                 │
+│ │ ctrl+g  go to                       1-9     answer                       │                                                                                 │
+│ │ esc     close                       0       decline                      │                                                                                 │
+│ │ ⌫       back                        ctrl+z  undo                         │                                                                                 │
+│ ╰──────────────────────────────────────────────────────────────────────────╯                                                                                 │
+│ New thread                                                                                                                                                   │
+│                                                                                                                                                              │
+│   Project  r-x · manager will own it                                                                                                                         │
+│   Prompt   [ What should it do?                               ]                                                                                              │
+│   Model     opus │ sonnet │ codex                                                                                                                            │
+│   Guest    ‹ Small ›  2 CPU · jarvis                                                                                                                         │
+│   Race     [ ] 2 sub-agents + critic                                                                                                                         │
+│                                                                                                                                                              │
+│  Start thread   Cancel                                                                                                                                       │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+── system blocks 80x24 ──
+╭─ P ──────────────────────────────────────────────────────────────────────────╮
+│ ╭──────────────────────────────────────────────────────────────────────╮     │
+│ │ ◉ Your agent · Just now                                              │     │
+│ │ Changelog draft is ready for review.                                 │     │
+│ ╰──────────────────────────────────────────────────────────────────────╯     │
+│ ╭──────────────────────────────────────────────╮                             │
+│ │ ◉ lead · just now                            │                             │
+│ │ SplitView passed at all four breakpoints.    │                             │
+│ │ Merge after #96?                             │                             │
+│ │  o open   l later  esc dismiss               │                             │
+│ ╰──────────────────────────────────────────────╯                             │
+│ ◉ ◦◦ C  Your agent + 2 helpers · working                                     │
+│ ◉ ◦  Your agent + 1 helper                                                   │
+│ [▸ ~/Developer/r-x ●] [› linear ●] [› truenas ●]                             │
+│ ▲ your agent · writing                                                       │
+│ ╭─ keys ───────────────────────────────────────────────────────────────────╮ │
+│ │ global                              workspaces                           │ │
+│ │ ctrl+k  palette                     1-9     switch                       │ │
+│ │ ctrl+h  the void                    tab     focus                        │ │
+│ │ ?       this help                   [ ]     tabs                         │ │
+│ │ q       back / quit                 ctrl+e  design                       │ │
+│ │                                                                          │ │
+│ │ routes                              decisions                            │ │
+│ │ ctrl+g  go to                       1-9     answer                       │ │
+│ │ esc     close                       0       decline                      │ │
+│ │ ⌫       back                        ctrl+z  undo                         │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│ New thread                                                                   │
+│                                                                              │
+│   Project  r-x · manager will own it                                         │
+│   Prompt   [ What should it do?                               ]              │
+│   Model     opus │ sonnet │ codex                                            │
+│   Guest    ‹ Small ›  2 CPU · jarvis                                         │
+│   Race     [ ] 2 sub-agents + critic                                         │
+│                                                                              │
+│  Start thread   Cancel                                                       │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯

@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -249,50 +248,6 @@ func TestPREndpointWithoutGitHub(t *testing.T) {
 	}
 	if n := hits.Load(); n != 1 {
 		t.Errorf("GitHub asked %d times, want 1 (only with the bad token)", n)
-	}
-}
-
-func TestPREndpointForFriends(t *testing.T) {
-	fakeGitHubPRs(t)
-	dir := t.TempDir()
-	s, _ := prServer(&github{token: "tok", tokenAt: time.Now()})
-	th, err := openThread(filepath.Join(dir, "t1"), &threadMeta{ID: "t1", Token: "x", Status: "idle", Repo: "https://github.com/o/other.git", Shared: []string{"amy@example.com"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	th.mu.Lock()
-	th.events = append(th.events, []byte(`{"id":1,"ev":{"type":"assistant","text":"opened https://github.com/o/r/pull/3."}}`))
-	th.mu.Unlock()
-	s.threads["t1"] = th
-	amy := &member{Login: "amy@example.com"}
-	ask := func(q string, m *member) authapi.PullRequest {
-		rec := httptest.NewRecorder()
-		r := httptest.NewRequest("GET", "/api/github/pr?"+q, nil)
-		if m != nil {
-			r = withGuest(r, m)
-		}
-		s.handleFriendPR(rec, r)
-		var pr authapi.PullRequest
-		json.Unmarshal(rec.Body.Bytes(), &pr)
-		return pr
-	}
-	if p := ask("repo=o/r&number=3&thread=t1", amy); p.State != "merged" {
-		t.Errorf("a PR the shared thread links = %+v", p)
-	}
-	if p := ask("repo=o/other&number=9&thread=t1", amy); p.Error == "" || !strings.Contains(p.Error, "not found") {
-		t.Errorf("a PR of the shared thread's repo = %+v (want it asked of GitHub)", p)
-	}
-	for _, c := range []struct {
-		q string
-		m *member
-	}{
-		{"repo=o/r&number=1&thread=t1", amy},                     // not in the thread
-		{"repo=o/r&number=3", amy},                               // no thread
-		{"repo=o/r&number=3&thread=t1", &member{Login: "bob@x"}}, // not shared with bob
-	} {
-		if p := ask(c.q, c.m); p.State != "" || !strings.Contains(p.Error, "shared with you") {
-			t.Errorf("%s as %s = %+v, want a plain card", c.q, c.m.Login, p)
-		}
 	}
 }
 

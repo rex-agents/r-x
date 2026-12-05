@@ -14,6 +14,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/rex-agents/r-x/internal/rux/wsdata"
 )
 
 // Setup is what the composer answers: a summary, a scope, a theme and workspaces.
@@ -106,6 +108,15 @@ func RepairSpec(s Spec, where string, g *Guide, problems *[]string) (Spec, bool)
 			}
 		}
 		el.Children = kids
+		for name, keys := range el.Slots {
+			in := keys[:0:0]
+			for _, c := range keys {
+				if _, ok := out.Elements[c]; ok && c != k {
+					in = append(in, c)
+				}
+			}
+			el.Slots[name] = in
+		}
 		out.Elements[k] = el
 	}
 	if _, ok := out.Elements[out.Root]; !ok {
@@ -157,6 +168,14 @@ func ParseSetup(text string, g *Guide) (Setup, []string, error) {
 	raw, err := ExtractJSON(text)
 	if err != nil {
 		return Setup{}, nil, err
+	}
+	// Blocks that are presets now (Fleet, Pulse, AgentMap…) become their sources and plain blocks.
+	if g != nil && len(g.Legacy) > 0 {
+		var m map[string]json.RawMessage
+		if json.Unmarshal(raw, &m) == nil && m["workspaces"] != nil {
+			m["workspaces"] = wsdata.ExpandWorkspacesJSON(m["workspaces"], g.Legacy)
+			raw, _ = json.Marshal(m)
+		}
 	}
 	var in Setup
 	if err := json.Unmarshal(raw, &in); err != nil {
@@ -251,7 +270,24 @@ func ParseSetup(text string, g *Guide) (Setup, []string, error) {
 			problems = append(problems, w.Name+": nothing valid left; skipped it")
 			continue
 		}
-		out.Workspaces = append(out.Workspaces, Workspace{Name: w.Name, Layout: layout, Panels: panels, Theme: w.Theme, Adapt: adapt})
+		routes, overlays := RepairRoutes(w, panels, g, &problems) // routes.go
+		nw := Workspace{Name: w.Name, Chrome: w.Chrome, Layout: layout, Panels: panels, Theme: w.Theme, Adapt: adapt, Routes: routes, Overlays: overlays}
+		// Data sources (internal/rux/wsdata): keep the ones that can run; say what the specs read that isn't there.
+		if g != nil && len(w.Sources) > 0 {
+			nw.Sources = g.Data.Repair(w.Sources, w.Name, &problems)
+		}
+		if g != nil && g.Data != nil {
+			problems = append(problems, g.Data.CheckRefs(w.Name, map[string]any{"panels": nw.Panels, "adapt": nw.Adapt, "routes": nw.Routes, "overlays": nw.Overlays}, nw.Sources)...)
+		}
+		if nw.Chrome != "" && !slices.Contains(Chromes, nw.Chrome) {
+			problems = append(problems, fmt.Sprintf("%s: chrome %q isn't app or none; used the default", w.Name, nw.Chrome))
+			nw.Chrome = ""
+		}
+		// A workspace that draws its own header or rail fills the screen, unless the agent said otherwise.
+		if nw.Chrome == "" && nw.DrawsOwnChrome() {
+			nw.Chrome = "none"
+		}
+		out.Workspaces = append(out.Workspaces, nw)
 	}
 	if len(out.Workspaces) == 0 && len(out.Theme) == 0 {
 		return out, problems, fmt.Errorf("none of the workspaces had valid panels\n%s", strings.Join(first(problems, 6), "\n"))
@@ -275,7 +311,7 @@ func ApplyComposed(cur Doc, s Setup, active string, newID func() string) (Doc, b
 		}
 	}
 	if ci < 0 && active != "" && len(cur.Workspaces) > 0 && scope == "workspace" && len(s.Workspaces) > 0 {
-		// A named workspace that doesn't exist yet (rux tui-next NAME): add it under that name.
+		// A named workspace that doesn't exist yet (rux ws NAME): add it under that name.
 		out := cur
 		out.Workspaces = append([]Workspace{}, cur.Workspaces...)
 		if s.Summary != "" {
@@ -404,8 +440,8 @@ func ApplyComposed(cur Doc, s Setup, active string, newID func() string) (Doc, b
 }
 
 func sameShape(a, b Workspace) bool {
-	x, _ := json.Marshal([]any{a.Layout, a.Panels, a.Adapt})
-	y, _ := json.Marshal([]any{b.Layout, b.Panels, b.Adapt})
+	x, _ := json.Marshal([]any{a.Layout, a.Panels, a.Adapt, a.Routes, a.Overlays})
+	y, _ := json.Marshal([]any{b.Layout, b.Panels, b.Adapt, b.Routes, b.Overlays})
 	return string(x) == string(y)
 }
 

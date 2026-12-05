@@ -1,0 +1,600 @@
+{
+ "workspaces": [
+  {
+   "name": "Messages",
+   "theme": {
+    "name": "Daylight",
+    "mode": "light",
+    "colors": {
+     "background": "#ffffff",
+     "surface": "#f5f5f7",
+     "text": "#1d1d1f",
+     "accent": "#2f6bff"
+    },
+    "fonts": {
+     "sans": "Inter",
+     "display": "Inter",
+     "mono": "Geist Mono"
+    },
+    "shape": {
+     "radius": 10,
+     "gap": 0
+    },
+    "density": "cozy"
+   },
+   "layout": "messages",
+   "panels": {
+    "messages": {
+     "title": "Messages",
+     "icon": "chat",
+     "spec": {
+      "root": "splitview-m1",
+      "elements": {
+       "threadlist-m3": {
+        "type": "ThreadList",
+        "props": {
+         "filter": {
+          "$state": "/ui/messages/filter"
+         },
+         "compact": true
+        }
+       },
+       "splitpane-m2": {
+        "type": "SplitPane",
+        "props": {
+         "title": "Messages",
+         "width": 320,
+         "minWidth": 260,
+         "maxWidth": 440,
+         "actions": [
+          {
+           "icon": "plus",
+           "label": "New thread",
+           "action": {
+            "action": "navigate",
+            "params": {
+             "to": "/new"
+            }
+           }
+          },
+          {
+           "icon": "filter",
+           "label": "Filters",
+           "action": {
+            "action": "openOverlay",
+            "params": {
+             "id": "filters"
+            }
+           }
+          }
+         ]
+        },
+        "children": [
+         "threadlist-m3"
+        ]
+       },
+       "heading-m6": {
+        "type": "Heading",
+        "props": {
+         "text": "No conversation open",
+         "level": 2
+        }
+       },
+       "text-m7": {
+        "type": "Text",
+        "props": {
+         "text": "Pick a thread on the left, or start one in its own guest.",
+         "tone": "muted"
+        }
+       },
+       "button-m8": {
+        "type": "Button",
+        "props": {
+         "label": "New thread",
+         "icon": "plus",
+         "variant": "primary"
+        },
+        "on": {
+         "press": {
+          "action": "navigate",
+          "params": {
+           "to": "/new"
+          }
+         }
+        }
+       },
+       "stack-m5": {
+        "type": "Stack",
+        "props": {
+         "padding": 4,
+         "gap": 3,
+         "align": "center"
+        },
+        "children": [
+         "heading-m6",
+         "text-m7",
+         "button-m8"
+        ]
+       },
+       "splitpane-m4": {
+        "type": "SplitPane",
+        "props": {
+         "title": "Messages"
+        },
+        "children": [
+         "stack-m5"
+        ]
+       },
+       "splitview-m1": {
+        "type": "SplitView",
+        "props": {
+         "id": "messages",
+         "label": "Threads and conversation"
+        },
+        "children": [
+         "splitpane-m2",
+         "splitpane-m4"
+        ]
+       }
+      }
+     }
+    }
+   },
+   "routes": {
+    "/t/:thread": {
+     "title": "Conversation",
+     "scene": {
+      "root": "splitview-m9",
+      "elements": {
+       "threadlist-m11": {
+        "type": "ThreadList",
+        "props": {
+         "filter": {
+          "$state": "/ui/messages/filter"
+         },
+         "compact": true
+        }
+       },
+       "splitpane-m10": {
+        "type": "SplitPane",
+        "props": {
+         "title": "Messages",
+         "width": 320,
+         "minWidth": 260,
+         "maxWidth": 440,
+         "actions": [
+          {
+           "icon": "plus",
+           "label": "New thread",
+           "action": {
+            "action": "navigate",
+            "params": {
+             "to": "/new"
+            }
+           }
+          },
+          {
+           "icon": "filter",
+           "label": "Filters",
+           "action": {
+            "action": "openOverlay",
+            "params": {
+             "id": "filters"
+            }
+           }
+          }
+         ]
+        },
+        "children": [
+         "threadlist-m11"
+        ]
+       },
+       "chat-m13": {
+        "type": "Chat",
+        "props": {}
+       },
+       "splitpane-m12": {
+        "type": "SplitPane",
+        "props": {
+         "title": "Conversation",
+         "actions": [
+          {
+           "icon": "folder",
+           "label": "Files",
+           "action": {
+            "action": "navigate",
+            "params": {
+             "to": "/t/:thread/files"
+            }
+           }
+          },
+          {
+           "icon": "info",
+           "label": "Details",
+           "action": {
+            "action": "openOverlay",
+            "params": {
+             "id": "details"
+            }
+           }
+          },
+          {
+           "icon": "dots",
+           "label": "More",
+           "action": {
+            "action": "openOverlay",
+            "params": {
+             "id": "more"
+            }
+           }
+          }
+         ]
+        },
+        "children": [
+         "chat-m13"
+        ]
+       },
+       "splitview-m9": {
+        "type": "SplitView",
+        "props": {
+         "id": "messages",
+         "label": "Threads and conversation"
+        },
+        "children": [
+         "splitpane-m10",
+         "splitpane-m12"
+        ]
+       }
+      }
+     },
+     "overlays": {
+      "more": {
+       "kind": "menu",
+       "title": "More",
+       "spec": {
+        "root": "stack-m14",
+        "elements": {
+         "button-m15": {
+          "type": "Button",
+          "props": {
+           "label": "Files and shell",
+           "icon": "folder",
+           "variant": "ghost"
+          },
+          "on": {
+           "press": {
+            "action": "navigate",
+            "params": {
+             "to": "/t/:thread/files"
+            }
+           }
+          }
+         },
+         "button-m16": {
+          "type": "Button",
+          "props": {
+           "label": "Thread details",
+           "icon": "info",
+           "variant": "ghost"
+          },
+          "on": {
+           "press": {
+            "action": "navigate",
+            "params": {
+             "to": "/t/:thread/info"
+            }
+           }
+          }
+         },
+         "button-m17": {
+          "type": "Button",
+          "props": {
+           "label": "New thread",
+           "icon": "plus",
+           "variant": "ghost"
+          },
+          "on": {
+           "press": {
+            "action": "navigate",
+            "params": {
+             "to": "/new"
+            }
+           }
+          }
+         },
+         "stack-m14": {
+          "type": "Stack",
+          "props": {
+           "gap": 1,
+           "padding": 1
+          },
+          "children": [
+           "button-m15",
+           "button-m16",
+           "button-m17"
+          ]
+         }
+        }
+       }
+      },
+      "details": {
+       "kind": "popover",
+       "title": "Details",
+       "spec": {
+        "root": "threadinfo-m26",
+        "elements": {
+         "threadinfo-m26": {
+          "type": "ThreadInfo",
+          "props": {}
+         }
+        }
+       }
+      }
+     }
+    },
+    "/t/:thread/files": {
+     "title": "Files",
+     "layout": {
+      "split": "row",
+      "sizes": [
+       22,
+       78
+      ],
+      "children": [
+       "files",
+       {
+        "split": "column",
+        "sizes": [
+         64,
+         36
+        ],
+        "children": [
+         "editor",
+         {
+          "tabs": [
+           "term",
+           "chat"
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     "panels": {
+      "files": {
+       "title": "Files",
+       "icon": "folder",
+       "spec": {
+        "root": "fileexplorer-m27",
+        "elements": {
+         "fileexplorer-m27": {
+          "type": "FileExplorer",
+          "props": {}
+         }
+        }
+       }
+      },
+      "editor": {
+       "title": "Editor",
+       "icon": "code",
+       "spec": {
+        "root": "codeeditor-m28",
+        "elements": {
+         "codeeditor-m28": {
+          "type": "CodeEditor",
+          "props": {}
+         }
+        }
+       }
+      },
+      "term": {
+       "title": "Shell",
+       "icon": "terminal",
+       "spec": {
+        "root": "terminal-m29",
+        "elements": {
+         "terminal-m29": {
+          "type": "Terminal",
+          "props": {
+           "target": "thread"
+          }
+         }
+        }
+       }
+      },
+      "chat": {
+       "title": "Conversation",
+       "icon": "chat",
+       "spec": {
+        "root": "chat-m30",
+        "elements": {
+         "chat-m30": {
+          "type": "Chat",
+          "props": {
+           "showTools": false
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "/t/:thread/info": {
+     "title": "Details",
+     "present": "dialog",
+     "scene": {
+      "root": "stack-m18",
+      "elements": {
+       "threadinfo-m19": {
+        "type": "ThreadInfo",
+        "props": {}
+       },
+       "button-m21": {
+        "type": "Button",
+        "props": {
+         "label": "Done",
+         "variant": "primary"
+        },
+        "on": {
+         "press": {
+          "action": "navigate",
+          "params": {
+           "to": ".."
+          }
+         }
+        }
+       },
+       "row-m20": {
+        "type": "Row",
+        "props": {
+         "justify": "end"
+        },
+        "children": [
+         "button-m21"
+        ]
+       },
+       "stack-m18": {
+        "type": "Stack",
+        "props": {
+         "gap": 3,
+         "padding": 1
+        },
+        "children": [
+         "threadinfo-m19",
+         "row-m20"
+        ]
+       }
+      }
+     }
+    },
+    "/new": {
+     "title": "New thread",
+     "present": "sheet",
+     "over": "/",
+     "scene": {
+      "root": "newthread-m31",
+      "elements": {
+       "newthread-m31": {
+        "type": "NewThread",
+        "props": {}
+       }
+      }
+     }
+    },
+    "/p/:project": {
+     "title": "Project",
+     "layout": {
+      "split": "row",
+      "sizes": [
+       34,
+       66
+      ],
+      "children": [
+       "pthreads",
+       "pchat"
+      ]
+     },
+     "panels": {
+      "pthreads": {
+       "title": "Threads",
+       "icon": "threads",
+       "spec": {
+        "root": "threadlist-m32",
+        "elements": {
+         "threadlist-m32": {
+          "type": "ThreadList",
+          "props": {
+           "project": {
+            "$state": "/route/params/project"
+           },
+           "compact": true
+          }
+         }
+        }
+       }
+      },
+      "pchat": {
+       "title": "Conversation",
+       "icon": "chat",
+       "spec": {
+        "root": "chat-m33",
+        "elements": {
+         "chat-m33": {
+          "type": "Chat",
+          "props": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "overlays": {
+    "filters": {
+     "kind": "drawer",
+     "title": "Filters",
+     "anchor": "end",
+     "spec": {
+      "root": "stack-m22",
+      "elements": {
+       "heading-m23": {
+        "type": "Heading",
+        "props": {
+         "text": "Show",
+         "level": 3
+        }
+       },
+       "segmentedcontrol-m24": {
+        "type": "SegmentedControl",
+        "props": {
+         "label": "Threads to show",
+         "options": [
+          {
+           "id": "active",
+           "label": "Active"
+          },
+          {
+           "id": "working",
+           "label": "Working"
+          },
+          {
+           "id": "waiting",
+           "label": "Waiting"
+          },
+          {
+           "id": "all",
+           "label": "All"
+          }
+         ],
+         "value": {
+          "$bindState": "/ui/messages/filter"
+         }
+        }
+       },
+       "text-m25": {
+        "type": "Text",
+        "props": {
+         "text": "Waiting threads need you: a decision or a question.",
+         "tone": "muted",
+         "size": "sm"
+        }
+       },
+       "stack-m22": {
+        "type": "Stack",
+        "props": {
+         "gap": 3,
+         "padding": 3
+        },
+        "children": [
+         "heading-m23",
+         "segmentedcontrol-m24",
+         "text-m25"
+        ]
+       }
+      }
+     }
+    }
+   }
+  }
+ ]
+}

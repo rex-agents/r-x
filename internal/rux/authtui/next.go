@@ -1,7 +1,7 @@
 package authtui
 
 // The /next workspace and design conversation API (internal/rux/next_workspace.go,
-// next_design.go), for rux tui-next (internal/rux/tuinext).
+// next_design.go), for the terminal UI (internal/rux/tuinext).
 
 import (
 	"encoding/json"
@@ -103,3 +103,12 @@ func (c *Client) DesignConversation(id string) (DesignConv, error) {
 
 // GetJSON is a GET of any authority API path, decoded into out.
 func (c *Client) GetJSON(path string, out any) error { return c.do("GET", path, nil, out) }
+
+// Call is a write to an authority API path (a workspace's "api" action, internal/rux/wsdata),
+// with an optional JSON body; the answer is ignored.
+func (c *Client) Call(method, path string, body map[string]any) error {
+	if body == nil {
+		return c.do(method, path, nil, nil)
+	}
+	return c.do(method, path, body, nil)
+}

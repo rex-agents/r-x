@@ -1,6 +1,7 @@
 package termui
 
-// Layout blocks: Stack, Row, Grid, Card, Tabs, Divider, SplitView and SplitPane, and the HIG
+// Layout blocks: Stack, Row, Grid, Card, Tabs, Divider, SplitView and SplitPane (its header,
+// leading, title, actions, accessory and footer slots replace those parts), and the HIG
 // containers (TabView, NavigationStack, Toolbar, DisclosureGroup, PageView, ListSection, Sheet,
 // ContextMenu) that read as one of those in the terminal.
 
@@ -26,11 +27,11 @@ func init() {
 	// HIG containers (catalogHig.ts) in their terminal form.
 	register("TabView", block{render: renderTabs, focus: true, key: keyTabs, degraded: "Tabs"})
 	register("PageView", block{render: renderTabs, focus: true, key: keyTabs, degraded: "Tabs"})
-	register("NavigationStack", block{render: renderCard, degraded: "Card"})
+	register("NavigationStack", block{render: renderNavStack, degraded: "Card"})
 	register("ListSection", block{render: renderCard, degraded: "Card"})
 	register("DisclosureGroup", block{render: renderDisclosure, focus: true, key: keyDisclosure})
-	register("Toolbar", block{render: renderRow, degraded: "Row"})
-	register("Sheet", block{render: renderStack, degraded: "Stack"})
+	register("Toolbar", block{render: renderToolbar, degraded: "Row"})
+	register("Sheet", block{render: renderSheet, degraded: "Stack"})
 	register("ContextMenu", block{render: renderStack, degraded: "Stack"})
 }
 
@@ -90,6 +91,24 @@ func renderRow(c *Ctx, n *node, w, h int) []string {
 			blocks[i], widths[i] = c.natural(k, w, h)
 			total += widths[i]
 		}
+		// Spacers without a size take what's left, pushing what follows to the end.
+		var spacers []int
+		for i, k := range kids {
+			if e, _, ok := c.lookup(k); ok && e.Type == "Spacer" && e.Props["size"] == nil {
+				spacers = append(spacers, i)
+			}
+		}
+		if total <= w && len(spacers) > 0 {
+			left := w - total
+			for j, i := range spacers {
+				widths[i] = left / len(spacers)
+				if j == 0 {
+					widths[i] += left % len(spacers)
+				}
+				blocks[i] = nil
+			}
+			return side(blocks, widths, gap)
+		}
 		if total <= w {
 			switch str(n.p, "justify") {
 			case "between":
@@ -140,6 +159,20 @@ func renderGrid(c *Ctx, n *node, w, h int) []string {
 	return out
 }
 
+// cardParts are a Card's header row (header, then actions at its end) and footer slots, drawn
+// iw wide; none when the workspace gave neither (ListSection, drawn as a Card, has the same two).
+func (c *Ctx) cardParts(n *node, iw, h int) (head, foot []string) {
+	if n.hasAnySlot("header", "actions") {
+		acts, _ := c.slotInline(n, "actions", iw/2)
+		hd, _ := c.slotInline(n, "header", max(iw-ansi.StringWidth(acts)-1, 1))
+		head = []string{spread(hd, acts, iw)}
+	}
+	if f, ok := c.slot(n, "footer", iw, max(h/3, 1)); ok {
+		foot = append([]string{c.fg(c.Theme.Border).Render(strings.Repeat("─", max(iw, 0)))}, f...)
+	}
+	return head, foot
+}
+
 func renderCard(c *Ctx, n *node, w, h int) []string {
 	title := str(n.p, "title")
 	variant := str(n.p, "variant")
@@ -149,10 +182,14 @@ func renderCard(c *Ctx, n *node, w, h int) []string {
 		if title != "" {
 			out = append(out, lipgloss.NewStyle().Bold(true).Render(title))
 		}
-		return append(out, c.stack(n, w, h-len(out), 0, c.gapRows(n.p, "gap"))...)
+		head, foot := c.cardParts(n, w, h)
+		out = append(out, head...)
+		return append(append(out, c.stack(n, w, h-len(out)-len(foot), 0, c.gapRows(n.p, "gap"))...), foot...)
 	}
 	iw := w - 2 - 2*pad
-	body := c.stack(n, iw, max(h-2, 1), 0, 1)
+	head, foot := c.cardParts(n, iw, h)
+	body := append(head, c.stack(n, iw, max(h-2-len(head)-len(foot), 1), 0, 1)...)
+	body = append(body, foot...)
 	for i, l := range body {
 		body[i] = strings.Repeat(" ", pad) + l
 	}
@@ -194,22 +231,38 @@ func (c *Ctx) tabStrip(labels []string, cur int, focused bool, w int) string {
 }
 
 func tabLabels(n *node) []string {
+	// HIG TabView/PageView items may be objects ({label, icon}): their labels, not their JSON.
+	if l, ok := n.p["tabs"].([]any); ok && len(l) > 0 {
+		if _, obj := l[0].(map[string]any); obj {
+			var out []string
+			for _, x := range l {
+				m, _ := x.(map[string]any)
+				out = append(out, str(m, "label"))
+			}
+			return out
+		}
+	}
 	for _, k := range []string{"labels", "tabs", "items"} {
 		if l := strs(n.p[k]); len(l) > 0 {
 			return l
 		}
 	}
-	// HIG TabView/PageView items may be objects ({label, icon}).
-	if l, ok := n.p["tabs"].([]any); ok {
-		var out []string
-		for _, x := range l {
-			if m, ok := x.(map[string]any); ok {
-				out = append(out, str(m, "label"))
+	return nil
+}
+
+// tabRow is a tab as $item and /event/item: {label, index, selected}, and a TabView's icon and
+// badge (web/src/blocks/content.tsx tabsRow, blocks/hig.tsx tabRow).
+func tabRow(n *node, i int, label string, cur int) map[string]any {
+	row := map[string]any{"label": label, "index": i, "selected": i == cur}
+	if n.el.Type == "TabView" {
+		row["icon"], row["badge"] = nil, nil
+		if l, ok := n.p["tabs"].([]any); ok && i < len(l) {
+			if m, ok := l[i].(map[string]any); ok {
+				row["icon"], row["badge"] = m["icon"], m["badge"]
 			}
 		}
-		return out
 	}
-	return nil
+	return row
 }
 
 func renderTabs(c *Ctx, n *node, w, h int) []string {
@@ -222,14 +275,43 @@ func renderTabs(c *Ctx, n *node, w, h int) []string {
 		return []string{c.tabStrip(labels, 0, false, w)}
 	}
 	cur := min(c.Local[n.id], len(kids)-1)
-	out := []string{c.tabStrip(labels[:len(kids)], cur, c.Focus == n.id, w)}
-	return append(out, c.el(kids[cur], w, h-1, 1)...)
+	labels = labels[:len(kids)]
+	// The workspace's parts: a tab template for each label, a header above, a footer below and
+	// something trailing the strip.
+	if n.hasSlot("tab") {
+		drawn := make([]string, len(labels))
+		for i, l := range labels {
+			drawn[i], _ = c.templateInline(n, "tab", tabRow(n, i, l, cur), i, w)
+		}
+		labels = drawn
+	}
+	var out []string
+	if hd, ok := c.slot(n, "header", w, max(h-2, 1)); ok {
+		out = append(out, hd...)
+	}
+	foot, _ := c.slot(n, "footer", w, max(h/3, 1))
+	if t, ok := c.slotInline(n, "trailing", w/3); ok {
+		out = append(out, spread(strings.TrimRight(c.tabStrip(labels, cur, c.Focus == n.id, max(w-ansi.StringWidth(t)-1, 1)), " "), t, w))
+	} else {
+		out = append(out, c.tabStrip(labels, cur, c.Focus == n.id, w))
+	}
+	out = append(out, c.el(kids[cur], w, max(h-len(out)-len(foot), 1), 1)...)
+	return append(out, foot...)
 }
 
+// keyTabs: ←→ change the tab (select, with the tab as /event/item); enter and m are the tab's
+// per-row events when bound.
 func keyTabs(c *Ctx, n *node, k string) (bool, []Action) {
 	cnt := len(n.el.Children)
 	if cnt == 0 {
 		return false, nil
+	}
+	labels := tabLabels(n)
+	label := func(i int) string {
+		if i < len(labels) {
+			return labels[i]
+		}
+		return "Tab " + itoa(i+1)
 	}
 	switch k {
 	case "left", "h":
@@ -237,9 +319,11 @@ func keyTabs(c *Ctx, n *node, k string) (bool, []Action) {
 	case "right", "l":
 		c.Local[n.id] = (c.Local[n.id] + 1) % cnt
 	default:
-		return false, nil
+		cur := min(c.Local[n.id], cnt-1)
+		return c.rowKey(n, k, tabRow(n, cur, label(cur), cur))
 	}
-	return true, nil
+	cur := c.Local[n.id]
+	return true, c.itemEvent(n, "select", tabRow(n, cur, label(cur), cur))
 }
 
 func renderDisclosure(c *Ctx, n *node, w, h int) []string {
@@ -254,6 +338,22 @@ func renderDisclosure(c *Ctx, n *node, w, h int) []string {
 	head := arrow + " " + lipgloss.NewStyle().Bold(true).Render(cmpOr(str(n.p, "title"), str(n.p, "label")))
 	if c.Focus == n.id {
 		head = c.accent(arrow+" ") + lipgloss.NewStyle().Bold(true).Foreground(c.Theme.Accent).Render(cmpOr(str(n.p, "title"), str(n.p, "label")))
+	}
+	// The workspace's title, leading (after the arrow) and trailing (at the row's end).
+	if n.hasAnySlot("title", "leading", "trailing") {
+		trail, _ := c.slotInline(n, "trailing", w/3)
+		a := arrow + " "
+		if c.Focus == n.id {
+			a = c.accent(a)
+		}
+		title, ok := c.slotInline(n, "title", max(w-ansi.StringWidth(trail)-4, 1))
+		if !ok {
+			title = lipgloss.NewStyle().Bold(true).Render(cmpOr(str(n.p, "title"), str(n.p, "label")))
+		}
+		if lead, ok := c.slotInline(n, "leading", w/3); ok {
+			title = lead + " " + title
+		}
+		head = spread(a+title, trail, w)
 	}
 	if !open {
 		return []string{head}
@@ -286,11 +386,14 @@ func (c *Ctx) panes(n *node) []pane {
 	var out []pane
 	kids := n.el.Children
 	for i, k := range kids {
-		e, ok := c.spec.Elements[k]
+		e, sc, ok := c.lookup(k)
 		if !ok || e.Type != "SplitPane" {
 			continue
 		}
-		p := c.State.Props(e.Props)
+		if sc == nil {
+			sc = c.scope
+		}
+		p := c.props(e.Props, sc)
 		role := str(p, "role")
 		if role == "" {
 			role = defaultRole(i, len(kids))
@@ -395,6 +498,8 @@ func renderSplit(c *Ctx, n *node, w, h int) []string {
 	return side(blocks, ws, 0)
 }
 
+// renderPane draws a SplitPane: its header (the slots header, or leading, title and actions),
+// an accessory line, the tabs, the body and a footer slot at the foot.
 func renderPane(c *Ctx, n *node, w, h int) []string {
 	var out []string
 	title := str(n.p, "title")
@@ -406,14 +511,43 @@ func renderPane(c *Ctx, n *node, w, h int) []string {
 			}
 		}
 	}
-	if title != "" || len(acts) > 0 {
+	if l, ok := c.slot(n, "header", w, 2); ok {
+		out = append(out, l...)
+	} else {
 		head := " " + lipgloss.NewStyle().Bold(true).Render(title)
-		right := strings.Join(acts, " ")
-		gap := w - ansi.StringWidth(head) - ansi.StringWidth(right) - 1
-		if gap < 1 {
-			right, gap = "", w-ansi.StringWidth(head)
+		if s, ok := c.slotLine(n, "title", w/2); ok {
+			head = " " + s
 		}
-		out = append(out, head+strings.Repeat(" ", max(gap, 0))+right)
+		if s, ok := c.slotLine(n, "leading", w/4); ok {
+			head = " " + s + head
+		}
+		right := strings.Join(acts, " ")
+		if s, ok := c.slotLine(n, "actions", w/2); ok {
+			right = s
+		}
+		if title != "" || len(acts) > 0 || n.hasSlot("title") || n.hasSlot("leading") || n.hasSlot("actions") {
+			gap := w - ansi.StringWidth(head) - ansi.StringWidth(right) - 1
+			if gap < 1 {
+				right, gap = "", w-ansi.StringWidth(head)
+			}
+			out = append(out, head+strings.Repeat(" ", max(gap, 0))+right)
+		}
+	}
+	if l, ok := c.slot(n, "accessory", w-1, 1); ok {
+		for _, x := range l {
+			out = append(out, " "+x)
+		}
+	}
+	foot := len(n.el.Slots["footer"])
+	withFoot := func(lines []string) []string {
+		if foot == 0 {
+			return lines
+		}
+		for len(lines) < h-foot {
+			lines = append(lines, "")
+		}
+		f, _ := c.slot(n, "footer", w, foot)
+		return append(lines, f...)
 	}
 	tabs := strs(n.p["tabs"])
 	kids := n.el.Children
@@ -423,20 +557,20 @@ func renderPane(c *Ctx, n *node, w, h int) []string {
 		out = append(out, " "+c.tabStrip(tabs, cur, focused, w-1))
 		c.focusables = append(c.focusables, n.id)
 		pad := max(c.padCols(n.p, "padding"), 1)
-		for _, l := range c.el(kids[cur], w-2*pad, h-len(out), 1) {
+		for _, l := range c.el(kids[cur], w-2*pad, h-len(out)-foot, 1) {
 			out = append(out, strings.Repeat(" ", pad)+l)
 		}
-		return out
+		return withFoot(out)
 	}
 	if len(out) > 0 {
 		out = append(out, c.fg(c.Theme.Border).Render(strings.Repeat("─", w)))
 	}
 	pad := max(c.padCols(n.p, "padding"), 1)
-	body := c.stack(n, w-2*pad, h-len(out), 0, 1)
+	body := c.stack(n, w-2*pad, h-len(out)-foot, 0, 1)
 	for _, l := range body {
 		out = append(out, strings.Repeat(" ", pad)+l)
 	}
-	return out
+	return withFoot(out)
 }
 
 func keyPaneTabs(c *Ctx, n *node, k string) (bool, []Action) { return keyTabs(c, n, k) }

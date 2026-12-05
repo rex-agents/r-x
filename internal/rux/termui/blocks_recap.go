@@ -59,8 +59,40 @@ type recapRow struct {
 }
 
 type recapSection struct {
-	header string
-	rows   []recapRow
+	id, header string // id as recapModel.ts's: needs, today, day:YYYY-MM-DD
+	rows       []recapRow
+}
+
+// recapIcon is recapModel.ts's icon per state, for a template's $item.
+var recapIcon = map[string]string{
+	"decision": "bell", "question": "chat", "failed": "close", "stuck": "clock", "working": "bolt",
+	"starting": "refresh", "done": "check", "asleep": "moon", "archived": "tray",
+}
+
+// item is the row as an item template's $item and /event/item: recapModel.ts's RecapRow.
+func (r recapRow) item(value, subtitle string) map[string]any {
+	look := recapLook[r.state]
+	return map[string]any{"id": r.t.ID, "title": cmpOr(r.t.Title, r.t.ID), "subtitle": subtitle, "value": value,
+		"icon": recapIcon[r.state], "tone": look.tone, "state": r.state, "running": r.state == "working"}
+}
+
+// value is the row's right-hand word: its PR, else its state's label.
+func (r recapRow) value() string {
+	if r.t.PR != nil && r.t.PR.PR > 0 {
+		return fmt.Sprintf("#%d", r.t.PR.PR)
+	}
+	return recapLook[r.state].label
+}
+
+// subtitle is the row's second line: the project and the latest words (the question for a decision).
+func (r recapRow) subtitle() string {
+	snippet := r.t.Last
+	if r.state == "decision" && r.t.Decision != nil {
+		snippet = r.t.Decision.Question
+	} else if snippet == "" && r.state == "working" {
+		snippet = r.t.Step
+	}
+	return strings.Join(nonEmpty(r.t.Project, strings.Join(strings.Fields(snippet), " ")), " · ")
 }
 
 func (c *Ctx) recap(p map[string]any) []recapSection {
@@ -128,7 +160,7 @@ func (c *Ctx) recap(p map[string]any) []recapSection {
 			}
 			return needs[i].t.Updated > needs[j].t.Updated
 		})
-		out = append(out, recapSection{"Needs you", needs})
+		out = append(out, recapSection{"needs", "Needs you", needs})
 	}
 	work := func(s string) int {
 		switch s {
@@ -146,7 +178,7 @@ func (c *Ctx) recap(p map[string]any) []recapSection {
 		}
 		return td[i].t.Updated > td[j].t.Updated
 	})
-	out = append(out, recapSection{"Today", td})
+	out = append(out, recapSection{"today", "Today", td})
 	for i := 1; i < days; i++ {
 		at := now.AddDate(0, 0, -i)
 		rs := byDay[day(at)]
@@ -158,7 +190,7 @@ func (c *Ctx) recap(p map[string]any) []recapSection {
 		if i == 1 {
 			h = "Yesterday · " + h
 		}
-		out = append(out, recapSection{h, rs})
+		out = append(out, recapSection{"day:" + day(at), h, rs})
 	}
 	return out
 }
@@ -184,16 +216,22 @@ func (c *Ctx) recapLines(n *node, w int) ([]string, []string) {
 		if si > 0 {
 			lines, ids = append(lines, ""), append(ids, "")
 		}
-		lines, ids = append(lines, c.fg(c.Theme.Muted).Bold(true).Render(strings.ToUpper(s.header))), append(ids, "")
+		// The workspace's group template draws the section's header (its $item as recap.tsx's).
+		if l, ok := c.template(n, "group", map[string]any{"id": s.id, "header": s.header, "total": float64(len(s.rows)), "more": 0.0}, si, w, 1); ok {
+			lines, ids = append(lines, l...), append(ids, make([]string, len(l))...)
+		} else {
+			lines, ids = append(lines, c.fg(c.Theme.Muted).Bold(true).Render(strings.ToUpper(s.header))), append(ids, "")
+		}
 		if len(s.rows) == 0 {
-			lines, ids = append(lines, c.muted("  Nothing yet today.")), append(ids, "")
+			if l, ok := c.slot(n, "empty", w, 2); ok {
+				lines, ids = append(lines, l...), append(ids, make([]string, len(l))...)
+			} else {
+				lines, ids = append(lines, c.muted("  Nothing yet today.")), append(ids, "")
+			}
 		}
 		for _, r := range s.rows {
 			look := recapLook[r.state]
-			value := look.label
-			if r.t.PR != nil && r.t.PR.PR > 0 {
-				value = fmt.Sprintf("#%d", r.t.PR.PR)
-			}
+			value := r.value()
 			mark, st := "  ", lipgloss.NewStyle()
 			switch {
 			case focused && idx == cur:
@@ -201,16 +239,25 @@ func (c *Ctx) recapLines(n *node, w int) ([]string, []string) {
 			case r.t.ID == sel:
 				mark, st = c.accent("▌ "), st.Bold(true)
 			}
+			sub := r.subtitle()
+			// An item template draws the row (up to its two lines) after the cursor's mark.
+			if l, ok := c.template(n, "item", r.item(value, sub), idx, max(w-2, 1), 2); ok {
+				if len(l) == 0 {
+					l = []string{""}
+				}
+				for i, x := range l {
+					m := mark
+					if i > 0 {
+						m = "  "
+					}
+					lines, ids = append(lines, m+x), append(ids, r.t.ID)
+				}
+				idx++
+				continue
+			}
 			right := c.fg(c.Theme.Tone(look.tone)).Render(value)
 			head := mark + c.fg(c.Theme.Tone(look.tone)).Render(look.glyph+" ") + st.Render(ansi.Truncate(cmpOr(r.t.Title, r.t.ID), max(w-8-ansi.StringWidth(value), 4), "…"))
 			lines, ids = append(lines, spread(head, right, w)), append(ids, r.t.ID)
-			snippet := r.t.Last
-			if r.state == "decision" && r.t.Decision != nil {
-				snippet = r.t.Decision.Question
-			} else if snippet == "" && r.state == "working" {
-				snippet = r.t.Step
-			}
-			sub := strings.Join(nonEmpty(r.t.Project, strings.Join(strings.Fields(snippet), " ")), " · ")
 			lines, ids = append(lines, "    "+c.muted(ansi.Truncate(sub, max(w-4, 1), "…"))), append(ids, r.t.ID)
 			idx++
 		}
@@ -245,15 +292,24 @@ func renderRecap(c *Ctx, n *node, w, h int) []string {
 	return lines
 }
 
-func keyRecap(c *Ctx, n *node, k string) (bool, []Action) {
-	var order []string
+func keyRecap(c *Ctx, n *node, k string) (used bool, acts []Action) {
+	var order []recapRow
 	for _, s := range c.recap(n.p) {
-		for _, r := range s.rows {
-			order = append(order, r.t.ID)
-		}
+		order = append(order, s.rows...)
 	}
 	if len(order) == 0 {
 		return false, nil
+	}
+	item := func(i int) map[string]any { r := order[i]; return r.item(r.value(), r.subtitle()) }
+	prev := min(c.Local[n.id], len(order)-1)
+	// The cursor is the terminal's pointer: the row it lands on gets itemHoverStart.
+	defer func() {
+		if now := min(c.Local[n.id], len(order)-1); now != prev {
+			acts = append(acts, c.itemMoved(n, item(prev), item(now))...)
+		}
+	}()
+	if k == "m" || k == "shift+f10" {
+		return c.itemKey(n, k, item(prev))
 	}
 	cur, ok, enter := listKey(c.Local[n.id], len(order), k)
 	c.Local[n.id] = cur
@@ -262,7 +318,9 @@ func keyRecap(c *Ctx, n *node, k string) (bool, []Action) {
 			c.Local[n.split+":stack"] = 1
 			c.Focus = n.panel + "/"
 		}
-		return true, []Action{{Name: "selectThread", Params: map[string]any{"threadId": order[cur]}}}
+		_, more := c.itemKey(n, k, item(cur))
+		more = append(c.itemEvent(n, "select", item(cur)), more...)
+		return true, append([]Action{{Name: "selectThread", Params: map[string]any{"threadId": order[cur].t.ID}}}, more...)
 	}
 	return ok, nil
 }

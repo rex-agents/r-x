@@ -21,9 +21,68 @@ func fmtNum(f float64) string { return wsspec.FmtNum(f) }
 
 // specElement is one element of a panel's json-render spec, as the checks need it.
 type specElement struct {
-	Type     string          `json:"type"`
-	Props    json.RawMessage `json:"props"`
-	Children []string        `json:"children"`
+	Type     string              `json:"type"`
+	Props    json.RawMessage     `json:"props"`
+	Children []string            `json:"children"`
+	Slots    map[string][]string `json:"slots"`
+}
+
+// kids are an element's children and its slots' elements: everything it draws (parent maps).
+func (e specElement) kids() []string {
+	return wsspec.Element{Children: e.Children, Slots: e.Slots}.Kids()
+}
+
+// ---- Block structure checks, one registration per catalog group ----
+//
+// Each group's checks live in its own next_validate_<group>.go and register themselves from an
+// init func, so groups can be added without editing a shared file:
+//
+//	func init() {
+//		registerBlockCheck("nav", func(s blockScope) []string { return checkNavBlocks(s.Where, s.Elements) })
+//	}
+//
+// checkPanel runs every registered check on every spec it checks (panels, route scenes and
+// backdrops, overlays), in registration order: next_validate.go's own first, then the group files
+// in file-name order.
+
+// blockScope is what a structure check sees: one spec, where it is, and which device design it
+// belongs to.
+type blockScope struct {
+	Where    string                 // the message prefix, e.g. "Team/threads" or "Team › /t/:thread › scene"
+	Root     string                 // the spec's root element key
+	Elements map[string]specElement // the spec's elements by key
+	Device   string                 // the adapt design: "" for the base panels, else phone, tablet, desktop, tv or terminal
+}
+
+type blockCheck struct {
+	name  string
+	check func(blockScope) []string
+}
+
+var blockChecks []blockCheck
+
+// registerBlockCheck adds a group's structure check. name is the group ("tv", "nav"); a name
+// registered twice panics, so two files can't silently claim one group.
+func registerBlockCheck(name string, check func(blockScope) []string) {
+	for _, c := range blockChecks {
+		if c.name == name {
+			panic("rux: block check " + name + " registered twice")
+		}
+	}
+	blockChecks = append(blockChecks, blockCheck{name, check})
+}
+
+// runBlockChecks runs every registered structure check on one spec.
+func runBlockChecks(s blockScope) []string {
+	var probs []string
+	for _, c := range blockChecks {
+		probs = append(probs, c.check(s)...)
+	}
+	return probs
+}
+
+func init() {
+	registerBlockCheck("splitview", func(s blockScope) []string { return checkSplitViews(s.Where, s.Elements) })
 }
 
 // checkElementProps validates one element's props against its block's schema.
@@ -74,7 +133,7 @@ func checkSplitViews(where string, els map[string]specElement) []string {
 	}
 	parent := map[string]string{}
 	for _, k := range keys {
-		for _, c := range els[k].Children {
+		for _, c := range els[k].kids() {
 			parent[c] = k
 		}
 	}

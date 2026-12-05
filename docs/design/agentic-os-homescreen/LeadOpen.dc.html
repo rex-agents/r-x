@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lead agent corner popup</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#8EA2FF}a:hover{color:#B8C4FF}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; background: #F4F4F6; font-family: 'Geist', system-ui, sans-serif; color: #18181B">
+<dc-import name="Lead" mode="corner" here="Code" here-glyph="CD" start-peek="{{ true }}" hint-size="0px,0px"></dc-import>
+<div style="flex: 1; display: flex; align-items: flex-end; justify-content: center; padding: 40px">
+<p style="margin: 0; font-size: 14px; color: #63636B">Nothing lives in the corner: a soft light leak brightens as your pointer gets close. Push into the very corner to open your agent. ⌘K opens the full palette.</p>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-// Package tuinext is rux tui-next: the authority's /next workspaces drawn in the terminal with
+// Package tuinext is rux's terminal UI (bare rux): the authority's /next workspaces drawn in the terminal with
 // terminal components (internal/rux/termui), live as they change, with a design chat (ctrl+e)
 // that asks the composer to change them through the server's design conversation
 // (internal/rux/next_design.go). It's a client of the authority's HTTP API, like bare rux.
@@ -34,6 +34,8 @@ type Options struct {
 	Workspace string // open only this workspace, as an app of its own
 	File      string // run the workspace document in this file instead of the authority's
 	Paint     bool   // fill the theme's background instead of keeping the terminal's
+	Route     string // open the workspace at this route ("/t/97/files"; routes.go)
+	Void      bool   // open on the void (bare rux): the lead's home, not a workspace
 }
 
 // Run opens the TUI on the authority at url.
@@ -58,6 +60,7 @@ type API interface {
 	ThreadEvents(id string, min int) ([]authtui.StoredEvent, error)
 	Send(id, text string) error
 	GetJSON(path string, out any) error
+	Call(method, path string, body map[string]any) error // the "api" action's writes (sources.go)
 	StartLead(text string) (string, error)
 	CreateThread(r authtui.CreateReq) (string, error)
 	Decide(task, id, option string, decline bool) (authapi.DecisionOutcome, error)
@@ -73,14 +76,15 @@ type chatState struct {
 
 // Model is the TUI's state.
 type Model struct {
-	api      API
-	ctx      *termui.Ctx
-	w, h     int
-	termDark bool
+	lastFocus string // the element that had focus, for hoverStart/hoverEnd (termui/gestures.go)
+	api       API
+	ctx       *termui.Ctx
+	w, h      int
+	termDark  bool
 
 	doc      wsspec.Doc
-	only     string // the one workspace shown (rux tui-next NAME)
-	file     string // the workspace file (rux tui-next --file)
+	only     string // the one workspace shown (rux ws NAME)
+	file     string // the workspace file (rux tui --file)
 	fileMod  time.Time
 	local    bool // showing the built-in defaults: the authority has no workspace yet
 	rev      int
@@ -114,6 +118,15 @@ type Model struct {
 	convID   string
 	sending  bool
 	panelErr string
+
+	// Routes (routes.go): each workspace's route and open overlays, by name; the route to start at.
+	routes     map[string]*routeNav
+	startRoute string
+
+	// Data sources (sources.go): reads by URL, and an api write waiting to be confirmed.
+	src        map[string]*fetched
+	confirmKey string
+	confirmAt  time.Time
 }
 
 // New makes the model.
@@ -128,9 +141,13 @@ func New(api API, o Options) *Model {
 	ta.SetHeight(3)
 	ta.CharLimit = 4000
 	m := &Model{api: api, chats: map[string]*chatState{}, want: map[string]bool{}, shown: map[string]bool{}, briefed: map[string]bool{}, input: ta, termDark: true, doc: termui.Default(), local: true}
-	m.only, m.file = strings.TrimSpace(o.Workspace), o.File
+	m.only, m.file, m.startRoute = strings.TrimSpace(o.Workspace), o.File, o.Route
 	m.ctx = termui.NewCtx(dataAdapter{m}, g)
 	m.ctx.Zones, m.ctx.Paint = true, o.Paint
+	g.ExpandLegacy(&m.doc) // the built-in defaults name blocks that are presets now
+	if o.Void {
+		startHome(m)
+	}
 	// Agents' replies draw /next specs inline, as widgets in the conversation.
 	transcript.InlineSpec = func(spec string, w int) (string, bool) {
 		if !termui.TakesInline([]byte(spec)) {
@@ -218,10 +235,10 @@ func (m *Model) fetchDesign() tea.Cmd {
 
 // Init starts the polls.
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(m.fetchDoc(), m.fetchData(), tick("ws", 2*time.Second), tick("data", 3*time.Second), tick("chat", 1500*time.Millisecond), tick("insights", 500*time.Millisecond), m.initHooks(), m.checkAuthority())
+	return tea.Batch(m.fetchDoc(), m.fetchData(), tick("ws", 2*time.Second), tick("data", 3*time.Second), tick("chat", 1500*time.Millisecond), tick("insights", 500*time.Millisecond), tick("sources", time.Second), m.initHooks(), m.checkAuthority())
 }
 
-// checkAuthority warns when the authority is older than tui-next (it has no design chat).
+// checkAuthority warns when the authority is older than this terminal UI (it has no design chat).
 func (m *Model) checkAuthority() tea.Cmd {
 	if m.file != "" {
 		return nil
@@ -319,6 +336,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "insights":
 			m.insightN++
 			return m, tea.Batch(m.fetchInsights(m.insightN%6 == 1 || m.metrics == nil), tick("insights", 5*time.Second))
+		case "sources": // the workspace's data sources (sources.go)
+			return m, tea.Batch(m.pollSources(nil), tick("sources", time.Second))
 		case "design":
 			if m.convID != "" && m.conv.Status != "idle" {
 				return m, tea.Batch(m.fetchDesign(), tick("design", 1200*time.Millisecond))
@@ -346,6 +365,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.doc, m.fileMod = msg.doc, msg.mod
+		m.ctx.Guide.ExpandLegacy(&m.doc) // legacy blocks (Fleet, Pulse…) are presets now
 		m.selectActive(m.workspace().Name)
 		return m, nil
 	case wsMsg:
@@ -443,6 +463,7 @@ func (m *Model) applyState(st authtui.WorkspaceState) {
 		return
 	}
 	name := m.workspace().Name
+	m.ctx.Guide.ExpandLegacy(&d) // legacy blocks (Fleet, Pulse, AgentMap…) are presets now
 	m.doc, m.local = d, false
 	m.selectActive(name)
 	if st.Entry != nil && st.Entry.By != "you" {
@@ -481,6 +502,7 @@ func (m *Model) chat(id string) *chatState {
 	cs := m.chats[id]
 	if cs == nil {
 		cs = &chatState{view: chatview.New(), dirty: true}
+		cs.view.Tr.Threads = func() []authapi.ThreadSummary { return m.threads } // an Agents roster's rows
 		for _, t := range m.threads {
 			if t.ID == id {
 				cs.status = t.Status
@@ -522,14 +544,12 @@ func (m *Model) key(k tea.KeyMsg) tea.Cmd {
 	if m.panel && m.input.Focused() {
 		return m.panelKey(k)
 	}
-	if n, ok := strings.CutPrefix(s, "alt+"); ok && len(n) == 1 && n[0] >= '1' && n[0] <= '9' {
-		return m.switchTo(int(n[0] - '1')) // alt+1-9 switch workspaces even while typing
+	if cmd, ok := m.routeKey(s); ok { // routes.go: esc closes an overlay, backspace goes back, ctrl+g
+		return cmd
 	}
 	typing := m.ctx.Typing()
 	if !typing {
-		switch s {
-		case "q":
-			return tea.Quit
+		switch s { // only ctrl+c quits (above): q and esc never close the app
 		case "ctrl+z", "u":
 			return m.move("undo")
 		case "ctrl+y", "U":
@@ -540,8 +560,6 @@ func (m *Model) key(k tea.KeyMsg) tea.Cmd {
 		case "]":
 			m.ctx.CycleTabs(1)
 			return nil
-		case "1", "2", "3", "4", "5", "6", "7", "8", "9":
-			return m.switchTo(int(s[0] - '1'))
 		}
 	}
 	switch s {
@@ -577,6 +595,13 @@ func (m *Model) key(k tea.KeyMsg) tea.Cmd {
 		}
 		if m.panel {
 			m.panel = false
+			return nil
+		}
+		// Nothing else wants it: back to the void, where its chat and the palette (ctrl+k) go
+		// to another workspace. Not in a one-workspace app (rux ws NAME) or a file's.
+		if m.only == "" && m.file == "" {
+			homeOf(m).show = showVoid
+			m.ctx.Focus = ""
 		}
 		return nil
 	}
@@ -608,6 +633,11 @@ func (m *Model) switchTo(i int) tea.Cmd {
 func (m *Model) syncFocus() tea.Cmd {
 	m.render() // focus can land on elements the frame only now shows
 	m.ctx.SettleFocus()
+	var gestures tea.Cmd
+	if m.ctx.Focus != m.lastFocus {
+		gestures = m.actions(m.ctx.FocusEvents(m.lastFocus)) // hoverStart, focus … (termui/gestures.go)
+		m.lastFocus = m.ctx.Focus
+	}
 	id := m.ctx.ChatThread()
 	var cmd tea.Cmd
 	for tid, cs := range m.chats {
@@ -617,7 +647,7 @@ func (m *Model) syncFocus() tea.Cmd {
 			cs.view.Blur()
 		}
 	}
-	return cmd
+	return tea.Batch(cmd, gestures)
 }
 
 func (m *Model) chatAction(id string, a chatview.Action) tea.Cmd {
@@ -651,8 +681,8 @@ func (m *Model) chatAction(id string, a chatview.Action) tea.Cmd {
 			return tea.Batch(m.fetchEvents(tid), func() tea.Msg { return flashMsg("opened " + a.Text) })
 		}
 		return func() tea.Msg { return flashMsg("open " + a.Text + " in the web app") }
-	case chatview.Quit:
-		return tea.Quit
+	case chatview.Quit: // ctrl+d or /quit in a chat: only ctrl+c closes the TUI
+		return func() tea.Msg { return flashMsg("ctrl+c quits") }
 	case chatview.Back:
 		m.ctx.Blur()
 		return m.syncFocus()
@@ -741,8 +771,13 @@ func (m *Model) decide(task string, d *authapi.Decision, n int) tea.Cmd {
 	if !decline {
 		opt = d.Options[n-1].ID
 	}
+	return m.answer(task, d.ID, opt, decline)
+}
+
+// answer posts the answer to decision id of task: an option, or a decline.
+func (m *Model) answer(task, id, opt string, decline bool) tea.Cmd {
 	return func() tea.Msg {
-		out, err := m.api.Decide(task, d.ID, opt, decline)
+		out, err := m.api.Decide(task, id, opt, decline)
 		if err != nil {
 			return flashMsg("not answered: " + errText(err))
 		}
@@ -785,6 +820,8 @@ func (m *Model) actions(acts []termui.Action) tea.Cmd {
 	var cmds []tea.Cmd
 	for _, a := range acts {
 		switch a.Name {
+		case "api", "refresh": // sources.go
+			cmds = append(cmds, m.dataAction(a))
 		case "selectThread":
 			if id, _ := a.Params["threadId"].(string); id != "" {
 				cmds = append(cmds, m.fetchEvents(id))
@@ -807,6 +844,14 @@ func (m *Model) actions(acts []termui.Action) tea.Cmd {
 				}
 				return sessionMsg{key, id}
 			})
+		case "answerDecision": // a Decision block's 1-9 / 0 (termui/signals.go)
+			thread, _ := a.Params["thread"].(string)
+			id, _ := a.Params["id"].(string)
+			option, _ := a.Params["option"].(string)
+			decline, _ := a.Params["decline"].(bool)
+			if thread != "" && id != "" {
+				cmds = append(cmds, m.answer(thread, id, option, decline))
+			}
 		case "restoreVersion":
 			v := int(uispec.Num(a.Params["v"], 0))
 			if v > 0 && m.file == "" {
@@ -857,6 +902,10 @@ func (m *Model) actions(acts []termui.Action) tea.Cmd {
 				w.Panels[id] = wsspec.Panel{Title: cmpOr(title, block), Spec: wsspec.Spec{Root: "b", Elements: map[string]wsspec.Element{"b": {Type: block, Props: props}}}}
 				w.Layout = wsspec.Layout{Split: "row", Sizes: []float64{70, 30}, Children: []wsspec.Layout{w.Layout, {Panel: id}}}
 			}))
+		default:
+			if cmd, ok := m.routeAction(a); ok { // routes.go: navigate, openOverlay, closeOverlay
+				cmds = append(cmds, cmd)
+			}
 		}
 	}
 	return tea.Batch(cmds...)
@@ -900,6 +949,15 @@ type dataAdapter struct{ m *Model }
 func (d dataAdapter) Threads() []authapi.ThreadSummary { return d.m.threads }
 func (d dataAdapter) Projects() []termui.Project       { return d.m.projects }
 func (d dataAdapter) Now() time.Time                   { return time.Now() }
+
+// Read answers a data source's read from what sources.go fetched (termui.Reader).
+func (d dataAdapter) Read(url string) (any, bool, string, time.Time) {
+	f := d.m.src[url]
+	if f == nil {
+		return nil, false, "", time.Time{}
+	}
+	return f.data, f.loaded, f.err, f.at
+}
 
 func (d dataAdapter) Overview() *termui.Overview { d.m.want["overview"] = true; return d.m.overview }
 func (d dataAdapter) Metrics() *termui.Metrics   { d.m.want["metrics"] = true; return d.m.metrics }
@@ -949,13 +1007,16 @@ func (m *Model) render() []string {
 	if bw < 10 || bh < 3 {
 		return nil
 	}
-	return m.ctx.Workspace(m.doc.Theme, m.workspace(), bw, bh, m.termDark)
+	return m.drawWorkspace(bw, bh) // routes.go
 }
 
 // View draws the frame.
 func (m *Model) View() string {
 	if m.w == 0 {
 		return ""
+	}
+	if out, ok := homeView(m); ok {
+		return systemView(m, out) // system.go: the palette, the keys, toasts
 	}
 	body := m.render()
 	m.ctx.SettleFocus()
@@ -975,28 +1036,16 @@ func (m *Model) View() string {
 	if m.ctx.Paint {
 		out = m.ctx.PaintLines(out, m.w)
 	}
-	return zone.Scan(strings.Join(out, "\n"))
+	return zone.Scan(systemView(m, strings.Join(out, "\n")))
 }
 
 func (m *Model) topBar() string {
 	t := m.ctx.Theme
 	brand := lipgloss.NewStyle().Bold(true).Foreground(t.Accent).Render(" rux ") + lipgloss.NewStyle().Foreground(t.Muted).Render("next ")
+	// Only the workspace on screen: no tabs. Others are a palette (ctrl+k) or the void (esc) away.
 	var tabs []string
-	for i, w := range m.doc.Workspaces {
-		if m.only != "" {
-			if !strings.EqualFold(w.Name, m.only) {
-				continue
-			}
-			tabs = append(tabs, lipgloss.NewStyle().Bold(true).Render(" "+w.Name+" "))
-			continue
-		}
-		label := fmt.Sprintf(" %d %s ", i+1, w.Name)
-		if i == m.active {
-			label = lipgloss.NewStyle().Bold(true).Foreground(t.AccentText).Background(t.Accent).Render(label)
-		} else {
-			label = lipgloss.NewStyle().Foreground(t.Muted).Render(label)
-		}
-		tabs = append(tabs, zone.Mark("w:"+strconv.Itoa(i), label))
+	if w := m.workspace(); w.Name != "" {
+		tabs = append(tabs, lipgloss.NewStyle().Bold(true).Render(" "+w.Name+m.routeLabel(w)+" "))
 	}
 	right := "built-in workspace"
 	if m.file != "" {
@@ -1019,9 +1068,11 @@ func (m *Model) statusLine() string {
 	if m.flash != "" && time.Since(m.flashAt) < 6*time.Second {
 		return fitW(" "+lipgloss.NewStyle().Foreground(t.Accent).Render(m.flash), m.w)
 	}
-	hints := []string{"tab focus", "[ ] tabs"}
-	if m.only == "" && len(m.doc.Workspaces) > 1 {
-		hints = append(hints, "1-9 workspaces")
+	hints := append([]string{"tab focus", "[ ] tabs"}, m.routeHints()...)
+	if m.only == "" && m.file == "" {
+		hints = append(hints, "esc the void", "ctrl+k palette")
+	} else {
+		hints = append(hints, "ctrl+k palette")
 	}
 	if m.canUndo {
 		hints = append(hints, "ctrl+z undo")
@@ -1029,7 +1080,7 @@ func (m *Model) statusLine() string {
 	if m.canRedo {
 		hints = append(hints, "ctrl+y redo")
 	}
-	hints = append(hints, "q quit")
+	hints = append(hints, "ctrl+c quit")
 	if m.ctx.Typing() {
 		hints = []string{"enter send", "tab next", "esc back"}
 	}

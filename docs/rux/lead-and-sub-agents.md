@@ -7,8 +7,8 @@ sidebar:
 
 `rux agent` is a conversation, in your terminal, with one of your [authority](authority.md)'s agents: its
 **lead**, a project's **manager**, a thread, or a thread's sub-agent. The agents themselves run on the
-authority, as threads; `rux agent` is a client of the authority's API, like the [authority TUI](authority-tui.md)
-and the web app, and draws the conversation the way the authority TUI does.
+authority, as threads; `rux agent` is a client of the authority's API, like the [terminal UI](tui-next.md)
+and the web app.
 
 ## Who you talk to
 
@@ -28,7 +28,7 @@ sub-agent ids. A name that matches several things lists them, so you can use an 
 opens the same conversation (see [`rux thread`](threads-cli.md)).
 
 `rux agent` starts the local authority first if it isn't running (`RUX_AUTHORITY_URL` attaches to another). If
-the lead or the manager doesn't exist yet, the conversation opens empty, with the authority's mascot, and
+the lead or the manager doesn't exist yet, the conversation opens empty, with a welcome, and
 your first message starts it (`POST /api/lead`, `POST /api/projects/{id}/manager`). The lead starts a fresh session every local day; earlier days' sessions stay, read-only (see [the daily view](daily-view.md)).) Either way the lead and
 managers start workers for the work: threads of their own in the project, in guests the authority places,
 never their sub-agents (see [projects and managers](projects-and-managers.md)).
@@ -61,7 +61,7 @@ never their sub-agents (see [projects and managers](projects-and-managers.md)).
 - **Sub-agents** an engine starts inside its own turn (Claude Code's Task tool, say) show in the transcript,
   folded under the step that started them; `rux agent THREAD/SUB` opens one, read-only.
 - **The prompt**, in the composer every chat in rux uses (the web app's composer card, in text): who it's for and where the agent runs on the top border, and on the bottom one its harness · model · effort and the send key. A read-only conversation (a sub-agent, an earlier day's lead) keeps the box, locked, saying why.
-- An empty lead or manager shows the welcome: the authority's mascot, its name and what talking here does.
+- An empty lead or manager shows the welcome: the authority's name and what talking here does.
 
 ### Keys
 
@@ -78,17 +78,14 @@ never their sub-agents (see [projects and managers](projects-and-managers.md)).
 
 Commands typed in the prompt: `/quit` (`/exit`, `/q`), `/interrupt` (`/stop`), `/expand`, `/help`, and `/attach PATH…` and `/detach [N]` for [files to go with the message](screenshots-and-files.md#attaching-files-to-a-message). Pasting or dropping a file's path attaches it too.
 
-Quitting leaves everything running: the threads are the authority's, and `rux agent` (or the authority TUI,
+Quitting leaves everything running: the threads are the authority's, and `rux agent` (or the terminal UI,
 or the web app) picks them up again.
 
-## The same view in the authority TUI
+## Elsewhere
 
-The authority TUI's conversation (bare `rux`: `enter` on a thread, a manager or the lead, docked beside the
-list on a wide terminal or full screen) is the same view, from the same package (`internal/rux/chatview`),
-fed by the same events. There, `tab` goes back to the nav view. A task's conversation adds the AGENTS block
-above the transcript (see [the authority TUI](authority-tui.md)); `rux agent` on a task shows the orchestrator's
-conversation without it.
-`rux --simple` is the authority TUI without any conversation: `enter` opens the agent with `rux agent` in a Rex pane or a new terminal window ([rux --simple](authority-tui.md#rux---simple)). `rux agent REF --native` opens the agent in its own harness, and `--pane` in a Rex pane ([rux in Rex](rex.md)).
+The terminal UI's and the web app's agent sessions (the AgentSession and LeadChat blocks) are the same
+conversations, from the same events. `rux agent REF --native` opens the agent in its own harness, and
+`--pane` in a Rex pane ([rux in Rex](rex.md)).
 
 ## Tasks and their agents
 
@@ -125,24 +122,18 @@ Each agent has:
   limit of its own, for all its agents together (see [spend and budgets](spend.md));
 - its **result**, once it calls `report_result` ([results](#results)).
 
-You can talk to any agent directly: in the web app pick it in the composer's **to** list or start the
-message with `@name`; in the TUI type `@name …`, or open the agent and type. Your message goes to that
+You can talk to any agent directly: in `rux agent` on the task, type `@name …`, or open the agent
+(`rux agent TASK/NAME`) and type. Your message goes to that
 agent as a normal turn, and a copy lands in the orchestrator's transcript as a note (not as a turn of its
 own), so it knows what you asked for the next time it wakes. The orchestrator's own `send_message` to an
 agent works as before.
 
 Where you see a task:
 
-- **The web app** (`#/t/TASK`): the task's total spend against its limit, the roster of agent cards (name,
-  role, engine · model, account, workspace, state or summary, the first few fields it reported, estimated
-  cost and tokens, budget bar, elapsed), the conversation with each [round](#rounds) of agents inline
-  where it started, and a composer that replies to the parent thread. Use `@name` for a direct message or open the agent chat. **Stop all** is in the Agents section of thread details. `enter` on
-  a card, or `open NAME ›`, drills into one agent (`#/t/TASK/a/NAME`): its transcript, a side panel with its
-  engine, workspace, spend and result, and a composer that messages it; `[` `]` move between agents and
-  `esc` goes back to the task. On a phone the roster folds into one line per agent.
-- **The authority TUI**: a task is one row of the list with its agents nested under it, and its
-  conversation has the AGENTS block, with a `ROUND n` line over each round's agents (how many work or
-  reported, and its cost) and each agent's result after its name (see [the authority TUI](authority-tui.md)).
+- **`rux agent TASK`**: the orchestrator's conversation, with `@name` to message one agent; `rux agent
+  TASK/NAME` opens one agent's.
+- **The web app and the terminal UI**: their thread blocks (ThreadList, Chat, ThreadInfo) show a task
+  like any thread, and its agents are threads of their own.
 - **The pack**: `ThreadSummary.agents` in `/api/pack` (each with its `round`), and an `agent.status` event
   on the pack's stream whenever an agent's state changes.
 
@@ -278,8 +269,7 @@ what you chose and what happened. A new question replaces one waiting.
 #### Who can answer
 
 Only you, through the app's authenticated API on the authority's own listener (`POST
-/api/threads/{id}/decision` with `{id, option}` or `{id, decline: true}`), which friends a thread is shared
-with and the guests can't reach. A decision is:
+/api/threads/{id}/decision` with `{id, option}` or `{id, decline: true}`), which the guests can't reach. A decision is:
 
 - **owner-only and single-use**: answering, declining or a refused action uses it up; a wrong id or an
   option it doesn't have is refused without using it; it expires after a day;

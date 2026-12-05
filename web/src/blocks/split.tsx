@@ -1,9 +1,11 @@
 // The SplitView catalog blocks: the design system's SplitView wired to the workspace (sizes and
 // collapsed panes save into it per workspace, panel and id, so they sync and undo like any layout
-// change) and to json-render actions (header buttons and menus run action bindings).
+// change) and to json-render actions (header buttons and menus run action bindings). A pane's
+// header, leading, title, actions, accessory and footer slots replace those regions.
 
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useActions } from "@json-render/react";
+import { useSlot } from "../render/slots";
 import { SplitPane, SplitView, type PaneAction } from "../ds/splitview";
 import { splitKey, type PaneRole, type SplitSaved } from "../ds/splitModel";
 import { saveSplit, uiState, useApp } from "../app/store";
@@ -48,9 +50,13 @@ export function SplitPaneBlock({ role, title, actions, tabs, collapsible, collap
     })),
   })), [actions, execute]);
   const u = <T,>(v: T | null | undefined) => (v === null ? undefined : v);
+  const parts = {
+    header: useSlot("header"), leading: useSlot("leading"), title: useSlot("title"),
+    actions: useSlot("actions"), accessory: useSlot("accessory"), footer: useSlot("footer"),
+  };
   return (
     <SplitPane role={u(role)} title={u(title)} actions={acts} tabs={u(tabs)} collapsible={u(collapsible)} collapsed={u(collapsed)}
-      width={u(width)} minWidth={u(minWidth)} maxWidth={u(maxWidth)} padding={u(padding)}>
+      width={u(width)} minWidth={u(minWidth)} maxWidth={u(maxWidth)} padding={u(padding)} parts={parts}>
       {children}
     </SplitPane>
   );

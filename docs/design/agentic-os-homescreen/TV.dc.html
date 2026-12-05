@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Living Room workspace, TV</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=Geist+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#8EA2FF}a:hover{color:#B8C4FF}
+button{font:inherit;cursor:pointer}
+button:focus{outline:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes glow{0%,100%{opacity:.8}50%{opacity:1}}
+@keyframes pingAmber{0%{box-shadow:0 0 0 0 rgba(245,185,74,.6)}100%{box-shadow:0 0 0 10px rgba(245,185,74,0)}}
+@keyframes orbit{to{transform:rotate(360deg)}}
+.spin{animation:spin 1.6s linear infinite}
+.glow{animation:glow 3.6s ease-in-out infinite}
+.pingAmber{animation:pingAmber 1.4s ease-out infinite}
+.orbit{animation:orbit 180s linear infinite}
+.arc{-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px))}
+@media (prefers-reduced-motion: reduce){.spin,.glow,.pingAmber,.orbit{animation:none!important}}
+</style>
+</helmet>
+<div style="position: relative; width: 1920px; height: 1080px; overflow: hidden; background: {{k.bg}}; color: {{k.fg}}; font-family: 'Inter', system-ui, sans-serif">
+<div aria-hidden="true" style="position: absolute; inset: 0; pointer-events: none">
+<div style="position: absolute; right: -260px; top: -380px; width: 1300px; height: 1300px; border-radius: 50%; background: {{hero.halo}}"></div>
+<div class="orbit" style="position: absolute; right: -60px; top: -200px; width: 900px; height: 900px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid {{k.line}}">
+<span style="position: absolute; left: 50%; top: -5px; width: 10px; height: 10px; margin-left: -5px; border-radius: 5px; background: {{k.agent}}; box-shadow: 0 0 16px rgba(62,224,160,0.7)"></span>
+</div>
+<div style="position: absolute; right: 120px; top: -20px; width: 540px; height: 540px; box-sizing: border-box; border-radius: 50%; border: 1.5px dashed {{k.line}}"></div>
+<div style="position: absolute; left: 0; right: 0; bottom: 0; height: 620px; background: linear-gradient(to top, {{k.bg}} 40%, transparent)"></div>
+</div>
+
+<header style="position: absolute; left: 90px; right: 90px; top: 50px; display: flex; align-items: center; justify-content: space-between">
+<div style="display: flex; align-items: center; gap: 14px; font-size: 26px; font-weight: 600; color: {{k.muted}}">
+<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="3.5"></circle></svg>
+Living Room
+<span style="font-family: 'Geist Mono', monospace; font-size: 18px; font-weight: 400">· on jarvis</span>
+</div>
+<nav aria-label="Sections" style="display: flex; gap: 6px; padding: 8px; border-radius: 999px; background: {{k.glass}}; -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px)">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="4">
+<button onFocus="{{t.focus}}" onMouseEnter="{{t.focus}}" style="height: 64px; padding: 0 34px; border: 0; border-radius: 32px; background: {{t.bg}}; color: {{t.fg}}; font-size: 26px; font-weight: 600; transform: {{t.transform}}; transition: transform 160ms ease, background 160ms ease">{{t.name}}</button>
+</sc-for>
+</nav>
+<dc-import name="Lead" mode="tv" here="Living Room" here-glyph="LR" hint-size="420px,76px"></dc-import>
+</header>
+
+<section aria-label="Focused item" style="position: absolute; left: 90px; top: 180px; width: 1060px; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; align-items: center; gap: 14px; font-size: 24px; color: {{k.muted}}">
+<span style="width: 40px; height: 40px; box-sizing: border-box; border-radius: 12px; border: 2px solid {{k.agentRing}}; color: {{k.agent}}; font-family: 'Geist Mono', monospace; font-size: 15px; font-weight: 500; display: flex; align-items: center; justify-content: center">{{hero.glyph}}</span>
+<span style="font-family: 'Geist Mono', monospace">{{hero.eyebrow}}</span>
+</div>
+<h1 style="margin: 0; font-size: 84px; font-weight: 800; letter-spacing: -0.03em; line-height: 1">{{hero.title}}</h1>
+<div style="display: flex; align-items: center; gap: 14px; font-size: 28px; font-weight: 500">
+<sc-if value="{{hero.isRunning}}" hint-placeholder-val="{{ true }}"><span style="position: relative; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center"><span class="arc spin" style="position: absolute; inset: 0; border-radius: 13px; background: conic-gradient(from 0deg, transparent 0deg, transparent 200deg, {{k.agent}} 360deg)"></span><span style="width: 10px; height: 10px; border-radius: 5px; background: {{k.agent}}"></span></span></sc-if>
+<sc-if value="{{hero.isNeeds}}" hint-placeholder-val="{{ false }}"><span class="pingAmber" style="width: 16px; height: 16px; border-radius: 8px; background: {{k.amber}}"></span></sc-if>
+<sc-if value="{{hero.isReview}}" hint-placeholder-val="{{ false }}"><span style="width: 16px; height: 16px; box-sizing: border-box; border-radius: 8px; border: 2.5px solid {{k.agent}}"></span></sc-if>
+<sc-if value="{{hero.isProject}}" hint-placeholder-val="{{ false }}"><span style="width: 16px; height: 16px; box-sizing: border-box; border-radius: 5px; border: 2.5px solid {{k.agent}}"></span></sc-if>
+<span style="color: {{hero.statusColor}}">{{hero.status}}</span>
+<span style="color: {{k.muted}}">· {{hero.line}}</span>
+</div>
+<p style="margin: 0; max-width: 940px; font-size: 28px; line-height: 1.45; color: {{k.fgSoft}}">{{hero.desc}}</p>
+<div style="display: flex; gap: 20px; margin-top: 10px">
+<button onFocus="{{focusOpen}}" onMouseEnter="{{focusOpen}}" style="height: 76px; padding: 0 40px; border: 0; border-radius: 38px; background: {{openBtn.bg}}; color: {{openBtn.fg}}; font-size: 26px; font-weight: 700; transform: {{openBtn.transform}}; box-shadow: {{openBtn.shadow}}; transition: transform 160ms ease">{{hero.action}}</button>
+<button onFocus="{{focusAsk}}" onMouseEnter="{{focusAsk}}" style="display: inline-flex; align-items: center; gap: 14px; height: 76px; padding: 0 38px 0 30px; border: 0; border-radius: 38px; background: {{askBtn.bg}}; color: {{askBtn.fg}}; font-size: 26px; font-weight: 700; transform: {{askBtn.transform}}; box-shadow: {{askBtn.shadow}}; transition: transform 160ms ease">
+<span style="width: 14px; height: 14px; border-radius: 7px; background: {{k.agent}}; box-shadow: 0 0 12px rgba(62,224,160,0.7)"></span>Ask your agent
+</button>
+</div>
+</section>
+
+<section aria-label="Threads" style="position: absolute; left: 0; right: 0; top: 650px">
+<h2 style="margin: 0 0 22px 90px; font-size: 30px; font-weight: 700; color: {{k.fgSoft}}">Threads</h2>
+<div style="display: flex; gap: 44px; padding: 0 90px">
+<sc-for list="{{threads}}" as="c" hint-placeholder-count="5">
+<button onFocus="{{c.focus}}" onMouseEnter="{{c.focus}}" aria-label="{{c.title}}" style="position: relative; flex-shrink: 0; width: 420px; height: 236px; padding: 0; border: 0; border-radius: 22px; background: {{c.bg}}; color: {{k.fg}}; text-align: left; overflow: hidden; transform: {{c.transform}}; box-shadow: {{c.shadow}}; transition: transform 180ms ease, box-shadow 180ms ease; z-index: {{c.z}}">
+<span style="position: absolute; inset: 0; background: {{c.sheen}}"></span>
+<span style="position: absolute; left: 26px; top: 24px; display: flex; align-items: center; gap: 12px; font-family: 'Geist Mono', monospace; font-size: 18px; color: {{k.muted}}">
+<span style="width: 30px; height: 30px; box-sizing: border-box; border-radius: 9px; border: 2px solid {{k.agentRing}}; color: {{k.agent}}; font-size: 12px; display: flex; align-items: center; justify-content: center">{{c.glyph}}</span>{{c.project}}
+</span>
+<span style="position: absolute; right: 24px; top: 26px; display: flex">
+<sc-if value="{{c.isRunning}}" hint-placeholder-val="{{ true }}"><span style="position: relative; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center"><span class="arc spin" style="position: absolute; inset: 0; border-radius: 12px; background: conic-gradient(from 0deg, transparent 0deg, transparent 200deg, {{k.agent}} 360deg)"></span><span style="width: 9px; height: 9px; border-radius: 5px; background: {{k.agent}}"></span></span></sc-if>
+<sc-if value="{{c.isNeeds}}" hint-placeholder-val="{{ false }}"><span class="pingAmber" style="width: 14px; height: 14px; margin: 5px; border-radius: 7px; background: {{k.amber}}"></span></sc-if>
+<sc-if value="{{c.isReview}}" hint-placeholder-val="{{ false }}"><span style="width: 14px; height: 14px; margin: 5px; box-sizing: border-box; border-radius: 7px; border: 2.5px solid {{k.agent}}"></span></sc-if>
+</span>
+<span style="position: absolute; left: 26px; right: 26px; bottom: 54px; font-size: 30px; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em">{{c.title}}</span>
+<span style="position: absolute; left: 26px; right: 26px; bottom: 22px; font-size: 20px; color: {{k.muted}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{c.line}}</span>
+<sc-if value="{{c.hasProgress}}" hint-placeholder-val="{{ false }}">
+<span style="position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: {{k.track}}"><span style="display: block; height: 100%; width: {{c.pct}}; background: {{k.agent}}"></span></span>
+</sc-if>
+</button>
+</sc-for>
+</div>
+</section>
+
+<section aria-label="Projects" style="position: absolute; left: 0; right: 0; top: 972px">
+<div style="display: flex; gap: 36px; padding: 0 90px">
+<sc-for list="{{projects}}" as="p" hint-placeholder-count="5">
+<button onFocus="{{p.focus}}" onMouseEnter="{{p.focus}}" style="display: flex; align-items: center; gap: 16px; height: 72px; padding: 0 30px 0 16px; border: 0; border-radius: 36px; background: {{p.bg}}; color: {{p.fg}}; font-size: 24px; font-weight: 600; transform: {{p.transform}}; box-shadow: {{p.shadow}}; transition: transform 160ms ease">
+<span style="position: relative; width: 44px; height: 44px; box-sizing: border-box; border-radius: 13px; border: 2px solid {{p.ring}}; color: {{p.glyphColor}}; font-family: 'Geist Mono', monospace; font-size: 15px; display: flex; align-items: center; justify-content: center">{{p.glyph}}
+<sc-if value="{{p.hasNeeds}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; right: -6px; top: -6px; width: 16px; height: 16px; box-sizing: border-box; border-radius: 8px; border: 3px solid {{p.bg}}; background: {{k.amber}}"></span></sc-if>
+</span>
+{{p.name}}
+</button>
+</sc-for>
+</div>
+</section>
+
+<p style="position: absolute; right: 90px; top: 990px; margin: 0; display: flex; align-items: center; gap: 12px; font-size: 20px; color: {{k.muted}}">
+<span style="width: 34px; height: 34px; box-sizing: border-box; border-radius: 17px; border: 2px solid {{k.muted}}; display: flex; align-items: center; justify-content: center"><svg width="14" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg></span>
+Hold to talk to your agent
+</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["cinema","void"],"default":"cinema"},"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const THEMES = {
+      cinema: { bg: '#0B0D14', fg: '#F5F5F7', fgSoft: '#D2D3DA', muted: '#9A9BA6', glass: 'rgba(255,255,255,0.10)', card: '#1A1C26', cardFocus: '#252836', track: 'rgba(255,255,255,0.10)', line: 'rgba(255,255,255,0.07)', agent: '#3EE0A0', agentRing: 'rgba(62,224,160,0.6)', amber: '#F5B94A', focusBg: '#F5F5F7', focusFg: '#0B0D14', haloRun: 'radial-gradient(closest-side, rgba(62,224,160,0.20), rgba(142,162,255,0.08) 55%, transparent)', haloNeeds: 'radial-gradient(closest-side, rgba(245,185,74,0.20), rgba(245,185,74,0.05) 55%, transparent)', haloCalm: 'radial-gradient(closest-side, rgba(142,162,255,0.18), rgba(142,162,255,0.05) 55%, transparent)' },
+      void: { bg: '#07070A', fg: '#EDEDEF', fgSoft: '#C9C9CF', muted: '#8B8B93', glass: 'rgba(255,255,255,0.07)', card: '#121215', cardFocus: '#1B1B1F', track: 'rgba(255,255,255,0.08)', line: 'rgba(255,255,255,0.06)', agent: '#3EE0A0', agentRing: 'rgba(62,224,160,0.6)', amber: '#F5B94A', focusBg: '#EDEDEF', focusFg: '#07070A', haloRun: 'radial-gradient(closest-side, rgba(62,224,160,0.12), transparent)', haloNeeds: 'radial-gradient(closest-side, rgba(245,185,74,0.12), transparent)', haloCalm: 'radial-gradient(closest-side, rgba(142,162,255,0.10), transparent)' }
+    };
+    const k = THEMES[this.props.theme ?? 'cinema'] || THEMES.cinema;
+    const st = this.state || {};
+    const focus = st.focus ?? 't1';
+    const set = (id) => () => { if (focus !== id) this.setState({ focus: id }); };
+
+    const THREADS = [
+      { id: 't1', title: 'SplitView component', project: 'r-x', glyph: 'rx', status: 'running', line: 'Making sidebar rows 66pt on tvOS', desc: 'The split view collapses to a sheet on phones and lifts on focus here. After the tvOS pass it merges after #96.', progress: 0.8 },
+      { id: 't2', title: 'tui-next: component TUI', project: 'r-x', glyph: 'rx', status: 'running', line: 'Building the renderer core', desc: 'One component tree that renders to a terminal, a keyboard and a TV remote. Diffing is done; focus is next.', progress: 0.45 },
+      { id: 't3', title: 'Decision: auto-update trust', project: 'rox-macos', glyph: 'rm', status: 'needs', line: 'Waiting on your signing choice', desc: 'The next macOS build is ready. It ships as soon as you choose which signing certificate updates should trust.' },
+      { id: 't4', title: 'Green theme', project: 'chrisdmacrae.com', glyph: 'cm', status: 'review', line: 'Ready for review on feat/green-theme', desc: 'A green token theme for the site, built alongside red and yellow options so you can compare them side by side.' },
+      { id: 't5', title: 'Stuck: Proxmox nodes', project: 'home-lab', glyph: 'hl', status: 'needs', line: 'Two nodes stuck starting', desc: 'Two nodes have been starting since Dec 2. A reboot should clear it; I need you to pick a window.' }
+    ];
+    const PROJECTS = [
+      { id: 'p1', name: 'r-x', glyph: 'rx', line: '2 threads running', desc: 'Owns rex-agents/r-x and ui-next, with GitHub and Linear tools. Running SplitView and tui-next right now.' },
+      { id: 'p2', name: 'rox-macos', glyph: 'rm', needs: true, line: 'Needs your signing choice', desc: 'The macOS app and its signing pipeline. One decision is waiting on you.' },
+      { id: 'p3', name: 'home-lab', glyph: 'hl', needs: true, line: 'Needs a reboot window', desc: 'TrueNAS, Proxmox and Tailscale. Two nodes need attention.' },
+      { id: 'p4', name: 'chrisdmacrae.com', glyph: 'cm', line: '1 thread in review', desc: 'Your personal site, managed in GoGitCMS. Three theme branches are up for review.' }
+    ];
+
+    const lift = (on) => on ? 'scale(1.1) translateY(-8px)' : 'none';
+    const liftShadow = (on) => on ? '0 34px 60px rgba(0,0,0,0.55)' : '0 10px 24px rgba(0,0,0,0.25)';
+    const label = { running: 'Working', needs: 'Waiting for you', review: 'Idle' };
+
+    const threads = THREADS.map((t) => {
+      const on = focus === t.id;
+      return {
+        ...t,
+        isRunning: t.status === 'running', isNeeds: t.status === 'needs', isReview: t.status === 'review',
+        hasProgress: !!t.progress, pct: Math.round((t.progress || 0) * 100) + '%',
+        bg: on ? k.cardFocus : k.card,
+        sheen: on ? 'linear-gradient(160deg, rgba(255,255,255,0.14), rgba(255,255,255,0) 45%)' : 'none',
+        transform: lift(on), shadow: liftShadow(on), z: on ? 2 : 1,
+        focus: set(t.id)
+      };
+    });
+    const projects = PROJECTS.map((p) => {
+      const on = focus === p.id;
+      return {
+        ...p, hasNeeds: !!p.needs,
+        bg: on ? k.focusBg : k.glass, fg: on ? k.focusFg : k.fg,
+        ring: on ? '#0B7A50' : k.agentRing, glyphColor: on ? '#0B7A50' : k.agent,
+        transform: on ? 'scale(1.08)' : 'none', shadow: on ? '0 18px 40px rgba(0,0,0,0.5)' : 'none',
+        focus: set(p.id)
+      };
+    });
+    const tabNames = ['Home', 'Threads', 'Projects', 'Wiki'];
+    const tabs = tabNames.map((name, i) => {
+      const id = 'tab' + i;
+      const on = focus === id;
+      const current = i === 1;
+      return { name, bg: on ? k.focusBg : (current ? 'rgba(255,255,255,0.16)' : 'transparent'), fg: on ? k.focusFg : (current ? k.fg : k.muted), transform: on ? 'scale(1.08)' : 'none', focus: set(id) };
+    });
+
+    const heroFor = (id) => {
+      const t = THREADS.find((x) => x.id === id);
+      if (t) return { glyph: t.glyph, eyebrow: t.project + ' · thread', title: t.title, status: label[t.status], line: t.line, desc: t.desc, action: t.status === 'needs' ? 'Decide now' : 'Open thread', isRunning: t.status === 'running', isNeeds: t.status === 'needs', isReview: t.status === 'review', isProject: false, statusColor: t.status === 'needs' ? k.amber : k.agent, halo: t.status === 'needs' ? k.haloNeeds : k.haloRun };
+      const p = PROJECTS.find((x) => x.id === id);
+      if (p) return { glyph: p.glyph, eyebrow: 'project agent', title: p.name, status: p.needs ? 'Needs you' : 'Project', line: p.line, desc: p.desc, action: 'Open project', isRunning: false, isNeeds: !!p.needs, isReview: false, isProject: !p.needs, statusColor: p.needs ? k.amber : k.agent, halo: p.needs ? k.haloNeeds : k.haloCalm };
+      return null;
+    };
+    const direct = heroFor(focus);
+    if (direct) this._heroId = focus;
+    const hero = direct || heroFor(this._heroId || 't1');
+
+    const btn = (on, primary) => ({
+      bg: on ? k.focusBg : 'rgba(255,255,255,0.14)',
+      fg: on ? k.focusFg : k.fg,
+      transform: on ? 'scale(1.08)' : 'none',
+      shadow: on ? '0 20px 40px rgba(0,0,0,0.5)' : 'none'
+    });
+
+    return {
+      k, hero, threads, projects, tabs,
+      openBtn: btn(focus === 'open'),
+      askBtn: btn(focus === 'ask'),
+      focusOpen: set('open'),
+      focusAsk: set('ask')
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 package termui
 
-// Live rux blocks: ThreadList, Chat, ThreadInfo, Fleet, Projects and the thread tree (ThreadTree,
-// and AgentMap, whose pannable canvas becomes the same outline in the terminal). Blocks with no
+// Live rux blocks: ThreadList (its variants: blocks_threadrows.go), Chat and ThreadInfo (the agent
+// tree is the Graph block, blocks_graph.go). Blocks with no
 // terminal form yet render a card naming what they are and where to open them.
 
 import (
@@ -18,12 +18,7 @@ import (
 
 func init() {
 	register("ThreadList", block{render: renderThreadList, fill: true, focus: true, key: keyThreadList})
-	register("Chat", block{render: renderChat, fill: true, focus: true})
 	register("ThreadInfo", block{render: renderThreadInfo})
-	register("Fleet", block{render: renderFleet})
-	register("Projects", block{render: renderProjects, focus: true, key: keyProjects})
-	register("ThreadTree", block{render: renderTree, fill: true, focus: true, key: keyThreadList})
-	register("AgentMap", block{render: renderTree, fill: true, focus: true, key: keyThreadList, degraded: "ThreadTree"})
 	register("AskUI", block{render: renderAskUI, focus: true, key: keyAskUI})
 
 	// Not in the terminal yet: a card that says what the block is and where it lives.
@@ -118,6 +113,9 @@ func scrollTo(cursor, n, h int) int {
 func (c *Ctx) selected() string { return c.State.Str("/selection/thread") }
 
 func renderThreadList(c *Ctx, n *node, w, h int) []string {
+	if str(n.p, "variant") != "" || threadSlotted(n) {
+		return renderThreadRows(c, n, w, h)
+	}
 	ts := c.threads(n.p)
 	var out []string
 	if t := str(n.p, "title"); t != "" {
@@ -156,11 +154,11 @@ func renderThreadList(c *Ctx, n *node, w, h int) []string {
 			st = st.Bold(true)
 		}
 		when := c.muted(ago(now, t.Updated))
-		head := mark + c.fg(c.statusColor(t.Status)).Render("● ") + st.Render(ansi.Truncate(title, max(w-8-ansi.StringWidth(when), 4), "…"))
+		head := mark + c.AgentMark(ThreadLevel(t), ThreadStatus(t)) + " " + st.Render(ansi.Truncate(title, max(w-8-ansi.StringWidth(when), 4), "…"))
 		gap := w - ansi.StringWidth(head) - ansi.StringWidth(when)
 		out = append(out, head+strings.Repeat(" ", max(gap, 1))+when)
 		if !compact {
-			sub := strings.Join(nonEmpty(t.Project, t.Status, t.Branch), " · ")
+			sub := strings.Join(nonEmpty(t.Project, ThreadStatus(t).Word(), t.Branch), " · ")
 			out = append(out, "    "+c.muted(ansi.Truncate(sub, w-4, "…")))
 		}
 	}
@@ -177,21 +175,79 @@ func nonEmpty(xs ...string) []string {
 	return out
 }
 
-func keyThreadList(c *Ctx, n *node, k string) (bool, []Action) {
+// threadSlotted reports whether a ThreadList was given a slot: it then draws rows (rich unless a
+// variant says otherwise), as the original list has no rows to put a template in.
+func threadSlotted(n *node) bool {
+	if n.el.Type != "ThreadList" {
+		return false
+	}
+	for _, s := range []string{"header", "title", "search", "item", "empty", "loading"} {
+		if n.hasSlot(s) {
+			return true
+		}
+	}
+	return false
+}
+
+func keyThreadList(c *Ctx, n *node, k string) (used bool, acts []Action) {
 	var ids []string
-	if n.el.Type == "ThreadList" {
-		for _, t := range c.threads(n.p) {
-			ids = append(ids, t.ID)
+	var rows []listRow
+	if n.el.Type == "ThreadList" && (str(n.p, "variant") != "" || threadSlotted(n)) {
+		rows = c.listRows(n.p)
+		for _, r := range rows {
+			ids = append(ids, r.id)
 		}
 	} else {
-		for _, r := range c.treeRows(n.p) {
-			ids = append(ids, r.id)
+		for _, t := range c.threads(n.p) {
+			ids = append(ids, t.ID)
 		}
 	}
 	if len(ids) == 0 {
 		return false, nil
 	}
 	cur := min(c.Local[n.id], len(ids)-1)
+	// A ThreadList's rows fire the per-row events (a TV list that shares these keys doesn't).
+	item := func(i int, selected bool) map[string]any { return c.threadRowItem(rows, ids[i], selected) }
+	if n.el.Type == "ThreadList" {
+		defer func() {
+			if now := min(c.Local[n.id], len(ids)-1); now != cur {
+				acts = append(acts, c.itemMoved(n, item(cur, ids[cur] == c.selected()), item(now, ids[now] == c.selected()))...)
+			}
+		}()
+		switch k {
+		case "m", "shift+f10":
+			return c.itemKey(n, k, item(cur, ids[cur] == c.selected()))
+		case "enter":
+			if ids[cur] != "" {
+				used, acts = keyThreadListMove(c, n, k, ids, cur)
+				_, ev := c.itemKey(n, k, item(cur, true))
+				return used, append(append(acts, ev...), c.itemEvent(n, "select", item(cur, true))...)
+			}
+		}
+	}
+	return keyThreadListMove(c, n, k, ids, cur)
+}
+
+// threadRowItem is a thread's $item: its row in the list's rows, else (the original list, which
+// keeps every thread) its row as the rich list would read it, else {id, title}.
+func (c *Ctx) threadRowItem(rows []listRow, id string, selected bool) map[string]any {
+	now := time.Now()
+	if c.Data != nil {
+		now = c.Data.Now()
+	}
+	if rows == nil {
+		rows = c.listRows(map[string]any{"filter": "all", "nest": false})
+	}
+	for _, r := range rows {
+		if r.id == id {
+			return threadItem(r, selected, now)
+		}
+	}
+	t, _ := c.threadByID(id)
+	return map[string]any{"id": id, "title": cmpOr(t.Title, id), "selected": selected}
+}
+
+func keyThreadListMove(c *Ctx, n *node, k string, ids []string, cur int) (bool, []Action) {
 	switch k {
 	case "up", "k":
 		cur = max(cur-1, 0)
@@ -234,17 +290,6 @@ func (c *Ctx) threadByID(id string) (authapi.ThreadSummary, bool) {
 	return authapi.ThreadSummary{}, false
 }
 
-func renderChat(c *Ctx, n *node, w, h int) []string {
-	id := cmpOr(str(n.p, "threadId"), c.selected())
-	if id == "" {
-		return []string{c.muted("Pick a thread to see its conversation.")}
-	}
-	if c.Data == nil {
-		return []string{c.muted("(no connection)")}
-	}
-	return strings.Split(c.Data.Chat(id, w, h, c.Focus == n.id), "\n")
-}
-
 // ChatThread is the thread the focused Chat shows, or "".
 func (c *Ctx) ChatThread() string {
 	n := c.nodes[c.Focus]
@@ -263,19 +308,40 @@ func renderThreadInfo(c *Ctx, n *node, w, h int) []string {
 	id := cmpOr(str(n.p, "threadId"), c.selected())
 	t, ok := c.threadByID(id)
 	if !ok {
+		if e, ok := c.slot(n, "empty", w, h); ok {
+			return e
+		}
 		return []string{c.muted("No thread selected.")}
 	}
+	// The workspace's parts: header and footer templates with the thread as $item, an item
+	// template per row ($item = {label, value}).
+	var row map[string]any
+	if n.hasAnySlot("header", "footer") {
+		row = threadInfoRow(t)
+	}
 	out := []string{lipgloss.NewStyle().Bold(true).Render(cmpOr(t.Title, t.ID)), ""}
+	if hd, ok := c.template(n, "header", row, 0, w, max(h/3, 1)); ok {
+		out = append(hd, "")
+	}
 	rows := [][2]string{
-		{"Status", c.fg(c.statusColor(t.Status)).Render("● ") + t.Status},
+		{"Status", c.StatusBadge(ThreadStatus(t))},
 		{"Project", t.Project}, {"Branch", t.Branch}, {"Guest", t.Guest},
 		{"Model", strings.Join(nonEmpty(t.Engine, t.Model, t.Effort), " ")},
 		{"Spend", fmt.Sprintf("$%.2f", t.Cost)},
 		{"Today", fmt.Sprintf("$%.2f", t.CostToday)},
 		{"ID", t.ID},
 	}
-	for _, r := range rows {
+	for i, r := range rows {
 		if strings.TrimSpace(ansi.Strip(r[1])) == "" {
+			continue
+		}
+		if n.hasSlot("item") {
+			v := r[1]
+			if i == 0 {
+				v = string(ThreadStatus(t)) // the status word, not its badge
+			}
+			l, _ := c.template(n, "item", map[string]any{"label": r[0], "value": v}, i, w, max(h-len(out), 1))
+			out = append(out, l...)
 			continue
 		}
 		out = append(out, c.muted(fit(r[0], 9))+r[1])
@@ -283,169 +349,8 @@ func renderThreadInfo(c *Ctx, n *node, w, h int) []string {
 	if len(t.SubAgents) > 0 {
 		out = append(out, "", c.muted(fmt.Sprintf("%d sub-agent(s)", len(t.SubAgents))))
 	}
-	return out
-}
-
-func renderFleet(c *Ctx, n *node, w, h int) []string {
-	counts := map[string]int{}
-	var live []authapi.ThreadSummary
-	if c.Data != nil {
-		for _, t := range c.Data.Threads() {
-			if t.Archived {
-				continue
-			}
-			counts[t.Status]++
-			if t.Status == "working" || t.Status == "waiting" {
-				live = append(live, t)
-			}
-		}
-	}
-	var out []string
-	if t := str(n.p, "title"); t != "" {
-		out = append(out, lipgloss.NewStyle().Bold(true).Render(t))
-	}
-	var tiles []string
-	for _, s := range []string{"working", "waiting", "asleep", "failed"} {
-		tiles = append(tiles, c.fg(c.statusColor(s)).Render(fmt.Sprintf("● %d", counts[s]))+" "+c.muted(s))
-	}
-	out = append(out, strings.Join(tiles, "   "))
-	for _, t := range live {
-		out = append(out, "  "+c.fg(c.statusColor(t.Status)).Render("● ")+ansi.Truncate(cmpOr(t.Title, t.ID), w-4, "…"))
-	}
-	return out
-}
-
-func renderProjects(c *Ctx, n *node, w, h int) []string {
-	if c.Data == nil {
-		return nil
-	}
-	ps := c.Data.Projects()
-	if len(ps) == 0 {
-		return []string{c.muted("No projects yet.")}
-	}
-	var out []string
-	focused := c.Focus == n.id
-	cur := min(c.Local[n.id], len(ps)-1)
-	c.Local[n.id] = cur
-	sel := c.State.Str("/selection/project")
-	per := 2
-	if h < len(ps)*2 {
-		per = 1
-	}
-	start := scrollTo(cur, len(ps), max(h/per, 1))
-	c.rows(n, 0, per, start)
-	for i, p := range ps {
-		if i < start || len(out) >= h {
-			continue
-		}
-		count := c.muted(fmt.Sprintf("%d threads", p.Threads))
-		if p.Working > 0 {
-			count = c.fg(c.Theme.Success).Render(fmt.Sprintf("%d working", p.Working)) + c.muted(fmt.Sprintf(" · %d", p.Threads))
-		}
-		mark, st := "", lipgloss.NewStyle().Bold(true)
-		switch {
-		case focused && i == cur:
-			mark, st = c.accent("▸ "), st.Foreground(c.Theme.Accent)
-		case p.ID == sel:
-			mark = c.accent("▌ ")
-		case focused || sel != "":
-			mark = "  "
-		}
-		name := mark + st.Render(cmpOr(p.Name, p.ID))
-		gap := w - ansi.StringWidth(name) - ansi.StringWidth(count)
-		out = append(out, name+strings.Repeat(" ", max(gap, 1))+count)
-		if per == 1 {
-			continue
-		}
-		if p.Repo != "" {
-			out = append(out, c.muted("  "+p.Repo))
-		}
-	}
-	return out
-}
-
-func keyProjects(c *Ctx, n *node, k string) (bool, []Action) {
-	if c.Data == nil || len(c.Data.Projects()) == 0 {
-		return false, nil
-	}
-	ps := c.Data.Projects()
-	cur, ok, enter := listKey(c.Local[n.id], len(ps), k)
-	c.Local[n.id] = cur
-	if enter {
-		c.State.Set("/selection/project", ps[cur].ID)
-		return true, c.fire(n, "select")
-	}
-	return ok, nil
-}
-
-type treeRow struct {
-	id, line string
-}
-
-// treeRows is the lead, projects, threads and sub-agents as an outline.
-func (c *Ctx) treeRows(p map[string]any) []treeRow {
-	if c.Data == nil {
-		return nil
-	}
-	all := c.Data.Threads()
-	show := boolp(p, "showFinished")
-	byProject := map[string][]authapi.ThreadSummary{}
-	var projects []string
-	for _, t := range all {
-		if t.Parent != "" || (!show && t.Archived) {
-			continue
-		}
-		if _, ok := byProject[t.Project]; !ok {
-			projects = append(projects, t.Project)
-		}
-		byProject[t.Project] = append(byProject[t.Project], t)
-	}
-	sort.Strings(projects)
-	var rows []treeRow
-	for pi, proj := range projects {
-		last := pi == len(projects)-1
-		branch, stem := "├─ ", "│  "
-		if last {
-			branch, stem = "└─ ", "   "
-		}
-		rows = append(rows, treeRow{"", c.muted(branch) + lipgloss.NewStyle().Bold(true).Render(cmpOr(proj, "(no project)"))})
-		ts := byProject[proj]
-		for ti, t := range ts {
-			tb := "├─ "
-			ts2 := "│  "
-			if ti == len(ts)-1 {
-				tb, ts2 = "└─ ", "   "
-			}
-			rows = append(rows, treeRow{t.ID, c.muted(stem+tb) + c.fg(c.statusColor(t.Status)).Render("● ") + cmpOr(t.Title, t.ID)})
-			for si, s := range t.SubAgents {
-				sb := "├─ "
-				if si == len(t.SubAgents)-1 {
-					sb = "└─ "
-				}
-				rows = append(rows, treeRow{t.ID, c.muted(stem+ts2+sb) + c.fg(c.statusColor(s.Status)).Render("◦ ") + c.muted(cmpOr(s.Name, s.ID))})
-			}
-		}
-	}
-	return rows
-}
-
-func renderTree(c *Ctx, n *node, w, h int) []string {
-	rows := c.treeRows(n.p)
-	out := []string{c.accent("◉ ") + lipgloss.NewStyle().Bold(true).Render("lead")}
-	if len(rows) == 0 {
-		return append(out, c.muted("  No agents yet."))
-	}
-	cur := min(c.Local[n.id], len(rows)-1)
-	start := scrollTo(cur, len(rows), h-1)
-	c.rows(n, 1, 1, start)
-	for i := start; i < len(rows) && i < start+h-1; i++ {
-		l := rows[i].line
-		if c.Focus == n.id && i == cur {
-			l = c.accent("▸") + l
-		} else {
-			l = " " + l
-		}
-		out = append(out, l)
+	if f, ok := c.template(n, "footer", row, 0, w, max(h-len(out)-1, 1)); ok {
+		out = append(append(out, ""), f...)
 	}
 	return out
 }
@@ -453,10 +358,20 @@ func renderTree(c *Ctx, n *node, w, h int) []string {
 func renderAskUI(c *Ctx, n *node, w, h int) []string {
 	ph := cmpOr(str(n.p, "placeholder"), "Ask the agent to change this interface…")
 	field := c.muted(ph)
+	// The workspace's parts: header above, actions in place of the [enter] hint, footer below.
+	head, _ := c.slot(n, "header", w, max(h/3, 1))
+	foot, _ := c.slot(n, "footer", w, max(h/3, 1))
+	line := c.muted("✦ ") + field
 	if c.Focus == n.id {
-		return []string{c.accent("✦ ") + field + "  " + c.accent("[enter]")}
+		line = c.accent("✦ ") + field + "  " + c.accent("[enter]")
 	}
-	return []string{c.muted("✦ ") + field}
+	if a, ok := c.slotInline(n, "actions", w/2); ok {
+		line = spread(line, a, w)
+		if c.Focus == n.id {
+			line = spread(c.accent("✦ ")+field, a, w)
+		}
+	}
+	return append(append(head, line), foot...)
 }
 
 func keyAskUI(c *Ctx, n *node, k string) (bool, []Action) {

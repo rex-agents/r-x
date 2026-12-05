@@ -43,29 +43,60 @@
 
 .tv-eyebrow { font-size: var(--tv-caption-1); line-height: calc(32 * var(--u)); text-transform: uppercase; letter-spacing: .08em; color: var(--label-secondary, var(--muted)); font-weight: 600; }
 .tv-title-2 { margin: 0; font: 600 var(--tv-title-2)/calc(66 * var(--u)) var(--font-display); }
-.tv-screen-head { display: flex; flex-direction: column; gap: calc(6 * var(--u)); }
-.tv-section-title { margin: 0 0 calc(24 * var(--u)); font: 600 var(--tv-headline)/calc(46 * var(--u)) var(--font-display); color: var(--text); }
+.tv-screen-head { display: flex; align-items: center; justify-content: space-between; gap: calc(24 * var(--u)); }
+.tv-screen-titles { display: flex; flex-direction: column; gap: calc(6 * var(--u)); }
+/* The artboards' TV type scale: section titles 30/700-800 (hero 76-84/800, body 28, tabs 25-26). */
+.tv-section-head { display: flex; align-items: baseline; gap: calc(18 * var(--u)); margin: 0 0 calc(22 * var(--u)); min-width: 0; }
+.tv-section-title { margin: 0; font: 700 calc(30 * var(--u))/1.2 var(--font-display); color: color-mix(in oklab, var(--text) 86%, var(--muted)); letter-spacing: -.005em; }
+.tv-list-wrap > .tv-section-title { margin-bottom: calc(22 * var(--u)); }
+.tv-screen[data-focus="ring"] .tv-section-title { font-weight: 800; color: var(--text); }
+.tv-caption { font-size: calc(22 * var(--u)); color: var(--label-secondary, var(--muted)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
-/* ---------- Tab bar: top, 68 tall, 46 from the top (the canvas already insets 60) ---------- */
-.tv-tabview { display: flex; flex-direction: column; gap: calc(var(--tv-rowgap) * .5); }
-.tv-tabbar-row { display: flex; justify-content: center; margin-top: calc(-14 * var(--u)); }
+/* ---------- The header row: lockup · tab bar · lead (glass), or avatar · tabs … lead · settings (bar) ---------- */
+.tv-tabview { display: flex; flex-direction: column; gap: calc(56 * var(--u)); }
+.tv-tabview:has(> .tv-tabbar-row[data-variant="bar"]) { gap: calc(30 * var(--u)); }
+.tv-tabbar-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: calc(18 * var(--u)); margin-top: calc(-10 * var(--u)); min-height: calc(80 * var(--u)); }
+.tv-tabbar-row > :first-child:not(.tv-tabbar) { justify-self: start; }
+.tv-tabbar-row > .tv-tabbar:first-child { grid-column: 2; }
+.tv-tabbar-end { display: flex; align-items: center; justify-content: flex-end; gap: calc(18 * var(--u)); grid-column: 3; }
+.tv-tabbar-row[data-variant="bar"] { grid-template-columns: auto auto 1fr; margin-top: calc(-24 * var(--u)); min-height: calc(84 * var(--u)); }
+.tv-lockup { display: flex; align-items: center; gap: calc(14 * var(--u)); font: 600 calc(26 * var(--u))/1 var(--font-sans); color: var(--label-secondary, var(--muted)); white-space: nowrap; }
+.tv-lockup svg { width: calc(34 * var(--u)); height: calc(34 * var(--u)); }
+.tv-lockup-sub { font: 400 calc(18 * var(--u))/1 var(--font-mono); color: var(--label-secondary, var(--muted)); }
 .tv-tabbar {
-  display: inline-flex; gap: calc(8 * var(--u)); height: calc(68 * var(--u)); padding: calc(6 * var(--u)); border-radius: 999px;
-  background: color-mix(in oklab, var(--text) 9%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
+  display: inline-flex; gap: calc(6 * var(--u)); height: calc(80 * var(--u)); box-sizing: border-box; padding: calc(8 * var(--u)); border-radius: 999px;
+  background: color-mix(in oklab, var(--text) 10%, transparent); -webkit-backdrop-filter: blur(30px) saturate(1.6); backdrop-filter: blur(30px) saturate(1.6);
 }
 .tv-tab {
-  display: inline-flex; align-items: center; gap: calc(12 * var(--u)); height: 100%; padding: 0 calc(32 * var(--u)); border: 0; border-radius: 999px;
-  background: transparent; color: var(--label-secondary, var(--muted)); font: 500 var(--tv-callout)/1 var(--font-sans); cursor: default;
+  display: inline-flex; align-items: center; gap: calc(12 * var(--u)); height: 100%; padding: 0 calc(34 * var(--u)); border: 0; border-radius: 999px;
+  background: transparent; color: var(--label-secondary, var(--muted)); font: 600 calc(26 * var(--u))/1 var(--font-sans); cursor: default;
   transition: transform var(--tv-dur) var(--tv-ease), background var(--tv-dur), color var(--tv-dur), box-shadow var(--tv-dur);
 }
-.tv-tab-icon { width: calc(30 * var(--u)); height: calc(30 * var(--u)); }
-.tv-tab[aria-selected="true"] { background: color-mix(in oklab, var(--text) 22%, transparent); color: var(--text); }
-.tv-tabbar:focus-within .tv-tab[aria-selected="true"] { box-shadow: var(--tv-shadow); }
-.tv-tab:focus { background: var(--tv-focus-bg); color: var(--tv-focus-fg); transform: scale(1.08); }
+.tv-tab-icon { width: calc(28 * var(--u)); height: calc(28 * var(--u)); }
+.tv-tab[aria-selected="true"] { background: color-mix(in oklab, var(--text) 16%, transparent); color: var(--text); }
+.tv-tab:focus { background: var(--tv-focus-bg); color: var(--tv-focus-fg); transform: scale(1.08); box-shadow: var(--tv-shadow); }
+/* The bar (Fire TV): no pill around the tabs; text tabs, the current one bright with an accent dot. */
+.tv-tabbar[data-variant="bar"] { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding: 0; height: calc(60 * var(--u)); gap: calc(18 * var(--u)); }
+.tv-tabbar[data-variant="bar"] .tv-tab { border-radius: calc(12 * var(--u)); padding: 0 calc(24 * var(--u)); font-size: calc(25 * var(--u)); font-weight: 700; }
+.tv-tabbar[data-variant="bar"] .tv-tab[aria-selected="true"] { background: transparent; }
+.tv-tabbar[data-variant="bar"] .tv-tab:focus { background: var(--tv-focus-bg); color: var(--tv-focus-fg); transform: none; box-shadow: none; }
+.tv-tab-dot { width: calc(8 * var(--u)); height: calc(8 * var(--u)); border-radius: 50%; background: var(--accent); }
+.tv-avatar {
+  width: calc(56 * var(--u)); height: calc(56 * var(--u)); box-sizing: border-box; border-radius: 50%; border: calc(3 * var(--u)) solid var(--you, var(--accent));
+  background: var(--surface); display: grid; place-items: center; font: 700 calc(24 * var(--u))/1 var(--font-sans); margin-right: calc(18 * var(--u)); text-transform: uppercase;
+}
+.tv-bar-action {
+  all: unset; box-sizing: border-box; width: calc(60 * var(--u)); height: calc(60 * var(--u)); border-radius: calc(12 * var(--u)); display: grid; place-items: center;
+  color: var(--label-secondary, var(--muted)); cursor: default; transition: background var(--tv-dur), color var(--tv-dur);
+}
+.tv-bar-action svg { width: calc(28 * var(--u)); height: calc(28 * var(--u)); }
+.tv-bar-action:focus { background: var(--tv-focus-bg); color: var(--tv-focus-fg); }
 .tv-count { min-width: calc(34 * var(--u)); height: calc(34 * var(--u)); padding: 0 calc(10 * var(--u)); border-radius: 999px; display: inline-grid; place-items: center; background: var(--danger); color: #fff; font: 600 var(--tv-caption-2)/1 var(--font-sans); }
 
 /* ---------- Sections and shelves ---------- */
 .tv-section-grid { display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); gap: calc(var(--tv-rowgap) * .6) var(--tv-gutter); align-items: stretch; }
+/* One column stacks as a flex column (same gaps), so a zero-height row (the inline voice hint) can take its gap back. */
+.tv-section-grid[data-stack] { display: flex; flex-direction: column; }
 .tv-shelf { display: flex; flex-direction: column; }
 .tv-shelf-scroller {
   display: flex; gap: var(--tv-gutter); overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
@@ -75,6 +106,86 @@
 }
 .tv-shelf-scroller::-webkit-scrollbar { display: none; }
 .tv-shelf-empty { padding: calc(40 * var(--u)) 0; color: var(--label-secondary, var(--muted)); font-size: var(--tv-callout); }
+.tv-tabbar-row[data-variant="bar"] > .tv-tabbar:first-child { grid-column: 1; }
+.tv-section[data-gap="tight"] > .tv-section-grid { row-gap: calc(34 * var(--u)); }
+.tv-shelf[data-cards="agent"] .tv-shelf-scroller { gap: calc(44 * var(--u)); }
+.tv-screen[data-focus="ring"] .tv-shelf[data-cards] .tv-shelf-scroller { gap: calc(30 * var(--u)); }
+.tv-shelf[data-cards="project-pill"] .tv-shelf-scroller { gap: calc(36 * var(--u)); padding-top: calc(20 * var(--u)); padding-bottom: calc(24 * var(--u)); margin-top: calc(-40 * var(--u)); margin-bottom: calc(-24 * var(--u)); }
+.tv-screen[data-focus="lift"] .tv-canvas { --tv-x: calc(90 * var(--u)); }
+
+/* ---------- Agents on a TV: glyph tiles and status shapes, in canvas units ---------- */
+.tv-glyph {
+  --s: 30; position: relative; flex: none; display: inline-grid; place-items: center; width: calc(var(--s) * var(--u)); height: calc(var(--s) * var(--u)); box-sizing: border-box;
+  border-radius: calc(var(--s) * .3 * var(--u)); border: calc(max(2, var(--s) / 30) * var(--u)) solid var(--agent-ring, var(--agent));
+  color: var(--agent); font: 500 calc(var(--s) * .38 * var(--u))/1 var(--font-mono); text-transform: lowercase;
+}
+.tv-glyph-needs {
+  position: absolute; right: calc(-6 * var(--u)); top: calc(-6 * var(--u)); width: calc(16 * var(--u)); height: calc(16 * var(--u)); box-sizing: border-box; border-radius: 50%;
+  background: var(--needs, var(--warning)); border: calc(3 * var(--u)) solid var(--cut, var(--bg));
+}
+.tv-status { --s: 24; display: inline-flex; flex: none; }
+.tv-status > .sig-shape { width: calc(var(--s) * var(--u)) !important; height: calc(var(--s) * var(--u)) !important; font-size: calc(var(--s) * .6 * var(--u)); }
+.tv-status > .sig-shape[data-status="idle"]::after { border-width: calc(2.5 * var(--u)); border-color: var(--agent); width: 60%; height: 60%; }
+.tv-status > .sig-shape[data-status="waiting"]::after { width: 60%; height: 60%; }
+.tv-status > .sig-shape .sig-arc { -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); }
+
+/* The shared focus transform: rise (lift only), tilt (lift only), scale. */
+:is(.tv-acard, .tv-ppill, .tv-ptile) {
+  all: unset; box-sizing: border-box; position: relative; flex: none; cursor: default; -webkit-tap-highlight-color: transparent;
+  transform: translateY(calc(var(--rise, 0) * var(--u))) perspective(calc(1400 * var(--u))) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) scale(var(--lift, 1));
+  transition: transform var(--tv-dur) var(--tv-ease), box-shadow var(--tv-dur) ease, background var(--tv-dur), color var(--tv-dur);
+}
+
+/* Agent card (a thread): 420×236; Fire TV's compact one (size small) 400×225. */
+.tv-acard {
+  width: calc(420 * var(--u)); height: calc(236 * var(--u)); border-radius: calc(22 * var(--u)); overflow: hidden; background: var(--surface); color: var(--text);
+  box-shadow: 0 calc(10 * var(--u)) calc(24 * var(--u)) rgb(0 0 0 / .25); text-align: left;
+}
+.tv-acard[data-size="small"] { width: calc(400 * var(--u)); height: calc(225 * var(--u)); border-radius: calc(16 * var(--u)); box-shadow: none; }
+.tv-acard[data-size="large"] { width: calc(560 * var(--u)); height: calc(315 * var(--u)); }
+.tv-acard-top { position: absolute; left: calc(26 * var(--u)); top: calc(24 * var(--u)); right: calc(70 * var(--u)); display: flex; align-items: center; gap: calc(12 * var(--u)); font: 400 calc(18 * var(--u))/1 var(--font-mono); color: var(--label-secondary, var(--muted)); white-space: nowrap; overflow: hidden; }
+.tv-acard[data-size="small"] .tv-acard-top { left: calc(24 * var(--u)); top: calc(22 * var(--u)); right: calc(24 * var(--u)); }
+.tv-acard-project { overflow: hidden; text-overflow: ellipsis; }
+.tv-acard-status { position: absolute; right: calc(24 * var(--u)); top: calc(26 * var(--u)); display: flex; }
+.tv-acard-text { position: absolute; left: calc(26 * var(--u)); right: calc(26 * var(--u)); bottom: calc(22 * var(--u)); display: flex; flex-direction: column; gap: calc(10 * var(--u)); }
+.tv-acard-title { font: 700 calc(30 * var(--u))/1.15 var(--font-sans); letter-spacing: -.01em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tv-acard-line { font-size: calc(20 * var(--u)); line-height: 1.2; color: var(--label-secondary, var(--muted)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-acard[data-size="small"] .tv-acard-text { top: calc(70 * var(--u)); bottom: auto; left: calc(24 * var(--u)); right: calc(24 * var(--u)); }
+.tv-acard[data-size="small"] .tv-acard-title { font-weight: 800; }
+.tv-acard-progress { position: absolute; left: 0; right: 0; bottom: 0; height: calc(5 * var(--u)); background: color-mix(in oklab, var(--text) 10%, transparent); }
+.tv-acard-progress > span { display: block; height: 100%; background: var(--agent); }
+.tv-acard .tv-card-sheen { background: linear-gradient(160deg, color-mix(in oklab, var(--text) 14%, transparent), transparent 45%); }
+
+/* Project pill (tvOS): 72 tall, glass at rest. */
+.tv-ppill {
+  --cut: color-mix(in oklab, var(--text) 10%, var(--bg));
+  display: inline-flex; align-items: center; gap: calc(16 * var(--u)); height: calc(72 * var(--u)); padding: 0 calc(30 * var(--u)) 0 calc(16 * var(--u)); border-radius: 999px;
+  background: color-mix(in oklab, var(--text) 10%, transparent); color: var(--text); font: 600 calc(24 * var(--u))/1 var(--font-sans); white-space: nowrap;
+}
+.tv-ppill .tv-glyph { --s: 44; font-size: calc(15 * var(--u)); border-radius: calc(13 * var(--u)); }
+.tv-ppill:focus { --cut: var(--tv-focus-bg); background: var(--tv-focus-bg); color: var(--tv-focus-fg); box-shadow: 0 calc(18 * var(--u)) calc(40 * var(--u)) rgb(0 0 0 / .5); }
+.tv-ppill:focus .tv-glyph { color: var(--agent-text-on-light, color-mix(in oklab, var(--agent) 55%, var(--tv-focus-fg))); border-color: currentColor; }
+
+/* Project tile (Fire TV): 300×168, a tint per project, the glyph big, a corner status. */
+.tv-ptile { width: calc(300 * var(--u)); height: calc(168 * var(--u)); border-radius: calc(16 * var(--u)); background: color-mix(in oklab, var(--text) 4%, var(--bg)); color: var(--text); }
+.tv-ptile[data-tint="1"] { background: var(--tint-1); } .tv-ptile[data-tint="2"] { background: var(--tint-2); }
+.tv-ptile[data-tint="3"] { background: var(--tint-3); } .tv-ptile[data-tint="4"] { background: var(--tint-4); }
+.tv-ptile .tv-glyph { --s: 72; position: absolute; left: 50%; top: calc(34 * var(--u)); margin-left: calc(-36 * var(--u)); background: var(--bg); border-radius: calc(20 * var(--u)); font-size: calc(24 * var(--u)); border-width: calc(2.5 * var(--u)); }
+.tv-ptile-name { position: absolute; left: calc(12 * var(--u)); right: calc(12 * var(--u)); bottom: calc(18 * var(--u)); text-align: center; font: 700 calc(22 * var(--u))/1.2 var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-ptile-status { position: absolute; right: calc(14 * var(--u)); top: calc(14 * var(--u)); display: flex; }
+.tv-ptile-new { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(12 * var(--u)); color: var(--label-secondary, var(--muted)); font: 700 calc(22 * var(--u))/1 var(--font-sans); }
+.tv-ptile-new svg { width: calc(34 * var(--u)); height: calc(34 * var(--u)); }
+
+/* ---------- The two focus looks (theme tvFocus, or TVScreen focusStyle) ---------- */
+/* Lift (tvOS): the card rises, its fill brightens, a deep shadow and the sheen. */
+.tv-screen[data-focus="lift"] .tv-acard:focus { background: color-mix(in oklab, var(--surface) 86%, var(--text)); box-shadow: 0 calc(34 * var(--u)) calc(60 * var(--u)) rgb(0 0 0 / .55); z-index: 2; }
+.tv-acard:focus[data-shine] .tv-card-sheen { opacity: 1; }
+.tv-screen[data-focus="lift"] .tv-ptile:focus { box-shadow: 0 calc(34 * var(--u)) calc(60 * var(--u)) rgb(0 0 0 / .55); z-index: 2; }
+/* Ring (Fire TV): a solid ring in the text color and a shadow; no rise, tilt or sheen. */
+.tv-screen[data-focus="ring"] :is(.tv-acard, .tv-ptile, .tv-card-art, .tv-stat):focus,
+.tv-screen[data-focus="ring"] .tv-card:focus .tv-card-art { box-shadow: 0 0 0 calc(5 * var(--u)) var(--text), 0 calc(24 * var(--u)) calc(50 * var(--u)) rgb(0 0 0 / .55); z-index: 2; }
+.tv-screen[data-focus="ring"] .tv-card-sheen { display: none; }
+.tv-screen[data-focus="ring"] .tv-ppill:focus { box-shadow: 0 0 0 calc(5 * var(--u)) var(--text), 0 calc(24 * var(--u)) calc(50 * var(--u)) rgb(0 0 0 / .55); }
 
 /* ---------- Cards and lockups ---------- */
 .tv-card-cell { flex: none; display: flex; }
@@ -91,7 +202,7 @@
   background: linear-gradient(135deg, color-mix(in oklab, var(--tone) 70%, var(--bg)), color-mix(in oklab, var(--tone) 22%, var(--bg)) 70%);
   color: color-mix(in oklab, var(--tone) 30%, white);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--text) 10%, transparent);
-  transform: perspective(calc(1400 * var(--u))) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) scale(var(--lift, 1));
+  transform: translateY(calc(var(--rise, 0) * var(--u))) perspective(calc(1400 * var(--u))) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) scale(var(--lift, 1));
   transition: transform var(--tv-dur) var(--tv-ease), box-shadow var(--tv-dur) ease;
   will-change: transform;
 }
@@ -198,6 +309,20 @@
 .tv-button[data-role="destructive"] { color: color-mix(in oklab, var(--danger) 80%, var(--text)); }
 .tv-button:focus { background: var(--tv-focus-bg); color: var(--tv-focus-fg); box-shadow: var(--tv-shadow); position: relative; z-index: 2; }
 .tv-button[data-role="destructive"]:focus { background: var(--danger); color: #fff; }
+/* Lift (tvOS): 76-tall pills, glass at rest, white when focused. */
+.tv-screen[data-focus="lift"] .tv-button { min-height: calc(76 * var(--u)); min-width: 0; padding: 0 calc(40 * var(--u)); border-radius: 999px; font-size: calc(26 * var(--u)); font-weight: 700; background: color-mix(in oklab, var(--text) 14%, transparent); }
+.tv-screen[data-focus="lift"] .tv-button:focus { background: var(--tv-focus-bg); box-shadow: 0 calc(20 * var(--u)) calc(40 * var(--u)) rgb(0 0 0 / .5); }
+/* Ring (Fire TV): 72-tall rounded buttons, the primary in the accent; focused white with an accent ring. */
+.tv-screen[data-focus="ring"] .tv-button { min-height: calc(72 * var(--u)); min-width: 0; padding: 0 calc(36 * var(--u)); border-radius: calc(14 * var(--u)); font-size: calc(26 * var(--u)); font-weight: 800; background: color-mix(in oklab, var(--text) 12%, transparent); }
+.tv-screen[data-focus="ring"] .tv-button[data-role="primary"] { background: var(--accent); color: var(--accent-text, var(--bg)); }
+.tv-screen[data-focus="ring"] .tv-button:focus { background: var(--tv-focus-bg); color: var(--tv-focus-fg); box-shadow: 0 0 0 calc(4 * var(--u)) var(--accent); }
+.tv-screen .tv-buttons { gap: calc(20 * var(--u)); }
+.tv-screen[data-focus="ring"] .tv-buttons { gap: calc(18 * var(--u)); }
+.tv-wave { display: inline-flex; align-items: center; gap: calc(4 * var(--u)); height: calc(26 * var(--u)); }
+.tv-wave > span { width: calc(5 * var(--u)); height: 100%; border-radius: calc(3 * var(--u)); background: currentColor; animation: tv-wave 1.1s ease-in-out infinite; transform-origin: center; }
+.tv-wave > span:nth-child(2) { animation-delay: -.3s; } .tv-wave > span:nth-child(3) { animation-delay: -.6s; }
+@keyframes tv-wave { 0%, 100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
+.tv-agent-dot { flex: none; width: calc(14 * var(--u)); height: calc(14 * var(--u)); border-radius: 50%; background: var(--agent); box-shadow: 0 0 calc(12 * var(--u)) color-mix(in oklab, var(--agent) 70%, transparent); }
 
 /* ---------- Alerts ---------- */
 .tv-alert-scrim { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / .62); animation: tv-fade var(--tv-dur) ease-out; }
@@ -227,6 +352,93 @@
 .tv-hero-summary { margin: 0; font-size: var(--tv-callout); line-height: calc(38 * var(--u)); color: color-mix(in oklab, var(--text) 80%, transparent); }
 .tv-hero-actions { position: relative; }
 
+/* Banner (Fire TV's featured row): a warm panel, accent eyebrow, 76/800 title, orbit art, pager. */
+.tv-hero[data-variant="banner"] {
+  min-height: calc(420 * var(--u)); box-sizing: border-box; justify-content: flex-start; gap: calc(28 * var(--u)); padding: calc(56 * var(--u)) calc(64 * var(--u)) calc(40 * var(--u));
+  border-radius: calc(24 * var(--u)); background: color-mix(in oklab, var(--tone) 9%, var(--surface));
+}
+.tv-hero[data-variant="banner"]:focus-within { box-shadow: 0 0 0 calc(2 * var(--u)) color-mix(in oklab, var(--text) 10%, transparent); }
+.tv-hero[data-variant="banner"] .tv-hero-text { gap: calc(18 * var(--u)); max-width: calc(880 * var(--u)); }
+.tv-hero-eyebrow { font: 700 calc(22 * var(--u))/1.2 var(--font-sans); color: var(--tone); letter-spacing: .04em; text-transform: uppercase; }
+.tv-hero[data-variant="banner"] .tv-hero-title { font: 800 calc(76 * var(--u))/1 var(--font-display); letter-spacing: -.025em; }
+.tv-hero[data-variant="banner"] .tv-hero-summary { font-size: calc(28 * var(--u)); line-height: 1.4; color: color-mix(in oklab, var(--text) 86%, var(--muted)); }
+.tv-hero-pager { position: absolute; left: calc(64 * var(--u)); bottom: calc(30 * var(--u)); display: flex; gap: calc(10 * var(--u)); }
+.tv-hero-pager > span { width: calc(8 * var(--u)); height: calc(8 * var(--u)); border-radius: 999px; background: color-mix(in oklab, var(--text) 35%, transparent); }
+.tv-hero-pager > span[data-on] { width: calc(34 * var(--u)); background: var(--text); }
+.tv-hero-orbit { position: absolute; right: calc(120 * var(--u)); top: 50%; width: calc(520 * var(--u)); height: calc(520 * var(--u)); transform: translateY(-50%); pointer-events: none; --line: color-mix(in oklab, var(--tone) 18%, transparent); }
+.tv-ho-ring, .tv-ho-dashed { position: absolute; border-radius: 50%; box-sizing: border-box; }
+.tv-ho-ring { inset: 0; border: calc(2 * var(--u)) solid var(--line); }
+.tv-ho-dashed { inset: 25%; border: calc(2 * var(--u)) dashed var(--line); }
+.tv-ho-lead { position: absolute; left: 50%; top: 50%; width: calc(36 * var(--u)); height: calc(36 * var(--u)); margin: calc(-18 * var(--u)); border-radius: 50%; background: var(--agent); box-shadow: 0 0 calc(60 * var(--u)) calc(14 * var(--u)) color-mix(in oklab, var(--agent) 45%, transparent); }
+.tv-ho-glyph {
+  position: absolute; width: calc(76 * var(--u)); height: calc(46 * var(--u)); box-sizing: border-box; border-radius: calc(14 * var(--u)); display: grid; place-items: center;
+  border: calc(2 * var(--u)) solid var(--agent-ring, var(--agent)); background: var(--bg); color: var(--agent); font: 400 calc(18 * var(--u))/1 var(--font-mono);
+}
+.tv-ho-glyph[data-i="0"] { right: calc(-20 * var(--u)); top: calc(178 * var(--u)); }
+.tv-ho-glyph[data-i="1"] { left: calc(-24 * var(--u)); top: calc(300 * var(--u)); }
+.tv-ho-glyph[data-i="2"] { right: calc(-80 * var(--u)); top: calc(340 * var(--u)); }
+
+/* Focus (tvOS): no panel; the focused card's glyph and eyebrow, an 84/800 title, status, description. */
+.tv-hero[data-variant="focus"] { background: none; padding: 0; border-radius: 0; overflow: visible; gap: calc(28 * var(--u)); width: calc(1060 * var(--u)); max-width: 100%; }
+.tv-hero[data-variant="focus"] .tv-hero-text { max-width: none; gap: calc(18 * var(--u)); }
+.tv-fhero-eyebrow { display: flex; align-items: center; gap: calc(14 * var(--u)); font: 400 calc(24 * var(--u))/1 var(--font-mono); color: var(--label-secondary, var(--muted)); }
+.tv-fhero-eyebrow .tv-glyph { font-size: calc(15 * var(--u)); border-radius: calc(12 * var(--u)); }
+.tv-fhero-title { margin: 0; font: 800 calc(84 * var(--u))/1 var(--font-display); letter-spacing: -.03em; }
+.tv-fhero-status { display: flex; align-items: center; gap: calc(14 * var(--u)); font: 500 calc(28 * var(--u))/1.2 var(--font-sans); }
+.tv-fhero-word { color: var(--agent); }
+.tv-fhero-status:is([data-status="waiting"], [data-status="failed"]) .tv-fhero-word { color: var(--needs, var(--warning)); }
+.tv-fhero-status[data-status="failed"] .tv-fhero-word { color: var(--danger); }
+.tv-fhero-line { color: var(--label-secondary, var(--muted)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-fhero-desc { margin: 0; max-width: calc(940 * var(--u)); font-size: calc(28 * var(--u)); line-height: 1.45; color: color-mix(in oklab, var(--text) 86%, var(--muted));
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: calc(2 * 1.45 * 28 * var(--u)); }
+.tv-hero[data-variant="focus"] .tv-hero-actions { margin-top: calc(-8 * var(--u)); }
+.tv-section[data-gap="tight"] > .tv-section-grid > .tv-hero[data-variant="focus"] { margin-bottom: calc(40 * var(--u)); }
+
+/* ---------- The backdrop (orbit): a halo in the focused item's tone, an orbit ring, a fade ---------- */
+.tv-screen[data-backdrop="orbit"], .tv-screen[data-backdrop="none"] { background: var(--bg); }
+.tv-backdrop { position: absolute; inset: 0; pointer-events: none; overflow: hidden; --u: calc(100cqw / 1920); --line: color-mix(in oklab, var(--text) 7%, transparent); }
+.tv-bd-halo { position: absolute; right: calc(-260 * var(--u)); top: calc(-380 * var(--u)); width: calc(1300 * var(--u)); height: calc(1300 * var(--u)); border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--halo) 20%, transparent), color-mix(in oklab, var(--you, var(--accent)) 8%, transparent) 55%, transparent);
+  transition: background 600ms ease; --halo: var(--you, var(--accent)); }
+.tv-screen[data-halo="agent"] .tv-bd-halo { --halo: var(--agent); }
+.tv-screen[data-halo="needs"] .tv-bd-halo { --halo: var(--needs, var(--warning)); background: radial-gradient(closest-side, color-mix(in oklab, var(--halo) 20%, transparent), color-mix(in oklab, var(--halo) 5%, transparent) 55%, transparent); }
+.tv-bd-orbit { position: absolute; right: calc(-60 * var(--u)); top: calc(-200 * var(--u)); width: calc(900 * var(--u)); height: calc(900 * var(--u)); box-sizing: border-box; border-radius: 50%; border: calc(1.5 * var(--u)) solid var(--line); animation: tv-orbit 180s linear infinite; }
+.tv-bd-orbit > span { position: absolute; left: 50%; top: calc(-5 * var(--u)); width: calc(10 * var(--u)); height: calc(10 * var(--u)); margin-left: calc(-5 * var(--u)); border-radius: 50%; background: var(--agent); box-shadow: 0 0 calc(16 * var(--u)) color-mix(in oklab, var(--agent) 70%, transparent); }
+.tv-bd-dashed { position: absolute; right: calc(120 * var(--u)); top: calc(-20 * var(--u)); width: calc(540 * var(--u)); height: calc(540 * var(--u)); box-sizing: border-box; border-radius: 50%; border: calc(1.5 * var(--u)) dashed var(--line); }
+.tv-bd-fade { position: absolute; left: 0; right: 0; bottom: 0; height: calc(620 * var(--u)); background: linear-gradient(to top, var(--bg) 40%, transparent); }
+@keyframes tv-orbit { to { transform: rotate(360deg); } }
+.tv-screen[data-reduced] .tv-bd-orbit { animation: none; }
+
+/* ---------- The voice hint (never focusable) ---------- */
+.tv-hud { position: absolute; inset: 0; pointer-events: none; z-index: 10; --u: calc(100cqw / 1920); }
+.tv-voice { margin: 0; display: flex; align-items: center; gap: calc(12 * var(--u)); font: 500 calc(20 * var(--u))/1.2 var(--font-sans); color: var(--label-secondary, var(--muted)); white-space: nowrap; }
+.tv-voice[data-placement="corner"] { position: absolute; right: calc(90 * var(--u)); bottom: calc(56 * var(--u)); }
+.tv-voice-mic { width: calc(34 * var(--u)); height: calc(34 * var(--u)); box-sizing: border-box; border-radius: 50%; border: calc(2 * var(--u)) solid currentColor; display: grid; place-items: center; }
+.tv-voice-mic svg { width: calc(14 * var(--u)); height: calc(16 * var(--u)); }
+/* Zero height; it takes back the gap after it (a stacked section), so the hint sits on the next title line. */
+.tv-voice-anchor { position: relative; height: 0; z-index: 1; margin-bottom: calc(-1 * var(--tv-rowgap) * .6); }
+.tv-section[data-gap="tight"] .tv-voice-anchor { margin-bottom: calc(-34 * var(--u)); }
+.tv-voice-anchor > .tv-voice { position: absolute; right: 0; top: calc(-2 * var(--u)); }
+
+/* ---------- The lead's TV bar (Lead.dc.html, mode tv): 76 tall, in the header's lead slot ---------- */
+.tv-lead-slot { display: contents; }
+.tv-lead {
+  display: inline-flex; align-items: center; gap: calc(10 * var(--u)); height: calc(76 * var(--u)); padding: 0 calc(8 * var(--u)); box-sizing: border-box; border-radius: 999px;
+  background: color-mix(in oklab, var(--bg) 75%, transparent); border: 1px solid color-mix(in oklab, var(--text) 12%, transparent); font-family: var(--font-sans);
+}
+.tv-lead-floating { --u: calc(100vw / 1920); position: fixed; right: calc(90 * var(--u)); top: calc(50 * var(--u)); z-index: 900; color: var(--text); }
+.tv-lead :is(.tv-lead-home, .tv-lead-open) {
+  all: unset; box-sizing: border-box; height: calc(60 * var(--u)); border-radius: 999px; display: inline-flex; align-items: center; cursor: default;
+  transition: transform var(--tv-dur, 200ms) ease, background var(--tv-dur, 200ms), color var(--tv-dur, 200ms);
+}
+.tv-lead .tv-lead-home { width: calc(60 * var(--u)); justify-content: center; color: var(--agent); }
+.tv-lead-home svg { width: calc(32 * var(--u)); height: calc(32 * var(--u)); }
+.tv-lead .tv-lead-open { gap: calc(14 * var(--u)); padding: 0 calc(26 * var(--u)) 0 calc(20 * var(--u)); background: color-mix(in oklab, var(--text) 8%, transparent); color: var(--text); font-size: calc(22 * var(--u)); font-weight: 600; white-space: nowrap; }
+.tv-lead-note { font-weight: 400; color: var(--label-secondary, var(--muted)); margin-left: calc(-4 * var(--u)); }
+.tv-lead :is(.tv-lead-home, .tv-lead-open):focus { background: var(--tv-focus-bg, var(--text)); color: var(--tv-focus-fg, var(--bg)); transform: scale(1.06); outline: none; }
+.tv-lead .tv-lead-open:focus .tv-lead-note { color: inherit; opacity: .7; }
+.tv-screen[data-focus="ring"] .tv-lead :is(.tv-lead-home, .tv-lead-open):focus { transform: none; }
+
 /* ---------- Edge bump (focus can't go further) ---------- */
 @keyframes tv-bump-left { 50% { translate: calc(-10 * var(--u)) 0; } }
 @keyframes tv-bump-right { 50% { translate: calc(10 * var(--u)) 0; } }
@@ -243,11 +455,27 @@
 .tv-screen[data-reduced] .tv-card:focus .tv-card-caption { transform: none; }
 .tv-screen[data-reduced] .tv-card:focus .tv-card-icon { transform: none; }
 .tv-screen[data-reduced] .tv-card-sheen { display: none; }
+.tv-screen[data-reduced] :is(.tv-acard, .tv-ppill, .tv-ptile) { transition: none !important; }
+.tv-screen[data-reduced][data-focus="lift"] :is(.tv-acard, .tv-ptile):focus { box-shadow: 0 0 0 calc(6 * var(--u)) var(--focus, var(--accent)), var(--tv-shadow); }
+.tv-screen[data-reduced] :is(.tv-wave > span, .tv-bd-orbit) { animation: none; }
 @media (prefers-reduced-motion: reduce) {
-  .tv-screen :is(.tv-card-art, .tv-stat, .tv-row, .tv-button, .tv-tab) { transition: none !important; }
+  .tv-screen :is(.tv-card-art, .tv-stat, .tv-row, .tv-button, .tv-tab, .tv-acard, .tv-ppill, .tv-ptile) { transition: none !important; }
+  .tv-screen :is(.tv-wave > span, .tv-bd-orbit) { animation: none !important; }
   .tv-screen [data-tv-bump] { animation: none !important; }
 }
 
 /* Full screen on a TV: the whole viewport, no app chrome (App.tsx). */
 .tv-app { position: fixed; inset: 0; padding: 0 !important; }
 .tv-app > .tv-main { position: absolute; inset: 0; }
+
+/* ---------- Slots: a design's own parts, in the places the defaults sit ---------- */
+.tv-screen-head-end, .tv-tabbar-lead { display: flex; align-items: center; gap: calc(18 * var(--u)); min-width: 0; }
+.tv-section-head > * { min-width: 0; }
+/* A card's whole inside (a shelf's item template), inside the card's own focusable shell. */
+.tv-card-custom { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: calc(10 * var(--u)); padding: calc(22 * var(--u)) calc(26 * var(--u)); text-align: left; min-width: 0; overflow: hidden; }
+.tv-card-art > .tv-card-custom { color: #fff; }
+.tv-card-footer { position: absolute; left: calc(20 * var(--u)); right: calc(20 * var(--u)); bottom: calc(14 * var(--u)); display: flex; align-items: center; gap: calc(10 * var(--u)); }
+.tv-ptile-art { position: absolute; left: 0; right: 0; top: calc(26 * var(--u)); display: flex; justify-content: center; }
+.tv-stat-trend { position: absolute; right: calc(28 * var(--u)); bottom: calc(26 * var(--u)); width: 38%; display: flex; justify-content: flex-end; }
+.tv-hero-art-slot { position: absolute; right: calc(80 * var(--u)); top: 50%; transform: translateY(-50%); display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.tv-chart-head[data-custom] { display: flex; flex-direction: column; }

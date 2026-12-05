@@ -1,23 +1,21 @@
 ╭─ ♛ Lead ─────────────────────────────────────────────────────────────────────────────────────────────────────╮╭─ ↗ Fleet ────────────────────────────────────╮
-│ ◆ lead ● waiting                                                                                opus · $3.50 ││ ● 1 working   ● 2 waiting   ● 0 asleep   ● … │
-│ you: what's the status of lead1?                                                                             ││   ● Fix the login bug                        │
-│ agent: tests pass; opening the PR.                                                                           ││   ● Write the release notes                  │
-│                                                                                                              ││   ● jarvis                                   │
+│ ◉ lead ? waiting                                                                                opus · $3.50 ││                                              │
+│ you: what's the status of lead1?                                                                             ││   Working              Waiting for you       │
+│ agent: tests pass; opening the PR.                                                                           ││   2                    1                     │
 │                                                                                                              ││                                              │
+│                                                                                                              ││   Asleep               Failed                │
+│                                                                                                              ││   0                    0                     │
 │                                                                                                              ││                                              │
-│                                                                                                              ││                                              │
-│                                                                                                              ││                                              │
-│                                                                                                              ││                                              │
-│                                                                                                              ││                                              │
-│                                                                                                              ││                                              │
-│                                                                                                              ││                                              │
-│                                                                                                              ││                                              │
-│                                                                                                              ││                                              │
-│                                                                                                              ││                                              │
-│                                                                                                              ││                                              │
-│                                                                                                              ││                                              │
-│                                                                                                              ││                                              │
-│                                                                                                              ││                                              │
+│                                                                                                              ││   ╭──────────────────────────────────────╮   │
+│                                                                                                              ││   │▸ • Fix the login bug        working ›│   │
+│                                                                                                              ││   │  r-x                                 │   │
+│                                                                                                              ││   │                                      │   │
+│                                                                                                              ││   │  • Landing page copy waiting for you…│   │
+│                                                                                                              ││   │  web                                 │   │
+│                                                                                                              ││   │                                      │   │
+│                                                                                                              ││   │  • scout-1                  working ›│   │
+│                                                                                                              ││   │  r-x                                 │   │
+│                                                                                                              ││   ╰──────────────────────────────────────╯   │
 │                                                                                                              ││                                              │
 │                                                                                                              ││                                              │
 │                                                                                                              ││                                              │
@@ -41,8 +39,10 @@
 │                                                                                                              ││                                              │
 │ > message…                                                                                                   ││                                              │
 │ ──────────────────────────────────────────────────────────────────────────────────────────────────────────── ││                                              │
-│ ? Which branch should I keep?                                                                                ││                                              │
-│   1 fix/login (tests pass) (suggested)                                                                       ││                                              │
-│   2 fix/login-alt                                                                                            ││                                              │
-│   1-9 answers (with an empty composer) · 0 declines                                                          ││                                              │
+│ ? Decision · lead                                                                                            ││                                              │
+│ Which branch should I keep?                                                                                  ││                                              │
+│    1  fix/login (tests pass) (suggested)                                                                     ││                                              │
+│    2  fix/login-alt                                                                                          ││                                              │
+│    0  Not now                                                                                                ││                                              │
+│ opening a PR is safe · nothing merges · 1-9 answer (with an empty composer) · 0 declines                     ││                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────╯
