@@ -59,8 +59,8 @@ export function autocompleteKey(key: string, active: number, count: number): Aut
   }
 }
 
-/** An idea on the homescreen: a prompt, sometimes aimed at a workspace. */
-export type Idea = { text: string; ws?: string };
+/** An idea on the homescreen: a prompt, sometimes aimed at a workspace, or a ready-made starter to apply. */
+export type Idea = { text: string; ws?: string; starter?: string };
 
 /** Ideas that suit any setup. */
 const GENERAL: Idea[] = [
@@ -105,6 +105,15 @@ export function homeIdeas(input: { workspaces: { name: string; blocks: string[] 
 }
 
 /** Row height of the idea list, px. */
+/**
+ * The first run's ideas, before there's any workspace: setups to describe to the composer, then the
+ * ready-made starters, for anyone who'd rather not use an agent (or has none).
+ */
+export function firstRunIdeas(suggestions: string[], starters: { id: string; name: string }[], canCompose: boolean): Idea[] {
+  const pick = starters.map((s) => ({ text: `Start from the ${s.name} setup`, starter: s.id }));
+  return canCompose ? [...suggestions.map((text) => ({ text })), ...pick] : pick;
+}
+
 export const IDEA_ROW = 50;
 
 /**
@@ -136,12 +145,22 @@ export type PresenceInput = {
   working: number;
   waiting: number;
   sent?: "sending" | "sent" | "error";
+  /** The first run (or starting over): the composer designs a workspace instead of messaging the lead. */
+  design?: { agent?: string; composing?: boolean; error?: boolean; noAgent?: boolean };
 };
 
 const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
 /** The line under "Your agent": what it's doing, or listening to you while you type. */
 export function presenceLine(p: PresenceInput): string {
+  if (p.design) {
+    const d = p.design;
+    if (d.composing) return "Composing your workspace…";
+    if (p.text.trim()) return "Listening…";
+    if (d.error) return "That didn’t work · try again, or start from a setup";
+    if (d.noAgent) return "No agent to design with · install Claude Code or Codex, or start from a setup";
+    return `${d.agent ? `Ready · designing with ${d.agent}` : "Waking up…"} · describe the workspace you want`;
+  }
   if (p.open) return "Listening · pick a workspace";
   if (p.sent === "sending") return "Sending…";
   if (p.text.trim()) return p.chip ? `Listening · in ${p.chip}` : "Listening…";

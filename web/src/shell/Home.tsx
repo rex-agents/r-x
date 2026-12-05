@@ -5,17 +5,22 @@
 // The design is docs/design/agentic-os-homescreen (Main, Light, Autocomplete); the logic is in
 // homeModel.ts. Dark and light come from the theme; the backdrop is decorative and still under
 // reduce motion or a theme with motion "none".
+//
+// It's also the first run (and ⌘K's "Start over"): with `design`, the composer describes a workspace to
+// the composer agent (picked for you from the CLIs installed on the host) instead of messaging the
+// lead, and the ideas are setups to describe and the ready-made starters.
 import "./home.css";
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { useProjects, useThreads } from "../app/api";
-import { setApp, useApp } from "../app/store";
+import { listAgents, useProjects, useThreads, type ComposeAgent } from "../app/api";
+import { runAgent, useAgentRun } from "../app/agentRun";
+import { applySetup, setApp, useApp } from "../app/store";
 import { leadOf, sendToLead } from "../blocks/history";
 import { motionOK } from "../ds/motion";
-import type { WorkspaceDef } from "./setup";
+import { STARTERS, SUGGESTIONS, type WorkspaceDef } from "./setup";
 import { showHome } from "./homeState";
 import { openLead } from "./LeadCorner";
 import {
-  atQuery, autocompleteKey, dropAtQuery, glyphOf, homeIdeas, ideaStyle, IDEA_ROW, leadMessage, matchWorkspaces, presenceLine,
+  atQuery, autocompleteKey, dropAtQuery, firstRunIdeas, glyphOf, homeIdeas, ideaStyle, IDEA_ROW, leadMessage, matchWorkspaces, presenceLine,
   type HomeWorkspace, type Idea,
 } from "./homeModel";
 
@@ -37,12 +42,30 @@ function openWorkspace(id: string) {
   showHome(false);
 }
 
-export function Home({ onOpenBlock, onNewWorkspace }: {
+/** The composer agent for the first run: the one connected, else the first installed (and connect it). */
+function useDesignAgent(on: boolean): { agent?: ComposeAgent; none: boolean } {
+  const id = useApp((s) => s.agent);
+  const [agents, setAgents] = useState<ComposeAgent[] | null>(null);
+  useEffect(() => { if (on) listAgents().then(setAgents).catch(() => setAgents([])); }, [on]);
+  const usable = (agents ?? []).filter((a) => a.available);
+  const agent = usable.find((a) => a.id === id) ?? usable[0];
+  useEffect(() => { if (on && agent && agent.id !== id) setApp({ agent: agent.id }); }, [on, agent, id]);
+  return { agent, none: agents !== null && !usable.length };
+}
+
+export function Home({ onOpenBlock, onNewWorkspace, design = false, onDesigned }: {
   /** Open a block in the workspace on screen (and leave home), e.g. the lead's conversation. */
   onOpenBlock: (block: string, title?: string) => void;
   /** "New workspace from DSL…": describe a new workspace to the composer. */
   onNewWorkspace: (name?: string) => void;
+  /** The first run, or starting over: messages describe a workspace to the composer agent. */
+  design?: boolean;
+  /** A design (or a starter) was applied. */
+  onDesigned?: () => void;
 }) {
+  const designer = useDesignAgent(design);
+  const run = useAgentRun();
+  const composing = run.status === "composing" || run.status === "repairing";
   const defs = useApp((s) => s.workspaces);
   const workspaces = useMemo(() => defs.map(toHome), [defs]);
   const threads = useThreads().data;
@@ -70,7 +93,8 @@ export function Home({ onOpenBlock, onNewWorkspace }: {
   const act = Math.min(active, rows - 1);
   const hasText = !open && value.trim().length > 0;
 
-  const ideas = useMemo(() => homeIdeas({ waiting, workspaces: defs.map((w) => ({ name: w.name, blocks: blocksOf(w) })) }), [waiting, defs]);
+  const ideas = useMemo(() => design ? firstRunIdeas(SUGGESTIONS, STARTERS, !designer.none)
+    : homeIdeas({ waiting, workspaces: defs.map((w) => ({ name: w.name, blocks: blocksOf(w) })) }), [design, designer.none, waiting, defs]);
 
   // Keep the highlighted row in view as the arrows move it.
   // (Scrolled by hand: scrollIntoView would also scroll the page, which hides its overflow.)
@@ -86,8 +110,14 @@ export function Home({ onOpenBlock, onNewWorkspace }: {
   useEffect(() => { if (matchMedia("(pointer: fine)").matches) input.current?.focus(); }, []);
 
   const choose = (w: HomeWorkspace) => { setChip(w); setValue(dropAtQuery(value)); setActive(0); input.current?.focus(); };
-  const newFromDsl = () => { setValue(dropAtQuery(value)); onNewWorkspace(query || undefined); };
+  const newFromDsl = () => {
+    setValue(dropAtQuery(value));
+    if (design) input.current?.focus(); // what you type here already designs one
+    else onNewWorkspace(query || undefined);
+  };
   const pickIdea = (i: Idea) => {
+    const starter = i.starter && STARTERS.find((s) => s.id === i.starter);
+    if (starter) { applySetup(starter.setup, starter.name); onDesigned?.(); return; }
     setValue(i.text);
     if (i.ws) setChip(workspaces.find((w) => w.name === i.ws) ?? chip);
     setSent(undefined);
@@ -98,6 +128,11 @@ export function Home({ onOpenBlock, onNewWorkspace }: {
     if (open) return;
     const text = value.trim();
     if (!text) { if (chip) openWorkspace(chip.id); return; }
+    if (design) {
+      if (composing || !designer.agent) return;
+      if (await runAgent(text, { fresh: true })) { setValue(""); onDesigned?.(); }
+      return;
+    }
     if (sent === "sending") return;
     setSent("sending");
     try {
@@ -124,8 +159,11 @@ export function Home({ onOpenBlock, onNewWorkspace }: {
     if (e.key === "Backspace" && value === "" && chip) setChip(null);
   };
 
-  const line = presenceLine({ open, text: value, chip: chip?.name, awake: !!leadOf(threads), projects: projects?.length ?? 0, working, waiting, sent });
-  const listening = open || hasText || focused;
+  const line = presenceLine({
+    open, text: value, chip: chip?.name, awake: !!leadOf(threads), projects: projects?.length ?? 0, working, waiting, sent,
+    design: design ? { agent: designer.agent?.name, composing, error: run.status === "error", noAgent: designer.none } : undefined,
+  });
+  const listening = open || hasText || focused || composing;
   const showCursor = open || (value === "" && scrollTop < 30);
   const announce = open ? (matches.length ? `${matches.length} workspace${matches.length === 1 ? "" : "s"}` : `No workspace matches “${query}”`) : "";
 
@@ -135,13 +173,13 @@ export function Home({ onOpenBlock, onNewWorkspace }: {
       <header className="home-head">
         <svg className="home-mark" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3.5" /></svg>
         <div className="home-head-actions">
-          <button type="button" className="home-iconbtn" aria-label="All workspaces" onClick={() => showHome(false)}>
+          {defs.length > 0 && <button type="button" className="home-iconbtn" aria-label="All workspaces" onClick={() => showHome(false)}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" /></svg>
-          </button>
-          {/* The same popup the hot corner opens: the lead lives in the system layer. */}
-          <button type="button" className="home-agentbtn" aria-label="Your agent: open the conversation" onClick={() => openLead("key")}>
+          </button>}
+          {/* The same popup the hot corner opens: the lead lives in the system layer (once there's a workspace). */}
+          {defs.length > 0 && <button type="button" className="home-agentbtn" aria-label="Your agent: open the conversation" onClick={() => openLead("key")}>
             <span className="home-agent-dot" data-state="glow" aria-hidden="true" />
-          </button>
+          </button>}
         </div>
       </header>
 
@@ -179,15 +217,15 @@ export function Home({ onOpenBlock, onNewWorkspace }: {
             <label htmlFor={`${ids}-prompt`} className="sr-only">Message your agents</label>
             <input
               ref={input} id={`${ids}-prompt`} className="home-input" value={value} autoComplete="off" spellCheck={false}
-              placeholder={chip ? `Ask ${chip.name}…` : "Ask anything, or type @ for a workspace"}
+              placeholder={design ? "Describe the workspace you want…" : chip ? `Ask ${chip.name}…` : "Ask anything, or type @ for a workspace"}
               role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={open ? listId : undefined}
               aria-activedescendant={open ? optId(act) : undefined}
               aria-describedby={`${ids}-hints`}
               onChange={(e) => { setValue(e.target.value); setActive(0); if (sent !== "sending") setSent(undefined); }}
               onKeyDown={onKeyDown} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
             />
-            <button type="submit" className="home-send" data-ready={hasText || undefined}
-              aria-label={hasText ? (chip ? `Send to your agent about ${chip.name}` : "Send to your agent") : chip ? `Open ${chip.name}` : "Send"}
+            <button type="submit" className="home-send" data-ready={(hasText && !composing) || undefined}
+              aria-label={design ? "Design it" : hasText ? (chip ? `Send to your agent about ${chip.name}` : "Send to your agent") : chip ? `Open ${chip.name}` : "Send"}
               aria-disabled={!hasText && !chip ? true : undefined}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" /></svg>
             </button>
@@ -219,7 +257,7 @@ export function Home({ onOpenBlock, onNewWorkspace }: {
                   <span className="home-tile home-tile-dashed" aria-hidden="true">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
                   </span>
-                  <span>New workspace from DSL…</span>
+                  <span>{design ? "Describe a new workspace…" : "New workspace from DSL…"}</span>
                 </div>
               </div>
             </div>
@@ -239,7 +277,7 @@ export function Home({ onOpenBlock, onNewWorkspace }: {
                 const style = { transform: `scale(${s.scale.toFixed(3)})`, opacity: s.opacity.toFixed(3), filter: s.blur > 0.05 ? `blur(${s.blur.toFixed(2)}px)` : "none" } as CSSProperties;
                 return (
                   <div key={idea.text} className="home-idea-row">
-                    <button type="button" className="home-idea" style={style} onClick={() => pickIdea(idea)}
+                    <button type="button" className="home-idea" style={style} disabled={composing} onClick={() => pickIdea(idea)}
                       // Keyboard focus brings an idea to the top, where it's whole.
                       onFocus={() => ideasRef.current?.scrollTo({ top: i * IDEA_ROW, behavior: motionOK() ? "smooth" : "auto" })}>
                       <span className="home-idea-text">{idea.text}</span>
@@ -255,7 +293,7 @@ export function Home({ onOpenBlock, onNewWorkspace }: {
       </main>
 
       <footer className="home-foot" id={`${ids}-hints`}>
-        <span><kbd>@</kbd> open a workspace</span>
+        {design ? <span><kbd>↵</kbd> design it</span> : <span><kbd>@</kbd> open a workspace</span>}
         <span><kbd>scroll</kbd> more ideas</span>
       </footer>
     </div>

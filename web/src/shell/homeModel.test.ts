@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { atQuery, autocompleteKey, dropAtQuery, glyphOf, homeIdeas, ideaStyle, IDEA_ROW, leadMessage, matchWorkspaces, presenceLine, type HomeWorkspace, type PresenceInput } from "./homeModel";
+import { atQuery, autocompleteKey, dropAtQuery, firstRunIdeas, glyphOf, homeIdeas, ideaStyle, IDEA_ROW, leadMessage, matchWorkspaces, presenceLine, type HomeWorkspace, type PresenceInput } from "./homeModel";
 
 const WS: HomeWorkspace[] = ["Messages", "Team", "Code", "Wiki", "Notebook", "Living Room"].map((name, i) => ({ id: String(i), name, glyph: glyphOf(name), desc: "" }));
 
@@ -78,4 +78,21 @@ test("presence line: listening while you type, ready in a workspace, else what i
 test("lead message: says which workspace when one is picked", () => {
   assert.equal(leadMessage("  hi "), "hi");
   assert.equal(leadMessage("tidy up", "Code"), "tidy up\n\n(About my “Code” workspace.)");
+});
+
+test("first run: setups to describe, then the starters; only the starters with no agent", () => {
+  const st = [{ id: "focus", name: "Focus" }, { id: "ops", name: "Ops" }];
+  const ideas = firstRunIdeas(["A calm setup", "A dense one"], st, true);
+  assert.deepEqual(ideas.map((i) => i.text), ["A calm setup", "A dense one", "Start from the Focus setup", "Start from the Ops setup"]);
+  assert.equal(ideas[2].starter, "focus");
+  assert.deepEqual(firstRunIdeas(["A calm setup"], st, false).map((i) => i.starter), ["focus", "ops"]);
+});
+
+test("first run: the line says what the composer will do", () => {
+  const base: PresenceInput = { open: false, text: "", awake: false, projects: 0, working: 0, waiting: 0 };
+  assert.equal(presenceLine({ ...base, design: { agent: "Claude" } }), "Ready · designing with Claude · describe the workspace you want");
+  assert.equal(presenceLine({ ...base, design: {} }), "Waking up… · describe the workspace you want");
+  assert.equal(presenceLine({ ...base, text: "dark", design: { agent: "Claude" } }), "Listening…");
+  assert.equal(presenceLine({ ...base, text: "dark", design: { agent: "Claude", composing: true } }), "Composing your workspace…");
+  assert.match(presenceLine({ ...base, design: { noAgent: true } }), /install Claude Code or Codex/);
 });

@@ -4,10 +4,11 @@ A ground-up web app for rux: a themeable design system on React Aria Components,
 registered in a [json-render](https://github.com/vercel-labs/json-render) catalog, and
 [dockview](https://dockview.dev) tiling (split, tabs, float, pop out, maximize, saved layouts).
 
-On first run you connect an agent CLI installed on the host (Claude Code or Codex) and describe
-the setup you want. The agent writes a theme plus workspaces of panels from the catalog. The app
-validates and repairs the result, so a bad answer never breaks the screen. Change anything later
-with ⌘K.
+The first run is the void (the homescreen) with nothing in it yet: describe the setup you want and
+an agent CLI installed on the host (Claude Code or Codex, picked for you) writes a theme plus
+workspaces of panels from the catalog, or start from one of the ready-made setups further down the
+ideas. The app validates and repairs the result, so a bad answer never breaks the screen. Change
+anything later with ⌘K; its "Start over" brings the void back.
 
 Served by `rux serve` at `/next/`; the classic app at `/` is unchanged.
 

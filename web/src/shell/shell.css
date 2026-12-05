@@ -87,18 +87,7 @@
 .color-row input[type="color"]:focus-visible { box-shadow: var(--focus-ring); }
 .color-row code { font-size: var(--step--1); color: var(--muted); }
 
-/* ---------- Onboarding ---------- */
-.onboarding { min-height: 100dvh; display: grid; place-items: start center; padding: max(6vh, 24px) 16px 48px; background:
-  radial-gradient(1200px 500px at 50% -10%, var(--accent-softer), transparent 70%), var(--bg); }
-.onboarding-inner { width: min(860px, 100%); display: flex; flex-direction: column; gap: calc(var(--u) * 8); }
-.onboarding .logo { font-size: var(--step-2); }
-.steps { list-style: none; display: flex; gap: calc(var(--u) * 6); padding: 0; margin: 0; color: var(--muted); flex-wrap: wrap; }
-.steps li { display: flex; align-items: center; gap: 10px; font-weight: 550; }
-.steps li span { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--border-strong); font-size: 13px; }
-.steps li[data-active] { color: var(--text); }
-.steps li[data-active] span { border-color: var(--accent); color: var(--accent); }
-.steps li[data-done] span { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-.agent-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: calc(var(--u) * 3); }
+/* ---------- Suggestions (the lead chat's starters) ---------- */
 .suggestions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: calc(var(--u) * 2); }
 .suggestion {
   display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: calc(var(--u) * 3) calc(var(--u) * 3.5);

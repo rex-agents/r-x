@@ -12,7 +12,6 @@ import { registry, handlers } from "../render/registry";
 import { setShellHandlers } from "../render/actions";
 import { CommandBar } from "../shell/CommandBar";
 import { LeadCorner } from "../shell/LeadCorner";
-import { Onboarding } from "../shell/Onboarding";
 import { Home } from "../shell/Home";
 import { showHome, useHome } from "../shell/homeState";
 import { forDevice, layoutPanels, tvFullScreenPanel, type Device } from "../shell/setup";
@@ -252,10 +251,10 @@ export function App() {
       <VisibilityProvider>
         <ActionProvider handlers={actionHandlers}>
           <a className="skip-link" href="#main">Skip to content</a>
-          {!onboarded || setup ? (
-            <Onboarding onDone={() => setSetup(false)} />
-          ) : home ? (
-            <Home onOpenBlock={(b, t) => openBlock(b, t)} onNewWorkspace={() => setCmd(true)} />
+          {!onboarded || setup || home ? (
+            // The void: home, and the first run (or starting over), where what you type designs a workspace.
+            <Home onOpenBlock={(b, t) => openBlock(b, t)} onNewWorkspace={() => setCmd(true)}
+              design={!onboarded || setup} onDesigned={() => { setSetup(false); showHome(false); }} />
           ) : tvPanel ? (
             <TvFullScreen panelId={tvPanel} />
           ) : (
@@ -290,9 +289,9 @@ export function App() {
               )}
             </div>
           )}
-          <CommandBar open={cmd} onOpenChange={setCmd} onOpenBlock={(b) => openBlock(b)} onResetLayout={resetLayout} onSetup={() => setSetup(true)} />
+          <CommandBar open={cmd} onOpenChange={setCmd} onOpenBlock={(b) => openBlock(b)} onResetLayout={resetLayout} onSetup={() => { setSetup(true); showHome(true); }} />
           {/* The system layer: only the lead is global, over every workspace. */}
-          {onboarded && !setup && <LeadCorner onPalette={() => setCmd(true)} onOpenBlock={openBlock} onHome={() => showHome(true)} />}
+          {onboarded && <LeadCorner onPalette={() => setCmd(true)} onOpenBlock={openBlock} onHome={() => showHome(true)} />}
           <RunToast />
           <ChangeNotice />
         </ActionProvider>
