@@ -59,6 +59,8 @@ func runNextTUI(args []string) {
 			return
 		case strings.HasPrefix(a, "-"):
 			usageExit(usageLine("tui-next"))
+		case strings.HasPrefix(a, "/"): // a route of the workspace: rux ws Messages /t/97/files
+			o.Route = a
 		default:
 			o.Workspace = strings.TrimSpace(strings.Join([]string{o.Workspace, a}, " "))
 		}

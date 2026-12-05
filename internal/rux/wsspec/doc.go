@@ -27,6 +27,9 @@ type Workspace struct {
 	Panels map[string]Panel   `json:"panels"`
 	Theme  json.RawMessage    `json:"theme,omitempty"`
 	Adapt  map[string]Variant `json:"adapt,omitempty"`
+	// v2: the workspace as a tree of routes (its layout and panels are "/"), and overlays (routes.go).
+	Routes   Routes   `json:"routes,omitempty"`
+	Overlays Overlays `json:"overlays,omitempty"`
 }
 
 // Variant is a workspace's design for one device.

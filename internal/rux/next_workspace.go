@@ -314,6 +314,9 @@ type wsWorkspace struct {
 	Panels map[string]json.RawMessage `json:"panels"`
 	Theme  json.RawMessage            `json:"theme,omitempty"` // this workspace's own look, over the app theme (which also styles the top bar)
 	Adapt  json.RawMessage            `json:"adapt,omitempty"` // designs per device: {"phone"|"tablet"|"desktop"|"tv"|"terminal": {layout?, panels?, theme?}}
+	// v2: the workspace as a tree of routes, and overlays every route can open (next_validate_routes.go).
+	Routes   json.RawMessage `json:"routes,omitempty"`
+	Overlays json.RawMessage `json:"overlays,omitempty"`
 }
 
 type wsDoc struct {
@@ -440,6 +443,7 @@ func checkAgentWorkspaces(ws []wsWorkspace, g *nextGuideFile) []string {
 			probs = append(probs, checkPanel(name+"/"+id, w.Panels[id], known, g, "")...)
 		}
 		probs = append(probs, checkAdapt(name, w, known, g)...)
+		probs = append(probs, checkRoutes(name, w, known, g)...) // next_validate_routes.go
 	}
 	if len(probs) > 20 {
 		probs = append(probs[:20], fmt.Sprintf("…and %d more", len(probs)-20))
@@ -583,7 +587,7 @@ func mergeAgentDoc(cur wsDoc, in map[string]json.RawMessage, g *nextGuideFile) (
 			ws[i].ID = ""
 			for _, c := range cur.Workspaces {
 				// Same shape (a new theme is fine): keep the id and the person's arrangement on every device.
-				if c.Name == ws[i].Name && !taken[c.ID] && jsonEqual(c.Layout, ws[i].Layout) && jsonEqual(c.Adapt, ws[i].Adapt) && reflect.DeepEqual(normPanels(c.Panels), normPanels(ws[i].Panels)) {
+				if c.Name == ws[i].Name && !taken[c.ID] && jsonEqual(c.Layout, ws[i].Layout) && jsonEqual(c.Adapt, ws[i].Adapt) && jsonEqual(c.Routes, ws[i].Routes) && jsonEqual(c.Overlays, ws[i].Overlays) && reflect.DeepEqual(normPanels(c.Panels), normPanels(ws[i].Panels)) {
 					ws[i].ID = c.ID
 					taken[c.ID] = true
 					for k, l := range cur.Layouts {

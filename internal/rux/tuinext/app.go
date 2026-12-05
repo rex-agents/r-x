@@ -34,6 +34,7 @@ type Options struct {
 	Workspace string // open only this workspace, as an app of its own
 	File      string // run the workspace document in this file instead of the authority's
 	Paint     bool   // fill the theme's background instead of keeping the terminal's
+	Route     string // open the workspace at this route ("/t/97/files"; routes.go)
 }
 
 // Run opens the TUI on the authority at url.
@@ -114,6 +115,10 @@ type Model struct {
 	convID   string
 	sending  bool
 	panelErr string
+
+	// Routes (routes.go): each workspace's route and open overlays, by name; the route to start at.
+	routes     map[string]*routeNav
+	startRoute string
 }
 
 // New makes the model.
@@ -128,7 +133,7 @@ func New(api API, o Options) *Model {
 	ta.SetHeight(3)
 	ta.CharLimit = 4000
 	m := &Model{api: api, chats: map[string]*chatState{}, want: map[string]bool{}, shown: map[string]bool{}, briefed: map[string]bool{}, input: ta, termDark: true, doc: termui.Default(), local: true}
-	m.only, m.file = strings.TrimSpace(o.Workspace), o.File
+	m.only, m.file, m.startRoute = strings.TrimSpace(o.Workspace), o.File, o.Route
 	m.ctx = termui.NewCtx(dataAdapter{m}, g)
 	m.ctx.Zones, m.ctx.Paint = true, o.Paint
 	// Agents' replies draw /next specs inline, as widgets in the conversation.
@@ -522,6 +527,9 @@ func (m *Model) key(k tea.KeyMsg) tea.Cmd {
 	if m.panel && m.input.Focused() {
 		return m.panelKey(k)
 	}
+	if cmd, ok := m.routeKey(s); ok { // routes.go: esc closes an overlay, backspace goes back, ctrl+g
+		return cmd
+	}
 	if n, ok := strings.CutPrefix(s, "alt+"); ok && len(n) == 1 && n[0] >= '1' && n[0] <= '9' {
 		return m.switchTo(int(n[0] - '1')) // alt+1-9 switch workspaces even while typing
 	}
@@ -857,6 +865,10 @@ func (m *Model) actions(acts []termui.Action) tea.Cmd {
 				w.Panels[id] = wsspec.Panel{Title: cmpOr(title, block), Spec: wsspec.Spec{Root: "b", Elements: map[string]wsspec.Element{"b": {Type: block, Props: props}}}}
 				w.Layout = wsspec.Layout{Split: "row", Sizes: []float64{70, 30}, Children: []wsspec.Layout{w.Layout, {Panel: id}}}
 			}))
+		default:
+			if cmd, ok := m.routeAction(a); ok { // routes.go: navigate, openOverlay, closeOverlay
+				cmds = append(cmds, cmd)
+			}
 		}
 	}
 	return tea.Batch(cmds...)
@@ -949,7 +961,7 @@ func (m *Model) render() []string {
 	if bw < 10 || bh < 3 {
 		return nil
 	}
-	return m.ctx.Workspace(m.doc.Theme, m.workspace(), bw, bh, m.termDark)
+	return m.drawWorkspace(bw, bh) // routes.go
 }
 
 // View draws the frame.
@@ -987,10 +999,10 @@ func (m *Model) topBar() string {
 			if !strings.EqualFold(w.Name, m.only) {
 				continue
 			}
-			tabs = append(tabs, lipgloss.NewStyle().Bold(true).Render(" "+w.Name+" "))
+			tabs = append(tabs, lipgloss.NewStyle().Bold(true).Render(" "+w.Name+m.routeLabel(w)+" "))
 			continue
 		}
-		label := fmt.Sprintf(" %d %s ", i+1, w.Name)
+		label := fmt.Sprintf(" %d %s%s ", i+1, w.Name, m.routeLabel(w))
 		if i == m.active {
 			label = lipgloss.NewStyle().Bold(true).Foreground(t.AccentText).Background(t.Accent).Render(label)
 		} else {
@@ -1019,7 +1031,7 @@ func (m *Model) statusLine() string {
 	if m.flash != "" && time.Since(m.flashAt) < 6*time.Second {
 		return fitW(" "+lipgloss.NewStyle().Foreground(t.Accent).Render(m.flash), m.w)
 	}
-	hints := []string{"tab focus", "[ ] tabs"}
+	hints := append([]string{"tab focus", "[ ] tabs"}, m.routeHints()...)
 	if m.only == "" && len(m.doc.Workspaces) > 1 {
 		hints = append(hints, "1-9 workspaces")
 	}
