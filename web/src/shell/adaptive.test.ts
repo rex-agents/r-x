@@ -65,7 +65,9 @@ test("the parser keeps scope, workspace themes and device designs, and repairs v
   assert.equal(w.adapt?.tablet, undefined);
   assert.ok(problems.some((p) => p.includes('"Nope" isn\'t a block')), problems.join("\n"));
   assert.ok(problems.some((p) => p.includes("tablet: its layout named no panels")), problems.join("\n"));
-  // A top-bar-only answer needs no workspaces.
+  // A theme-only answer (restyle without reshaping) needs no workspaces, whatever the scope.
+  assert.equal(parseSetup(JSON.stringify({ scope: "workspace", theme: { name: "Warm" }, workspaces: [] })).setup.theme?.name, "Warm");
+  assert.throws(() => parseSetup(JSON.stringify({ workspaces: [] })));
   assert.equal(parseSetup(JSON.stringify({ scope: "bar", theme: { name: "Bar" }, workspaces: [] })).setup.theme?.name, "Bar");
 });
 

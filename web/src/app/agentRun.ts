@@ -37,6 +37,7 @@ export async function runAgent(prompt: string, opts: { fresh?: boolean; scope?: 
     const { setup, problems } = await compose({ agent, prompt, current, active, scope: choice, onPhase: (p) => set({ status: p === "repairing" ? "repairing" : "composing" }) });
     // A chosen scope wins; in auto the agent's reading of the words decides, defaulting to this workspace.
     const scope = !current ? "all" : choice !== "auto" ? choice : setup.scope ?? "workspace";
+    if (!current && !setup.workspaces.length) throw new Error("The agent didn't design any workspaces.");
     if (!current) applySetup(setup, prompt); else applyComposed(setup, scope, prompt);
     set({ status: "done", problems, summary: setup.summary, scope });
     return setup;
