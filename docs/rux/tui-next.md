@@ -102,3 +102,21 @@ The design chat runs on the authority, not in the TUI, so any client can use it:
 The lead can use it too, from its guest: `rux workspace design "PROMPT" [-w WORKSPACE]` waits for
 the composer and prints its answer. `rux workspace set FILE --dry-run` checks a setup without
 applying it.
+
+The web app's composer (the command bar's Ask, AskUI, the setup screen) uses this API too, with
+`client: {kind: "web", device}`: follow-ups stay in the same conversation, and **New conversation**
+(in the result toast and the command bar) starts a fresh one.
+
+## Designs for the terminal, theme presets and agent sessions
+
+- A workspace's `adapt` takes a `terminal` design next to `phone`, `tablet`, `desktop` and `tv`:
+  it's the design for `rux tui-next`, and the web app ignores it. The composer is told to keep it
+  to text-friendly blocks (ThreadList, Chat, ThreadInfo, Metric, KeyValue, Chart, Text), to avoid
+  the IDE blocks and ThemeStudio, and to keep panels at least 28 columns wide.
+- `guide.json` (what `rux workspace --catalog` reads) carries the theme presets as `presets`
+  (name → theme spec), so clients that can't load the web app offer the same presets.
+- The `AgentSession` block is a whole agent session in one panel. Props: `agent` (`lead`,
+  `project/NAME` for that project's manager, `thread/ID`, or `new`), and for `new` an optional
+  `prompt` (prefilled first message), `model` and `project`; `widgets` (`true`, or a short list of
+  blocks) tells the agent, with the first message, that it may answer with json-render widgets.
+  On the web, `new` shows a composer whose first message starts the thread.

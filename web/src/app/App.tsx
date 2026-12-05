@@ -16,7 +16,7 @@ import { layoutKey, openBlockIn, Workspace } from "../shell/Workspace";
 import { ThemedArea } from "../shell/workspaceTheme";
 import { getDevice, previewDevice, useDevice } from "./device";
 import { PanelContext } from "../shell/panelContext";
-import { dismissRun, runAgent, useAgentRun } from "./agentRun";
+import { dismissRun, newConversation, runAgent, useAgentRun } from "./agentRun";
 import { startLiveSampler, useThreads } from "./api";
 import { authorName, commit, getApp, redo, setApp, startWorkspaceSync, uiState, undo, useApp } from "./store";
 
@@ -45,11 +45,13 @@ function RunToast() {
         <strong>{busy ? (run.status === "repairing" ? "Fixing the agent's answer…" : "Composing your interface…") : run.status === "error" ? "The agent couldn't do that"
           : run.scope === "bar" ? "Top bar updated" : run.scope === "workspace" ? `${activeName ?? "Workspace"} updated` : "Interface updated"}</strong>
         <span>{busy ? run.prompt : run.status === "error" ? run.error : run.summary}</span>
+        {!busy && run.turns > 1 && <span className="toast-meta">{run.turns} requests in this conversation: the next one follows on.</span>}
         {run.status === "done" && run.problems.length > 0 && <details><summary>{run.problems.length} thing(s) fixed up</summary><ul>{run.problems.map((p, i) => <li key={i}>{p}</li>)}</ul></details>}
       </div>
       {!busy && (<>
         {run.status === "done" && <Button size="sm" variant="ghost" icon="undo" onPress={() => { undo(); dismissRun(); }}>Undo</Button>}
         {run.status === "error" && run.prompt && <Button size="sm" onPress={() => runAgent(run.prompt!, { scope: run.choice })}>Retry</Button>}
+        {run.conversation && <Button size="sm" variant="ghost" icon="plus" onPress={newConversation}>New conversation</Button>}
         <Button size="sm" variant="ghost" icon="close" label="Dismiss" onPress={dismissRun} />
       </>)}
     </div>
@@ -141,7 +143,7 @@ function MobileWorkspace() {
   );
 }
 
-const DEVICE_NAMES: Record<Device, string> = { phone: "phone", tablet: "tablet", desktop: "desktop", tv: "TV" };
+const DEVICE_NAMES: Record<Device, string> = { phone: "phone", tablet: "tablet", desktop: "desktop", tv: "TV", terminal: "terminal" };
 
 /** While previewing another device, say so, with a way back. */
 function PreviewChip() {

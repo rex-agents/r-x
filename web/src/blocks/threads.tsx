@@ -169,7 +169,11 @@ function Bubble({ item, live, threadId }: { item: Shown; live?: boolean; threadI
   }
 }
 
-export function Chat({ threadId, showTools = true }: { threadId?: string | null; showTools?: boolean }) {
+export function Chat({ threadId, showTools = true, beforeSend }: {
+  threadId?: string | null; showTools?: boolean;
+  /** Rewrites a message before it's sent (AgentSession adds its widgets brief to the first one). */
+  beforeSend?: (text: string) => string;
+}) {
   const [id] = useSelectedThread(threadId);
   const thread = useThread(id);
   const { items, state, error } = useConversation(id);
@@ -193,7 +197,7 @@ export function Chat({ threadId, showTools = true }: { threadId?: string | null;
     const text = draft.trim();
     if (!text || sending) return;
     setSending(true); setSendError(undefined);
-    try { await sendMessage(id, text); setDraft(""); pinned.current = true; }
+    try { await sendMessage(id, beforeSend ? beforeSend(text) : text); setDraft(""); pinned.current = true; }
     catch (e) { setSendError((e as Error).message); }
     finally { setSending(false); }
   };

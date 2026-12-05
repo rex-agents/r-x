@@ -17,6 +17,7 @@ import { AgentMap, ThreadTree } from "../blocks/tree";
 import { Access, CodeEditor, FileExplorer, Terminal } from "../blocks/ide";
 import { LeadChat, WorkspaceHistory } from "../blocks/history";
 import { SplitPaneBlock, SplitViewBlock } from "../blocks/split";
+import { AgentSession } from "../blocks/session";
 
 const n = <T,>(v: T | null | undefined) => (v === null ? undefined : v);
 
@@ -70,6 +71,7 @@ export const { registry, handlers } = defineRegistry(catalog, {
     Access: () => <Access />,
     WorkspaceHistory: () => <WorkspaceHistory />,
     LeadChat: () => <LeadChat />,
+    AgentSession: ({ props }) => <AgentSession agent={props.agent} prompt={n(props.prompt)} model={n(props.model)} project={n(props.project)} widgets={n(props.widgets)} />,
     Chart: ({ props }) => <ChartBlock kind={n(props.kind)} title={n(props.title)} subtitle={n(props.subtitle)} labels={props.labels} series={props.series} unit={n(props.unit)} height={n(props.height)} />,
   },
   actions: blockActions,

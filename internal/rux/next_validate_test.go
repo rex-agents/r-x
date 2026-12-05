@@ -213,3 +213,30 @@ func TestNextWorkspaceViewing(t *testing.T) {
 		t.Fatalf("the lead should see what's on screen: %s", w.Body)
 	}
 }
+
+func TestNextValidateAgentSessionAndTerminalDesign(t *testing.T) {
+	g := realGuide(t)
+	sess := func(props string) string {
+		return `{"title":"Agent","spec":{"root":"s","elements":{"s":{"type":"AgentSession","props":` + props + `}}}}`
+	}
+	good := `[{"name":"Agent","layout":"a","panels":{"a":` + sess(`{"agent":"new","prompt":"fix the tests","model":"claude-sonnet-5-5","project":"r-x","widgets":"Chart, KeyValue"}`) + `},
+	  "adapt":{"terminal":{"layout":{"split":"row","sizes":[70,30],"children":["a","l"]},"panels":{"a":` + sess(`{"agent":"project/r-x","widgets":true}`) + `,
+	    "l":{"title":"Threads","spec":{"root":"l","elements":{"l":{"type":"ThreadList","props":{"compact":true}}}}}}}}}]`
+	if _, probs, err := mergeAgentDoc(wsDoc{}, map[string]json.RawMessage{"workspaces": json.RawMessage(good)}, g); err != nil || len(probs) > 0 {
+		t.Fatalf("a good AgentSession / terminal design was refused: %v\n%s", err, strings.Join(probs, "\n"))
+	}
+	for _, a := range []string{"lead", "thread/abc123"} {
+		ws := `[{"name":"A","layout":"a","panels":{"a":` + sess(`{"agent":"`+a+`"}`) + `}}]`
+		if _, probs, _ := mergeAgentDoc(wsDoc{}, map[string]json.RawMessage{"workspaces": json.RawMessage(ws)}, g); len(probs) > 0 {
+			t.Errorf("agent %q refused: %v", a, probs)
+		}
+	}
+	bad := `[{"name":"A","layout":"a","panels":{"a":` + sess(`{"agent":"someone","widgets":3}`) + `}}]`
+	_, probs, _ := mergeAgentDoc(wsDoc{}, map[string]json.RawMessage{"workspaces": json.RawMessage(bad)}, g)
+	all := strings.Join(probs, "\n")
+	for _, want := range []string{`AgentSession.agent "someone" doesn't match`, `AgentSession.widgets`} {
+		if !strings.Contains(all, want) {
+			t.Errorf("missing %q in:\n%s", want, all)
+		}
+	}
+}
