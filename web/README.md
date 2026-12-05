@@ -75,6 +75,10 @@ npm run build      # writes ../internal/rux/web/next (commit it); or `make web` 
 npm test           # unit tests (src/**/*.test.ts, node:test via esbuild)
 ```
 
+Previews without a real rux: `node scripts/mock-api.mjs` is a stand-in authority with fixture data
+(`RUX_API=http://127.0.0.1:7790 npm run dev` proxies to it), and `node scripts/shot.mjs` takes
+paired artboard-vs-app screenshots for design fidelity; see [scripts/README-preview.md](scripts/README-preview.md).
+
 `npm run build` also writes `guide.json`: the agent's guide, the block names and every block's props
 as JSON Schema, which `rux workspace` uses to check what the lead writes.
 
