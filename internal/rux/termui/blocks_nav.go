@@ -199,6 +199,17 @@ func (c *Ctx) railItems(p map[string]any) (labels []string, active int, badges [
 }
 
 func (c *Ctx) numberedTabs(labels []string, active int, badges []int, w int) string {
+	if k := navKit(); k != nil {
+		ls := append([]string(nil), labels...)
+		for i := range ls {
+			if i < len(badges) && badges[i] > 0 {
+				ls[i] += fmt.Sprintf(" ?%d", badges[i])
+			}
+		}
+		if out := k.Tabs(c.Theme, KitTabs{Labels: ls, Active: active}, w); len(out) > 0 {
+			return out[0]
+		}
+	}
 	var parts []string
 	for i, l := range labels {
 		lab := fmt.Sprintf(" %d %s ", i+1, l)
@@ -431,6 +442,29 @@ func (c *Ctx) tabIndex(n *node, tabs []stripTab) int {
 func renderTabStrip(c *Ctx, n *node, w, h int) []string {
 	tabs := stripTabs(n.p)
 	cur := c.tabIndex(n, tabs)
+	var out []string
+	if k := navKit(); k != nil {
+		var ls []string
+		for _, t := range tabs {
+			l := t.label
+			if t.agent || t.dirty {
+				l += " ●"
+			}
+			ls = append(ls, l)
+		}
+		out = k.Tabs(c.Theme, KitTabs{Labels: ls, Active: cur, Rule: true}, w)
+	} else {
+		out = c.ownTabs(tabs, cur, w)
+	}
+	if kids := n.el.Children; len(kids) > 0 {
+		out = append(out, c.el(kids[min(cur, len(kids)-1)], w, max(h-len(out), 1), 1)...)
+	}
+	return out
+}
+
+// ownTabs is the kit's tab strip drawn without the kit: numbered, the active on the selection
+// fill, the agent's and unsaved dots after, over a rule.
+func (c *Ctx) ownTabs(tabs []stripTab, cur, w int) []string {
 	var parts []string
 	for i, t := range tabs {
 		lab := fmt.Sprintf(" %d %s ", i+1, t.label)
@@ -447,11 +481,7 @@ func renderTabStrip(c *Ctx, n *node, w, h int) []string {
 		}
 		parts = append(parts, lab)
 	}
-	out := []string{fit(strings.Join(parts, " "), w), c.rule(w)}
-	if kids := n.el.Children; len(kids) > 0 {
-		out = append(out, c.el(kids[min(cur, len(kids)-1)], w, max(h-2, 1), 1)...)
-	}
-	return out
+	return []string{fit(strings.Join(parts, " "), w), c.rule(w)}
 }
 
 func keyTabStrip(c *Ctx, n *node, k string) (bool, []Action) {
@@ -520,6 +550,11 @@ func renderStatusBar(c *Ctx, n *node, w, h int) []string {
 		return out, ok
 	}
 	l, given := items("left")
+	if k := navKit(); k != nil && !given {
+		if line, ok := c.kitStatus(k, n, w); ok {
+			return []string{line}
+		}
+	}
 	if !given || boolp(n.p, "live") {
 		left = c.liveStatus()
 	}
@@ -582,6 +617,9 @@ func renderAgentPath(c *Ctx, n *node, w, h int) []string {
 			id = c.selected()
 		}
 		path = c.agentPath(id)
+	}
+	if k := navKit(); k != nil && str(n.p, "align") != "center" {
+		return []string{k.StatusLine(c.Theme, KitStatusLine{Path: kitPath(path)}, w)}
 	}
 	var b strings.Builder
 	for i, p := range path {
@@ -1004,4 +1042,29 @@ func (c *Ctx) workspaceNames() ([]string, string) {
 		return w.WorkspaceNames()
 	}
 	return nil, ""
+}
+
+// kitStatus is a live StatusBar as the kit's status line: the selected thread's agent path,
+// branch, project folder and what waits, with the right items as its tokens slot.
+func (c *Ctx) kitStatus(k KitNavPainter, n *node, w int) (string, bool) {
+	t, ok := c.threadByID(c.selected())
+	if !ok {
+		return "", false
+	}
+	x := KitStatusLine{Path: kitPath(c.agentPath(t.ID)), Branch: t.Branch}
+	for _, r := range c.Rollup() {
+		if r.ID == t.Project {
+			x.Needs = r.Waiting()
+		}
+	}
+	var right []string
+	if xs, ok := n.p["right"].([]any); ok {
+		for _, v := range xs {
+			if m, ok := v.(map[string]any); ok {
+				right = append(right, str(m, "label"))
+			}
+		}
+	}
+	x.Tokens = strings.Join(right, " · ")
+	return k.StatusLine(c.Theme, x, w), true
 }

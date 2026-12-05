@@ -7,7 +7,7 @@
 │  │ │   SplitView.tsx                                                     ●   │
 │  │ │   panes.tsx                                                         M   │
 │  │   README.md                                                               │
-│ ● r-x · 4 working                                        Ln 19, Col 61 · TSX │
+│  ● lead  ◆ rx › ● tui-next › ◦ impl-claude               Ln 19, Col 61 · TSX │
 │                                                                              │
 │                                                                              │
 │                                                                              │

@@ -20,9 +20,9 @@ import (
 
 type listRow struct {
 	id, title, project, meta, preview, updated string
-	status                                    Status
-	level                                     Level
-	depth                                     int
+	status                                     Status
+	level                                      Level
+	depth                                      int
 }
 
 func (c *Ctx) listRows(p map[string]any) []listRow {

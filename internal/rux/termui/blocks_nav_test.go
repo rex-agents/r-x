@@ -121,7 +121,7 @@ func TestNavBlocksGolden(t *testing.T) {
 		golden(t, "nav-code-"+sz.name, code)
 		if sz.w == 160 {
 			for _, want := range []string{"1 MS Messages", "2 TM Team", "◉ Lead", "all context", "PROJECTS", "◆ rx r-x", "THREADS",
-				"◉ lead ◆ r-x › ● tui-next › ◦ impl-claude", "r-x · task · 2 sub-agents", "sub-agent · guest vm-4"} {
+				"● lead  ◆ rx › ● tui-next › ◦ impl-claude", "r-x · task · 2 sub-agents", "sub-agent · guest vm-4"} {
 				if !strings.Contains(team, want) {
 					t.Errorf("team %s: missing %q", sz.name, want)
 				}
