@@ -7,6 +7,7 @@ import { schema } from "@json-render/react/schema";
 import { z } from "zod";
 import { ICON_NAMES } from "../ds/icons";
 import { THEME_PRESETS } from "../ds/theme";
+import { HIG_BLOCKS } from "./catalogHig";
 
 const tone = z.enum(["default", "muted", "accent", "success", "warning", "danger", "info"]);
 const gap = z.number().min(0).max(12).optional().describe("Spacing in theme units (0-12)");
@@ -116,8 +117,13 @@ export const BLOCKS = {
   },
   Button: {
     group: "content",
-    props: z.object({ label: z.string(), variant: z.enum(["default", "primary", "ghost", "danger"]).optional(), icon: z.enum(ICON_NAMES).optional() }),
-    description: "A button. Wire it with on.press to an action, e.g. {\"press\": {\"action\": \"openBlock\", \"params\": {\"block\": \"NewThread\"}}}.",
+    props: z.object({
+      label: z.string(), variant: z.enum(["default", "primary", "tinted", "ghost", "danger"]).optional(), icon: z.enum(ICON_NAMES).optional(),
+      // HIG additions (ui-next-hig): sizes, roles and shortcuts.
+      size: z.enum(["sm", "md", "lg"]).optional(), role: z.enum(["destructive", "cancel"]).optional().describe("destructive is red; cancel is a lighter weight"),
+      shortcut: z.string().regex(/^((mod|shift|alt)\+)*([a-z0-9]|enter|escape)$/i, 'like "mod+s"').optional().describe('Keyboard shortcut, e.g. "mod+s" (⌘ on Apple devices, Ctrl elsewhere)'),
+    }),
+    description: "A button. primary = the one prominent action, tinted = secondary emphasis, ghost = borderless. Wire it with on.press to an action, e.g. {\"press\": {\"action\": \"openBlock\", \"params\": {\"block\": \"NewThread\"}}}.",
   },
 
   // ----- Live rux blocks -----
@@ -178,6 +184,9 @@ export const BLOCKS = {
     }),
     description: "A chart of data you provide (or bind with $state). Use for small custom dashboards; prefer the live chart blocks for rux data.",
   },
+
+  // ----- HIG components (src/render/catalogHig.ts) -----
+  ...HIG_BLOCKS,
 } as const;
 
 export const ACTIONS = {
@@ -242,6 +251,7 @@ export function describeCatalog(): string {
   return [
     "LAYOUT BLOCKS (take children):\n" + groups.layout.join("\n"),
     "CONTENT BLOCKS:\n" + groups.content.join("\n"),
+    "CONTROLS (bind value with {\"$bindState\": \"/path\"}; they adapt to phone, tablet and desktop):\n" + groups.controls.join("\n"),
     "LIVE RUX BLOCKS (connected to real data; most fill their panel):\n" + groups.rux.join("\n"),
     "ACTIONS (for on.press etc.; setState/pushState/removeState are also built in):\n" + actions,
   ].join("\n\n");

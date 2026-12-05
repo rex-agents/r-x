@@ -12,6 +12,7 @@ import {
   Spinner, Stack, Switch, Tabs, TextBlock, TextField,
 } from "../ds/components";
 import { FONTS } from "../ds/fonts";
+import { HigSections, SizeClassGallery } from "./gallery";
 import { SplitPane, SplitView } from "../ds/splitview";
 import type { SplitSaved } from "../ds/splitModel";
 import { mergeTheme, resolveTheme, THEME_PRESETS, type ThemeSpec } from "../ds/theme";
@@ -181,7 +182,8 @@ export function BlockGallery() {
   const [name, setName] = useState("");
   return (
     <Stack gap={4} padding={4} scroll grow>
-      <Stack gap={1}><Eyebrow>Design system</Eyebrow><Heading level={2}>The blocks</Heading><TextBlock tone="muted">Every brick the agent builds with, in the current theme.</TextBlock></Stack>
+      <Stack gap={1}><Eyebrow>Design system</Eyebrow><Heading level={2}>The blocks</Heading><TextBlock tone="muted">Every brick the agent builds with, in the current theme, at each size class.</TextBlock></Stack>
+      <SizeClassGallery><Stack gap={4}>
       <Card title="Buttons"><Row gap={2}><Button variant="primary" icon="sparkle">Primary</Button><Button>Default</Button><Button variant="ghost">Ghost</Button><Button variant="danger" icon="trash">Danger</Button><Button icon="plus" label="Add" /></Row></Card>
       <Card title="Status"><Row gap={2}><Badge>Default</Badge><Badge tone="accent">Accent</Badge><Badge tone="success" dot>Working</Badge><Badge tone="warning" dot>Waiting</Badge><Badge tone="danger" dot>Failed</Badge><Badge tone="info" dot pulse>Waking</Badge></Row></Card>
       <Grid minWidth={140}><Card variant="flat"><Metric label="Threads" value={12} delta="+3 today" tone="success" /></Card><Card variant="flat"><Metric label="Spend" value="$42.10" /></Card><Card variant="flat"><Metric label="Guests" value="5/8" /></Card></Grid>
@@ -199,6 +201,8 @@ export function BlockGallery() {
       </Card>
       <Divider />
       <div className="callout" data-tone="accent" role="note"><strong>Tip</strong><p className="md-p">Open the command bar with ⌘K and describe a change. The agent rebuilds the interface from these blocks.</p></div>
+      <HigSections />
+      </Stack></SizeClassGallery>
     </Stack>
   );
 }
