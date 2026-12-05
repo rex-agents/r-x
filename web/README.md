@@ -63,6 +63,17 @@ motion. Project counts come from `useProjectRollup()` (`src/app/rollup.ts`; the 
 `termui.ProjectRollups`). A decision is always `Decision`/`DecisionCard` (`src/ds/signals.tsx`)
 with a `variant` and an optional `body`.
 
+**Chrome.** A workspace's `chrome` is `"app"` (default: the app's top bar above it) or `"none"`:
+it fills the screen and draws its own `WorkspaceHeader`, `Rail` (`source: "workspaces"` is how
+people switch then) and `StatusBar`; a one-panel design is drawn without dockview's tab strip.
+Only the lead stays global: ⌘K, the hot corner (the void, versions, undo), ⌃⌥←/→ and ⌘⇧H. The
+composer sets `"none"` when a workspace places a `WorkspaceHeader` or a `Rail`.
+
+**Examples.** `src/shell/starterHomescreen.ts` and `starterMessages.ts` compose INVENTORY §3's
+examples from catalog blocks only; they are the reference compositions. After changing one, run
+`npm run examples` (it writes `internal/rux/termui/testdata/homescreen.json`, whose terminal
+designs are golden-tested in Go) and reshoot them with `scripts/shot.mjs --workspace NAME`.
+
 **Ownership.** Each parallel stream owns the files listed for it in INVENTORY.md §4. Don't edit
 another stream's files; import what they export, and ask for a change instead of making it.
 

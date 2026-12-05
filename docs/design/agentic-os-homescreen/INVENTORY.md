@@ -679,3 +679,36 @@ Rewrite `shell/starterHomescreen.ts` and `starterMessages.ts` so each example in
 - Run `rux tui-next --file` at 160×40 and 80×24, compared with the TUIKit goldens.
 
 Anything that can't be composed from blocks is a gap that goes back into this inventory.
+
+### Gaps after the library build
+
+Done: every example in §3 is composed only from catalog blocks with its preset
+(`web/src/shell/starterHomescreen.ts`, `starterMessages.ts`; Release Room uses a new `void` preset).
+The six that draw their own header, rail or large-title sidebar have `chrome: "none"`. Each has an
+`adapt.terminal`, golden-tested at 160×40 and 80×24 (`termui/testdata/golden/homescreen-*`). The
+artboard-vs-app pairs read as the same designs. What is still missing:
+
+| Where | Gap | Kind |
+|---|---|---|
+| Release Room | Agent cursors and the live "writing" highlight can't be anchored to a passage of a Document (no edit ranges; `AgentCursor` is free-standing) | ∅ data + layout |
+| Release Room | Notification and StatusPill sit in the flow of the column; a scene has no floating placement (top-right, bottom-centre) on desktop | layout |
+| Release Room | Markdown `##` sections render as display headings; the artboard's uppercase section eyebrows have no Markdown form | library |
+| Release Room | "Approve the signing certificate" is a static `Decision(row)`: no document-level decision source | ∅ data |
+| Messages | `/new` opens over `/`, not over the open thread: a route's `over` is fixed | routes |
+| Messages | Guest sizes, the race option and the branch preview in NewThread are not backed by the API | ∅ API |
+| Team | No project channel feed: the channel is the project manager's session. Source chips show the derived folder and branch only; services and their health have no source | ∅ data |
+| Team | The Projects section highlights `/selection/project` only, not the selected thread's project, so r-x isn't marked as on the artboard | library |
+| Code | TreeList doesn't reveal the open file; CodeEditor opens one tab (no prop for a set of open files); no git `M` markers | library + ∅ git status |
+| Code | Editor presence and RunLog steps are given in the example: live presence appears only while the file's thread works; structured run steps aren't read from tool output | ∅ data |
+| Code, Messages | The lead's toast ("SplitView passed…") is the system layer's, not a composable block | by design |
+| Code, Wiki, Notebook, Release Room | Their files (TreeList, Document, CodeEditor) come from the selected thread's workspace: with no thread selected they show "Select a thread…" (the pairs pass `?thread=t-splitview`) | ∅ data |
+| Wiki | No cross-project docs index: `TreeList(docs)` shows one thread's workspace (folders, not pages by project) | ∅ data |
+| Wiki | SuggestedEdit is static; it would ride on a thread decision carrying a diff | ∅ data |
+| Wiki | `WorkspaceHeader`'s `you` avatar shows only with `presence` | library |
+| Notebook | The notes tree is hand-written (`TreeList` items): no host notes folders | ∅ data |
+| Notebook | Local graph and Backlinks have no link index; an Outline stands in | ∅ data |
+| Notebook | TabStrip is static (not tied to the Document's file); the checklist's "splitview is drafting" thread chip and the ghost completion have no source | library + ∅ data |
+| TV / Den | Card progress edges, voice, TTS ("Listen") and several briefs have no source; the hero's description is the project's notes | ∅ data |
+| Terminal | tui-next keeps its own top bar for every workspace (`chrome` isn't mirrored: its tabs are the workspace switcher there) | not done |
+| Terminal | Conversation draws with `kit.Chat` only when the host serves a transcript; the goldens' fixture has none, so they show the plain chat | fixture |
+| Terminal | SourcesPanel has no data source (it needs given items); 3-panel designs fall back to tabs at 80×24, by design | ∅ data |
