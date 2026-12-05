@@ -45,7 +45,7 @@ func sessionAgent(n *node) string {
 // sessionThread is the thread an AgentSession shows, or "" when it has none yet.
 func (c *Ctx) sessionThread(n *node) string {
 	agent := sessionAgent(n)
-	if id := c.State.Str("/sessions/" + n.key); id != "" {
+	if id := c.State.Str("/sessions/" + sessionKey(n)); id != "" {
 		return id
 	}
 	if c.Data == nil {
@@ -71,9 +71,12 @@ func (c *Ctx) sessionThread(n *node) string {
 	return ""
 }
 
+// sessionKey names a session in state: its node id, flattened.
+func sessionKey(n *node) string { return strings.NewReplacer("/", ".", "~", ".").Replace(n.id) }
+
 func deadStatus(s string) bool { return s == "destroyed" || s == "archived" }
 
-func (c *Ctx) draftPath(n *node) string { return "/drafts/" + n.key }
+func (c *Ctx) draftPath(n *node) string { return "/drafts/" + sessionKey(n) }
 
 func renderSession(c *Ctx, n *node, w, h int) []string {
 	agent := sessionAgent(n)
@@ -218,7 +221,7 @@ func keySession(c *Ctx, n *node, k string) (bool, []Action) {
 			text = WidgetBrief + "\n\n" + text
 		}
 		c.State.Set(p, "")
-		return true, []Action{{Name: "startSession", Params: map[string]any{"agent": agent, "text": text, "project": str(n.p, "project"), "model": str(n.p, "model"), "key": n.key}}}
+		return true, []Action{{Name: "startSession", Params: map[string]any{"agent": agent, "text": text, "project": str(n.p, "project"), "model": str(n.p, "model"), "key": sessionKey(n)}}}
 	case "backspace":
 		if val != "" {
 			r := []rune(val)

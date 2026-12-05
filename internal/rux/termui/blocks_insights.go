@@ -490,7 +490,7 @@ func keyHistory(c *Ctx, n *node, k string) (bool, []Action) {
 	c.Local[n.id] = cur
 	if enter {
 		v := hs.Entries[len(hs.Entries)-1-cur].V
-		return true, []Action{{Name: "restoreVersion", Params: map[string]any{"v": v}}}
+		return true, []Action{{Name: "restoreVersion", Params: map[string]any{"v": float64(v)}}}
 	}
 	return done, nil
 }

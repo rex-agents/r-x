@@ -2,6 +2,7 @@ package tuinext
 
 import (
 	"encoding/json"
+	"github.com/rex-agents/r-x/internal/rux/wsspec"
 	"os"
 	"strings"
 	"testing"
@@ -21,6 +22,8 @@ import (
 )
 
 type fakeAPI struct {
+	got      []string
+	threads  []authapi.ThreadSummary
 	st       authtui.WorkspaceState
 	designed []string
 	conv     authtui.DesignConv
@@ -53,11 +56,30 @@ func (f *fakeAPI) Design(conv, prompt, ws string, c authtui.DesignClient) (strin
 }
 func (f *fakeAPI) DesignConversation(id string) (authtui.DesignConv, error) { return f.conv, nil }
 func (f *fakeAPI) Threads(string) ([]authapi.ThreadSummary, error) {
+	if f.threads != nil {
+		return f.threads, nil
+	}
 	return []authapi.ThreadSummary{{ID: "t1", Title: "Fix the login bug", Status: "working", Project: "r-x"}}, nil
 }
 func (f *fakeAPI) Projects() ([]authtui.Project, error)                    { return nil, nil }
 func (f *fakeAPI) ThreadEvents(string, int) ([]authtui.StoredEvent, error) { return nil, nil }
 func (f *fakeAPI) Send(id, text string) error                              { f.sent = append(f.sent, id+":"+text); return nil }
+func (f *fakeAPI) GetJSON(path string, out any) error {
+	f.got = append(f.got, path)
+	return json.Unmarshal([]byte(`{"host":{"name":"h","cpus":4,"load":[1]},"guests":[],"entries":[{"v":1,"label":"x"}],"days":[{"label":"a","turns":1}]}`), out)
+}
+func (f *fakeAPI) StartLead(text string) (string, error) {
+	f.sent = append(f.sent, "lead:"+text)
+	return "lead1", nil
+}
+func (f *fakeAPI) CreateThread(r authtui.CreateReq) (string, error) {
+	f.sent = append(f.sent, "new:"+r.Project+":"+r.Prompt)
+	return "t9", nil
+}
+func (f *fakeAPI) Decide(task, id, option string, decline bool) (authapi.DecisionOutcome, error) {
+	f.sent = append(f.sent, "decide:"+task+":"+id+":"+option)
+	return authapi.DecisionOutcome{Label: option}, nil
+}
 
 // run feeds a message and runs the commands it returns (one level), like the program would.
 func run(m *Model, msg tea.Msg) {
@@ -253,5 +275,76 @@ func TestInlineWidgetsInReplies(t *testing.T) {
 	// rux ui specs still render as rux ui cards.
 	if termui.TakesInline([]byte(`{"root":"t","elements":{"t":{"type":"Table","props":{"columns":["a"],"rows":[]}}}}`)) {
 		t.Error("a rux ui Table isn't a /next spec")
+	}
+}
+
+// one makes a model showing a single panel with one block.
+func one(t *testing.T, api *fakeAPI, block string, props string) *Model {
+	t.Helper()
+	lipgloss.SetColorProfile(termenv.Ascii)
+	zone.NewGlobal()
+	m := New(api, Options{})
+	var d wsspec.Doc
+	if err := json.Unmarshal([]byte(`{"workspaces":[{"name":"W","layout":"p","panels":{"p":{"title":"P","spec":{"root":"b","elements":{"b":{"type":"`+block+`","props":`+props+`}}}}}}]}`), &d); err != nil {
+		t.Fatal(err)
+	}
+	m.doc, m.local = d, false
+	run(m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	run(m, m.fetchData()())
+	m.View()
+	run(m, key("tab"))
+	return m
+}
+
+func TestTUINextNewThreadSessionStartsAndFollows(t *testing.T) {
+	api := &fakeAPI{}
+	m := one(t, api, "NewThread", `{"project":"r-x"}`)
+	for _, r := range "fix it" {
+		run(m, key(string(r)))
+	}
+	if !strings.Contains(screen(m), "> fix it") {
+		t.Fatalf("draft:\n%s", screen(m))
+	}
+	run(m, key("enter"))
+	if strings.Join(api.sent, ",") != "new:r-x:fix it" {
+		t.Fatalf("sent: %v", api.sent)
+	}
+	if m.ctx.ChatThread() != "t9" {
+		t.Fatalf("the session should follow its new thread, got %q", m.ctx.ChatThread())
+	}
+}
+
+func TestTUINextLeadDecisionIsAnsweredWithADigit(t *testing.T) {
+	api := &fakeAPI{threads: []authapi.ThreadSummary{{ID: "lead1", Kind: "lead", Status: "waiting",
+		Decision: &authapi.Decision{ID: "d1", Question: "Keep which branch?", Options: []authapi.DecisionOption{{ID: "a", Label: "fix/login"}, {ID: "b", Label: "alt"}}}}}}
+	m := one(t, api, "LeadChat", `{}`)
+	if out := screen(m); !strings.Contains(out, "? Keep which branch?") || !strings.Contains(out, "2 alt") {
+		t.Fatalf("decision:\n%s", out)
+	}
+	run(m, key("2"))
+	if strings.Join(api.sent, ",") != "decide:lead1:d1:b" {
+		t.Fatalf("sent: %v", api.sent)
+	}
+}
+
+func TestTUINextInsightsFetchOnlyWhatIsShown(t *testing.T) {
+	api := &fakeAPI{}
+	m := one(t, api, "HostMonitor", `{}`)
+	run(m, tickMsg{"insights"})
+	if strings.Join(api.got, ",") != "/api/overview" {
+		t.Fatalf("fetched: %v", api.got)
+	}
+	if out := screen(m); !strings.Contains(out, "4 CPUs") {
+		t.Fatalf("host:\n%s", out)
+	}
+	api.got = nil
+	m2 := one(t, api, "WorkspaceHistory", `{}`)
+	run(m2, tickMsg{"insights"})
+	if strings.Join(api.got, ",") != "/api/next/workspace/history" {
+		t.Fatalf("fetched: %v", api.got)
+	}
+	run(m2, key("enter"))
+	if strings.Join(api.moves, ",") != "restore" {
+		t.Fatalf("moves: %v", api.moves)
 	}
 }

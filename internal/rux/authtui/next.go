@@ -100,3 +100,6 @@ func (c *Client) DesignConversation(id string) (DesignConv, error) {
 	var out DesignConv
 	return out, c.do("GET", "/api/next/design/"+url.PathEscape(id), nil, &out)
 }
+
+// GetJSON is a GET of any authority API path, decoded into out.
+func (c *Client) GetJSON(path string, out any) error { return c.do("GET", path, nil, out) }

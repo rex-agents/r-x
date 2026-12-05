@@ -24,6 +24,7 @@ import (
 	"github.com/rex-agents/r-x/internal/rux/chatview"
 	"github.com/rex-agents/r-x/internal/rux/termui"
 	"github.com/rex-agents/r-x/internal/rux/transcript"
+	"github.com/rex-agents/r-x/internal/rux/uispec"
 	"github.com/rex-agents/r-x/internal/rux/wsspec"
 )
 
@@ -55,6 +56,10 @@ type API interface {
 	Projects() ([]authtui.Project, error)
 	ThreadEvents(id string, min int) ([]authtui.StoredEvent, error)
 	Send(id, text string) error
+	GetJSON(path string, out any) error
+	StartLead(text string) (string, error)
+	CreateThread(r authtui.CreateReq) (string, error)
+	Decide(task, id, option string, decline bool) (authapi.DecisionOutcome, error)
 }
 
 type chatState struct {
@@ -88,6 +93,16 @@ type Model struct {
 	flash    string
 	flashAt  time.Time
 
+	// Insight data, fetched only while a block on screen shows it.
+	overview   *termui.Overview
+	metrics    *termui.Metrics
+	history    *termui.History
+	historyRev int
+	live       []termui.LivePoint
+	want       map[string]bool // insight sources the last frame used
+	shown      map[string]bool // threads whose chat the last frame drew
+	insightN   int
+
 	// The design chat.
 	panel    bool
 	input    textarea.Model
@@ -108,7 +123,7 @@ func New(api API, o Options) *Model {
 	ta.ShowLineNumbers = false
 	ta.SetHeight(3)
 	ta.CharLimit = 4000
-	m := &Model{api: api, chats: map[string]*chatState{}, input: ta, termDark: true, doc: termui.Default(), local: true}
+	m := &Model{api: api, chats: map[string]*chatState{}, want: map[string]bool{}, shown: map[string]bool{}, input: ta, termDark: true, doc: termui.Default(), local: true}
 	m.only, m.file = strings.TrimSpace(o.Workspace), o.File
 	m.ctx = termui.NewCtx(dataAdapter{m}, g)
 	// Agents' replies draw /next specs inline, as widgets in the conversation.
@@ -146,8 +161,15 @@ type (
 		id  string
 		err error
 	}
-	tickMsg  struct{ kind string }
-	flashMsg string
+	insightMsg struct {
+		overview *termui.Overview
+		metrics  *termui.Metrics
+		history  *termui.History
+		rev      int
+	}
+	sessionMsg struct{ key, id string }
+	tickMsg    struct{ kind string }
+	flashMsg   string
 )
 
 // tick schedules a poll (a variable so tests can run without waiting).
@@ -191,7 +213,39 @@ func (m *Model) fetchDesign() tea.Cmd {
 
 // Init starts the polls.
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(m.fetchDoc(), m.fetchData(), tick("ws", 2*time.Second), tick("data", 3*time.Second), tick("chat", 1500*time.Millisecond))
+	return tea.Batch(m.fetchDoc(), m.fetchData(), tick("ws", 2*time.Second), tick("data", 3*time.Second), tick("chat", 1500*time.Millisecond), tick("insights", 500*time.Millisecond))
+}
+
+// fetchInsights fetches what the blocks on screen need: the overview every 5 s, the metrics
+// every 30 s, the version history when the workspace's revision moved.
+func (m *Model) fetchInsights(metrics bool) tea.Cmd {
+	want, rev, hrev := m.want, m.rev, m.historyRev
+	m.want = map[string]bool{}
+	if !want["overview"] && !(metrics && want["metrics"]) && !(want["history"] && (rev != hrev || m.history == nil)) {
+		return nil
+	}
+	return func() tea.Msg {
+		var out insightMsg
+		if want["overview"] {
+			var o termui.Overview
+			if m.api.GetJSON("/api/overview", &o) == nil {
+				out.overview = &o
+			}
+		}
+		if metrics && want["metrics"] {
+			var mt termui.Metrics
+			if m.api.GetJSON("/api/next/metrics", &mt) == nil {
+				out.metrics = &mt
+			}
+		}
+		if want["history"] && (rev != hrev || m.history == nil) {
+			var h termui.History
+			if m.api.GetJSON("/api/next/workspace/history", &h) == nil {
+				out.history, out.rev = &h, rev
+			}
+		}
+		return out
+	}
 }
 
 // Update handles a message.
@@ -209,16 +263,42 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Batch(m.fetchData(), tick("data", 3*time.Second))
 		case "chat":
 			cmds := []tea.Cmd{tick("chat", 1500*time.Millisecond)}
+			ids := map[string]bool{}
 			if id := m.ctx.State.Str("/selection/thread"); id != "" {
+				ids[id] = true
+			}
+			for id := range m.shown {
+				ids[id] = true
+			}
+			m.shown = map[string]bool{}
+			for id := range ids {
 				cmds = append(cmds, m.fetchEvents(id))
 			}
 			return m, tea.Batch(cmds...)
+		case "insights":
+			m.insightN++
+			return m, tea.Batch(m.fetchInsights(m.insightN%6 == 1 || m.metrics == nil), tick("insights", 5*time.Second))
 		case "design":
 			if m.convID != "" && m.conv.Status != "idle" {
 				return m, tea.Batch(m.fetchDesign(), tick("design", 1200*time.Millisecond))
 			}
 		}
 		return m, nil
+	case insightMsg:
+		if msg.overview != nil {
+			m.overview = msg.overview
+			m.sample()
+		}
+		if msg.metrics != nil {
+			m.metrics = msg.metrics
+		}
+		if msg.history != nil {
+			m.history, m.historyRev = msg.history, msg.rev
+		}
+		return m, nil
+	case sessionMsg:
+		m.ctx.State.Set("/sessions/"+msg.key, msg.id)
+		return m, tea.Batch(m.fetchData(), m.fetchEvents(msg.id), m.syncFocus())
 	case fileMsg:
 		if msg.err != nil {
 			m.flash, m.flashAt = msg.err.Error(), time.Now()
@@ -436,6 +516,11 @@ func (m *Model) key(k tea.KeyMsg) tea.Cmd {
 		m.ctx.MoveFocus(-1)
 		return m.syncFocus()
 	}
+	if task, d := m.ctx.SessionDecision(); d != nil && len(s) == 1 && s[0] >= '0' && s[0] <= '9' {
+		if cs := m.focusedChat(); cs == nil || cs.view.Value() == "" {
+			return m.decide(task, d, int(s[0]-'0'))
+		}
+	}
 	if cs := m.focusedChat(); cs != nil {
 		if s == "esc" && cs.view.Value() == "" && !cs.view.Working() {
 			if !m.ctx.Back() {
@@ -569,6 +654,54 @@ func (m *Model) move(op string) tea.Cmd {
 	}
 }
 
+// decide answers the question an agent asked: option n (1-based), or 0 to decline.
+func (m *Model) decide(task string, d *authapi.Decision, n int) tea.Cmd {
+	if n > len(d.Options) {
+		return nil
+	}
+	opt, decline := "", n == 0
+	if !decline {
+		opt = d.Options[n-1].ID
+	}
+	return func() tea.Msg {
+		out, err := m.api.Decide(task, d.ID, opt, decline)
+		if err != nil {
+			return flashMsg("not answered: " + errText(err))
+		}
+		return flashMsg(cmpOr(out.Result, "answered: "+cmpOr(out.Label, "declined")))
+	}
+}
+
+// sample adds a live point for Pulse, at most one per 4 seconds.
+func (m *Model) sample() {
+	p := termui.LivePoint{}
+	for _, t := range m.threads {
+		if t.Archived {
+			continue
+		}
+		switch t.Status {
+		case "working", "running":
+			p.Working++
+		case "waiting":
+			p.Waiting++
+		}
+	}
+	if o := m.overview; o != nil {
+		if len(o.Host.Load) > 0 {
+			p.Load = o.Host.Load[0]
+		}
+		for _, g := range o.Guests {
+			if g.Phase == "running" {
+				p.Guests++
+			}
+		}
+	}
+	m.live = append(m.live, p)
+	if len(m.live) > 180 {
+		m.live = m.live[len(m.live)-180:]
+	}
+}
+
 // actions does what elements asked for.
 func (m *Model) actions(acts []termui.Action) tea.Cmd {
 	var cmds []tea.Cmd
@@ -577,6 +710,35 @@ func (m *Model) actions(acts []termui.Action) tea.Cmd {
 		case "selectThread":
 			if id, _ := a.Params["threadId"].(string); id != "" {
 				cmds = append(cmds, m.fetchEvents(id))
+			}
+		case "startSession":
+			agent, _ := a.Params["agent"].(string)
+			text, _ := a.Params["text"].(string)
+			project, _ := a.Params["project"].(string)
+			key, _ := a.Params["key"].(string)
+			cmds = append(cmds, func() tea.Msg {
+				var id string
+				var err error
+				if agent == "lead" {
+					id, err = m.api.StartLead(text)
+				} else {
+					id, err = m.api.CreateThread(authtui.CreateReq{Project: project, Prompt: text})
+				}
+				if err != nil {
+					return flashMsg("not started: " + errText(err))
+				}
+				return sessionMsg{key, id}
+			})
+		case "restoreVersion":
+			v := int(uispec.Num(a.Params["v"], 0))
+			if v > 0 && m.file == "" {
+				cmds = append(cmds, func() tea.Msg {
+					st, err := m.api.MoveWorkspace("restore", v)
+					if err != nil {
+						return flashMsg(errText(err))
+					}
+					return wsMsg{st: st}
+				})
 			}
 		case "askAgent":
 			m.panel = true
@@ -661,7 +823,16 @@ func (d dataAdapter) Threads() []authapi.ThreadSummary { return d.m.threads }
 func (d dataAdapter) Projects() []termui.Project       { return d.m.projects }
 func (d dataAdapter) Now() time.Time                   { return time.Now() }
 
+func (d dataAdapter) Overview() *termui.Overview { d.m.want["overview"] = true; return d.m.overview }
+func (d dataAdapter) Metrics() *termui.Metrics   { d.m.want["metrics"] = true; return d.m.metrics }
+func (d dataAdapter) History() *termui.History   { d.m.want["history"] = true; return d.m.history }
+func (d dataAdapter) Live() []termui.LivePoint {
+	d.m.want["overview"] = true
+	return d.m.live
+}
+
 func (d dataAdapter) Chat(id string, w, h int, focused bool) string {
+	d.m.shown[id] = true
 	cs := d.m.chat(id)
 	cs.view.SetSize(w, h)
 	if cs.dirty {
