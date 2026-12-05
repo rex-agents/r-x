@@ -19,7 +19,10 @@
 
 /* Trailing values: a PR number reads like one; problems take their tone. */
 .recap-row[data-state="failed"] .hig-row-value { color: var(--danger); }
-.recap-row[data-state="decision"] .hig-row-value, .recap-row[data-state="question"] .hig-row-value, .recap-row[data-state="stuck"] .hig-row-value { color: var(--warning); }
+.recap-row[data-state="stuck"] .hig-row-value { color: var(--warning); }
+/* Waiting for you (a decision or a question): the signal's --needs hue (ds/signalTokens.ts). */
+.recap-row[data-signal="waiting"] .hig-row-value { color: var(--needs, var(--warning)); }
+.recap-row[data-signal="waiting"] .hig-row-icon { color: var(--needs, var(--warning)); }
 /* The value is a short tag (a PR number or a status), so the title keeps the room. */
 .recap-row .hig-row-value { font-size: var(--ts-footnote); font-variant-numeric: tabular-nums; max-width: 30%; }
 .recap-row .hig-row { gap: 10px; }

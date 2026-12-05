@@ -745,8 +745,13 @@ func (m *Model) decide(task string, d *authapi.Decision, n int) tea.Cmd {
 	if !decline {
 		opt = d.Options[n-1].ID
 	}
+	return m.answer(task, d.ID, opt, decline)
+}
+
+// answer posts the answer to decision id of task: an option, or a decline.
+func (m *Model) answer(task, id, opt string, decline bool) tea.Cmd {
 	return func() tea.Msg {
-		out, err := m.api.Decide(task, d.ID, opt, decline)
+		out, err := m.api.Decide(task, id, opt, decline)
 		if err != nil {
 			return flashMsg("not answered: " + errText(err))
 		}
@@ -811,6 +816,14 @@ func (m *Model) actions(acts []termui.Action) tea.Cmd {
 				}
 				return sessionMsg{key, id}
 			})
+		case "answerDecision": // a Decision block's 1-9 / 0 (termui/signals.go)
+			thread, _ := a.Params["thread"].(string)
+			id, _ := a.Params["id"].(string)
+			option, _ := a.Params["option"].(string)
+			decline, _ := a.Params["decline"].(bool)
+			if thread != "" && id != "" {
+				cmds = append(cmds, m.answer(thread, id, option, decline))
+			}
 		case "restoreVersion":
 			v := int(uispec.Num(a.Params["v"], 0))
 			if v > 0 && m.file == "" {

@@ -16,6 +16,8 @@ import type { ScopeChoice } from "./compose";
 import { Icon } from "../ds/icons";
 import { THEME_PRESETS } from "../ds/theme";
 import { BLOCKS } from "../render/catalog";
+import { formatShortcut } from "../ds/sizeModel";
+import { LEAD_SHORTCUT, openLead } from "./LeadCorner";
 
 type Command = { id: string; label: string; hint?: string; icon: string; run: () => void };
 
@@ -63,6 +65,7 @@ export function CommandBar({ open, onOpenChange, onOpenBlock, onResetLayout, onS
     list.push({ id: "redo", label: "Redo", hint: "⇧⌘Z", icon: "redo", run: () => redo() });
     list.push({ id: "history", label: "Workspace history: every version", hint: "timeline", icon: "history", run: () => onOpenBlock("WorkspaceHistory") });
     list.push({ id: "lead-chat", label: "Talk to your lead", hint: "conversation", icon: "crown", run: () => onOpenBlock("LeadChat") });
+    list.push({ id: "lead-corner", label: "Open your agent", hint: `${formatShortcut(LEAD_SHORTCUT)} · or push into the bottom-right corner`, icon: "crown", run: () => openLead("key") });
     list.push({ id: "setup", label: "Start over: describe a new setup", icon: "sparkle", run: onSetup });
     for (const [d, name] of [["phone", "phone"], ["tablet", "tablet"], ["desktop", "desktop"], ["tv", "TV"]] as const) {
       if (d !== device.device) list.push({ id: "device:" + d, label: `Preview the ${name} design`, hint: "this screen only", icon: d === "tv" ? "window" : "layout", run: () => previewDevice(d) });

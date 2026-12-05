@@ -1,13 +1,13 @@
 ╭─ ⑂ Agents ───────────────────────────────────────────╮╭─ ✉ Chat ─────────────────────────────────────────────────────────────────────────────────────────────╮
 │ ◉ lead                                               ││ you: what's the status of t1?                                                                        │
 │ ▸├─ (no project)                                     ││ agent: tests pass; opening the PR.                                                                   │
-│  │  └─ ● jarvis                                      ││                                                                                                      │
-│  ├─ r-x                                              ││                                                                                                      │
+│  │  └─ ◉ jarvis                                      ││                                                                                                      │
+│  ├─ ◆ r-x                                            ││                                                                                                      │
 │  │  ├─ ● Fix the login bug                           ││                                                                                                      │
 │  │  │  └─ ◦ scout-1                                  ││                                                                                                      │
-│  │  └─ ● Write the release notes                     ││                                                                                                      │
-│  └─ web                                              ││                                                                                                      │
-│     └─ ● Landing page copy                           ││                                                                                                      │
+│  │  └─ ? Write the release notes                     ││                                                                                                      │
+│  └─ ◆ web                                            ││                                                                                                      │
+│     └─ ○ Landing page copy                           ││                                                                                                      │
 │                                                      ││                                                                                                      │
 │                                                      ││                                                                                                      │
 │                                                      ││                                                                                                      │

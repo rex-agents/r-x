@@ -156,11 +156,11 @@ func renderThreadList(c *Ctx, n *node, w, h int) []string {
 			st = st.Bold(true)
 		}
 		when := c.muted(ago(now, t.Updated))
-		head := mark + c.fg(c.statusColor(t.Status)).Render("● ") + st.Render(ansi.Truncate(title, max(w-8-ansi.StringWidth(when), 4), "…"))
+		head := mark + c.AgentMark(ThreadLevel(t), ThreadStatus(t)) + " " + st.Render(ansi.Truncate(title, max(w-8-ansi.StringWidth(when), 4), "…"))
 		gap := w - ansi.StringWidth(head) - ansi.StringWidth(when)
 		out = append(out, head+strings.Repeat(" ", max(gap, 1))+when)
 		if !compact {
-			sub := strings.Join(nonEmpty(t.Project, t.Status, t.Branch), " · ")
+			sub := strings.Join(nonEmpty(t.Project, ThreadStatus(t).Word(), t.Branch), " · ")
 			out = append(out, "    "+c.muted(ansi.Truncate(sub, w-4, "…")))
 		}
 	}
@@ -267,7 +267,7 @@ func renderThreadInfo(c *Ctx, n *node, w, h int) []string {
 	}
 	out := []string{lipgloss.NewStyle().Bold(true).Render(cmpOr(t.Title, t.ID)), ""}
 	rows := [][2]string{
-		{"Status", c.fg(c.statusColor(t.Status)).Render("● ") + t.Status},
+		{"Status", c.StatusBadge(ThreadStatus(t))},
 		{"Project", t.Project}, {"Branch", t.Branch}, {"Guest", t.Guest},
 		{"Model", strings.Join(nonEmpty(t.Engine, t.Model, t.Effort), " ")},
 		{"Spend", fmt.Sprintf("$%.2f", t.Cost)},
@@ -306,11 +306,11 @@ func renderFleet(c *Ctx, n *node, w, h int) []string {
 	}
 	var tiles []string
 	for _, s := range []string{"working", "waiting", "asleep", "failed"} {
-		tiles = append(tiles, c.fg(c.statusColor(s)).Render(fmt.Sprintf("● %d", counts[s]))+" "+c.muted(s))
+		tiles = append(tiles, c.StatusGlyph(StatusOf(s))+" "+c.fg(c.statusColor(s)).Render(fmt.Sprint(counts[s]))+" "+c.muted(s))
 	}
 	out = append(out, strings.Join(tiles, "   "))
 	for _, t := range live {
-		out = append(out, "  "+c.fg(c.statusColor(t.Status)).Render("● ")+ansi.Truncate(cmpOr(t.Title, t.ID), w-4, "…"))
+		out = append(out, "  "+c.AgentMark(ThreadLevel(t), ThreadStatus(t))+" "+ansi.Truncate(cmpOr(t.Title, t.ID), w-4, "…"))
 	}
 	return out
 }
@@ -408,7 +408,11 @@ func (c *Ctx) treeRows(p map[string]any) []treeRow {
 		if last {
 			branch, stem = "└─ ", "   "
 		}
-		rows = append(rows, treeRow{"", c.muted(branch) + lipgloss.NewStyle().Bold(true).Render(cmpOr(proj, "(no project)"))})
+		mark := "" // a project is its manager's (◆); threads without one have none
+		if proj != "" {
+			mark = c.AgentMark(LevelManager, StatusIdle) + " "
+		}
+		rows = append(rows, treeRow{"", c.muted(branch) + mark + lipgloss.NewStyle().Bold(true).Render(cmpOr(proj, "(no project)"))})
 		ts := byProject[proj]
 		for ti, t := range ts {
 			tb := "├─ "
@@ -416,13 +420,13 @@ func (c *Ctx) treeRows(p map[string]any) []treeRow {
 			if ti == len(ts)-1 {
 				tb, ts2 = "└─ ", "   "
 			}
-			rows = append(rows, treeRow{t.ID, c.muted(stem+tb) + c.fg(c.statusColor(t.Status)).Render("● ") + cmpOr(t.Title, t.ID)})
+			rows = append(rows, treeRow{t.ID, c.muted(stem+tb) + c.AgentMark(ThreadLevel(t), ThreadStatus(t)) + " " + cmpOr(t.Title, t.ID)})
 			for si, s := range t.SubAgents {
 				sb := "├─ "
 				if si == len(t.SubAgents)-1 {
 					sb = "└─ "
 				}
-				rows = append(rows, treeRow{t.ID, c.muted(stem+ts2+sb) + c.fg(c.statusColor(s.Status)).Render("◦ ") + c.muted(cmpOr(s.Name, s.ID))})
+				rows = append(rows, treeRow{t.ID, c.muted(stem+ts2+sb) + c.AgentMark(LevelSubAgent, StatusOf(s.Status)) + " " + c.muted(cmpOr(s.Name, s.ID))})
 			}
 		}
 	}
@@ -431,7 +435,7 @@ func (c *Ctx) treeRows(p map[string]any) []treeRow {
 
 func renderTree(c *Ctx, n *node, w, h int) []string {
 	rows := c.treeRows(n.p)
-	out := []string{c.accent("◉ ") + lipgloss.NewStyle().Bold(true).Render("lead")}
+	out := []string{c.AgentMark(LevelLead, StatusIdle) + " " + lipgloss.NewStyle().Bold(true).Render("lead")}
 	if len(rows) == 0 {
 		return append(out, c.muted("  No agents yet."))
 	}

@@ -488,6 +488,7 @@ func checkPanel(where string, raw json.RawMessage, known map[string]bool, g *nex
 	}
 	probs = append(probs, checkSplitViews(where, p.Spec.Elements)...)
 	probs = append(probs, checkRecapBlocks(where, p.Spec.Elements)...) // next_validate_recap.go
+	probs = append(probs, checkSignalBlocks(where, p.Spec.Elements)...)
 	probs = append(probs, checkHIGBlocks(where, p.Spec.Elements)...)
 	return append(probs, checkTVBlocks(where, p.Spec.Root, p.Spec.Elements, device == "tv")...)
 }

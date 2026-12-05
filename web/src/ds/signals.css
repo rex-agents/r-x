@@ -1,0 +1,105 @@
+/* Signals (src/ds/signals.tsx): agent marks, status shapes and the Decision card. Colors are the
+   theme's signal tokens (ds/signalTokens.ts): --agent for agents and work, --needs for what waits
+   on the person, and --needs-border, the one colored border allowed. */
+
+.sig-shape {
+  --sig-size: 16px;
+  position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: var(--sig-size); height: var(--sig-size); box-sizing: border-box; border-radius: 50%;
+  font-size: calc(var(--sig-size) * 0.62); font-weight: 700; line-height: 1;
+}
+/* Provisioning: a dashed ring, turning slowly. */
+.sig-shape[data-status="provisioning"] { border: 1.5px dashed var(--muted); animation: sig-spin 6s linear infinite; }
+/* Working: a dot inside a turning arc. */
+.sig-shape[data-status="working"]::after { content: ""; width: 38%; height: 38%; border-radius: 50%; background: var(--agent, var(--success)); }
+.sig-arc {
+  position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0deg, transparent 200deg, var(--agent, var(--success)) 360deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  animation: sig-spin 1.6s linear infinite;
+}
+/* Idle: a plain ring. */
+.sig-shape[data-status="idle"]::after { content: ""; width: 75%; height: 75%; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--muted); }
+/* Waiting for you: a filled amber dot that pings. */
+.sig-shape[data-status="waiting"]::after { content: ""; width: 75%; height: 75%; border-radius: 50%; background: var(--needs, var(--warning)); animation: sig-ping 1.4s ease-out infinite; }
+/* Failed and done: a glyph on a soft disc. */
+.sig-shape[data-status="failed"] { background: var(--danger-soft); color: var(--danger); }
+.sig-shape[data-status="done"] { background: var(--surface-2); color: var(--muted); }
+
+.sig-badge { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 600; font-size: var(--step--1); color: var(--text); }
+.sig-badge[data-status="waiting"] .sig-word { color: var(--text); }
+
+/* Agent marks by level. */
+.sig-mark {
+  --sig-mark: 28px;
+  display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box;
+  width: var(--sig-mark); height: var(--sig-mark);
+}
+.sig-mark[data-level="lead"] { border-radius: 50%; border: 1.5px solid color-mix(in oklab, var(--agent, var(--success)) 60%, transparent); }
+.sig-lead-dot { width: 36%; height: 36%; border-radius: 50%; background: var(--agent, var(--success)); box-shadow: var(--agent-glow, none); }
+.sig-mark[data-level="manager"] {
+  border-radius: calc(var(--sig-mark) * 0.29); border: 1.5px solid color-mix(in oklab, var(--agent, var(--success)) 60%, transparent);
+  color: var(--agent, var(--success)); font-family: var(--font-mono); font-size: calc(var(--sig-mark) * 0.36); line-height: 1;
+}
+.sig-hollow { width: 29%; height: 29%; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--muted); }
+.sig-mark[data-level="subagent"][data-status="waiting"] .sig-hollow { border-color: var(--needs, var(--warning)); }
+.sig-mark[data-level="subagent"][data-status="failed"] .sig-hollow { border-color: var(--danger); }
+.sig-mark[data-level="subagent"][data-status="working"] .sig-hollow { border-color: var(--agent, var(--success)); }
+
+.sig-agent { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.sig-agent-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sig-agent-detail { color: var(--muted); font-size: var(--step--1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The Decision card: the one place a colored border is allowed. */
+.sig-decision {
+  display: flex; flex-direction: column; gap: 12px; padding: 16px 18px;
+  border-radius: var(--radius-lg); background: var(--surface); border: max(1px, var(--bw)) solid var(--needs-border, var(--warning));
+  color: var(--text);
+}
+.sig-decision-head { display: flex; align-items: center; gap: 8px; font-size: var(--step--1); flex-wrap: wrap; }
+.sig-needs-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--needs, var(--warning)); flex: none; animation: sig-ping 1.4s ease-out infinite; }
+.sig-muted { color: var(--muted); }
+.sig-decision-q { margin: 0; font-size: var(--step-1); font-weight: 600; line-height: 1.35; text-wrap: pretty; }
+.sig-decision-options { display: flex; gap: 8px; flex-wrap: wrap; }
+.sig-option {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 16px 6px 8px; box-sizing: border-box;
+  border-radius: 20px; border: 1px solid var(--border-strong); background: transparent; color: var(--text);
+  font: inherit; font-size: var(--step--1); text-align: start; cursor: pointer;
+  transition: background var(--dur) var(--ease);
+}
+.sig-option[data-hovered] { background: var(--hover); }
+.sig-option[data-pressed] { background: var(--press); }
+.sig-option[data-focus-visible] { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sig-option[data-disabled] { opacity: .55; cursor: default; }
+.sig-option[data-primary] { background: var(--text); color: var(--bg); border-color: transparent; font-weight: 600; }
+.sig-option[data-primary] .sig-key { background: var(--bg); color: var(--text); }
+.sig-option[data-decline] { color: var(--muted); }
+.sig-key {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; border-radius: 12px;
+  background: var(--surface-2); font-family: var(--font-mono); font-size: 12px; font-weight: 500;
+}
+.sig-option-text { display: inline-flex; flex-direction: column; }
+.sig-option-note { font-weight: 400; opacity: .75; }
+.sig-option-detail { font-size: 12px; font-weight: 400; opacity: .75; }
+.sig-decision-done { margin: 0; color: var(--muted); }
+.sig-decision-foot { font-size: 12px; color: var(--muted); }
+.sig-decision-error { font-size: 12px; color: var(--danger); }
+
+/* A waiting card elsewhere (a recap row, a thread card) may carry the needs border too. */
+.sig-needs-card { border: 1px solid var(--needs-border, var(--warning)); background: var(--needs-soft, transparent); }
+
+@keyframes sig-spin { to { transform: rotate(360deg); } }
+@keyframes sig-ping {
+  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--needs, var(--warning)) 60%, transparent); }
+  100% { box-shadow: 0 0 0 8px transparent; }
+}
+:root[data-motion="none"] :is(.sig-shape, .sig-arc, .sig-needs-dot) { animation: none; }
+:root[data-motion="none"] .sig-shape::after { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .sig-shape, .sig-arc, .sig-shape::after, .sig-needs-dot { animation: none !important; }
+  .sig-lead-dot { box-shadow: none; }
+}
+
+/* Where blocks place a Decision: under a conversation (blocks/threads.tsx Chat). */
+.chat-decision { padding: 8px 12px 0; }
