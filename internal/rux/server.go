@@ -222,24 +222,27 @@ type sseItem struct {
 }
 
 type thread struct {
-	mu        sync.Mutex
-	dir       string
-	meta      threadMeta
-	events    [][]byte // the window of latest events: events[i] has id evBase+i+1 (eventlog.go)
-	evBase    int64    // events before the window, only in events.jsonl
-	evBytes   int64    // the window's size
-	evMarks   []evMark // where every evMarkEvery-th event starts in events.jsonl
-	logSize   int64    // events.jsonl's size, as this server wrote it; -1 once unknown
-	rseq      int64    // highest runner seq stored
-	logf      *os.File
-	subs      map[chan sseItem]struct{}
-	send      chan wireMsg // current runner connection; nil if none
-	cancel    context.CancelFunc
-	cost      float64            // summed total_cost_usd of the thread's result events
-	costDays  map[string]float64 // the same by local day (YYYY-MM-DD), for the monitor's windows
-	acts      []int64            // the quarter hours (unix seconds / 900) its log has events in, ascending; days.go
-	pastSleep time.Time          // when this past lead was last put to sleep for being done; retries wait (leadsleep.go)
-	authority string             // set on a stand-in for a parent that runs on another authority
+	mu   sync.Mutex
+	dir  string
+	meta threadMeta
+	// startingAt is when this authority saw the thread go to "starting" (zero: before it started),
+	// so a runner that never connects can be restarted (delivery.go stuckStarting).
+	startingAt time.Time
+	events     [][]byte // the window of latest events: events[i] has id evBase+i+1 (eventlog.go)
+	evBase     int64    // events before the window, only in events.jsonl
+	evBytes    int64    // the window's size
+	evMarks    []evMark // where every evMarkEvery-th event starts in events.jsonl
+	logSize    int64    // events.jsonl's size, as this server wrote it; -1 once unknown
+	rseq       int64    // highest runner seq stored
+	logf       *os.File
+	subs       map[chan sseItem]struct{}
+	send       chan wireMsg // current runner connection; nil if none
+	cancel     context.CancelFunc
+	cost       float64            // summed total_cost_usd of the thread's result events
+	costDays   map[string]float64 // the same by local day (YYYY-MM-DD), for the monitor's windows
+	acts       []int64            // the quarter hours (unix seconds / 900) its log has events in, ascending; days.go
+	pastSleep  time.Time          // when this past lead was last put to sleep for being done; retries wait (leadsleep.go)
+	authority  string             // set on a stand-in for a parent that runs on another authority
 
 	onEvent  func(line []byte) // set by server.attach; called with t.mu held
 	onStatus func()            // likewise, on a status change
@@ -695,6 +698,9 @@ func (t *thread) setStatusLocked(st string) {
 		return
 	}
 	t.meta.Status = st
+	if st == "starting" {
+		t.startingAt = time.Now()
+	}
 	t.appendLocked("rux", 0, ruxEv("rux_status", "status", st, "connected", t.meta.Connected))
 	if err := t.saveMeta(); err != nil {
 		log.Printf("thread %s: saving meta: %v", t.meta.ID, err)
