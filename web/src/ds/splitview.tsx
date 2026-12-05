@@ -7,6 +7,10 @@
 // navigation stack: the sidebar is the root list, the content pushes in with a back button (or a
 // swipe from the left edge), and the inspector opens as a sheet with medium and large detents.
 //
+// The sidebar is the theme's sidebar region (data-region="sidebar", libraryTokens.ts): inside it
+// the base roles are the region's, and a theme that seeds colors.sidebar (dusk's dark sidebar)
+// paints it solid in that tone instead of the vibrancy material.
+//
 // State is controlled: `saved` and `onSave` carry sizes and collapsed panes, so the workspace can
 // persist and sync them. Panes are SplitPane children that find their SplitView through context.
 
@@ -335,7 +339,9 @@ function PaneHeader({ role, title, actions, tabs, collapsible, tabsLabel }: {
       </button>);
     if (role === "content" && c.panes.inspector) trail.push(
       <Button key="insp" size="sm" variant="ghost" icon="sidebarRight" label={`Show ${c.panes.inspector.title ?? "inspector"}`} onPress={() => c.setSheetOpen(true)} />);
-    if (role === "sidebar") trail.push(
+    // A sidebar with no title is its own header (a Sidebar block): picking a row pushes the
+    // content, so it needs no push button and no empty bar.
+    if (role === "sidebar" && title) trail.push(
       <Button key="push" size="sm" variant="ghost" icon="chevronRight" label={`Open ${c.panes.content?.title ?? "content"}`} onPress={c.push} />);
   } else {
     if (role === "content") {
@@ -465,7 +471,7 @@ export function SplitPane({ role: roleProp, title, actions, tabs, collapsible: c
     const shown = role === "sidebar" ? c.nav === "root" : c.nav === "content";
     const canSwipe = role === "content" && !!c.panes.sidebar && shown;
     return (
-      <section className="ds-split-pane" data-role={role} id={id} aria-label={label} hidden={!shown} data-pushed={role === "content" && c.panes.sidebar ? true : undefined}
+      <section className="ds-split-pane" data-role={role} data-region={role === "sidebar" ? "sidebar" : undefined} id={id} aria-label={label} hidden={!shown} data-pushed={role === "content" && c.panes.sidebar ? true : undefined}
         style={canSwipe && c.swipe !== null ? { transform: `translateX(${c.swipe}px)` } : undefined}
         onPointerDown={canSwipe ? c.onSwipeStart : undefined}
         onPointerDownCapture={role === "sidebar" ? c.noteSidebarInteraction : undefined}
@@ -482,7 +488,7 @@ export function SplitPane({ role: roleProp, title, actions, tabs, collapsible: c
   const w = c.widthOf(side);
   return (
     <>
-      <section className="ds-split-pane" data-role={side} id={id} aria-label={label} data-collapsed={collapsed || undefined}
+      <section className="ds-split-pane" data-role={side} data-region={side === "sidebar" ? "sidebar" : undefined} id={id} aria-label={label} data-collapsed={collapsed || undefined}
         style={{ width: collapsed ? 0 : w }} inert={collapsed || undefined}>
         <div className="ds-split-inner" style={{ width: w }}>{withTabs}</div>
       </section>

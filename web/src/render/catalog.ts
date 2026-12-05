@@ -131,25 +131,21 @@ export const BLOCKS = {
   Button: {
     group: "content",
     props: z.object({
-      label: z.string(), variant: z.enum(["default", "primary", "tinted", "ghost", "danger"]).optional(), icon: z.enum(ICON_NAMES).optional(),
+      label: z.string(),
+      variant: z.enum(["default", "primary", "tinted", "ghost", "danger", "inverted", "needs"]).optional()
+        .describe("primary = the one prominent action; tinted = secondary emphasis; ghost = borderless; inverted = the text color as the fill (the void's primary); needs = an amber tint for something waiting on the person"),
+      shape: z.enum(["rounded", "pill", "round", "control"]).optional()
+        .describe("rounded (default): the theme radius; pill: fully round ends; round: a circle (icon-only: send, +, close; give icon, label is its name); control: the theme's controls shape (pill or rounded), for composer and option buttons"),
+      icon: z.enum(ICON_NAMES).optional(),
       // HIG additions (ui-next-hig): sizes, roles and shortcuts.
       size: z.enum(["sm", "md", "lg"]).optional(), role: z.enum(["destructive", "cancel"]).optional().describe("destructive is red; cancel is a lighter weight"),
       shortcut: z.string().regex(/^((mod|shift|alt)\+)*([a-z0-9]|enter|escape)$/i, 'like "mod+s"').optional().describe('Keyboard shortcut, e.g. "mod+s" (⌘ on Apple devices, Ctrl elsewhere)'),
     }),
-    description: "A button. primary = the one prominent action, tinted = secondary emphasis, ghost = borderless. Wire it with on.press to an action, e.g. {\"press\": {\"action\": \"openBlock\", \"params\": {\"block\": \"NewThread\"}}}.",
+    description: "A button. primary = the one prominent action, tinted = secondary emphasis, ghost = borderless, inverted = the void's high-contrast primary, needs = amber for what waits on the person. shape pill for rounded-end buttons, round for icon-only circles. Wire it with on.press to an action, e.g. {\"press\": {\"action\": \"openBlock\", \"params\": {\"block\": \"NewThread\"}}}.",
   },
 
   // ----- Live rux blocks -----
-  ThreadList: {
-    group: "rux",
-    props: z.object({
-      filter: z.enum(["active", "all", "working", "waiting"]).optional().describe("active = not archived; working = agent busy; waiting = waiting for the user"),
-      project: z.string().optional().describe("Only this project's threads (project id)"),
-      compact: z.boolean().optional().describe("One line per thread"),
-      title: z.string().optional(),
-    }),
-    description: "Live list of agent threads with status. Selecting one sets /selection/thread, which Chat and ThreadInfo follow. Fills its panel; give it its own panel.",
-  },
+  // ThreadList, TreeList and FileExplorer are in catalogNav.ts (stream B).
   Chat: {
     group: "rux",
     props: z.object({ threadId: z.string().optional().describe("Omit to follow /selection/thread"), showTools: z.boolean().optional().describe("Show the agent's tool calls (default true)") }),
@@ -179,7 +175,6 @@ export const BLOCKS = {
   ProjectActivity: { group: "rux", props: z.object({}), description: "Ranked bars of agent turns by project." },
   HostCharts: { group: "rux", props: z.object({ host: z.string().optional() }), description: "Each host's CPU load and memory over the last 6 hours (area chart), plus guests running." },
   SubscriptionUsage: { group: "rux", props: z.object({}), description: "Rings showing how much of the Claude subscription's limits (5-hour, weekly) are used and when they reset." },
-  FileExplorer: { group: "rux", props: z.object({ thread: z.string().optional().describe("thread id; omitted = the selected thread") }), description: "A file tree of the selected thread's workspace (its guest's checkout). Opening a file shows it in the CodeEditor block. Fills its panel; pair it with CodeEditor." },
   CodeEditor: { group: "rux", props: z.object({ thread: z.string().optional(), path: z.string().optional() }), description: "A code editor (syntax highlighting, search, save with Cmd-S) for files in the selected thread's workspace, with tabs for open files. Wide panel; pair it with FileExplorer for an IDE." },
   Terminal: { group: "rux", props: z.object({ target: z.enum(["thread", "host"]).optional().describe("thread = a shell in the selected thread's guest (default); host = a shell on the host computer") }), description: "A live terminal: a shell inside the selected thread's guest, or on the host. Needs a wide or tall panel." },
   Access: { group: "rux", props: z.object({}), description: "The access registry: the host and every thread's guest, with buttons to open a terminal or browse files in each." },

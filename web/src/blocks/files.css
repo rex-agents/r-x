@@ -1,23 +1,34 @@
-/* File blocks (files.tsx): the explorer tree and the open-files tab strip. The shared bar,
-   filter, error and note rules stay in ide.css. */
+/* File blocks (files.tsx): the tree (TreeList, FileExplorer). The editor's tab strip uses the
+   TabStrip rules in nav.css; the shared bar, filter, error and note rules stay in ide.css. */
 
-/* explorer */
-.ide-tree-wrap { padding: 2px 6px 8px; }
-.ide-row { min-height: max(28px, var(--touch)); gap: 6px; font-size: var(--step--1); }
-.ide-row .tree-title { font-family: var(--font-mono); font-size: .95em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ide-foldericon { color: var(--muted); flex: none; }
 .ide-filedot { width: 8px; height: 8px; border-radius: 2px; background: var(--border-strong); display: inline-block; flex: none; }
 
-/* open-files tabs */
-.ide-tabs { display: flex; overflow-x: auto; flex: none; border-bottom: var(--bw, 1px) solid var(--border); background: var(--surface); scrollbar-width: none; }
-.ide-tabs::-webkit-scrollbar { display: none; }
-.ide-tab { display: flex; align-items: center; border-right: var(--bw, 1px) solid var(--border); flex: none; position: relative; }
-.ide-tab[data-active] { background: var(--bg); }
-.ide-tab[data-active]::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--accent); }
-.ide-tab-btn { display: flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: var(--step--1); padding: 0 4px 0 12px; min-height: max(34px, var(--touch)); cursor: pointer; max-width: 220px; }
-.ide-tab-btn span:not(.ide-filedot):not(.ide-dirty) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-mono); }
-.ide-tab[data-active] .ide-tab-btn { color: var(--text); }
-.ide-tab-btn:focus-visible, .ide-tab-x:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--focus); }
-.ide-tab-x { border: 0; background: transparent; color: var(--muted); width: 28px; height: 28px; margin-right: 4px; border-radius: var(--radius-sm); display: grid; place-items: center; cursor: pointer; }
-.ide-tab-x:hover { background: var(--hover); color: var(--text); }
-.ide-dirty { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+.tree2-block { display: flex; flex-direction: column; min-height: 0; height: 100%; min-width: 0; }
+.tree2-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 14px 16px 8px; flex: none; }
+.tree2-root { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+.tree2-bar { border-bottom-color: transparent; }
+.tree2-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 2px 8px 12px; }
+
+.tree2-list { display: flex; flex-direction: column; gap: 1px; outline: none; }
+.tree2-row {
+  display: flex; align-items: center; gap: 6px; border-radius: 6px; color: var(--text);
+  min-height: 28px; padding: 0 10px 0 calc(6px + var(--depth, 0) * 12px);
+  font-family: var(--font-mono); font-size: 12.5px;
+}
+.tree2-chevron { width: 12px; flex: none; display: grid; place-items: center; color: var(--muted); }
+.tree2-icon { color: var(--muted); flex: none; }
+.tree2-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree2-mark { flex: none; display: inline-flex; align-items: center; font-family: var(--font-mono); font-size: 11px; font-weight: 600; }
+.tree2-mark[data-kind="git"] { color: var(--agent-text); }
+.tree2-mark[data-marker="D"] { color: var(--danger); }
+.tree2-mark + .tree2-mark { margin-left: 4px; }
+.tree2-row[data-group] .tree2-chevron { display: none; }
+
+/* sans: notes and pages */
+.tree2[data-variant="sans"] .tree2-list { gap: 2px; }
+.tree2[data-variant="sans"] .tree2-row { font-family: var(--font-sans); font-size: 14px; min-height: 32px; border-radius: 8px; gap: 8px; padding-left: calc(8px + var(--depth, 0) * 20px); }
+.tree2[data-variant="sans"] .tree2-row[data-group] { font-weight: 600; gap: 10px; margin-top: 6px; }
+.tree2[data-variant="sans"] .tree2-row[data-group]:first-child { margin-top: 0; }
+.tree2[data-variant="sans"] .tree2-row[data-folder]:not([data-group]) { font-weight: 600; }
+.tree2[data-variant="sans"] .tree2-row[data-selected], .tree2[data-variant="sans"] .tree2-row[data-active] { font-weight: 600; }
+.tree2-row .atom-tile { color: var(--agent-text); font-size: 7px; background: transparent; }

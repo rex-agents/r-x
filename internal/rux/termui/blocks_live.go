@@ -1,6 +1,6 @@
 package termui
 
-// Live rux blocks: ThreadList, Chat, ThreadInfo, Fleet, Projects and the thread tree (ThreadTree,
+// Live rux blocks: ThreadList (its variants: blocks_threadrows.go), Chat, ThreadInfo, Fleet, Projects and the thread tree (ThreadTree,
 // and AgentMap, whose pannable canvas becomes the same outline in the terminal). Blocks with no
 // terminal form yet render a card naming what they are and where to open them.
 
@@ -118,6 +118,9 @@ func scrollTo(cursor, n, h int) int {
 func (c *Ctx) selected() string { return c.State.Str("/selection/thread") }
 
 func renderThreadList(c *Ctx, n *node, w, h int) []string {
+	if str(n.p, "variant") != "" {
+		return renderThreadRows(c, n, w, h)
+	}
 	ts := c.threads(n.p)
 	var out []string
 	if t := str(n.p, "title"); t != "" {
@@ -179,7 +182,11 @@ func nonEmpty(xs ...string) []string {
 
 func keyThreadList(c *Ctx, n *node, k string) (bool, []Action) {
 	var ids []string
-	if n.el.Type == "ThreadList" {
+	if n.el.Type == "ThreadList" && str(n.p, "variant") != "" {
+		for _, r := range c.listRows(n.p) {
+			ids = append(ids, r.id)
+		}
+	} else if n.el.Type == "ThreadList" {
 		for _, t := range c.threads(n.p) {
 			ids = append(ids, t.ID)
 		}
