@@ -7,12 +7,14 @@ the guidelines' principles and metrics. It doesn't use Apple's assets, SF Symbol
 system font stack and the project's own icon set stand in for them.
 
 Status: **OK** meets the guideline; **partial** exists with gaps; **missing** doesn't exist.
-"After" says what branch `ui-next-hig` changes (section 7).
+"After" says what branch `ui-next-hig` changes (section 10).
 
-Size classes used below. **Compact** is iPhone portrait (< 700 px). **Regular** is iPad and
-Stage Manager windows (700-1279 px). **Desktop** is Mac and wide windows (≥ 1280 px). A
-component takes its size class from its own container, not the viewport, because a panel can be
-narrow on a wide screen.
+Size classes used below come from the app's one device detector (`web/src/app/device.ts`:
+phone, tablet, desktop, tv), mapped in `web/src/ds/sizeModel.ts`: **compact** (phone),
+**regular** (tablet), **desktop** (Mac and wide windows with a pointer) and **tv** (10-foot
+screens). A component also turns compact when its own container is phone-narrow (≤ 720 px),
+because a panel can be narrow on a big screen. Modality and platform conventions, such as sheet
+or popover and switch or checkbox, follow the device.
 
 ## Headline gaps
 
@@ -133,28 +135,85 @@ narrow on a wide screen.
 | iPad, regular width and Stage Manager | dockview tiling resizes; SplitView adapts | partial | HIG iPadOS: adapt when the window resizes; sidebars; pointer and keyboard. Only SplitView adapts. | Container-based size classes adapt live |
 | Mac window chrome | dockview groups; float and pop-out windows | partial | HIG macOS: unified toolbar about 52 pt, source-list sidebar, menu bar commands, 28 pt controls, checkboxes over switches. | Desktop class: 52 px bars, 28 px floor, checkbox toggles, sidebar `TabView`; a web app can't own the menu bar (⌘K stands in) |
 
-## 6. Ranked: still missing after this branch
+## 6. TV (tvOS principles)
+
+TV became a device class on `ui-next` (db0b5cb: detected from TV browsers, or a big screen with
+no hover and a coarse pointer). TV already had a larger type size (`DEVICE_THEME.tv`,
+`ds/theme.ts`).
+
+| Area | Today (before this branch) | Status | Gap, against tvOS HIG | After |
+|---|---|---|---|---|
+| Focus-driven navigation | React Aria arrow-key navigation inside collections; `:focus-visible` rings | partial | tvOS: focus is the only cursor. The focused item lifts (scale, shadow) so it reads from 3 m. Moving focus between components (spatial navigation) is left to the TV browser. | **Added** a lift-on-focus effect for rows, tiles, tabs, buttons and segments, with no scaling under reduced motion |
+| Type size | 20 px body on TV (`DEVICE_THEME`) | OK | tvOS body text is about 29 pt at 1080p; 20 px CSS on a TV browser's ~960 px-wide CSS viewport is comparable. | Text styles scale from it (rem) |
+| Overscan / safe area | none | missing | tvOS: keep content 60 pt from the top and bottom and 80 pt from the sides. | **Added** `--margin: 80px` and `--tv-safe-y: 60px`; the app shell pads 60 px top and bottom on TV |
+| Targets | 44 px touch floor | partial | tvOS: large, well-spaced focusable items. | **Added** `--row: 66px`, `--hit: 66px` on TV |
+| Tab bar | n/a | missing | tvOS: tab bar at the top. | `TabView` uses the top tab bar on TV |
+| Modality | n/a | missing | tvOS: alerts stack their buttons vertically; action sheets are centered lists. There are no popovers. | Alerts stack; action sheets are centered; popovers become form sheets |
+| Hover | Hover styles assume a pointer | OK | TV has no hover; styles key off React Aria's `data-hovered`, which never fires there. | Unchanged |
+
+## 7. Device detection vs HIG size classes (proposed, for the device detector's owner)
+
+- **iPad landscape reads as desktop.** `classify()` makes a coarse-pointer screen a tablet only up
+  to 1180 px (`app/device.ts`). An iPad Pro 11" in landscape is 1194 px wide and a 13" is 1366 px,
+  so both classify as desktop. HIG treats every iPad window at full width as regular. Proposal:
+  `coarse && !hover && width < 1600` gives tablet (the TV check runs first). The 1194 px tablet
+  screenshots on this branch use `&device=tablet`, which is the ⌘K preview, for that reason.
+- iPhone Plus/Max in landscape (about 932 px, coarse) classifies as tablet, which matches HIG's
+  regular width for those models. Smaller iPhones in landscape stay under 720 px, so compact.
+  That's OK.
+
+## 8. SplitView: proposed changes (owned by the SplitView worker; not edited here)
+
+1. **Adopt the semantic tokens.** Use `--separator` for the 1px divider and header rules (now
+   `--border`), `--label-secondary` for side-pane titles (now `--muted`), `--material-regular`
+   for the sidebar (now the older `--material`), and `--bg-elevated` for the inspector sheet.
+2. **Stack by size class, not a fixed width.** Default `stackBelow` to the compact class
+   (`useSizeClass`, ≤ 720 px container or a phone) instead of 600 px, so a SplitView agrees with
+   every other component about when it's compact.
+3. **Inspector sheet detents.** Give the phone inspector sheet medium and large detents and a
+   draggable grabber (`ds/higModel.ts` `snapDetent`, as `Sheet` does) instead of a fixed 72vh.
+4. **Reduce motion.** The stack's push and pop and the sheet's rise use keyframes. This branch
+   overrides them with a dissolve from `ds/hig.css`. That rule would sit better in
+   `splitview.css`.
+5. **Edge swipe back** in the phone stack (HIG Gestures).
+6. **Possible bug to check.** In the gallery at 390 px, the SplitView example (a card about 356 px
+   wide, `stackBelow` 420) rendered side by side rather than as a stack.
+7. Hit targets are now fine. The fine-pointer floor rose to 28 px (`--touch`), which the pane
+   header buttons already use.
+
+Tokens SplitView could adopt: `--separator`, `--separator-opaque`, `--label-secondary`,
+`--label-tertiary`, `--fill-*`, `--bg-elevated`, `--material-{thin,regular,thick,chrome}`,
+`--margin`, `--bar`, `--row`, `--hit`, `--safe-*`, and the `.ts-*` text styles.
+
+## 9. Ranked: still missing after this branch
 
 1. Drag and drop to reorder `ListSection` rows and `Collection` tiles, with a keyboard alternative
    (React Aria `useDragAndDrop`).
 2. Swipe from the edge to go back in `NavigationStack` and SplitView's stack.
-3. Keyboard shortcuts at app level, and a discoverable list of them (a "Keyboard shortcuts"
+3. Spatial (arrow-key) focus movement between components for TV and keyboard users, where the
+   TV browser doesn't provide it.
+4. Keyboard shortcuts at app level, and a discoverable list of them (a "Keyboard shortcuts"
    sheet, like iPadOS's ⌘ hold overlay).
-4. Audio graphs and sonified chart summaries (HIG Charts, accessibility).
-5. Wheel date pickers on compact; the date picker is a compact field with a calendar.
-6. Toolbar customization (Mac) and a toolbar that collapses into one overflow menu by width.
-7. Haptics (not available on the web beyond `navigator.vibrate`), and app icons and launch
+5. Audio graphs and sonified chart summaries (HIG Charts, accessibility).
+6. Wheel date pickers on compact; the date picker is a compact field with a calendar.
+7. Toolbar customization (Mac), and toolbar overflow by measured width rather than item count.
+8. Haptics (not available on the web beyond `navigator.vibrate`), and app icons and launch
    screens (not relevant to a web panel).
 
-## 7. What changed (summary)
+## 10. What changed (summary)
 
-- Tokens: semantic color roles, system appearance, 11 rem-based text styles, size-class margin,
-  bar and row tokens, safe-area tokens, 5 materials, a 28/44 px hit floor, and reduced-motion
-  fades.
-- Components (`web/src/ds/hig.tsx`, `ds/hig.css`), all catalog-registered with JSON Schema and
-  validated by the server: TabView, NavigationStack, Toolbar, SearchField, Sheet, Alert,
-  ConfirmationDialog, ContextMenu, ListSection, ListRow, Collection, SegmentedControl, Toggle,
-  Slider, Stepper, Picker, DatePicker, TextField, Progress, Gauge, Label, MenuButton,
-  DisclosureGroup and PageView; Button gains `tinted`, `lg`, `role` and `shortcut`.
-- The gallery (`BlockGallery`) shows every component, with a size-class switcher (Automatic,
-  Compact, Regular, Desktop). The command-center starter gains a full-width "Gallery" workspace.
+- Tokens (`ds/theme.ts`, `ds/hig.css`, `ds/base.css`): semantic color roles, system appearance,
+  11 rem-based text styles, size-class margin, bar and row tokens (compact, regular, desktop, tv),
+  safe-area and overscan tokens, 5 materials, a 28/44 px hit floor (66 px on TV), and
+  reduced-motion dissolves. They are theme variables, so they resolve inside per-workspace themed
+  areas (`ThemedArea` applies the resolved variables), not only at `:root`.
+- Components (`ds/hig.tsx`, catalog `render/catalogHig.ts`, registry `blocks/hig.tsx`), all with
+  JSON Schema in `guide.json` and validated by the server (`next_validate_hig.go`): TabView,
+  NavigationStack, Toolbar, SearchField, Sheet, Alert, ConfirmationDialog, ContextMenu,
+  ListSection, ListRow, Collection, SegmentedControl, Toggle, Slider, Stepper, Picker,
+  DatePicker, TextField, Progress, Gauge, Label, MenuButton, DisclosureGroup and PageView. Button
+  gains `tinted`, `lg`, `role` and `shortcut`.
+- The gallery (`BlockGallery`, `blocks/gallery.tsx`) shows foundations and every component, with
+  a size-class switcher (Auto, Compact, Regular, Desktop, TV). The command-center starter gains a
+  full-width "Gallery" workspace. Links: `&appearance=light|dark|system`,
+  `&device=phone|tablet|desktop|tv`.
