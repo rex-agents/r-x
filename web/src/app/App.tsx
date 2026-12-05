@@ -1,5 +1,12 @@
 // The app shell: applies the theme, shows setup on first run, then the workspaces: tiling on
 // wide screens, a tab bar of the same panels on phones. ⌘K opens the command bar everywhere.
+//
+// A workspace's "chrome" (setup.ts) says whether the app's top bar sits above it ("app", the
+// default) or the workspace fills the screen with its own header, rail and status bar ("none",
+// as on the homescreen canvas, where only the lead is global). Without the bar you still get
+// everywhere: ⌘K (workspaces, the void, undo), the hot corner (the void, versions, undo), a Rail
+// with source "workspaces", ⌃⌥← / ⌃⌥→ for the previous / next workspace, ⌘⇧H for the void, and a
+// second skip link that opens the palette.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DockviewApi } from "dockview-react";
@@ -14,7 +21,7 @@ import { CommandBar } from "../shell/CommandBar";
 import { LeadCorner } from "../shell/LeadCorner";
 import { Home } from "../shell/Home";
 import { showHome, useHome } from "../shell/homeState";
-import { forDevice, layoutPanels, tvFullScreenPanel, type Device } from "../shell/setup";
+import { barePanel, chromeOf, forDevice, layoutPanels, tvFullScreenPanel, type Device, type WorkspaceDef } from "../shell/setup";
 import { TvFullScreenContext } from "../blocks/tv";
 import { layoutKey, openBlockIn, Workspace } from "../shell/Workspace";
 import { ThemedArea } from "../shell/workspaceTheme";
@@ -167,6 +174,28 @@ function TvFullScreen({ panelId }: { panelId: string }) {
   );
 }
 
+/** A workspace with chrome "none" and one panel: that panel is the whole screen, with no tab strip. */
+function BareWorkspace({ ws, panelId, device }: { ws: WorkspaceDef; panelId: string; device: Device }) {
+  const def = forDevice(ws, device).panels[panelId];
+  if (!def) return null;
+  return (
+    <ThemedArea ws={ws} device={device} className="ws-main ws-bare" id="main" aria-label={ws.name}>
+      <div className="panel-body">
+        <PanelContext.Provider value={{ workspaceId: ws.id, panelId }}><Renderer key={ws.id + panelId} spec={def.spec} registry={registry} /></PanelContext.Provider>
+      </div>
+    </ThemedArea>
+  );
+}
+
+/** The previous (-1) or next (+1) workspace, wrapping. */
+function stepWorkspace(d: 1 | -1) {
+  const { workspaces: ws, active } = getApp();
+  if (ws.length < 2) return;
+  const i = Math.max(0, ws.findIndex((w) => w.id === active));
+  setApp({ active: ws[(i + d + ws.length) % ws.length].id });
+  showHome(false);
+}
+
 const DEVICE_NAMES: Record<Device, string> = { phone: "phone", tablet: "tablet", desktop: "desktop", tv: "TV", terminal: "terminal" };
 
 /** While previewing another device, say so, with a way back. */
@@ -195,6 +224,8 @@ export function App() {
   const home = useHome();
   const narrow = device === "phone";
   const tvPanel = device === "tv" && active ? tvFullScreenPanel(active) : null;
+  const bare = chromeOf(active) === "none";
+  const barePid = active && !usesRoutes(active) ? barePanel(active, device) : null;
   const dock = useRef<DockviewApi | null>(null);
   const actionHandlers = useMemo(() => handlers(() => undefined, () => uiState.getSnapshot()), []);
   useEffect(() => onActiveWorkspace(), [active?.id, workspaces]); // the address bar follows (shell/router.ts)
@@ -217,6 +248,8 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
       if (mod && k === "k") { e.preventDefault(); setCmd((o) => !o); return; }
+      // ⌃⌥← / ⌃⌥→: the previous / next workspace (the way round when a workspace draws no tabs).
+      if (e.ctrlKey && e.altKey && !e.metaKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); stepWorkspace(e.key === "ArrowLeft" ? -1 : 1); return; }
       // ⌘Z / ⇧⌘Z undo the workspace, unless you're typing (text fields, the editor, the terminal own it).
       if (mod && (k === "z" || k === "y")) {
         const el = e.target as HTMLElement | null;
@@ -251,6 +284,10 @@ export function App() {
       <VisibilityProvider>
         <ActionProvider handlers={actionHandlers}>
           <a className="skip-link" href="#main">Skip to content</a>
+          {onboarded && bare && !home && (
+            // No top bar here: the second skip link is the way to every workspace, the void and undo.
+            <button type="button" className="skip-link" onClick={() => setCmd(true)} aria-keyshortcuts="Meta+K Control+K">Workspaces and commands (⌘K)</button>
+          )}
           {!onboarded || setup || home ? (
             // The void: home, and the first run (or starting over), where what you type designs a workspace.
             <Home onOpenBlock={(b, t) => openBlock(b, t)} onNewWorkspace={() => setCmd(true)}
@@ -258,8 +295,8 @@ export function App() {
           ) : tvPanel ? (
             <TvFullScreen panelId={tvPanel} />
           ) : (
-            <div className="app">
-              <header className="topbar">
+            <div className="app" data-chrome={bare ? "none" : undefined}>
+              {!bare && <header className="topbar">
                 <button type="button" className="logo logo-home" aria-label="Home" onClick={() => showHome(true)}>rux</button>
                 <nav className="ws-tabs" aria-label="Workspaces">
                   {narrow ? (
@@ -279,9 +316,11 @@ export function App() {
                 <Button size="sm" variant="ghost" icon="crown" label="Talk to your lead" onPress={() => openBlock("LeadChat", "Lead")} />
                 <Button size="sm" variant="ghost" icon="palette" label="Theme" onPress={() => openBlock("ThemeStudio", "Theme")} />
                 <Button size="sm" variant="ghost" icon="plus" label="Add a block" onPress={() => setCmd(true)} />
-              </header>
+              </header>}
               {active && usesRoutes(active) ? (
                 <RouteView key={active.id} ws={active} device={device} layoutRev={`${wsKey}:${docRev}`} onApi={onApi} />
+              ) : active && barePid ? (
+                <BareWorkspace key={active.id + ":" + docRev + ":" + device} ws={active} panelId={barePid} device={device} />
               ) : narrow ? <MobileWorkspace /> : active && (
                 <ThemedArea ws={active} device={device} className="ws-main" id="main" aria-label={active.name}>
                   <Workspace key={active.id + ":" + wsKey + ":" + docRev + ":" + device} ws={active} device={device} onApi={onApi} />

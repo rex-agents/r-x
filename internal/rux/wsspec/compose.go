@@ -252,7 +252,16 @@ func ParseSetup(text string, g *Guide) (Setup, []string, error) {
 			continue
 		}
 		routes, overlays := RepairRoutes(w, panels, g, &problems) // routes.go
-		out.Workspaces = append(out.Workspaces, Workspace{Name: w.Name, Layout: layout, Panels: panels, Theme: w.Theme, Adapt: adapt, Routes: routes, Overlays: overlays})
+		nw := Workspace{Name: w.Name, Chrome: w.Chrome, Layout: layout, Panels: panels, Theme: w.Theme, Adapt: adapt, Routes: routes, Overlays: overlays}
+		if nw.Chrome != "" && !slices.Contains(Chromes, nw.Chrome) {
+			problems = append(problems, fmt.Sprintf("%s: chrome %q isn't app or none; used the default", w.Name, nw.Chrome))
+			nw.Chrome = ""
+		}
+		// A workspace that draws its own header or rail fills the screen, unless the agent said otherwise.
+		if nw.Chrome == "" && nw.DrawsOwnChrome() {
+			nw.Chrome = "none"
+		}
+		out.Workspaces = append(out.Workspaces, nw)
 	}
 	if len(out.Workspaces) == 0 && len(out.Theme) == 0 {
 		return out, problems, fmt.Errorf("none of the workspaces had valid panels\n%s", strings.Join(first(problems, 6), "\n"))

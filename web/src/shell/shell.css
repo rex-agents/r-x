@@ -29,6 +29,9 @@
 .ask:focus-visible { box-shadow: var(--focus-ring); }
 .ask svg { color: var(--accent); }
 .ws-main { flex: 1; min-height: 0; }
+/* chrome "none": the workspace is the whole screen, its one panel with no tab strip (App.tsx BareWorkspace). */
+.ws-bare { display: flex; flex-direction: column; }
+.ws-bare > .panel-body { flex: 1; background: var(--bg); }
 .workspace { height: 100%; }
 
 .panel-body { height: 100%; overflow: auto; display: flex; flex-direction: column; color: var(--text); background: var(--surface); font-family: var(--font-sans); }

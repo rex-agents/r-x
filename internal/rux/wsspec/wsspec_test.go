@@ -107,3 +107,25 @@ func TestMergeThemeAndElementRoundTrip(t *testing.T) {
 		t.Fatalf("unknown fields should survive: %s", b)
 	}
 }
+
+func TestParseSetupChrome(t *testing.T) {
+	g := guide(t)
+	s, probs, err := ParseSetup(`{"workspaces":[
+	  {"name":"Own","layout":"p","panels":{"p":{"title":"P","spec":{"root":"h","elements":{"h":{"type":"WorkspaceHeader","props":{"title":"Own"}}}}}}},
+	  {"name":"Kept","chrome":"app","layout":"p","panels":{"p":{"title":"P","spec":{"root":"h","elements":{"h":{"type":"Rail","props":{}}}}}}},
+	  {"name":"Plain","layout":"p","panels":{"p":{"title":"P","spec":{"root":"c","elements":{"c":{"type":"Chat"}}}}}},
+	  {"name":"Bad","chrome":"half","layout":"p","panels":{"p":{"title":"P","spec":{"root":"c","elements":{"c":{"type":"Chat"}}}}}}]}`, g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, w := range s.Workspaces {
+		got = append(got, w.Name+":"+w.Chrome)
+	}
+	if strings.Join(got, ",") != "Own:none,Kept:app,Plain:,Bad:" {
+		t.Fatalf("chrome: %v", got)
+	}
+	if !strings.Contains(strings.Join(probs, "\n"), `chrome "half" isn't app or none`) {
+		t.Fatalf("problems: %v", probs)
+	}
+}

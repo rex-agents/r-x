@@ -103,6 +103,24 @@ func TestNextRoutesReportsWhatsWrong(t *testing.T) {
 	}
 }
 
+// A workspace's chrome is "app" or "none" (or left out); anything else is reported.
+func TestNextWorkspaceChrome(t *testing.T) {
+	var ws []wsWorkspace
+	for _, c := range []string{"", "app", "none"} {
+		raw := routedWorkspace(`,"chrome":"` + c + `"`)
+		if err := json.Unmarshal(raw, &ws); err != nil {
+			t.Fatal(err)
+		}
+		if probs := checkAgentWorkspaces(ws, routesGuide); len(probs) != 0 {
+			t.Errorf("chrome %q: %v", c, probs)
+		}
+	}
+	json.Unmarshal(routedWorkspace(`,"chrome":"half"`), &ws)
+	if probs := strings.Join(checkAgentWorkspaces(ws, routesGuide), "\n"); !strings.Contains(probs, `"chrome" is "app"`) {
+		t.Fatalf("a bad chrome passed: %s", probs)
+	}
+}
+
 // checkAgentWorkspacesAll is every problem, without the cap of 20 the agent sees.
 func checkAgentWorkspacesAll(t *testing.T, raw json.RawMessage) []string {
 	t.Helper()

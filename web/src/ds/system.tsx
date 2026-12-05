@@ -104,7 +104,7 @@ export type KeyGroup = { title: string; keys: { keys: string; label: string }[] 
 
 /** The shell's own keys, for the help overlay when a workspace names none. */
 export const DEFAULT_KEY_GROUPS: KeyGroup[] = [
-  { title: "Global", keys: [{ keys: "⌘K", label: "palette" }, { keys: "⌘.", label: "your agent" }, { keys: "⌘⇧H", label: "the void" }, { keys: "?", label: "these keys" }] },
+  { title: "Global", keys: [{ keys: "⌘K", label: "palette" }, { keys: "⌘.", label: "your agent" }, { keys: "⌘⇧H", label: "the void" }, { keys: "⌃⌥← →", label: "previous / next workspace" }, { keys: "?", label: "these keys" }] },
   { title: "Decisions", keys: [{ keys: "1–9", label: "answer" }, { keys: "0", label: "decline" }] },
   { title: "Workspace", keys: [{ keys: "⌘Z", label: "undo" }, { keys: "⇧⌘Z", label: "redo" }, { keys: "esc", label: "back / close" }] },
   { title: "Lists", keys: [{ keys: "↑↓", label: "move" }, { keys: "↵", label: "open" }, { keys: "⇥", label: "next field" }] },

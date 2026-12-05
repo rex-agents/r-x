@@ -10,7 +10,7 @@ import { FONTS } from "../ds/fonts";
 import { ICON_NAMES } from "../ds/icons";
 import { BLOCKS, describeCatalog } from "../render/catalog";
 import { NOT_ON_TV, TV_BLOCK_NAMES } from "../render/catalogTv";
-import { DEVICES, layoutPanels, setupSchema, STARTERS, type LayoutNode, type Scope, type Setup, type Variant } from "./setup";
+import { DEVICES, drawsOwnChrome, layoutPanels, setupSchema, STARTERS, type LayoutNode, type Scope, type Setup, type Variant } from "./setup";
 import { repairRoutes, ROUTES_GUIDE } from "./routes";
 
 export function systemPrompt(): string {
@@ -24,7 +24,7 @@ OUTPUT: a single JSON object, no prose, no code fences:
   "summary": "one or two sentences, addressed to the person, describing what you built and why",
   "scope": "workspace" | "all" | "bar",
   "theme": { ...ThemeSpec... },
-  "workspaces": [ { "name": "...", "layout": LayoutNode, "panels": { "<panelId>": { "title": "...", "icon": "<icon>", "spec": { "root": "<elementKey>", "elements": { "<elementKey>": { "type": "<Block>", "props": { ... }, "children": ["<elementKey>", ...] } } } } },
+  "workspaces": [ { "name": "...", "chrome"?: "app" | "none", "layout": LayoutNode, "panels": { "<panelId>": { "title": "...", "icon": "<icon>", "spec": { "root": "<elementKey>", "elements": { "<elementKey>": { "type": "<Block>", "props": { ... }, "children": ["<elementKey>", ...] } } } } },
                     "theme"?: { ...ThemeSpec, this workspace's own look... },
                     "adapt"?: { "phone"?: Variant, "tablet"?: Variant, "desktop"?: Variant, "tv"?: Variant, "terminal"?: Variant } } ]
 }
@@ -46,6 +46,8 @@ TERMINAL: "adapt.terminal" is the design rux tui-next (the terminal UI) uses; th
 - the IDE blocks (FileExplorer, CodeEditor, Terminal) work there for a thread's files and shell; Access and BlockGallery show only as a card pointing to the web app; the TV blocks don't belong there;
 - keep every panel at least 28 columns wide (a split narrower than that becomes tabs): 2-3 panels side by side at most, sizes in round percentages;
 - fonts and type sizes don't apply there; colors, density, radius and borders do.
+
+CHROME (whose header the workspace has): "chrome": "app" (the default) puts the app's top bar (rux, the workspace tabs, the ask field) above the workspace. "chrome": "none" lets the workspace fill the screen and draw its own: a WorkspaceHeader at the top, a Rail with source "workspaces" at the far left (that is how people switch workspaces then), a StatusBar at the foot. Set "none" whenever you place a WorkspaceHeader or a Rail (otherwise there are two headers), and then give it one of them, or a Rail, so switching stays one click away; ⌘K, the hot corner (the void, versions, undo) and the keys stay global either way. Keep "app" for plain tiling workspaces.
 
 LAYOUT (tiling, like an IDE; people can drag, split, float and pop out panels afterwards):
 LayoutNode is one of:
@@ -214,7 +216,9 @@ export function parseSetup(text: string): ComposeResult {
       spec: (s, where) => repairSpec(dropMisplacedTv(s, where, false, problems), where, problems),
       layout: repairLayout,
     }, problems);
-    if (layout && have.size) workspaces.push({ name: w.name, layout, panels, ...(w.theme ? { theme: w.theme } : {}), ...(adapt ? { adapt } : {}), ...routed });
+    // A workspace that draws its own header or rail fills the screen, unless the agent said otherwise.
+    const chrome = w.chrome ?? (drawsOwnChrome({ panels, adapt, routes: routed.routes }) ? "none" : undefined);
+    if (layout && have.size) workspaces.push({ name: w.name, ...(chrome ? { chrome } : {}), layout, panels, ...(w.theme ? { theme: w.theme } : {}), ...(adapt ? { adapt } : {}), ...routed });
     else problems.push(`${w.name}: nothing valid left; skipped it`);
   }
   const scope = parsed.data.scope;

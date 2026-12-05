@@ -61,6 +61,7 @@ code, kbd, pre, .mono { font-family: var(--font-mono); font-size: .92em; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .skip-link { position: fixed; left: 8px; top: -100px; z-index: 10000; padding: 8px 12px; background: var(--accent); color: var(--accent-text); border-radius: var(--radius); }
 .skip-link:focus { top: 8px; }
+button.skip-link { border: 0; font: inherit; cursor: pointer; }
 
 /* Scrollbars that follow the theme. */
 * { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }

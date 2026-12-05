@@ -310,6 +310,7 @@ func (st *wsStore) history() wsHistory {
 type wsWorkspace struct {
 	ID     string                     `json:"id,omitempty"`
 	Name   string                     `json:"name"`
+	Chrome string                     `json:"chrome,omitempty"` // "app" (default) or "none": no app top bar, the workspace draws its own (wsspec.Chromes)
 	Layout json.RawMessage            `json:"layout"`
 	Panels map[string]json.RawMessage `json:"panels"`
 	Theme  json.RawMessage            `json:"theme,omitempty"` // this workspace's own look, over the app theme (which also styles the top bar)
@@ -419,6 +420,9 @@ func checkAgentWorkspaces(ws []wsWorkspace, g *nextGuideFile) []string {
 		name := cmpOr(w.Name, "(unnamed)")
 		if strings.TrimSpace(w.Name) == "" || len(w.Name) > 40 {
 			probs = append(probs, name+": a workspace needs a name of 1-40 characters")
+		}
+		if w.Chrome != "" && w.Chrome != "app" && w.Chrome != "none" {
+			probs = append(probs, fmt.Sprintf(`%s: "chrome" is "app" (the app's top bar, the default) or "none" (the workspace draws its own header), not %q`, name, w.Chrome))
 		}
 		var refs []string
 		if err := layoutRefs(w.Layout, &refs, 0); err != nil {

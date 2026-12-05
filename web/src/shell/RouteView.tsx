@@ -21,7 +21,7 @@ import type { DecisionThread } from "../blocks/signals";
 import { backPath, isRouted, layoutPanelOrder, resolveRoute, ROOT, type Surface } from "./routes";
 import { ThemedArea } from "./workspaceTheme";
 import { Workspace } from "./Workspace";
-import type { Device, PanelDef, WorkspaceDef } from "./setup";
+import { chromeOf, type Device, type PanelDef, type WorkspaceDef } from "./setup";
 
 // Decisions that aren't this workspace's go to the lead's system layer: the hot corner opens.
 setSystemLayer({ presentDecision: () => openLead("key") });
@@ -80,6 +80,17 @@ function SurfaceView({ ws, surface, device, layoutRev, onApi }: { ws: WorkspaceD
       <div className="panel-body route-scene" data-route={surface.from}>
         <PanelContext.Provider value={{ workspaceId: ws.id, panelId: "route:" + surface.from }}>
           <Renderer key={surface.from} spec={surface.spec} registry={registry} fallback={({ element }) => <Empty>Unknown block “{element.type}”</Empty>} />
+        </PanelContext.Provider>
+      </div>
+    );
+  }
+  // chrome "none" and a single panel: that panel is the screen, with no tab strip (App's BareWorkspace).
+  const one = Object.keys(surface.panels);
+  if (chromeOf(ws) === "none" && typeof surface.layout === "string" && one.length === 1 && surface.panels[surface.layout]) {
+    return (
+      <div className="panel-body route-scene" data-route={surface.from}>
+        <PanelContext.Provider value={{ workspaceId: ws.id, panelId: surface.layout }}>
+          <Renderer key={surface.from} spec={surface.panels[surface.layout].spec} registry={registry} />
         </PanelContext.Provider>
       </div>
     );

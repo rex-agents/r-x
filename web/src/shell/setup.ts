@@ -77,8 +77,18 @@ export const routeSchema = z.object({
   overlays: z.record(z.string(), overlaySchema).optional(),
 });
 
+/**
+ * The app's chrome over a workspace: "app" (the default) draws the top bar (rux, the workspace
+ * tabs, the ask field, history and the theme buttons) above it; "none" lets the workspace fill the
+ * screen and draw its own header, rail and status bar (a WorkspaceHeader, a Rail). Only the lead
+ * stays global either way: the hot corner, ⌘K, the void (⌘⇧H), versions and undo.
+ */
+export const CHROMES = ["app", "none"] as const;
+export type Chrome = (typeof CHROMES)[number];
+
 export const workspaceSchema = z.object({
   name: z.string().min(1).max(40),
+  chrome: z.enum(CHROMES).optional(),
   layout: layoutNode,
   panels: z.record(z.string(), panelSchema),
   theme: themeSpecSchema.optional(),
@@ -114,6 +124,8 @@ export type RouteDef = {
 };
 export type WorkspaceDef = {
   id: string; name: string; layout: LayoutNode; panels: Record<string, PanelDef>;
+  /** "none": no app top bar; the workspace fills the screen with its own chrome. Default "app". */
+  chrome?: Chrome;
   /** This workspace's own look, over the app theme (which also styles the top bar). */
   theme?: ThemeSpec;
   /** Designs for particular screens; a screen without one uses the base layout and panels. */
@@ -149,6 +161,32 @@ export function tvFullScreenPanel(ws: WorkspaceDef): string | null {
   if (typeof v.layout !== "string") return null;
   const p = v.panels[v.layout];
   return p && p.spec.elements[p.spec.root]?.type === "TVScreen" ? v.layout : null;
+}
+
+/** The blocks that are a workspace's own chrome: with one of them, the app's top bar would be a second header. */
+export const CHROME_BLOCKS = new Set(["WorkspaceHeader", "Rail"]);
+
+/** Whether any spec of a workspace (its panels, device designs, routes and overlays) places a WorkspaceHeader or a Rail. */
+export function drawsOwnChrome(ws: Pick<WorkspaceDef, "panels" | "adapt" | "routes">): boolean {
+  const specs: Spec[] = [];
+  const panels = (ps?: Record<string, PanelDef>) => { for (const p of Object.values(ps ?? {})) specs.push(p.spec); };
+  panels(ws.panels);
+  for (const v of Object.values(ws.adapt ?? {})) panels(v?.panels);
+  for (const r of Object.values(ws.routes ?? {})) { panels(r.panels); if (r.scene) specs.push(r.scene); }
+  return specs.some((sp) => Object.values(sp?.elements ?? {}).some((e) => CHROME_BLOCKS.has(e.type)));
+}
+
+/** The chrome a workspace gets: its own setting, else "app". */
+export const chromeOf = (ws: Pick<WorkspaceDef, "chrome"> | undefined): Chrome => (ws?.chrome === "none" ? "none" : "app");
+
+/**
+ * The one panel a workspace with chrome "none" draws as its whole screen (no dockview tab strip):
+ * its device design's single panel, when that's all it has. Null for a tiling layout.
+ */
+export function barePanel(ws: WorkspaceDef, device: Device): string | null {
+  if (chromeOf(ws) !== "none") return null;
+  const v = forDevice(ws, device);
+  return typeof v.layout === "string" && Object.keys(v.panels).length === 1 && v.panels[v.layout] ? v.layout : null;
 }
 
 /** A layout without one panel (null when nothing is left). */
