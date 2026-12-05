@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { homeFromAddress } from "./homeState";
 import { atQuery, autocompleteKey, dropAtQuery, firstRunIdeas, glyphOf, homeIdeas, ideaStyle, IDEA_ROW, leadMessage, matchWorkspaces, presenceLine, type HomeWorkspace, type PresenceInput } from "./homeModel";
 
 const WS: HomeWorkspace[] = ["Messages", "Team", "Code", "Wiki", "Notebook", "Living Room"].map((name, i) => ({ id: String(i), name, glyph: glyphOf(name), desc: "" }));
@@ -95,4 +96,14 @@ test("first run: the line says what the composer will do", () => {
   assert.equal(presenceLine({ ...base, text: "dark", design: { agent: "Claude" } }), "Listening…");
   assert.equal(presenceLine({ ...base, text: "dark", design: { agent: "Claude", composing: true } }), "Composing your workspace…");
   assert.match(presenceLine({ ...base, design: { noAgent: true } }), /install Claude Code or Codex/);
+});
+
+test("the root of /next is always home; only an address naming a workspace opens one", () => {
+  assert.equal(homeFromAddress("", ""), true);
+  assert.equal(homeFromAddress("?appearance=dark", "#nolive"), true);
+  assert.equal(homeFromAddress("", "#/messages"), false);
+  assert.equal(homeFromAddress("", "#/messages/t/abc"), false);
+  assert.equal(homeFromAddress("?workspace=Code", ""), false);
+  assert.equal(homeFromAddress("?starter=homescreen&home=1", ""), true);
+  assert.equal(homeFromAddress("?home=0", ""), false);
 });

@@ -8,6 +8,7 @@ import { useSyncExternalStore } from "react";
 import { getApp, setApp, uiState } from "../app/store";
 import { getDevice } from "../app/device";
 import type { WorkspaceDef } from "./setup";
+import { homeFromAddress, homeShown, onHomeChange, showHome } from "./homeState";
 import {
   backPath, decisionOwner, findWorkspaceBySlug, formatHash, isRouted, matchRoute, PARAM_STATE, parseHash, pathForSelection, resolveLink, resolveRoute, ROOT, type Resolved,
 } from "./routes";
@@ -33,7 +34,7 @@ const current = (ws: WorkspaceDef): Resolved => resolveRoute(ws, pathOf(ws.id), 
 // ---------- Moving ----------
 
 function writeHash(ws: WorkspaceDef, path: string, replace: boolean) {
-  if (typeof location === "undefined") return;
+  if (typeof location === "undefined" || homeShown()) return; // home is the root: no workspace in the address
   const h = formatHash(ws.name, path);
   if (location.hash === h) return;
   if (replace) history.replaceState(history.state, "", location.pathname + location.search + h);
@@ -133,8 +134,25 @@ export function onActiveWorkspace() {
   if (!ws || ws.id === lastActive) return;
   lastActive = ws.id;
   if (state.open.length || state.decision) set({ open: [], decision: null });
-  if (isRouted(ws)) { writeHash(ws, pathOf(ws.id), true); syncParams(ws); }
-  else if (parseHash(location.hash)) history.replaceState(history.state, "", location.pathname + location.search);
+  writeHash(ws, pathOf(ws.id), true);
+  if (isRouted(ws)) syncParams(ws);
+}
+
+/** Home showed or hid: the root address for home, #/<workspace>[/route] for a workspace (a new history entry, so Back returns). */
+function syncAddress() {
+  if (typeof location === "undefined") return;
+  if (homeShown()) {
+    if (parseHash(location.hash)) history.pushState(history.state, "", location.pathname + location.search);
+    return;
+  }
+  const ws = activeWs();
+  if (ws) writeHash(ws, pathOf(ws.id), false);
+}
+
+/** The address changed (Back, Forward, a typed hash): its workspace first, then home or not. */
+function onAddress() {
+  fromHash();
+  showHome(homeFromAddress(location.search, location.hash));
 }
 
 // ---------- Anchors: popovers and menus open next to what was pressed ----------
@@ -183,16 +201,18 @@ export function startRouter() {
     pressed = { rect: rectOf(el) ?? { x: e.clientX, y: e.clientY, width: 1, height: 1 }, at: Date.now() };
   };
   document.addEventListener("pointerdown", onDown, true);
-  window.addEventListener("hashchange", fromHash);
-  window.addEventListener("popstate", fromHash);
+  window.addEventListener("hashchange", onAddress);
+  window.addEventListener("popstate", onAddress);
   const offSel = uiState.subscribe(onSelection);
+  const offHome = onHomeChange(syncAddress);
   fromHash();
   onActiveWorkspace();
   return () => {
     started = false;
     document.removeEventListener("pointerdown", onDown, true);
-    window.removeEventListener("hashchange", fromHash);
-    window.removeEventListener("popstate", fromHash);
+    window.removeEventListener("hashchange", onAddress);
+    window.removeEventListener("popstate", onAddress);
     offSel();
+    offHome();
   };
 }
