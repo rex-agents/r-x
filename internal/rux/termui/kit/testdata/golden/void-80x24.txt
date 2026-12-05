@@ -1,0 +1,24 @@
+  rux  next                                                      ◉ jarvis · v79
+
+
+
+                ╭──────────────────────────────────────────────╮
+                │ ◉ Your agent · Awake · 3 folders, 4 services │
+                ╰──────────────────────────────────────────────╯
+
+    ╭──────────────────────────────────────────────────────────────────────╮
+    │ ›   Ask anything, or type @ for a workspace                   ctrl+k │
+    ╰──────────────────────────────────────────────────────────────────────╯
+
+                      1  What changed in my folders today?
+                     2  Review the 3 open PRs in r-x  @Code
+                   3  Why did the docs build fail?  @Messages
+                     4  Summarize RX-112 from Linear  @Team
+                         5  Update the docs for PR #97
+                             6  Turn today’s notes…
+
+
+
+
+ ? 1 decision · rox-macos manager · ctrl+k
+ ⏎ ask  ↑↓ pick  1–9 run  @ workspace  ctrl+k palette  q quit
