@@ -60,6 +60,7 @@ type API interface {
 	StartLead(text string) (string, error)
 	CreateThread(r authtui.CreateReq) (string, error)
 	Decide(task, id, option string, decline bool) (authapi.DecisionOutcome, error)
+	Interrupt(id string) error
 }
 
 type chatState struct {
@@ -213,7 +214,15 @@ func (m *Model) fetchDesign() tea.Cmd {
 
 // Init starts the polls.
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(m.fetchDoc(), m.fetchData(), tick("ws", 2*time.Second), tick("data", 3*time.Second), tick("chat", 1500*time.Millisecond), tick("insights", 500*time.Millisecond))
+	return tea.Batch(m.fetchDoc(), m.fetchData(), tick("ws", 2*time.Second), tick("data", 3*time.Second), tick("chat", 1500*time.Millisecond), tick("insights", 500*time.Millisecond), m.initHooks())
+}
+
+func (m *Model) initHooks() tea.Cmd {
+	var cmds []tea.Cmd
+	for _, h := range initHooks {
+		cmds = append(cmds, h(m))
+	}
+	return tea.Batch(cmds...)
 }
 
 // fetchInsights fetches what the blocks on screen need: the overview every 5 s, the metrics
@@ -248,8 +257,20 @@ func (m *Model) fetchInsights(metrics bool) tea.Cmd {
 	}
 }
 
+// Extensions (the IDE panes, ide.go) hook into the model without changing it: initHooks run
+// once at Init; updateHooks see every message first and may take it.
+var (
+	initHooks   []func(m *Model) tea.Cmd
+	updateHooks []func(m *Model, msg tea.Msg) (taken bool, cmd tea.Cmd)
+)
+
 // Update handles a message.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	for _, h := range updateHooks {
+		if taken, cmd := h(m, msg); taken {
+			return m, cmd
+		}
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
@@ -573,6 +594,22 @@ func (m *Model) chatAction(id string, a chatview.Action) tea.Cmd {
 			}
 			return nil
 		}
+	case chatview.Interrupt:
+		return func() tea.Msg {
+			if err := m.api.Interrupt(id); err != nil {
+				return flashMsg("not interrupted: " + errText(err))
+			}
+			return flashMsg("interrupted")
+		}
+	case chatview.OpenLink:
+		// rux:thread/ID[/SUB]: show that thread where the selection shows (the Chat blocks follow).
+		ref := strings.TrimPrefix(a.Text, "rux:")
+		if rest, ok := strings.CutPrefix(ref, "thread/"); ok {
+			tid, _, _ := strings.Cut(rest, "/")
+			m.ctx.State.Set("/selection/thread", tid)
+			return tea.Batch(m.fetchEvents(tid), func() tea.Msg { return flashMsg("opened " + a.Text) })
+		}
+		return func() tea.Msg { return flashMsg("open " + a.Text + " in the web app") }
 	case chatview.Quit:
 		return tea.Quit
 	case chatview.Back:

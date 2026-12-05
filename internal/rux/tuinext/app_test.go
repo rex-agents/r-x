@@ -68,6 +68,7 @@ func (f *fakeAPI) GetJSON(path string, out any) error {
 	f.got = append(f.got, path)
 	return json.Unmarshal([]byte(`{"host":{"name":"h","cpus":4,"load":[1]},"guests":[],"entries":[{"v":1,"label":"x"}],"days":[{"label":"a","turns":1}]}`), out)
 }
+func (f *fakeAPI) Interrupt(id string) error { f.sent = append(f.sent, "interrupt:"+id); return nil }
 func (f *fakeAPI) StartLead(text string) (string, error) {
 	f.sent = append(f.sent, "lead:"+text)
 	return "lead1", nil

@@ -330,6 +330,9 @@ func renderField(c *Ctx, n *node, w, h int) []string {
 
 // Typing reports whether the focused element takes text, so keys like q go to it.
 func (c *Ctx) Typing() bool {
+	if registry[c.FocusedType()].typing {
+		return true
+	}
 	switch c.FocusedType() {
 	case "TextField", "SearchField":
 		return true

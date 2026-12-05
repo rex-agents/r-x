@@ -114,6 +114,8 @@ type block struct {
 	key    func(c *Ctx, n *node, k string) (bool, []Action) // keys while focused
 	// degraded names what the block becomes in the terminal when it has no terminal form of its own.
 	degraded string
+	// typing: while focused it takes text, so single-letter keys (q, u, digits) go to it.
+	typing bool
 }
 
 var registry = map[string]block{}
