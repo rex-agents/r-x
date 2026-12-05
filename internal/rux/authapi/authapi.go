@@ -369,7 +369,17 @@ type ThreadSummary struct {
 	// waiting for an answer; PR the PR an open_pr action opened for the task.
 	Decision *Decision `json:"decision,omitempty"`
 	PR       *TaskPR   `json:"pr,omitempty"`
+	// NeedsInput is set when the thread waits for the user's answer: a question it asked with
+	// rux ui --ask, or a last turn that ended with a question (as AgentSummary.NeedsInput).
+	NeedsInput bool `json:"needs_input,omitempty"`
+	// Last is the agent's latest message as one short line (markdown and code blocks stripped,
+	// secrets masked, at most LastSnippetMax characters), for lists such as the daily brief.
+	// Empty before the agent has said anything.
+	Last string `json:"last,omitempty"`
 }
+
+// LastSnippetMax is the most characters ThreadSummary.Last holds (an ellipsis follows a cut).
+const LastSnippetMax = 140
 
 // ThreadHealth is what's wrong with a thread's storage or delivery; see ThreadSummary.Health.
 type ThreadHealth struct {
