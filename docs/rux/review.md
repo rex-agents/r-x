@@ -36,7 +36,9 @@ servers do.
 
 The dev server must listen on `127.0.0.1` or `0.0.0.0` in the guest. A server that listens only on `::1` (some
 Node setups resolve `localhost` that way) can't be reached, and `rux review` says so. Start it with
-`--host 127.0.0.1`.
+`--host 127.0.0.1`. One that listens only on `127.0.0.1` is fine: the authority's tunnel ends on the guest's
+loopback. `rux review` makes no link until the authority has reached the port itself (see
+[How it reaches the app](#how-it-reaches-the-app)).
 
 `rux review again` marks the notes you sent as done and starts a new round, on the same link. See
 [Rounds](#rounds).
@@ -244,9 +246,29 @@ options (email sign-in, OIDC) for later.
 | a rox guest, of any backend | a [`rox tunnel`](../rox/funnels-and-tailscale.md#rox-tunnel) to the port (SSH, so containers, Tart VMs and cloud guests alike) |
 | any guest, through the [`ios-sim` action](actions.md#ios-sim) | this Mac's own `rox-simd` (`127.0.0.1:7790`), only the thread's simulator device |
 
-The tunnel is opened when the review starts, so a problem shows up in `rux review`'s output rather than on the
-reviewer's screen. It's reopened if it drops. When the thread is asleep, the first reviewer to open the link
-wakes its guest, and sees a "waking the app" page that reloads by itself.
+Before it prints a link, `rux review` has the authority send a request to the port the way reviewers will
+reach it: through the tunnel for a guest, straight to `127.0.0.1:PORT` for a thread on the host. If nothing
+answers, no link is made and the agent reads why, for example:
+
+```
+rux review: can't reach port 7820 in guest rv-app-1a2b3c4d5e6f: nothing answers there (is the dev server
+running, and listening on 127.0.0.1 or 0.0.0.0?). The review host on the authority must reach it before
+reviewers can; no link was made
+```
+
+**Checking the tunnel.** An open local port doesn't prove a tunnel works. An SSH forward accepts connections
+whether or not anything is still at the other end, and the port a dead tunnel left behind can be taken by
+another program. So whenever no request has got through in the last 15 seconds, the review host asks
+`rox tunnel add` for the tunnel again, which is idempotent: rox checks its SSH and reopens it, on a new
+local port if the old one is taken. Then it sends a request through the tunnel. If that gets no answer, it
+removes the tunnel and opens a new one, at most once every 10 seconds. A proxied request that fails makes
+the next one check again. When the thread is asleep, the first reviewer to open the link wakes its guest
+and sees a "waking the app" page that reloads by itself.
+
+**When the app can't be reached**, the reviewer sees a page that reloads every few seconds and says why,
+for example "can't reach port 7820 in guest rv-app-1a2b3c4d5e6f: nothing answers there". It never loads
+forever: the proxy gives up on connecting after 10 seconds, and on the app's first response byte after
+90 seconds (dev servers can be slow to compile a page the first time).
 
 The proxy:
 
