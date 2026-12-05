@@ -1,0 +1,40 @@
+╭─ ▦ Board ──────────────────────────────────────────────────────────────────────────────────────────────╮╭─ ↗ Health ─────────────────────────────────────────╮
+│ ╭─ working 2 ──────────╮  ╭─ waiting 2 ──────────╮  ╭─ idle 1 ─────────────╮  ╭─ done 1 ─────────────╮ ││ tests 98.4% ↑1.2     open PRs 3     working 2      │
+│ │ ● SplitView compone… │  │ ? Decide: auto-upda… │  │ ○ Green theme        │  │ ✓ HIG component aud… │ ││ needs you 2                                        │
+│ │   r-x · 12m          │  │   rox-macos · 3d     │  │   chrisdmacrae.com … │  │   r-x · 1d           │ ││                                                    │
+│ │                      │  │                      │  │                      │  │                      │ ││ cpu  ▄█▇▆▅█▇▆▅▄█▇▆▅█▇▆▅▄█▇▆▅█▇▆▅▄█…  31%           │
+│ │ ● tui-next: compone… │  │ ? Stuck: Proxmox no… │  │                      │  │                      │ ││ mem  █░░░░░░░░░░░░░░░░░░░░░░░░░░░░░  3%            │
+│ │   r-x · 2h           │  │   home-lab · 3d      │  │                      │  │                      │ ││ tok  ████████████░░░░░░░░░░░░░░░░░░  41% of 5-hour │
+│ ╰──────────────────────╯  ╰──────────────────────╯  ╰──────────────────────╯  ╰──────────────────────╯ ││                                                    │
+│ ←→ column  ↑↓ card  ⏎ open                                                                             ││ r-x             ████████████████████████████████ 2 │
+│                                                                                                        ││ rox-macos       ████████████████░░░░░░░░░░░░░░░░ 1 │
+│                                                                                                        ││ home-lab        ████████████████░░░░░░░░░░░░░░░░ 1 │
+│                                                                                                        ││ chrisdmacrae.c… ████████████████░░░░░░░░░░░░░░░░ 1 │
+│                                                                                                        ││                                                    │
+│                                                                                                        ││                                                    │
+│                                                                                                        ││                                                    │
+│                                                                                                        ││                                                    │
+│                                                                                                        ││                                                    │
+│                                                                                                        ││                                                    │
+│                                                                                                        ││                                                    │
+│                                                                                                        ││                                                    │
+│                                                                                                        ││                                                    │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────╯╰────────────────────────────────────────────────────╯
+╭─ ▣ Processes ──────────────────────────────────────────────────────────────────────────────────────────╮╭─ ▤ Sources ────────────────────────────────────────╮
+│ cpu █████████░░░░░░░░░░░░░░░░░░░░░ 31%   mem █░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 3%   4 running · 2 waitin… ││                             3 folders · 4 services │
+│                                                                                                        ││                                                    │
+│   GUEST     AGENT                   PROJECT    STATE      CPU   MEM     STEP                           ││ ▸ ~/Developer/r-x      ● watching                  │
+│   rux-4102  SplitView component     r-x        ● working  12%   210 MB  pnpm test --breakpoints tv     ││ ▸ ~/Developer/ui-next  ● watching                  │
+│   rux-4110  tui-next: component TUI r-x        ● working  9%    180 MB  node renderer.ts               ││ ▸ ~/Notes              ● watching                  │
+│   rux-2210  Decide: auto-update tr… rox-macos  ? waiting  0%    40 MB   —                              ││ › github               ● connected                 │
+│   rux-2207  Stuck: Proxmox nodes    home-lab   ? waiting  0%    38 MB   —                              ││ › linear               ● sign in again             │
+│                                                                                                        ││ › proxmox              ● connected                 │
+│ ↑↓ move  ⏎ open thread                                                                                 ││ › truenas              ● unreachable               │
+│                                                                                                        ││                                                    │
+│                                                                                                        ││                                                    │
+│                                                                                                        ││                                                    │
+│                                                                                                        ││                                                    │
+│                                                                                                        ││                                                    │
+│                                                                                                        ││                                                    │
+│                                                                                                        ││                                                    │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────╯╰────────────────────────────────────────────────────╯
