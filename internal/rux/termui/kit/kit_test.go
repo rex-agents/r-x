@@ -10,6 +10,8 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
+
+	"github.com/rex-agents/r-x/internal/rux/authapi"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files")
@@ -121,8 +123,8 @@ func TestVoidQuery(t *testing.T) {
 }
 
 func fixtureLead() Lead {
-	dec := &Decision{Question: "Trust the new signing certificate for auto-update?", From: "rox-macos manager · 3d",
-		Options: []string{"trust it and ship build 412", "show the diff"}, Decline: "not now", Note: "opening a PR is safe · nothing merges"}
+	dec := &Decision{Source: "rox-macos manager", Age: "3d", Decline: "not now", Decision: &authapi.Decision{ID: "d1", Question: "Trust the new signing certificate for auto-update?",
+		Options: []authapi.DecisionOption{{ID: "a", Label: "trust it and ship build 412"}, {ID: "b", Label: "show the diff"}}}}
 	return Lead{
 		Tabs: []string{"Today", "Activity", "TV", "Wiki"}, Active: 0, Presence: "watching 3 folders, 4 services", Host: "jarvis", Version: "v89",
 		Chat: Chat{Messages: []Message{
@@ -171,11 +173,11 @@ func TestLead(t *testing.T) {
 
 	c := fixtureLead()
 	c.Tabs, c.Active, c.Needs = []string{"Today", "Lead", "TV", "Wiki"}, 1, 1
-	dec := &Decision{Question: "Trust the new signing certificate for auto-update?", From: "rox-macos manager · 3d",
-		Options: []string{"trust it and ship build 412", "show the certificate diff"}, Decline: "not now", Note: "opening a PR is safe · nothing merges"}
+	dec := &Decision{Source: "rox-macos manager", Age: "3d", Decline: "not now", Decision: &authapi.Decision{ID: "d1", Question: "Trust the new signing certificate for auto-update?",
+		Options: []authapi.DecisionOption{{ID: "a", Label: "trust it and ship build 412"}, {ID: "b", Label: "show the certificate diff"}}}}
 	c.Chat.Messages = []Message{
 		{Role: "you", Name: "you", Initial: "C", Text: "what’s blocking the release?"},
-		{Role: RoleLead, Name: "lead", Text: "One decision is blocking it.", Items: []Item{{Kind: "decision-stacked", Decision: dec}}},
+		{Role: RoleLead, Name: "lead", Text: "One decision is blocking it.", Items: []Item{{Kind: "decision", Decision: dec}}},
 	}
 	c.Activity = []Activity{{Status: "working", Name: "splitview", Text: "testing at 1920×1080", Spinner: "⠋", Detail: "r-x · $0.31"}, {Status: "failed", Name: "docs site", Text: "failed in the build step", Detail: "rex/docs"}}
 	c.Composer = Composer{Value: "1", Focused: true}
@@ -230,8 +232,8 @@ func TestKit(t *testing.T) {
 		R:     []DiffLine{{"12", "## Breakpoints", false}, {"13", "", false}, {"14", "Layouts are fluid in each range.", false}, {"15", "On tv, every focusable row", true}, {"16", "grows to 66pt and lifts.", true}, {"17", "", false}, {"18", "| phone   | < 600px  |", false}},
 		Hints: []string{"]c next change", "[c previous", "s stage", "w write", "q quit"}}.Render(s, wide))
 	// 8 Decision (PLACEHOLDER(signals))
-	add(8, "Decision", narrow, s.DecisionCard(Decision{Question: "Trust the new signing certificate for auto-update?", From: "rox-macos manager · 3d",
-		Options: []string{"Trust it and ship build 412", "Show me the certificate diff"}, Decline: "Not now", Note: "opening a PR is safe · nothing merges"}, narrow))
+	add(8, "Decision", narrow, s.Decision(Decision{Source: "rox-macos manager", Age: "3d", Decision: &authapi.Decision{ID: "d1", Question: "Trust the new signing certificate for auto-update?",
+		Options: []authapi.DecisionOption{{ID: "a", Label: "Trust it and ship build 412"}, {ID: "b", Label: "Show me the certificate diff"}}}}, narrow))
 	// 9 Table
 	cols := []Column{{"ID", 6, false}, {"THREAD", 29, false}, {"PROJECT", 18, false}, {"STATUS", 14, false}, {"AGE", 6, false}, {"TOKENS", 9, false}, {"COST", 0, false}}
 	row := func(id, title, proj, st, label, age, tok, cost string) []Cell {

@@ -84,14 +84,11 @@ docs/workspaces.md  1 change · +2 −1 · uncommitted
 
 ── Decision ──
 ? Decision · rox-macos manager · 3d
-
 Trust the new signing certificate for auto-update?
-
    1  Trust it and ship build 412
    2  Show me the certificate diff
    0  Not now
-
-opening a PR is safe · nothing merges
+opening a PR is safe · nothing merges · 1-2 answe…
 
 ── Table ──
   ID    THREAD                       PROJECT           STATUS        AGE   TOKENS   COST

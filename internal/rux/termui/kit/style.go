@@ -25,10 +25,15 @@ import (
 type Style struct {
 	T   termui.Theme
 	sel lipgloss.TerminalColor
+	c   *termui.Ctx // draws the signals (marks, statuses, decisions) in the theme
 }
 
 // NewStyle is the kit's roles for a theme.
-func NewStyle(t termui.Theme) Style { return Style{T: t, sel: selection(t)} }
+func NewStyle(t termui.Theme) Style {
+	c := termui.NewCtx(nil, nil)
+	c.Theme = t
+	return Style{T: t, sel: selection(t), c: c}
+}
 
 // DefaultStyle is the kit on the default dark theme.
 func DefaultStyle() Style { return NewStyle(termui.ResolveTheme(nil, true)) }
@@ -108,7 +113,8 @@ func (s Style) Sel(x string) string {
 	return st.Reverse(true).Render(x)
 }
 
-// Tone colors x by a tone name: text, strong, muted, dim, accent, good, warn, bad, info, sel.
+// Tone colors x by a tone name: text, strong, muted, dim, accent, good, warn, bad, info, sel,
+// and the signal roles agent, needs, danger.
 func (s Style) Tone(tone, x string) string {
 	switch tone {
 	case "strong":
@@ -131,6 +137,8 @@ func (s Style) Tone(tone, x string) string {
 		return s.Info(x)
 	case "sel":
 		return s.Sel(x)
+	case "agent", "needs", "danger":
+		return s.fg(s.T.Tone(tone)).Render(x)
 	}
 	return s.Text(x)
 }

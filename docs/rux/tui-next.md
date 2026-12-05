@@ -53,7 +53,7 @@ multi-select, table, diff viewer, log stream, progress, kanban, the agent states
 monitor, permission prompt, text input, tabs, toast, help, agent tree, form, markdown, heatmap,
 sources and the status line. Each is a value with a `Render` that returns lines of exactly the
 width asked for, colored by the theme's roles; the hierarchy marks (◉ lead, ◆ manager, ● thread,
-◦ sub-agent), status glyphs and decisions come from `termui`'s signals.
+◦ sub-agent), status glyphs and decisions come from `termui`'s signals (`termui/signals.go`).
 
 ## The built-in workspaces
 

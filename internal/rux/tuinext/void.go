@@ -602,7 +602,7 @@ func (m *Model) leadState(st kit.Style) kit.Lead {
 	l.Chat.Messages = transcriptMessages(st, snap.Entries)
 	if known && t.Decision != nil {
 		l.Deciding = true
-		d := kitDecision(t.Decision)
+		d := kit.Decision{Decision: t.Decision, Source: termui.DecisionSource(t, m.projects), Age: termui.DecisionAge(t.Decision, time.Now()), Decline: "not now"}
 		item := kit.Item{Kind: "decision", Decision: &d}
 		if n := len(l.Chat.Messages); n > 0 && l.Chat.Messages[n-1].Role != "you" {
 			l.Chat.Messages[n-1].Items = append(l.Chat.Messages[n-1].Items, item)
@@ -748,17 +748,6 @@ func agoShort(now time.Time, rfc string) string {
 		return fmt.Sprintf("%dh", int(d.Hours()))
 	}
 	return fmt.Sprintf("%dd", int(d.Hours()/24))
-}
-
-func kitDecision(d *authapi.Decision) kit.Decision {
-	out := kit.Decision{Question: d.Question, Decline: "not now", From: "lead"}
-	for i, o := range d.Options {
-		out.Options = append(out.Options, o.Label)
-		if o.ID == d.Default {
-			out.Selected = i + 1
-		}
-	}
-	return out
 }
 
 // you is your avatar letter.

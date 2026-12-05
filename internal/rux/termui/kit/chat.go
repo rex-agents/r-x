@@ -152,12 +152,7 @@ func (it Item) render(s Style, w int) []string {
 		if it.Decision == nil {
 			return nil
 		}
-		return s.DecisionInline(*it.Decision, w, false)
-	case "decision-stacked":
-		if it.Decision == nil {
-			return nil
-		}
-		return s.DecisionInline(*it.Decision, w, true)
+		return s.Decision(*it.Decision, w)
 	}
 	return Wrap(it.Text, w)
 }
