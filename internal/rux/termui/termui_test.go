@@ -37,6 +37,35 @@ func (f fakeData) Chat(id string, w, h int, focused bool) string {
 	return strings.Join(append(lines[:h-1], "> message…"), "\n")
 }
 
+var fixtureMetrics = func() *Metrics {
+	var m Metrics
+	json.Unmarshal([]byte(`{"turns_total":420,
+	  "days":[{"label":"Nov 22","turns":12},{"label":"Nov 23","turns":30},{"label":"Nov 24","turns":18},{"label":"Nov 25","turns":44},{"label":"Nov 26","turns":25},{"label":"Nov 27","turns":51},{"label":"Nov 28","turns":38}],
+	  "hours":[{"label":"13:00","turns":2},{"label":"18:00","turns":6},{"label":"23:00","turns":1},{"label":"04:00","turns":0},{"label":"09:00","turns":9},{"label":"12:00","turns":4}],
+	  "projects":[{"project":"rex-agents/r-x","turns":300},{"project":"rex-agents/web","turns":120}],
+	  "usage":{"windows":[{"name":"five_hour","pct":42,"resets":"2026-12-05T14:00:00Z"},{"name":"seven_day","pct":81,"resets":"2026-12-08T12:00:00Z"}]},
+	  "hosts":[{"host":"mac-studio","labels":["06:00","09:00","12:00"],"load":[20,35,60,40,55],"mem":[50,52,58,61,60],"guests":[1,2,3,3,2],"samples":40}]}`), &m)
+	return &m
+}()
+
+var fixtureHistory = func() *History {
+	var h History
+	json.Unmarshal([]byte(`{"cursor":2,"entries":[{"v":1,"at":"2026-12-05T10:00:00Z","by":"you","label":"Today"},{"v":2,"at":"2026-12-05T11:30:00Z","by":"composer","who":"claude","label":"A review workspace"}]}`), &h)
+	return &h
+}()
+
+func (f fakeData) Overview() *Overview {
+	var o Overview
+	json.Unmarshal([]byte(`{"host":{"name":"mac-studio","cpus":10,"mem_bytes":68719476736,"load":[4.2,3.1,2.0]},
+	  "guests":[{"name":"rux-t1","phase":"running","cpu":55,"mem_bytes":2147483648,"thread_title":"Fix the login bug","streaming":true},{"name":"rux-t3","phase":"stopped"}]}`), &o)
+	return &o
+}
+func (f fakeData) Metrics() *Metrics { return fixtureMetrics }
+func (f fakeData) History() *History { return fixtureHistory }
+func (f fakeData) Live() []LivePoint {
+	return []LivePoint{{1, 0, 1, 1.2}, {2, 1, 2, 2.5}, {2, 1, 2, 3.0}, {1, 1, 2, 4.2}}
+}
+
 func fixtureData() fakeData {
 	at := func(m int) string { return now.Add(-time.Duration(m) * time.Minute).Format(time.RFC3339) }
 	return fakeData{threads: []authapi.ThreadSummary{
@@ -44,6 +73,8 @@ func fixtureData() fakeData {
 			SubAgents: []authapi.SubAgentSummary{{ID: "s1", Name: "scout-1", Status: "working"}}},
 		{ID: "t2", Title: "Write the release notes", Project: "r-x", Status: "waiting", Updated: at(30)},
 		{ID: "t3", Title: "Landing page copy", Project: "web", Status: "idle", Updated: at(60 * 5)},
+		{ID: "lead1", Title: "jarvis", Kind: "lead", Status: "waiting", Updated: at(1), Model: "opus", Cost: 3.5,
+			Decision: &authapi.Decision{ID: "d1", Question: "Which branch should I keep?", Options: []authapi.DecisionOption{{ID: "a", Label: "fix/login (tests pass)"}, {ID: "b", Label: "fix/login-alt"}}, Default: "a"}},
 		{ID: "t4", Title: "Old spike", Project: "r-x", Status: "archived", Archived: true, Updated: at(60 * 48)},
 	}}
 }

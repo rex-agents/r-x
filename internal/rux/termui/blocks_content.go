@@ -335,6 +335,8 @@ func (c *Ctx) Typing() bool {
 		return true
 	case "Chat":
 		return c.ChatThread() != "" // an empty Chat has no composer
+	case "AgentSession", "LeadChat", "NewThread":
+		return true // its chat's composer, or its own
 	}
 	return false
 }

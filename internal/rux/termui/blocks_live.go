@@ -21,28 +21,17 @@ func init() {
 	register("Chat", block{render: renderChat, fill: true, focus: true})
 	register("ThreadInfo", block{render: renderThreadInfo})
 	register("Fleet", block{render: renderFleet})
-	register("Projects", block{render: renderProjects})
+	register("Projects", block{render: renderProjects, focus: true, key: keyProjects})
 	register("ThreadTree", block{render: renderTree, fill: true, focus: true, key: keyThreadList})
 	register("AgentMap", block{render: renderTree, fill: true, focus: true, key: keyThreadList, degraded: "ThreadTree"})
 	register("AskUI", block{render: renderAskUI, focus: true, key: keyAskUI})
 
 	// Not in the terminal yet: a card that says what the block is and where it lives.
 	for name, note := range map[string]string{
-		"LeadChat":          "Your lead's conversation: rux agent lead",
-		"NewThread":         "Start a thread: rux thread new",
-		"HostMonitor":       "Hosts and guests: the classic TUI's monitor (rux)",
-		"Usage":             "Agent spend: rux usage",
-		"Pulse":             "Live stat tiles",
-		"ActivityChart":     "Agent turns over time",
-		"ProjectActivity":   "Agent turns by project",
-		"HostCharts":        "Host load and memory",
-		"SubscriptionUsage": "Subscription limits",
-		"WorkspaceHistory":  "Workspace versions: ctrl+z / ctrl+y here, or the agent panel",
 		"FileExplorer":      "Files: open in /next",
 		"CodeEditor":        "Code editor: open in /next",
 		"Terminal":          "Terminal: open in /next, or rux agent --native",
 		"Access":            "Access registry: open in /next",
-		"ThemeStudio":       "Theme editor: open in /next, or ask the agent (ctrl+e)",
 		"BlockGallery":      "Block gallery: open in /next",
 	} {
 		register(name, block{render: placeholder(name, note), degraded: "card"})
@@ -81,8 +70,8 @@ func (c *Ctx) threads(p map[string]any) []authapi.ThreadSummary {
 		if project != "" && t.Project != project {
 			continue
 		}
-		if t.Parent != "" {
-			continue // sub-agents show under their parent in the tree
+		if t.Parent != "" || t.Kind == "lead" {
+			continue // sub-agents show under their parent in the tree; the lead has its own block
 		}
 		switch filter {
 		case "active":
@@ -261,7 +250,12 @@ func renderChat(c *Ctx, n *node, w, h int) []string {
 // ChatThread is the thread the focused Chat shows, or "".
 func (c *Ctx) ChatThread() string {
 	n := c.nodes[c.Focus]
-	if n == nil || n.el.Type != "Chat" {
+	switch {
+	case n == nil:
+		return ""
+	case isSession(n.el.Type):
+		return c.sessionThread(n)
+	case n.el.Type != "Chat":
 		return ""
 	}
 	return cmpOr(str(n.p, "threadId"), c.selected())
@@ -332,19 +326,57 @@ func renderProjects(c *Ctx, n *node, w, h int) []string {
 		return []string{c.muted("No projects yet.")}
 	}
 	var out []string
-	for _, p := range ps {
+	focused := c.Focus == n.id
+	cur := min(c.Local[n.id], len(ps)-1)
+	c.Local[n.id] = cur
+	sel := c.State.Str("/selection/project")
+	per := 2
+	if h < len(ps)*2 {
+		per = 1
+	}
+	start := scrollTo(cur, len(ps), max(h/per, 1))
+	for i, p := range ps {
+		if i < start || len(out) >= h {
+			continue
+		}
 		count := c.muted(fmt.Sprintf("%d threads", p.Threads))
 		if p.Working > 0 {
 			count = c.fg(c.Theme.Success).Render(fmt.Sprintf("%d working", p.Working)) + c.muted(fmt.Sprintf(" · %d", p.Threads))
 		}
-		name := lipgloss.NewStyle().Bold(true).Render(cmpOr(p.Name, p.ID))
+		mark, st := "", lipgloss.NewStyle().Bold(true)
+		switch {
+		case focused && i == cur:
+			mark, st = c.accent("▸ "), st.Foreground(c.Theme.Accent)
+		case p.ID == sel:
+			mark = c.accent("▌ ")
+		case focused || sel != "":
+			mark = "  "
+		}
+		name := mark + st.Render(cmpOr(p.Name, p.ID))
 		gap := w - ansi.StringWidth(name) - ansi.StringWidth(count)
 		out = append(out, name+strings.Repeat(" ", max(gap, 1))+count)
+		if per == 1 {
+			continue
+		}
 		if p.Repo != "" {
 			out = append(out, c.muted("  "+p.Repo))
 		}
 	}
 	return out
+}
+
+func keyProjects(c *Ctx, n *node, k string) (bool, []Action) {
+	if c.Data == nil || len(c.Data.Projects()) == 0 {
+		return false, nil
+	}
+	ps := c.Data.Projects()
+	cur, ok, enter := listKey(c.Local[n.id], len(ps), k)
+	c.Local[n.id] = cur
+	if enter {
+		c.State.Set("/selection/project", ps[cur].ID)
+		return true, c.fire(n, "select")
+	}
+	return ok, nil
 }
 
 type treeRow struct {

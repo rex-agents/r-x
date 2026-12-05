@@ -1,0 +1,24 @@
+ ✦ Theme │ ◷ Versions
+╭─ ✦ Theme ────────────────────────────────────────────────────────────────────╮
+│ Theme presets                                                                │
+│ enter applies one to every workspace · ctrl+e for anything finer             │
+│                                                                              │
+│ ▸ Hyperlegible dark                                               ██████████ │
+│   Midnight dark                                                   ██████████ │
+│   Paper light                                                     ██████████ │
+│   Soft light                                                      ██████████ │
+│   Terminal dark                                                   ██████████ │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
