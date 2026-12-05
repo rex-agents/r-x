@@ -528,11 +528,12 @@ export function SegmentedControl({ label, options, value, onChange, fill }: { la
 export function Toggle({ label, description, value, onChange, style = "automatic" }: {
   label: string; description?: string; value: boolean; onChange: (v: boolean) => void; style?: "automatic" | "switch" | "checkbox";
 }) {
-  const [ref, sc] = useSizeClass<HTMLDivElement>();
+  // A platform convention, so it follows the window (Mac vs iPhone/iPad), not the column it sits in.
+  const sc = useViewportSizeClass();
   const kind = style === "automatic" ? (sc === "desktop" ? "checkbox" : "switch") : style;
   const text = <span className="hig-toggle-text"><span>{label}</span>{description && <span className="hig-toggle-desc">{description}</span>}</span>;
   return (
-    <div ref={ref} className="hig-toggle-host">
+    <div className="hig-toggle-host">
       {kind === "switch"
         ? <Switch className="hig-switch" isSelected={value} onChange={onChange}>{text}<span className="hig-switch-track" aria-hidden="true" /></Switch>
         : <Checkbox className="hig-checkbox" isSelected={value} onChange={onChange}><span className="hig-checkbox-box" aria-hidden="true"><Icon name="check" /></span>{text}</Checkbox>}
@@ -587,8 +588,9 @@ function WheelPicker({ label, options, value, onChange }: { label: string; optio
   const settle = useRef<number | null>(null);
   // Center the selected option when the value changes from outside.
   useEffect(() => {
-    const el = ref.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(value ?? "")}"]`);
-    el?.scrollIntoView?.({ block: "center", behavior: "instant" as ScrollBehavior });
+    // Scroll only the wheel itself (scrollIntoView would scroll every ancestor too).
+    const box = ref.current, el = box?.querySelector<HTMLElement>(`[data-key="${CSS.escape(value ?? "")}"]`);
+    if (box && el) box.scrollTop = el.offsetTop - box.clientHeight / 2 + el.offsetHeight / 2;
   }, [value]);
   const onScroll = useCallback(() => {
     if (settle.current) clearTimeout(settle.current);
@@ -740,7 +742,8 @@ export function PageView({ label, pages, showControl = true }: { label: string; 
   }, [pages.length]);
   const go = (i: number) => {
     const n = Math.max(0, Math.min(pages.length - 1, i));
-    ref.current?.querySelector<HTMLElement>(`[data-page="${n}"]`)?.scrollIntoView({ inline: "start", block: "nearest", behavior: "smooth" });
+    const box = ref.current, el = box?.querySelector<HTMLElement>(`[data-page="${n}"]`);
+    if (box && el) box.scrollTo({ left: el.offsetLeft - box.offsetLeft, behavior: "smooth" });
     setCur(n);
   };
   return (
