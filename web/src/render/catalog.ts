@@ -66,7 +66,7 @@ export const BLOCKS = {
       id: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/, "letters, digits, - and _ (1-32)").optional().describe("Names this split within its panel; give one when a panel has two SplitViews. Sizes and collapsed panes are saved per workspace, panel and id"),
       label: z.string().max(60).optional().describe("Accessible name for the whole split"),
       contentMinWidth: z.number().min(200).max(1200).optional().describe("The content pane never gets narrower than this (px, default 320)"),
-      stackBelow: z.number().min(0).max(1200).optional().describe("Below this width (px, default 600) the panes become a navigation stack: sidebar list, content pushed with a back button, inspector as a sheet. 0 = never"),
+      stackBelow: z.number().min(0).max(1200).optional().describe("Below this width (px) the panes become a navigation stack: sidebar list, content pushed with a back button (or an edge swipe), inspector as a sheet with detents. Unset: stack in the compact size class (a phone, or the SplitView 720 px or narrower). 0 = never"),
     }),
     description: "Apple-style split view (like Mail, Finder, Xcode): 2-3 SplitPane children side by side, a sidebar, the content, and an optional inspector. Side panes resize by dragging the divider (double-click resets, arrow keys on it), collapse with a toggle that stays reachable in the content header, and remember their sizes in the workspace. Make it the root of its own panel. Children must be SplitPane elements, in order sidebar, content, inspector.",
   },

@@ -2,9 +2,10 @@
 // inspector side by side, each with an optional header (title, actions, a collapse toggle,
 // segmented tabs). The side panes resize by dragging, double-clicking (reset) or the keyboard on
 // the divider (an ARIA window splitter) and collapse with an animated width; a collapsed pane's
-// toggle moves into the content header so it stays reachable. Below `stackBelow` px the panes
-// become a navigation stack: the sidebar is the root list, the content pushes in with a back
-// button, and the inspector opens as a sheet.
+// toggle moves into the content header so it stays reachable. In the compact size class (a phone,
+// or a container 720 px or narrower) or below an explicit `stackBelow`, the panes become a
+// navigation stack: the sidebar is the root list, the content pushes in with a back button (or a
+// swipe from the left edge), and the inspector opens as a sheet with medium and large detents.
 //
 // State is controlled: `saved` and `onSave` carry sizes and collapsed panes, so the workspace can
 // persist and sync them. Panes are SplitPane children that find their SplitView through context.
@@ -16,8 +17,12 @@ import {
 import { Dialog, Heading as AriaHeading, Modal, ModalOverlay, Tab, TabList, TabPanel, Tabs as AriaTabs, type Key } from "react-aria-components";
 import { Button, MenuButton, type MenuEntry } from "./components";
 import { Icon } from "./icons";
+import { useDevice } from "../app/device";
+import { snapDetent, type Detent } from "./higModel";
+import { sizeClassFor, useForcedSizeClass } from "./sizeClass";
 import {
-  dragTo, effectiveWidth, keyTo, mergeSaved, roomFor, sideSpec, type PaneRole, type SideRole, type SideSpec, type SplitSaved,
+  dragTo, effectiveWidth, isEdgeStart, keyTo, mergeSaved, roomFor, shouldStack, sideSpec, swipeBackOutcome,
+  type PaneRole, type SideRole, type SideSpec, type SplitSaved,
 } from "./splitModel";
 import "./splitview.css";
 
@@ -61,6 +66,8 @@ type Ctx = {
   sheetOpen: boolean;
   setSheetOpen: (open: boolean) => void;
   noteSidebarInteraction: () => void;
+  swipe: number | null;
+  onSwipeStart: (e: ReactPointerEvent<HTMLElement>) => void;
 };
 
 const SplitCtx = createContext<Ctx | null>(null);
@@ -75,12 +82,13 @@ export function defaultRole(index: number, count: number): PaneRole {
 
 const ROLE_NAMES: Record<PaneRole, string> = { sidebar: "sidebar", content: "content", inspector: "inspector" };
 
-export function SplitView({ label, saved, onSave, contentMinWidth = 320, stackBelow = 600, onSelectionSignal, children }: {
+export function SplitView({ label, saved, onSave, contentMinWidth = 320, stackBelow, onSelectionSignal, children }: {
   label?: string;
   saved?: SplitSaved;
   /** Called with the next saved state and a label for the history ("Resized the sidebar"). */
   onSave?: (next: SplitSaved, label: string, opts: { coalesce: boolean }) => void;
   contentMinWidth?: number;
+  /** Stack below this width (px; 0 = never). Unset: stack in the compact size class. */
   stackBelow?: number;
   /** Subscribe to app selection changes: in stack mode, picking something in the sidebar pushes the content. */
   onSelectionSignal?: (cb: () => void) => () => void;
@@ -105,7 +113,10 @@ export function SplitView({ label, saved, onSave, contentMinWidth = 320, stackBe
     return () => ro.disconnect();
   }, []);
 
-  const stacked = width > 0 && width < stackBelow;
+  const forced = useForcedSizeClass();
+  const { device } = useDevice();
+  const stacked = shouldStack(width, stackBelow, (forced ?? sizeClassFor(width, device)) === "compact");
+  const [swipe, setSwipe] = useState<number | null>(null); // edge swipe back: how far the content has moved
 
   const register = useCallback((role: PaneRole, meta: PaneMeta) => {
     setPanes((p) => (JSON.stringify(p[role]) === JSON.stringify(meta) ? p : { ...p, [role]: meta }));
@@ -216,7 +227,47 @@ export function SplitView({ label, saved, onSave, contentMinWidth = 320, stackBe
       if (Date.now() - lastSidebarInput.current < 1200) setNav("content");
     });
   }, [stacked, onSelectionSignal, panes.sidebar]);
-  useEffect(() => { if (!stacked) { setNav("root"); setSheetOpen(false); } }, [stacked]);
+  useEffect(() => { if (!stacked) { setNav("root"); setSheetOpen(false); setSwipe(null); } }, [stacked]);
+
+  // Swipe from the left edge to go back (stack mode, content shown): the content follows the
+  // finger over the list and either completes the pop or springs back.
+  const onSwipeStart = useCallback((e: ReactPointerEvent<HTMLElement>) => {
+    const el = ref.current;
+    if (!el || e.pointerType === "mouse" || !e.isPrimary) return;
+    const box = el.getBoundingClientRect();
+    if (!isEdgeStart(e.clientX, box.left)) return;
+    const target = e.currentTarget;
+    const x0 = e.clientX, y0 = e.clientY;
+    let last = { x: x0, t: performance.now() }, v = 0, dx = 0, live = false;
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      const ddx = ev.clientX - x0, ddy = ev.clientY - y0;
+      if (!live) {
+        if (Math.abs(ddy) > 10 && Math.abs(ddy) > Math.abs(ddx)) return end(); // a vertical scroll
+        if (ddx < 8) return;
+        live = true;
+        try { target.setPointerCapture(ev.pointerId); } catch { /* already released */ }
+      }
+      const now = performance.now();
+      v = (ev.clientX - last.x) / Math.max(1, now - last.t);
+      last = { x: ev.clientX, t: now };
+      dx = Math.max(0, ddx);
+      setSwipe(dx);
+    };
+    const up = () => {
+      if (live && swipeBackOutcome(dx, box.width, v) === "back") setNav("root");
+      end();
+    };
+    const end = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", end);
+      setSwipe(null);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", end);
+  }, []);
 
   const ctx = useMemo<Ctx>(() => ({
     stacked, panes, register, widthOf, collapsedOf, setCollapsed, dragging, startDrag, onHandleKey, reset, room,
@@ -224,12 +275,13 @@ export function SplitView({ label, saved, onSave, contentMinWidth = 320, stackBe
     push: () => setNav("content"), pop: () => setNav("root"),
     sheetOpen, setSheetOpen,
     noteSidebarInteraction: () => { lastSidebarInput.current = Date.now(); },
-  }), [stacked, panes, register, widthOf, collapsedOf, setCollapsed, dragging, startDrag, onHandleKey, reset, room, nav, sheetOpen]);
+    swipe, onSwipeStart,
+  }), [stacked, panes, register, widthOf, collapsedOf, setCollapsed, dragging, startDrag, onHandleKey, reset, room, nav, sheetOpen, swipe, onSwipeStart]);
 
   return (
     <SplitCtx.Provider value={ctx}>
       <div ref={ref} className="ds-split" role="group" aria-label={label}
-        data-stacked={stacked || undefined} data-dragging={dragging ? dragging.role : undefined} data-measured={width > 0 || undefined}>
+        data-stacked={stacked || undefined} data-swiping={swipe !== null || undefined} data-dragging={dragging ? dragging.role : undefined} data-measured={width > 0 || undefined}>
         {Children.toArray(children).map((ch, i, all) => <SlotCtx.Provider key={i} value={{ index: i, count: all.length }}>{ch}</SlotCtx.Provider>)}
       </div>
     </SplitCtx.Provider>
@@ -309,6 +361,50 @@ function PaneHeader({ role, title, actions, tabs, collapsible, tabsLabel }: {
   );
 }
 
+const DETENT_HEIGHT: Record<Detent, number> = { medium: 0.5, large: 0.92 };
+
+/**
+ * The phone inspector's sheet body: medium and large detents. Drag the grabber to resize (it
+ * snaps to the nearer detent, or dismisses when pulled low), or press it to switch detents.
+ */
+function InspectorSheet({ label, close, children }: { label: string; close: () => void; children: ReactNode }) {
+  const detents: Detent[] = ["medium", "large"];
+  const [detent, setDetent] = useState<Detent>("medium");
+  const [drag, setDrag] = useState<number | null>(null);
+  const start = useRef<{ y: number; h: number } | null>(null);
+  const moved = useRef(false);
+  const frac = DETENT_HEIGHT[detent];
+  const onDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    start.current = { y: e.clientY, h: frac * window.innerHeight };
+    moved.current = false;
+  };
+  const onMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!start.current) return;
+    const dy = e.clientY - start.current.y;
+    if (Math.abs(dy) > 4) moved.current = true;
+    if (moved.current) setDrag(Math.max(0, Math.min(window.innerHeight * 0.96, start.current.h - dy)));
+  };
+  const onUp = () => {
+    if (start.current && drag !== null) {
+      const to = snapDetent(drag / window.innerHeight, detents);
+      if (to === "dismiss") close(); else setDetent(to);
+    }
+    start.current = null;
+    setDrag(null);
+  };
+  const grow = detent === "medium";
+  return (
+    <div className="ds-sheet-body" style={{ height: drag ?? `${frac * 100}dvh` }} data-detent={detent} data-dragging={drag !== null || undefined}>
+      <button type="button" className="ds-sheet-grabber" aria-label={grow ? `Expand ${label}` : `Shrink ${label}`}
+        onClick={() => { if (!moved.current) setDetent(grow ? "large" : "medium"); }}
+        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}><span /></button>
+      <div className="ds-sheet-close"><Button size="sm" variant="ghost" icon="close" label={`Close ${label}`} onPress={close} /></div>
+      {children}
+    </div>
+  );
+}
+
 export function SplitPane({ role: roleProp, title, actions, tabs, collapsible: collapsibleProp, collapsed: initiallyCollapsed = false, width, minWidth, maxWidth, padding, children }: SplitPaneProps) {
   const c = useContext(SplitCtx);
   const slot = useContext(SlotCtx);
@@ -345,17 +441,20 @@ export function SplitPane({ role: roleProp, title, actions, tabs, collapsible: c
         <ModalOverlay className="ds-sheet-overlay" isOpen={c.sheetOpen} onOpenChange={c.setSheetOpen} isDismissable>
           <Modal className="ds-sheet">
             <Dialog className="ds-sheet-dialog" aria-label={label}>
-              <div className="ds-sheet-grabber" aria-hidden="true" />
-              <div className="ds-sheet-close"><Button size="sm" variant="ghost" icon="close" label={`Close ${label}`} onPress={() => c.setSheetOpen(false)} /></div>
-              <div className="ds-split-pane" data-role="inspector" id={id}>{withTabs}</div>
+              <InspectorSheet label={label} close={() => c.setSheetOpen(false)}>
+                <div className="ds-split-pane" data-role="inspector" id={id}>{withTabs}</div>
+              </InspectorSheet>
             </Dialog>
           </Modal>
         </ModalOverlay>
       );
     }
     const shown = role === "sidebar" ? c.nav === "root" : c.nav === "content";
+    const canSwipe = role === "content" && !!c.panes.sidebar && shown;
     return (
       <section className="ds-split-pane" data-role={role} id={id} aria-label={label} hidden={!shown} data-pushed={role === "content" && c.panes.sidebar ? true : undefined}
+        style={canSwipe && c.swipe !== null ? { transform: `translateX(${c.swipe}px)` } : undefined}
+        onPointerDown={canSwipe ? c.onSwipeStart : undefined}
         onPointerDownCapture={role === "sidebar" ? c.noteSidebarInteraction : undefined}
         onPointerUpCapture={role === "sidebar" ? c.noteSidebarInteraction : undefined}
         onKeyDownCapture={role === "sidebar" ? (e) => { if (e.key === "Enter" || e.key === " ") c.noteSidebarInteraction(); } : undefined}>

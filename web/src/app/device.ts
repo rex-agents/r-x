@@ -13,7 +13,9 @@ export type DeviceInfo = { device: Device; detected: Device; preview: Device | n
 export function classify(v: { width: number; coarse: boolean; hover: boolean; ua: string }): Device {
   if (TV_UA.test(v.ua) || (v.width >= 1600 && !v.hover && v.coarse)) return "tv";
   if (v.width <= 720) return "phone";
-  if (v.width <= 1180 && v.coarse) return "tablet";
+  // Touch without hover (an iPad, even in landscape at 1194 or 1366 px) is a tablet up to TV size;
+  // a touch screen that also hovers (a touch laptop) is a tablet only at tablet widths.
+  if (v.coarse && (!v.hover || v.width <= 1180)) return "tablet";
   return "desktop";
 }
 

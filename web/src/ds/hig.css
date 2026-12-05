@@ -45,12 +45,12 @@
 /* ---------- Reduced motion: motion becomes a short dissolve; looping decoration stops ---------- */
 @keyframes hig-dissolve { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .ds-split[data-stacked] .ds-split-pane:not([hidden]), .ds-sheet, .ds-popover, .ds-modal, .hig-modal, .hig-alert, .hig-popover, .hig-action-sheet, .panel-body[data-reveal] { animation: hig-dissolve 150ms ease-out !important; }
+  .ds-popover, .ds-modal, .hig-modal, .hig-alert, .hig-popover, .hig-action-sheet, .panel-body[data-reveal] { animation: hig-dissolve 150ms ease-out !important; }
   .chat-steps[data-live] .chat-steps-head .names, .chat-empty-mark, .live-chip[data-on] .live-orb, .assembling span, .skeleton span, .map-card[data-working]::before { animation: none !important; }
   .hig-swipe-row, .hig-sheet-body, .hig-tabbar-item, .hig-row { transition-property: opacity, background-color, color !important; }
   .hig-pages { scroll-behavior: auto; }
 }
-:root[data-motion="none"] :is(.ds-split[data-stacked] .ds-split-pane:not([hidden]), .ds-sheet, .ds-popover, .ds-modal, .hig-modal, .hig-alert, .hig-popover, .hig-action-sheet) { animation: hig-dissolve 120ms ease-out !important; }
+:root[data-motion="none"] :is(.ds-popover, .ds-modal, .hig-modal, .hig-alert, .hig-popover, .hig-action-sheet) { animation: hig-dissolve 120ms ease-out !important; }
 
 /* ---------- Shared bits ---------- */
 .hig-count {

@@ -94,3 +94,30 @@ export function mergeSaved(saved: SplitSaved | undefined, role: SideRole, spec: 
 
 /** Stable key for one SplitView instance within a workspace: its panel and its id prop. */
 export const splitKey = (panelId: string, id: string | undefined) => `${panelId}/${id || "split"}`;
+
+// ----- Phone stack: swipe from the left edge to go back -----
+
+/** A swipe back must start this close to the stack's left edge (px), like iOS. */
+export const EDGE_ZONE = 24;
+
+/** Whether a touch at clientX starts an edge swipe in a stack whose left edge is at `left`. */
+export function isEdgeStart(clientX: number, left: number): boolean {
+  return clientX - left >= 0 && clientX - left <= EDGE_ZONE;
+}
+
+/**
+ * Where an edge swipe ends: back when it travelled a third of the width, or flicked right
+ * (velocity in px/ms) past a short distance; otherwise it springs back.
+ */
+export function swipeBackOutcome(dx: number, width: number, velocity: number): "back" | "stay" {
+  if (dx <= 0 || width <= 0) return "stay";
+  if (dx >= width / 3) return "back";
+  return velocity > 0.5 && dx > 30 ? "back" : "stay";
+}
+
+/** Whether a SplitView stacks: below an explicit `stackBelow`, else when its size class is compact. */
+export function shouldStack(width: number, stackBelow: number | undefined, compact: boolean): boolean {
+  if (width <= 0) return false;
+  if (stackBelow !== undefined) return width < stackBelow;
+  return compact;
+}
