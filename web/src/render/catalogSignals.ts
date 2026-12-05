@@ -6,6 +6,9 @@
 import { z } from "zod";
 import { AGENT_LEVELS, SIGNAL_STATUSES } from "../ds/signalsModel";
 
+// The same list as ds/signals.tsx DECISION_VARIANTS (kept here so the catalog doesn't import React).
+const DECISION_VARIANTS = ["card", "inline", "row", "permission", "tv"] as const;
+
 // Kept local (not imported from catalog.ts) to avoid an import cycle; the same shape as there.
 const SIGNAL_ACTIONS = ["selectThread", "openBlock", "applyThemePreset", "askAgent", "setState", "pushState", "removeState"] as const;
 const binding = z.object({
@@ -51,8 +54,12 @@ export const SIGNAL_BLOCKS = {
         detail: z.string().max(120).optional(),
         action: binding.optional().describe("What choosing it does"),
       })).min(1).max(9).optional().describe("Static: 1-9 options, numbered in order; 0 always declines"),
-      declineLabel: z.string().min(1).max(30).optional().describe('The 0 option\'s label (default "Not now")'),
+      declineLabel: z.string().min(1).max(30).optional().describe('The 0 option\'s label (default "Not now"; "Deny" for permission)'),
+      variant: z.enum(DECISION_VARIANTS).optional().describe('The frame: "card" (default; a standalone card), "inline" (a message in a conversation: a tailed bubble), "row" (a one-line amber notice with the suggested option as its button: lists, notices, the void), "permission" (a tool asking to run: give tool, args, risk; options default to 1 Allow once, 2 Always allow, 0 Deny), "tv" (the 10-foot "Decide now" card)'),
+      tool: z.string().min(1).max(120).optional().describe('permission only: the tool asking to run, e.g. "proxmox.node.reboot". A static permission may omit question and options'),
+      args: z.array(z.object({ name: z.string().min(1).max(40), value: z.string().max(200) })).max(8).optional().describe("permission only: the tool's arguments, in order"),
+      risk: z.string().min(1).max(200).optional().describe('permission only: what running it does, in plain words ("This restarts a machine on your network.")'),
     }),
-    description: "THE DECISION: anything waiting for the person, drawn one way everywhere: \"Decision · source · age\", the question, options numbered 1-9 (keys 1-9 answer, 0 declines). Live by default: the selected thread's waiting decision (request_decision), or with thread \"next\" an inbox of them, one at a time. Static with question and options (each option runs its action; 0 emits on.decline). Options may open a PR; nothing ever merges from a decision, so never offer a merge. Takes no children.",
+    description: "THE DECISION: anything waiting for the person, drawn one way everywhere: \"Decision · source · age\", the question, options numbered 1-9 (keys 1-9 answer, 0 declines). Live by default: the selected thread's waiting decision (request_decision), or with thread \"next\" an inbox of them, one at a time. Static with question and options (each option runs its action; 0 emits on.decline). variant picks the frame for where it sits: card on its own, inline inside a conversation, row in a list or notice area, permission for a tool asking to run, tv on a TV. Options may open a PR; nothing ever merges from a decision, so never offer a merge. Takes no children.",
   },
 } as const;

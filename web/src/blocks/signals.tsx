@@ -2,16 +2,16 @@
 // src/ds/signalsModel.ts):
 //
 // - ThreadDecision: a thread's waiting decision (request_decision), answered through
-//   POST /api/threads/{id}/decision. Chat shows it above the composer.
+//   POST /api/threads/{id}/decision, in any DecisionVariant (a conversation shows it "inline").
 // - StatusBadgeBlock, AgentMarkBlock, DecisionBlock: the catalog's StatusBadge, AgentMark and
 //   Decision (src/render/catalogSignals.ts). Each shows given values, or a live thread's.
 
 import { useState } from "react";
 import { useActions, useStateBinding } from "@json-render/react";
 import { postJSON, refreshThreads, useProjects, useThreads, type Thread } from "../app/api";
-import { AgentMark, Decision, StatusBadge } from "../ds/signals";
+import { AgentMark, Decision, StatusBadge, type DecisionVariant } from "../ds/signals";
 import {
-  decisionBody, decisionSource, pickDecisionThread, threadLevel, threadStatus,
+  decisionBody, decisionSource, pickDecisionThread, staticDecision, threadLevel, threadStatus,
   type AgentLevel, type DecisionAnswer, type DecisionData, type SignalStatus,
 } from "../ds/signalsModel";
 
@@ -40,15 +40,15 @@ export function useDecisionAnswer(threadId: string | undefined) {
   return { answer, busy, error, answered };
 }
 
-/** A thread's waiting decision as the Decision card, or nothing when none waits. */
-export function ThreadDecision({ thread, globalKeys }: { thread: DecisionThread | undefined; globalKeys?: boolean }) {
+/** A thread's waiting decision in a variant (card by default), or nothing when none waits. */
+export function ThreadDecision({ thread, globalKeys, variant }: { thread: DecisionThread | undefined; globalKeys?: boolean; variant?: DecisionVariant }) {
   const projects = useProjects();
   const { answer, busy, error, answered } = useDecisionAnswer(thread?.id);
   const d = thread?.decision;
   if (!thread || !d) return null;
   const names = Object.fromEntries((projects.data ?? []).map((p) => [p.id, p.name]));
   return (
-    <Decision decision={d} source={decisionSource(thread, names)} busy={busy} error={error} globalKeys={globalKeys}
+    <Decision decision={d} variant={variant} source={decisionSource(thread, names)} busy={busy} error={error} globalKeys={globalKeys}
       answered={answered?.decision === d.id ? answered.text : undefined} onAnswer={(a) => answer(d.id, a)} />
   );
 }
@@ -80,28 +80,25 @@ export function AgentMarkBlock({ props }: Ctx) {
   return <AgentMark level={level} status={status} label={label} detail={u(props.detail as string | undefined)} showLabel={!!label} />;
 }
 
-type OptionDef = { label: string; detail?: string | null; action?: Binding | null };
-
-/** Decision: given a question and options it's a card whose options run their actions (and 0
- *  emits "decline"); otherwise it's a live thread's decision, answered through the API. */
+/** Decision: static (a question and options whose actions run, 0 emits "decline"; or a
+ *  permission with a tool) or a live thread's decision, answered through the API. */
 export function DecisionBlock({ props, emit }: Ctx) {
   const { execute } = useActions();
-  const question = u(props.question as string | undefined);
   const which = u(props.thread as string | undefined);
+  const variant = u(props.variant as DecisionVariant | undefined);
   const { data } = useThreads();
   const [selected] = useStateBinding<string | null>("/selection/thread");
   const [picked, setPicked] = useState<string>();
-  if (question) {
-    const options = ((props.options as OptionDef[] | undefined) ?? []).map((o, i) => ({ id: String(i + 1), label: o.label, detail: u(o.detail) }));
-    const defs = (props.options as OptionDef[] | undefined) ?? [];
+  const st = staticDecision(props);
+  if (st) {
     return (
-      <Decision decision={{ id: "static", question, options }} source={u(props.source as string | undefined)}
-        age={u(props.age as string | undefined) ?? ""} declineLabel={u(props.declineLabel as string | undefined)}
+      <Decision decision={st.decision} variant={variant} permission={st.permission} source={u(props.source as string | undefined)}
+        age={u(props.age as string | undefined) ?? ""} declineLabel={st.declineLabel}
         answered={picked}
         onAnswer={(a) => {
           if ("decline" in a) { setPicked(`Declined.`); emit("decline"); return; }
-          setPicked(`Answered: ${defs[a.index]?.label}.`);
-          const b = defs[a.index]?.action;
+          setPicked(`Answered: ${st.labels[a.index]}.`);
+          const b = (props.options as { action?: Binding | null }[] | undefined)?.[a.index]?.action;
           if (b) void execute(b as Parameters<typeof execute>[0]);
           emit("answer");
         }} />
@@ -109,5 +106,5 @@ export function DecisionBlock({ props, emit }: Ctx) {
   }
   const t = pickDecisionThread(data as DecisionThread[] | undefined, which, selected);
   if (!t) return <p className="sig-muted" role="status" style={{ margin: 0 }}>Nothing is waiting for you.</p>;
-  return <ThreadDecision thread={t} />;
+  return <ThreadDecision thread={t} variant={variant} />;
 }

@@ -7,7 +7,7 @@ import { contrast, parseHex } from "./color";
 import { floors, resolveTheme } from "./theme";
 import { AgentMark, answerByKey, DECISION_VARIANTS, DecisionCard, StatusBadge, StatusShape } from "./signals";
 import {
-  decisionBody, decisionKey, decisionSource, decisionView, monogram, pickDecisionThread, recapStatus, shortAge,
+  decisionBody, decisionKey, decisionSource, decisionView, monogram, pickDecisionThread, recapStatus, shortAge, staticDecision,
   SIGNAL_STATUSES, STATUS_LOOK, threadLevel, threadStatus, type DecisionAnswer, type DecisionData,
 } from "./signalsModel";
 import { BLOCKS, blockSchemas, describeCatalog } from "../render/catalog";
@@ -210,11 +210,48 @@ test("signals are in the catalog, the server's schemas and the agent's guide", (
   assert.ok(!mark.safeParse({ level: "boss" }).success);
 });
 
-test("the Decision variant API: every variant renders today's card, with the body between question and options", () => {
+test("the Decision variants: one group, the same keys and decline; the body between question and options", () => {
   for (const variant of DECISION_VARIANTS) {
-    const html = markup(card({ onAnswer: () => undefined, variant, body: createElement("pre", null, "- old\n+ new") }));
+    const answers: DecisionAnswer[] = [];
+    const tree = card({ onAnswer: (a) => answers.push(a), variant, body: createElement("pre", null, "- old\n+ new") });
+    const html = markup(tree);
     assert.match(html, new RegExp(`data-variant="${variant}"`));
-    assert.match(html, /<\/p><div class="sig-decision-body"><pre>- old\n\+ new<\/pre><\/div><div class="sig-decision-options">/);
+    assert.match(html, /role="group"/);
+    for (const k of ["1", "2", "0"]) assert.match(html, new RegExp(`aria-keyshortcuts="${k}"`), `${variant} ${k}`);
+    if (variant === "row") assert.doesNotMatch(html, /sig-decision-body/); // no room: a row summarises
+    else assert.match(html, /<\/p><div class="sig-decision-body"><pre>- old\n\+ new<\/pre><\/div><div class="sig-decision-options">/);
+    assert.match(html, /Nothing ever merges from a decision/);
+    (find(tree, (p) => p["aria-keyshortcuts"] === "1")[0].onPress as () => void)();
+    (find(tree, (p) => p["aria-keyshortcuts"] === "0")[0].onPress as () => void)();
+    assert.deepEqual(answers, [{ option: "ship", index: 0 }, { decline: true }], variant);
   }
   assert.doesNotMatch(markup(card({ onAnswer: () => undefined })), /sig-decision-body/);
+  // The words differ by frame; the suggested option is the primary in every one.
+  assert.match(markup(card({ onAnswer: () => undefined, variant: "tv" })), /Decide now/);
+  const row = markup(card({ onAnswer: () => undefined, variant: "row" }));
+  assert.match(row, /class="sig-row-primary" aria-keyshortcuts="1"/);
+  assert.match(row, /aria-label="2: Show the diff"/);
+  assert.match(markup(card({ onAnswer: () => undefined, variant: "inline" })), /data-primary="true" aria-keyshortcuts="1"/);
+  // A permission draws its tool, arguments and risk.
+  const perm = markup(card({ onAnswer: () => undefined, variant: "permission", permission: { tool: "proxmox.node.reboot", args: [{ name: "node", value: "pve-2" }], risk: "This restarts a machine on your network." } }));
+  assert.match(perm, /Permission<\/strong>/);
+  assert.match(perm, /proxmox\.node\.reboot/);
+  assert.match(perm, /<dt>node:<\/dt><dd>pve-2<\/dd>/);
+  assert.match(perm, /restarts a machine/);
+});
+
+test("a static permission needs only a tool: the question and the options default", () => {
+  const s = staticDecision({ variant: "permission", tool: "proxmox.node.reboot", source: "home-lab" })!;
+  assert.equal(s.decision.question, "home-lab wants to call a tool");
+  assert.deepEqual(s.labels, ["Allow once", "Always allow"]);
+  assert.equal(s.declineLabel, "Deny");
+  assert.equal(s.permission?.tool, "proxmox.node.reboot");
+  assert.equal(staticDecision({ tool: "x" }), null); // a tool outside permission doesn't make it static
+  assert.equal(staticDecision({}), null);
+  const q = staticDecision({ question: "Ship?", options: [{ label: "Ship" }], variant: "row" })!;
+  assert.deepEqual(q.decision.options.map((o) => o.label), ["Ship"]);
+  assert.equal(q.declineLabel, undefined);
+  const dec = SIGNAL_BLOCKS.Decision.props as z.ZodType;
+  assert.ok(dec.safeParse({ variant: "permission", tool: "proxmox.node.reboot", args: [{ name: "node", value: "pve-2" }], risk: "Restarts a machine." }).success);
+  assert.ok(!dec.safeParse({ variant: "modal" }).success);
 });

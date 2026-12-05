@@ -9,7 +9,7 @@
   font-size: calc(var(--sig-size) * 0.62); font-weight: 700; line-height: 1;
 }
 /* Provisioning: a dashed ring, turning slowly. */
-.sig-shape[data-status="provisioning"] { border: 1.5px dashed var(--muted); animation: sig-spin 6s linear infinite; }
+.sig-shape[data-status="provisioning"] { border: 1.5px dashed var(--muted); animation: motion-spin 6s linear infinite; }
 /* Working: a dot inside a turning arc. */
 .sig-shape[data-status="working"]::after { content: ""; width: 38%; height: 38%; border-radius: 50%; background: var(--agent, var(--success)); }
 .sig-arc {
@@ -17,12 +17,12 @@
   background: conic-gradient(from 0deg, transparent 0deg, transparent 200deg, var(--agent, var(--success)) 360deg);
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
   mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
-  animation: sig-spin 1.6s linear infinite;
+  animation: motion-spin 1.6s linear infinite;
 }
 /* Idle: a plain ring. */
 .sig-shape[data-status="idle"]::after { content: ""; width: 75%; height: 75%; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--muted); }
 /* Waiting for you: a filled amber dot that pings. */
-.sig-shape[data-status="waiting"]::after { content: ""; width: 75%; height: 75%; border-radius: 50%; background: var(--needs, var(--warning)); animation: sig-ping 1.4s ease-out infinite; }
+.sig-shape[data-status="waiting"]::after { content: ""; width: 75%; height: 75%; border-radius: 50%; background: var(--needs, var(--warning)); animation: motion-ping 1.4s ease-out infinite; }
 /* Failed and done: a glyph on a soft disc. */
 .sig-shape[data-status="failed"] { background: var(--danger-soft); color: var(--danger); }
 .sig-shape[data-status="done"] { background: var(--surface-2); color: var(--muted); }
@@ -58,7 +58,7 @@
   color: var(--text);
 }
 .sig-decision-head { display: flex; align-items: center; gap: 8px; font-size: var(--step--1); flex-wrap: wrap; }
-.sig-needs-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--needs, var(--warning)); flex: none; animation: sig-ping 1.4s ease-out infinite; }
+.sig-needs-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--needs, var(--warning)); flex: none; animation: motion-ping 1.4s ease-out infinite; }
 .sig-muted { color: var(--muted); }
 .sig-decision-q { margin: 0; font-size: var(--step-1); font-weight: 600; line-height: 1.35; text-wrap: pretty; }
 .sig-decision-body { min-width: 0; overflow-x: auto; } /* a variant's body slot: a diff, a permission's tool and args */
@@ -90,11 +90,67 @@
 /* A waiting card elsewhere (a recap row, a thread card) may carry the needs border too. */
 .sig-needs-card { border: 1px solid var(--needs-border, var(--warning)); background: var(--needs-soft, transparent); }
 
-@keyframes sig-spin { to { transform: rotate(360deg); } }
-@keyframes sig-ping {
-  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--needs, var(--warning)) 60%, transparent); }
-  100% { box-shadow: 0 0 0 8px transparent; }
+/* ---------- Decision variants (DecisionVariant in signals.tsx) ---------- */
+
+/* inline: one message in a conversation: a tailed bubble, the first option in the accent. */
+.sig-decision[data-variant="inline"] {
+  gap: 10px; padding: 14px 16px; max-width: min(560px, 100%); box-sizing: border-box;
+  border-radius: var(--radius-bubble, 20px) var(--radius-bubble, 20px) var(--radius-bubble, 20px) var(--radius-bubble-tail, 6px);
+  background: var(--bg); border-color: color-mix(in oklab, var(--needs) 45%, transparent);
 }
+.sig-decision[data-variant="inline"] .sig-decision-head { font-size: 12px; }
+.sig-decision[data-variant="inline"] .sig-decision-q { font-size: 16px; }
+.sig-decision[data-variant="inline"] .sig-decision-options { gap: 6px; }
+.sig-decision[data-variant="inline"] .sig-option { min-height: 34px; padding: 4px 14px 4px 6px; border-radius: var(--radius-pill); border-color: var(--border); font-size: 14px; }
+.sig-decision[data-variant="inline"] .sig-key { width: 22px; height: 22px; font-size: 11px; }
+.sig-decision[data-variant="inline"] .sig-option[data-primary] { background: var(--accent); color: var(--accent-text); }
+.sig-decision[data-variant="inline"] .sig-option[data-primary] .sig-key { background: rgb(0 0 0 / .18); color: inherit; }
+
+/* row: one line, amber tint, a pulsing dot, the suggested option as the one button. */
+.sig-decision[data-variant="row"] {
+  flex-direction: row; align-items: center; flex-wrap: wrap; gap: 14px; padding: 12px 12px 12px 16px;
+  border-radius: 16px; border-color: var(--needs-border); background: var(--needs-soft);
+}
+.sig-decision[data-variant="row"] .sig-needs-dot { width: 10px; height: 10px; }
+.sig-row-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 200px; }
+.sig-decision[data-variant="row"] .sig-decision-q { font-size: 15px; font-weight: 500; }
+.sig-row-sub { font-size: 13px; color: var(--muted); }
+.sig-row-actions { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.sig-row-key {
+  display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 50%; box-sizing: border-box;
+  border: 1px solid var(--border); background: transparent; color: var(--muted); font: 500 12px/1 var(--font-mono); cursor: pointer;
+}
+.sig-row-key[data-hovered] { background: var(--hover); color: var(--text); }
+.sig-row-primary {
+  height: 40px; padding: 0 18px; border: 0; border-radius: var(--radius-pill); background: var(--accent); color: var(--accent-text);
+  font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap;
+}
+.sig-row-primary[data-hovered] { filter: brightness(1.08); }
+:is(.sig-row-key, .sig-row-primary)[data-focus-visible] { outline: 2px solid var(--focus); outline-offset: 2px; }
+:is(.sig-row-key, .sig-row-primary)[data-disabled] { opacity: .55; cursor: default; }
+
+/* permission: the tool, its arguments and the risk, in mono; amber risk line. */
+.sig-decision[data-variant="permission"] { background: color-mix(in oklab, var(--surface), var(--needs) 4%); }
+.sig-permission { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: var(--radius); background: var(--surface-2); font-family: var(--font-mono); font-size: 12.5px; }
+.sig-permission-tool { font: inherit; color: var(--syn-tag, var(--link, var(--accent))); font-weight: 500; }
+.sig-permission-args { display: grid; gap: 2px; margin: 0; }
+.sig-permission-args > div { display: flex; gap: 8px; padding-left: 12px; }
+.sig-permission-args dt { color: var(--muted); }
+.sig-permission-args dd { margin: 0; color: var(--text); }
+.sig-permission-risk { margin: 4px 0 0; color: var(--needs); font-family: var(--font-sans); font-size: 13px; }
+
+/* tv: the 10-foot card. Big type and options; focus lifts like any TV control. */
+.sig-decision[data-variant="tv"] { gap: 22px; padding: 34px 38px; border-radius: 28px; border-width: 2px; max-width: 1100px; }
+.sig-decision[data-variant="tv"] .sig-decision-head { font-size: 22px; gap: 12px; }
+.sig-decision[data-variant="tv"] .sig-needs-dot { width: 14px; height: 14px; }
+.sig-decision[data-variant="tv"] .sig-decision-q { font-size: 40px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
+.sig-decision[data-variant="tv"] .sig-decision-options { gap: 16px; }
+.sig-decision[data-variant="tv"] .sig-option { min-height: 72px; padding: 8px 32px 8px 12px; border-radius: 36px; font-size: 24px; gap: 14px; transition: transform 160ms ease, box-shadow 160ms ease; }
+.sig-decision[data-variant="tv"] .sig-key { width: 44px; height: 44px; border-radius: 22px; font-size: 20px; }
+.sig-decision[data-variant="tv"] .sig-option[data-focus-visible] { outline: none; transform: scale(var(--tv-focus-scale, 1.06)); box-shadow: 0 0 0 4px var(--text), 0 24px 50px rgb(0 0 0 / .45); }
+.sig-decision[data-variant="tv"] .sig-option-detail { font-size: 18px; }
+.sig-decision[data-variant="tv"] .sig-decision-foot { font-size: 18px; }
+
 :root[data-motion="none"] :is(.sig-shape, .sig-arc, .sig-needs-dot) { animation: none; }
 :root[data-motion="none"] .sig-shape::after { animation: none; }
 @media (prefers-reduced-motion: reduce) {

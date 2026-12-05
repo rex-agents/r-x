@@ -172,6 +172,41 @@ export function decisionBody(decisionId: string, a: DecisionAnswer): { id: strin
   return "decline" in a ? { id: decisionId, decline: true } : { id: decisionId, option: a.option };
 }
 
+/** What a permission decision asks to run (the permission variant draws it above the options). */
+export type PermissionAsk = {
+  /** The tool, e.g. "proxmox.node.reboot". */
+  tool: string;
+  /** Its arguments, in order. */
+  args?: { name: string; value: string }[];
+  /** What it does, in plain words ("This restarts a machine on your network."). */
+  risk?: string;
+};
+
+/** The permission variant's default options: 1 allow once, 2 always (0 is Deny). */
+export const PERMISSION_OPTIONS = [{ id: "once", label: "Allow once" }, { id: "always", label: "Always allow" }];
+
+/** The static decision a catalog Decision block's props describe, or null when it's live (a
+ *  thread's). A permission with a tool may leave out the question ("<source> wants to call a
+ *  tool") and the options (1 Allow once, 2 Always allow; 0 Deny). */
+export function staticDecision(props: {
+  question?: string | null; source?: string | null; variant?: string | null; tool?: string | null; risk?: string | null;
+  args?: { name: string; value: string }[] | null; options?: { label: string; detail?: string | null }[] | null; declineLabel?: string | null;
+}): { decision: DecisionData; labels: string[]; permission?: PermissionAsk; declineLabel?: string } | null {
+  const permission = props.variant === "permission" && props.tool
+    ? { tool: props.tool, risk: props.risk ?? undefined, args: (props.args ?? []).map((a) => ({ name: a.name, value: a.value })) }
+    : undefined;
+  const question = props.question || (permission ? `${props.source || "An agent"} wants to call a tool` : "");
+  if (!question) return null;
+  const given = props.options ?? [];
+  const opts = given.length ? given.map((o) => ({ label: o.label, detail: o.detail ?? undefined })) : permission ? PERMISSION_OPTIONS.map((o) => ({ label: o.label, detail: undefined })) : [];
+  return {
+    decision: { id: "static", question, options: opts.map((o, i) => ({ id: String(i + 1), label: o.label, detail: o.detail })) },
+    labels: opts.map((o) => o.label),
+    permission,
+    declineLabel: props.declineLabel || (props.variant === "permission" ? "Deny" : undefined),
+  };
+}
+
 /** The decision a live Decision block shows: the given thread's, the selected one's, or with
  *  "next" the oldest decision waiting anywhere (answer it and the next one shows). */
 export function pickDecisionThread<T extends SignalThread & { id: string; decision?: DecisionData | null }>(
