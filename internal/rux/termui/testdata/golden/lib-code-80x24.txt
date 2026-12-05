@@ -1,0 +1,24 @@
+ Editor │ Run │ Shell
+╭─ Editor ─────────────────────────────────────────────────────────────────────╮
+│ SplitView.tsx · 8 lines · tsx                            ● splitview editing │
+│   1 import { useBreakpoint } from '@rx/hig';                                 │
+│   2                                                                          │
+│   3 // One split view, four breakpoints                                      │
+│   4 export function SplitView({ collapseBelow = 900 }) {                     │
+│   5+  const bp = useBreakpoint();                                            │
+│   6   const isTV = bp.name === 'tv';                                         │
+│   7+  return <Detail minTarget={isTV ? 66 : 44} />;                          │
+│   8 }                                                                        │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯

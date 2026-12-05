@@ -106,3 +106,13 @@ test("the dials: selection fill, glow focus (a ring again under more contrast), 
   assert.ok(themeSpecSchema.safeParse({ selection: "fill", focus: "glow", tvFocus: "ring", ambience: "halo", shape: { controls: "pill" }, type: { measure: 72 }, fonts: { reading: "Source Serif 4" } }).success);
   assert.ok(!themeSpecSchema.safeParse({ selection: "outline" }).success);
 });
+
+test("tile tints keep their series hue on a tinted surface (ember's tiles aren't all one colour)", async () => {
+  const { WORKSPACE_PRESETS } = await import("./presets");
+  const { resolveTheme } = await import("./theme");
+  const { parseHex, toOklch } = await import("./color");
+  const vars = resolveTheme(WORKSPACE_PRESETS.ember).vars as Record<string, string>;
+  const hues = [1, 2, 3, 4].map((n) => toOklch(parseHex(vars[`--tint-${n}`])!).h);
+  const spread = Math.max(...hues) - Math.min(...hues);
+  assert.ok(spread > 90, `tint hues ${hues.map((h) => h.toFixed(0)).join(", ")}`);
+});

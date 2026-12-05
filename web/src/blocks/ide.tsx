@@ -1,12 +1,14 @@
-// IDE blocks: a code editor for a thread's workspace, a terminal into a thread's guest or the
-// host, and the access registry that lists every place you can reach. The FileExplorer and the
+// IDE blocks: a code editor for a thread's workspace (with the agents working in the file), a
+// terminal into a thread's guest or the host under an owner header, a run log of an agent's
+// steps, and the access registry that lists every place you can reach. The FileExplorer and the
 // editor's tab strip are in files.tsx (FileExplorer is re-exported here).
 // CodeMirror and xterm load on demand (ide-editor.ts, ide-term.ts), so they cost nothing until
 // one of these panels opens.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Badge, Button, Empty, Row, Spinner } from "../ds/components";
 import { Icon } from "../ds/icons";
+import { StatusShape } from "../ds/signals";
 import { useThreads } from "../app/api";
 import { uiState } from "../app/store";
 import { blockActions } from "../render/actions";
@@ -16,13 +18,15 @@ import {
 } from "../app/ide-api";
 import { useSelectedThread } from "./threadList";
 import { FileTabs } from "./files";
-import type { EditorHandle } from "./ide-editor";
+import { changedLines, runSummary, type RunStep } from "./docModel";
+import type { EditorHandle, Presence } from "./ide-editor";
 import type { TermHandle } from "./ide-term";
 import "./ide.css";
 
 export { FileExplorer } from "./files";
 
 const base = (p: string) => p.slice(p.lastIndexOf("/") + 1);
+const WORKING = new Set(["running", "working", "thinking"]);
 
 function useThreadTitle(id: string | null | undefined) {
   const ts = useThreads().data;
@@ -33,19 +37,25 @@ function useThreadTitle(id: string | null | undefined) {
 
 type Tab = { key: string; thread: string; path: string; loading: boolean; error?: string; readOnly: boolean; note?: string; original: string; dirty: boolean };
 
-export function CodeEditor({ thread, path }: { thread?: string; path?: string }) {
+/** An agent in the open file, given by the composer: who, which lines it changed, where its caret is. */
+export type EditorPresence = { agent?: string; lines?: number[]; cursor?: { line: number; col?: number }; state?: "editing" | "reading" | "waiting" };
+
+export function CodeEditor({ thread, path, presence = true }: { thread?: string; path?: string; presence?: boolean | EditorPresence }) {
   const [sel] = useSelectedThread(thread);
+  const threads = useThreads().data;
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [cur, setCur] = useState<string>();
   const [status, setStatus] = useState<string>();
   const [loadErr, setLoadErr] = useState<string>();
+  const [live, setLive] = useState<{ key: string; p: Presence } | null>(null); // what an agent just changed on disk
+  const [ready, setReady] = useState(false);
   const host = useRef<HTMLDivElement>(null);
   const ed = useRef<EditorHandle | null>(null);
   const tabsRef = useRef(tabs); tabsRef.current = tabs;
   const curRef = useRef(cur); curRef.current = cur;
   const req = useOpenRequests();
   const seen = useRef(0);
-  const ready = useRef<Promise<EditorHandle> | null>(null);
+  const loading = useRef<Promise<EditorHandle> | null>(null);
 
   useEffect(() => registerEditor(), []);
 
@@ -64,17 +74,18 @@ export function CodeEditor({ thread, path }: { thread?: string; path?: string })
   };
 
   const editor = () => {
-    if (!ready.current) {
-      ready.current = import("./ide-editor").then((m) => {
+    if (!loading.current) {
+      loading.current = import("./ide-editor").then((m) => {
         const h = m.createEditor(host.current!, {
           onChange: (key, doc) => { const t = tabsRef.current.find((x) => x.key === key); if (t && t.dirty !== (doc !== t.original)) update(key, { dirty: doc !== t.original }); },
           onSave: (key, doc) => { void save(key, doc); },
         });
         ed.current = h;
+        setReady(true);
         return h;
       }).catch((e) => { setLoadErr((e as Error).message); throw e; });
     }
-    return ready.current;
+    return loading.current;
   };
   useEffect(() => () => { ed.current?.destroy(); }, []);
 
@@ -118,6 +129,39 @@ export function CodeEditor({ thread, path }: { thread?: string; path?: string })
   useEffect(() => { setActiveFile(current ? { thread: current.thread, path: current.path } : null); }, [current?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => setActiveFile(null), []);
 
+  // Live presence: while the file's thread is working, re-read the file; what changed on disk
+  // is the agent's edit, marked with its caret at the last changed line.
+  const owner = current ? threads?.find((t) => t.id === current.thread) : undefined;
+  const ownerWorking = !!owner && WORKING.has(owner.status);
+  useEffect(() => {
+    if (presence === false || !current || current.loading || current.error || current.note || !ownerWorking) return;
+    const key = current.key;
+    const timer = setInterval(async () => {
+      const t = tabsRef.current.find((x) => x.key === key);
+      if (!t || t.dirty || curRef.current !== key) return;
+      try {
+        const f = await readFile(t.thread, t.path);
+        const next = f.content ?? "";
+        const t2 = tabsRef.current.find((x) => x.key === key);
+        if (!t2 || t2.dirty || next === t2.original || f.binary || f.too_large) return;
+        const lines = changedLines(t2.original, next);
+        ed.current?.replace(key, next);
+        update(key, { original: next, dirty: false });
+        const last = lines[lines.length - 1] ?? 1;
+        setLive({ key, p: { lines, cursor: { line: last }, label: `${owner?.title ?? "an agent"} · editing` } });
+      } catch { /* try again next time */ }
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [presence === false, current?.key, current?.loading, ownerWorking]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // What the editor draws: the composer's presence, else the live one for this file.
+  const given = typeof presence === "object" ? presence : null;
+  const drawn: Presence | null = !current || presence === false ? null
+    : given ? { lines: given.lines ?? [], cursor: given.cursor, label: `${given.agent ?? owner?.title ?? "an agent"} · ${given.state ?? "editing"}` }
+    : live?.key === current.key ? { ...live.p, cursor: ownerWorking ? live.p.cursor : undefined } : null;
+  const drawnKey = JSON.stringify(drawn);
+  useEffect(() => { if (ready && current && !current.loading) ed.current?.presence(drawn); }, [ready, drawnKey, current?.key, current?.loading]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const close = (key: string) => {
     const t = tabsRef.current.find((x) => x.key === key);
     if (t?.dirty && !confirm(`${base(t.path)} has unsaved changes. Close it anyway?`)) return;
@@ -137,11 +181,12 @@ export function CodeEditor({ thread, path }: { thread?: string; path?: string })
   };
 
   const showEditor = !!current && !current.loading && !current.error && !current.note;
+  const quiet = current && !status && !current.dirty && !current.readOnly;
 
   return (
     <div className="ide-editor">
       <FileTabs tabs={tabs} active={cur} onSelect={(k) => void show(k)} onClose={close} />
-      {current && (
+      {current && !quiet && (
         <div className="ide-bar">
           <span className="ide-path" title={current.path}>{current.path}</span>
           <span className="ide-status" role="status" aria-live="polite">{status}</span>
@@ -153,6 +198,7 @@ export function CodeEditor({ thread, path }: { thread?: string; path?: string })
       )}
       <div className="ide-editor-body">
         <div ref={host} className="ide-cm" hidden={!showEditor} />
+        {quiet && showEditor && <button type="button" className="ide-float" onClick={() => void reload()} aria-label={`Reload ${base(current.path)} from disk`} title="Reload from disk"><Icon name="refresh" width={13} height={13} /></button>}
         {!current && (
           <div className="ide-empty">
             <Icon name="code" width={28} height={28} />
@@ -179,8 +225,26 @@ const KEYS: { label: string; seq: string; name: string }[] = [
   { label: "←", seq: "\x1b[D", name: "Left" }, { label: "→", seq: "\x1b[C", name: "Right" },
 ];
 
-export function Terminal({ target }: { target: "thread" | "host" }) {
-  const [sel] = useSelectedThread();
+/** "Terminal · ● splitview · zsh": what it is, whose it is (an agent's thread, mint, or the
+ *  host), and where it runs. */
+function OwnerHeader({ title, owner, agent, where, live, children }: {
+  title: string; owner: string; agent: boolean; where?: string; live: boolean; children?: ReactNode;
+}) {
+  return (
+    <div className="ide-owner">
+      <span className="ide-owner-title">{title}</span>
+      <span className="ide-owner-who" data-agent={agent || undefined} data-live={live || undefined}>
+        <span className="ide-owner-dot" aria-hidden="true" />{owner}
+      </span>
+      {where && <span className="ide-owner-where">{where}</span>}
+      <span className="ide-owner-gap" />
+      {children}
+    </div>
+  );
+}
+
+export function Terminal({ target, thread, title = "Terminal" }: { target: "thread" | "host"; thread?: string; title?: string }) {
+  const [sel] = useSelectedThread(thread);
   const want = target === "host" ? "host" : sel ? `thread:${sel}` : null;
   const [on, setOn] = useState<string | null>(null); // the target connected (or last connected)
   const [state, setState] = useState<TermState>("idle");
@@ -190,6 +254,7 @@ export function Terminal({ target }: { target: "thread" | "host" }) {
   const term = useRef<TermHandle | null>(null);
   const ws = useRef<WebSocket | null>(null);
   const selTitle = useThreadTitle(sel);
+  const onTitle = useThreadTitle(on?.startsWith("thread:") ? on.slice(7) : null);
   const coarse = useMemo(() => matchMedia("(pointer: coarse)").matches, []);
 
   const send = (d: string) => { const w = ws.current; if (w?.readyState === WebSocket.OPEN) w.send(new TextEncoder().encode(d)); };
@@ -232,19 +297,17 @@ export function Terminal({ target }: { target: "thread" | "host" }) {
   useEffect(() => { if (want && !on) void connect(want); }, [want]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { ws.current?.close(); ws.current = null; term.current?.destroy(); }, []);
 
-  const tone = state === "live" ? "success" : state === "connecting" ? "info" : state === "error" ? "danger" : "muted";
   const switched = target === "thread" && want && on && want !== on;
+  const owner = !on ? (target === "host" ? "host" : "no thread") : on === "host" ? "host" : onTitle;
+  const where = state === "connecting" ? "connecting…" : state === "live" ? label : state === "idle" ? undefined : msg;
 
   return (
     <div className="ide-term">
-      <div className="ide-bar">
-        <span className="ds-dot" data-tone={tone} style={{ color: `var(--${tone === "muted" ? "muted" : tone})` }} aria-hidden="true" />
-        <span className="ide-bar-title" role="status" aria-live="polite">
-          {state === "connecting" ? "Connecting…" : state === "live" ? `Connected to ${label}` : state === "idle" ? (target === "thread" ? "Select a thread to open a shell in its guest" : "") : `${label ? label + ": " : ""}${msg}`}
-        </span>
+      <OwnerHeader title={title} owner={owner} agent={!!on && on !== "host"} where={where} live={state === "live"}>
+        <span className="sr-only" role="status" aria-live="polite">{state === "live" ? `Connected to ${label}` : state === "connecting" ? "Connecting" : msg}</span>
         {switched && <Button size="sm" variant="primary" icon="terminal" onPress={() => void connect(want!)}>Switch to {selTitle}</Button>}
         {on && (state === "exited" || state === "error") && <Button size="sm" icon="refresh" onPress={() => void connect(want ?? on)}>Reconnect</Button>}
-      </div>
+      </OwnerHeader>
       <div ref={host} className="ide-xterm" onClick={() => term.current?.focus()} />
       {!want && !on && <Empty>Select a thread to open a shell in its guest.</Empty>}
       {coarse && on && (
@@ -253,6 +316,43 @@ export function Terminal({ target }: { target: "thread" | "host" }) {
         </div>
       )}
     </div>
+  );
+}
+
+// ---------- Run log ----------
+
+const STEP_SHAPE = { done: "done", running: "working", failed: "failed", pending: "idle", waiting: "waiting" } as const;
+
+/** An agent's run as structured steps under the terminal's owner header: the command at its
+ *  prompt, then ✓ done, the spinning arc on the running step, ✕ failed, with muted context.
+ *  Given steps, or the thread's current step while it works. */
+export function RunLog({ thread, title = "Terminal", owner, shell = "zsh", command, steps }: {
+  thread?: string; title?: string; owner?: string; shell?: string; command?: string; steps?: RunStep[];
+}) {
+  const [sel] = useSelectedThread(thread);
+  const t = useThreads().data?.find((x) => x.id === sel);
+  const who = owner ?? t?.title ?? "your agent";
+  const list: RunStep[] = steps?.length ? steps : t?.step ? [{ text: t.step, status: WORKING.has(t.status) ? "running" : t.status === "failed" ? "failed" : "done" }] : [];
+  const running = list.some((s) => s.status === "running");
+  return (
+    <section className="ide-term ide-run" aria-label={`${title}: ${who}`}>
+      <OwnerHeader title={title} owner={who} agent where={shell} live={running} />
+      <div className="ide-run-body ds-scroll">
+        {command && <div className="ide-run-cmd"><span className="ide-run-who">{who}</span> <span className="ide-run-muted">$</span> {command}</div>}
+        {!list.length && !command && <div className="ide-run-muted">Nothing has run yet.</div>}
+        <ol className="ide-run-steps" aria-label={list.length ? runSummary(list) : "Steps"}>
+          {list.map((s, i) => (
+            <li key={i} data-status={s.status}>
+              <span className="ide-run-mark">
+                {s.status === "done" ? <span aria-hidden="true">✓</span> : <StatusShape status={STEP_SHAPE[s.status]} size={12} />}
+                <span className="sr-only">{s.status}: </span>
+              </span>
+              <span>{s.text}{s.detail && <span className="ide-run-muted"> {s.detail}</span>}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
   );
 }
 
