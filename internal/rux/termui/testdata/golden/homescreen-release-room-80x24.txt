@@ -1,4 +1,4 @@
- ▤ Release notes │ ♛ Lead
+ ▤ Release notes │ ♛ Lead │ ☰ Threads │ ↗ Health
 ╭─ ▤ Release notes ────────────────────────────────────────────────────────────╮
 │ release-notes/week-49.md                                   i edit · r reload │
 │ Release notes · Week 49                                                      │

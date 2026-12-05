@@ -311,11 +311,14 @@ export function homescreenStarter(): { id: string; name: string; description: st
           layout: "room",
           panels: { room: panel("Release Room", "file", releaseRoom()) },
           adapt: {
+            // The terminal: the notes over the lead's chat, the threads and health beside them (TUIChat's right column).
             terminal: {
-              layout: { split: "row", sizes: [64, 36], children: ["tdoc", "tlead"] },
+              layout: { split: "row", sizes: [62, 38], children: [{ split: "column", sizes: [50, 50], children: ["tdoc", "tlead"] }, { split: "column", sizes: [45, 55], children: ["tthreads", "thealth"] }] },
               panels: {
                 tdoc: { title: "Release notes", icon: "file", spec: block("Document", { mode: "read", path: "release-notes/week-49.md" }) },
                 tlead: { title: "Lead", icon: "crown", spec: block("LeadChat", {}) },
+                tthreads: { title: "Threads", icon: "threads", spec: block("ThreadList", { variant: "dense", filter: "active" }) },
+                thealth: { title: "Health", icon: "activity", spec: block("HealthPanel", {}) },
               },
             },
             phone: { layout: "plead", panels: { plead: { title: "Lead", icon: "crown", spec: block("LeadChat", {}) } } },

@@ -897,12 +897,32 @@
      "layout": {
       "split": "row",
       "sizes": [
-       64,
-       36
+       62,
+       38
       ],
       "children": [
-       "tdoc",
-       "tlead"
+       {
+        "split": "column",
+        "sizes": [
+         50,
+         50
+        ],
+        "children": [
+         "tdoc",
+         "tlead"
+        ]
+       },
+       {
+        "split": "column",
+        "sizes": [
+         45,
+         55
+        ],
+        "children": [
+         "tthreads",
+         "thealth"
+        ]
+       }
       ]
      },
      "panels": {
@@ -930,6 +950,35 @@
         "elements": {
          "leadchat-1": {
           "type": "LeadChat",
+          "props": {}
+         }
+        }
+       }
+      },
+      "tthreads": {
+       "title": "Threads",
+       "icon": "threads",
+       "spec": {
+        "root": "threadlist-1",
+        "elements": {
+         "threadlist-1": {
+          "type": "ThreadList",
+          "props": {
+           "variant": "dense",
+           "filter": "active"
+          }
+         }
+        }
+       }
+      },
+      "thealth": {
+       "title": "Health",
+       "icon": "activity",
+       "spec": {
+        "root": "healthpanel-1",
+        "elements": {
+         "healthpanel-1": {
+          "type": "HealthPanel",
           "props": {}
          }
         }
