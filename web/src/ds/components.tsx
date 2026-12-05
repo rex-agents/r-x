@@ -71,9 +71,16 @@ export function Card({ variant = "raised", padding, children, title, labelledBy 
 
 export function Divider() { return <hr className="ds-divider" />; }
 
+/** The design library's variants: inverted = the text color as the fill (the void's primary);
+ *  needs = an amber tint for anything waiting on the person. */
+export type ButtonLibraryVariant = "inverted" | "needs";
+
 export type ButtonProps = Omit<AriaButtonProps, "children" | "className"> & {
   /** HIG styles: primary = bordered prominent, default = bordered, tinted, ghost = borderless, danger = destructive bordered. */
-  variant?: "default" | "primary" | "tinted" | "ghost" | "danger"; size?: "sm" | "md" | "lg"; icon?: string; children?: ReactNode; label?: string; tooltip?: string;
+  variant?: "default" | "primary" | "tinted" | "ghost" | "danger" | ButtonLibraryVariant; size?: "sm" | "md" | "lg"; icon?: string; children?: ReactNode; label?: string; tooltip?: string;
+  /** rounded (default): the theme radius; pill: fully round ends; round: a circle (icon-only send,
+   *  +, close); control: the theme's shape.controls (pill or rounded), for composers and options. */
+  shape?: "rounded" | "pill" | "round" | "control";
   /** HIG roles: destructive tints the label red; cancel uses a regular weight. */
   role?: "destructive" | "cancel";
   /** A keyboard shortcut like "mod+s" (⌘ on Apple platforms, Ctrl elsewhere): pressing it presses the button. */
@@ -81,11 +88,11 @@ export type ButtonProps = Omit<AriaButtonProps, "children" | "className"> & {
 };
 
 /** A button. Icon-only buttons need `label`, which becomes the accessible name and the tooltip. */
-export function Button({ variant = "default", size = "md", icon, children, label, tooltip, role, shortcut, ...rest }: ButtonProps) {
+export function Button({ variant = "default", size = "md", shape, icon, children, label, tooltip, role, shortcut, ...rest }: ButtonProps) {
   const iconOnly = !children && !!icon;
   useShortcut(rest.isDisabled ? undefined : shortcut, rest.onPress ? () => (rest.onPress as () => void)() : undefined);
   const btn = (
-    <AriaButton {...rest} className="ds-button" data-variant={variant} data-size={size} data-role={role} data-icon-only={iconOnly || undefined}
+    <AriaButton {...rest} className="ds-button" data-variant={variant} data-size={size} data-shape={shape} data-role={role} data-icon-only={iconOnly || undefined}
       aria-label={iconOnly ? label : rest["aria-label"]} aria-keyshortcuts={shortcut ? shortcutAria(shortcut) : undefined}>
       {icon && <Icon name={icon} />}{children}
     </AriaButton>

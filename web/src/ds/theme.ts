@@ -286,7 +286,7 @@ export function resolveTheme(spec: ThemeSpec, opts: { moreContrast?: boolean; pr
   // reading, pill and bubble radii, scrim and popover, tile tints, eyebrow, ambience.
   Object.assign(vars, libraryVars({
     spec, dark, more, elevation, radius, size, bg, surface, text, muted, accent, accentText, border, borderStrong,
-    agent: parseHex(vars["--agent"])!, series: dark ? SERIES_DARK : SERIES_LIGHT,
+    agent: parseHex(vars["--agent"])!, needs: parseHex(vars["--needs"])!, danger, series: dark ? SERIES_DARK : SERIES_LIGHT,
     floors: f, seed, pass, derive, check: (pair, ratio, min) => checks.push({ pair, ratio, min }),
   }));
   return { spec, mode, vars, fixes, checks };

@@ -33,6 +33,7 @@
 //   (6px) --radius-control (shape.controls: "pill" → 999px, "rounded" (default) → --radius)
 // Materials and elevation: --scrim --scrim-blur --material-popover --material-popover-blur
 //   --shadow-rest --shadow-popover --shadow-sheet --ring-lead (the faint mint ring on lead surfaces)
+// Inks: --needs-ink --danger-ink (text on a needs or danger fill: count badges)
 // Tile tints: --tint-1 … --tint-4 (green, amber, blue, purple series mixed into the surface)
 // Eyebrow: --eyebrow-case --eyebrow-tracking --eyebrow-weight --eyebrow-size
 // Ambience (ambience: "void" (default) | "orbit" | "halo" | "none"): the void's and TV
@@ -69,6 +70,8 @@ export type LibraryInputs = {
   size: number;          // body text size in px
   bg: RGB; surface: RGB; text: RGB; muted: RGB; accent: RGB; accentText: RGB; border: RGB; borderStrong: RGB;
   agent: RGB;            // the resolved --agent
+  needs: RGB;            // the resolved --needs
+  danger: RGB;
   series: string[];      // the chart series for this mode
   floors: { text: number; muted: number; ui: number };
   seed: (v: string | undefined, d: string, token: string) => RGB;
@@ -193,6 +196,16 @@ export function libraryVars(i: LibraryInputs): Record<string, string> {
     "--shadow-sheet": dark ? sh(30, 80, 0.6) : sh(30, 80, 0.3),
     "--ring-lead": `0 0 0 4px ${rgba(agent, 0.05)}`,
   });
+
+  // ---- Inks: text on a --needs or --danger fill (count badges, the needs pill) ----
+  const inkOn = (fill: RGB, deep: string, name: string) => {
+    const d = parseHex(deep) as RGB, w = { r: 1, g: 1, b: 1 }, k = { r: 0.04, g: 0.04, b: 0.05 };
+    const ink = contrast(d, fill) >= f.text ? d : contrast(w, fill) >= contrast(k, fill) ? w : k;
+    i.check(`${name}Ink on ${name}`, contrast(ink, fill), f.ui);
+    return toHex(ink);
+  };
+  out["--needs-ink"] = inkOn(i.needs, "#2a1a00", "needs");
+  out["--danger-ink"] = inkOn(i.danger, "#2a0606", "danger");
 
   // ---- Tile tints: green, amber, blue, purple from the series, into the surface ----
   [2, 3, 0, 6].forEach((s, n) => { out[`--tint-${n + 1}`] = toHex(mix(surface, parseHex(i.series[s]) as RGB, dark ? 0.24 : 0.14)); });

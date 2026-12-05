@@ -1,0 +1,42 @@
+/* The shared motion loops (INVENTORY.md §1.8), one set of keyframes for every block. Use the
+   classes, or the keyframes in your own animation shorthand:
+
+     .m-glow        lead dot / ready: opacity .8 → 1, 3.6s
+     .m-ping        waiting / unread: a ring that grows and fades, 1.4s, in --ping-color (default --needs)
+     .m-ping-slow   listening: the same at 1.8s
+     .m-spin        working / thinking: one turn, 1.6s linear
+     .m-spin-slow   provisioning's dashed ring: one turn, 6s linear
+     .m-blink       the agent caret: on/off, 1.05s steps
+     .m-drift       agent cursors: ±7px, 6.5s
+     .m-breathe     the void's halo: scale 1 → 1.04, 9s
+     .m-toast-in    a toast or notification arriving: 420ms rise and fade
+
+   Everything stops under prefers-reduced-motion and on themes with motion "none"
+   (data-motion="none" on the root). Older copies of these loops still live in presence.css,
+   signals.css and home.css; their owners move onto these. */
+
+@keyframes motion-glow { 0%, 100% { opacity: .8; } 50% { opacity: 1; } }
+@keyframes motion-ping {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ping-color, var(--needs)) 60%, transparent); }
+  100% { box-shadow: 0 0 0 var(--ping-size, 8px) transparent; }
+}
+@keyframes motion-spin { to { transform: rotate(360deg); } }
+@keyframes motion-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes motion-drift { 0%, 100% { transform: translate(0, 0); } 35% { transform: translate(7px, -5px); } 70% { transform: translate(-4px, 3px); } }
+@keyframes motion-breathe { 0%, 100% { opacity: .75; transform: scale(1); } 50% { opacity: 1; transform: scale(1.04); } }
+@keyframes motion-toast-in { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+
+.m-glow { animation: motion-glow 3.6s ease-in-out infinite; }
+.m-ping { animation: motion-ping 1.4s ease-out infinite; }
+.m-ping-slow { animation: motion-ping 1.8s ease-out infinite; }
+.m-spin { animation: motion-spin 1.6s linear infinite; }
+.m-spin-slow { animation: motion-spin 6s linear infinite; }
+.m-blink { animation: motion-blink 1.05s steps(1) infinite; }
+.m-drift { animation: motion-drift 6.5s ease-in-out infinite; }
+.m-breathe { animation: motion-breathe 9s ease-in-out infinite; }
+.m-toast-in { animation: motion-toast-in 420ms cubic-bezier(.2, .8, .2, 1); }
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.m-glow, .m-ping, .m-ping-slow, .m-spin, .m-spin-slow, .m-blink, .m-drift, .m-breathe, .m-toast-in) { animation: none !important; }
+}
+:root[data-motion="none"] :is(.m-glow, .m-ping, .m-ping-slow, .m-spin, .m-spin-slow, .m-blink, .m-drift, .m-breathe, .m-toast-in) { animation: none !important; }
