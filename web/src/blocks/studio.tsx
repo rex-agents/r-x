@@ -37,7 +37,8 @@ function ColorField({ label, value, fallback, onChange }: { label: string; value
 export function ThemeStudio() {
   const theme = useApp((s) => s.theme);
   const more = useMoreContrast();
-  const resolved = useMemo(() => resolveTheme(theme, { moreContrast: more }), [theme, more]);
+  const prefersDark = useMemo(() => matchMedia("(prefers-color-scheme: dark)").matches, []);
+  const resolved = useMemo(() => resolveTheme(theme, { moreContrast: more, prefersDark }), [theme, more, prefersDark]);
   const upd = (patch: (t: ThemeSpec) => ThemeSpec) => setTheme(patch(theme));
   const fonts = (role: "sans" | "display" | "mono") => FONTS.filter((f) => f.roles.includes(role)).map((f) => ({ id: f.family, label: f.family }));
   const failing = resolved.checks.filter((c) => c.ratio < c.min);
@@ -55,8 +56,8 @@ export function ThemeStudio() {
       <Tabs label="Theme settings" tabs={[
         { id: "color", label: "Color", content: (
           <Stack gap={3} padding={1}>
-            <Select label="Mode" value={resolved.mode} onChange={(m) => upd((t) => ({ ...t, mode: m, colors: { ...t.colors, background: undefined, surface: undefined } }))}
-              options={[{ id: "dark", label: "Dark" }, { id: "light", label: "Light" }]} />
+            <Select label="Mode" value={theme.mode === "system" ? "system" : resolved.mode} onChange={(m) => upd((t) => ({ ...t, mode: m, colors: { ...t.colors, background: undefined, surface: undefined } }))}
+              options={[{ id: "system", label: "Match the device" }, { id: "dark", label: "Dark" }, { id: "light", label: "Light" }]} />
             <Grid minWidth={150} gap={3}>
               {(["background", "surface", "text", "muted", "accent", "accentText"] as const).map((k) => (
                 <ColorField key={k} label={k === "accentText" ? "Text on accent" : k[0].toUpperCase() + k.slice(1)} value={theme.colors?.[k]}
@@ -71,7 +72,7 @@ export function ThemeStudio() {
             <Select label="Body font" value={resolved.vars["--font-sans"].match(/"([^"]+)"/)?.[1] ?? "System"} onChange={(f) => upd((t) => ({ ...t, fonts: { ...t.fonts, sans: f } }))} options={fonts("sans")} />
             <Select label="Heading font" value={resolved.vars["--font-display"].match(/"([^"]+)"/)?.[1] ?? "System"} onChange={(f) => upd((t) => ({ ...t, fonts: { ...t.fonts, display: f } }))} options={fonts("display")} />
             <Select label="Code font" value={resolved.vars["--font-mono"].match(/"([^"]+)"/)?.[1] ?? "System Mono"} onChange={(f) => upd((t) => ({ ...t, fonts: { ...t.fonts, mono: f } }))} options={fonts("mono")} />
-            <Slider label="Text size" min={13} max={20} value={parseFloat(resolved.vars["--text-size"])} format={(v) => `${v}px`} onChange={(v) => upd((t) => ({ ...t, type: { ...t.type, size: v } }))} />
+            <Slider label="Text size" min={13} max={20} value={theme.type?.size ?? 15} format={(v) => `${v}px`} onChange={(v) => upd((t) => ({ ...t, type: { ...t.type, size: v } }))} />
             <Slider label="Heading scale" min={1.1} max={1.45} step={0.01} value={theme.type?.scale ?? 1.2} format={(v) => v.toFixed(2)} onChange={(v) => upd((t) => ({ ...t, type: { ...t.type, scale: v } }))} />
             <Slider label="Line height" min={1.3} max={1.8} step={0.05} value={parseFloat(resolved.vars["--line"])} format={(v) => v.toFixed(2)} onChange={(v) => upd((t) => ({ ...t, type: { ...t.type, lineHeight: v } }))} />
             <Slider label="Heading weight" min={400} max={850} step={50} value={parseFloat(resolved.vars["--weight-heading"])} onChange={(v) => upd((t) => ({ ...t, type: { ...t.type, headingWeight: v } }))} />

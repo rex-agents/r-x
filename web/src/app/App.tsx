@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DockviewApi } from "dockview-react";
 import { ActionProvider, Renderer, StateProvider, VisibilityProvider } from "@json-render/react";
 import { applyTheme, resolveTheme } from "../ds/theme";
+import { useRootSizeClass } from "../ds/sizeClass";
 import { Button, Spinner } from "../ds/components";
 import { Icon } from "../ds/icons";
 import { registry, handlers } from "../render/registry";
@@ -27,7 +28,9 @@ function useMedia(q: string) {
 function useThemeEffect() {
   const theme = useApp((s) => s.theme);
   const more = useMedia("(prefers-contrast: more)");
-  useEffect(() => { applyTheme(resolveTheme(theme, { moreContrast: more })); }, [theme, more]);
+  const prefersDark = useMedia("(prefers-color-scheme: dark)");
+  useRootSizeClass();
+  useEffect(() => { applyTheme(resolveTheme(theme, { moreContrast: more, prefersDark })); }, [theme, more, prefersDark]);
 }
 
 function RunToast() {
