@@ -12,6 +12,7 @@ import { useDaysInfo, usePackThreads, useProjects, useThreads, type PackThread }
 import { ListRow, ListSection } from "../ds/hig";
 import { useStateBinding } from "@json-render/react";
 import { buildRecap, DEFAULT_DAYS, type RecapSection, type RecapThread } from "./recapModel";
+import { recapStatus } from "../ds/signalsModel";
 import "./recap.css";
 
 /** Local threads over the pack's: this authority's list is polled more often, so it's fresher. */
@@ -70,7 +71,7 @@ export function RecapList({ sections, selected, onSelect, onMore, emptyToday = "
         <ListSection key={s.id} header={s.header} style="insetGrouped">
           {[
             ...s.rows.map((r) => (
-              <div key={r.id} className="recap-row" data-state={r.state} data-running={r.running || undefined} data-selected={r.id === selected || undefined}>
+              <div key={r.id} className="recap-row" data-state={r.state} data-signal={recapStatus(r.state)} data-running={r.running || undefined} data-selected={r.id === selected || undefined}>
                 <ListRow title={r.title} subtitle={r.subtitle} icon={r.icon} iconTone={r.tone} value={r.value} accessory="disclosure"
                   selected={r.id === selected} onPress={() => onSelect(r.id)} />
               </div>

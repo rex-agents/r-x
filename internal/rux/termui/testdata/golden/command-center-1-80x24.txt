@@ -2,8 +2,8 @@
 │  Threads                                                       [New thread]  │
 │   List   Tree                                                                │
 │  ▌ ● Fix the login bug                                                   2m  │
-│    ● Write the release notes                                            30m  │
-│    ● Landing page copy                                                   5h  │
+│    ? Write the release notes                                            30m  │
+│    ○ Landing page copy                                                   5h  │
 │                                                                              │
 │                                                                              │
 │                                                                              │

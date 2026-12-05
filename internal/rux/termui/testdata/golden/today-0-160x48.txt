@@ -3,9 +3,9 @@
 │ ───────────────────────────────────│ agent: tests pass; opening the PR.                                                    │──────────────────────────────── │
 │  ▸ ● Fix the login bug          2m │                                                                                       │ Fix the login bug               │
 │      r-x · working · fix/login     │                                                                                       │                                 │
-│    ● Write the release not…    30m │                                                                                       │ Status   ● working              │
+│    ? Write the release not…    30m │                                                                                       │ Status   ● working              │
 │      r-x · waiting                 │                                                                                       │ Project  r-x                    │
-│    ● Landing page copy          5h │                                                                                       │ Branch   fix/login              │
+│    ○ Landing page copy          5h │                                                                                       │ Branch   fix/login              │
 │      web · idle                    │                                                                                       │ Model    opus                   │
 │                                    │                                                                                       │ Spend    $1.25                  │
 │                                    │                                                                                       │ Today    $0.00                  │

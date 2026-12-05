@@ -10,6 +10,7 @@ import { THEME_PRESETS } from "../ds/theme";
 import { HIG_BLOCKS } from "./catalogHig";
 import { TV_BLOCKS } from "./catalogTv";
 import { RECAP_BLOCKS } from "./catalogRecap";
+import { SIGNAL_BLOCKS } from "./catalogSignals";
 
 const tone = z.enum(["default", "muted", "accent", "success", "warning", "danger", "info"]);
 const gap = z.number().min(0).max(12).optional().describe("Spacing in theme units (0-12)");
@@ -205,6 +206,8 @@ export const BLOCKS = {
   ...TV_BLOCKS,
   // ----- The daily brief (src/render/catalogRecap.ts) -----
   ...RECAP_BLOCKS,
+  // ----- Signals: agent marks, statuses, the Decision (src/render/catalogSignals.ts) -----
+  ...SIGNAL_BLOCKS,
 } as const;
 
 export const ACTIONS = {
