@@ -142,9 +142,14 @@ func TestLeadChatAnswersADecision(t *testing.T) {
 			t.Fatalf("the void lacks %q:\n%s", want, out)
 		}
 	}
+	// ctrl+k is the palette; what needs you comes first, the lead's question first of all.
 	run(m, tea.KeyMsg{Type: tea.KeyCtrlK})
+	if out := screen(m); !strings.Contains(out, "NEEDS YOU") || !strings.Contains(out, "Decision: Trust the new signing certificate?") || !strings.Contains(out, "The void") {
+		t.Fatalf("the palette:\n%s", out)
+	}
+	run(m, key("enter"))
 	if homeOf(m).show != showLead {
-		t.Fatal("ctrl+k opens the lead's question")
+		t.Fatal("enter on the lead's question opens the lead chat")
 	}
 	m.w = 176
 	out = screen(m)

@@ -987,7 +987,7 @@ func (m *Model) View() string {
 		return ""
 	}
 	if out, ok := homeView(m); ok {
-		return out
+		return systemView(m, out) // system.go: the palette, the keys, toasts
 	}
 	body := m.render()
 	m.ctx.SettleFocus()
@@ -1007,7 +1007,7 @@ func (m *Model) View() string {
 	if m.ctx.Paint {
 		out = m.ctx.PaintLines(out, m.w)
 	}
-	return zone.Scan(strings.Join(out, "\n"))
+	return zone.Scan(systemView(m, strings.Join(out, "\n")))
 }
 
 func (m *Model) topBar() string {

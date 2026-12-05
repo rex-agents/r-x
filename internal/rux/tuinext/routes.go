@@ -9,7 +9,6 @@ package tuinext
 
 import (
 	"strings"
-	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -107,8 +106,12 @@ func (m *Model) routeAction(a termui.Action) (tea.Cmd, bool) {
 		if !ok {
 			return nil, true
 		}
-		if o.Kind == "toast" {
-			m.flash, m.flashAt = termui.ToastText(o), time.Now()
+		if o.Kind == "toast" { // the system layer's toast box (system.go), bottom right
+			text := strings.TrimPrefix(termui.ToastText(o), o.Title+": ")
+			if text == o.Title {
+				text = ""
+			}
+			m.showToast("lead", "", o.Title, text, "")
 			return nil, true
 		}
 		n.Open = append(without(n.Open, id), id)

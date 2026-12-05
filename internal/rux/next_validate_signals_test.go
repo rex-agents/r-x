@@ -69,6 +69,33 @@ func TestSignalStructureChecks(t *testing.T) {
 			t.Errorf("missing problem %q in:\n%s", want, all)
 		}
 	}
+	// Variants: a permission is static with only a tool (its question and answers have defaults);
+	// tool, args and risk belong to permissions.
+	good := `{
+	  "perm": {"type":"Decision","props":{"variant":"permission","source":"home-lab manager","tool":"proxmox.node.reboot","args":[{"name":"node","value":"pve-2"}],"risk":"Restarts a machine."}},
+	  "livePerm": {"type":"Decision","props":{"variant":"permission","thread":"t1"}},
+	  "row": {"type":"Decision","props":{"variant":"row","thread":"next"}},
+	  "inline": {"type":"Decision","props":{"variant":"inline","question":"Q?","options":[{"label":"A"}]}}
+	}`
+	if probs := checkSignalBlocks("W/p", signalEls(t, good)); len(probs) > 0 {
+		t.Errorf("good variants were refused:\n%s", strings.Join(probs, "\n"))
+	}
+	badVariants := `{
+	  "cardTool": {"type":"Decision","props":{"question":"Q?","options":[{"label":"A"}],"tool":"x.y","risk":"r"}},
+	  "noTool": {"type":"Decision","props":{"variant":"permission","question":"Q?","options":[{"label":"A"}],"args":[{"name":"a","value":"b"}]}},
+	  "permBoth": {"type":"Decision","props":{"variant":"permission","tool":"x.y","thread":"t1"}}
+	}`
+	all = strings.Join(checkSignalBlocks("W/p", signalEls(t, badVariants)), "\n")
+	for _, want := range []string{
+		`Decision "cardTool": tool is for variant "permission"`,
+		`Decision "cardTool": risk is for variant "permission"`,
+		`Decision "noTool": a permission with args or risk needs the tool`,
+		`Decision "permBoth" has both a question and a thread`,
+	} {
+		if !strings.Contains(all, want) {
+			t.Errorf("missing problem %q in:\n%s", want, all)
+		}
+	}
 	// "Emerge" isn't a merge.
 	if probs := checkSignalBlocks("W/p", signalEls(t, `{"d":{"type":"Decision","props":{"question":"Q","options":[{"label":"Let it emerge"}]}}}`)); len(probs) > 0 {
 		t.Errorf("emerge: %v", probs)
