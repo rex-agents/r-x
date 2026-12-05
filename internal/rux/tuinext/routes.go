@@ -158,6 +158,15 @@ func (m *Model) routeKey(s string) (tea.Cmd, bool) {
 		return nil, false
 	}
 	n := m.nav(ws)
+	if d := n.Decision; d != nil { // this route's thread's decision, as the workspace's own dialog
+		if s == "esc" {
+			n.Dismissed = d.ID
+			return m.syncFocus(), true
+		}
+		if len(s) == 1 && s[0] >= '0' && s[0] <= '9' {
+			return m.decide(n.DecisionThread, d, int(s[0]-'0')), true
+		}
+	}
 	switch s {
 	case "esc":
 		if m.closeOverlay(ws, "") {
@@ -189,6 +198,9 @@ func (m *Model) routeHints() []string {
 	ws := m.workspace()
 	if !usesRoutes(ws) {
 		return nil
+	}
+	if n := m.routes[strings.ToLower(ws.Name)]; n != nil && n.Decision != nil {
+		return []string{"1-9 answer", "0 decline", "esc later"}
 	}
 	hints := []string{"ctrl+g go"}
 	if n := m.routes[strings.ToLower(ws.Name)]; n != nil && (len(n.Open) > 0 || n.Resolved.Under != nil) {

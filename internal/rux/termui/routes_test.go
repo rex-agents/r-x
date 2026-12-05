@@ -102,6 +102,26 @@ func TestRouteOverlaysTakeTheirTerminalForms(t *testing.T) {
 	}
 }
 
+// A decision from the route's own thread opens as the workspace's dialog (the Decision card);
+// set aside, it stays in its thread.
+func TestRouteThreadsDecisionIsTheWorkspacesDialog(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.Ascii)
+	c := NewCtx(fixtureData(), nil)
+	rs := &RouteState{Path: "/t/lead1"}
+	out := routeFrame(t, c, rs, 140, 40)
+	if rs.Decision == nil || rs.DecisionThread != "lead1" || !strings.Contains(out, "Which branch should I keep?") || len(c.Focusables()) != 0 {
+		t.Fatalf("decision dialog:\n%s", out)
+	}
+	rs.Dismissed = rs.Decision.ID
+	if out = routeFrame(t, c, rs, 140, 40); rs.Decision != nil || strings.Contains(out, "Which branch should I keep?") {
+		t.Fatalf("set aside:\n%s", out)
+	}
+	rs = &RouteState{Path: "/t/t1"}
+	if routeFrame(t, c, rs, 140, 40); rs.Decision != nil {
+		t.Fatal("t1 has no decision")
+	}
+}
+
 func TestRoutesFitSmallTerminals(t *testing.T) {
 	lipgloss.SetColorProfile(termenv.Ascii)
 	c := NewCtx(fixtureData(), nil)

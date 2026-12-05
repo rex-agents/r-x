@@ -13,12 +13,8 @@ import {
 } from "./routes";
 
 export type OpenOverlay = { id: string; anchor?: { x: number; y: number; width: number; height: number } };
-/** A decision an agent asked for, shown by this workspace (or handed to the lead's system layer). */
-export type DecisionRequest = {
-  threadId: string; question: string; options: { id: string; label: string }[];
-  /** The person's answer: an option id, or null to decline. */
-  onAnswer: (option: string | null) => void;
-};
+/** A decision a thread is waiting on (its id and the decision's), shown by this workspace or handed to the lead's system layer. */
+export type DecisionRequest = { threadId: string; decisionId: string };
 type RouterState = { paths: Record<string, string>; open: OpenOverlay[]; decision: DecisionRequest | null };
 
 let state: RouterState = { paths: {}, open: [], decision: null };
@@ -156,10 +152,10 @@ function pressedRect(): OpenOverlay["anchor"] {
 
 // ---------- Decisions: the seam to the lead's system layer ----------
 
-/** What the lead's system layer (the hot corner, owned elsewhere) does with decisions that aren't this workspace's. */
+/** What the lead's system layer (the hot corner, LeadCorner.tsx) does with decisions that aren't this workspace's. */
 export type SystemLayer = { presentDecision: (d: DecisionRequest) => void };
 let systemLayer: SystemLayer | null = null;
-/** The lead's system layer registers itself here; until then other workspaces' decisions wait in their threads. */
+/** The system layer registers itself here (RouteView.tsx registers openLead). */
 export function setSystemLayer(l: SystemLayer | null) { systemLayer = l; }
 
 /**

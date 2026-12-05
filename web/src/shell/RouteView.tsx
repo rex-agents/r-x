@@ -3,7 +3,7 @@
 // panels in dockview), then its overlays (Overlays.tsx). Only the lead's system layer sits above,
 // and it's global (App). Phones stack routes: below "/", a bar with Back, and panels as tabs.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { DockviewApi } from "dockview-react";
 import { Renderer } from "@json-render/react";
 import { registry } from "../render/registry";
@@ -14,11 +14,30 @@ import { uiState } from "../app/store";
 import { PanelContext } from "./panelContext";
 import { RoutePanelsContext } from "./routeContext";
 import { OverlayLayer } from "./Overlays";
-import { back, pathOf, useRouter } from "./router";
+import { back, pathOf, presentDecision, setSystemLayer, useRouter } from "./router";
+import { openLead } from "./LeadCorner";
+import { useThreads } from "../app/api";
+import type { DecisionThread } from "../blocks/signals";
 import { backPath, isRouted, layoutPanelOrder, resolveRoute, ROOT, type Surface } from "./routes";
 import { ThemedArea } from "./workspaceTheme";
 import { Workspace } from "./Workspace";
 import type { Device, PanelDef, WorkspaceDef } from "./setup";
+
+// Decisions that aren't this workspace's go to the lead's system layer: the hot corner opens.
+setSystemLayer({ presentDecision: () => openLead("key") });
+
+/** A new decision from the thread this route is about opens as the workspace's own dialog. */
+function useRouteDecisions(threadId: string | undefined) {
+  const { data } = useThreads();
+  const seen = useRef(new Set<string>());
+  useEffect(() => {
+    if (!threadId) return;
+    const d = (data as DecisionThread[] | undefined)?.find((t) => t.id === threadId)?.decision;
+    if (!d || seen.current.has(d.id)) return;
+    seen.current.add(d.id);
+    presentDecision({ threadId, decisionId: d.id });
+  }, [data, threadId]);
+}
 
 /** Whether a workspace uses the v2 document (routes or overlays); others render as before. */
 export const usesRoutes = (ws: WorkspaceDef) => isRouted(ws) || Object.keys(ws.overlays ?? {}).length > 0;
@@ -83,6 +102,7 @@ export function RouteView({ ws, device, layoutRev, onApi }: { ws: WorkspaceDef; 
   const phone = device === "phone";
   const up = r.present === "page" && r.pattern !== ROOT ? backPath(ws, r) : null;
   const upTitle = up ? resolveRoute(ws, up, device).title : "";
+  useRouteDecisions(r.params.thread);
   return (
     <ThemedArea ws={themed} device={device} as={phone ? "div" : "main"} className={(phone ? "mobile" : "ws-main") + " route-area"} id={phone ? undefined : "main"} aria-label={`${ws.name}: ${r.title}`}>
       {r.backdrop && (

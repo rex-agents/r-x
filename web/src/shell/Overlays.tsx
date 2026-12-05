@@ -12,6 +12,8 @@ import { Button as AriaButton, Dialog, Heading as AriaHeading, Modal, ModalOverl
 import { Renderer } from "@json-render/react";
 import type { Spec } from "@json-render/core";
 import { registry } from "../render/registry";
+import { useThreads } from "../app/api";
+import { ThreadDecision, type DecisionThread } from "../blocks/signals";
 import { Button, Empty } from "../ds/components";
 import { PanelContext } from "./panelContext";
 import { useAreaTheme } from "./workspaceTheme";
@@ -124,33 +126,23 @@ export function OverlayView({ def, device, anchor, onClose, place }: {
 }
 
 /**
- * A decision from a thread this route is about, as the workspace's own dialog: the question and
- * numbered options (1-9 picks, 0 declines). The Decision component (owned elsewhere) can replace
- * the body; the routing (this workspace or the lead's system layer) is router.ts presentDecision.
+ * A decision from a thread this route is about, as the workspace's own dialog: the shared
+ * Decision card (numbered options, 0 declines; ds/signals.tsx). Whether a decision is this
+ * workspace's or goes to the lead's system layer is router.ts presentDecision.
  */
 function DecisionDialog({ d }: { d: DecisionRequest }) {
   const area = useAreaTheme();
-  const answer = (opt: string | null) => { closeOverlay("decision"); d.onAnswer(opt); };
+  const { data } = useThreads();
+  const thread = (data as DecisionThread[] | undefined)?.find((t) => t.id === d.threadId);
+  // Answered (or gone): the card says what happened, then the dialog closes itself.
+  const live = thread?.decision?.id === d.decisionId;
+  useEffect(() => { if (live) return; const t = setTimeout(() => closeOverlay("decision"), 2500); return () => clearTimeout(t); }, [live]);
   return (
-    <ModalOverlay className="hig-modal-overlay" data-kind="alert" isOpen onOpenChange={(o) => { if (!o) closeOverlay("decision"); }} isDismissable style={area?.vars}>
-      <Modal className="hig-alert material-thick route-decision">
-        <Dialog role="alertdialog" className="hig-alert-dialog" aria-label="Decision">
-          <div onKeyDown={(e) => {
-            const n = Number(e.key);
-            if (e.key === "0") answer(null);
-            else if (n >= 1 && n <= d.options.length) answer(d.options[n - 1].id);
-          }}>
-          <div className="hig-alert-text">
-            <AriaHeading slot="title" level={2} className="hig-alert-title">Decision</AriaHeading>
-            <p className="hig-alert-message">{d.question}</p>
-          </div>
-          <div className="hig-alert-actions" data-stacked>
-            {d.options.slice(0, 9).map((o, i) => (
-              <AriaButton key={o.id} className="hig-alert-button" data-role="default" autoFocus={i === 0} onPress={() => answer(o.id)}><kbd className="route-key">{i + 1}</kbd> {o.label}</AriaButton>
-            ))}
-            <AriaButton className="hig-alert-button" data-role="cancel" onPress={() => answer(null)}><kbd className="route-key">0</kbd> Not now</AriaButton>
-          </div>
-          </div>
+    <ModalOverlay className="hig-modal-overlay" isOpen onOpenChange={(o) => { if (!o) closeOverlay("decision"); }} isDismissable style={area?.vars}>
+      <Modal className="hig-modal route-modal" data-kind="formSheet" data-size="fit">
+        <Dialog className="hig-modal-dialog" aria-label="Decision">
+          <Header title={thread?.title || "Decision"} onClose={() => closeOverlay("decision")} />
+          <div className="hig-sheet-content">{thread?.decision ? <ThreadDecision thread={thread} globalKeys /> : <Empty>Answered.</Empty>}</div>
         </Dialog>
       </Modal>
     </ModalOverlay>

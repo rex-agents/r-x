@@ -18,6 +18,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/rex-agents/r-x/internal/rux/authapi"
 	"github.com/rex-agents/r-x/internal/rux/wsspec"
 )
 
@@ -25,9 +26,15 @@ import (
 type RouteState struct {
 	Path string
 	Open []string // overlay ids, the last on top
+	// Dismissed is the decision the person set aside with esc (it waits in its thread).
+	Dismissed string
 	// Filled by each frame.
 	Resolved wsspec.Resolved
 	Toast    string // a toast to show in the status line
+	// Decision is the decision shown as this workspace's own dialog: the route's thread's
+	// (1-9 answer, 0 declines). Decisions from elsewhere are the lead's (its system layer).
+	Decision       *authapi.Decision
+	DecisionThread string
 }
 
 // GoMenu is the id of the terminal's own "go to" menu (every route and overlay of the workspace).
@@ -120,6 +127,23 @@ func (c *Ctx) RouteWorkspace(appTheme json.RawMessage, ws wsspec.Workspace, rs *
 		bx, by, bwid, bh := placeOverlay(l.o, len(l.o.Spec.Elements), w, h)
 		box := c.overlayBox(l.id, l.o, bwid, bh)
 		lines = spliceBox(lines, box, bx, by)
+	}
+	// A decision from the thread this route is about: the Decision card in a centered box, on top.
+	rs.Decision, rs.DecisionThread = nil, ""
+	if id := r.Params["thread"]; id != "" && c.Data != nil {
+		for _, t := range c.Data.Threads() {
+			if t.ID == id && t.Decision != nil && t.Decision.ID != rs.Dismissed {
+				rs.Decision, rs.DecisionThread = t.Decision, id
+				bw := min(max(w*3/5, 44), w-2)
+				card := c.Decision(DecisionCard{Decision: t.Decision, Source: DecisionSource(t, c.Data.Projects()), Age: DecisionAge(t.Decision, c.Data.Now()), Hint: "1-9 answer · 0 declines · esc later"}, bw-4)
+				bh := min(len(card)+2, h)
+				for i, l := range card {
+					card[i] = " " + l
+				}
+				lines = spliceBox(lines, c.frame(cmpOr(t.Title, "Decision"), card, bw, bh, true), (w-bw)/2, (h-bh)/2)
+				c.focusables = nil // modal: the number keys answer it, esc sets it aside
+			}
+		}
 	}
 	if top != "" {
 		// Focus stays in the top box while it's open.
