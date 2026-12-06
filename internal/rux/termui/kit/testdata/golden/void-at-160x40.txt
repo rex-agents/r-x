@@ -1,0 +1,40 @@
+  rux  next                                                     ·    ·   · ·  ·     · · ·    ·                                                   ◉ jarvis · v79
+                                                        ·   · ·                                  · ·  ·   ·
+                                               ·  ··                                                          · · ·
+                                       ··  ·                                                                           · ·
+                                    ·                                                                       ◆ cm           ·  ·
+                              · ·                                ·  · ·   ·    · · ·    ·   ··                                   ·
+                          ·  ·                            ·  ·                                  ·    ·                             ··
+                       ·                             ·  ·                                               ··  ·                          ·
+                     ··                           ·                                                             ·                        ··
+                   ·                           ··                                                                ··             ◆ hl        ·
+                 ·         ◆ rx             ·            ╭────────────────────────────────────────────╮              ·                        ·
+                ··                       ··              │ ◉ Your agent  Listening · pick a workspace │                ·                       ··
+                                        ·                ╰────────────────────────────────────────────╯                 ··                       ·
+              ·                       ·                                                                                                           ·
+             ·                    ╭──────────────────────────────────────────────────────────────────────────────────────────╮                    ··
+             ·                    │ › @                                                                               ctrl+k │                     ·
+             ·                    ╰──────────────────────────────────────────────────────────────────────────────────────────╯                     ·
+             ·                       ·                                                                                     ·                       ·
+             ·                    ╭─ Workspaces ─────────────────────────────────────────────────────────────────────────────╮                     ·
+              ·                   │  MS  Messages      Threads and projects, Messages style                                  │                    ·
+              ··                  │  TM  Team          Projects as channels, threads as jobs                                 │                   ·
+                 ·                │  CD  Code          r-x and ui-next in an editor                                       ↵  │                 ··
+                  ·               │  WK  Wiki          Docs folders your project agents keep                                 │
+                   ··             │  NB  Notebook      Markdown in ~/Notes                                                   │              ··
+                       ·          │  LR  Living Room   TV, served from jarvis                                                │           · ·
+                        ··        │  ↑↓ move · ↵ open · esc close                                                            │        ·
+                            ·     ╰──────────────────────────────────────────────────────────────────────────────────────────╯     · ·
+                               · ·                               ·  · ·   ·    ··  ·    ·  · ·                                  ·
+                                   ·                                                                                        ··
+                                      ·  · ·                                                                         ·   ·
+                                              ·   ·                                                          ·   · ·
+                                                     · ·   ·   ·                                     · · ·
+                                                                 ·  ·    ·   ··   ·    ·  · ·   ·
+
+
+
+
+  ? 1 decision · rox-macos manager · ctrl+k
+  ✕ docs build failed
+ ⏎ ask   ↑↓ pick   1–9 run a suggestion   @ open a workspace   ctrl+k palette   alt+1–9 workspaces   ctrl+e design   q quit

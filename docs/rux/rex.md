@@ -7,7 +7,7 @@ sidebar:
 
 Open any rux agent in a Rex pane: the authority's **lead**, a project's **manager**, a **worker thread** or a **sub-agent**. There are two ways to open one:
 
-- **rux view**: the agent's conversation as rux shows it, live. You can read it and send messages, the same as a conversation in the [authority TUI](authority-tui.md).
+- **rux view**: the agent's conversation as rux shows it, live. You can read it and send messages, the same as `rux agent` in a terminal.
 - **Native harness**: the agent's own harness, Claude Code or Codex, running interactively on the agent's real session in its guest (or on its host, for a host thread). You drive it as you would in a terminal. rux pauses its own runner for that session meanwhile, and takes the session back when you exit.
 
 ```
@@ -31,7 +31,7 @@ rux agent 20261129-0051 --pane   # a thread's conversation, in a new Rex pane be
 | `--authority URL` | The authority to ask (default: `RUX_AUTHORITY_URL`, else the local one). Panes and windows get it passed on, since they don't inherit your environment. |
 | `--list [--json] [--archived]` | The agents, in order: the lead, then each project's manager, threads and, under each thread, its sub-agents. The JSON is what the Rex pickers read: `{"agents": [{"id", "kind", "title", "project", "status", "authority", "guest", "host", "parent"}]}`, where `kind` is `lead`, `manager`, `worker` or `subagent`. |
 
-These were `rux open` on the `feat/rux-rex` branch, which never shipped; `rux agent` is the one command for talking to an agent. `rux tui [--simple]` is a hidden alias of bare `rux` (and `rux --simple`), there so a Rex action can run it.
+These were `rux open` on the `feat/rux-rex` branch, which never shipped; `rux agent` is the one command for talking to an agent. `rux tui` is a hidden alias of bare `rux` (the [terminal UI](tui-next.md)), there so a Rex action (`rux_tui`) can run it.
 
 ## Rex actions
 
@@ -69,12 +69,6 @@ Commands for agents in guests, rux's internals (`runner`, `share`, `ui`, `serve`
 
 `rux rex install` is part of rux, not `rox-rex`, because the actions run rux and change with it. rux knows where it is installed. It can rewrite `rux.lua` when it updates. People who use rux without rox-rex's hooks still get the actions. rox-rex keeps to rox.
 
-### From the authority TUI
-
-On a card in WORK, `o` opens that agent's rux view in a Rex pane beside the TUI, and `O` opens it natively. A thread, a project's manager, the lead and a sub-agent all have a card. In a conversation, `ctrl+t` opens it natively. Outside Rex, `o` opens the conversation in the TUI, and `O` runs the native harness in the same terminal, with the TUI suspended until it exits.
-
-In [`rux --simple`](authority-tui.md#rux---simple), which has no chat, `enter` opens the agent outside the TUI: in a Rex pane when the TUI runs in Rex, a new Rex tab when the actions are installed, else a new window of your terminal (iTerm, Terminal, Ghostty, WezTerm or kitty on macOS; `$TERMINAL` and the usual emulators on Linux). `N` does the same with `--native`. When nothing can open (over ssh, say), the footer shows the command to run and why.
-
 The web app has no "open in Rex": a browser can't reach your Rex server. On the machine, use `rux agent ID --pane` with the ID from the web app's thread view.
 
 ## The native harness
@@ -96,7 +90,7 @@ The harness gets the thread's environment: the authority's model proxy with the 
 
 rux's runner keeps `claude -p` (or the Codex bridge) running between turns and writes every message into the session. An interactive `claude --resume` beside it would be a second writer on the same session file. Each would miss the other's turns, and they would interleave entries. So `--native` hands the session off instead of sharing it:
 
-1. **Ask.** `rux agent --native` calls `POST /api/threads/{id}/native` (`{"force": true}` with `--force`). The authority asks the thread's runner and waits up to 90 seconds for its answer. For a thread on another authority of the pack, run it against that authority: other authorities read its threads but don't act on them.
+1. **Ask.** `rux agent --native` calls `POST /api/threads/{id}/native` (`{"force": true}` with `--force`). The authority asks the thread's runner and waits up to 90 seconds for its answer. For a thread on another authority of the pack, run it against that authority: native sessions aren't among the actions the pack leader takes on another member's threads (see [quorum](quorum.md#threads-on-other-authorities)).
 2. **Hand off.** If a turn is in progress, the runner answers `busy`, or interrupts the turn when forced. It then closes its agent's stdin, so the agent finishes and exits (it is killed after 30 seconds), and holds new messages. It writes the interactive command line to `STATE/native.json` (mode 0600, `STATE` being the runner's state directory) and answers `rux_native {state: handed_off, attach, harness, session}`. The thread's status becomes **native**.
 3. **Attach.** `rux __attach --state STATE` takes `STATE/native.lock` and runs the harness in the pane's terminal. A second attach finds the lock taken and refuses.
 4. **Hold.** Messages sent meanwhile, from the rux view, the web app, a manager or a sub-agent's report, are accepted and acked as usual. They wait in the runner's on-disk inbox (*message held until the native session is handed back*).

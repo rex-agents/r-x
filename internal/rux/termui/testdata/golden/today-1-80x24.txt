@@ -1,0 +1,24 @@
+ ♛ Lead │ ↗ Fleet
+╭─ ♛ Lead ─────────────────────────────────────────────────────────────────────╮
+│ ◉ lead ? waiting                                                opus · $3.50 │
+│ you: what's the status of lead1?                                             │
+│ agent: tests pass; opening the PR.                                           │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│ > message…                                                                   │
+│ ──────────────────────────────────────────────────────────────────────────── │
+│ ? Decision · lead                                                            │
+│ Which branch should I keep?                                                  │
+│    1  fix/login (tests pass) (suggested)                                     │
+│    2  fix/login-alt                                                          │
+│    0  Not now                                                                │
+│ opening a PR is safe · nothing merges · 1-9 answer (with an empty composer)… │
+╰──────────────────────────────────────────────────────────────────────────────╯

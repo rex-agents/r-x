@@ -413,61 +413,6 @@ func (s *server) handlePR(w http.ResponseWriter, r *http.Request) {
 	writeJSONResp(w, 200, s.gh.pullRequest(repo, n, r.URL.Query().Get("refresh") == "1"))
 }
 
-// handleFriendPR is GET /api/github/pr for a friend (members.go): only a PR one of the threads
-// shared with them links (thread=ID), or of that thread's repo, so a friend can't read the
-// owner's other private repos through the authority's credential.
-func (s *server) handleFriendPR(w http.ResponseWriter, r *http.Request) {
-	repo, n, err := prQueryArgs(r)
-	if err != nil {
-		httpErr(w, 400, err.Error())
-		return
-	}
-	g := guestOf(r)
-	t := s.get(r.URL.Query().Get("thread"))
-	if g == nil || t == nil || !sharedWith(t, g.Login) || !threadMentionsPR(t, repo, n) {
-		writeJSONResp(w, 200, plainPR(repo, n, "this pull request isn't in a thread shared with you"))
-		return
-	}
-	s.handlePR(w, r)
-}
-
-// threadMentionsPR says t's conversation links repo#n, or t works on repo.
-func threadMentionsPR(t *thread, repo string, n int) bool {
-	key := authapi.PRKey(repo, n)
-	needle := []byte("/pull/" + strconv.Itoa(n))
-	links := func(ev []byte) bool {
-		if !bytes.Contains(ev, needle) {
-			return false
-		}
-		// Events are JSON: the URL sits in a string, which FindPRs reads as it is.
-		for _, p := range authapi.FindPRs(string(ev)) {
-			if p.Key() == key {
-				return true
-			}
-		}
-		return false
-	}
-	t.mu.Lock()
-	if strings.EqualFold(repoSlug(t.meta.Repo), repo) {
-		t.mu.Unlock()
-		return true
-	}
-	for _, ev := range t.events {
-		if links(ev) {
-			t.mu.Unlock()
-			return true
-		}
-	}
-	older := t.diskReaderLocked() // events no longer in memory, read without the lock
-	t.mu.Unlock()
-	found := false
-	older.scan(func(ev []byte) bool {
-		found = links(ev)
-		return !found
-	})
-	return found
-}
-
 // repoSlug is owner/name of a GitHub repo given as owner/name or a URL; "" otherwise.
 func repoSlug(repo string) string {
 	repo = strings.TrimSpace(repo)

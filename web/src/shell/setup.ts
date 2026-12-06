@@ -5,6 +5,11 @@
 import { z } from "zod";
 import type { Spec } from "@json-render/core";
 import { themeSpecSchema, type ThemeSpec } from "../ds/theme";
+import { homescreenStarter } from "./starterHomescreen";
+import { MESSAGES_STARTER } from "./starterMessages";
+import { READS } from "../data/catalog";
+import type { SourceDef } from "../data/eval";
+import { upgradeWorkspaces } from "../data/presets";
 
 export type LayoutNode = string | { tabs: string[] } | { split: "row" | "column"; sizes?: number[]; children: LayoutNode[] };
 
@@ -20,6 +25,7 @@ const elementSchema = z.object({
   type: z.string(),
   props: z.record(z.string(), z.unknown()).default({}),
   children: z.array(z.string()).optional(),
+  slots: z.record(z.string(), z.array(z.string())).optional(),
   visible: z.unknown().optional(),
   on: z.unknown().optional(),
   repeat: z.unknown().optional(),
@@ -32,8 +38,11 @@ export const panelSchema = z.object({
   spec: z.object({ root: z.string(), elements: z.record(z.string(), elementSchema) }),
 });
 
-/** The kinds of screen a workspace can adapt to. */
-export const DEVICES = ["phone", "tablet", "desktop", "tv"] as const;
+/**
+ * The kinds of screen a workspace can adapt to. "terminal" is the terminal UI's (rux) design: the web app
+ * never detects it, so it renders the desktop (base) design and ignores that variant.
+ */
+export const DEVICES = ["phone", "tablet", "desktop", "tv", "terminal"] as const;
 export type Device = (typeof DEVICES)[number];
 
 /** A workspace's design for one kind of screen: its own layout, extra or replacement panels, theme tweaks. */
@@ -43,12 +52,77 @@ export const variantSchema = z.object({
   theme: themeSpecSchema.optional(),
 });
 
+// ---------- Routes and overlays (workspace document v2; the logic is in src/shell/routes.ts) ----------
+
+/** What a workspace or route can draw over its surface; each adapts by device (routes.ts ADAPT). */
+export const OVERLAY_KINDS = ["dialog", "sheet", "popover", "drawer", "toast", "menu"] as const;
+export type OverlayKind = (typeof OVERLAY_KINDS)[number];
+/** How a route opens: as a page of its own, or over the route under it (so a modal can be linked to). */
+export const PRESENTS = ["page", "dialog", "sheet", "drawer", "popover"] as const;
+export type Present = (typeof PRESENTS)[number];
+
+const specSchema = panelSchema.shape.spec;
+export const overlaySchema = z.object({
+  kind: z.enum(OVERLAY_KINDS),
+  title: z.string().min(1).max(40),
+  spec: specSchema,
+  anchor: z.enum(["center", "top", "bottom", "start", "end"]).optional(),
+  size: z.enum(["fit", "wide", "full"]).optional(),
+});
+export const routeSchema = z.object({
+  title: z.string().max(40).optional(),
+  present: z.enum(PRESENTS).optional(),
+  over: z.string().optional(),
+  scene: specSchema.optional(),
+  layout: layoutNode.optional(),
+  panels: z.record(z.string(), panelSchema).optional(),
+  backdrop: specSchema.optional(),
+  theme: themeSpecSchema.optional(),
+  overlays: z.record(z.string(), overlaySchema).optional(),
+});
+
+/**
+ * The app's chrome over a workspace: "app" (the default) draws the top bar (rux, the workspace
+ * tabs, the ask field, history and the theme buttons) above it; "none" lets the workspace fill the
+ * screen and draw its own header, rail and status bar (a WorkspaceHeader, a Rail). Only the lead
+ * stays global either way: the hot corner, ⌘K, the void (⌘⇧H), versions and undo.
+ */
+export const CHROMES = ["app", "none"] as const;
+export type Chrome = (typeof CHROMES)[number];
+
+// ---------- Data sources (src/data): what the workspace's specs draw ----------
+
+/** A source name: its value lands at /data/<name>. */
+export const SOURCE_NAME = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
+const where = z.record(z.string().min(1).max(64), z.unknown());
+/**
+ * One source: a read of the rux API ("get", with path params and a poll in seconds), or another
+ * source reshaped ("from"); either can filter, sort, limit, group, take the first or count.
+ */
+export const sourceSchema = z.object({
+  get: z.enum(Object.keys(READS) as [string, ...string[]]).optional().describe("A read (DATA › READS)"),
+  params: z.record(z.string(), z.unknown()).optional().describe("The read's path params, e.g. {\"thread\": {\"$state\": \"/selection/thread\"}}"),
+  poll: z.number().min(1).max(3600).optional().describe("Seconds between reloads (the read's default otherwise)"),
+  from: z.string().regex(SOURCE_NAME).optional().describe("Another source of this workspace to reshape"),
+  where: where.optional().describe("field → value | [values] | {eq, ne, gt, gte, lt, lte, in, contains, exists}; values may be {\"$state\": path}; \"*\" searches every field"),
+  sort: z.union([z.string(), z.array(z.string()).max(4)]).optional().describe("\"field\" or \"field:desc\" (a list for ties)"),
+  limit: z.number().int().min(0).max(1000).optional(),
+  groupBy: z.string().optional().describe("A field: the rows become [{key, count, items}]"),
+  first: z.boolean().optional().describe("Only the first row (or null)"),
+  count: z.boolean().optional().describe("Only how many rows"),
+  history: z.number().int().min(1).max(500).optional().describe("Keep the last n values, one per load: the value becomes [{at, value}] (a sparkline's data)"),
+}).refine((s) => !!s.get !== !!s.from, { message: "give exactly one of get and from" });
+
 export const workspaceSchema = z.object({
   name: z.string().min(1).max(40),
+  sources: z.record(z.string().regex(SOURCE_NAME), sourceSchema).optional(),
+  chrome: z.enum(CHROMES).optional(),
   layout: layoutNode,
   panels: z.record(z.string(), panelSchema),
   theme: themeSpecSchema.optional(),
-  adapt: z.object({ phone: variantSchema, tablet: variantSchema, desktop: variantSchema, tv: variantSchema }).partial().optional(),
+  adapt: z.object({ phone: variantSchema, tablet: variantSchema, desktop: variantSchema, tv: variantSchema, terminal: variantSchema }).partial().optional(),
+  routes: z.record(z.string(), routeSchema).optional(),
+  overlays: z.record(z.string(), overlaySchema).optional(),
 });
 
 /** What an agent's change applies to: the workspace on screen (the default), every workspace, or only the top bar. */
@@ -59,17 +133,37 @@ export const setupSchema = z.object({
   summary: z.string().max(400).optional(),
   scope: z.enum(SCOPES).optional(),
   theme: themeSpecSchema.optional(),
-  workspaces: z.array(workspaceSchema).max(8), // empty only for a top-bar change (parseSetup checks)
+  workspaces: z.array(workspaceSchema).max(12), // empty only for a top-bar change (parseSetup checks)
 });
 
 export type PanelDef = { title: string; icon?: string; spec: Spec };
 export type Variant = { layout?: LayoutNode; panels?: Record<string, PanelDef>; theme?: ThemeSpec };
+/** An overlay: a catalog-block spec drawn over the route as a dialog, sheet, popover, drawer, toast or menu. */
+export type OverlayDef = { kind: OverlayKind; title: string; spec: Spec; anchor?: "center" | "top" | "bottom" | "start" | "end"; size?: "fit" | "wide" | "full" };
+/**
+ * A route ("/t/:thread"): a surface (a scene spec, or a layout of panels) with its own backdrop,
+ * theme and overlays. It inherits what it doesn't name from its parent route. A route presented
+ * as a dialog, sheet, drawer or popover opens over `over` (default: its parent).
+ */
+export type RouteDef = {
+  title?: string; present?: Present; over?: string;
+  scene?: Spec; layout?: LayoutNode; panels?: Record<string, PanelDef>; backdrop?: Spec;
+  theme?: ThemeSpec; overlays?: Record<string, OverlayDef>;
+};
 export type WorkspaceDef = {
   id: string; name: string; layout: LayoutNode; panels: Record<string, PanelDef>;
+  /** Live data its specs draw: each lands at /data/<name> (src/data). */
+  sources?: Record<string, SourceDef>;
+  /** "none": no app top bar; the workspace fills the screen with its own chrome. Default "app". */
+  chrome?: Chrome;
   /** This workspace's own look, over the app theme (which also styles the top bar). */
   theme?: ThemeSpec;
   /** Designs for particular screens; a screen without one uses the base layout and panels. */
   adapt?: Partial<Record<Device, Variant>>;
+  /** v2: the workspace as a tree of routes (src/shell/routes.ts). The base layout and panels are the "/" route's. */
+  routes?: Record<string, RouteDef>;
+  /** v2: overlays every route of this workspace can open (the openOverlay action). */
+  overlays?: Record<string, OverlayDef>;
 };
 export type Setup = { summary?: string; theme?: ThemeSpec; scope?: Scope; workspaces: Omit<WorkspaceDef, "id">[] };
 
@@ -79,13 +173,50 @@ export type Setup = { summary?: string; theme?: ThemeSpec; scope?: Scope; worksp
  * base panels of the same id.
  */
 export function forDevice(ws: WorkspaceDef, device: Device): { layout: LayoutNode; panels: Record<string, PanelDef>; theme?: ThemeSpec; adapted: boolean } {
-  const v = ws.adapt?.[device];
+  const v = device === "terminal" ? undefined : ws.adapt?.[device];
   if (!v) return { layout: ws.layout, panels: ws.panels, adapted: false };
   const all = { ...ws.panels, ...(v.panels ?? {}) };
   if (!v.layout) return { layout: ws.layout, panels: all, theme: v.theme, adapted: true };
   const panels: Record<string, PanelDef> = {};
   for (const id of layoutPanels(v.layout)) if (all[id]) panels[id] = all[id];
   return { layout: v.layout, panels, theme: v.theme, adapted: true };
+}
+
+/**
+ * The panel a TV shows full screen, with no app chrome (tvOS apps fill the screen): the TV design's
+ * one panel when its root is a TVScreen. Null when the TV design is a tiling layout.
+ */
+export function tvFullScreenPanel(ws: WorkspaceDef): string | null {
+  const v = forDevice(ws, "tv");
+  if (typeof v.layout !== "string") return null;
+  const p = v.panels[v.layout];
+  return p && p.spec.elements[p.spec.root]?.type === "TVScreen" ? v.layout : null;
+}
+
+/** The blocks that are a workspace's own chrome: with one of them, the app's top bar would be a second header. */
+export const CHROME_BLOCKS = new Set(["WorkspaceHeader", "Rail"]);
+
+/** Whether any spec of a workspace (its panels, device designs, routes and overlays) places a WorkspaceHeader or a Rail. */
+export function drawsOwnChrome(ws: Pick<WorkspaceDef, "panels" | "adapt" | "routes">): boolean {
+  const specs: Spec[] = [];
+  const panels = (ps?: Record<string, PanelDef>) => { for (const p of Object.values(ps ?? {})) specs.push(p.spec); };
+  panels(ws.panels);
+  for (const v of Object.values(ws.adapt ?? {})) panels(v?.panels);
+  for (const r of Object.values(ws.routes ?? {})) { panels(r.panels); if (r.scene) specs.push(r.scene); }
+  return specs.some((sp) => Object.values(sp?.elements ?? {}).some((e) => CHROME_BLOCKS.has(e.type)));
+}
+
+/** The chrome a workspace gets: its own setting, else "app". */
+export const chromeOf = (ws: Pick<WorkspaceDef, "chrome"> | undefined): Chrome => (ws?.chrome === "none" ? "none" : "app");
+
+/**
+ * The one panel a workspace with chrome "none" draws as its whole screen (no dockview tab strip):
+ * its device design's single panel, when that's all it has. Null for a tiling layout.
+ */
+export function barePanel(ws: WorkspaceDef, device: Device): string | null {
+  if (chromeOf(ws) !== "none") return null;
+  const v = forDevice(ws, device);
+  return typeof v.layout === "string" && Object.keys(v.panels).length === 1 && v.panels[v.layout] ? v.layout : null;
 }
 
 /** A layout without one panel (null when nothing is left). */
@@ -122,7 +253,65 @@ export function spec(root: El): Spec {
 }
 const block = (type: string, props: Record<string, unknown> = {}) => spec({ type, props });
 
-export const STARTERS: { id: string; name: string; description: string; setup: Setup }[] = [
+const nightAlert = {
+  type: "TVAlert",
+  props: {
+    triggerLabel: "Night look", triggerIcon: "moon", title: "Switch to the night look?",
+    message: "A darker, dimmer theme for this workspace, for watching in a dark room. Change it back any time with ⌘K.",
+    actions: [{ label: "Switch", action: { action: "applyThemePreset", params: { preset: "midnight" } } }, { label: "Not now", role: "cancel" }],
+  },
+};
+
+/** The sample TV dashboard (agent fleet status): a tab bar, live stat tiles, shelves of thread cards, glanceable charts and an alert. */
+export const TV_DASHBOARD: Spec = spec({
+  type: "TVScreen", props: { label: "Agent fleet" },
+  children: [{
+    type: "TVTabBar",
+    props: { label: "Fleet", tabs: [{ label: "Overview", icon: "house" }, { label: "Threads", icon: "threads" }, { label: "Hosts", icon: "server" }] },
+    children: [
+      {
+        type: "TVSection", props: {},
+        children: [
+          {
+            type: "TVSection", props: { columns: 4 },
+            children: [
+              { type: "TVStatTile", props: { label: "Working", live: "working", icon: "bolt", tone: "success" } },
+              { type: "TVStatTile", props: { label: "Waiting for you", live: "waiting", icon: "bell", tone: "warning" } },
+              { type: "TVStatTile", props: { label: "Active threads", live: "threads", icon: "threads", tone: "accent" } },
+              { type: "TVStatTile", props: { label: "Guests running", live: "guests", icon: "server", tone: "info" } },
+            ],
+          },
+          { type: "TVShelf", props: { title: "Working now", source: "threads", filter: "working", empty: "No agents are working right now" } },
+          { type: "TVShelf", props: { title: "Waiting for you", source: "threads", filter: "waiting", empty: "Nobody's waiting on you" } },
+          {
+            type: "TVSection", props: { title: "Activity", columns: 2 },
+            children: [
+              { type: "TVChart", props: { title: "Turns per day", source: "turns14d", kind: "bar", tone: "accent" } },
+              { type: "TVChart", props: { title: "Last 24 hours", source: "turns24h", kind: "area", tone: "success" } },
+            ],
+          },
+          { type: "TVSection", props: { title: "This screen", columns: 1 }, children: [nightAlert] },
+        ],
+      },
+      { type: "TVList", props: { title: "Every active thread", source: "threads", filter: "active", limit: 12 } },
+      {
+        type: "TVSection", props: {},
+        children: [
+          { type: "TVHero", props: { eyebrow: "Fleet", title: "Hosts and guests", summary: "Load on the host and the VM guests your agents run in, sampled live.", icon: "server", tone: "info" } },
+          {
+            type: "TVSection", props: { columns: 2 },
+            children: [
+              { type: "TVChart", props: { title: "Host load", source: "load", kind: "line", tone: "info" } },
+              { type: "TVStatTile", props: { label: "Host load", live: "load", icon: "activity", tone: "info" } },
+            ],
+          },
+        ],
+      },
+    ],
+  }],
+});
+
+const STARTERS_AS_WRITTEN: { id: string; name: string; description: string; setup: Setup }[] = [
   {
     id: "command-center",
     name: "Command center",
@@ -172,6 +361,27 @@ export const STARTERS: { id: string; name: string; description: string; setup: S
           },
         },
       }, {
+        // The daily brief: a live ThreadRecap sidebar drives the conversation and its details.
+        name: "Today",
+        layout: "today",
+        panels: {
+          today: {
+            title: "Today", icon: "calendar",
+            spec: spec({
+              type: "SplitView", props: { id: "today", label: "Daily brief, conversation and details" },
+              children: [
+                {
+                  type: "SplitPane",
+                  props: { title: "Today", width: 340, minWidth: 260, maxWidth: 460, actions: [{ icon: "plus", label: "New thread", action: { action: "openBlock", params: { block: "NewThread", title: "New thread" } } }] },
+                  children: [{ type: "ThreadRecap", props: { days: 2 } }],
+                },
+                { type: "SplitPane", props: { title: "Conversation" }, children: [{ type: "Chat", props: {} }] },
+                { type: "SplitPane", props: { title: "Details", width: 300, collapsed: true }, children: [{ type: "ThreadInfo", props: {} }] },
+              ],
+            }),
+          },
+        },
+      }, {
         name: "Map",
         layout: { split: "row", sizes: [62, 38], children: ["map", { split: "column", sizes: [62, 38], children: ["chat", "info"] }] },
         panels: {
@@ -207,6 +417,22 @@ export const STARTERS: { id: string; name: string; description: string; setup: S
           studio: { title: "Theme", icon: "palette", spec: block("ThemeStudio", {}) },
           history: { title: "History", icon: "history", spec: block("WorkspaceHistory", {}) },
         },
+      }, {
+        // A TV dashboard: on a TV it's one full-screen TVScreen driven by the remote (adapt.tv);
+        // elsewhere the same live data as ordinary panels.
+        name: "TV",
+        layout: { split: "row", sizes: [60, 40], children: ["map", { split: "column", children: ["pulse", "fleet"] }] },
+        panels: {
+          map: { title: "Agent map", icon: "layout", spec: block("AgentMap", {}) },
+          pulse: { title: "Pulse", icon: "activity", spec: block("Pulse", {}) },
+          fleet: { title: "Fleet", icon: "activity", spec: block("Fleet", {}) },
+        },
+        adapt: { tv: { layout: "tv", panels: { tv: { title: "Fleet on TV", icon: "window", spec: TV_DASHBOARD } } } },
+      }, {
+        // Every component at full width, with a size-class switcher (HIG gallery).
+        name: "Gallery",
+        layout: "gallery",
+        panels: { gallery: { title: "Gallery", icon: "grid", spec: block("BlockGallery", {}) } },
       }],
     },
   },
@@ -216,7 +442,7 @@ export const STARTERS: { id: string; name: string; description: string; setup: S
     description: "One big conversation with a slim thread rail. Calm, few distractions.",
     setup: {
       summary: "A focused layout: a slim thread rail and one large conversation.",
-      theme: { name: "Paper", mode: "light", colors: { background: "#f6f3ee", text: "#1d1b18", accent: "#b4441c" }, fonts: { sans: "Source Serif 4", display: "Fraunces", mono: "IBM Plex Mono" }, type: { size: 16, scale: 1.25, lineHeight: 1.6 }, shape: { radius: 4, gap: 8 }, density: "comfortable", elevation: 0.2 },
+      theme: { name: "Parchment", mode: "light", colors: { background: "#f6f3ee", text: "#1d1b18", accent: "#b4441c" }, fonts: { sans: "Source Serif 4", display: "Fraunces", mono: "IBM Plex Mono" }, type: { size: 16, scale: 1.25, lineHeight: 1.6 }, shape: { radius: 4, gap: 8 }, density: "comfortable", elevation: 0.2 },
       workspaces: [{
         name: "Focus",
         layout: { split: "row", sizes: [22, 78], children: ["threads", "chat"] },
@@ -247,7 +473,13 @@ export const STARTERS: { id: string; name: string; description: string; setup: S
       }],
     },
   },
+  // The homescreen canvas's workspaces, a theme preset each (starterHomescreen.ts).
+  homescreenStarter(),
+  MESSAGES_STARTER, // a workspace as routes (starterMessages.ts)
 ];
+
+/** The starters, their legacy blocks (Fleet, Pulse, AgentMap…) as the presets they are now (data/presets.ts). */
+export const STARTERS = STARTERS_AS_WRITTEN.map((s) => ({ ...s, setup: { ...s.setup, workspaces: upgradeWorkspaces(s.setup.workspaces) } }));
 
 export const SUGGESTIONS = [
   "A calm, warm, editorial setup for long conversations with my agents. Big readable text.",

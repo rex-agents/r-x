@@ -1,12 +1,8 @@
 package rux
 
 import (
-	"encoding/base64"
 	"encoding/json"
-	"fmt"
-	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -60,58 +56,4 @@ func TestPRRealGitHub(t *testing.T) {
 	if p := g.pullRequest("rex-agents/r-x", 39, false); p.Checks == nil || p.Checks.Passing+p.Checks.Failing+p.Checks.Pending == 0 {
 		t.Errorf("#39 has no checks: %+v", p.Checks)
 	}
-}
-
-// The web app's cards for rex-agents/r-x's real PRs; RUX_PR_SHOTS=DIR saves screenshots.
-func TestWebPRCardsRealGitHub(t *testing.T) {
-	g := realGitHub(t)
-	s, th, _ := testServer(t)
-	s.gh = g
-	app, _ := s.routes()
-	srv := httptest.NewServer(app)
-	t.Cleanup(srv.Close)
-	ev := func(format string, args ...any) { th.event(json.RawMessage(fmt.Sprintf(format, args...))) }
-	ev(`{"type":"rux_user","text":"where do the iOS review and model accounts PRs stand?","mid":"m1"}`)
-	ev(`{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":%q}]}}`,
-		"The iOS review work landed in https://github.com/rex-agents/r-x/pull/38. Model accounts is open as https://github.com/rex-agents/r-x/pull/39, and the voice spike was closed without merging: https://github.com/rex-agents/r-x/pull/33.")
-	ev(`{"type":"result","subtype":"success","duration_ms":3000,"num_turns":1}`)
-
-	b := startChrome(t)
-	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1000, "height": 1000, "deviceScaleFactor": 1, "mobile": false})
-	b.navigate(srv.URL + "/#/t/t1")
-	var got []string
-	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
-		b.eval(`[...document.querySelectorAll(".tx .prcard")].map(e => e.dataset.pr + " " + e.className.replace("prcard ", ""))`, &got)
-		if strings.Join(got, ",") == "rex-agents/r-x#38 pr-merged,rex-agents/r-x#39 pr-open,rex-agents/r-x#33 pr-closed" {
-			break
-		}
-	}
-	if strings.Join(got, ",") != "rex-agents/r-x#38 pr-merged,rex-agents/r-x#39 pr-open,rex-agents/r-x#33 pr-closed" {
-		t.Fatalf("cards %q", got)
-	}
-	var texts []string
-	b.eval(`[...document.querySelectorAll(".tx .prcard")].map(e => e.textContent)`, &texts)
-	for _, s := range texts {
-		if strings.Contains(s, "undefined") || strings.Contains(s, "null") {
-			t.Errorf("card: %s", s)
-		}
-	}
-	dir := os.Getenv("RUX_PR_SHOTS")
-	if dir == "" {
-		return
-	}
-	shot := func(name string) {
-		var r struct{ Data string }
-		json.Unmarshal(b.call("Page.captureScreenshot", map[string]any{"format": "png"}), &r)
-		png, _ := base64.StdEncoding.DecodeString(r.Data)
-		os.WriteFile(filepath.Join(dir, name), png, 0o644)
-	}
-	b.eval(`document.querySelector(".setup")?.remove(), document.querySelector(".tx .ubub").scrollIntoView({block: "start"}), true`, new(bool))
-	time.Sleep(400 * time.Millisecond)
-	shot("pr-real-desktop.png")
-	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 390, "height": 1100, "deviceScaleFactor": 2, "mobile": true})
-	time.Sleep(500 * time.Millisecond)
-	b.eval(`document.querySelector(".tx .amsg").scrollIntoView({block: "start"}), true`, new(bool))
-	time.Sleep(300 * time.Millisecond)
-	shot("pr-real-mobile.png")
 }

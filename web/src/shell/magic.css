@@ -102,6 +102,9 @@
 .map-card[data-tone="info"] .map-dot { background: var(--info); }
 @keyframes map-ping { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--accent) 70%, transparent); } 100% { box-shadow: 0 0 0 9px transparent; } }
 .map-text { min-width: 0; flex: 1; }
+.map-slot { flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
+.map-card[data-template] { height: auto; }
+.tree-slot { flex: 1; min-width: 0; display: flex; align-items: center; }
 .map-title { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-title svg { color: var(--accent); flex: none; }
 .map-sub { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -196,27 +199,8 @@
 @keyframes vt-out { to { opacity: 0; transform: scale(.985); filter: blur(8px); } }
 @keyframes vt-in { from { opacity: 0; transform: scale(1.015); filter: blur(8px); } }
 
-/* ---------- Onboarding magic ---------- */
-.onboarding { position: relative; overflow: hidden; isolation: isolate; }
-.onboarding::before, .onboarding::after {
-  content: ""; position: absolute; z-index: -1; width: 60vmax; height: 60vmax; border-radius: 50%; filter: blur(80px); opacity: .45; pointer-events: none;
-  background: radial-gradient(circle, var(--accent), transparent 65%);
-  animation: aurora 18s ease-in-out infinite alternate;
-}
-.onboarding::before { left: -20vmax; top: -30vmax; }
-.onboarding::after { right: -25vmax; bottom: -35vmax; background: radial-gradient(circle, var(--series-7, var(--info)), transparent 65%); animation-delay: -9s; opacity: .3; }
-@keyframes aurora { to { transform: translate(12vmax, 8vmax) scale(1.15); } }
-@media (prefers-reduced-motion: reduce) { .onboarding::before, .onboarding::after { animation: none; } }
-.onboarding-inner > * { animation: reveal calc(var(--dur) * 4) cubic-bezier(.2, .8, .2, 1) both; }
-.onboarding-inner > :nth-child(2) { animation-delay: 80ms; }
-.onboarding-inner > :nth-child(3) { animation-delay: 160ms; }
-.onboarding h1.ds-heading { font-size: clamp(30px, 5vw, 52px); letter-spacing: -.03em; line-height: 1.05; background: linear-gradient(120deg, var(--text) 30%, var(--accent)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .suggestion { animation: reveal calc(var(--dur) * 3) var(--ease) both; }
 .suggestion:nth-child(2) { animation-delay: 50ms; } .suggestion:nth-child(3) { animation-delay: 100ms; } .suggestion:nth-child(4) { animation-delay: 150ms; } .suggestion:nth-child(5) { animation-delay: 200ms; }
-.assembling { display: grid; grid-template-columns: 1fr 2fr 1fr; grid-template-rows: 70px 70px; gap: 8px; height: 148px; }
-.assembling span { border-radius: var(--radius); background: linear-gradient(90deg, var(--surface) 0%, var(--surface-2) 50%, var(--surface) 100%) 0 0 / 200% 100%; border: var(--bw) solid var(--border); animation: shimmer 1.4s linear infinite, assemble 2.8s ease-in-out infinite; }
-.assembling span:nth-child(1) { grid-row: span 2; } .assembling span:nth-child(2) { grid-row: span 2; animation-delay: 0s, .2s; } .assembling span:nth-child(3) { animation-delay: 0s, .4s; } .assembling span:nth-child(4) { animation-delay: 0s, .6s; }
-@keyframes assemble { 50% { transform: scale(.97); opacity: .6; } }
 
 /* ---------- Skeletons ---------- */
 .skeleton { display: flex; flex-direction: column; gap: 10px; padding: 6px 4px; }

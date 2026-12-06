@@ -5,8 +5,8 @@ package rux
 //
 //   - Consent. A decision waits on the task (one at a time; a new one replaces it). Only the
 //     signed-in owner's answer completes it: a tap in the app or the TUI, or POST
-//     /api/threads/{id}/decision with its id, on the owner's listener (friends and review guests
-//     can't reach it). It's used once, expires after a day, and nothing an agent writes (its
+//     /api/threads/{id}/decision with its id, on the owner's listener (review guests can't reach
+//     it). It's used once, expires after a day, and nothing an agent writes (its
 //     messages, its events, a runner's forged rux_decision events) counts as an answer.
 //   - Binding. An option's action is checked and bound when the decision is asked, and the card
 //     shows what it will do. An open_pr is bound to the agent, its commit and the PR's head and
@@ -896,7 +896,7 @@ func decisionText(d *authapi.Decision) string {
 
 // handleDecision is POST /api/threads/{id}/decision {"id": ID, "option": OPTION} or
 // {"id": ID, "decline": true}: the user's answer to the decision waiting. It's on the owner's
-// listener only (friends and review guests can't reach it).
+// listener only (review guests can't reach it).
 func (s *server) handleDecision(w http.ResponseWriter, r *http.Request) {
 	t := s.get(r.PathValue("id"))
 	if t == nil {

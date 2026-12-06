@@ -1,0 +1,24 @@
+/* The Agents roster (agents.tsx): one row per agent, sub-agents indented under their task. Each
+   row is a button: it opens that agent's conversation (in the lead chat, in place). */
+.tui-agents { display: grid; gap: 6px; min-width: 0; }
+.tui-agents-h { font-weight: 600; color: var(--text); }
+.tui-agents ul { list-style: none; margin: 0; padding: 0; display: grid; }
+.tui-agents li + li { border-top: var(--bw, 1px) solid var(--border); }
+.tui-agents li[data-depth] .tui-agent { padding-left: 26px; }
+.tui-agent {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 7px 6px; box-sizing: border-box;
+  border: 0; border-radius: var(--radius-sm, 6px); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.tui-agent:hover { background: var(--hover, color-mix(in srgb, var(--text) 6%, transparent)); }
+.tui-agent:hover .title { color: var(--accent); }
+.tui-agent:focus-visible { outline: none; box-shadow: var(--focus-ring, 0 0 0 2px var(--focus)); }
+.tui-agent .sig-shape { flex: none; }
+.tui-agent .t { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.tui-agent .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.tui-agent .kind { color: var(--muted); font-weight: 400; font-size: var(--step--1, 12px); }
+.tui-agent .doing { color: var(--muted); font-size: var(--step--1, 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tui-agent .meta { flex: none; color: var(--muted); font: 11px/1.4 var(--font-mono, ui-monospace, monospace); white-space: nowrap; }
+.tui-agent .go { flex: none; color: var(--muted); font-size: 16px; }
+.tui-agents-empty { margin: 0; color: var(--muted); font-size: var(--step--1, 13px); }
+/* Narrow: the meta line gives way to the title. */
+@media (max-width: 480px) { .tui-agent .meta { display: none; } }

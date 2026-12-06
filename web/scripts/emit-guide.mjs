@@ -17,7 +17,7 @@ try {
   const { guide } = await import(pathToFileURL(out).href);
   const dest = join(here, "..", "..", "internal", "rux", "web", "next", "guide.json");
   writeFileSync(dest, JSON.stringify(guide));
-  console.log(`guide.json: ${guide.blocks.length} blocks, ${guide.guide.length} chars`);
+  console.log(`guide.json: ${guide.blocks.length} blocks, ${Object.keys(guide.presets).length} presets, ${guide.guide.length} chars`);
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }

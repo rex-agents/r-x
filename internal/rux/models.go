@@ -281,7 +281,7 @@ func (s *server) projectSettingsOf(id string) projectSettings {
 // Safe to call with the thread's lock held: it takes no lock of the server's (ps comes from
 // projectSettingsOf, called before the thread's lock).
 func (s *server) settingsMsg(m *threadMeta, ps projectSettings) wireMsg {
-	info := map[string]string{"model": s.threadModel(m), "effort": m.Effort, "notes": ps.notes, "project": ps.name, "authority": s.personaName()}
+	info := map[string]string{"model": s.threadModel(m), "effort": m.Effort, "notes": ps.notes, "project": ps.name, "authority": s.authName()}
 	if m.Engine == "harness" {
 		// The guest has no harness.json: the authority says what API the provider speaks.
 		if name, _, err := splitModel(m.Model); err == nil {

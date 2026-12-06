@@ -2,7 +2,7 @@ package rux
 
 // The IDE endpoints for the /next app: the access registry, a thread workspace's files (list,
 // read, write) and terminals (a shell in a thread's guest, or on the host) over a WebSocket.
-// They're on the app mux, which only the allowed user reaches (userOnly; friends get friendApp).
+// They're on the app mux, which only the allowed user reaches (userOnly).
 
 import (
 	"bytes"

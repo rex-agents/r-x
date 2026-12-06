@@ -1,8 +1,8 @@
 // Package uispec is the one definition of rux's rich UI: the json-render style spec agents send
 // with `rux ui` (https://json-render.dev), its component catalog, and the expressions that read
-// the spec's state. Each platform translates it with its own renderer: the web app (web/ui.js)
-// and the terminal (transcript/ui.go). `rux ui --catalog` prints the catalog for agents and
-// `rux ui --schema` prints it as JSON Schema.
+// the spec's state. Each platform translates it with its own renderer: the web app
+// (web/src/blocks/threadui.tsx) and the terminal (transcript/ui.go). `rux ui --catalog` prints
+// the catalog for agents and `rux ui --schema` prints it as JSON Schema.
 package uispec
 
 import (
@@ -53,6 +53,11 @@ var Catalog = []Component{
 	{Name: "List", Group: "Data", Props: []Prop{req("items", "array", "[string | {title*, sub, badge, status (running|idle|done|failed|waiting), href}]")}},
 	{Name: "AgentLink", Group: "Data", Props: []Prop{req("ref", "string", "lead, project/NAME, thread/ID or thread/ID/SUB"), p("title", "string", ""), p("summary", "string", "the excerpt worth reading")},
 		Doc: "a card that opens another agent's conversation, with its kind, project and live status"},
+	{Name: "Agents", Group: "Data", Props: []Prop{p("title", "string", ""), p("project", "string", "a project's name or id: its agents"), p("thread", "string", "a thread id: the sub-agents it started"),
+		enum("status", "active", "all", "working", "waiting", "failed"), p("max", "number", "")},
+		Doc: "a live roster of agents (threads and their sub-agents): status, title, what each is doing; pressing one opens its conversation (in the lead chat, right there)"},
+	{Name: "Reviews", Group: "Data", Props: []Prop{p("thread", "string", "a thread's id; default: this thread"), p("review", "string", "one review's id (rv-…); default: all of the thread's")},
+		Doc: "the review queue (rux review), live: reviewers' notes with screenshots; the user sends picked notes to the agent, dismisses the rest, shares links, stops a review"},
 	{Name: "PullRequest", Group: "Data", Props: []Prop{p("repo", "string", "owner/name"), p("number", "number", ""), p("url", "string", "https://github.com/OWNER/REPO/pull/N, instead of repo and number")},
 		Doc: "a GitHub pull request's card: state, branches, size, checks, reviews, mergeable; opens it on GitHub"},
 	{Name: "Timeline", Group: "Data", Props: []Prop{req("items", "array", "[{label*, start* (ISO time or ms), end, status, lane}]"), p("from", "any", ""), p("to", "any", "")},
@@ -73,6 +78,9 @@ var Catalog = []Component{
 	{Name: "Code", Group: "Code", Props: []Prop{req("code", "string", ""), p("language", "string", ""), p("filename", "string", ""), p("startLine", "number", ""), p("highlight", "array", "[line numbers]")}},
 	{Name: "Diff", Group: "Code", Props: []Prop{p("patch", "string", "unified git diff"), p("src", "string", "a shared file URL"), p("title", "string", ""), enum("view", "unified", "split")}, Doc: "patch or src"},
 	{Name: "Image", Group: "Code", Props: []Prop{req("src", "string", "a URL from rux share"), p("caption", "string", ""), p("alt", "string", "")}},
+
+	{Name: "Notifications", Group: "Settings", Props: []Prop{p("title", "string", ""), p("devices", "boolean", "list the registered devices; default true")},
+		Doc: "push notification setup, live in the app: whether this device can get them and a Turn on button, every registered device (rename, mute, remove), Send a test. Send it when the user asks about notifications"},
 }
 
 // Find is the component named t, or nil.

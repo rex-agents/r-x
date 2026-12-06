@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/rex-agents/r-x/internal/rux/wsdata"
 )
 
 // The /next app's workspace (its theme, workspaces, panels and saved layouts) lives here, on the
@@ -308,12 +310,18 @@ func (st *wsStore) history() wsHistory {
 // ---- the document ----
 
 type wsWorkspace struct {
-	ID     string                     `json:"id,omitempty"`
-	Name   string                     `json:"name"`
-	Layout json.RawMessage            `json:"layout"`
-	Panels map[string]json.RawMessage `json:"panels"`
-	Theme  json.RawMessage            `json:"theme,omitempty"` // this workspace's own look, over the app theme (which also styles the top bar)
-	Adapt  json.RawMessage            `json:"adapt,omitempty"` // designs per device: {"phone"|"tablet"|"desktop"|"tv": {layout?, panels?, theme?}}
+	ID     string `json:"id,omitempty"`
+	Name   string `json:"name"`
+	Chrome string `json:"chrome,omitempty"` // "app" (default) or "none": no app top bar, the workspace draws its own (wsspec.Chromes)
+	// Sources: the live data its specs draw, each at /data/<name> (internal/rux/wsdata, next_validate_sources.go).
+	Sources json.RawMessage            `json:"sources,omitempty"`
+	Layout  json.RawMessage            `json:"layout"`
+	Panels  map[string]json.RawMessage `json:"panels"`
+	Theme   json.RawMessage            `json:"theme,omitempty"` // this workspace's own look, over the app theme (which also styles the top bar)
+	Adapt   json.RawMessage            `json:"adapt,omitempty"` // designs per device: {"phone"|"tablet"|"desktop"|"tv"|"terminal": {layout?, panels?, theme?}}
+	// v2: the workspace as a tree of routes, and overlays every route can open (next_validate_routes.go).
+	Routes   json.RawMessage `json:"routes,omitempty"`
+	Overlays json.RawMessage `json:"overlays,omitempty"`
 }
 
 type wsDoc struct {
@@ -346,10 +354,15 @@ func wsStatsOf(doc json.RawMessage) (wsStats, error) {
 // nextGuideFile is the catalog the web build writes (web/scripts/emit-guide.mjs): the guide
 // rux workspace --catalog prints, and the block types the app knows.
 type nextGuideFile struct {
-	Guide   string                 `json:"guide"`
-	Blocks  []string               `json:"blocks"`
-	Icons   []string               `json:"icons"`
-	Schemas map[string]*jsonSchema `json:"schemas"` // each block's props (next_validate.go)
+	Guide   string                       `json:"guide"`
+	Blocks  []string                     `json:"blocks"`
+	Icons   []string                     `json:"icons"`
+	Schemas map[string]*jsonSchema       `json:"schemas"` // each block's props (next_validate.go)
+	Slots   map[string]map[string]string `json:"slots"`   // each block's named slots
+	// Gestures are the events any element may bind, whatever its type.
+	Gestures []string         `json:"gestures"`
+	Data     *wsdata.Manifest `json:"data"`   // the reads and writes sources and the api action use
+	Legacy   []wsdata.Preset  `json:"legacy"` // the presets the old fixed blocks became (Fleet, Pulse, AgentMap…)
 }
 
 func loadNextGuide() (nextGuideFile, error) {
@@ -403,8 +416,8 @@ func layoutRefs(raw json.RawMessage, out *[]string, depth int) error {
 // itself. The app repairs small things too, but an agent learns more from a precise message.
 func checkAgentWorkspaces(ws []wsWorkspace, g *nextGuideFile) []string {
 	var probs []string
-	if len(ws) == 0 || len(ws) > 8 {
-		probs = append(probs, "give 1 to 8 workspaces")
+	if len(ws) == 0 || len(ws) > 12 {
+		probs = append(probs, "give 1 to 12 workspaces")
 	}
 	known := map[string]bool{}
 	if g != nil {
@@ -416,6 +429,9 @@ func checkAgentWorkspaces(ws []wsWorkspace, g *nextGuideFile) []string {
 		name := cmpOr(w.Name, "(unnamed)")
 		if strings.TrimSpace(w.Name) == "" || len(w.Name) > 40 {
 			probs = append(probs, name+": a workspace needs a name of 1-40 characters")
+		}
+		if w.Chrome != "" && w.Chrome != "app" && w.Chrome != "none" {
+			probs = append(probs, fmt.Sprintf(`%s: "chrome" is "app" (the app's top bar, the default) or "none" (the workspace draws its own header), not %q`, name, w.Chrome))
 		}
 		var refs []string
 		if err := layoutRefs(w.Layout, &refs, 0); err != nil {
@@ -437,9 +453,11 @@ func checkAgentWorkspaces(ws []wsWorkspace, g *nextGuideFile) []string {
 			if !used[id] {
 				probs = append(probs, fmt.Sprintf("%s: panel %q isn't in the layout", name, id))
 			}
-			probs = append(probs, checkPanel(name+"/"+id, w.Panels[id], known, g)...)
+			probs = append(probs, checkPanel(name+"/"+id, w.Panels[id], known, g, "")...)
 		}
 		probs = append(probs, checkAdapt(name, w, known, g)...)
+		probs = append(probs, checkRoutes(name, w, known, g)...) // next_validate_routes.go
+		probs = append(probs, checkSources(name, w, g)...)       // next_validate_sources.go
 	}
 	if len(probs) > 20 {
 		probs = append(probs[:20], fmt.Sprintf("…and %d more", len(probs)-20))
@@ -448,8 +466,9 @@ func checkAgentWorkspaces(ws []wsWorkspace, g *nextGuideFile) []string {
 }
 
 // checkPanel reports what's wrong with one panel: {title, icon, spec: {root, elements}}, each
-// element a known block with valid props and existing children.
-func checkPanel(where string, raw json.RawMessage, known map[string]bool, g *nextGuideFile) []string {
+// element a known block with valid props and existing children. device is the adapt design the
+// panel belongs to ("" for the workspace's base panels); TV blocks belong only in "tv".
+func checkPanel(where string, raw json.RawMessage, known map[string]bool, g *nextGuideFile, device string) []string {
 	var probs []string
 	var p struct {
 		Title string `json:"title"`
@@ -484,12 +503,14 @@ func checkPanel(where string, raw json.RawMessage, known map[string]bool, g *nex
 				probs = append(probs, fmt.Sprintf("%s: element %q's child %q isn't in elements", where, key, c))
 			}
 		}
+		probs = append(probs, checkSlots(where, key, el, p.Spec.Elements, g)...)
 	}
-	return append(probs, checkSplitViews(where, p.Spec.Elements)...)
+	// The groups' structure checks (registerBlockCheck, next_validate.go).
+	return append(probs, runBlockChecks(blockScope{Where: where, Root: p.Spec.Root, Elements: p.Spec.Elements, Device: device})...)
 }
 
 // nextDevices are the screens a workspace can have its own design for ("adapt").
-var nextDevices = []string{"phone", "tablet", "desktop", "tv"}
+var nextDevices = []string{"phone", "tablet", "desktop", "tv", "terminal"}
 
 // checkAdapt checks a workspace's per-device designs: known devices, each {layout?, panels?,
 // theme?}, layouts naming panels that exist (the workspace's or the variant's own).
@@ -499,7 +520,7 @@ func checkAdapt(name string, w wsWorkspace, known map[string]bool, g *nextGuideF
 	}
 	var adapt map[string]json.RawMessage
 	if err := json.Unmarshal(w.Adapt, &adapt); err != nil {
-		return []string{name + `: "adapt" is {"phone"|"tablet"|"desktop"|"tv": {layout?, panels?, theme?}}`}
+		return []string{name + `: "adapt" is {"phone"|"tablet"|"desktop"|"tv"|"terminal": {layout?, panels?, theme?}}`}
 	}
 	var probs []string
 	devs := make([]string, 0, len(adapt))
@@ -510,7 +531,7 @@ func checkAdapt(name string, w wsWorkspace, known map[string]bool, g *nextGuideF
 	for _, d := range devs {
 		where := name + " › " + d
 		if !slices.Contains(nextDevices, d) {
-			probs = append(probs, fmt.Sprintf("%s: %q isn't a device; use phone, tablet, desktop or tv", name, d))
+			probs = append(probs, fmt.Sprintf("%s: %q isn't a device; use phone, tablet, desktop, tv or terminal", name, d))
 			continue
 		}
 		var v struct {
@@ -535,7 +556,7 @@ func checkAdapt(name string, w wsWorkspace, known map[string]bool, g *nextGuideF
 		}
 		sort.Strings(ids)
 		for _, id := range ids {
-			probs = append(probs, checkPanel(where+"/"+id, v.Panels[id], known, g)...)
+			probs = append(probs, checkPanel(where+"/"+id, v.Panels[id], known, g, d)...)
 		}
 		if len(v.Layout) > 0 && string(v.Layout) != "null" {
 			var refs []string
@@ -566,6 +587,10 @@ func mergeAgentDoc(cur wsDoc, in map[string]json.RawMessage, g *nextGuideFile) (
 		json.Unmarshal(sm, &out.Summary)
 	}
 	if raw, ok := in["workspaces"]; ok {
+		// Blocks that are presets now (Fleet, Pulse, AgentMap…) become their sources and plain blocks.
+		if g != nil {
+			raw = wsdata.ExpandWorkspacesJSON(raw, g.Legacy)
+		}
 		var ws []wsWorkspace
 		if err := json.Unmarshal(raw, &ws); err != nil {
 			return out, nil, errors.New(`"workspaces" is a list of {name, layout, panels}`)
@@ -579,7 +604,7 @@ func mergeAgentDoc(cur wsDoc, in map[string]json.RawMessage, g *nextGuideFile) (
 			ws[i].ID = ""
 			for _, c := range cur.Workspaces {
 				// Same shape (a new theme is fine): keep the id and the person's arrangement on every device.
-				if c.Name == ws[i].Name && !taken[c.ID] && jsonEqual(c.Layout, ws[i].Layout) && jsonEqual(c.Adapt, ws[i].Adapt) && reflect.DeepEqual(normPanels(c.Panels), normPanels(ws[i].Panels)) {
+				if c.Name == ws[i].Name && !taken[c.ID] && jsonEqual(c.Layout, ws[i].Layout) && jsonEqual(c.Adapt, ws[i].Adapt) && jsonEqual(c.Routes, ws[i].Routes) && jsonEqual(c.Overlays, ws[i].Overlays) && reflect.DeepEqual(normPanels(c.Panels), normPanels(ws[i].Panels)) {
 					ws[i].ID = c.ID
 					taken[c.ID] = true
 					for k, l := range cur.Layouts {
@@ -775,6 +800,13 @@ func (s *server) handleWorkspaceGuest(w http.ResponseWriter, r *http.Request) {
 			io.WriteString(w, g.Guide)
 		case q.Get("history") != "":
 			writeJSONResp(w, 200, st.history())
+		case q.Get("design") != "":
+			c, ok := s.designStore().get(q.Get("design"))
+			if !ok {
+				http.Error(w, "no such conversation", 404)
+				return
+			}
+			writeJSONResp(w, 200, c)
 		default:
 			cur, err := st.state(0)
 			if err != nil {
@@ -808,13 +840,24 @@ func (s *server) handleWorkspaceGuest(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var req struct {
-			Op    string          `json:"op"`
-			V     int             `json:"v"`
-			Label string          `json:"label"`
-			Setup json.RawMessage `json:"setup"`
+			Op     string          `json:"op"`
+			V      int             `json:"v"`
+			Label  string          `json:"label"`
+			Setup  json.RawMessage `json:"setup"`
+			DryRun bool            `json:"dryRun"`
+			Design *designReq      `json:"design"`
 		}
 		if err := json.Unmarshal(body, &req); err != nil {
 			http.Error(w, "expected JSON", 400)
+			return
+		}
+		if req.Design != nil {
+			id, err := s.startDesign(*req.Design, s.authName())
+			if err != nil {
+				http.Error(w, err.Error(), 409)
+				return
+			}
+			writeJSONResp(w, 202, map[string]any{"conversation": id})
 			return
 		}
 		if req.Op != "" {
@@ -853,8 +896,12 @@ func (s *server) handleWorkspaceGuest(w http.ResponseWriter, r *http.Request) {
 			writeJSONResp(w, 422, map[string]any{"problems": probs})
 			return
 		}
+		if req.DryRun {
+			writeJSONResp(w, 200, map[string]any{"ok": true, "dryRun": true})
+			return
+		}
 		doc, _ := json.Marshal(next)
-		e, err := st.commit(doc, "lead", cmpOr(s.personaName(), "your lead"), cmpOr(strings.TrimSpace(req.Label), "Changed the workspace"), false)
+		e, err := st.commit(doc, "lead", s.authName(), cmpOr(strings.TrimSpace(req.Label), "Changed the workspace"), false)
 		if err != nil {
 			http.Error(w, err.Error(), 400)
 			return

@@ -28,7 +28,7 @@ current directory:
 It's a separate session from the lead or manager thread in the app: it shares their identity and tools, not
 their conversation. It gets:
 
-- the authority's name (`rux authority rename`), as the session name and in the system prompt;
+- the authority's name (its host's, see [serve](serve.md#your-authoritys-name)), as the session name and in the system prompt;
 - the lead's or the manager's instructions, the same ones their threads get (built by `agentPrompt` in
   `agentprompt.go`), with the parts that only hold in a guest replaced: it runs in your directory, not a
   sandbox; it can't `rux share` or `rux ui` into a thread; and it isn't woken by `[rux]` messages, so it
@@ -36,7 +36,8 @@ their conversation. It gets:
 - the project's notes, for a manager;
 - the rux MCP tools (server name `rux`): `start_thread`, `list_threads`, `read_thread`, `send_message`,
   `interrupt_thread`, `remove_thread`, `thread_stats`, `get_project`, `update_notes` and `view_file`, scoped
-  like the thread's: the lead reaches every thread, a manager its project's workers.
+  like the thread's: the lead reaches every thread, a manager its project's workers; and `screen_look`,
+  `screen_act` and `screens`, for your open rux screens ([agents on your screen](screen-driving.md)).
 
 Workers a local session starts are ordinary threads in guests; they push branches, and only you merge. The
 agent itself runs on your machine with the CLI's normal permissions.

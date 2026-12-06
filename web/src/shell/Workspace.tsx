@@ -15,6 +15,7 @@ import { Button, Empty } from "../ds/components";
 import { toDockview } from "./layout";
 import { forDevice, type Device, type WorkspaceDef } from "./setup";
 import { PanelContext } from "./panelContext";
+import { useRoutePanels } from "./routeContext";
 import { useAreaTheme } from "./workspaceTheme";
 import { useDevice } from "../app/device";
 
@@ -22,7 +23,8 @@ import { useDevice } from "../app/device";
 function SpecPanel({ params }: IDockviewPanelProps<{ panelId: string; workspaceId: string }>) {
   const device = useDevice().device;
   const ws = useApp((s) => s.workspaces.find((w) => w.id === params.workspaceId));
-  const panels = useMemo(() => (ws ? forDevice(ws, device).panels : {}), [ws, device]);
+  const routePanels = useRoutePanels(); // a route's own layout (RouteView.tsx)
+  const panels = useMemo(() => routePanels ?? (ws ? forDevice(ws, device).panels : {}), [routePanels, ws, device]);
   const def = panels[params.panelId];
   // Popped-out windows have their own document; carry the workspace's theme variables with the panel.
   const area = useAreaTheme();
@@ -59,7 +61,8 @@ function HeaderActions({ group, containerApi }: IDockviewHeaderActionsProps) {
 function Tab({ api, params }: IDockviewPanelHeaderProps<{ panelId: string; workspaceId: string }>) {
   const device = useDevice().device;
   const ws = useApp((s) => s.workspaces.find((w) => w.id === params.workspaceId));
-  const def = ws ? forDevice(ws, device).panels[params.panelId] : undefined;
+  const routePanels = useRoutePanels();
+  const def = routePanels ? routePanels[params.panelId] : ws ? forDevice(ws, device).panels[params.panelId] : undefined;
   const root = def?.spec.elements[def.spec.root];
   const follows = root?.type === "Chat" || root?.type === "ThreadInfo";
   const selected = useStateValue<string | null>("/selection/thread");
@@ -83,13 +86,14 @@ const theme = { name: "rux", className: "dockview-theme-rux" };
 /** Where a workspace's arrangement on a device is saved: desktop keeps the plain id. */
 export const layoutKey = (wsId: string, device: Device) => (device === "desktop" ? wsId : `${wsId}@${device}`);
 
-export function Workspace({ ws: base, device, onApi }: { ws: WorkspaceDef; device: Device; onApi?: (api: DockviewApi | null) => void }) {
+export function Workspace({ ws: base, device, onApi, route }: { ws: WorkspaceDef; device: Device; onApi?: (api: DockviewApi | null) => void; route?: string }) {
   const api = useRef<DockviewApi | null>(null);
   const area = useAreaTheme();
   const gap = area?.spec.shape?.gap ?? 4;
   // The design for this screen: its layout and panels stand in for the base ones.
   const ws = useMemo(() => { const v = forDevice(base, device); return { ...base, layout: v.layout, panels: v.panels }; }, [base, device]);
-  const key = layoutKey(ws.id, device);
+  // A route's own layout saves under its pattern; its panels are the route's, so closing one leaves the document alone.
+  const key = route ? `${layoutKey(ws.id, device)}@${route}` : layoutKey(ws.id, device);
 
   const onReady = (e: DockviewReadyEvent) => {
     api.current = e.api;
@@ -112,7 +116,7 @@ export function Workspace({ ws: base, device, onApi }: { ws: WorkspaceDef; devic
     e.api.onDidLayoutChange(() => { clearTimeout(t); t = window.setTimeout(() => saveLayout(key, e.api.toJSON()), 300); });
     e.api.onDidRemovePanel((p) => {
       // A panel closed by the person goes from the workspace too (not when moving to a popout).
-      setTimeout(() => { if (!e.api.getPanel(p.id)) removePanel(ws.id, p.id, device); }, 0);
+      setTimeout(() => { if (!route && !e.api.getPanel(p.id)) removePanel(ws.id, p.id, device); }, 0);
     });
   };
 

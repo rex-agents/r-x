@@ -69,9 +69,6 @@ func TestEveryRuxCommandHasARexSpec(t *testing.T) {
 	if !strings.Contains(lua, `BIN.rux, "agent", "--list", "--json"`) || !strings.Contains(lua, `BIN.rux, "agent", tostring(id)`) {
 		t.Error("the pickers don't run rux agent")
 	}
-	if !strings.Contains(lua, `["simple"] = "boolean?"`) {
-		t.Error("rux_tui has no simple flag")
-	}
 	if strings.Count(lua, `name = name, title = title`) != 1 || strings.Count(lua, "open_action(\"rux_open") != 6 {
 		t.Error("the agent pickers are missing or doubled")
 	}

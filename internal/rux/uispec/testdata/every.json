@@ -2,7 +2,7 @@
  "elements": {
   "main": {"type": "Card", "props": {"title": "Release check", "subtitle": {"$template": "for ${/who}"}, "tone": "green"}, "children": ["tabs"]},
   "tabs": {"type": "Tabs", "props": {"tabs": ["Overview", "Data", "Charts", "Inputs", "Code"]}, "children": ["ov", "data", "charts", "inputs", "code"]},
-  "ov": {"type": "Stack", "props": {"gap": 3}, "children": ["h1", "h3", "txt", "row", "div", "grid", "al", "pr"]},
+  "ov": {"type": "Stack", "props": {"gap": 3}, "children": ["h1", "h3", "txt", "row", "div", "grid", "al", "ag", "pr", "rvq"]},
   "h1": {"type": "Heading", "props": {"text": "v1.4 is ready", "level": 1}},
   "h3": {"type": "Heading", "props": {"text": "summary", "level": 3}},
   "txt": {"type": "Text", "props": {"text": "All **checks** pass. One flaky test was retried."}},
@@ -11,7 +11,9 @@
   "b2": {"type": "Badge", "props": {"text": "1 warning", "tone": "warn"}},
   "div": {"type": "Divider"},
   "al": {"type": "AgentLink", "props": {"ref": "thread/t-fix01", "title": "the release worker", "summary": "tagged v1.4 and pushed"}},
+  "ag": {"type": "Agents", "props": {"title": "Running now", "status": "working"}},
   "pr": {"type": "PullRequest", "props": {"repo": "rex-agents/r-x", "number": 38}},
+  "rvq": {"type": "Reviews", "props": {"review": "rv-0123abcd"}},
   "grid": {"type": "Grid", "props": {"columns": 3}, "children": ["s1", "s2", "m1"]},
   "s1": {"type": "Stat", "props": {"label": "tests", "value": 412, "trend": 12, "sub": "vs last week", "tone": "green"}},
   "s2": {"type": "Stat", "props": {"label": "spend", "value": "$3.25", "trend": -0.4}},
@@ -37,8 +39,9 @@
   "ok": {"type": "Button", "props": {"label": "Ship it", "variant": "primary"}, "on": {"press": {"action": "submit"}}},
   "no": {"type": "Button", "props": {"label": "Hold", "variant": "danger"}, "on": {"press": {"action": "hold"}}},
   "hidden": {"type": "Button", "props": {"label": "never shown"}, "visible": {"$state": "/fast", "eq": false}},
-  "code": {"type": "Stack", "children": ["cd", "df", "img"]},
+  "code": {"type": "Stack", "children": ["cd", "df", "img", "push"]},
   "cd": {"type": "Code", "props": {"code": "func main() {\n\tfmt.Println(\"hi\")\n}", "language": "go", "filename": "main.go", "highlight": [2]}},
   "df": {"type": "Diff", "props": {"title": "the fix", "patch": "diff --git a/x.go b/x.go\n--- a/x.go\n+++ b/x.go\n@@ -1,2 +1,2 @@\n-old line\n+new line\n context"}},
-  "img": {"type": "Image", "props": {"src": "/api/threads/t/assets/a.png", "caption": "the new settings page"}}
+  "img": {"type": "Image", "props": {"src": "/api/threads/t/assets/a.png", "caption": "the new settings page"}},
+  "push": {"type": "Notifications"}
  }}

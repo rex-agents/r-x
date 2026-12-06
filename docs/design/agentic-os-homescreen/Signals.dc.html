@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agent signals, decisions and tokens</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#8EA2FF}a:hover{color:#B8C4FF}
+button{font:inherit;cursor:pointer}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pingAmber{0%{box-shadow:0 0 0 0 rgba(245,185,74,.6)}100%{box-shadow:0 0 0 8px rgba(245,185,74,0)}}
+.spin{animation:spin 1.6s linear infinite}
+.slowspin{animation:spin 6s linear infinite}
+.pingAmber{animation:pingAmber 1.4s ease-out infinite}
+.arc{-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1.5px));mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1.5px))}
+@media (prefers-reduced-motion: reduce){.spin,.slowspin,.pingAmber{animation:none!important}}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1100px; box-sizing: border-box; padding: 52px 64px; background: #08080A; color: #EDEDEF; font-family: 'Geist', system-ui, sans-serif; display: flex; flex-direction: column; gap: 34px">
+<header style="display: flex; flex-direction: column; gap: 10px">
+<p style="margin: 0; font-family: 'Geist Mono', monospace; font-size: 13px; color: #3EE0A0">signals</p>
+<h1 style="margin: 0; font-size: 40px; font-weight: 600; letter-spacing: -0.02em">Four levels, six statuses, one decision</h1>
+<p style="margin: 0; max-width: 900px; font-size: 16px; line-height: 1.5; color: #A1A1A9">The lead sees everything. Each project has a manager. Managers run threads in guests on branches, and a thread can race sub-agents on one task. Anything that needs you is a decision, drawn the same way in every surface.</p>
+</header>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px">
+<section style="display: flex; flex-direction: column; gap: 16px">
+<h2 style="margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: #8B8B93">Hierarchy</h2>
+<div style="display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border-radius: 16px; background: #0F0F12; border: 1px solid #222228">
+<div style="display: flex; align-items: center; gap: 12px"><span style="width: 30px; height: 30px; box-sizing: border-box; border-radius: 15px; border: 1.5px solid rgba(62,224,160,0.6); display: flex; align-items: center; justify-content: center"><span style="width: 10px; height: 10px; border-radius: 5px; background: #3EE0A0; box-shadow: 0 0 10px rgba(62,224,160,0.6)"></span></span><span style="font-weight: 600">Lead</span><span style="color: #8B8B93; font-size: 14px">filled dot · all context · terminal ◉</span></div>
+<div style="display: flex; align-items: center; gap: 12px; padding-left: 28px"><span style="width: 28px; height: 28px; box-sizing: border-box; border-radius: 8px; border: 1.5px solid rgba(62,224,160,0.6); color: #3EE0A0; font-family: 'Geist Mono', monospace; font-size: 10px; display: flex; align-items: center; justify-content: center">rx</span><span style="font-weight: 600">Manager</span><span style="color: #8B8B93; font-size: 14px">outlined tile · one per project · terminal ◆</span></div>
+<div style="display: flex; align-items: center; gap: 12px; padding-left: 56px"><span style="width: 28px; height: 28px; display: flex; align-items: center; justify-content: center"><span style="width: 10px; height: 10px; border-radius: 5px; background: #3EE0A0"></span></span><span style="font-weight: 600">Thread</span><span style="color: #8B8B93; font-size: 14px">status dot · guest · branch · model · spend · terminal ●</span></div>
+<div style="display: flex; align-items: center; gap: 12px; padding-left: 84px"><span style="width: 28px; height: 28px; display: flex; align-items: center; justify-content: center"><span style="width: 8px; height: 8px; box-sizing: border-box; border-radius: 4px; border: 1.5px solid #8B8B93"></span></span><span style="font-weight: 600">Sub-agent</span><span style="color: #8B8B93; font-size: 14px">hollow · impl-claude, impl-codex, critic · terminal ◦</span></div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 16px">
+<h2 style="margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: #8B8B93">Thread statuses</h2>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+<div style="display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px; background: #0F0F12; border: 1px solid #222228"><span class="slowspin" style="width: 16px; height: 16px; box-sizing: border-box; border-radius: 8px; border: 1.5px dashed #8B8B93"></span><span style="display: flex; flex-direction: column"><span style="font-weight: 600; font-size: 14px">Provisioning</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #8B8B93">·</span></span></div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px; background: #0F0F12; border: 1px solid #222228"><span style="position: relative; width: 16px; height: 16px; display: flex; align-items: center; justify-content: center"><span class="arc spin" style="position: absolute; inset: 0; border-radius: 8px; background: conic-gradient(from 0deg, transparent 0deg, transparent 200deg, #3EE0A0 360deg)"></span><span style="width: 6px; height: 6px; border-radius: 3px; background: #3EE0A0"></span></span><span style="display: flex; flex-direction: column"><span style="font-weight: 600; font-size: 14px">Working</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #3EE0A0">●</span></span></div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px; background: #0F0F12; border: 1px solid #222228"><span style="width: 12px; height: 12px; box-sizing: border-box; border-radius: 6px; border: 1.5px solid #8B8B93; margin: 2px"></span><span style="display: flex; flex-direction: column"><span style="font-weight: 600; font-size: 14px">Idle</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #8B8B93">○</span></span></div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px; background: rgba(245,185,74,0.06); border: 1px solid rgba(245,185,74,0.35)"><span class="pingAmber" style="width: 12px; height: 12px; border-radius: 6px; background: #F5B94A; margin: 2px"></span><span style="display: flex; flex-direction: column"><span style="font-weight: 600; font-size: 14px">Waiting for you</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #F5B94A">?</span></span></div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px; background: #0F0F12; border: 1px solid #222228"><span style="width: 16px; height: 16px; border-radius: 8px; background: rgba(255,122,122,0.16); color: #FF7A7A; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center">✕</span><span style="display: flex; flex-direction: column"><span style="font-weight: 600; font-size: 14px">Failed</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #FF7A7A">✕</span></span></div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px; background: #0F0F12; border: 1px solid #222228"><span style="width: 16px; height: 16px; border-radius: 8px; background: #1B1B1F; color: #A1A1A9; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center">✓</span><span style="display: flex; flex-direction: column"><span style="font-weight: 600; font-size: 14px">Done</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #8B8B93">✓</span></span></div>
+</div>
+<p style="margin: 0; font-size: 13px; line-height: 1.5; color: #8B8B93">Status is never color alone: a shape and a word on screens, a glyph in the terminal.</p>
+</section>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px">
+<section style="display: flex; flex-direction: column; gap: 16px">
+<h2 style="margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: #8B8B93">Decision · one treatment everywhere</h2>
+<div style="display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; border-radius: 18px; background: #0F0F12; border: 1px solid rgba(245,185,74,0.35)">
+<div style="display: flex; align-items: center; gap: 8px; font-size: 13px"><span class="pingAmber" style="width: 9px; height: 9px; border-radius: 5px; background: #F5B94A"></span><span style="font-weight: 600">Decision</span><span style="color: #8B8B93">· rox-macos manager · 3d</span></div>
+<p style="margin: 0; font-size: 18px; font-weight: 600; line-height: 1.35">Trust the new signing certificate for auto-update?</p>
+<div style="display: flex; gap: 8px; flex-wrap: wrap">
+<button style="display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px 0 8px; border-radius: 20px; border: 0; background: #EDEDEF; color: #0B0B10; font-size: 14px; font-weight: 600"><span style="width: 24px; height: 24px; border-radius: 12px; background: #0B0B10; color: #EDEDEF; font-family: 'Geist Mono', monospace; font-size: 12px; display: flex; align-items: center; justify-content: center">1</span>Trust and ship build 412</button>
+<button style="display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px 0 8px; border-radius: 20px; border: 1px solid #2C2C33; background: transparent; color: #EDEDEF; font-size: 14px"><span style="width: 24px; height: 24px; border-radius: 12px; background: #1B1B1F; font-family: 'Geist Mono', monospace; font-size: 12px; display: flex; align-items: center; justify-content: center">2</span>Show the diff</button>
+<button style="display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px 0 8px; border-radius: 20px; border: 1px solid #2C2C33; background: transparent; color: #A1A1A9; font-size: 14px"><span style="width: 24px; height: 24px; border-radius: 12px; background: #1B1B1F; font-family: 'Geist Mono', monospace; font-size: 12px; display: flex; align-items: center; justify-content: center">0</span>Not now</button>
+</div>
+<span style="font-size: 12px; color: #8B8B93">Options can open a PR. Nothing ever merges from a decision.</span>
+</div>
+<div style="padding: 12px 16px; border-radius: 12px; background: #0B0C0F; border: 1px solid #222228; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 19px; white-space: pre; color: #D7DAE0"><span style="color: #F5B94A">?</span> <span style="font-weight: 600">Decision</span> <span style="color: #7E838E">· rox-macos manager · 3d</span>
+Trust the new signing certificate for auto-update?
+  <span style="background: #1F2633; font-weight: 600"> 1 </span> trust and ship   <span style="font-weight: 600"> 2 </span> diff   <span style="font-weight: 600"> 0 </span> not now</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 16px">
+<h2 style="margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: #8B8B93">Proposed tokens · from this canvas</h2>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<sc-for list="{{tokens}}" as="t" hint-placeholder-count="8">
+<div style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: #0F0F12; border: 1px solid #222228">
+<span style="width: 34px; height: 34px; flex-shrink: 0; border-radius: 9px; background: {{t.swatch}}; border: 1px solid #2C2C33"></span>
+<span style="display: flex; flex-direction: column; min-width: 0">
+<span style="font-family: 'Geist Mono', monospace; font-size: 13px; color: #EDEDEF">{{t.name}}</span>
+<span style="font-size: 12px; color: #8B8B93; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{t.use}}</span>
+</span>
+</div>
+</sc-for>
+</div>
+<p style="margin: 0; font-size: 13px; line-height: 1.5; color: #8B8B93">The agent hue is its own role, separate from --accent (which stays yours). Waiting cards may carry a --needs border: the one place a colored border is allowed, because a decision should never be missed.</p>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      tokens: [
+        { name: '--agent', use: 'lead, managers, threads · contrast-checked', swatch: '#3EE0A0' },
+        { name: '--agent-soft', use: 'agent highlights, suggestions, edits', swatch: 'rgba(62,224,160,0.16)' },
+        { name: '--agent-glow', use: 'the lead dot’s light · off with reduce motion', swatch: 'radial-gradient(circle, #3EE0A0 0, rgba(62,224,160,0.2) 60%, #0F0F12 100%)' },
+        { name: '--needs', use: 'decisions and waiting threads', swatch: '#F5B94A' },
+        { name: '--needs-border', use: 'the only colored border', swatch: 'rgba(245,185,74,0.35)' },
+        { name: '--material-leak', use: 'hot-corner light · flat fallback', swatch: 'radial-gradient(circle at 100% 100%, rgba(245,185,74,0.6) 0, rgba(62,224,160,0.4) 30%, #0F0F12 75%)' },
+        { name: '--backdrop-orbit', use: 'void rings and grid · scene backdrop', swatch: 'repeating-radial-gradient(circle, #0F0F12 0 6px, #26262B 6px 7px)' },
+        { name: '--you', use: 'your cursor, bubbles and avatar', swatch: '#8EA2FF' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

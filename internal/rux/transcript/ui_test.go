@@ -38,7 +38,7 @@ func TestUIDrawsEveryComponent(t *testing.T) {
 		}
 		for _, want := range []string{"Release check", "for Joel", "▤ Overview", "v1.4 is ready", "412", "▲ 12", "82%", "branch", "suite", "1m02s",
 			"deploy staging", "build", "runs", "api", "build ─▶", "on green", "(•) Thorough", "[x] api", "prod", "anything to add?", "[ on  ]",
-			"Ship it", "Hold", "main.go", "+new line", "the new settings page", "the release worker", "tagged v1.4"} {
+			"Ship it", "Hold", "main.go", "+new line", "the new settings page", "the release worker", "tagged v1.4", "◉ Notifications", "open rux on your phone", "Review queue", "rv-0123abcd"} {
 			if !strings.Contains(plain, want) {
 				t.Errorf("lacks %q", want)
 			}

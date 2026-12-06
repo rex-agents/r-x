@@ -1,24 +1,44 @@
 // The app shell: applies the theme, shows setup on first run, then the workspaces: tiling on
 // wide screens, a tab bar of the same panels on phones. ⌘K opens the command bar everywhere.
+//
+// A workspace's "chrome" (setup.ts) says whether the app's top bar sits above it ("app", the
+// default) or the workspace fills the screen with its own header, rail and status bar ("none",
+// as on the homescreen canvas, where only the lead is global). Without the bar you still get
+// everywhere: ⌘K (workspaces, the void, undo), the hot corner (the void, versions, undo), a Rail
+// with source "workspaces", ⌃⌥← / ⌃⌥→ for the previous / next workspace, ⌘⇧H for the void, and a
+// second skip link that opens the palette.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DockviewApi } from "dockview-react";
-import { ActionProvider, Renderer, StateProvider, VisibilityProvider } from "@json-render/react";
+import { JSONUIProvider, Renderer } from "@json-render/react";
 import { applyTheme, DEVICE_THEME, mergeTheme, resolveTheme } from "../ds/theme";
+import { useRootSizeClass } from "../ds/sizeClass";
 import { Button, Spinner } from "../ds/components";
 import { Icon } from "../ds/icons";
 import { registry, handlers } from "../render/registry";
 import { setShellHandlers } from "../render/actions";
 import { CommandBar } from "../shell/CommandBar";
-import { Onboarding } from "../shell/Onboarding";
-import { forDevice, layoutPanels, type Device } from "../shell/setup";
+import { LeadCorner } from "../shell/LeadCorner";
+import { Home } from "../shell/Home";
+import { showHome, useHome } from "../shell/homeState";
+import { barePanel, forDevice, layoutPanels, tvFullScreenPanel, type Device, type WorkspaceDef } from "../shell/setup";
+import { TvFullScreenContext } from "../blocks/tv";
 import { layoutKey, openBlockIn, Workspace } from "../shell/Workspace";
 import { ThemedArea } from "../shell/workspaceTheme";
+import { RouteView, usesRoutes } from "../shell/RouteView";
+import { onActiveWorkspace, startRouter } from "../shell/router";
 import { getDevice, previewDevice, useDevice } from "./device";
 import { PanelContext } from "../shell/panelContext";
-import { dismissRun, runAgent, useAgentRun } from "./agentRun";
-import { startLiveSampler, useThreads } from "./api";
+import { dismissRun, newConversation, runAgent, useAgentRun } from "./agentRun";
+import { startLiveSampler } from "./api";
+import { startDrive } from "./drive";
+import { AgentCursors } from "../shell/AgentCursors";
+import { runSources } from "../data/runtime";
+import { makeFunctions } from "../data/eval";
 import { authorName, commit, getApp, redo, setApp, startWorkspaceSync, uiState, undo, useApp } from "./store";
+
+/** The $computed functions (src/data/eval.ts), the terminal's twins in internal/rux/wsdata. */
+const FUNCTIONS = makeFunctions();
 
 function useMedia(q: string) {
   const [m, setM] = useState(() => matchMedia(q).matches);
@@ -30,7 +50,9 @@ function useMedia(q: string) {
 function useThemeEffect(device: Device) {
   const theme = useApp((s) => s.theme);
   const more = useMedia("(prefers-contrast: more)");
-  useEffect(() => { applyTheme(resolveTheme(mergeTheme(theme, DEVICE_THEME[device]), { moreContrast: more })); }, [theme, more, device]);
+  const prefersDark = useMedia("(prefers-color-scheme: dark)");
+  useRootSizeClass();
+  useEffect(() => { applyTheme(resolveTheme(mergeTheme(theme, DEVICE_THEME[device]), { moreContrast: more, prefersDark })); }, [theme, more, device, prefersDark]);
 }
 
 function RunToast() {
@@ -45,11 +67,13 @@ function RunToast() {
         <strong>{busy ? (run.status === "repairing" ? "Fixing the agent's answer…" : "Composing your interface…") : run.status === "error" ? "The agent couldn't do that"
           : run.scope === "bar" ? "Top bar updated" : run.scope === "workspace" ? `${activeName ?? "Workspace"} updated` : "Interface updated"}</strong>
         <span>{busy ? run.prompt : run.status === "error" ? run.error : run.summary}</span>
+        {!busy && run.turns > 1 && <span className="toast-meta">{run.turns} requests in this conversation: the next one follows on.</span>}
         {run.status === "done" && run.problems.length > 0 && <details><summary>{run.problems.length} thing(s) fixed up</summary><ul>{run.problems.map((p, i) => <li key={i}>{p}</li>)}</ul></details>}
       </div>
       {!busy && (<>
         {run.status === "done" && <Button size="sm" variant="ghost" icon="undo" onPress={() => { undo(); dismissRun(); }}>Undo</Button>}
         {run.status === "error" && run.prompt && <Button size="sm" onPress={() => runAgent(run.prompt!, { scope: run.choice })}>Retry</Button>}
+        {run.conversation && <Button size="sm" variant="ghost" icon="plus" onPress={newConversation}>New conversation</Button>}
         <Button size="sm" variant="ghost" icon="close" label="Dismiss" onPress={dismissRun} />
       </>)}
     </div>
@@ -76,33 +100,6 @@ function ChangeNotice() {
       <Button size="sm" variant="ghost" icon="undo" onPress={() => { undo(); setApp({ notice: undefined }); }}>Undo</Button>
       <Button size="sm" variant="ghost" icon="close" label="Dismiss" onPress={() => setApp({ notice: undefined })} />
     </div>
-  );
-}
-
-/** Undo and redo for the whole workspace, plus the timeline. */
-function HistoryButtons({ onHistory }: { onHistory: () => void }) {
-  const sync = useApp((s) => s.sync);
-  return (
-    <div className="hist-buttons" role="group" aria-label="Workspace history">
-      <Button size="sm" variant="ghost" icon="undo" label="Undo workspace change (⌘Z)" isDisabled={!sync.canUndo} onPress={() => undo()} />
-      <Button size="sm" variant="ghost" icon="redo" label="Redo (⇧⌘Z)" isDisabled={!sync.canRedo} onPress={() => redo()} />
-      <Button size="sm" variant="ghost" icon="history" label={sync.online ? "Workspace history" : "Workspace history (offline: changes stay in this browser)"} onPress={onHistory} />
-      {!sync.online && <span className="sync-dot" aria-hidden="true" title="offline" />}
-    </div>
-  );
-}
-
-/** How many agents are working right now, breathing while they do. Opens the agent map. */
-function LiveChip({ onPress }: { onPress: () => void }) {
-  const { data } = useThreads();
-  const working = (data ?? []).filter((t) => !t.archived && (t.status === "running" || t.status === "working")).length;
-  const waiting = (data ?? []).filter((t) => !t.archived && t.status === "idle" && t.connected).length;
-  return (
-    <button type="button" className="live-chip" data-on={working > 0 || undefined} onClick={onPress}
-      aria-label={`${working} agents working, ${waiting} waiting for you. Open the agent map.`}>
-      <span className="live-orb" aria-hidden="true" />
-      <span aria-hidden="true"><b>{working}</b> working{waiting ? <> · <b>{waiting}</b> waiting</> : null}</span>
-    </button>
   );
 }
 
@@ -141,7 +138,45 @@ function MobileWorkspace() {
   );
 }
 
-const DEVICE_NAMES: Record<Device, string> = { phone: "phone", tablet: "tablet", desktop: "desktop", tv: "TV" };
+/** TVs: a TV design that is one TVScreen fills the screen, with no top bar, tabs or panel headers (tvOS HIG). ⌘K still works. */
+function TvFullScreen({ panelId }: { panelId: string }) {
+  const base = useApp((s) => s.workspaces.find((w) => w.id === s.active) ?? s.workspaces[0]);
+  const def = base ? forDevice(base, "tv").panels[panelId] : undefined;
+  if (!base || !def) return null;
+  return (
+    <div className="app tv-app">
+      <ThemedArea ws={base} device="tv" className="tv-main" id="main" aria-label={base.name}>
+        <TvFullScreenContext.Provider value={true}>
+          <PanelContext.Provider value={{ workspaceId: base.id, panelId }}><Renderer key={base.id + panelId} spec={def.spec} registry={registry} /></PanelContext.Provider>
+        </TvFullScreenContext.Provider>
+      </ThemedArea>
+    </div>
+  );
+}
+
+/** A workspace with chrome "none" and one panel: that panel is the whole screen, with no tab strip. */
+function BareWorkspace({ ws, panelId, device }: { ws: WorkspaceDef; panelId: string; device: Device }) {
+  const def = forDevice(ws, device).panels[panelId];
+  if (!def) return null;
+  return (
+    <ThemedArea ws={ws} device={device} className="ws-main ws-bare" id="main" aria-label={ws.name}>
+      <div className="panel-body">
+        <PanelContext.Provider value={{ workspaceId: ws.id, panelId }}><Renderer key={ws.id + panelId} spec={def.spec} registry={registry} /></PanelContext.Provider>
+      </div>
+    </ThemedArea>
+  );
+}
+
+/** The previous (-1) or next (+1) workspace, wrapping. */
+function stepWorkspace(d: 1 | -1) {
+  const { workspaces: ws, active } = getApp();
+  if (ws.length < 2) return;
+  const i = Math.max(0, ws.findIndex((w) => w.id === active));
+  setApp({ active: ws[(i + d + ws.length) % ws.length].id });
+  showHome(false);
+}
+
+const DEVICE_NAMES: Record<Device, string> = { phone: "phone", tablet: "tablet", desktop: "desktop", tv: "TV", terminal: "terminal" };
 
 /** While previewing another device, say so, with a way back. */
 function PreviewChip() {
@@ -159,26 +194,45 @@ export function App() {
   useThemeEffect(device);
   useEffect(startLiveSampler, []);
   useEffect(startWorkspaceSync, []);
+  useEffect(startRouter, []);
+  useEffect(startDrive, []); // agents can use this screen (app/drive.ts)
   const docRev = useApp((s) => s.docRev);
   const onboarded = useApp((s) => s.onboarded && s.workspaces.length > 0);
   const workspaces = useApp((s) => s.workspaces);
   const active = useApp((s) => s.workspaces.find((w) => w.id === s.active) ?? s.workspaces[0]);
   const [cmd, setCmd] = useState(false);
   const [setup, setSetup] = useState(false);
+  const home = useHome();
   const narrow = device === "phone";
+  const tvPanel = device === "tv" && active ? tvFullScreenPanel(active) : null;
+  const barePid = active && !usesRoutes(active) ? barePanel(active, device) : null;
   const dock = useRef<DockviewApi | null>(null);
   const actionHandlers = useMemo(() => handlers(() => undefined, () => uiState.getSnapshot()), []);
+  // The workspace on screen keeps its data sources live at /data/<name> (src/data/runtime.ts); the void runs none.
+  const sourcesKey = JSON.stringify(active?.sources ?? null);
+  useEffect(() => (home || !active?.sources ? undefined : runSources(active.sources)), [active?.id, sourcesKey, home]);
+  useEffect(() => onActiveWorkspace(), [active?.id, workspaces]); // the address bar follows (shell/router.ts)
 
   const openBlock = useCallback((block: string, title?: string, props?: Record<string, unknown>) => {
     const ws = getApp().workspaces.find((w) => w.id === getApp().active) ?? getApp().workspaces[0];
     if (ws) openBlockIn(ws, block, title, props, getDevice().device);
+    showHome(false);
   }, []);
+  // Switching workspace from elsewhere (⌘K, your lead) leaves home; a whole new set of workspaces doesn't.
+  const prevActive = useRef(active?.id);
+  useEffect(() => {
+    const prev = prevActive.current;
+    prevActive.current = active?.id;
+    if (prev && active?.id && prev !== active.id && getApp().workspaces.some((w) => w.id === prev)) showHome(false);
+  }, [active?.id]);
   useEffect(() => setShellHandlers({ openBlock, askAgent: (p) => runAgent(p) }), [openBlock]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
       if (mod && k === "k") { e.preventDefault(); setCmd((o) => !o); return; }
+      // ⌃⌥← / ⌃⌥→: the previous / next workspace (the way round when a workspace draws no tabs).
+      if (e.ctrlKey && e.altKey && !e.metaKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); stepWorkspace(e.key === "ArrowLeft" ? -1 : 1); return; }
       // ⌘Z / ⇧⌘Z undo the workspace, unless you're typing (text fields, the editor, the terminal own it).
       if (mod && (k === "z" || k === "y")) {
         const el = e.target as HTMLElement | null;
@@ -209,47 +263,40 @@ export function App() {
   const onApi = useCallback((a: DockviewApi | null) => { dock.current = a; }, []);
 
   return (
-    <StateProvider store={uiState}>
-      <VisibilityProvider>
-        <ActionProvider handlers={actionHandlers}>
-          <a className="skip-link" href="#main">Skip to content</a>
-          {!onboarded || setup ? (
-            <Onboarding onDone={() => setSetup(false)} />
-          ) : (
-            <div className="app">
-              <header className="topbar">
-                <span className="logo" aria-hidden="true">rux</span>
-                <nav className="ws-tabs" aria-label="Workspaces">
-                  {narrow ? (
-                    <select className="ds-input ws-select" aria-label="Workspace" value={active?.id} onChange={(e) => setApp({ active: e.target.value })}>
-                      {workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-                    </select>
-                  ) : workspaces.map((w) => (
-                    <button key={w.id} type="button" className="ws-tab" aria-current={w.id === active?.id ? "page" : undefined} onClick={() => setApp({ active: w.id })}>{w.name}</button>
-                  ))}
-                </nav>
-                <PreviewChip />
-                <LiveChip onPress={() => openBlock("AgentMap", "Agent map")} />
-                <button type="button" className="ask" onClick={() => setCmd(true)} aria-keyshortcuts="Meta+K Control+K">
-                  <Icon name="sparkle" width={16} height={16} /><span>{narrow ? "Ask or search" : "Ask the agent or search…"}</span>{!narrow && <kbd className="ds-kbd">⌘K</kbd>}
-                </button>
-                {!narrow && <HistoryButtons onHistory={() => openBlock("WorkspaceHistory", "History")} />}
-                <Button size="sm" variant="ghost" icon="crown" label="Talk to your lead" onPress={() => openBlock("LeadChat", "Lead")} />
-                <Button size="sm" variant="ghost" icon="palette" label="Theme" onPress={() => openBlock("ThemeStudio", "Theme")} />
-                <Button size="sm" variant="ghost" icon="plus" label="Add a block" onPress={() => setCmd(true)} />
-              </header>
-              {narrow ? <MobileWorkspace /> : active && (
-                <ThemedArea ws={active} device={device} className="ws-main" id="main" aria-label={active.name}>
-                  <Workspace key={active.id + ":" + wsKey + ":" + docRev + ":" + device} ws={active} device={device} onApi={onApi} />
-                </ThemedArea>
-              )}
-            </div>
+    // JSONUIProvider: state, visibility, actions, and the $computed functions data views format with.
+    <JSONUIProvider registry={registry} store={uiState} handlers={actionHandlers} functions={FUNCTIONS}>
+      <a className="skip-link" href="#main">Skip to content</a>
+      {onboarded && !home && (
+        // There's no app top bar (every workspace fills the screen and draws its own header): the
+        // second skip link is the way to every workspace, the void and undo.
+        <button type="button" className="skip-link" onClick={() => setCmd(true)} aria-keyshortcuts="Meta+K Control+K">Workspaces and commands (⌘K)</button>
+      )}
+      {!onboarded || setup || home ? (
+        // The void: home, and the first run (or starting over), where what you type designs a workspace.
+        <Home onNewWorkspace={() => setCmd(true)}
+          design={!onboarded || setup} onDesigned={() => { setSetup(false); showHome(false); }} />
+      ) : tvPanel ? (
+        <TvFullScreen panelId={tvPanel} />
+      ) : (
+        <div className="app" data-chrome="none">
+          <PreviewChip />
+          {active && usesRoutes(active) ? (
+            <RouteView key={active.id} ws={active} device={device} layoutRev={`${wsKey}:${docRev}`} onApi={onApi} />
+          ) : active && barePid ? (
+            <BareWorkspace key={active.id + ":" + docRev + ":" + device} ws={active} panelId={barePid} device={device} />
+          ) : narrow ? <MobileWorkspace /> : active && (
+            <ThemedArea ws={active} device={device} className="ws-main" id="main" aria-label={active.name}>
+              <Workspace key={active.id + ":" + wsKey + ":" + docRev + ":" + device} ws={active} device={device} onApi={onApi} />
+            </ThemedArea>
           )}
-          <CommandBar open={cmd} onOpenChange={setCmd} onOpenBlock={(b) => openBlock(b)} onResetLayout={resetLayout} onSetup={() => setSetup(true)} />
-          <RunToast />
-          <ChangeNotice />
-        </ActionProvider>
-      </VisibilityProvider>
-    </StateProvider>
+        </div>
+      )}
+      <CommandBar open={cmd} onOpenChange={setCmd} onOpenBlock={(b) => openBlock(b)} onResetLayout={resetLayout} onSetup={() => { setSetup(true); showHome(true); }} />
+      {/* The system layer: only the lead is global, over every workspace. */}
+      {onboarded && <LeadCorner onPalette={() => setCmd(true)} onHome={() => showHome(true)} />}
+      <RunToast />
+      <ChangeNotice />
+      <AgentCursors />
+    </JSONUIProvider>
   );
 }

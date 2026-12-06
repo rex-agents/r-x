@@ -1,15 +1,15 @@
 package rux
 
-// The installable web app (docs/rux/notifications.md): the manifest, in the theme's colors; the
-// service worker, stamped with the app shell's version so a new build takes over; and the
-// home-screen icons, drawn from the authority's mascot (the T-rex until there's one).
+// The installable web app (docs/rux/notifications.md): the manifest, in the theme's colors, which
+// opens the /next app; its service worker (web/public/sw.js in the repo, built into web/next),
+// stamped with the app shell's version so a new build takes over; and the home-screen icons:
+// the rux prompt (icon.svg) in the theme's accent on its background.
 
 import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"html"
 	"image"
 	"image/color"
 	"image/png"
@@ -19,8 +19,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-
-	"github.com/rex-agents/r-x/internal/rux/authapi"
 )
 
 // defaultBG is the default theme's background, which the page's theme-color meta also uses.
@@ -52,35 +50,21 @@ func (s *server) themeColors() (bg, accent string) {
 	return cmpOr(r["bg"], defaultBG), cmpOr(r["accent"], "#f0965f")
 }
 
-func (s *server) withAppName(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/" {
-			next.ServeHTTP(w, r)
-			return
-		}
-		page, _ := webFS.ReadFile("web/index.html")
-		name := html.EscapeString(s.authName())
-		page = bytes.Replace(page, []byte("<title>Work</title>"), []byte("<title>"+name+"</title>"), 1)
-		page = bytes.Replace(page, []byte(`name="apple-mobile-web-app-title" content="Work"`), []byte(`name="apple-mobile-web-app-title" content="`+name+`"`), 1)
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-cache")
-		w.Write(page)
-	})
-}
-
 func (s *server) handleManifest(w http.ResponseWriter, r *http.Request) {
 	bg, _ := s.themeColors()
 	name := s.authName()
+	// The id stays "/" (what start_url "./" made it before /next), so an installed app is the
+	// same app, only opening /next now.
 	m := map[string]any{
-		"id": "./", "name": name, "short_name": name,
+		"id": "/", "name": name, "short_name": name,
 		"description": "Your authority's agents: the lead, projects and threads, from your phone.",
-		"start_url":   "./", "scope": "./", "display": "standalone", "orientation": "any",
+		"start_url":   pushAppURL, "scope": pushAppURL, "display": "standalone", "orientation": "any",
 		"background_color": bg, "theme_color": bg,
 		"icons": []map[string]string{
-			{"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
-			{"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
-			{"src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
-			{"src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"},
+			{"src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+			{"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+			{"src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+			{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"},
 		},
 	}
 	w.Header().Set("Content-Type", "application/manifest+json")
@@ -89,15 +73,15 @@ func (s *server) handleManifest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleServiceWorker(w http.ResponseWriter, r *http.Request) {
-	b, err := webFS.ReadFile("web/sw.js")
+	b, err := webFS.ReadFile("web/next/sw.js")
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
 	b = bytes.ReplaceAll(b, []byte("__RUX_SHELL_VERSION__"), []byte(shellVersion()))
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache") // the browser checks for a new worker on every load
-	w.Header().Set("Service-Worker-Allowed", "/")
+	w.Header().Set("Cache-Control", "no-cache")   // the browser checks for a new worker on every load
+	w.Header().Set("Service-Worker-Allowed", "/") // one registration at "/": /next and what it links to
 	w.Write(b)
 }
 
@@ -111,7 +95,7 @@ var iconFiles = map[string]struct {
 }
 
 type iconKey struct {
-	file, mascot, bg string
+	file, bg, accent string
 }
 
 var iconCache sync.Map // iconKey → []byte
@@ -126,17 +110,12 @@ func (s *server) handleIcon(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	m := loadMascot(s.dataDir)
-	if m == nil {
-		m = &authapi.Mascot{Mask: trexMask, Colors: defaultMascotColors}
-	}
-	bg, _ := s.themeColors()
-	mk, _ := json.Marshal(m)
-	key := iconKey{file, string(mk), bg}
+	bg, accent := s.themeColors()
+	key := iconKey{file, bg, accent}
 	b, ok := iconCache.Load(key)
 	if !ok {
 		var buf bytes.Buffer
-		png.Encode(&buf, renderIcon(spec.size, spec.maskable, m, bg))
+		png.Encode(&buf, renderIcon(spec.size, spec.maskable, bg, accent))
 		b, _ = iconCache.LoadOrStore(key, buf.Bytes())
 	}
 	w.Header().Set("Content-Type", "image/png")
@@ -153,123 +132,53 @@ func parseHex(c string) color.NRGBA {
 	return color.NRGBA{uint8(v >> 16), uint8(v >> 8), uint8(v), 255}
 }
 
-// renderIcon draws the mascot's dots, as the web app's mascotCanvas does (light from the top
-// left, the three colours as a diagonal gradient), centred on the theme's background. A
-// maskable icon keeps the art inside the middle 60%, the safe zone launchers crop to.
-func renderIcon(size int, maskable bool, m *authapi.Mascot, bgHex string) *image.NRGBA {
+// renderIcon draws icon.svg's prompt, a ">" and a "_", in the accent on a square of the theme's
+// background (opaque and full-bleed: launchers round the corners themselves). It works in
+// icon.svg's 512 units. A maskable icon draws it smaller, inside the middle of the square that
+// launchers keep whatever shape they crop to.
+func renderIcon(size int, maskable bool, bgHex, accentHex string) *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, size, size))
-	bg := parseHex(bgHex)
-	for i := 0; i < len(img.Pix); i += 4 {
-		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = bg.R, bg.G, bg.B, 255
-	}
-	mask := m.Mask
-	W, H := 0, len(mask)
-	for _, row := range mask {
-		W = max(W, len(row))
-	}
-	// The drawn part: the bounding box of the dots.
-	x0, y0, x1, y1 := W, H, -1, -1
-	for y, row := range mask {
-		for x := 0; x < len(row); x++ {
-			if row[x] == '#' {
-				x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
-			}
-		}
-	}
-	if x1 < 0 {
-		return img
-	}
-	cols, rows := float64(x1-x0+1), float64(y1-y0+1)
-	box := float64(size) * 0.78
+	bg, fg := parseHex(bgHex), parseHex(accentHex)
+	scale := 1.0
 	if maskable {
-		box = float64(size) * 0.58
+		scale = 0.8
 	}
-	cw := math.Min(box/cols, box/(rows*2)) // a cell is twice as tall as it's wide
-	ch := cw * 2
-	ox := (float64(size) - cols*cw) / 2
-	oy := (float64(size) - rows*ch) / 2
-	stops := [3]color.NRGBA{}
-	for i := range stops {
-		c := defaultMascotColors[i]
-		if len(m.Colors) == 3 {
-			c = m.Colors[i]
+	// icon.svg's chevron, stroked (40 wide, square caps, a mitred tip) as a polygon, and the
+	// underscore.
+	chevron := [][2]float64{{111.8, 171.6}, {206, 256}, {111.8, 340.4}, {138.4, 370.2}, {266, 256}, {138.4, 141.8}}
+	inside := func(x, y float64) bool {
+		if x >= 272 && x <= 376 && y >= 312 && y <= 352 {
+			return true
 		}
-		stops[i] = parseHex(c)
-	}
-	mix := func(a, b color.NRGBA, t float64) [3]float64 {
-		return [3]float64{float64(a.R) + (float64(b.R)-float64(a.R))*t, float64(a.G) + (float64(b.G)-float64(a.G))*t, float64(a.B) + (float64(b.B)-float64(a.B))*t}
-	}
-	for y, row := range mask {
-		for x := 0; x < len(row); x++ {
-			if row[x] != '#' {
-				continue
+		in := false
+		for i, j := 0, len(chevron)-1; i < len(chevron); j, i = i, i+1 {
+			a, b := chevron[i], chevron[j]
+			if (a[1] > y) != (b[1] > y) && x < (b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0] {
+				in = !in
 			}
-			fx, fy := float64(x)/float64(W), float64(y)/float64(H)
-			light := 1 - (0.65*fx + 0.55*fy)
-			lvl := max(1, min(4, int(math.Floor(light*5.2))))
-			t := math.Max(0, math.Min(1, 0.55*fx+0.45*fy))
-			var c [3]float64
-			if t < 0.5 {
-				c = mix(stops[0], stops[1], t*2)
-			} else {
-				c = mix(stops[1], stops[2], (t-0.5)*2)
-			}
-			// A solid block per cell, so the silhouette reads at 48px; the page's light falloff
-			// darkens the far cells a little.
-			shade := 0.78 + 0.22*float64(lvl)/4
-			c = [3]float64{c[0] * shade, c[1] * shade, c[2] * shade}
-			cx := ox + (float64(x-x0)+0.5)*cw
-			cy := oy + (float64(y-y0)+0.5)*ch
-			block(img, cx, cy, cw*0.5+0.4, ch*0.5+0.4, c) // a hair of overlap: no seams
 		}
+		return in
 	}
-	return img
-}
-
-// block blends an antialiased rectangle (4×4 samples a pixel), half-width hw and half-height
-// hh around (cx, cy), onto img.
-func block(img *image.NRGBA, cx, cy, hw, hh float64, c [3]float64) {
-	b := img.Bounds()
-	for py := max(b.Min.Y, int(cy-hh-1)); py <= min(b.Max.Y-1, int(cy+hh+1)); py++ {
-		for px := max(b.Min.X, int(cx-hw-1)); px <= min(b.Max.X-1, int(cx+hw+1)); px++ {
-			n := 0
-			for sy := 0; sy < 4; sy++ {
-				for sx := 0; sx < 4; sx++ {
-					dx, dy := float64(px)+(float64(sx)+0.5)/4-cx, float64(py)+(float64(sy)+0.5)/4-cy
-					if math.Abs(dx) <= hw && math.Abs(dy) <= hh {
-						n++
+	const n = 4 // samples a side, per pixel
+	for py := 0; py < size; py++ {
+		for px := 0; px < size; px++ {
+			hit := 0
+			for sy := 0; sy < n; sy++ {
+				for sx := 0; sx < n; sx++ {
+					x := (float64(px) + (float64(sx)+0.5)/n) * 512 / float64(size)
+					y := (float64(py) + (float64(sy)+0.5)/n) * 512 / float64(size)
+					if inside(256+(x-256)/scale, 256+(y-256)/scale) {
+						hit++
 					}
 				}
 			}
-			if n == 0 {
-				continue
-			}
-			a := float64(n) / 16
+			a := float64(hit) / (n * n)
 			i := img.PixOffset(px, py)
-			for k := 0; k < 3; k++ {
-				img.Pix[i+k] = uint8(math.Round(float64(img.Pix[i+k])*(1-a) + c[k]*a))
-			}
+			img.Pix[i] = uint8(math.Round(float64(bg.R)*(1-a) + float64(fg.R)*a))
+			img.Pix[i+1] = uint8(math.Round(float64(bg.G)*(1-a) + float64(fg.G)*a))
+			img.Pix[i+2] = uint8(math.Round(float64(bg.B)*(1-a) + float64(fg.B)*a))
+			img.Pix[i+3] = 255
 		}
 	}
-}
-
-// handleNextManifest makes the next-generation app (/next/) installable as an app of its own,
-// beside the classic one: its own id and scope, the same mascot icons.
-func (s *server) handleNextManifest(w http.ResponseWriter, r *http.Request) {
-	const bg = "#0e1116" // the Midnight theme's background; the page sets theme-color live
-	name := s.authName()
-	m := map[string]any{
-		"id": "/next/", "name": name, "short_name": name,
-		"description": "Your agents, your workspace: threads, the lead, an IDE and a terminal.",
-		"start_url":   "/next/", "scope": "/next/", "display": "standalone", "orientation": "any",
-		"background_color": bg, "theme_color": bg,
-		"icons": []map[string]string{
-			{"src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
-			{"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
-			{"src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
-		},
-	}
-	w.Header().Set("Content-Type", "application/manifest+json")
-	w.Header().Set("Cache-Control", "no-cache")
-	json.NewEncoder(w).Encode(m)
+	return img
 }

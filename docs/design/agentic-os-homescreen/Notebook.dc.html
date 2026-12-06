@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Notebook workspace</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#7AB8FF}a:hover{color:#A6CFFF}
+button{font:inherit;cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes glow{0%,100%{opacity:.8}50%{opacity:1}}
+@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+.spin{animation:spin 1.6s linear infinite}
+.glow{animation:glow 3.6s ease-in-out infinite}
+.blink{animation:blink 1.05s steps(1) infinite}
+.arc{-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1.5px));mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1.5px))}
+@media (prefers-reduced-motion: reduce){.spin,.glow,.blink{animation:none!important}}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column">
+<dc-import name="Lead" mode="corner" here="Notebook" here-glyph="NB" hint-size="0px,0px"></dc-import>
+<div style="flex: 1 0 auto; background: {{k.bg}}; color: {{k.fg}}; font-family: 'Inter', system-ui, sans-serif; display: flex; flex-direction: column">
+<div style="flex: 1; display: flex; flex-wrap: wrap">
+<nav aria-label="Tools" style="flex: 0 0 52px; background: {{k.ribbon}}; border-right: 1px solid {{k.border}}; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0">
+<button aria-label="Files" style="width: 40px; height: 40px; border: 0; border-radius: 10px; background: {{k.sel}}; color: {{k.fg}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"></path></svg></button>
+<button aria-label="Search" style="width: 40px; height: 40px; border: 0; border-radius: 10px; background: transparent; color: {{k.muted}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg></button>
+<button aria-label="Graph" style="width: 40px; height: 40px; border: 0; border-radius: 10px; background: transparent; color: {{k.muted}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="7" r="2.5"></circle><circle cx="18" cy="6" r="2.5"></circle><circle cx="12" cy="18" r="2.5"></circle><path d="M8.2 8.2l2.6 7.6M15.8 7.4l-2.6 8.4M8.5 7h7"></path></svg></button>
+<button aria-label="Daily note" style="width: 40px; height: 40px; border: 0; border-radius: 10px; background: transparent; color: {{k.muted}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"></rect><path d="M4 10h16M9 3v4M15 3v4"></path></svg></button>
+<button aria-label="Your agent" style="margin-top: auto; width: 40px; height: 40px; box-sizing: border-box; border-radius: 20px; border: 1.5px solid {{k.agentRing}}; background: transparent; display: flex; align-items: center; justify-content: center"><span class="glow" style="width: 10px; height: 10px; border-radius: 5px; background: {{k.agent}}; box-shadow: {{k.agentGlow}}"></span></button>
+</nav>
+<nav aria-label="Notes" style="flex: 1 1 240px; max-width: 100%; box-sizing: border-box; background: {{k.sidebar}}; border-right: 1px solid {{k.border}}; padding: 14px 8px; display: flex; flex-direction: column; gap: 2px; font-size: 14px">
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 0 8px 10px">
+<span style="display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 700">Notebook</span><span style="font-family: 'Geist Mono', monospace; font-size: 11px; color: {{k.muted}}">~/Notes</span></span>
+<button aria-label="New note" style="width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: {{k.muted}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg></button>
+</div>
+<sc-for list="{{tree}}" as="f" hint-placeholder-count="12">
+<button style="display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 8px 0 {{f.pad}}px; border: 0; border-radius: 6px; background: {{f.bg}}; color: {{f.fg}}; font-size: 14px; font-weight: {{f.weight}}; text-align: left">
+<sc-if value="{{f.isProject}}" hint-placeholder-val="{{ false }}"><span style="width: 18px; height: 18px; box-sizing: border-box; border-radius: 5px; border: 1.5px solid {{k.agentRing}}; color: {{k.agentText}}; font-family: 'Geist Mono', monospace; font-size: 8px; display: flex; align-items: center; justify-content: center">{{f.glyph}}</span></sc-if>
+<sc-if value="{{f.isFolder}}" hint-placeholder-val="{{ false }}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></sc-if>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.name}}</span>
+<sc-if value="{{f.agentLive}}" hint-placeholder-val="{{ false }}"><span style="width: 7px; height: 7px; border-radius: 4px; background: {{k.agent}}; box-shadow: {{k.agentGlow}}"></span></sc-if>
+<sc-if value="{{f.threadLive}}" hint-placeholder-val="{{ false }}"><span style="position: relative; width: 11px; height: 11px; display: flex; align-items: center; justify-content: center"><span class="arc spin" style="position: absolute; inset: 0; border-radius: 6px; background: conic-gradient(from 0deg, transparent 0deg, transparent 200deg, {{k.agent}} 360deg)"></span><span style="width: 4px; height: 4px; border-radius: 2px; background: {{k.agent}}"></span></span></sc-if>
+</button>
+</sc-for>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; background: {{k.bg}}">
+<div role="tablist" style="display: flex; align-items: stretch; height: 42px; background: {{k.sidebar}}; border-bottom: 1px solid {{k.border}}; overflow-x: auto">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="3">
+<button role="tab" aria-selected="{{t.selected}}" style="display: flex; align-items: center; gap: 8px; padding: 0 18px; border: 0; border-right: 1px solid {{k.border}}; background: {{t.bg}}; color: {{t.fg}}; font-size: 13px; white-space: nowrap">{{t.name}}<sc-if value="{{t.agent}}" hint-placeholder-val="{{ false }}"><span style="width: 7px; height: 7px; border-radius: 4px; background: {{k.agent}}"></span></sc-if></button>
+</sc-for>
+</div>
+<div style="flex: 1; overflow: auto; display: flex; justify-content: center; padding: 40px 48px 80px">
+<article style="width: 100%; max-width: 700px; font-family: 'Source Serif 4', Georgia, serif; font-size: 19px; line-height: 1.7; color: {{k.fgSoft}}">
+<div style="display: grid; grid-template-columns: 110px minmax(0, 1fr); row-gap: 8px; column-gap: 12px; padding: 14px 16px; margin-bottom: 28px; border-radius: 12px; background: {{k.surface}}; border: 1px solid {{k.border}}; font-family: 'Inter', system-ui, sans-serif; font-size: 13px; line-height: 1.5">
+<span style="color: {{k.muted}}">project</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 16px; height: 16px; box-sizing: border-box; border-radius: 5px; border: 1.5px solid {{k.agentRing}}; color: {{k.agentText}}; font-family: 'Geist Mono', monospace; font-size: 7px; display: flex; align-items: center; justify-content: center">rx</span><span style="color: {{k.link}}">r-x</span></span>
+<span style="color: {{k.muted}}">tags</span>
+<span style="display: flex; gap: 6px; flex-wrap: wrap"><span style="padding: 1px 8px; border-radius: 999px; background: {{k.tag}}; color: {{k.link}}">#design</span><span style="padding: 1px 8px; border-radius: 999px; background: {{k.tag}}; color: {{k.link}}">#workspaces</span></span>
+<span style="color: {{k.muted}}">agents</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 8px; height: 8px; border-radius: 4px; background: {{k.agent}}"></span>lead: read + write · <span style="font-family: 'Geist Mono', monospace; color: {{k.agentText}}">splitview</span>: read only</span>
+<span style="color: {{k.muted}}">file</span>
+<span><span style="display: inline-flex; align-items: center; gap: 5px; height: 21px; padding: 0 8px; border-radius: 6px; border: 1px solid {{k.border}}; background: {{k.surface}}; color: {{k.muted}}; font-family: 'Geist Mono', monospace; font-size: 11px; white-space: nowrap"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"></path><path d="M14 3v6h6"></path></svg>~/Notes/r-x/Workspaces as a DSL.md</span></span>
+</div>
+<h1 style="margin: 0 0 18px; font-size: 44px; font-weight: 700; line-height: 1.1; letter-spacing: -0.01em; color: {{k.fg}}">Workspaces as a DSL</h1>
+<p style="margin: 0 0 18px">Every workspace is three things: a routing paradigm, a set of <span style="color: {{k.link}}; text-decoration: underline; text-decoration-color: {{k.linkLine}}; text-underline-offset: 3px">HIG components</span>, and a token theme. The agents don’t change between them. That’s the point: your <span style="display: inline-flex; align-items: center; gap: 5px; padding: 0 7px; border-radius: 6px; background: {{k.agentSoft}}; color: {{k.agentText}}; font-family: 'Geist Mono', monospace; font-size: 15px; vertical-align: 1px"><span style="width: 7px; height: 7px; border-radius: 4px; background: {{k.agent}}"></span>@lead</span> should feel the same in <span style="color: {{k.link}}; text-decoration: underline; text-decoration-color: {{k.linkLine}}; text-underline-offset: 3px">Messages</span> as it does on the TV.</p>
+<h2 style="margin: 30px 0 12px; font-size: 26px; font-weight: 600; color: {{k.fg}}">Open questions</h2>
+<div style="display: flex; flex-direction: column; gap: 6px; margin-bottom: 18px; font-family: 'Inter', system-ui, sans-serif; font-size: 16px; line-height: 1.5">
+<label style="display: flex; align-items: flex-start; gap: 12px; min-height: 30px"><input type="checkbox" defaultChecked="{{ true }}" style="width: 17px; height: 17px; margin-top: 3px; accent-color: {{k.accent}}"><span style="color: {{k.muted}}; text-decoration: line-through">Pick a status color for “needs you”</span></label>
+<label style="display: flex; align-items: flex-start; gap: 12px; min-height: 30px"><input type="checkbox" style="width: 17px; height: 17px; margin-top: 3px; accent-color: {{k.accent}}"><span>Decide how threads hand work back to a project <span style="display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 6px; background: {{k.agentSoft}}; color: {{k.agentText}}; font-family: 'Geist Mono', monospace; font-size: 13px"><span style="position: relative; width: 10px; height: 10px; display: inline-flex; align-items: center; justify-content: center"><span class="arc spin" style="position: absolute; inset: 0; border-radius: 5px; background: conic-gradient(from 0deg, transparent 0deg, transparent 200deg, {{k.agent}} 360deg)"></span><span style="width: 4px; height: 4px; border-radius: 2px; background: {{k.agent}}"></span></span>splitview is drafting</span></span></label>
+<label style="display: flex; align-items: flex-start; gap: 12px; min-height: 30px"><input type="checkbox" style="width: 17px; height: 17px; margin-top: 3px; accent-color: {{k.accent}}"><span>Tablet layout for <span style="color: {{k.link}}">Team</span></span></label>
+</div>
+<div style="margin: 26px 0; padding: 14px 18px; border-radius: 12px; background: {{k.agentSoft}}; border-left: 0; font-family: 'Inter', system-ui, sans-serif; font-size: 15px; line-height: 1.55; color: {{k.fgSoft}}">
+<div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-weight: 600; color: {{k.fg}}"><span style="width: 18px; height: 18px; box-sizing: border-box; border-radius: 5px; border: 1.5px solid {{k.agentRing}}; color: {{k.agentText}}; font-family: 'Geist Mono', monospace; font-size: 8px; display: flex; align-items: center; justify-content: center">rx</span>r-x · project agent note</div>
+The SplitView PR already uses 44pt rows on desktop and 66pt on TV. I linked it from <span style="color: {{k.link}}">Breakpoints</span> so this note stays true.
+<div style="display: flex; gap: 6px; margin-top: 8px"><span style="display: inline-flex; align-items: center; gap: 5px; height: 21px; padding: 0 8px; border-radius: 6px; border: 1px solid {{k.border}}; background: {{k.surface}}; color: {{k.muted}}; font-family: 'Geist Mono', monospace; font-size: 11px; white-space: nowrap"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7V3M15 7V3"></path><path d="M7 7h10v4a5 5 0 0 1-10 0Z"></path><path d="M12 16v5"></path></svg>github · PR #97</span></div>
+</div>
+<h2 style="margin: 30px 0 12px; font-size: 26px; font-weight: 600; color: {{k.fg}}">Theming</h2>
+<p style="margin: 0">A theme is only tokens. Swap them and the routing paradigm<span style="color: {{k.ghost}}"> stays put, so a workspace can look like paper, a cinema or a terminal while the lead agent, project tiles and thread dots read the same everywhere.</span><span class="blink" style="display: inline-block; width: 2px; height: 1.1em; margin-left: 1px; vertical-align: -3px; background: {{k.agent}}"></span></p>
+<div style="display: flex; align-items: center; gap: 10px; margin-top: 10px; font-family: 'Inter', system-ui, sans-serif; font-size: 13px; color: {{k.muted}}">
+<span style="width: 8px; height: 8px; border-radius: 4px; background: {{k.agent}}; box-shadow: {{k.agentGlow}}"></span>
+<span><span style="color: {{k.fg}}; font-weight: 600">Your agent</span> suggests the rest</span>
+<span style="font-family: 'Geist Mono', monospace; font-size: 12px; padding: 1px 7px; border-radius: 6px; border: 1px solid {{k.agentRing}}; color: {{k.agentText}}">Tab</span> accept
+<span style="font-family: 'Geist Mono', monospace; font-size: 12px; padding: 1px 7px; border-radius: 6px; border: 1px solid {{k.border}}">Esc</span> dismiss
+</div>
+</article>
+</div>
+</main>
+<aside aria-label="Linked notes" style="flex: 1 1 280px; min-width: 0; box-sizing: border-box; background: {{k.sidebar}}; border-left: 1px solid {{k.border}}; padding: 16px; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: {{k.muted}}">Local graph</h2>
+<svg viewBox="0 0 280 220" role="img" aria-label="Graph of this note linked to the lead agent, three projects and related notes" style="width: 100%; height: auto; border-radius: 12px; background: {{k.surface}}; border: 1px solid {{k.border}}">
+<g stroke="{{k.edge}}" stroke-width="1.2">
+<line x1="140" y1="112" x2="62" y2="58"></line><line x1="140" y1="112" x2="222" y2="62"></line><line x1="140" y1="112" x2="214" y2="176"></line>
+<line x1="140" y1="112" x2="92" y2="158"></line><line x1="62" y1="58" x2="30" y2="110"></line><line x1="62" y1="58" x2="112" y2="30"></line>
+<line x1="222" y1="62" x2="256" y2="118"></line><line x1="92" y1="158" x2="60" y2="196"></line><line x1="92" y1="158" x2="140" y2="112"></line>
+</g>
+<g fill="{{k.node}}"><circle cx="30" cy="110" r="4"></circle><circle cx="112" cy="30" r="4"></circle><circle cx="256" cy="118" r="4"></circle><circle cx="60" cy="196" r="4"></circle></g>
+<circle cx="92" cy="158" r="7" fill="{{k.accent}}"></circle>
+<rect x="51" y="47" width="22" height="22" rx="6" fill="{{k.surface}}" stroke="{{k.agent}}" stroke-width="1.5"></rect>
+<rect x="211" y="51" width="22" height="22" rx="6" fill="{{k.surface}}" stroke="{{k.agent}}" stroke-width="1.5"></rect>
+<rect x="203" y="165" width="22" height="22" rx="6" fill="{{k.surface}}" stroke="{{k.agent}}" stroke-width="1.5"></rect>
+<circle cx="140" cy="112" r="16" fill="{{k.agentSoft}}"></circle>
+<circle cx="140" cy="112" r="8" fill="{{k.agent}}"></circle>
+<g font-family="Geist Mono, monospace" font-size="9" fill="{{k.agentText}}" text-anchor="middle"><text x="62" y="61">rx</text><text x="222" y="65">hl</text><text x="214" y="179">cm</text></g>
+<g font-family="Inter, sans-serif" font-size="10" fill="{{k.muted}}" text-anchor="middle"><text x="140" y="142">lead</text><text x="92" y="180" fill="{{k.fg}}">this note</text></g>
+</svg>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h2 style="margin: 0 0 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: {{k.muted}}">Backlinks</h2>
+<sc-for list="{{backlinks}}" as="b" hint-placeholder-count="3">
+<button style="display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid {{k.border}}; border-radius: 10px; background: {{k.surface}}; color: {{k.fg}}; text-align: left">
+<span style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600">{{b.name}}<sc-if value="{{b.byAgent}}" hint-placeholder-val="{{ false }}"><span style="font-family: 'Geist Mono', monospace; font-size: 11px; font-weight: 400; color: {{k.agentText}}">{{b.by}}</span></sc-if></span>
+<span style="font-size: 13px; line-height: 1.45; color: {{k.muted}}">{{b.snippet}}</span>
+</button>
+</sc-for>
+</div>
+</aside>
+</div>
+<footer style="display: flex; align-items: center; justify-content: flex-end; gap: 18px; min-height: 28px; padding: 0 16px; background: {{k.sidebar}}; border-top: 1px solid {{k.border}}; font-size: 12px; color: {{k.muted}}">
+<span style="display: inline-flex; align-items: center; gap: 6px; color: {{k.agentText}}"><span class="glow" style="width: 7px; height: 7px; border-radius: 4px; background: {{k.agent}}"></span>Your agent · suggesting</span>
+<span>3 backlinks</span>
+<span>412 words</span>
+<span>Written to ~/Notes/r-x</span>
+</footer>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["ink","paper"],"default":"ink"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const THEMES = {
+      ink: { bg: '#18181C', ribbon: '#121215', sidebar: '#141417', surface: '#1F1F24', sel: 'rgba(122,184,255,0.14)', fg: '#ECECEF', fgSoft: '#CFCFD6', muted: '#8E8E97', border: '#28282E', accent: '#7AB8FF', link: '#8CC2FF', linkLine: 'rgba(140,194,255,0.4)', tag: 'rgba(122,184,255,0.12)', ghost: 'rgba(62,224,160,0.55)', edge: 'rgba(255,255,255,0.14)', node: '#5E5E66', agent: '#3EE0A0', agentText: '#3EE0A0', agentSoft: 'rgba(62,224,160,0.10)', agentRing: 'rgba(62,224,160,0.6)', agentGlow: '0 0 10px rgba(62,224,160,0.55)' },
+      paper: { bg: '#FFFFFF', ribbon: '#F1F2F4', sidebar: '#F6F7F8', surface: '#FFFFFF', sel: 'rgba(47,85,212,0.10)', fg: '#18181B', fgSoft: '#33333A', muted: '#64646B', border: '#E4E4E8', accent: '#2F55D4', link: '#2F55D4', linkLine: 'rgba(47,85,212,0.35)', tag: 'rgba(47,85,212,0.08)', ghost: 'rgba(11,122,80,0.55)', edge: 'rgba(17,17,19,0.14)', node: '#B4B4BA', agent: '#1FC488', agentText: '#0B7A50', agentSoft: 'rgba(31,196,136,0.10)', agentRing: 'rgba(16,150,100,0.55)', agentGlow: '0 0 8px rgba(31,196,136,0.45)' }
+    };
+    const k = THEMES[this.props.theme ?? 'ink'] || THEMES.ink;
+    const tree = [
+      { name: 'Daily', folder: true, depth: 0 },
+      { name: '2026-12-05', depth: 1, agentLive: true },
+      { name: 'r-x', project: true, glyph: 'rx', depth: 0 },
+      { name: 'Workspaces as a DSL', depth: 1, active: true },
+      { name: 'Breakpoints', depth: 1 },
+      { name: 'Agent hierarchy', depth: 1, threadLive: true },
+      { name: 'HIG components', depth: 1 },
+      { name: 'home-lab', project: true, glyph: 'hl', depth: 0 },
+      { name: 'Proxmox runbook', depth: 1 },
+      { name: 'chrisdmacrae.com', project: true, glyph: 'cm', depth: 0 },
+      { name: 'Theme ideas', depth: 1 },
+      { name: 'Inbox', folder: true, depth: 0 }
+    ].map((f) => ({ ...f, isProject: !!f.project, isFolder: !!f.folder, agentLive: !!f.agentLive, threadLive: !!f.threadLive, glyph: f.glyph || '', pad: 8 + f.depth * 20, bg: f.active ? k.sel : 'transparent', fg: f.active || f.depth === 0 ? k.fg : k.muted, weight: f.depth === 0 ? 600 : (f.active ? 600 : 400) }));
+    const tabs = [
+      { name: 'Workspaces as a DSL', selected: true, agent: true },
+      { name: '2026-12-05' },
+      { name: 'Breakpoints' }
+    ].map((t) => ({ ...t, selected: !!t.selected, agent: !!t.agent, bg: t.selected ? k.bg : 'transparent', fg: t.selected ? k.fg : k.muted }));
+    const backlinks = [
+      { name: '2026-12-05', snippet: 'Mocked up Messages, Team, Code and Wiki from Workspaces as a DSL.', by: 'lead', byAgent: true },
+      { name: 'Agent hierarchy', snippet: 'Projects are tiles, threads are dots. See Workspaces as a DSL.', by: 'splitview', byAgent: true },
+      { name: 'Theme ideas', snippet: 'Cinema, ember and paper themes, all from Workspaces as a DSL.' }
+    ].map((b) => ({ ...b, byAgent: !!b.byAgent, by: b.by || '' }));
+    return { k, tree, tabs, backlinks };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,109 @@
+/* The system layer's pieces (system.tsx): notifications, the keys help, form rows. Tokens only. */
+
+/* ---------- Notification / toast ---------- */
+.sys-note {
+  position: relative; display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; color: var(--text); text-align: left;
+  width: min(460px, 100%); padding: 16px 20px 18px; border-radius: 20px;
+  background: var(--material-popover); border: 1px solid var(--border); box-shadow: var(--shadow-popover);
+  backdrop-filter: blur(var(--material-popover-blur)); -webkit-backdrop-filter: blur(var(--material-popover-blur));
+}
+.sys-note[data-variant="toast"] { width: min(340px, 100%); gap: 4px; padding: 12px 16px 14px; border-radius: 18px; }
+.sys-note-hit { position: absolute; inset: 0; border: 0; padding: 0; background: transparent; border-radius: inherit; cursor: pointer; }
+.sys-note-hit:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.sys-note-by { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); padding-right: 22px; }
+.sys-note-by b { color: var(--text); font-weight: 600; }
+.sys-note[data-variant="toast"] .sys-note-by { font-size: 12px; }
+.sys-note-title { font-size: 20px; font-weight: 600; letter-spacing: -.01em; line-height: 1.3; text-wrap: pretty; }
+.sys-note[data-variant="toast"] .sys-note-title { font-size: 15px; line-height: 1.35; }
+.sys-note-body { font-size: 14px; line-height: 1.45; color: var(--muted); }
+.sys-note-actions { position: relative; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.sys-note-action {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 6px; border-radius: var(--radius-pill);
+  border: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: 13px; cursor: pointer;
+}
+.sys-note-action:not(:has(kbd)) { padding-left: 12px; }
+.sys-note-action[data-primary] { background: var(--text); color: var(--bg); border-color: transparent; font-weight: 600; }
+.sys-note-action kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; border-radius: 10px; background: var(--surface-2); color: var(--text); font: 500 11px/1 var(--font-mono); }
+.sys-note-action[data-primary] kbd { background: var(--bg); color: var(--text); }
+.sys-note-action[data-hovered] { background: var(--hover); }
+.sys-note-action[data-primary][data-hovered] { background: color-mix(in oklab, var(--text), var(--bg) 12%); }
+.sys-note-action[data-focus-visible], .sys-note-x[data-focus-visible] { outline: none; box-shadow: var(--focus-ring); }
+.sys-note-x {
+  position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0;
+  border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer;
+}
+.sys-note-x[data-hovered] { background: var(--hover); color: var(--text); }
+/* A workspace's own accessory sits where the dismiss button does, above the card's hit area. */
+.sys-note-accessory { position: absolute; top: 10px; right: 10px; display: flex; align-items: center; gap: 4px; }
+.sys-note-actions:has(.ds-button) { gap: 8px; }
+@media (prefers-reduced-transparency: reduce) { .sys-note { background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; } }
+
+/* ---------- KeysHelp ---------- */
+.sys-help { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 18px 28px; }
+.sys-help-title { margin: 0 0 8px; color: var(--muted); font-size: var(--eyebrow-size, 11px); font-weight: var(--eyebrow-weight, 600); text-transform: var(--eyebrow-case, uppercase); letter-spacing: var(--eyebrow-tracking, .06em); }
+.sys-help dl { margin: 0; display: grid; gap: 6px; }
+.sys-help-header { grid-column: 1 / -1; }
+.sys-help dl > div { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 10px; }
+.sys-help dt { margin: 0; }
+.sys-help dd { margin: 0; font-size: 14px; }
+.sys-help kbd { display: inline-block; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--border); color: var(--link, var(--accent)); font: 500 11.5px/1.4 var(--font-mono); white-space: nowrap; }
+
+/* ---------- Form rows (MessagesNew) ---------- */
+.sys-form { display: flex; flex-direction: column; gap: 14px; }
+.sys-row { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 36px; }
+.sys-row[data-stacked] { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.sys-row-label { font-size: 15px; color: var(--muted); }
+.sys-row-control { min-width: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sys-row[data-stacked] .sys-row-control { display: block; }
+@container (max-width: 420px) { .sys-row { grid-template-columns: minmax(0, 1fr); gap: 6px; } }
+@media (max-width: 480px) { .sys-row { grid-template-columns: minmax(0, 1fr); gap: 6px; } }
+
+.sys-input {
+  width: 100%; box-sizing: border-box; min-height: 40px; padding: 9px 13px; border-radius: 12px; border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--text); font: inherit; font-size: 15px; line-height: 1.45; outline: none; resize: vertical;
+}
+.sys-input[data-multiline] { min-height: 66px; }
+.sys-input::placeholder { color: var(--muted); }
+.sys-input:focus-visible { border-color: var(--focus-border, var(--accent)); box-shadow: var(--focus-ring); }
+
+.sys-seg { display: flex; width: 100%; padding: 3px; gap: 2px; box-sizing: border-box; border-radius: 10px; background: var(--surface-2); }
+.sys-seg-item {
+  flex: 1; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer;
+}
+.sys-seg-item[data-selected] { background: var(--bg-elevated, var(--surface)); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+.sys-seg-item[data-hovered]:not([data-selected]) { color: var(--text); }
+.sys-seg-item[data-focus-visible] { outline: none; box-shadow: var(--focus-ring); }
+
+.sys-select-button {
+  display: inline-flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px; box-sizing: border-box; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--bg-elevated, var(--surface)); color: var(--text); font: inherit; font-size: 15px; cursor: pointer;
+}
+.sys-select-button[data-pressed], .sys-select[data-open] .sys-select-button { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.sys-select-button[data-focus-visible] { outline: none; box-shadow: var(--focus-ring); }
+.sys-select-button svg { color: var(--muted); }
+.sys-pop {
+  min-width: 220px; padding: 6px; border-radius: 14px; border: 1px solid var(--border); outline: none;
+  background: var(--material-popover); box-shadow: var(--shadow-popover);
+  backdrop-filter: blur(var(--material-popover-blur)); -webkit-backdrop-filter: blur(var(--material-popover-blur));
+}
+.sys-pop[data-entering] { animation: motion-toast-in 160ms cubic-bezier(.2, .8, .2, 1); }
+.sys-pop-list { outline: none; display: flex; flex-direction: column; gap: 2px; }
+.sys-pop-item { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 12px 0 10px; border-radius: 9px; color: var(--text); font-size: 15px; outline: none; cursor: pointer; }
+.sys-pop-item[data-focused], .sys-pop-item[data-hovered] { background: var(--hover); }
+.sys-pop-item[data-selected] { background: var(--accent-softer, var(--hover)); font-weight: 600; }
+.sys-pop-check { width: 14px; color: var(--accent); flex: none; display: grid; place-items: center; }
+.sys-pop-label { flex: 1; }
+.sys-pop-detail { margin-left: 16px; color: var(--muted); font: 11.5px/1 var(--font-mono); white-space: nowrap; }
+
+.sys-check { display: inline-flex; align-items: center; gap: 10px; font-size: 15px; color: var(--text); cursor: pointer; }
+.sys-check-box {
+  display: grid; place-items: center; width: 18px; height: 18px; box-sizing: border-box; border-radius: 5px;
+  border: 1.5px solid var(--border-strong); color: transparent; background: transparent;
+}
+.sys-check[data-selected] .sys-check-box { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.sys-check[data-focus-visible] .sys-check-box { box-shadow: var(--focus-ring); }
+.sys-readonly { font: 13px/1.4 var(--font-mono); color: var(--text); }
+.sys-select-value { display: inline-flex; align-items: center; gap: 8px; }
+.sys-select-note { color: var(--muted); }
+.sys-select-button[data-plain] { height: 36px; padding: 0 12px 0 8px; }
+.sys-btn-kbd { margin-left: 8px; font: 500 11px/1 var(--font-mono); opacity: .8; }

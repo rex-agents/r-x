@@ -20,42 +20,6 @@ func checkNoControls(t *testing.T, what, s string) {
 	}
 }
 
-func TestAuthorityTextIsCleanedForTheTerminal(t *testing.T) {
-	f := newFake(t)
-	f.mu.Lock()
-	for i := range f.pack.Authorities {
-		for j := range f.pack.Authorities[i].Threads {
-			if th := &f.pack.Authorities[i].Threads[j]; th.ID == "t1" {
-				th.Title = "fix the \x1b]0;new title\x07login \x1b]52;c;aGVsbG8=\x07bug 🚀\u009b2J"
-			}
-		}
-	}
-	f.events = map[string][]string{"t1": {
-		`{"id":1,"ts":1,"ev":{"type":"rux_user","text":"fix it \u001b[2J\u001b[?1049h日本語"}}`,
-		`{"id":2,"ts":2,"ev":{"type":"assistant","message":{"content":[{"type":"text","text":"See \u001b]8;;https://example.com\u001b\\the docs\u001b]8;;\u001b\\ and \u001bPq#0\u001b\\ \u001b_Gf=1\u001b\\**done** \u009d52;c;aGk=\u009c\u0085ok \u0007"}]}}}`,
-	}}
-	f.mu.Unlock()
-
-	m := boot(t, f, 120, 40)
-	checkNoControls(t, "the pack view", m.View())
-	press(m, "right", "right", "up")
-	if got := m.selected(colThread).name; got != "fix the login bug 🚀" {
-		t.Errorf("thread title = %q", got)
-	}
-	checkNoControls(t, "the pack view", m.View())
-	press(m, "enter")
-	if m.convID != "t1" {
-		t.Fatalf("conv %q", m.convID)
-	}
-	v := m.View()
-	checkNoControls(t, "the conversation", v)
-	for _, want := range []string{"fix it 日本語", "See the docs and", "done", "ok"} {
-		if !strings.Contains(plain(v), want) {
-			t.Errorf("conversation lacks %q\n%s", want, plain(v))
-		}
-	}
-}
-
 func TestStreamAndErrorsAreCleaned(t *testing.T) {
 	f := newFake(t)
 	c := NewClient(f.srv.URL)

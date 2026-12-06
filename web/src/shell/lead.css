@@ -1,0 +1,182 @@
+/* The lead's system layer (LeadCorner.tsx): the hot corner's light leak, its keyboard and touch
+   ways in, the lead's notification and the corner popup. Above workspaces, below the ⌘K modal. */
+.lead-layer { --lead-z: 880; font-family: var(--font-sans, system-ui, sans-serif); }
+
+/* Nothing lives in the corner: a soft light leak, brighter as the pointer comes close (--leak-*). */
+.lead-leak {
+  position: fixed; right: 0; bottom: 0; z-index: var(--lead-z); pointer-events: none;
+  width: var(--leak-size, 200px); height: var(--leak-size, 200px); opacity: var(--leak-opacity, .45);
+  background: radial-gradient(circle at 100% 100%,
+    color-mix(in srgb, var(--lead) 38%, transparent) 0,
+    color-mix(in srgb, var(--lead) 12%, transparent) 45%, transparent 72%);
+  transition: opacity 200ms ease, width 200ms ease, height 200ms ease;
+}
+/* Something needs you: an amber core. */
+.lead-leak[data-needs] {
+  background: radial-gradient(circle at 100% 100%,
+    color-mix(in srgb, var(--lead-needs) 55%, transparent) 0,
+    color-mix(in srgb, var(--lead-needs) 18%, transparent) 26px,
+    color-mix(in srgb, var(--lead) 38%, transparent) 30px,
+    color-mix(in srgb, var(--lead) 12%, transparent) 45%, transparent 72%);
+}
+
+/* The keyboard's way in: hidden until tabbed to, then a chip in the corner (like a skip link). */
+.lead-corner-key {
+  position: fixed; right: 16px; bottom: 16px; z-index: calc(var(--lead-z) + 15);
+  display: inline-flex; align-items: center; gap: 8px; min-height: var(--touch, 40px); padding: 0 8px 0 12px; border-radius: 999px;
+  border: 1px solid var(--border-strong, var(--border)); background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 600;
+}
+.lead-corner-key:not(:focus-visible) { position: fixed; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); border: 0; white-space: nowrap; }
+.lead-corner-key:focus-visible { outline: none; box-shadow: var(--focus-ring, 0 0 0 2px var(--focus)); }
+
+/* Touch: a 44 px target in the corner (tap, or swipe up). Phones keep it above the tab bar. */
+.lead-touch {
+  position: fixed; right: 0; bottom: 0; z-index: calc(var(--lead-z) + 10); width: 44px; height: 44px; padding: 0 6px 6px 0;
+  display: flex; align-items: flex-end; justify-content: flex-end; border: 0; background: transparent; cursor: pointer; touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Desktop: the same corner, clickable; the dot brightens on hover (keyboard users have ⌘. and the key button). */
+.lead-touch[data-fine] .lead-dot, .lead-touch[data-fine] > span { opacity: .7; transition: opacity 150ms ease, transform 150ms ease; }
+.lead-touch[data-fine]:hover .lead-dot, .lead-touch[data-fine]:hover > span { opacity: 1; transform: scale(1.25); }
+.lead-touch:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--focus); border-radius: 12px 0 0 0; }
+:root[data-device="phone"] .lead-touch { bottom: calc(57px + env(safe-area-inset-bottom)); }
+:root[data-device="phone"] .lead-leak { bottom: calc(57px + env(safe-area-inset-bottom)); }
+
+/* The lead's newest message, sliding in from the corner while the popup is closed. */
+.lead-toast { position: fixed; right: 16px; bottom: 16px; z-index: calc(var(--lead-z) + 15); width: 340px; max-width: calc(100vw - 32px); pointer-events: none; }
+.lead-toast[data-show] { pointer-events: auto; }
+.lead-toast .agent-note { width: 100%; box-sizing: border-box; animation: lead-slide 420ms cubic-bezier(.2, .8, .2, 1); }
+@keyframes lead-slide { from { transform: translateX(calc(100% + 40px)); opacity: 0; } }
+:root[data-device="phone"] .lead-toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
+
+/* The corner popup. */
+.lead-pop-wrap { position: fixed; right: 0; bottom: 0; z-index: calc(var(--lead-z) + 20); padding: 16px; max-width: 100vw; box-sizing: border-box; }
+.lead-pop {
+  width: 360px; max-width: 100%; max-height: calc(100dvh - 32px); display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box;
+  border-radius: 20px; border: 1px solid var(--border); color: var(--text);
+  background: var(--material-popover); -webkit-backdrop-filter: blur(var(--material-popover-blur)); backdrop-filter: blur(var(--material-popover-blur));
+  box-shadow: var(--shadow-popover), var(--ring-lead);
+  transform-origin: 100% 100%; animation: lead-pop 220ms cubic-bezier(.2, .8, .2, 1);
+}
+@keyframes lead-pop { from { opacity: 0; transform: scale(.94) translate(8px, 8px); } }
+:root[data-device="phone"] .lead-pop-wrap { left: 0; padding: 0; }
+:root[data-device="phone"] .lead-pop { width: 100%; border-radius: 22px 22px 0 0; padding-bottom: env(safe-area-inset-bottom); max-height: 85dvh; animation-name: lead-rise; }
+@keyframes lead-rise { from { transform: translateY(100%); } }
+
+.lead-pop-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; font-size: 14px; }
+.lead-pop-head b { font-weight: 600; }
+.lead-pop-here { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.lead-kbd, .lead-pop-foot button {
+  margin-left: auto; height: 24px; padding: 0 7px; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--muted);
+  font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; cursor: pointer; flex: none;
+}
+.lead-kbd:hover, .lead-pop-foot button:not(:disabled):hover { color: var(--text); }
+.lead-pop button:focus-visible, .lead-pop input:focus-visible { outline: none; box-shadow: var(--focus-ring, 0 0 0 2px var(--focus)); }
+
+/* The waiting decision: the shared Decision card (ds/signals), inset and compact: pill options with
+   their labels only (the details are in the thread), the no-merge line in mono. */
+.lead-decision { margin: 0 16px 4px; }
+.lead-decision .sig-decision { padding: 14px; gap: 10px; border-radius: 14px; background: transparent; }
+.lead-decision .sig-decision-head { font-size: 12px; }
+.lead-decision .sig-decision-q { font-size: 15px; }
+.lead-decision .sig-decision-options { gap: 6px; }
+.lead-decision .sig-option { min-height: 32px; padding: 3px 12px 3px 4px; gap: 6px; font-size: 13px; font-weight: 600; }
+.lead-decision .sig-key { width: 22px; height: 22px; font-size: 11px; }
+.lead-decision :is(.sig-option-detail, .sig-option-note) { display: none; }
+.lead-decision .sig-decision-foot { font: 11px/1.5 var(--font-mono); }
+
+.lead-pop-talk { display: flex; flex-direction: column; gap: 10px; padding: 6px 16px 8px; overflow-y: auto; max-height: 260px; min-height: 0; flex: 0 1 auto; scrollbar-width: thin; }
+.lead-pop-talk .bubble { max-width: 85%; }
+.lead-pop-talk .bubble-agent .bubble { max-width: 100%; }
+.lead-pop-talk .lead-pop-ui { flex: none; min-width: 0; } /* a rux ui block your agent sent (the Notifications setup, a dashboard) */
+.lead-pop-empty { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
+.lead-pop-step { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+
+.lead-pop-ask {
+  display: flex; align-items: center; gap: 8px; margin: 8px 16px 14px; height: 40px; padding: 0 5px 0 12px; border-radius: 20px;
+  background: var(--surface-2, var(--surface)); border: 1px solid var(--border-strong, var(--border));
+}
+.lead-pop-ask:focus-within { border-color: var(--lead-ring); }
+.lead-pop-ask input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--text); font: inherit; font-size: 14px; }
+.lead-pop-ask input::placeholder { color: var(--muted); }
+.lead-pop-ask button {
+  width: 30px; height: 30px; flex: none; border-radius: 50%; border: 0; display: flex; align-items: center; justify-content: center; cursor: pointer;
+  background: var(--lead); color: var(--lead-ink);
+}
+.lead-pop-ask button:disabled { background: var(--surface); color: var(--muted); cursor: default; }
+.lead-pop-err { margin: 6px 16px 0; font-size: 12px; color: var(--danger); }
+
+.lead-pop-actions { display: flex; gap: 8px; padding: 0 16px 14px; }
+.lead-kbd + .lead-kbd { margin-left: 0; }
+.lead-kbd.lead-convo { display: inline-grid; place-items: center; width: 24px; padding: 0; }
+/* Home, in the header: the text color as a fill (black on light themes, white on dark). It leads
+   the header's right-hand buttons, so it takes their auto margin. */
+.lead-home-btn {
+  margin-left: auto; display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; flex: none;
+  border: 0; border-radius: 999px; background: var(--text); color: var(--bg); cursor: pointer;
+}
+.lead-home-btn:hover { opacity: .85; }
+.lead-home-btn + .lead-kbd { margin-left: 0; }
+
+/* Expanded: the chat fills the screen, its conversation in a reading column. */
+.lead-pop-wrap[data-full] { inset: 0; display: flex; }
+.lead-pop[data-full] { width: 100%; height: 100%; max-height: none; border-radius: 20px; animation: none; }
+.lead-pop[data-full] .lead-pop-talk { flex: 1 1 auto; max-height: none; }
+.lead-pop[data-full] > :is(.lead-decision, .lead-pop-ask, .lead-pop-err, .lead-pop-actions) {
+  width: min(760px, calc(100% - 32px)); margin-inline: auto; box-sizing: border-box;
+}
+.lead-pop[data-full] .lead-pop-talk { padding: 12px max(16px, calc((100% - 760px) / 2)) 12px; gap: 14px; }
+.lead-pop[data-full] .lead-pop-talk .bubble { font-size: 15px; }
+.lead-pop[data-full] .lead-pop-talk .bubble.you { max-width: 75%; }
+:root[data-device="phone"] .lead-pop-wrap[data-full] { padding: 0; }
+:root[data-device="phone"] .lead-pop[data-full] { border-radius: 0; padding-top: env(safe-area-inset-top); }
+.lead-pop-actions button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 38px; padding: 0 14px; border-radius: 19px; cursor: pointer;
+  border: 1px solid var(--border-strong, var(--border)); background: transparent; color: var(--text); font: inherit; font-size: 13px; white-space: nowrap;
+}
+.lead-pop-actions .lead-home { flex: 1; border-color: transparent; background: var(--text); color: var(--bg); font-weight: 600; }
+.lead-pop-actions .lead-needs {
+  border-color: color-mix(in srgb, var(--lead-needs) 35%, transparent); background: color-mix(in srgb, var(--lead-needs) 8%, transparent);
+  color: color-mix(in srgb, var(--lead-needs) 80%, var(--text));
+}
+.lead-needs > span { width: 8px; height: 8px; border-radius: 50%; background: var(--lead-needs); }
+
+.lead-pop-foot {
+  display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-top: 1px solid var(--border);
+  font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; color: var(--muted);
+}
+.lead-host { width: 6px; height: 6px; border-radius: 50%; background: var(--lead); }
+.lead-pop-ver { margin-left: auto; display: inline-flex; align-items: center; gap: 10px; }
+.lead-pop-foot button { margin-left: 0; color: var(--text); }
+.lead-pop-foot button:disabled { color: var(--muted); opacity: .6; cursor: default; }
+
+/* Reduce motion (or the theme's motion dial at none): everything changes without animating. */
+@media (prefers-reduced-motion: reduce) {
+  .lead-leak, .lead-pop, .lead-toast .agent-note { transition: none !important; animation: none !important; }
+}
+.lead-layer[data-reduced] .lead-leak, .lead-layer[data-reduced] .lead-pop, .lead-layer[data-reduced] .agent-note { transition: none !important; animation: none !important; }
+@media (forced-colors: active) {
+  .lead-leak { display: none; }
+  .lead-touch { border: 1px solid ButtonText; border-radius: 12px 0 0 0; }
+}
+
+/* An agent's UI in the lead's conversation (an Agents roster, AgentLinks, a form): full width. */
+.lead-pop-ui { max-width: 100%; }
+/* An interface needs more room than a few lines of talk. */
+.lead-pop-talk:has(.lead-pop-ui) { max-height: min(480px, calc(100dvh - 240px)); }
+.lead-pop-ui .tui-block { margin: 0; }
+.lead-pop:not([data-full]) .tui-agent .meta { display: none; }
+
+/* Drilled into an agent (agentsModel.ts's stack): back, the breadcrumb, then its conversation. */
+.lead-kbd.lead-back { margin-left: 0; display: inline-grid; place-items: center; width: 24px; padding: 0; color: var(--text); }
+.lead-drill { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+.lead-drill-path { padding: 0 16px 6px; overflow-x: auto; scrollbar-width: none; }
+.lead-drill-path .nav-path { font-size: 12px; }
+.lead-drill-conv { height: min(420px, calc(100dvh - 220px)); min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--border); }
+.lead-drill-conv .conv { background: transparent; flex: 1; }
+.lead-drill-conv .conv-foot { padding: 8px 12px 12px; }
+.lead-pop:not([data-full]) .lead-drill-conv .conv-col { padding-inline: 12px; }
+.lead-pop:not([data-full]) .lead-drill-conv .conv { font-size: 14px; }
+.lead-pop[data-full] .lead-drill { width: min(760px, 100%); margin-inline: auto; }
+.lead-pop[data-full] .lead-drill-conv { height: auto; flex: 1 1 auto; border-top: 0; }
+.lead-pop[data-drilled] .lead-pop-actions { display: none; }

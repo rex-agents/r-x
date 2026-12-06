@@ -1,0 +1,40 @@
+╭─ lead ───────────────────────────────────────────────────────────────────────────────────────────╮╭─ splitview ──────────────────────────────────────────────╮
+│ ◉ lead                                                                              opus · $1.84 ││ ◦ SplitView component                                    │
+│                                                                                                  ││   thread · r-x · working                                 │
+│                                                                                                  ││ [› ~/r-x] [› github · PR #97] feat/splitview · guest vm… │
+│                                                                                                  ││ ╭─ ⎇ Pull request #97 ─────────────────────────────────╮ │
+│                                                                                                  ││ │ SplitView component · github                         │ │
+│                                                                                                  ││ │ feat/splitview                                open › │ │
+│                                                                                                  ││ ╰──────────────────────────────────────────────────────╯ │
+│                                                                                                  ││ Plan                                                     │
+│                                                                                                  ││ ⠋ impl-claude  editing focus.go                          │
+│                                                                                                  ││ ✓ impl-codex                                             │
+│                                                                                                  ││ ○ critic                                                 │
+│ 22:39  Y you                                                                                     ││ Before we ship                                           │
+│          make a new workspace with agent metrics for my tv                                       ││ [x] Changelog reviewed                                   │
+│                                                                                                  ││ [ ] Signing certificate trusted                          │
+│ 22:39  ◉ lead                                                                                    ││ ? Your agent · drafting release notes                    │
+│          I’ll build a TV workspace with big at-a-glance panels and keep                          ││ ╭──────────────────────────────────────────────────────╮ │
+│          your current workspaces as they are.                                                    ││ │ ›  Ask your agent…                        enter send │ │
+│                                                                                                  ││ ╰──────────────────────────────────────────────────────╯ │
+│          ✓ read   ~/Developer/r-x/workspaces/*.workspace                                         ││                                                          │
+│          ✓ wrote  ~/Developer/r-x/workspaces/tv.workspace                                        ││                                                          │
+│          ✕ ran    rux workspace --check                                                          ││                                                          │
+│                                                                                                  ││                                                          │
+│          Your new TV workspace is after Today and Activity.                                      ││                                                          │
+│                                                                                                  ││                                                          │
+│ 22:44  Y you                                                                                     ││                                                          │
+│          what’s blocking the release?                                                            ││                                                          │
+│                                                                                                  ││                                                          │
+│ 22:44  ◉ lead                                                                                    ││                                                          │
+│          ✓ listed rex-agents/r-x                                                                 ││                                                          │
+│                                                                                                  ││                                                          │
+│          One decision is blocking it.                                                            ││                                                          │
+│                                                                                                  ││                                                          │
+│          ? Decision · lead                                                                       ││                                                          │
+│          Trust the new signing certificate for auto-update?                                      ││                                                          │
+│           1  trust it and ship build 412   2  show the diff   0  Not now                         ││                                                          │
+│ ╭─ you ────────────────────────────────────────────────────────────────────────────────────────╮ ││                                                          │
+│ │ › /approve rox-macos                                                              enter send │ ││                                                          │
+│ ╰──────────────────────────────────────────────────────────────────────────────────────────────╯ ││                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯

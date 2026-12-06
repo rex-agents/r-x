@@ -55,7 +55,7 @@ type localSessionView struct {
 	Kind         string   `json:"kind"` // "lead" or "manager"
 	Project      string   `json:"project,omitempty"`
 	ProjectName  string   `json:"project_name,omitempty"`
-	Name         string   `json:"name,omitempty"` // the authority's persona name
+	Name         string   `json:"name,omitempty"` // the authority's name: its host's
 	MCPPath      string   `json:"mcp_path"`
 	SystemPrompt string   `json:"system_prompt"`
 	Tools        []string `json:"tools"` // the MCP tools' names
@@ -170,7 +170,7 @@ func (s *server) handleLocalSessionCreate(w http.ResponseWriter, r *http.Request
 	s.local.m[tok] = &localSession{t: t, used: time.Now()}
 	s.local.mu.Unlock()
 
-	name := s.personaName()
+	name := s.authName()
 	prompt := agentPrompt{Role: kind, Project: cmpOr(proj.Name, proj.ID), Authority: name, Notes: proj.Notes, Local: true, Client: req.Client}
 	tools := make([]string, len(managerTools))
 	for i, tl := range managerTools {

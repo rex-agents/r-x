@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>rux terminal: the void</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&amp;family=Geist:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#8EA2FF}a:hover{color:#B8C4FF}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; box-sizing: border-box; background: {{k.page}}; padding: 24px; font-family: 'Geist', system-ui, sans-serif; color: {{k.fg}}">
+<div style="height: 100%; box-sizing: border-box; border-radius: 14px; background: {{k.bg}}; border: 1px solid {{k.frame}}; box-shadow: {{k.shadow}}; overflow: hidden; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; gap: 12px; height: 38px; padding: 0 14px; border-bottom: 1px solid {{k.frame}}; background: {{k.chrome}}">
+<span aria-hidden="true" style="display: flex; gap: 6px"><span style="width: 11px; height: 11px; border-radius: 6px; background: {{k.dot}}"></span><span style="width: 11px; height: 11px; border-radius: 6px; background: {{k.dot}}"></span><span style="width: 11px; height: 11px; border-radius: 6px; background: {{k.dot}}"></span></span>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: {{k.muted}}">$ rux · 160×40 · the void is the default</span>
+</div>
+<div style="flex: 1; padding: 16px 18px; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 19px; overflow: hidden">
+<sc-for list="{{rows}}" as="l" hint-placeholder-count="40">
+<div style="white-space: pre; min-height: 19px"><sc-for list="{{l.segs}}" as="s" hint-placeholder-count="3"><span style="color: {{s.c}}; background: {{s.bg}}; font-weight: {{s.w}}">{{s.t}}</span></sc-for></div>
+</sc-for>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["graphite","paper"],"default":"graphite"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const LINES = ["§0 §I rux §0 §mnext§0                                            §d·§0  §d·§0  §d·§0  §d·§0                               §d·§0  §d·§0  §d·§0  §d·§0                                       §G◉ §mjarvis · v79§0 §0", "§0                                               §d·§0  §d·§0 §d·§0                                                       §d·§0 §d·§0  §d·§0                                              §0", "§0                                          §d·§0 §d·§0                                                                       §d·§0 §d·§0                                         §0", "§0                                     §d·§0  §d·§0                                                                               §d·§0  §d·§0                                    §0", "§0                                 §d·§0 §d·§0                                                                                         §d·§0 §d·§0                                §0", "§0                             §d·§0 §d·§0                                    §d·§0  §d·§0  §d·§0  §d·§0  §d·§0  §d·§0  §d·§0  §d·§0  §d·§0                                    §d·§0 §d·§0                            §0", "§0                           §d·§0                                §d·§0 §d·§0  §d·§0                             §d·§0  §d·§0 §d·§0                       §g●§0        §d·§0                          §0", "§0                        §d··§0                          §d·§0  §d·§0 §d·§0                                             §d·§0 §d·§0  §d·§0                          §d··§0                       §0", "§0                      §g◆ rx§0                      §d·§0 §d·§0                                                           §d·§0 §d·§0                         §d·§0                     §0", "§0                   §d·§0 §d·§0                        §d·§0                                                                   §d·§0                        §d·§0 §d·§0                  §0", "§0                  §d·§0                       §d·§0 §d·§0       §d╭──────────────────────────────────────────────────────╮§0        §d·§0 §d·§0                       §d·§0                 §0", "§0                §d··§0                       §d·§0          §d│ §G◉ §wYour agent§0  §mAwake · watching 3 folders, 4 services§d │§0           §d·§0                       §d··§0               §0", "§0                §d·§0                      §d··§0           §d╰──────────────────────────────────────────────────────╯§0            §d··§0                      §d·§0               §0", "§0               §d·§0                                                                                                                                 §d·§0              §0", "§0              §d··§0                  §b╭──────────────────────────────────────────────────────────────────────────────────────────╮§0                   §d··§0             §0", "§0              §d·§0                   §b│ §G› §i §m Ask anything, or type @ for a workspace§0                                       §mctrl+k§b │§0                    §d·§0             §0", "§0              §d·§0                   §b╰──────────────────────────────────────────────────────────────────────────────────────────╯§0                    §d·§0             §0", "§0              §d·§0                                                                                                                                   §d·§0             §0", "§0              §d··§0                     §d·§0                   §d·§0   §I 1  What changed in my folders today? §0   §d··§0                   §d·§0                     §d··§0             §0", "§0               §d·§0                      §d·§0                      §d2  §0Review the 3 open PRs in r-x§b  @Code§0                       §d·§0                      §d·§0              §0", "§0                §d·§0                      §d··§0                  §d3  §0Why did the docs build fail?§b  @Messages§0                   §d··§0                      §d·§0               §0", "§0                §d··§0                       §d·§0                   §d4  §mSummarize RX-112 from Linear§d  @Team§0                    §d·§0                       §d··§0               §0", "§0                  §d·§0                       §d·§0 §d·§0                 §d5  §mUpdate the docs for PR #97§d  @Wiki§0                  §d·§0 §d·§0                       §d·§0                 §0", "§0                   §d·§0 §d·§0                        §d·§0            §d6  §mTurn today’s notes into tasks§d  @Notebook§0            §d·§0                        §d·§0 §d·§0                  §0", "§0                      §d·§0                         §d·§0 §d·§0             §d7  Add a folder as a new project§0              §d·§0 §d·§0                   §g◆ hl§0  §d·§0                     §0", "§0                        §d··§0                          §d·§0  §d·§0 §d·§0          §d8  Connect an MCP server§0           §d·§0 §d·§0  §d·§0                          §d··§0                       §0", "§0                           §d·§0            §g◆ cm§0                §d·§0 §d·§0  §d·§0   §d9  Show threads waiti…§0    §d·§0  §d·§0 §d·§0                                §d·§0                          §0", "§0                             §d·§0 §d·§0                                    §d·§0  §d·§0  §d·§0  §d·§0  §d·§0  §d·§0  §d·§0  §d·§0  §d·§0                 §g● §msplitview§0        §d·§0 §d·§0                            §0", "§0                                 §d·§0 §d·§0                                                                                         §d·§0 §d·§0                                §0", "§0                                     §d·§0  §d·§0                                                                               §d·§0  §d·§0                                    §0", "§0                                          §d·§0 §d·§0                                                                       §d·§0 §d·§0                                         §0", "§0                                               §d·§0  §d·§0 §d·§0                                                       §d·§0 §d·§0  §d·§0                                              §0", "§0                                                       §d·§0  §d·§0  §d·§0  §d·§0                               §d·§0  §d·§0  §d·§0  §d·§0                                                      §0", "§0                                                                   §d·§0  §d·§0  §d·§0 §d·§0  §d·§0   §d·§0  §d·§0 §d·§0  §d·§0  §d·§0                                                                  §0", "§0                                                                                                                                                                §0", "§0                                                                                                                                                                §0", "§0                                                                                                                                                                §0", "§0  §a? 1 decision§m · rox-macos manager · §wctrl+k§0                                                                                                                     §0", "§0  §r✕ §mdocs build failed§0                                                                                                                                           §0", "§0 §m⏎ ask   ↑↓ pick   1–9 run a suggestion   @ open a workspace   ctrl+k palette   alt+1–9 workspaces   ctrl+e design   q quit§0                                     §0"];
+    const THEMES = {
+      graphite: { page: '#08080A', bg: '#0C0D10', chrome: '#121318', frame: '#23252C', dot: '#2E3038', shadow: '0 18px 40px rgba(0,0,0,0.45)', fg: '#D7DAE0', muted: '#7E838E', mint: '#3EE0A0', amber: '#F5B94A', blue: '#8EA2FF', red: '#FF7A7A', purple: '#C9A3FF', cyan: '#7FC8F8', border: '#3A3E48', sel: '#1F2633', white: '#F4F5F7', invFg: '#052B1C' },
+      paper: { page: '#F4F4F2', bg: '#FFFFFF', chrome: '#F6F6F7', frame: '#E2E2E6', dot: '#D6D6DB', shadow: '0 14px 30px rgba(17,17,19,0.07)', fg: '#2A2A30', muted: '#6B6B72', mint: '#0B8A5A', amber: '#A86A00', blue: '#2F55D4', red: '#C2362F', purple: '#8A3FD1', cyan: '#0B6BA8', border: '#C9C9CF', sel: '#E6ECFA', white: '#111113', invFg: '#FFFFFF' }
+    };
+    const k = THEMES[this.props.theme ?? 'graphite'] || THEMES.graphite;
+    const COL = {
+      '0': { c: k.fg }, m: { c: k.muted }, g: { c: k.mint }, G: { c: k.mint, w: 700 }, a: { c: k.amber }, b: { c: k.blue },
+      r: { c: k.red }, p: { c: k.purple }, c: { c: k.cyan }, w: { c: k.white, w: 600 }, d: { c: k.border },
+      i: { c: k.white, bg: k.sel, w: 600 }, I: { c: k.white, bg: k.sel, w: 600 }
+    };
+    const parse = (line) => {
+      const segs = [];
+      let cur = '0';
+      let buf = '';
+      for (let i = 0; i < line.length; i++) {
+        if (line[i] === '§') {
+          if (buf) segs.push({ t: buf, k: cur });
+          buf = '';
+          cur = line[i + 1] || '0';
+          i++;
+        } else {
+          buf += line[i];
+        }
+      }
+      if (buf) segs.push({ t: buf, k: cur });
+      return segs.map((s) => { const st = COL[s.k] || COL['0']; return { t: s.t, c: st.c, bg: st.bg || 'transparent', w: st.w || 400 }; });
+    };
+    const rows = LINES.map((l) => ({ segs: parse(l) }));
+    return { k, rows };
+  }
+}
+</script>
+</body>
+</html>

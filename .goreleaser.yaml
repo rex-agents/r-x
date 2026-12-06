@@ -8,6 +8,8 @@ project_name: r-x
 
 before:
   hooks:
+    # The embedded web app isn't committed: build it (internal/rux/web/next) before anything else.
+    - sh -c "cd web && npm ci && npm run build"
     - go test ./...
     - sh scripts/release-rcodesign.sh {{ .IsSnapshot }}
 

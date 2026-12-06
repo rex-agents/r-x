@@ -27,6 +27,9 @@ type Config struct {
 	Dir          string // ~/.rux: quorum.json, raft/, quorum-audit.jsonl
 	Name         string // this authority's name (default: the hostname)
 	AdvertiseURL string // where members reach this authority's quorum listener
+	// NameNow, when set, is the authority's name now: Create and Join take it, so the pack knows
+	// the authority by its current name (rux: its host's, which can change while it runs).
+	NameNow func() string
 	// LocalReport builds this authority's host report. Called every ReportInterval and on NotifyChange.
 	LocalReport func(ctx context.Context) Report
 	// Execute runs a placement on this authority (start the thread or sub-agent). It is only
@@ -98,6 +101,9 @@ func New(cfg Config) (*Node, error) {
 		}
 		cfg.Dir = filepath.Join(home, ".rux")
 	}
+	if cfg.Name == "" && cfg.NameNow != nil {
+		cfg.Name = cfg.NameNow()
+	}
 	if cfg.Name == "" {
 		cfg.Name, _ = os.Hostname()
 	}
@@ -152,18 +158,17 @@ func (n *Node) Name() string {
 	return n.cfg.Name
 }
 
-// SetName renames this authority before it creates or joins a pack. Once it's in a pack the
-// other members know it by its name, so it has to leave first.
-func (n *Node) SetName(name string) error {
-	n.hostMu.Lock()
-	defer n.hostMu.Unlock()
-	if n.InPack() {
-		return errors.New("this authority is in a pack, so it can't be renamed. Run rux quorum leave first")
+// takeName takes NameNow's name, when it's set, to create or join a pack under: the authority's
+// name (its host's) may have changed since the node started.
+func (n *Node) takeName() {
+	if n.cfg.NameNow == nil {
+		return
 	}
-	n.mu.Lock()
-	n.cfg.Name = name
-	n.mu.Unlock()
-	return nil
+	if name := n.cfg.NameNow(); name != "" {
+		n.mu.Lock()
+		n.cfg.Name = name
+		n.mu.Unlock()
+	}
 }
 
 func (n *Node) getState() *State {
@@ -556,6 +561,7 @@ func (n *Node) Create() error {
 		return errors.New("no quorum URL for this authority")
 	}
 	n.vpol.reset() // a vault policy from an earlier pack doesn't carry into this one
+	n.takeName()
 	st := &State{Name: n.cfg.Name, URL: n.cfg.AdvertiseURL, Token: randomToken(24), Bootstrap: true}
 	if err := saveState(n.cfg.Dir, st); err != nil {
 		return err
@@ -625,6 +631,7 @@ func (n *Node) Join(ctx context.Context, host, code string) error {
 	if n.cfg.AdvertiseURL == "" {
 		return errors.New("no quorum URL for this authority")
 	}
+	n.takeName()
 	base := normalizeHost(host)
 	var resp joinResponse
 	err := n.call(ctx, base, http.MethodPost, "/quorum/join", joinRequest{Code: code, Name: n.cfg.Name, URL: n.cfg.AdvertiseURL}, &resp)
@@ -719,7 +726,7 @@ func (n *Node) Promote(ctx context.Context, name string) error {
 			return nil
 		}
 		if len(cfg.Members) >= 3 {
-			return n.raftNode().LeadershipTransferToServer(raft.ServerID(name), raft.ServerAddress(m.URL)).Error()
+			return n.transferLeadership(ctx, name, m.URL)
 		}
 		if err := n.call(ctx, m.URL, http.MethodPost, "/quorum/promote", nil, nil); err != nil {
 			return err
@@ -733,6 +740,33 @@ func (n *Node) Promote(ctx context.Context, name string) error {
 		return fmt.Errorf("the pack has no leader. Run rux quorum promote %s on %s", name, name)
 	}
 	return n.forceLeader(me)
+}
+
+// transferLeadership hands leadership to member name with raft's transfer. Raft gives a transfer
+// one election timeout to bring the member up to date and have it win, which a member a little
+// behind (a busy host) can miss, so it's tried a few times while this authority still leads.
+func (n *Node) transferLeadership(ctx context.Context, name, url string) error {
+	var err error
+	for try := 0; try < 4; try++ {
+		r := n.raftNode()
+		if r == nil {
+			return ErrNotInPack
+		}
+		if err = r.LeadershipTransferToServer(raft.ServerID(name), raft.ServerAddress(url)).Error(); err == nil {
+			return nil
+		}
+		if leader, _ := n.Leader(); leader == name {
+			return nil // it took over just after the transfer gave up
+		}
+		if !n.IsLeader() || ctx.Err() != nil {
+			break
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(time.Duration(try+1) * 100 * time.Millisecond):
+		}
+	}
+	return err
 }
 
 // raftRPCCheck vets the raft requests on a connection member from opened: each must name

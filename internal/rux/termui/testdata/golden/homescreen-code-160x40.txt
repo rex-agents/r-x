@@ -1,0 +1,40 @@
+╭─ ▤ Explorer ───────────────────────╮╭─ › Editor ────────────────────────────────────────────────────────────────────╮╭─ ☰ Threads ───────────────────────────╮
+│ ▸ cmd                              ││ SplitView.tsx · 24 lines · tsx                                                ││ No threads yet.                       │
+│ ▸ docs                             ││   1 import { useBreakpoint } from '@rx/hig';                                  ││                                       │
+│ ▸ internal                         ││   2 import { Sidebar, Sheet, Detail } from './panes';                         ││                                       │
+│ ▸ notes                            ││   3                                                                           ││                                       │
+│ ▸ packages                         ││   4 type SplitViewProps = {                                                   ││                                       │
+│ ▸ release-notes                    ││   5   sidebar: React.ReactNode;                                               ││                                       │
+│   README.md                        ││   6   detail: React.ReactNode;                                                ││                                       │
+│   go.mod                           ││   7   collapseBelow?: number;                                                 ││                                       │
+│                                    ││   8 };                                                                        ││                                       │
+│                                    ││   9                                                                           ││                                       │
+│                                    ││  10 // One split view, four breakpoints: phone, tablet, desktop, tv           ││                                       │
+│                                    ││  11 export function SplitView({ sidebar, detail, collapseBelow = 900 }: Split ││                                       │
+│                                    ││  12   const bp = useBreakpoint();                                             ││                                       │
+│                                    ││  13   const collapsed = bp.width < collapseBelow;                             ││                                       │
+│                                    ││  14   const isTV = bp.name === 'tv';                                          ││                                       │
+│                                    ││  15                                                                           ││                                       │
+│                                    ││  16   return (                                                                ││                                       │
+│                                    ││  17     <div className='split' data-breakpoint={bp.name}>                     ││                                       │
+│                                    ││  18       {collapsed ? <Sheet>{sidebar}</Sheet> : <Sidebar>{sidebar}</Sidebar ││                                       │
+│                                    ││  19       <Detail focusLift={isTV} minTarget={isTV ? 66 : 44}>                ││                                       │
+│                                    ││  20         {detail}                                                          ││                                       │
+│                                    ││  21       </Detail>                                                           ││                                       │
+│                                    ││  22     </div>                                                                ││                                       │
+│                                    ││  23   );                                                                      ││                                       │
+│                                    ││  24 }                                                                         ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    │╰───────────────────────────────────────────────────────────────────────────────╯│                                       │
+│                                    │╭─ › Run ───────────────────────────────────────────────────────────────────────╮│                                       │
+│                                    ││ Terminal  ● Fix the login bug  zsh                                            ││                                       │
+│                                    ││ Fix the login bug $ pnpm test SplitView                                       ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+│                                    ││                                                                               ││                                       │
+╰────────────────────────────────────╯╰───────────────────────────────────────────────────────────────────────────────╯╰───────────────────────────────────────╯

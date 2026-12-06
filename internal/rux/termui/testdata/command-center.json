@@ -1,0 +1,821 @@
+{
+  "summary": "Ported from the /next starter 'Command center' (web/src/shell/setup.ts STARTERS[0]).",
+  "theme": {
+    "name": "Midnight",
+    "mode": "dark",
+    "colors": {
+      "background": "#0e1116",
+      "accent": "#7aa2ff"
+    },
+    "shape": {
+      "radius": 8,
+      "borderWidth": 1
+    },
+    "density": "cozy"
+  },
+  "workspaces": [
+    {
+      "id": "cc01",
+      "layout": {
+        "children": [
+          {
+            "tabs": [
+              "threads",
+              "tree"
+            ]
+          },
+          "chat",
+          {
+            "children": [
+              "pulse",
+              {
+                "tabs": [
+                  "lead",
+                  "fleet",
+                  "host"
+                ]
+              }
+            ],
+            "sizes": [
+              40,
+              60
+            ],
+            "split": "column"
+          }
+        ],
+        "sizes": [
+          24,
+          50,
+          26
+        ],
+        "split": "row"
+      },
+      "name": "Command center",
+      "panels": {
+        "chat": {
+          "icon": "chat",
+          "spec": {
+            "elements": {
+              "chat-3": {
+                "props": {},
+                "type": "Chat"
+              }
+            },
+            "root": "chat-3"
+          },
+          "title": "Conversation"
+        },
+        "fleet": {
+          "icon": "activity",
+          "spec": {
+            "elements": {
+              "fleet-6": {
+                "children": [
+                  "fleet-6__h",
+                  "fleet-6__g",
+                  "fleet-6__l"
+                ],
+                "props": {
+                  "gap": 3,
+                  "padding": 3,
+                  "scroll": true
+                },
+                "type": "Stack"
+              },
+              "fleet-6__g": {
+                "children": [
+                  "fleet-6__m1",
+                  "fleet-6__m2",
+                  "fleet-6__m3",
+                  "fleet-6__m4"
+                ],
+                "props": {
+                  "gap": 3,
+                  "minWidth": 110
+                },
+                "type": "Grid"
+              },
+              "fleet-6__h": {
+                "props": {
+                  "level": 3,
+                  "text": ""
+                },
+                "type": "Heading",
+                "visible": false
+              },
+              "fleet-6__l": {
+                "children": [
+                  "fleet-6__r"
+                ],
+                "props": {
+                  "header": "Live threads"
+                },
+                "repeat": {
+                  "key": "id",
+                  "statePath": "/data/fleet_6_live"
+                },
+                "type": "ListSection",
+                "visible": {
+                  "$state": "/data/fleet_6_liveCount",
+                  "neq": 0
+                }
+              },
+              "fleet-6__m1": {
+                "props": {
+                  "label": "Working",
+                  "value": {
+                    "$state": "/data/fleet_6_working"
+                  }
+                },
+                "type": "Metric"
+              },
+              "fleet-6__m2": {
+                "props": {
+                  "label": "Waiting for you",
+                  "value": {
+                    "$state": "/data/fleet_6_waiting"
+                  }
+                },
+                "type": "Metric"
+              },
+              "fleet-6__m3": {
+                "props": {
+                  "label": "Asleep",
+                  "value": {
+                    "$state": "/data/fleet_6_asleep"
+                  }
+                },
+                "type": "Metric"
+              },
+              "fleet-6__m4": {
+                "props": {
+                  "label": "Failed",
+                  "tone": {
+                    "$cond": {
+                      "$state": "/data/fleet_6_failed",
+                      "neq": 0
+                    },
+                    "$else": "default",
+                    "$then": "danger"
+                  },
+                  "value": {
+                    "$state": "/data/fleet_6_failed"
+                  }
+                },
+                "type": "Metric"
+              },
+              "fleet-6__r": {
+                "on": {
+                  "press": {
+                    "action": "selectThread",
+                    "params": {
+                      "threadId": {
+                        "$item": "id"
+                      }
+                    }
+                  }
+                },
+                "props": {
+                  "icon": "bolt",
+                  "iconTone": {
+                    "$computed": "tone",
+                    "args": {
+                      "connected": {
+                        "$item": "connected"
+                      },
+                      "value": {
+                        "$item": "status"
+                      }
+                    }
+                  },
+                  "subtitle": {
+                    "$item": "project"
+                  },
+                  "title": {
+                    "$item": "title"
+                  },
+                  "value": {
+                    "$computed": "statusLabel",
+                    "args": {
+                      "connected": {
+                        "$item": "connected"
+                      },
+                      "value": {
+                        "$item": "status"
+                      }
+                    }
+                  }
+                },
+                "type": "ListRow"
+              }
+            },
+            "root": "fleet-6"
+          },
+          "title": "Fleet"
+        },
+        "host": {
+          "icon": "server",
+          "spec": {
+            "elements": {
+              "hostmonitor-7": {
+                "children": [
+                  "hostmonitor-7__hd",
+                  "hostmonitor-7__load",
+                  "hostmonitor-7__mets",
+                  "hostmonitor-7__gl"
+                ],
+                "props": {
+                  "gap": 3,
+                  "padding": 3,
+                  "scroll": true
+                },
+                "type": "Stack"
+              },
+              "hostmonitor-7__gl": {
+                "children": [
+                  "hostmonitor-7__gr"
+                ],
+                "props": {
+                  "header": "Guests"
+                },
+                "repeat": {
+                  "key": "name",
+                  "statePath": "/data/hostmonitor_7_guests"
+                },
+                "type": "ListSection",
+                "visible": true
+              },
+              "hostmonitor-7__gr": {
+                "props": {
+                  "icon": "server",
+                  "iconTone": {
+                    "$computed": "tone",
+                    "args": {
+                      "value": {
+                        "$item": "phase"
+                      }
+                    }
+                  },
+                  "subtitle": {
+                    "$template": "${project} · ${phase}"
+                  },
+                  "title": {
+                    "$item": "name"
+                  },
+                  "value": {
+                    "$computed": "percent",
+                    "args": {
+                      "value": {
+                        "$item": "cpu"
+                      }
+                    }
+                  }
+                },
+                "type": "ListRow"
+              },
+              "hostmonitor-7__hb": {
+                "props": {
+                  "text": {
+                    "$template": "${/data/hostmonitor_7_host/cpus} CPUs"
+                  }
+                },
+                "type": "Badge"
+              },
+              "hostmonitor-7__hd": {
+                "children": [
+                  "hostmonitor-7__hn",
+                  "hostmonitor-7__hb"
+                ],
+                "props": {
+                  "justify": "between"
+                },
+                "type": "Row"
+              },
+              "hostmonitor-7__hn": {
+                "props": {
+                  "level": 3,
+                  "text": {
+                    "$template": "${/data/hostmonitor_7_host/name}"
+                  }
+                },
+                "type": "Heading"
+              },
+              "hostmonitor-7__load": {
+                "props": {
+                  "label": "Load",
+                  "max": {
+                    "$state": "/data/hostmonitor_7_host/cpus"
+                  },
+                  "style": "linear",
+                  "value": {
+                    "$state": "/data/hostmonitor_7_host/load/0"
+                  }
+                },
+                "type": "Gauge"
+              },
+              "hostmonitor-7__m1": {
+                "props": {
+                  "label": "Guests running",
+                  "value": {
+                    "$state": "/data/hostmonitor_7_running"
+                  }
+                },
+                "type": "Metric"
+              },
+              "hostmonitor-7__m2": {
+                "props": {
+                  "label": "Guests total",
+                  "value": {
+                    "$state": "/data/hostmonitor_7_total"
+                  }
+                },
+                "type": "Metric"
+              },
+              "hostmonitor-7__mets": {
+                "children": [
+                  "hostmonitor-7__m1",
+                  "hostmonitor-7__m2"
+                ],
+                "props": {
+                  "gap": 3
+                },
+                "type": "Row"
+              }
+            },
+            "root": "hostmonitor-7"
+          },
+          "title": "Host"
+        },
+        "lead": {
+          "icon": "crown",
+          "spec": {
+            "elements": {
+              "leadchat-5": {
+                "props": {},
+                "type": "LeadChat"
+              }
+            },
+            "root": "leadchat-5"
+          },
+          "title": "Lead"
+        },
+        "pulse": {
+          "icon": "activity",
+          "spec": {
+            "elements": {
+              "pulse-4": {
+                "children": [
+                  "pulse-4__g",
+                  "pulse-4__foot"
+                ],
+                "props": {
+                  "gap": 3,
+                  "padding": 3,
+                  "scroll": true
+                },
+                "type": "Stack"
+              },
+              "pulse-4__foot": {
+                "props": {
+                  "size": "sm",
+                  "text": "Live since you opened this workspace.",
+                  "tone": "muted"
+                },
+                "type": "Text"
+              },
+              "pulse-4__g": {
+                "children": [
+                  "pulse-4__t1",
+                  "pulse-4__t2",
+                  "pulse-4__t3",
+                  "pulse-4__t4"
+                ],
+                "props": {
+                  "gap": 3,
+                  "minWidth": 160
+                },
+                "type": "Grid"
+              },
+              "pulse-4__t1": {
+                "props": {
+                  "label": "Agents working",
+                  "trend": {
+                    "$computed": "pluck",
+                    "args": {
+                      "field": "value",
+                      "value": {
+                        "$state": "/data/pulse_4_working"
+                      }
+                    }
+                  },
+                  "value": {
+                    "$computed": "last",
+                    "args": {
+                      "field": "value",
+                      "value": {
+                        "$state": "/data/pulse_4_working"
+                      }
+                    }
+                  }
+                },
+                "type": "Metric"
+              },
+              "pulse-4__t2": {
+                "props": {
+                  "label": "Waiting for you",
+                  "trend": {
+                    "$computed": "pluck",
+                    "args": {
+                      "field": "value",
+                      "value": {
+                        "$state": "/data/pulse_4_waiting"
+                      }
+                    }
+                  },
+                  "value": {
+                    "$computed": "last",
+                    "args": {
+                      "field": "value",
+                      "value": {
+                        "$state": "/data/pulse_4_waiting"
+                      }
+                    }
+                  }
+                },
+                "type": "Metric"
+              },
+              "pulse-4__t3": {
+                "props": {
+                  "label": "Host load",
+                  "trend": {
+                    "$computed": "pluck",
+                    "args": {
+                      "field": "value/load/0",
+                      "value": {
+                        "$state": "/data/pulse_4_host"
+                      }
+                    }
+                  },
+                  "value": {
+                    "$computed": "number",
+                    "args": {
+                      "digits": 1,
+                      "value": {
+                        "$computed": "last",
+                        "args": {
+                          "field": "value/load/0",
+                          "value": {
+                            "$state": "/data/pulse_4_host"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "type": "Metric"
+              },
+              "pulse-4__t4": {
+                "props": {
+                  "label": "Guests running",
+                  "trend": {
+                    "$computed": "pluck",
+                    "args": {
+                      "field": "value",
+                      "value": {
+                        "$state": "/data/pulse_4_running"
+                      }
+                    }
+                  },
+                  "value": {
+                    "$computed": "last",
+                    "args": {
+                      "field": "value",
+                      "value": {
+                        "$state": "/data/pulse_4_running"
+                      }
+                    }
+                  }
+                },
+                "type": "Metric"
+              }
+            },
+            "root": "pulse-4"
+          },
+          "title": "Pulse"
+        },
+        "threads": {
+          "icon": "threads",
+          "spec": {
+            "elements": {
+              "threadlist-1": {
+                "props": {
+                  "filter": "active"
+                },
+                "type": "ThreadList"
+              }
+            },
+            "root": "threadlist-1"
+          },
+          "title": "Threads"
+        },
+        "tree": {
+          "icon": "layout",
+          "spec": {
+            "elements": {
+              "threadtree-2": {
+                "props": {
+                  "group": "project",
+                  "groupLabels": {
+                    "$state": "/data/threadtree_2_projects"
+                  },
+                  "label": "Agent tree",
+                  "look": "outline",
+                  "nodes": {
+                    "$state": "/data/threadtree_2_threads"
+                  },
+                  "time": "updated"
+                },
+                "type": "Graph"
+              }
+            },
+            "root": "threadtree-2"
+          },
+          "title": "Tree"
+        }
+      },
+      "sources": {
+        "fleet_6_asleep": {
+          "count": true,
+          "from": "fleet_6_threads",
+          "where": {
+            "status": [
+              "asleep",
+              "sleeping"
+            ]
+          }
+        },
+        "fleet_6_failed": {
+          "count": true,
+          "from": "fleet_6_threads",
+          "where": {
+            "status": [
+              "failed",
+              "lost"
+            ]
+          }
+        },
+        "fleet_6_live": {
+          "from": "fleet_6_threads",
+          "sort": "updated:desc",
+          "where": {
+            "connected": true,
+            "status": [
+              "running",
+              "working",
+              "idle"
+            ]
+          }
+        },
+        "fleet_6_liveCount": {
+          "count": true,
+          "from": "fleet_6_live"
+        },
+        "fleet_6_threads": {
+          "get": "threads",
+          "where": {
+            "archived": {
+              "ne": true
+            },
+            "status": {
+              "ne": "destroyed"
+            }
+          }
+        },
+        "fleet_6_waiting": {
+          "count": true,
+          "from": "fleet_6_threads",
+          "where": {
+            "connected": true,
+            "status": "idle"
+          }
+        },
+        "fleet_6_working": {
+          "count": true,
+          "from": "fleet_6_threads",
+          "where": {
+            "status": [
+              "running",
+              "working"
+            ]
+          }
+        },
+        "hostmonitor_7_guests": {
+          "get": "guests"
+        },
+        "hostmonitor_7_host": {
+          "get": "host"
+        },
+        "hostmonitor_7_running": {
+          "count": true,
+          "from": "hostmonitor_7_guests",
+          "where": {
+            "phase": "running"
+          }
+        },
+        "hostmonitor_7_total": {
+          "count": true,
+          "from": "hostmonitor_7_guests"
+        },
+        "pulse_4_guests": {
+          "get": "guests"
+        },
+        "pulse_4_host": {
+          "get": "host",
+          "history": 60
+        },
+        "pulse_4_running": {
+          "count": true,
+          "from": "pulse_4_guests",
+          "history": 60,
+          "where": {
+            "phase": "running"
+          }
+        },
+        "pulse_4_threads": {
+          "get": "threads",
+          "where": {
+            "archived": {
+              "ne": true
+            },
+            "status": {
+              "ne": "destroyed"
+            }
+          }
+        },
+        "pulse_4_waiting": {
+          "count": true,
+          "from": "pulse_4_threads",
+          "history": 60,
+          "where": {
+            "connected": true,
+            "status": "idle"
+          }
+        },
+        "pulse_4_working": {
+          "count": true,
+          "from": "pulse_4_threads",
+          "history": 60,
+          "where": {
+            "status": [
+              "running",
+              "working"
+            ]
+          }
+        },
+        "threadtree_2_projects": {
+          "get": "projects"
+        },
+        "threadtree_2_threads": {
+          "get": "threads",
+          "where": {
+            "archived": {
+              "ne": true
+            },
+            "status": {
+              "ne": "destroyed"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "br02",
+      "layout": "browse",
+      "name": "Browse",
+      "panels": {
+        "browse": {
+          "icon": "sidebarLeft",
+          "spec": {
+            "elements": {
+              "chat-13": {
+                "props": {},
+                "type": "Chat"
+              },
+              "fileexplorer-16": {
+                "props": {},
+                "type": "FileExplorer"
+              },
+              "splitpane-12": {
+                "children": [
+                  "chat-13"
+                ],
+                "props": {
+                  "title": "Conversation"
+                },
+                "type": "SplitPane"
+              },
+              "splitpane-14": {
+                "children": [
+                  "threadinfo-15",
+                  "fileexplorer-16"
+                ],
+                "props": {
+                  "tabs": [
+                    "Info",
+                    "Files"
+                  ],
+                  "title": "Details",
+                  "width": 300
+                },
+                "type": "SplitPane"
+              },
+              "splitpane-9": {
+                "children": [
+                  "threadlist-10",
+                  "threadtree-11"
+                ],
+                "props": {
+                  "actions": [
+                    {
+                      "action": {
+                        "action": "openBlock",
+                        "params": {
+                          "block": "NewThread",
+                          "title": "New thread"
+                        }
+                      },
+                      "icon": "plus",
+                      "label": "New thread"
+                    }
+                  ],
+                  "tabs": [
+                    "List",
+                    "Tree"
+                  ],
+                  "title": "Threads"
+                },
+                "type": "SplitPane"
+              },
+              "splitview-8": {
+                "children": [
+                  "splitpane-9",
+                  "splitpane-12",
+                  "splitpane-14"
+                ],
+                "props": {
+                  "id": "browse",
+                  "label": "Threads, conversation and details"
+                },
+                "type": "SplitView"
+              },
+              "threadinfo-15": {
+                "props": {},
+                "type": "ThreadInfo"
+              },
+              "threadlist-10": {
+                "props": {
+                  "compact": true,
+                  "filter": "active"
+                },
+                "type": "ThreadList"
+              },
+              "threadtree-11": {
+                "props": {
+                  "group": "project",
+                  "groupLabels": {
+                    "$state": "/data/threadtree_11_projects"
+                  },
+                  "label": "Agent tree",
+                  "look": "outline",
+                  "nodes": {
+                    "$state": "/data/threadtree_11_threads"
+                  },
+                  "time": "updated"
+                },
+                "type": "Graph"
+              }
+            },
+            "root": "splitview-8"
+          },
+          "title": "Browse"
+        }
+      },
+      "sources": {
+        "threadtree_11_projects": {
+          "get": "projects"
+        },
+        "threadtree_11_threads": {
+          "get": "threads",
+          "where": {
+            "archived": {
+              "ne": true
+            },
+            "status": {
+              "ne": "destroyed"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

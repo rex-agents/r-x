@@ -1,0 +1,24 @@
+ ✦ Theme │ ◷ Versions
+╭─ ✦ Theme ────────────────────────────────────────────────────────────────────╮
+│ Theme presets                                                                │
+│ enter applies one to every workspace · ctrl+e for anything finer             │
+│                                                                              │
+│ ▸ Cinema dark                                                     ██████████ │
+│   Daylight light                                                  ██████████ │
+│   Dusk light                                                      ██████████ │
+│   Ember dark                                                      ██████████ │
+│   Graphite dark                                                   ██████████ │
+│   Ink dark                                                        ██████████ │
+│   Hyperlegible dark                                               ██████████ │
+│   Midnight dark                                                   ██████████ │
+│   Paper light                                                     ██████████ │
+│   Parchment light                                                 ██████████ │
+│   Soft light                                                      ██████████ │
+│   Terminal dark                                                   ██████████ │
+│   Void dark                                                       ██████████ │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯

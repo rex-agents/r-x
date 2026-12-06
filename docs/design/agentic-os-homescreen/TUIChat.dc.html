@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>rux terminal: lead chat</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&amp;family=Geist:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#8EA2FF}a:hover{color:#B8C4FF}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; box-sizing: border-box; background: {{k.page}}; padding: 24px; font-family: 'Geist', system-ui, sans-serif; color: {{k.fg}}">
+<div style="height: 100%; box-sizing: border-box; border-radius: 14px; background: {{k.bg}}; border: 1px solid {{k.frame}}; box-shadow: {{k.shadow}}; overflow: hidden; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; gap: 12px; height: 38px; padding: 0 14px; border-bottom: 1px solid {{k.frame}}; background: {{k.chrome}}">
+<span aria-hidden="true" style="display: flex; gap: 6px"><span style="width: 11px; height: 11px; border-radius: 6px; background: {{k.dot}}"></span><span style="width: 11px; height: 11px; border-radius: 6px; background: {{k.dot}}"></span><span style="width: 11px; height: 11px; border-radius: 6px; background: {{k.dot}}"></span></span>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: {{k.muted}}">rux · ~/Developer/rex-agents/r-x</span>
+</div>
+<div style="flex: 1; padding: 16px 18px; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 19px; overflow: hidden">
+<sc-for list="{{rows}}" as="l" hint-placeholder-count="40">
+<div style="white-space: pre; min-height: 19px"><sc-for list="{{l.segs}}" as="s" hint-placeholder-count="3"><span style="color: {{s.c}}; background: {{s.bg}}; font-weight: {{s.w}}">{{s.t}}</span></sc-for></div>
+</sc-for>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["graphite","paper"],"default":"graphite"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const LINES = ["§I rux §0 §I 1 Today §0 §m 2 Activity   3 TV   4 Wiki§0                      §G◉§0 §wlead§0 §m· watching 3 folders, 4 services§0                      §m● jarvis  v89§0", "", "§d╭─ §Glead§d ───────────────────────────────────────────────────────────────────────────────────────────────╮§0  §d╭─ §wthreads 7§d ────────────────────────────────────────────────────────╮§0", "§d│§0 §m22:39§0  §bC§0 §wyou§0                                                                                         §d│§0  §d│§0 §g●§0 SplitView component     §mr-x§0         12m                          §d│§0", "§d│§0         make a new workspace with agent metrics for my tv                                            §d│§0  §d│§0 §g●§0 tui-next: renderer      §mr-x§0          2h                          §d│§0", "§d│§0                                                                                                      §d│§0  §d│§0 §a?§0 auto-update trust       §mrox-macos§0    3d                          §d│§0", "§d│§0 §m22:39§0  §G●§0 §wlead§0                                                                                        §d│§0  §d│§0 §a?§0 Proxmox nodes           §mhome-lab§0     3d                          §d│§0", "§d│§0         I’ll build a TV workspace with big at-a-glance panels and keep                               §d│§0  §d│§0 §m○§0 Green theme             §mcm§0           5h                          §d│§0", "§d│§0         your current workspaces as they are.                                                         §d│§0  §d│§0 §r✕§0 Rebuild docs site       §mrex/docs§0     2h                          §d│§0", "§d│§0                                                                                                      §d│§0  §d│§0 §m✓ HIG component audit     r-x          1d§0                          §d│§0", "§d│§0         §g✓§0 §wread§0   ~/Developer/r-x/workspaces/*.workspace       §m6 files§0                                §d│§0  §d╰────────────────────────────────────────────────────────────────────╯§0", "§d│§0         §g✓§0 §wwrote§0  ~/Developer/r-x/workspaces/tv.workspace      §g+84§0                                    §d│§0  §d╭─ §whealth§d ───────────────────────────────────────────────────────────╮§0", "§d│§0         §a?§0 §wcheck§0  layout names panel \"lead\", which isn’t defined                                      §d│§0  §d│§0 §mtests§0   §g98.4%§0 ?1.2     §mopen PRs§0 §w3§0      §mneeds you§0 §a2§0                 §d│§0", "§d│§0         §g✓§0 §wfixed§0  pointed it at lead-chat                      §g+1 −1§0                                  §d│§0  §d│§0                                                                    §d│§0", "§d│§0                                                                                                      §d│§0  §d│§0 §mcpu§0  §g▂▃▃▅▇▆▄▃▂▃▅▆▇▇▅▃▂▂▃▄▅▆▅▃▂▃▄▅▆§0  31%                            §d│§0", "§d│§0         Your new §wTV§0 workspace is after Today and Activity. It uses the                               §d│§0  §d│§0 §mmem§0  §b███████████████████§d░░░░░░░░░░░§0  62%                           §d│§0", "§d│§0         standard components for now:                                                                 §d│§0  §d│§0 §mtok§0  §g████████████§d░░░░░░░░░░░░░░░░░░§0  41% of daily                  §d│§0", "§d│§0         §m•§0 top strip: agents working, waiting on you, host load                                       §d│§0  §d│§0                                                                    §d│§0", "§d│§0         §m•§0 left: the live map of your lead, projects and threads                                      §d│§0  §d│§0 §mr-x§0        §g████████████████████████§d░░░░░░§0 4                        §d│§0", "§d│§0         §m•§0 middle: running threads with your usage below                                              §d│§0  §d│§0 §mhome-lab§0   §a██████§d░░░░░░░░░░░░░░░░░░░░░░░░§0 1                        §d│§0", "§d│§0         §m•§0 right: the last 24 hours, ranked by project                                                §d│§0  §d│§0 §mrox-macos§0  §a██████§d░░░░░░░░░░░░░░░░░░░░░░░░§0 1                        §d│§0", "§d│§0                                                                                                      §d│§0  §d╰────────────────────────────────────────────────────────────────────╯§0", "§d│§0         §msources§0  §d[§0§b›§0 ~/Developer/r-x§d]§0 §d[§0§c›§0 github§d]§0                                                      §d│§0  §d╭─ §wsources§d ──────────────────────────────────────────────────────────╮§0", "§d│§0                                                                                                      §d│§0  §d│§0 §b▸§0 ~/Developer/r-x       §g● watching§0                                 §d│§0", "§d│§0 §m22:44§0  §bC§0 §wyou§0                                                                                         §d│§0  §d│§0 §b▸§0 ~/Notes               §g● watching§0                                 §d│§0", "§d│§0         what’s blocking the release?                                                                 §d│§0  §d│§0 §c›§0 github                §g● connected§0                                §d│§0", "§d│§0                                                                                                      §d│§0  §d│§0 §c›§0 linear                §a● sign in again§0                            §d│§0", "§d│§0 §m22:44§0  §G◉§0 §wlead§0                                                                                        §d│§0  §d│§0 §c›§0 truenas               §m● unreachable§0                              §d│§0", "§d│§0         One decision is blocking it. §m(rox-macos manager · 3d)§0                                        §d│§0  §d╰────────────────────────────────────────────────────────────────────╯§0", "§d│§0         §a?§0 §wTrust the new signing certificate for auto-update?§0                                         §d│§0                                                                        ", "§d│§0           §I 1 §0 trust it and ship build 412   §w 2 §0 show the diff   §w 0 §0 not now                          §d│§0                                                                        ", "§d│§0         §mopening a PR is safe · nothing merges§0                                                        §d│§0                                                                        ", "§d╰──────────────────────────────────────────────────────────────────────────────────────────────────────╯§0                                                                        ", "§d╭─ §byou§d ────────────────────────────────────────────────────────────────────────────────────────────────╮§0                                                                        ", "§d│§0 §G›§0 /approve rox-macos§i §0                                                                                §d│§0                                                                        ", "§d│§0 §m  /approve  /open  /threads  /tv  @r-x  @home-lab§0                                                    §d│§0                                                                        ", "§d╰──────────────────────────────────────────────────────────────────────────────────────────────────────╯§0                                                                        ", "", "§mctrl+k palette · ctrl+h void · ⇥ next pane · / command · @ mention · ? keys§0                                        §a? 2 need you§0  §m48k tok§0"];
+    const THEMES = {
+      graphite: { page: '#08080A', bg: '#0C0D10', chrome: '#121318', frame: '#23252C', dot: '#2E3038', shadow: '0 18px 40px rgba(0,0,0,0.45)', fg: '#D7DAE0', muted: '#7E838E', mint: '#3EE0A0', amber: '#F5B94A', blue: '#8EA2FF', red: '#FF7A7A', purple: '#C9A3FF', cyan: '#7FC8F8', border: '#3A3E48', sel: '#1F2633', white: '#F4F5F7', invFg: '#052B1C' },
+      paper: { page: '#F4F4F2', bg: '#FFFFFF', chrome: '#F6F6F7', frame: '#E2E2E6', dot: '#D6D6DB', shadow: '0 14px 30px rgba(17,17,19,0.07)', fg: '#2A2A30', muted: '#6B6B72', mint: '#0B8A5A', amber: '#A86A00', blue: '#2F55D4', red: '#C2362F', purple: '#8A3FD1', cyan: '#0B6BA8', border: '#C9C9CF', sel: '#E6ECFA', white: '#111113', invFg: '#FFFFFF' }
+    };
+    const k = THEMES[this.props.theme ?? 'graphite'] || THEMES.graphite;
+    const COL = {
+      '0': { c: k.fg }, m: { c: k.muted }, g: { c: k.mint }, G: { c: k.mint, w: 700 }, a: { c: k.amber }, b: { c: k.blue },
+      r: { c: k.red }, p: { c: k.purple }, c: { c: k.cyan }, w: { c: k.white, w: 600 }, d: { c: k.border },
+      i: { c: k.white, bg: k.sel, w: 600 }, I: { c: k.white, bg: k.sel, w: 600 }
+    };
+    const parse = (line) => {
+      const segs = [];
+      let cur = '0';
+      let buf = '';
+      for (let i = 0; i < line.length; i++) {
+        if (line[i] === '§') {
+          if (buf) segs.push({ t: buf, k: cur });
+          buf = '';
+          cur = line[i + 1] || '0';
+          i++;
+        } else {
+          buf += line[i];
+        }
+      }
+      if (buf) segs.push({ t: buf, k: cur });
+      return segs.map((s) => { const st = COL[s.k] || COL['0']; return { t: s.t, c: st.c, bg: st.bg || 'transparent', w: st.w || 400 }; });
+    };
+    const rows = LINES.map((l) => ({ segs: parse(l) }));
+    return { k, rows };
+  }
+}
+</script>
+</body>
+</html>

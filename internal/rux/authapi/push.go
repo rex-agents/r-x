@@ -81,7 +81,7 @@ type PushNote struct {
 	Title       string `json:"title"`
 	Body        string `json:"body"`
 	Tag         string `json:"tag"` // collapses a thread's notifications on the device
-	URL         string `json:"url"` // the app route to open: #/lead, #/p/ID or #/t/ID
+	URL         string `json:"url"` // the address to open: /next/?lead=1 (the lead's chat), /next/?thread=ID, or /next/
 	Thread      string `json:"thread,omitempty"`
 	Project     string `json:"project,omitempty"` // id
 	ProjectName string `json:"project_name,omitempty"`

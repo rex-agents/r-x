@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -33,8 +34,18 @@ func TestMain(m *testing.M) {
 	if err == nil {
 		os.Setenv("RUX_HARNESS_CONFIG", filepath.Join(dir, "none.json"))
 	}
+	// The web app's build isn't committed; the tests that read it (guide.json, next/index.html)
+	// fail without it, so say why up front and at the end.
+	const noBuild = "rux tests: the web app isn't built (internal/rux/web/next); run make web, or cd web && npm run build, first"
+	_, noWeb := fs.Stat(webFS, "web/next/guide.json")
+	if noWeb != nil {
+		fmt.Fprintln(os.Stderr, noBuild)
+	}
 	code := m.Run()
 	os.RemoveAll(dir)
+	if noWeb != nil {
+		fmt.Fprintln(os.Stderr, noBuild)
+	}
 	os.Exit(code)
 }
 

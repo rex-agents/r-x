@@ -1,282 +1,88 @@
 package rux
 
 // Checking the props of blocks an agent writes into a /next workspace. The web build writes each
-// block's props as JSON Schema into guide.json (web/src/render/catalog.ts, blockSchemas); this
-// checks values against the subset of JSON Schema that Zod emits for the catalog, and reports
-// each problem precisely ("Threads/browse: element "side": SplitPane.width must be at least 120")
-// so the agent can fix its own output. Values written as expressions ({"$state": ...}) are
-// resolved by the app at render time and aren't checked.
+// block's props as JSON Schema into guide.json (web/src/render/catalog.ts, blockSchemas); the
+// schema checks live in wsspec, shared with the terminal renderer (internal/rux/termui), and this
+// file adds the checks a schema can't express.
 
 import (
 	"encoding/json"
 	"fmt"
-	"math"
-	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/rex-agents/r-x/internal/rux/wsspec"
 )
 
-// jsonSchema is the part of JSON Schema the catalog uses.
-type jsonSchema struct {
-	Type                 schemaTypes            `json:"type"`
-	Enum                 []any                  `json:"enum"`
-	Const                any                    `json:"const"`
-	Minimum              *float64               `json:"minimum"`
-	Maximum              *float64               `json:"maximum"`
-	MinLength            *int                   `json:"minLength"`
-	MaxLength            *int                   `json:"maxLength"`
-	MinItems             *int                   `json:"minItems"`
-	MaxItems             *int                   `json:"maxItems"`
-	Pattern              string                 `json:"pattern"`
-	Properties           map[string]*jsonSchema `json:"properties"`
-	Required             []string               `json:"required"`
-	AdditionalProperties json.RawMessage        `json:"additionalProperties"`
-	Items                *jsonSchema            `json:"items"`
-	AnyOf                []*jsonSchema          `json:"anyOf"`
-	OneOf                []*jsonSchema          `json:"oneOf"`
-}
+// jsonSchema is the part of JSON Schema the catalog uses (wsspec.Schema).
+type jsonSchema = wsspec.Schema
 
-// schemaTypes is JSON Schema's "type": one name or a list of them.
-type schemaTypes []string
-
-func (t *schemaTypes) UnmarshalJSON(b []byte) error {
-	var one string
-	if json.Unmarshal(b, &one) == nil {
-		*t = schemaTypes{one}
-		return nil
-	}
-	var many []string
-	if err := json.Unmarshal(b, &many); err != nil {
-		return err
-	}
-	*t = many
-	return nil
-}
-
-func (t schemaTypes) allows(got string) bool {
-	if len(t) == 0 {
-		return true
-	}
-	for _, x := range t {
-		if x == got || (x == "number" && got == "integer") {
-			return true
-		}
-	}
-	return false
-}
-
-func (t schemaTypes) String() string {
-	names := make([]string, len(t))
-	for i, x := range t {
-		names[i] = schemaTypeName(x)
-	}
-	return strings.Join(names, " or ")
-}
-
-// isExpression reports whether v is a json-render dynamic value like {"$state": "/path"}.
-func isExpression(v any) bool {
-	m, ok := v.(map[string]any)
-	if !ok {
-		return false
-	}
-	for k := range m {
-		if strings.HasPrefix(k, "$") {
-			return true
-		}
-	}
-	return false
-}
-
-func jsonTypeOf(v any) string {
-	switch x := v.(type) {
-	case nil:
-		return "null"
-	case bool:
-		return "boolean"
-	case float64:
-		if x == math.Trunc(x) {
-			return "integer"
-		}
-		return "number"
-	case string:
-		return "string"
-	case []any:
-		return "array"
-	case map[string]any:
-		return "object"
-	}
-	return "unknown"
-}
-
-func schemaTypeName(t string) string {
-	switch t {
-	case "object":
-		return "an object"
-	case "array":
-		return "a list"
-	case "integer":
-		return "a whole number"
-	}
-	return "a " + t
-}
-
-func fmtNum(f float64) string {
-	if f == math.Trunc(f) {
-		return fmt.Sprintf("%d", int64(f))
-	}
-	return fmt.Sprintf("%g", f)
-}
-
-func jsonList(vs []any) string {
-	out := make([]string, len(vs))
-	for i, v := range vs {
-		b, _ := json.Marshal(v)
-		out[i] = string(b)
-	}
-	return strings.Join(out, ", ")
-}
-
-// validate appends a message for each way v breaks s. path names v ("SplitPane.actions[0].icon").
-func (s *jsonSchema) validate(v any, path string, probs *[]string) {
-	if s == nil || isExpression(v) {
-		return
-	}
-	if len(s.AnyOf) > 0 || len(s.OneOf) > 0 {
-		alts := append(append([]*jsonSchema{}, s.AnyOf...), s.OneOf...)
-		var consts []any
-		for _, a := range alts {
-			var sub []string
-			a.validate(v, path, &sub)
-			if len(sub) == 0 {
-				return
-			}
-			if a.Const != nil {
-				consts = append(consts, a.Const)
-			}
-		}
-		if len(consts) == len(alts) {
-			*probs = append(*probs, fmt.Sprintf("%s must be one of %s", path, jsonList(consts)))
-		} else {
-			*probs = append(*probs, fmt.Sprintf("%s doesn't match any allowed form", path))
-		}
-		return
-	}
-	if s.Const != nil {
-		if !jsonEqualValues(v, s.Const) {
-			*probs = append(*probs, fmt.Sprintf("%s must be %s", path, jsonList([]any{s.Const})))
-		}
-		return
-	}
-	if len(s.Enum) > 0 {
-		for _, e := range s.Enum {
-			if jsonEqualValues(v, e) {
-				return
-			}
-		}
-		if len(s.Enum) > 12 {
-			b, _ := json.Marshal(v)
-			*probs = append(*probs, fmt.Sprintf("%s: %s isn't one of the %d allowed values (rux workspace --catalog lists them)", path, b, len(s.Enum)))
-		} else {
-			*probs = append(*probs, fmt.Sprintf("%s must be one of %s", path, jsonList(s.Enum)))
-		}
-		return
-	}
-	got := jsonTypeOf(v)
-	if !s.Type.allows(got) {
-		*probs = append(*probs, fmt.Sprintf("%s must be %s, not %s", path, s.Type, schemaTypeName(got)))
-		return
-	}
-	switch x := v.(type) {
-	case float64:
-		if s.Minimum != nil && x < *s.Minimum {
-			*probs = append(*probs, fmt.Sprintf("%s must be at least %s (got %s)", path, fmtNum(*s.Minimum), fmtNum(x)))
-		}
-		if s.Maximum != nil && x > *s.Maximum {
-			*probs = append(*probs, fmt.Sprintf("%s must be at most %s (got %s)", path, fmtNum(*s.Maximum), fmtNum(x)))
-		}
-	case string:
-		n := len([]rune(x))
-		if s.MinLength != nil && n < *s.MinLength {
-			*probs = append(*probs, fmt.Sprintf("%s must have at least %d characters", path, *s.MinLength))
-		}
-		if s.MaxLength != nil && n > *s.MaxLength {
-			*probs = append(*probs, fmt.Sprintf("%s must have at most %d characters (got %d)", path, *s.MaxLength, n))
-		}
-		if s.Pattern != "" {
-			if re, err := regexp.Compile(s.Pattern); err == nil && !re.MatchString(x) {
-				*probs = append(*probs, fmt.Sprintf("%s %q doesn't match %s", path, x, s.Pattern))
-			}
-		}
-	case []any:
-		if s.MinItems != nil && len(x) < *s.MinItems {
-			*probs = append(*probs, fmt.Sprintf("%s needs at least %d items (got %d)", path, *s.MinItems, len(x)))
-		}
-		if s.MaxItems != nil && len(x) > *s.MaxItems {
-			*probs = append(*probs, fmt.Sprintf("%s takes at most %d items (got %d)", path, *s.MaxItems, len(x)))
-		}
-		for i, it := range x {
-			s.Items.validate(it, fmt.Sprintf("%s[%d]", path, i), probs)
-		}
-	case map[string]any:
-		s.validateObject(x, path, probs)
-	}
-}
-
-func (s *jsonSchema) validateObject(x map[string]any, path string, probs *[]string) {
-	for _, r := range s.Required {
-		if _, ok := x[r]; !ok {
-			*probs = append(*probs, fmt.Sprintf("%s.%s is required", path, r))
-		}
-	}
-	keys := make([]string, 0, len(x))
-	for k := range x {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	closed := strings.TrimSpace(string(s.AdditionalProperties)) == "false"
-	var extra *jsonSchema
-	if !closed && len(s.AdditionalProperties) > 0 {
-		json.Unmarshal(s.AdditionalProperties, &extra)
-	}
-	for _, k := range keys {
-		if ps, ok := s.Properties[k]; ok {
-			if x[k] == nil { // json-render treats null as "not given"
-				continue
-			}
-			ps.validate(x[k], path+"."+k, probs)
-			continue
-		}
-		if closed {
-			*probs = append(*probs, fmt.Sprintf("%s has no %q (it takes %s)", path, k, s.knownProps()))
-		} else if extra != nil {
-			extra.validate(x[k], path+"."+k, probs)
-		}
-	}
-}
-
-func (s *jsonSchema) knownProps() string {
-	if len(s.Properties) == 0 {
-		return "nothing"
-	}
-	ks := make([]string, 0, len(s.Properties))
-	for k := range s.Properties {
-		ks = append(ks, k)
-	}
-	sort.Strings(ks)
-	return strings.Join(ks, ", ")
-}
-
-func jsonEqualValues(a, b any) bool {
-	x, _ := json.Marshal(a)
-	y, _ := json.Marshal(b)
-	return string(x) == string(y)
-}
+func fmtNum(f float64) string { return wsspec.FmtNum(f) }
 
 // specElement is one element of a panel's json-render spec, as the checks need it.
 type specElement struct {
-	Type     string          `json:"type"`
-	Props    json.RawMessage `json:"props"`
-	Children []string        `json:"children"`
+	Type     string              `json:"type"`
+	Props    json.RawMessage     `json:"props"`
+	Children []string            `json:"children"`
+	Slots    map[string][]string `json:"slots"`
+}
+
+// kids are an element's children and its slots' elements: everything it draws (parent maps).
+func (e specElement) kids() []string {
+	return wsspec.Element{Children: e.Children, Slots: e.Slots}.Kids()
+}
+
+// ---- Block structure checks, one registration per catalog group ----
+//
+// Each group's checks live in its own next_validate_<group>.go and register themselves from an
+// init func, so groups can be added without editing a shared file:
+//
+//	func init() {
+//		registerBlockCheck("nav", func(s blockScope) []string { return checkNavBlocks(s.Where, s.Elements) })
+//	}
+//
+// checkPanel runs every registered check on every spec it checks (panels, route scenes and
+// backdrops, overlays), in registration order: next_validate.go's own first, then the group files
+// in file-name order.
+
+// blockScope is what a structure check sees: one spec, where it is, and which device design it
+// belongs to.
+type blockScope struct {
+	Where    string                 // the message prefix, e.g. "Team/threads" or "Team › /t/:thread › scene"
+	Root     string                 // the spec's root element key
+	Elements map[string]specElement // the spec's elements by key
+	Device   string                 // the adapt design: "" for the base panels, else phone, tablet, desktop, tv or terminal
+}
+
+type blockCheck struct {
+	name  string
+	check func(blockScope) []string
+}
+
+var blockChecks []blockCheck
+
+// registerBlockCheck adds a group's structure check. name is the group ("tv", "nav"); a name
+// registered twice panics, so two files can't silently claim one group.
+func registerBlockCheck(name string, check func(blockScope) []string) {
+	for _, c := range blockChecks {
+		if c.name == name {
+			panic("rux: block check " + name + " registered twice")
+		}
+	}
+	blockChecks = append(blockChecks, blockCheck{name, check})
+}
+
+// runBlockChecks runs every registered structure check on one spec.
+func runBlockChecks(s blockScope) []string {
+	var probs []string
+	for _, c := range blockChecks {
+		probs = append(probs, c.check(s)...)
+	}
+	return probs
+}
+
+func init() {
+	registerBlockCheck("splitview", func(s blockScope) []string { return checkSplitViews(s.Where, s.Elements) })
 }
 
 // checkElementProps validates one element's props against its block's schema.
@@ -295,7 +101,7 @@ func checkElementProps(where, key string, el specElement, schemas map[string]*js
 		return []string{fmt.Sprintf("%s: element %q: %s props must be an object", where, key, el.Type)}
 	}
 	var probs []string
-	s.validate(props, el.Type, &probs)
+	s.Validate(props, el.Type, &probs)
 	for i := range probs {
 		probs[i] = fmt.Sprintf("%s: element %q: %s", where, key, probs[i])
 	}
@@ -327,7 +133,7 @@ func checkSplitViews(where string, els map[string]specElement) []string {
 	}
 	parent := map[string]string{}
 	for _, k := range keys {
-		for _, c := range els[k].Children {
+		for _, c := range els[k].kids() {
 			parent[c] = k
 		}
 	}

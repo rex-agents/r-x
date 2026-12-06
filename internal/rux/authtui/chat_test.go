@@ -115,21 +115,3 @@ func TestChatShowsAThreadAndItsSubAgents(t *testing.T) {
 		t.Errorf("interrupted %v", f.stopped)
 	}
 }
-
-// rux --simple: no dock, and enter on a thread says how to chat instead of opening it.
-func TestSimpleHasNoChat(t *testing.T) {
-	stubOpener(t, "linux") // no Rex, no display: enter only says what to run
-	m := boot(t, newFake(t), 170, 45)
-	m.opts.Simple = true
-	press(m, "v", "down", "down", "down", "down") // the list: fix the login bug (t1)
-	if m.docked() {
-		t.Fatal("simple mode docks a conversation")
-	}
-	press(m, "enter")
-	if m.tab == tabThread || !strings.Contains(m.flash, "rux agent t1") {
-		t.Fatalf("enter: tab %v flash %q", m.tab, m.flash)
-	}
-	if v := plain(m.View()); strings.Contains(v, "Message this thread") {
-		t.Errorf("simple mode shows a prompt:\n%s", v)
-	}
-}

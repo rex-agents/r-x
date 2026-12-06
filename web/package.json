@@ -7,6 +7,7 @@
     "build": "tsc -b && vite build && node scripts/emit-guide.mjs",
     "typecheck": "tsc -b",
     "guide": "node scripts/emit-guide.mjs",
+    "examples": "node scripts/emit-examples.mjs",
     "test": "node scripts/test.mjs"
   },
   "dependencies": {
@@ -17,6 +18,7 @@
     "@codemirror/search": "^6.7.3",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.2",
+    "@internationalized/date": "^3.12.4",
     "@json-render/core": "^0.23.2",
     "@json-render/react": "^0.23.2",
     "@lezer/highlight": "^1.2.5",

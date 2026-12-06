@@ -11,6 +11,7 @@ import type { ThemeSpec } from "../ds/theme";
 import { THEME_PRESETS } from "../ds/theme";
 import { dropFromLayout, type Device, type Scope, type Setup, type WorkspaceDef } from "../shell/setup";
 import { withTransition } from "../ds/motion";
+import { upgradeWorkspaces } from "../data/presets";
 
 /** Run a state change as a view transition, then record it. The browser runs the change later (in
  *  the transition's callback), so recording must follow it there or the commit sends the old state. */
@@ -53,7 +54,7 @@ function load(): AppState {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const { history: _old, notice: _n, ...rest } = JSON.parse(raw);
-      return { ...initial, ...rest, sync: { ...initial.sync, ...(rest.sync ?? {}), online: false } };
+      return { ...initial, ...rest, workspaces: upgradeWorkspaces(rest.workspaces ?? []), sync: { ...initial.sync, ...(rest.sync ?? {}), online: false } };
     }
   } catch { /* private mode or bad data: start fresh */ }
   return initial;
@@ -72,12 +73,36 @@ function save() {
 
 export function setApp(update: Partial<AppState> | ((s: AppState) => Partial<AppState>)) {
   const patch = typeof update === "function" ? update(state) : update;
+  // Legacy blocks (Fleet, Pulse, AgentMap…) arrive from old documents: they become their presets.
+  if (patch.workspaces) patch.workspaces = upgradeWorkspaces(patch.workspaces);
   state = { ...state, ...patch };
   subs.forEach((f) => f());
   save();
 }
 
 export const getApp = () => state;
+/** Call f on every change to the app state; returns the unsubscribe. */
+export function subscribeApp(f: () => void): () => void { subs.add(f); return () => { subs.delete(f); }; }
+
+/**
+ * Open the workspace with this name (case-insensitive), now or as soon as it exists: a link's
+ * &workspace= is read before the server's document has loaded, so it waits for that, keeping the
+ * choice through the first sync (which replaces the workspaces), then lets go. Stops after 30 s.
+ */
+export function openWorkspaceNamed(name: string): () => void {
+  const want = name.toLowerCase();
+  const pick = () => {
+    const w = state.workspaces.find((x) => x.name.toLowerCase() === want);
+    if (w && state.active !== w.id) setApp({ active: w.id });
+    return !!w;
+  };
+  let stop = () => undefined as void;
+  const done = () => { stop(); clearTimeout(timer); };
+  const timer = window.setTimeout(done, 30_000);
+  if (pick() && state.sync.online) { clearTimeout(timer); return () => undefined; }
+  stop = subscribeApp(() => { if (pick() && state.sync.online) done(); });
+  return done;
+}
 export function useApp<T>(select: (s: AppState) => T): T {
   return useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => select(state));
 }
@@ -179,6 +204,25 @@ export function startWorkspaceSync() {
   return () => { stopped = true; polling = false; };
 }
 
+/**
+ * Send any pending local change, then fetch the server's version now (after the composer
+ * committed one) instead of waiting for the next poll.
+ */
+export async function syncNow() {
+  clearTimeout(commitTimer);
+  if (pendingCommit) await flushCommit();
+  inflight++;
+  try {
+    const r = await api<ServerState>("GET", `/api/next/workspace?rev=${state.sync.rev}`);
+    if (!r.unchanged && r.doc && r.rev !== state.sync.rev) applyDoc(r.doc, { kind: r.entry && r.entry.label.toLowerCase().includes("theme") ? "theme" : "setup" });
+    syncFrom(r);
+  } catch {
+    setApp((s) => ({ sync: { ...s.sync, online: false } }));
+  } finally {
+    inflight--;
+  }
+}
+
 /** Undo, redo, or jump to any version in the timeline. */
 export async function moveTo(op: "undo" | "redo" | "restore", v = 0) {
   clearTimeout(commitTimer);
@@ -233,7 +277,7 @@ export function applyComposed(setup: Setup, scope: Scope, label: string) {
   const added = setup.workspaces.filter((w) => w !== mine && !state.workspaces.some((x) => x.name === w.name)).map((w) => ({ ...w, id: newId() }));
   const next: WorkspaceDef | null = mine ? { ...mine, id: cur.id, theme: mine.theme ?? setup.theme ?? cur.theme } : setup.theme ? { ...cur, theme: setup.theme } : null;
   if (!next && !added.length) return;
-  const reshaped = !!next && JSON.stringify([next.layout, next.panels, next.adapt]) !== JSON.stringify([cur.layout, cur.panels, cur.adapt]);
+  const reshaped = !!next && JSON.stringify([next.layout, next.panels, next.adapt, next.routes, next.overlays]) !== JSON.stringify([cur.layout, cur.panels, cur.adapt, cur.routes, cur.overlays]);
   changeThenCommit(() => setApp((s) => ({
     workspaces: [...s.workspaces.map((w) => (w.id === cur.id && next ? next : w)), ...added],
     // A reshaped workspace starts from its new layout tree on every device.

@@ -1,7 +1,8 @@
-// Package authtui is the rux authority TUI: a node graph of the pack (leader → project agents →
-// threads, with a thread's sub-agents one step further) and a monitor of clients, hosts and guests. It is only a client of the authority HTTP
-// API (see docs/rux/authority.md): GET /api/pack, the SSE feed GET /api/pack/stream,
-// /api/threads and thread events. It holds no private state paths.
+// Package authtui is rux's client of the authority's HTTP API (see docs/rux/authority.md): GET
+// /api/pack, the SSE feed GET /api/pack/stream, threads and their events, the workspaces, the IDE
+// endpoints; and `rux agent`'s chat (RunChat), the terminal conversation with the lead, a
+// project's manager, a thread or a sub-agent. The terminal UI (bare rux) is package tuinext, on
+// this client. It holds no private state paths.
 package authtui
 
 import (

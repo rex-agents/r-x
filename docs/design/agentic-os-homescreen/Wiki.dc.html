@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wiki workspace</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;family=Newsreader:opsz,wght@6..72,500;6..72,600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#2F55D4}a:hover{color:#1F3FAA}
+button{font:inherit;cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@keyframes glow{0%,100%{opacity:.8}50%{opacity:1}}
+.glow{animation:glow 3.6s ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){.glow{animation:none!important}}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column">
+<dc-import name="Lead" mode="corner" here="Wiki" here-glyph="WK" hint-size="0px,0px"></dc-import>
+<div style="flex: 1 0 auto; background: {{k.bg}}; color: {{k.fg}}; font-family: 'Inter', system-ui, sans-serif; display: flex; flex-direction: column">
+<header style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 10px 20px; border-bottom: 1px solid {{k.border}}">
+<span style="font-family: 'Newsreader', Georgia, serif; font-size: 22px; font-weight: 600">Wiki</span>
+<div style="flex: 1 1 320px; max-width: 560px; margin: 0 auto; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px; border-radius: 20px; background: {{k.surface}}; border: 1px solid {{k.border}}">
+<span class="glow" style="width: 9px; height: 9px; flex-shrink: 0; border-radius: 5px; background: {{k.agent}}; box-shadow: {{k.agentGlow}}"></span>
+<label for="wsearch" class="sr">Search docs or ask your agent</label>
+<input id="wsearch" placeholder="Search docs, or ask your agent" style="flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: {{k.fg}}; font: inherit; font-size: 15px">
+<span style="font-family: 'Geist Mono', monospace; font-size: 11px; color: {{k.muted}}; padding: 2px 6px; border: 1px solid {{k.border}}; border-radius: 6px">⌘K</span>
+</div>
+<span title="You" style="width: 32px; height: 32px; box-sizing: border-box; border-radius: 16px; border: 1.5px solid {{k.accent}}; background: {{k.accentSoft}}; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center">C</span>
+</header>
+<div style="flex: 1; display: flex; flex-wrap: wrap">
+<nav aria-label="Pages" style="flex: 1 1 240px; max-width: 100%; box-sizing: border-box; padding: 22px 14px; background: {{k.sidebar}}; border-right: 1px solid {{k.border}}; display: flex; flex-direction: column; gap: 18px">
+<sc-for list="{{nav}}" as="g" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="display: flex; align-items: center; gap: 8px; padding: 0 8px 6px">
+<span style="width: 20px; height: 20px; box-sizing: border-box; border-radius: 6px; border: 1.5px solid {{k.agentRing}}; color: {{k.agentText}}; font-family: 'Geist Mono', monospace; font-size: 9px; display: flex; align-items: center; justify-content: center">{{g.glyph}}</span>
+<span style="font-size: 13px; font-weight: 600">{{g.project}}</span>
+</div>
+<sc-for list="{{g.pages}}" as="pg" hint-placeholder-count="3">
+<a href="#" style="display: flex; align-items: center; min-height: 34px; padding: 0 10px 0 36px; border-radius: 8px; background: {{pg.bg}}; color: {{pg.fg}}; font-size: 14px; font-weight: {{pg.weight}}; text-decoration: none">{{pg.name}}</a>
+</sc-for>
+</div>
+</sc-for>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; padding: 40px 48px 64px; box-sizing: border-box; display: flex; justify-content: center">
+<article style="width: 100%; max-width: 720px">
+<p style="margin: 0 0 10px; font-size: 13px; color: {{k.muted}}">r-x / Workspaces</p>
+<h1 style="margin: 0 0 14px; font-family: 'Newsreader', Georgia, serif; font-size: 48px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.05">Workspaces DSL</h1>
+<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: {{k.muted}}">
+Maintained by
+<span style="display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px 0 4px; border-radius: 999px; border: 1px solid {{k.border}}; color: {{k.fg}}"><span style="width: 16px; height: 16px; box-sizing: border-box; border-radius: 5px; border: 1.5px solid {{k.agentRing}}; color: {{k.agentText}}; font-family: 'Geist Mono', monospace; font-size: 8px; display: flex; align-items: center; justify-content: center">rx</span>r-x</span>
+· last edit by the <span style="font-family: 'Geist Mono', monospace; color: {{k.agentText}}">splitview</span> thread, reviewed by you
+</div>
+<div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px"><span style="display: inline-flex; align-items: center; gap: 5px; height: 21px; padding: 0 8px; border-radius: 6px; border: 1px solid {{k.border}}; background: {{k.surface}}; color: {{k.muted}}; font-family: 'Geist Mono', monospace; font-size: 11px; white-space: nowrap"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"></path><path d="M14 3v6h6"></path></svg>~/Developer/r-x/docs/workspaces.md</span><span style="display: inline-flex; align-items: center; gap: 5px; height: 21px; padding: 0 8px; border-radius: 6px; border: 1px solid {{k.border}}; background: {{k.surface}}; color: {{k.muted}}; font-family: 'Geist Mono', monospace; font-size: 11px; white-space: nowrap"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"></path></svg>git · main</span></div>
+<p style="margin: 28px 0 0; font-size: 18px; line-height: 1.65; color: {{k.fgSoft}}">A workspace is a surface: a backdrop, a scene of freely placed blocks, optional panels and the shared overlay, plus a token theme. The same agents show up in every one: your lead, the project agents, and the threads doing the work.</p>
+
+<h2 style="margin: 40px 0 14px; font-family: 'Newsreader', Georgia, serif; font-size: 28px; font-weight: 600">Surfaces</h2>
+<div style="overflow-x: auto; border: 1px solid {{k.border}}; border-radius: 14px">
+<table style="width: 100%; border-collapse: collapse; font-size: 14px">
+<thead>
+<tr style="background: {{k.surface}}; text-align: left">
+<th style="padding: 10px 14px; font-weight: 600">Workspace</th>
+<th style="padding: 10px 14px; font-weight: 600">Layers</th>
+<th style="padding: 10px 14px; font-weight: 600">On a phone</th>
+</tr>
+</thead>
+<tbody>
+<sc-for list="{{routes}}" as="r" hint-placeholder-count="4">
+<tr style="border-top: 1px solid {{k.border}}">
+<td style="padding: 10px 14px; font-weight: 500">{{r.name}}</td>
+<td style="padding: 10px 14px; font-family: 'Geist Mono', monospace; font-size: 13px; color: {{k.fgSoft}}">{{r.route}}</td>
+<td style="padding: 10px 14px; color: {{k.muted}}">{{r.phone}}</td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+
+<h2 style="margin: 40px 0 14px; font-family: 'Newsreader', Georgia, serif; font-size: 28px; font-weight: 600">Example</h2>
+<div style="border-radius: 14px; background: {{k.code}}; border: 1px solid {{k.border}}; padding: 16px 0; font-family: 'Geist Mono', monospace; font-size: 13.5px; line-height: 22px; overflow-x: auto">
+<sc-for list="{{dsl}}" as="l" hint-placeholder-count="14">
+<div style="display: flex; min-height: 22px">
+<span style="flex-shrink: 0; width: 40px; padding-right: 14px; text-align: right; color: {{k.lineNo}}">{{l.n}}</span>
+<span style="white-space: pre"><sc-for list="{{l.segs}}" as="s" hint-placeholder-count="3"><span style="color: {{s.c}}">{{s.t}}</span></sc-for></span>
+</div>
+</sc-for>
+</div>
+
+<h2 style="margin: 40px 0 14px; font-family: 'Newsreader', Georgia, serif; font-size: 28px; font-weight: 600">Breakpoints</h2>
+<p style="margin: 0 0 14px; font-size: 16px; line-height: 1.65; color: {{k.fgSoft}}">Layouts are fluid inside each range, then <code style="font-family: 'Geist Mono', monospace; font-size: 14px">adapt</code> blocks switch the route at the edges. <span style="background: {{k.agentSoft}}; box-shadow: inset 0 -1.5px 0 {{k.agent}}; border-radius: 3px; padding: 1px 2px">On tv, every focusable row grows to 66pt and lifts on focus.</span></p>
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 14px; border: 1px solid {{k.agentRing}}; background: {{k.bg}}">
+<div style="display: flex; align-items: center; gap: 8px; font-size: 13px">
+<span style="width: 18px; height: 18px; box-sizing: border-box; border-radius: 5px; border: 1.5px solid {{k.agentRing}}; color: {{k.agentText}}; font-family: 'Geist Mono', monospace; font-size: 8px; display: flex; align-items: center; justify-content: center">rx</span>
+<span style="font-weight: 600">r-x suggests an edit</span><span style="color: {{k.muted}}">· from the splitview thread</span>
+</div>
+<p style="margin: 0; font-size: 14px; line-height: 1.5; color: {{k.fgSoft}}">PR #97 changed the tv row height, so this page is out of date. Here’s the change I’d write:</p>
+<div style="border-radius: 10px; border: 1px solid {{k.border}}; overflow: hidden; font-family: 'Geist Mono', monospace; font-size: 12.5px; line-height: 20px">
+<div style="padding: 6px 12px; background: {{k.surface}}; color: {{k.muted}}; border-bottom: 1px solid {{k.border}}">docs/workspaces.md · Breakpoints</div>
+<div style="padding: 4px 12px; color: {{k.muted}}; text-decoration: line-through">− On tv, rows keep the desktop height.</div>
+<div style="padding: 4px 12px; background: {{k.agentSoft}}; color: {{k.fg}}">+ On tv, every focusable row grows to 66pt and lifts on focus.</div>
+</div>
+<div style="display: flex; gap: 8px">
+<button style="height: 36px; padding: 0 14px; border-radius: 18px; border: 0; background: {{k.accent}}; color: {{k.accentFg}}; font-size: 14px; font-weight: 600">Write to file</button>
+<button style="height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid {{k.border}}; background: transparent; color: {{k.fg}}; font-size: 14px">Dismiss</button>
+<span style="align-self: center; font-size: 12px; color: {{k.muted}}">Leaves an uncommitted change in r-x</span>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 20px">
+<sc-for list="{{bps}}" as="b" hint-placeholder-count="4">
+<div style="padding: 12px 14px; border-radius: 12px; background: {{k.surface}}; border: 1px solid {{k.border}}; display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 14px; font-weight: 600">{{b.name}}</span>
+<span style="font-family: 'Geist Mono', monospace; font-size: 12px; color: {{k.muted}}">{{b.range}}</span>
+</div>
+</sc-for>
+</div>
+</article>
+</main>
+<aside aria-label="On this page" style="flex: 1 1 220px; min-width: 0; box-sizing: border-box; padding: 40px 24px; display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0 0 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: {{k.muted}}">On this page</h2>
+<a href="#" style="font-size: 14px; color: {{k.fg}}; text-decoration: none">Surfaces</a>
+<a href="#" style="font-size: 14px; color: {{k.muted}}; text-decoration: none">Example</a>
+<a href="#" style="font-size: 14px; color: {{k.muted}}; text-decoration: none">Breakpoints</a>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; background: {{k.surface}}; border: 1px solid {{k.border}}">
+<div style="display: flex; align-items: center; gap: 8px; font-size: 13px"><span class="glow" style="width: 8px; height: 8px; border-radius: 4px; background: {{k.agent}}; box-shadow: {{k.agentGlow}}"></span><span style="font-weight: 600">Your agent</span></div>
+<p style="margin: 0; font-size: 13px; line-height: 1.5; color: {{k.muted}}">Ask about this page, or have it turned into a workspace.</p>
+<button style="align-self: flex-start; height: 34px; padding: 0 12px; border-radius: 17px; border: 1px solid {{k.border}}; background: {{k.bg}}; color: {{k.fg}}; font-size: 13px">Ask about this page</button>
+</div>
+</aside>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["paper","void"],"default":"paper"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const THEMES = {
+      paper: { bg: '#FFFFFF', sidebar: '#F6F7F8', surface: '#F6F7F8', code: '#F8F8FA', fg: '#18181B', fgSoft: '#3A3A42', muted: '#5F5F66', lineNo: '#A1A1A8', border: '#E4E4E8', accent: '#2F55D4', accentFg: '#FFFFFF', accentSoft: 'rgba(47,85,212,0.10)', selBg: 'rgba(47,85,212,0.10)', agent: '#1FC488', agentText: '#0B7A50', agentSoft: 'rgba(31,196,136,0.14)', agentRing: 'rgba(16,150,100,0.5)', agentGlow: '0 0 8px rgba(31,196,136,0.45)', kw: '#8A3FD1', str: '#A15C00', key: '#2F55D4', punct: '#6B6B73' },
+      void: { bg: '#08080A', sidebar: '#0D0D10', surface: '#121215', code: '#0F0F12', fg: '#EDEDEF', fgSoft: '#C9C9CF', muted: '#8B8B93', lineNo: '#55555C', border: '#26262B', accent: '#8EA2FF', accentFg: '#0B0B10', accentSoft: 'rgba(142,162,255,0.14)', selBg: 'rgba(142,162,255,0.14)', agent: '#3EE0A0', agentText: '#3EE0A0', agentSoft: 'rgba(62,224,160,0.14)', agentRing: 'rgba(62,224,160,0.6)', agentGlow: '0 0 12px rgba(62,224,160,0.6)', kw: '#C9A3FF', str: '#F2C97D', key: '#8EA2FF', punct: '#8B8B93' }
+    };
+    const k = THEMES[this.props.theme ?? 'paper'] || THEMES.paper;
+    const nav = [
+      { project: 'r-x', glyph: 'rx', pages: [{ name: 'Architecture' }, { name: 'Workspaces DSL', active: true }, { name: 'HIG components' }, { name: 'Agent hierarchy' }] },
+      { project: 'home-lab', glyph: 'hl', pages: [{ name: 'Proxmox runbook' }, { name: 'Tailscale' }] },
+      { project: 'chrisdmacrae.com', glyph: 'cm', pages: [{ name: 'Themes' }, { name: 'Publishing' }] }
+    ].map((g) => ({ ...g, pages: g.pages.map((p) => ({ ...p, bg: p.active ? k.selBg : 'transparent', fg: p.active ? k.fg : k.muted, weight: p.active ? 600 : 400 })) }));
+    const routes = [
+      { name: 'Void', route: 'backdrop + scene + overlay', phone: 'Input first, suggestions below' },
+      { name: 'Messages', route: 'scene: list beside chat', phone: 'Stack: list, then thread' },
+      { name: 'Code', route: 'panels', phone: 'Editor only, panels as sheets' },
+      { name: 'Living Room', route: 'backdrop + scene', phone: 'Not offered on phones' }
+    ];
+    const src = [
+      '{',
+      '  "name": "Messages",',
+      '  "theme": "daylight",',
+      '  "backdrop": null,',
+      '  "scene": [',
+      '    { "block": "ThreadList", "anchor": "start", "width": "narrow" },',
+      '    { "block": "Chat", "anchor": "center", "follows": "/selection/thread" }',
+      '  ],',
+      '  "panels": null,',
+      '  "overlay": "standard",',
+      '  "adapt": {',
+      '    "phone": { "scene": "stack" },',
+      '    "tv":    { "focus": "lift", "minTarget": 66 }',
+      '  }',
+      '}'
+    ];
+    const re = /("[^"]*"|[{}()\[\]:,])/g;
+    const KW = { workspace: 1, list: 1, view: 1, adapt: 1 };
+    const color = (t) => {
+      if (/^"(backdrop|scene|panels|overlay|adapt)"$/.test(t)) return k.kw;
+      if (/^"(name|theme|block|anchor|width|follows|focus|minTarget|phone|tv|scene)"$/.test(t)) return k.key;
+      if (t[0] === '"') return k.str;
+      if (KW[t]) return k.kw;
+      if (/^[a-zA-Z]+$/.test(t)) return k.key;
+      if (/^[{}()\[\]:,]$/.test(t)) return k.punct;
+      return k.fg;
+    };
+    const dsl = src.map((line, i) => ({ n: i + 1, segs: line.split(re).filter((x) => x !== undefined && x !== '').map((t) => ({ t, c: color(t) })) }));
+    const bps = [
+      { name: 'Phone', range: '< 600px' },
+      { name: 'Tablet', range: '600–1023px' },
+      { name: 'Desktop', range: '1024–1919px' },
+      { name: 'TV', range: '≥ 1920px' }
+    ];
+    return { k, nav, routes, dsl, bps };
+  }
+}
+</script>
+</body>
+</html>

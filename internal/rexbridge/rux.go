@@ -9,8 +9,9 @@ var RuxSpecs = map[string]Spec{
 	// rux agent is the rux view, and --native the agent's own harness: the pickers that open
 	// either in a pane live in customActions["rux_open"].
 	"agent":    {Args: "ref?", Custom: "rux_open"},
-	"tui":      {Title: "Rux: Open the Authority TUI"},
-	"--simple": {Skip: true}, // rux_tui simple=true
+	"tui":      {Title: "Rux: Open the Terminal UI"},
+	"ws":       {Skip: true}, // the TUI (rux_tui) switches workspaces itself
+	"tui-next": {Skip: true}, // rux tui's old name
 	// rux parses these flags by hand, so they're declared here for the actions to pass them.
 	"claude": {Args: "prompt*", Flags: []string{"lead:bool", "project", "model"}, Title: "Rux: Claude Code as the Lead or This Project's Manager"},
 	"codex":  {Args: "prompt*", Flags: []string{"lead:bool", "project", "model"}, Title: "Rux: Codex as the Lead or This Project's Manager"},
@@ -30,8 +31,6 @@ var RuxSpecs = map[string]Spec{
 	"authority caps":   {Mode: "text", Title: "Rux: Guest Types This Machine Can Run"},
 	"authority skills": {Args: "choices*", Mode: "text", Title: "Rux: Show or Choose the Default Skills"},
 	"authority logs":   {Extra: []string{"--follow"}, Title: "Rux: Follow the Authority's Log"},
-	"authority rename": {Args: "name", Mode: "text", Title: "Rux: Rename the Authority"},
-	"authority mascot": {Skip: true}, // draws in the terminal
 	// Display settings and notification devices are easier in the TUI's and web app's settings.
 	"authority tree":         {Skip: true},
 	"authority view":         {Skip: true},

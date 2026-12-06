@@ -9,14 +9,10 @@ import (
 )
 
 // The web app takes state-changing requests only from its own pages and from non-browser
-// clients, only as JSON, and only at the host names it's served at; the friend app too.
+// clients, only as JSON, and only at the host names it's served at.
 func TestWebAppRequestChecks(t *testing.T) {
 	s, _, _ := testServer(t)
 	s.allowUser = "me@github"
-	if err := s.saveMembers([]member{{Login: "sam@github"}}); err != nil {
-		t.Fatal(err)
-	}
-	s.setShared(s.get("t1"), "sam@github", true)
 	app, _ := s.routes()
 	h := s.userOnly(app)
 	const ts = "mac.tail1.ts.net"
@@ -47,7 +43,8 @@ func TestWebAppRequestChecks(t *testing.T) {
 		return w.Code, w.Body.String(), w.Result().Header
 	}
 	const js = "application/json"
-	addSam := `{"login":"pat@github","name":"Pat"}`
+	const budget = "/api/threads/t1/budget" // any JSON POST
+	jsonBody := `{"usd":5}`
 	cross := map[string]string{"Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example"}
 	sameSite := map[string]string{"Sec-Fetch-Site": "same-site", "Origin": "https://" + ts + ":8443"} // another port: the review host
 	foreign := map[string]string{"Origin": "https://evil.example"}                                    // a browser without Sec-Fetch-Site
@@ -56,58 +53,55 @@ func TestWebAppRequestChecks(t *testing.T) {
 	sameOld := map[string]string{"Origin": "https://" + ts}
 
 	for name, hdr := range map[string]map[string]string{"cross-site": cross, "same-site": sameSite, "foreign Origin": foreign, "another port's Origin": otherPort} {
-		if code, body, _ := do(req{login: "me@github", method: "POST", path: "/api/members", body: addSam, ctype: js, hdr: hdr}); code != 403 {
-			t.Errorf("%s POST /api/members: %d %s", name, code, body)
+		if code, body, _ := do(req{login: "me@github", method: "POST", path: budget, body: jsonBody, ctype: js, hdr: hdr}); code != 403 {
+			t.Errorf("%s POST budget: %d %s", name, code, body)
 		}
 		if code, body, _ := do(req{login: "me@github", method: "POST", path: "/api/threads/t1/destroy", hdr: hdr}); code != 403 {
 			t.Errorf("%s bodyless POST: %d %s", name, code, body)
 		}
-		if code, body, _ := do(req{login: "sam@github", method: "POST", path: "/api/threads/t1/feedback", body: `{"text":"x"}`, ctype: js, hdr: hdr}); code != 403 {
-			t.Errorf("%s friend POST: %d %s", name, code, body)
-		}
 		// Unproxied loopback is refused the same way: a page in a browser on this machine.
-		if code, body, _ := do(req{method: "POST", path: "/api/members", body: addSam, ctype: js, hdr: hdr, remote: "127.0.0.1:5000", host: "127.0.0.1:7700"}); code != 403 {
+		if code, body, _ := do(req{method: "POST", path: budget, body: jsonBody, ctype: js, hdr: hdr, remote: "127.0.0.1:5000", host: "127.0.0.1:7700"}); code != 403 {
 			t.Errorf("%s loopback POST: %d %s", name, code, body)
 		}
 	}
-	if code, body, _ := do(req{login: "me@github", method: "POST", path: "/api/members", body: addSam, ctype: js, hdr: same}); code != 200 {
+	if code, body, _ := do(req{login: "me@github", method: "POST", path: budget, body: jsonBody, ctype: js, hdr: same}); code != 200 {
 		t.Errorf("same-origin POST: %d %s", code, body)
 	}
-	if code, body, _ := do(req{login: "me@github", method: "POST", path: "/api/members", body: `{"login":"lee@github"}`, ctype: js, hdr: sameOld}); code != 200 {
+	if code, body, _ := do(req{login: "me@github", method: "POST", path: budget, body: jsonBody, ctype: js, hdr: sameOld}); code != 200 {
 		t.Errorf("same-origin POST without Sec-Fetch-Site: %d %s", code, body)
 	}
-	if code, body, _ := do(req{login: "sam@github", method: "POST", path: "/api/threads/t1/feedback", body: `{"text":"looks good"}`, ctype: js, hdr: same}); code != 201 {
-		t.Errorf("same-origin friend POST: %d %s", code, body)
+	if code, body, _ := do(req{login: "sam@github", method: "POST", path: budget, body: jsonBody, ctype: js, hdr: same}); code != 403 {
+		t.Errorf("someone else's POST: %d %s", code, body)
 	}
 	// The CLI and TUI: no browser headers, over the socket or loopback.
-	if code, body, _ := do(req{method: "POST", path: "/api/members", body: `{"login":"kim@github"}`, ctype: js, remote: "@", host: "authority", sock: true}); code != 200 {
+	if code, body, _ := do(req{method: "POST", path: budget, body: jsonBody, ctype: js, remote: "@", host: "authority", sock: true}); code != 200 {
 		t.Errorf("socket POST: %d %s", code, body)
 	}
-	if code, body, _ := do(req{method: "POST", path: "/api/members", body: `{"login":"jo@github"}`, ctype: js, remote: "127.0.0.1:5000", host: "127.0.0.1:7700"}); code != 200 {
+	if code, body, _ := do(req{method: "POST", path: budget, body: jsonBody, ctype: js, remote: "127.0.0.1:5000", host: "127.0.0.1:7700"}); code != 200 {
 		t.Errorf("loopback POST: %d %s", code, body)
 	}
 	// A body must be JSON, whoever sends it.
 	for _, ct := range []string{"text/plain", "text/plain;charset=UTF-8", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x", ""} {
-		if code, body, _ := do(req{login: "me@github", method: "POST", path: "/api/members", body: `{"login":"zed@github"}`, ctype: ct, hdr: same}); code != 415 {
+		if code, body, _ := do(req{login: "me@github", method: "POST", path: budget, body: jsonBody, ctype: ct, hdr: same}); code != 415 {
 			t.Errorf("%q body: %d %s", ct, code, body)
 		}
 	}
-	if code, body, _ := do(req{login: "me@github", method: "POST", path: "/api/members", body: `{"login":"zed@github"}`, ctype: "application/json; charset=utf-8", hdr: same}); code != 200 {
+	if code, body, _ := do(req{login: "me@github", method: "POST", path: budget, body: jsonBody, ctype: "application/json; charset=utf-8", hdr: same}); code != 200 {
 		t.Errorf("json with a charset: %d %s", code, body)
 	}
 	// Host names a browser only reaches through someone else's DNS.
 	for _, host := range []string{"evil.example", "evil.example:7700", "rebind.attacker.test"} {
-		if code, body, _ := do(req{method: "GET", path: "/api/me", remote: "127.0.0.1:5000", host: host, hdr: map[string]string{"Sec-Fetch-Site": "same-origin"}}); code != http.StatusMisdirectedRequest {
+		if code, body, _ := do(req{method: "GET", path: "/api/threads", remote: "127.0.0.1:5000", host: host, hdr: map[string]string{"Sec-Fetch-Site": "same-origin"}}); code != http.StatusMisdirectedRequest {
 			t.Errorf("host %s: %d %s", host, code, body)
 		}
 	}
 	for _, host := range []string{"127.0.0.1:7700", "localhost:7700", "[::1]:7700", "mac", ts, "100.64.0.1:7700"} {
-		if code, body, _ := do(req{method: "GET", path: "/api/me", remote: "127.0.0.1:5000", host: host}); code != 200 {
+		if code, body, _ := do(req{method: "GET", path: "/api/threads", remote: "127.0.0.1:5000", host: host}); code != 200 {
 			t.Errorf("host %s: %d %s", host, code, body)
 		}
 	}
 	s.allowHosts = "rux.example.org"
-	if code, body, _ := do(req{method: "GET", path: "/api/me", remote: "127.0.0.1:5000", host: "rux.example.org"}); code != 200 {
+	if code, body, _ := do(req{method: "GET", path: "/api/threads", remote: "127.0.0.1:5000", host: "rux.example.org"}); code != 200 {
 		t.Errorf("--allow-host: %d %s", code, body)
 	}
 	// Cross-site reads stay unreadable to other pages, and the app can't be framed elsewhere.

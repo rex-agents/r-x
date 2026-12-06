@@ -1,5 +1,5 @@
 // Package authapi holds the wire types shared by the rux authority HTTP API
-// and its clients (the authority TUI and the web app). JSON tags are the wire
+// and its clients (the terminal UI, rux agent and the web app). JSON tags are the wire
 // format; the web app mirrors them. See docs/rux/authority.md.
 package authapi
 
@@ -147,7 +147,8 @@ type Placement struct {
 	Authority string `json:"authority,omitempty"` // pin to this authority
 }
 
-// SubAgentSummary is a sub-agent of a thread.
+// SubAgentSummary is a thread another thread started, in brief: a task's agent (ThreadSummary.SubAgents),
+// or a manager's or the lead's thread (ThreadSummary.StartedThreads).
 type SubAgentSummary struct {
 	ID     string `json:"id"`
 	Name   string `json:"name,omitempty"`
@@ -314,13 +315,26 @@ type ThreadSummary struct {
 	Branch  string `json:"branch,omitempty"`
 	Title   string `json:"title"`
 	// Status is the thread's status, or "archived" for an archived thread.
-	Status    string            `json:"status"`
-	Archived  bool              `json:"archived,omitempty"`
-	Authority string            `json:"authority"`
-	Guest     string            `json:"guest,omitempty"`
-	Placement Placement         `json:"placement"`
+	Status    string    `json:"status"`
+	Archived  bool      `json:"archived,omitempty"`
+	Authority string    `json:"authority"`
+	Guest     string    `json:"guest,omitempty"`
+	Placement Placement `json:"placement"`
+	// SubAgents are the threads it started: a task's agents. Deprecated for a project's manager and
+	// the lead, whose threads it still lists for one release: use StartedThreads.
 	SubAgents []SubAgentSummary `json:"subagents"`
-	// Parent is the thread that started this one as a sub-agent, on ParentAuthority.
+	// StartedThreads are the threads a project's manager or the lead started: threads of their
+	// own in their projects (each with StartedBy and Worker set), never its agents or sub-agents.
+	StartedThreads []SubAgentSummary `json:"started_threads,omitempty"`
+	// StartedBy is the thread that started this one, on StartedByAuthority: a task, whose agent it
+	// is, or a project's manager or the lead, when Worker is set.
+	StartedBy          string `json:"started_by,omitempty"`
+	StartedByAuthority string `json:"started_by_authority,omitempty"`
+	// Worker: a project's manager or the lead started it. It's a project thread of its own, linked
+	// as rux:thread/ID, not an agent of the thread that started it.
+	Worker bool `json:"worker,omitempty"`
+	// Parent and ParentAuthority are StartedBy and StartedByAuthority. Deprecated for a worker: they
+	// stay set for one release; from then on only a task's agents have them.
 	Parent          string  `json:"parent,omitempty"`
 	ParentAuthority string  `json:"parent_authority,omitempty"`
 	Cost            float64 `json:"cost"`
@@ -355,7 +369,7 @@ type ThreadSummary struct {
 	Result *AgentResult   `json:"result,omitempty"`
 	Step   string         `json:"step,omitempty"`   // as AgentSummary.Step
 	Tokens int64          `json:"tokens,omitempty"` // as AgentSummary.Tokens
-	Agents []AgentSummary `json:"agents,omitempty"` // a task's agents, oldest first: the threads it started
+	Agents []AgentSummary `json:"agents,omitempty"` // a task's agents, oldest first; never a manager's or the lead's threads
 	// Usage is its model use as the proxy metered it (as AgentSummary.Usage).
 	Usage *Usage `json:"usage,omitempty"`
 	// Health is set when something keeps the thread from working normally: its files can't be
@@ -369,7 +383,17 @@ type ThreadSummary struct {
 	// waiting for an answer; PR the PR an open_pr action opened for the task.
 	Decision *Decision `json:"decision,omitempty"`
 	PR       *TaskPR   `json:"pr,omitempty"`
+	// NeedsInput is set when the thread waits for the user's answer: a question it asked with
+	// rux ui --ask, or a last turn that ended with a question (as AgentSummary.NeedsInput).
+	NeedsInput bool `json:"needs_input,omitempty"`
+	// Last is the agent's latest message as one short line (markdown and code blocks stripped,
+	// secrets masked, at most LastSnippetMax characters), for lists such as the daily brief.
+	// Empty before the agent has said anything.
+	Last string `json:"last,omitempty"`
 }
+
+// LastSnippetMax is the most characters ThreadSummary.Last holds (an ellipsis follows a cut).
+const LastSnippetMax = 140
 
 // ThreadHealth is what's wrong with a thread's storage or delivery; see ThreadSummary.Health.
 type ThreadHealth struct {
@@ -393,7 +417,6 @@ const (
 	EventThreadStatus = "thread.status"
 	EventPackClients  = "pack.clients" // payload: []ClientInfo, sent when the set changes
 	EventTheme        = "theme"        // payload: ThemeInfo, sent when the theme changes
-	EventPersona      = "persona"      // payload: Persona, sent when the name or mascot changes
 	EventPrefs        = "prefs"        // payload: Prefs, sent when a display preference changes
 	// EventAgentStatus is sent when an agent of a task changes what a roster shows (its status,
 	// step, tokens, cost or result), at most once a second per agent. Payload: AgentStatus.
@@ -428,41 +451,11 @@ type ThreadEvent struct {
 	Event     any    `json:"event"`
 }
 
-// Mascot is the custom logo that replaces the rux T-rex. Mask is the shape, one string per row,
-// "#" where a dot is drawn and " " elsewhere (at most 40 wide and 16 tall). Colors are three
-// "#rrggbb" gradient stops, drawn from the top left to the bottom right.
-type Mascot struct {
-	Prompt  string   `json:"prompt,omitempty"` // what the user asked for
-	Mask    []string `json:"mask"`
-	Colors  []string `json:"colors"`
-	Model   string   `json:"model,omitempty"`   // the model that drew it
-	Created string   `json:"created,omitempty"` // RFC 3339
-}
-
-// Persona is GET /api/persona: who this authority is. Name is empty until the first-run setup
-// has named it (Setup is false then, and clients show the setup screen). Mascot is nil while the
-// authority uses the T-rex.
+// Persona is GET /api/persona: the authority's name. An authority is named after the host it
+// runs on (in a pack, the name it joined under), read each time, so renaming the host renames
+// it; there is nothing to set.
 type Persona struct {
-	Name     string  `json:"name"`
-	HostName string  `json:"host_name"` // the default name to suggest: this host's name
-	Setup    bool    `json:"setup"`     // the authority has been named
-	Mascot   *Mascot `json:"mascot,omitempty"`
-	// Default is the T-rex, so a client that draws the mascot has a shape when Mascot is nil.
-	Default *Mascot `json:"default,omitempty"`
-}
-
-// PersonaName is the body of PUT /api/persona/name. The name is lowercase letters, digits and
-// hyphens, 1 to 32 characters. An authority that is in a pack can't be renamed (the API answers 409).
-type PersonaName struct {
 	Name string `json:"name"`
-}
-
-// MascotRequest is the body of POST /api/persona/mascot: draw a mascot for Prompt. The answer
-// is the Mascot; with Save it is also kept, otherwise it is only a preview (keep it with
-// PUT /api/persona/mascot). DELETE /api/persona/mascot goes back to the T-rex.
-type MascotRequest struct {
-	Prompt string `json:"prompt"`
-	Save   bool   `json:"save,omitempty"`
 }
 
 // NativeHandoff is the answer to POST /api/threads/{id}/native, which hands the thread's

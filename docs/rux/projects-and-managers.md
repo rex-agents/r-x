@@ -24,9 +24,21 @@ message, read, interrupt and remove workers, view their shared files, and edit t
 When one of its workers finishes a turn or fails, it gets a `[rux] ...` message automatically.
 Workers push branches; only you merge.
 
+**A worker is a thread, not the manager's agent.** Each one is a thread of its own in the project, with
+its own guest, conversation and page, listed under the project like any thread. The manager only
+started it: the thread records that (`started_by`, `worker: true` in `/api/threads` and `/api/pack`), and
+the manager is told when it finishes a turn, can wait for it (`wait_agents`), read it, message it,
+interrupt it and remove it, all **by thread id**. `start_thread`'s reply links it as `rux:thread/ID`.
+Workers have no agent name or role, aren't in the manager's roster, rounds or results, and their spend
+isn't the manager's: each is a task of its own, with the project's default limit. They're in the sidebar under
+their project like any thread; the manager's details panel doesn't list them again. Only a [task's
+agents](lead-and-sub-agents.md#tasks-and-their-agents), which run in their task's guest (or one the task
+started for them) and report into its results, are agents.
+
 ### Adding a project
 
-There are two ways, both in the [authority TUI](authority-tui.md#new-project) (`p` on the nav view):
+There are two ways, both through the API (`rux thread start` in a checkout makes its project too: the
+checkout's own directory, or the GitHub repo of its origin remote):
 
 - **From GitHub**: pick one of your repositories, or type owner/name or a URL. `POST /api/projects {"repo": "acme/web"}`
   makes the project (or returns the existing one). Every thread clones the repo in its own guest, set up
@@ -39,7 +51,7 @@ There are two ways, both in the [authority TUI](authority-tui.md#new-project) (`
   still use the local copy. The project records the authority that owns the directory (`authority`),
   because the directory only exists on that machine.
 
-A local-directory project's threads (workers, the manager, and sub-agents started with `start_thread`) are
+A local-directory project's threads (workers, the manager, and a task's agents started with `start_thread`) are
 started with `rox up RUNTIME --local`, run inside the directory. That means:
 
 - **Each new thread gets a snapshot of the directory as it is at that moment**: its commits (including
@@ -227,7 +239,7 @@ own rix is the vault, a name rix doesn't have is refused; with the pack's vault 
 and the workers it or the lead starts get the project's accounts at that moment; a worker's own sub-agents use its
 accounts. The lead uses the defaults. There's no per-thread choice: the create API ignores `accounts`. See the
 [model proxy](credentials.md#named-accounts) for how a request finds the credential, and the
-[monitor](authority-tui.md#monitor) for spend by account.
+[monitor](authority.md#the-monitor) for spend by account.
 
 ### Skills
 
@@ -287,7 +299,10 @@ thread of kind `lead` (`POST /api/lead {"text"}` starts it or messages it). It h
 the same MCP tools as a manager, across every project: `list_threads` shows every thread with its
 project (managers included), `send_message` reaches any of them, and `start_thread` takes a
 `project`. It's told to hand work inside one project to that project's manager, and to start workers
-itself for quick or cross-project jobs. The monitor is on its own button (`m`).
+itself for quick or cross-project jobs. Like a manager's, the lead's workers are threads of their own in
+their projects, not its agents. The monitor is on its own button (`m`). When you ask it to do something in
+your workspace, it uses your open screen with `screen_look` and `screen_act`
+([agents on your screen](screen-driving.md)).
 
 ## Where a task's agents work
 

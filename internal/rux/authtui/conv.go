@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
@@ -41,7 +40,20 @@ type convSource struct {
 	starting          bool
 
 	brand string               // the authority's name
-	logo  func(float64) string // its mascot; nil for none
+	logo  func(float64) string // an animated logo; nil for none
+
+	// here is the authority the client is attached to, and leader the pack's leader: a thread on
+	// another authority is read-only here unless here leads the pack (docs/rux/quorum.md).
+	here, leader string
+}
+
+// elsewhere is the authority t runs on when this client can only read it there: it isn't here,
+// and here isn't the pack leader, which acts on any member's threads.
+func (s convSource) elsewhere() string {
+	if s.t == nil || s.t.Authority == "" || s.here == "" || s.t.Authority == s.here || s.leader == s.here {
+		return ""
+	}
+	return s.t.Authority
 }
 
 // subOf is t's sub-agent id, or nil.
@@ -143,6 +155,14 @@ func buildConv(s convSource) chatview.Conv {
 		c.ReadOnly = true
 		c.Placeholder = "an earlier day's lead session · today's lead takes messages"
 		c.Left = stText.Render(cmpOr(s.brand, "lead")) + stDim.Render(" · an earlier day")
+	case s.elsewhere() != "": // another authority's thread, and this one doesn't lead the pack
+		where := s.elsewhere()
+		c.ReadOnly = true
+		c.Placeholder = "runs on " + where + " · read-only here: act on it on " + where
+		if s.leader != "" && s.leader != where {
+			c.Placeholder += " or on the pack leader, " + s.leader
+		}
+		c.Left = stText.Render(transcript.Truncate(cmpOr(t.Title, t.ID), 40)) + stDim.Render(" on "+where)
 	case lead:
 		c.Placeholder = "Talk to " + name
 		c.Left = stText.Render(cmpOr(s.brand, "lead"))
@@ -152,7 +172,7 @@ func buildConv(s convSource) chatview.Conv {
 	case t != nil && len(t.Agents) > 0: // a task: its orchestrator, or one agent with @name
 		c.Placeholder = "Message the orchestrator · @name text messages one agent"
 		c.Left = stDim.Render("to ") + stAccent.Render("orchestrator") + stFaint.Render("  (@name: one agent)")
-	case t != nil && t.Name != "" && t.Parent != "": // a task's agent
+	case t != nil && t.Name != "" && t.Parent != "" && !t.Worker: // a task's agent (a manager's or the lead's thread is no agent)
 		c.Placeholder = "Message " + t.Name + " · it reads it when its step ends"
 		c.Left = stDim.Render("to ") + fg(engineColor(engineKind(t.Engine, t.Model))).Render(t.Name)
 	default:
@@ -178,130 +198,6 @@ func buildConv(s convSource) chatview.Conv {
 	}
 	c.Attach = t != nil && !c.ReadOnly // files go with a message to a conversation that's started
 	return c
-}
-
-// convSource is the open conversation's source.
-func (m *Model) convSource() convSource {
-	s := convSource{brand: m.persona.Name, logo: m.logoFn(), data: m.conv}
-	if g := m.mgr; g != nil {
-		s.lead, s.project, s.projName = g.lead, g.project, cmpOr(g.name, m.projectName(g.project))
-		s.pending, s.err, s.starting = g.text, g.err, g.starting
-		s.data = chatview.Data{}
-		return s
-	}
-	s.t, s.sub = m.threadByID(m.convID), m.convSub
-	if s.t != nil {
-		s.project, s.projName = s.t.Project, m.projectName(s.t.Project)
-	}
-	return s
-}
-
-// logoFn is the authority's logo, or nil when there's none.
-func (m *Model) logoFn() func(float64) string {
-	if !m.haveLogo() {
-		return nil
-	}
-	return m.logo
-}
-
-func (m *Model) layoutConversation() {
-	m.chat.SetSize(m.convW(), max(m.h-6, 5))
-}
-
-// convStatus is the status of the open thread, or of the open sub-agent.
-func (m *Model) convStatus() string {
-	t := m.threadByID(m.convID)
-	if t == nil {
-		return ""
-	}
-	if m.convSub != "" {
-		if s := subOf(t, m.convSub); s != nil {
-			return s.Status
-		}
-	}
-	return t.Status
-}
-
-// working reports whether the open thread is running a turn, which esc interrupts.
-func (m *Model) working() bool { return m.convSub == "" && m.convStatus() == "running" }
-
-// refreshConversation decodes the open thread's events and draws them.
-func (m *Model) refreshConversation() {
-	if m.convID == "" {
-		return
-	}
-	m.conv = decodeThread(m.events[m.convSlot()])
-	m.repaint()
-}
-
-// repaint gives the view what it shows now.
-func (m *Model) repaint() {
-	if m.mgr == nil && m.convID == "" {
-		return
-	}
-	c := buildConv(m.convSource())
-	c.Links = m.links.lookup(&m.pack)
-	c.PRs = m.links.prLookup()
-	// While a task's block (or an agent's bar) has the keys, esc goes back: x interrupts.
-	m.chat.EscBack = len(m.linkBack) > 0 || (m.roster.keys && m.openTask() != nil)
-	m.chat.Set(c)
-}
-
-// doChat does what the conversation's keys and clicks ask.
-func (m *Model) doChat(a chatview.Action) tea.Cmd {
-	switch a.Kind {
-	case chatview.Quit:
-		m.Close()
-		return tea.Quit
-	case chatview.Back:
-		if cmd, ok := m.linkReturn(); ok {
-			return cmd
-		}
-		m.tab = tabPack
-		if m.mgr != nil {
-			m.mgr = nil
-		}
-		m.chat.Blur()
-	case chatview.OpenLink:
-		return m.openLink(a)
-	case chatview.Interrupt:
-		id := m.convID
-		m.flash = "Interrupted " + id
-		return func() tea.Msg { return sentMsg{m.c.Interrupt(id)} }
-	case chatview.Send:
-		text := a.Text
-		if g := m.mgr; g != nil {
-			if g.starting {
-				return nil
-			}
-			g.text, g.starting, g.err = text, true, ""
-			m.repaint()
-			return func() tea.Msg {
-				start := func() (string, error) { return m.c.StartManager(g.project, text) }
-				if g.lead {
-					start = func() (string, error) { return m.c.StartLead(text) }
-				}
-				id, err := start()
-				return mgrStartedMsg{g, id, err}
-			}
-		}
-		id, body, name, ok := routeAt(m.openTask(), m.convID, text)
-		switch {
-		case !ok:
-			m.flash = "no agent named " + name + " in this task"
-			m.chat.SetValue(text) // keep it, to fix the name
-			return nil
-		case body == "":
-			m.flash = "type a message after @" + name
-			m.chat.SetValue(text)
-			return nil
-		case name != "":
-			m.flash = "sent to " + name
-		}
-		files := a.Files
-		return func() tea.Msg { return sentMsg{m.c.SendFiles(id, body, files)} }
-	}
-	return nil
 }
 
 // oneLine is an entry as a single line, for the preview; empty for the kinds it skips.

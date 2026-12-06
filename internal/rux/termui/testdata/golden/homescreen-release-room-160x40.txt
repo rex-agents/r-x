@@ -1,0 +1,40 @@
+╭─ ▤ Release notes ────────────────────────────────────────────────────────────────────────────────╮╭─ ☰ Threads ──────────────────────────────────────────────╮
+│ release-notes/week-49.md                                                       i edit · r reload ││ ● Fix the login bug  r-x                                 │
+│ Release notes · Week 49                                                                          ││ ? Write the release notes  r-x                           │
+│ ───────────────────────                                                                          ││ ○ Landing page copy  web                                 │
+│                                                                                                  ││                                                          │
+│ Shipped                                                                                          ││                                                          │
+│                                                                                                  ││                                                          │
+│ • Workspace autocomplete: type @ in any chat to jump into a workspace.                           ││                                                          │
+│ • Orbit ambience on the home screen, with a motion toggle.                                       ││                                                          │
+│ • Lead Chat shows sub-agents as outlined presence rings                                          ││                                                          │
+│                                                                                                  ││                                                          │
+│ Fixed                                                                                            ││                                                          │
+│                                                                                                  ││                                                          │
+│ • Activity no longer points at the old Lead panel.                                               ││                                                          │
+│ • Undo restores the full workspace set after a partial save.                                     ││                                                          │
+│                                                                                                  ││                                                          │
+│                                                                                                  ││                                                          │
+│                                                                                                  │╰──────────────────────────────────────────────────────────╯
+│ • maintained by ◆ Your agent                                                                     │╭─ ↗ Health ───────────────────────────────────────────────╮
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯│                                                          │
+╭─ ♛ Lead ─────────────────────────────────────────────────────────────────────────────────────────╮│   working           needs you         failed             │
+│ ◉ lead ? waiting                                                                    opus · $3.50 ││   2                 1                 0                  │
+│ you: what's the status of lead1?                                                                 ││                                                          │
+│ agent: tests pass; opening the PR.                                                               ││   cpu                                                    │
+│                                                                                                  ││   ████████████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░  42%   │
+│                                                                                                  ││                                                          │
+│                                                                                                  ││   Threads by project                                     │
+│                                                                                                  ││   r-x ██████████████████████████████████████████████ 3   │
+│                                                                                                  ││   web ███████████████ 1                                  │
+│                                                                                                  ││       ███████████████ 1                                  │
+│                                                                                                  ││                                                          │
+│ > message…                                                                                       ││                                                          │
+│ ──────────────────────────────────────────────────────────────────────────────────────────────── ││                                                          │
+│ ? Decision · lead                                                                                ││                                                          │
+│ Which branch should I keep?                                                                      ││                                                          │
+│    1  fix/login (tests pass) (suggested)                                                         ││                                                          │
+│    2  fix/login-alt                                                                              ││                                                          │
+│    0  Not now                                                                                    ││                                                          │
+│ opening a PR is safe · nothing merges · 1-9 answer (with an empty composer) · 0 declines         ││                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯
