@@ -38,6 +38,7 @@ var RuxSpecs = map[string]Spec{
 	"authority push test":    {Args: "device?", Mode: "text", Title: "Rux: Send a Test Notification"},
 	"authority push revoke":  {Skip: true},
 	"authority push contact": {Skip: true},
+	"mcp":                    {Skip: true}, // prints a token once: a terminal command, not a Rex action
 
 	"project ls":        {Mode: "text", Title: "Rux: List Projects"},
 	"project zone":      {Args: "project?,types*", Flags: []string{"clear:bool"}, Mode: "text", Title: "Rux: Show or Set a Project's Zone"},

@@ -44,6 +44,7 @@ phone (PWA) ──HTTPS (tailscale serve)──▶ rux serve        (Mac: web ap
 | [Credentials](credentials.md) | What rux gets from rix, and GitHub access in guests. |
 | [Screenshots and files](screenshots-and-files.md) | `rux screenshot` and `rux share` in threads. |
 | [Rich UI, diffs and dashboards](rich-ui.md) | `rux ui` and `rux diff` in threads. |
+| [Remote MCP](remote-mcp.md) | The rux MCP server for Claude in the cloud, claude.ai connectors and Codex elsewhere, over Tailscale Funnel: `rux mcp token`, `rux mcp skill`. |
 | [Agents on your screen](screen-driving.md) | Agents use your open rux screens with their own cursors: `screen_look`, `screen_act`, `screens`, and the drive API. |
 | [Reviews](review.md) | `rux review`: people use the agent's dev server and leave notes; you send the ones that matter. |
 | [iOS simulators](sim.md) | `rux sim`: an agent reads the simulator's screen as text, taps and types; `rux review --sim` for people (untested with the real helper). |

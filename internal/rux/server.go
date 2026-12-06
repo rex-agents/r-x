@@ -91,18 +91,19 @@ type server struct {
 	node         *quorum.Node // this authority's place in a pack; nil without quorum wiring
 	inner        http.Handler // the web app's routes, without user checks and federation
 
-	mu       sync.Mutex
-	threads  map[string]*thread
-	projects map[string]*project
-	caps     capsState   // what this machine can run (caps.go)
-	update   updateState // the latest r-x release, and how to update to it (update.go)
-	viewers  viewers
-	pushOnce sync.Once
-	push     *pushHub      // Web Push: the VAPID key, devices and pending notes (push.go)
-	local    localSessions // rux claude and rux codex sessions on this machine (localsession.go)
-	reviews  *reviewHub    // the review host (review.go); nil when off
-	roster   rosterHub     // task rosters: coalesced agent changes and the task pages watching (task.go)
-	drive    driveHub      // agents using the person's open rux screens (drive.go)
+	mu        sync.Mutex
+	threads   map[string]*thread
+	projects  map[string]*project
+	caps      capsState   // what this machine can run (caps.go)
+	update    updateState // the latest r-x release, and how to update to it (update.go)
+	viewers   viewers
+	pushOnce  sync.Once
+	push      *pushHub      // Web Push: the VAPID key, devices and pending notes (push.go)
+	local     localSessions // rux claude and rux codex sessions on this machine (localsession.go)
+	reviews   *reviewHub    // the review host (review.go); nil when off
+	roster    rosterHub     // task rosters: coalesced agent changes and the task pages watching (task.go)
+	drive     driveHub      // agents using the person's open rux screens (drive.go)
+	remoteMCP *remoteMCP    // the MCP server for remote clients, over Tailscale Funnel (remote_mcp.go)
 }
 
 type threadMeta struct {
@@ -278,6 +279,7 @@ type serveFlags struct {
 	listen, runnerListen, cidrs, claudeBin, quorumListen, quorumURL, vault *string
 	github, modelProxy                                                     *bool
 	review                                                                 reviewFlags
+	remoteMCP                                                              remoteMCPFlags
 }
 
 // defineServeFlags defines rux serve's flags on flags, setting s's fields; rux authority start
@@ -306,6 +308,7 @@ func defineServeFlags(flags *flag.FlagSet, s *server) serveFlags {
 	sizeFlag(flags, &s.filesPerThread, "files-per-thread", "the most a thread's shared files (rux share, rux screenshot, attachments, reported results) may take together, such as 2G", defaultFilesPerThread)
 	sizeFlag(flags, &s.filesTotal, "files-total", "the most all threads' shared files may take together, such as 50G", defaultFilesTotal)
 	o.review = defineReviewFlags(flags)
+	o.remoteMCP = defineRemoteMCPFlags(flags)
 	return o
 }
 
@@ -389,6 +392,8 @@ func runServe(args []string) {
 			go h.start(o.review)
 		}
 	}
+	s.remoteMCP = newRemoteMCP(s, s.dataDir)
+	go s.remoteMCP.start(o.remoteMCP)
 	go s.statsLoop()
 	go s.capsLoop()
 	go s.updateLoop()
@@ -2282,6 +2287,7 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	s.routesNextWorkspace(app) // the workspace setup and its history (next_workspace.go)
 	s.routesNextDesign(app)    // the design conversation with the composer (next_design.go)
 	s.routesDrive(app)         // agents using the person's open screens (drive.go)
+	s.routesRemoteMCP(app)     // minting tokens for remote MCP clients, local-only (remote_mcp.go)
 	app.HandleFunc("POST /api/capabilities", s.handleCapabilitiesRefresh)
 	app.HandleFunc("GET /api/update", s.handleUpdate)
 	app.HandleFunc("POST /api/update", s.handleUpdate)
