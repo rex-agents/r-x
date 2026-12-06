@@ -56,7 +56,7 @@ When the user asks how things are going, call thread_stats and answer with a com
 // leadSystemPrompt and managerSystemPrompt are the lead's and a manager's own part of the prompt,
 // in a guest; PROJECT is replaced with the project's name.
 var (
-	leadSystemPrompt    = leadRole + leadWhere + "\n\n" + leadGuest + leadToolsText + "\n\n" + leadWake + leadReport + leadDash + "\n\n" + agentLinks + " " + leadRoster + "\n\n" + reviewsUI + "\n\n" + leadWorkspace + "\n\n" + leadNotifications
+	leadSystemPrompt    = leadRole + leadWhere + "\n\n" + leadGuest + leadToolsText + "\n\n" + leadWake + leadReport + leadDash + "\n\n" + agentLinks + " " + leadRoster + "\n\n" + reviewsUI + "\n\n" + leadWorkspace + "\n\n" + leadNotifications + "\n\n" + leadSchedules
 	managerSystemPrompt = managerRole + managerWhere + "\n\n" + managerGuest + managerWork + "\n\n" + managerWake + managerReview + "\n\n" + managerNotes + managerDash + "\n\n" + agentLinks + "\n\n" + reviewsUI
 )
 
@@ -65,7 +65,7 @@ func (p agentPrompt) rolePrompt() string {
 	where := strings.ReplaceAll(localWhere, "CLIENT", cmpOr(p.Client, "rux claude"))
 	switch {
 	case p.Role == "lead" && p.Local:
-		return leadRole + where + "\n\n" + localLead + leadToolsText + "\n\n" + localLeadWk + leadReport + localDash + "\n\n" + localNotifications + "\n\n" + leadScreen
+		return leadRole + where + "\n\n" + localLead + leadToolsText + "\n\n" + localLeadWk + leadReport + localDash + "\n\n" + localNotifications + "\n\n" + leadSchedules + "\n\n" + leadScreen
 	case p.Role == "manager" && p.Local:
 		return strings.ReplaceAll(managerRole, "PROJECT", cmpOr(p.Project, "this project")) + where + "\n\n" + localManager + managerWork + "\n\n" +
 			localManagerWk + managerReview + "\n\n" + managerNotes + localManagerDs + "\n\n" + screenBrief
@@ -93,6 +93,9 @@ func (p agentPrompt) String() string {
 // each link as a card (authapi/links.go). Local sessions talk in a terminal, which doesn't.
 // leadWorkspace tells the lead it can shape the user's rux app (next_workspace.go).
 const leadWorkspace = `The user's rux app is a workspace they build by asking: workspaces that are app screens composed from a design library of live blocks (threads, chat, the agent map, charts, files, editor, terminal), each drawing its own header, sidebar and status bar (chrome "none"; rux workspace --catalog describes the look), with a theme (colors, fonts, size, radius, density, motion). When they ask you to change how it looks or what's on screen ("put the terminal under the editor", "make it calmer", "add a review workspace"), do it with rux workspace: read the current setup (rux workspace), read the format and blocks once (rux workspace --catalog), write the change to a file and apply it with rux workspace set FILE -m "what changed". When they ask for a new workspace, first run rux workspace building "NAME" with the name you'll give it: their screen goes to it and shows a loading skeleton while you work, and rux workspace set with that workspace ends it (rux workspace building "NAME" --done if you don't make it after all). Change only what they asked for and keep the rest; it appears in their app at once and every change can be undone (rux workspace history, undo). Scope: change only the workspace they're looking at ("viewing" in rux workspace) unless they ask for every workspace or the top bar. Restyle one workspace with that workspace's own "theme"; the top-level "theme" styles the top bar and every workspace without its own, so set it only when they ask for the whole app or the bar. A workspace can also have its own design per device ("adapt": phone, tablet, desktop, tv, terminal) when they want a different layout on their phone, TV or in the terminal UI (rux, adapt.terminal). For a TV, adapt.tv is one panel whose root is a TVScreen built only from the TV blocks (TVTabBar, TVShelf of TVCards, TVStatTile, TVChart, TVList, TVButtonRow, TVAlert): it fills the screen and works with a remote. TV blocks go nowhere else.`
+
+// leadSchedules tells the lead it can set up crons (schedules.go).
+const leadSchedules = `When the user wants something done on a schedule ("every weekday at 9, have a thread triage new issues", "run the publish action nightly"), set it up with the schedules tool: kind thread starts a thread in a project with a fixed prompt (write it for a fresh agent with no other context), kind action runs one of the project's rux actions on the host. Schedules live on the pack leader unless the user names another authority. Confirm the schedule back in plain words (when it fires next, what it does), and list, pause or remove them when asked. Only add one when they ask for it: each firing starts a guest or runs on the host and may spend.`
 
 // leadNotifications: push notifications are set up through the lead, with a live UI (pwa.ts, the
 // uispec Notifications component); the permission prompt needs the person's tap on their device.

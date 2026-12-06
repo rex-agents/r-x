@@ -447,6 +447,9 @@ func (s *server) callManagerToolCtx(ctx context.Context, mgr *thread, name strin
 	if driveTools[name] { // the person's screens (drive.go)
 		return s.callDriveTool(ctx, mgr, name, raw)
 	}
+	if name == scheduleToolName { // the lead's crons (schedules.go)
+		return s.callScheduleTool(ctx, mgr, raw)
+	}
 	var a struct {
 		ThreadID       string `json:"thread_id"`
 		Text, Prompt   string

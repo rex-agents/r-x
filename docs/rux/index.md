@@ -51,5 +51,6 @@ phone (PWA) ──HTTPS (tailscale serve)──▶ rux serve        (Mac: web ap
 | [The installed app and notifications](notifications.md) | The PWA on your home screen, HTTPS through tailscale serve, Web Push: what notifies, per-device settings, pack routing. |
 | [Projects and managers](projects-and-managers.md) | Projects, defaults, and the manager thread. |
 | [Actions](actions.md) | Jobs on the host that agents in guests can trigger. |
+| [Schedules](schedules.md) | `rux schedule`: crons on the pack leader that run an action on the host or start a thread with a prompt. |
 | [Environment and files](environment-and-files.md) | Environment variables and files under `~/.rux`. |
 | [Troubleshooting](troubleshooting.md) | Common problems and fixes. |
