@@ -10,6 +10,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/rex-agents/r-x/internal/rux/authtui"
+	"github.com/rex-agents/r-x/internal/rux/tuinext"
 )
 
 // `rux agent [REF]` is a conversation with an authority thread, in this terminal (see
@@ -131,24 +132,68 @@ func runAgentChat(ref string) {
 	if err != nil {
 		fail("rux agent: %v", err)
 	}
+	tg, id, err := agentTarget(ref)
+	if err != nil {
+		fail("rux agent: %v", err)
+	}
+	if id != "" {
+		// The terminal UI's lead chat, drilled into the agent (tuinext/drill.go).
+		runNextTUI(url, tuinext.Options{Agent: id})
+		return
+	}
+	// A sub-agent, or a manager whose first message hasn't started it: the terminal UI has no
+	// conversation to drill into yet, so the classic chat (which can read the one and start the
+	// other) shows it.
+	if err := authtui.RunChat(url, tg, authtui.Options{Run: kittyRun}); err != nil {
+		fail("rux agent: %v", err)
+	}
+}
+
+// agentTarget resolves ref (as rux agent takes it) and, when the terminal UI can show it, the
+// thread to open there: "lead" for the lead, a thread's id, or a manager's thread. id is ""
+// for a sub-agent, or a manager with no thread yet.
+func agentTarget(ref string) (authtui.Target, string, error) {
 	var ts []threadView
+	var err error
 	if ref != "" && !strings.EqualFold(ref, "lead") {
 		if ts, err = listThreads(true); err != nil {
-			fail("rux agent: %v", err)
+			return authtui.Target{}, "", err
 		}
 	}
 	ps, err := listProjects(false)
 	if err != nil {
-		fail("rux agent: %v", err)
+		return authtui.Target{}, "", err
 	}
 	wd, _ := os.Getwd()
 	tg, err := resolveAgentRef(ref, wd, ts, ps)
 	if err != nil {
-		fail("rux agent: %v", err)
+		return tg, "", err
 	}
-	if err := authtui.RunChat(url, tg, authtui.Options{Run: kittyRun}); err != nil {
-		fail("rux agent: %v", err)
+	if tg.Project != "" && ts == nil {
+		if ts, err = listThreads(false); err != nil {
+			return tg, "", err
+		}
 	}
+	return tg, tuiThreadOf(tg, ts), nil
+}
+
+// tuiThreadOf is the thread the terminal UI opens for tg ("" when it can't: see agentTarget).
+func tuiThreadOf(tg authtui.Target, ts []threadView) string {
+	switch {
+	case tg.Sub != "":
+		return ""
+	case tg.Lead:
+		return "lead"
+	case tg.Thread != "":
+		return tg.Thread
+	case tg.Project != "":
+		for _, t := range ts {
+			if t.Kind == "manager" && t.Project == tg.Project && t.Status != "archived" && t.Status != "destroyed" {
+				return t.ID
+			}
+		}
+	}
+	return ""
 }
 
 // resolveAgentRef turns `rux agent`'s argument into what to talk to. "" is wd's project's

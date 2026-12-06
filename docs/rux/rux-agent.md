@@ -5,7 +5,7 @@ sidebar:
 
 # rux agent
 
-`rux agent spawn`, `ls`, `read`, `send`, `wait`, `focus` and `stop` let your own Claude Code or Codex session orchestrate sub-agents in Rex panes. They have no daemon: state is one JSON file per agent. They are deprecated (see [the table](threads-cli.md#deprecated-the-rex-pane-commands)). Any other argument, or none, is a conversation with an authority thread: `rux agent` alone talks to the authority's lead, or to the manager of the project you're in, and `rux agent PROJECT|THREAD|THREAD/SUB` to that one (see [lead and sub-agents](lead-and-sub-agents.md)). Bare `rux` is the [terminal UI](tui-next.md).
+`rux agent spawn`, `ls`, `read`, `send`, `wait`, `focus` and `stop` let your own Claude Code or Codex session orchestrate sub-agents in Rex panes. They have no daemon: state is one JSON file per agent. They are deprecated (see [the table](threads-cli.md#deprecated-the-rex-pane-commands)). Any other argument, or none, is a conversation with an authority thread: `rux agent` alone talks to the authority's lead, or to the manager of the project you're in, and `rux agent PROJECT|THREAD|THREAD/SUB` to that one (see [lead and sub-agents](lead-and-sub-agents.md)). The conversation opens in the [terminal UI](tui-next.md)'s lead chat, drilled into that agent (`esc` steps back to the lead). A sub-agent, or a manager whose first message hasn't started it yet, opens in the classic chat instead. Bare `rux` is the terminal UI on its home.
 
 ## Orchestrating from Claude Code or Codex (`rux agent`)
 

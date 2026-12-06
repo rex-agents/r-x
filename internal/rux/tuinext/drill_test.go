@@ -6,6 +6,9 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	zone "github.com/lrstanley/bubblezone"
+	"github.com/muesli/termenv"
 
 	"github.com/rex-agents/r-x/internal/rux/authapi"
 	"github.com/rex-agents/r-x/internal/rux/authtui"
@@ -55,5 +58,49 @@ func TestLeadChatDrillsIntoAgents(t *testing.T) {
 	run(m, key("esc"))
 	if h.show != showVoid {
 		t.Fatal("esc again leaves the lead chat, as before")
+	}
+}
+
+// rux agent REF (and the Rex panes that run it) opens the lead chat drilled into the agent: its
+// conversation, titled once the threads arrive, messages going to it, esc back to the lead.
+func TestOpensOnAnAgent(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.Ascii)
+	zone.NewGlobal()
+	api := &fakeAPI{threads: []authapi.ThreadSummary{
+		{ID: "lead1", Kind: "lead", Status: "idle", Updated: "2026-12-05T22:49:00Z"},
+		{ID: "tui", Title: "tui-next", Project: "p-rx", Status: "running", Updated: "2026-12-05T22:48:00Z"},
+	}}
+	m := New(api, Options{Agent: "tui"})
+	run(m, tea.WindowSizeMsg{Width: 120, Height: 40})
+	h := homeOf(m)
+	if h.show != showLead || m.chatTarget(h) != "tui" {
+		t.Fatalf("opens on the agent: show %d target %q", h.show, m.chatTarget(h))
+	}
+	if out := screen(m); !strings.Contains(out, "lead › tui") {
+		t.Fatalf("before the threads arrive, titled by its id:\n%s", out)
+	}
+	run(m, m.fetchData()())
+	if out := screen(m); !strings.Contains(out, "lead › tui-next") {
+		t.Fatalf("then by its title:\n%s", out)
+	}
+	typeText(m, "status")
+	run(m, key("enter"))
+	if api.sent[len(api.sent)-1] != "tui:status" {
+		t.Fatalf("messages go to the agent: %v", api.sent)
+	}
+	run(m, tea.KeyMsg{Type: tea.KeyEsc})
+	if m.chatTarget(h) != "lead1" || h.show != showLead {
+		t.Fatalf("esc goes back to the lead: %q show %d", m.chatTarget(h), h.show)
+	}
+
+	// "lead", or the lead's own id, is the lead chat itself.
+	for _, ref := range []string{"lead", "lead1"} {
+		m := New(api, Options{Agent: ref})
+		run(m, tea.WindowSizeMsg{Width: 120, Height: 40})
+		run(m, m.fetchData()())
+		screen(m)
+		if h := homeOf(m); h.show != showLead || len(h.drill) != 0 || m.chatTarget(h) != "lead1" {
+			t.Fatalf("%s: the lead chat: show %d drill %v", ref, h.show, h.drill)
+		}
 	}
 }
