@@ -7,7 +7,7 @@ sidebar:
 
 Open any rux agent in a Rex pane: the authority's **lead**, a project's **manager**, a **worker thread** or a **sub-agent**. There are two ways to open one:
 
-- **rux view**: the agent's conversation as rux shows it, live. You can read it and send messages, the same as `rux agent` in a terminal.
+- **rux view**: the agent's conversation in rux's [terminal UI](tui-next.md), live: the lead chat drilled into that agent, with its breadcrumb (`lead › web › impl-claude`). You can read it and send messages, its rosters and links drill further, and `esc` steps back to the lead and then the TUI's home. It's `rux agent REF`, the same as in a terminal. A sub-agent, or a manager that has no conversation yet, opens in the classic chat, which can read the one and start the other.
 - **Native harness**: the agent's own harness, Claude Code or Codex, running interactively on the agent's real session in its guest (or on its host, for a host thread). You drive it as you would in a terminal. rux pauses its own runner for that session meanwhile, and takes the session back when you exit.
 
 ```

@@ -114,11 +114,14 @@ func (it Item) render(s Style, w int) []string {
 	case "blank":
 		return []string{""}
 	case "tool":
+		// One line, whatever the call holds: a multi-line command (a heredoc) would otherwise
+		// add lines the frame didn't count and push its top off the screen.
+		target := strings.Join(strings.Fields(it.Target), " ")
 		l := s.Tone(StatusTone(it.Status), StatusGlyph(it.Status)) + " " + s.Strong(Pad(it.Verb, 6)) + " "
 		if it.Note != "" {
-			l += Pad(it.Target, 45) + s.Tone(cmpOr(it.NoteTone, "muted"), it.Note)
+			l += Pad(target, 45) + s.Tone(cmpOr(it.NoteTone, "muted"), it.Note)
 		} else {
-			l += it.Target
+			l += target
 		}
 		return []string{Trunc(l, w)}
 	case "bullet":

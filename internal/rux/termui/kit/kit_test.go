@@ -348,3 +348,13 @@ func TestMain(m *testing.M) {
 	lipgloss.SetColorProfile(termenv.Ascii)
 	os.Exit(m.Run())
 }
+
+// A tool call whose command spans lines (a heredoc) is still one row: extra lines would push the
+// frame's top off the screen.
+func TestToolRowIsOneLine(t *testing.T) {
+	it := Item{Kind: "tool", Status: "done", Verb: "bash", Target: "python3 - <<'EOF'\nimport re\ndef sub():"}
+	lines := it.render(Style{}, 60)
+	if len(lines) != 1 || strings.Contains(lines[0], "\n") || !strings.Contains(ansi.Strip(lines[0]), "python3 - <<'EOF' import re") {
+		t.Fatalf("one line: %q", lines)
+	}
+}

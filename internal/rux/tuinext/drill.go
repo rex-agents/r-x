@@ -47,6 +47,16 @@ func (h *homeState) drillInto(s drillStop, lead string) {
 	h.drill = append(h.drill, s)
 }
 
+// startAgent opens the model on the lead chat, drilled into thread id ("lead": the lead itself).
+// The stop's title comes from the thread once the threads arrive (drillDecorate).
+func startAgent(m *Model, id string) {
+	h := homeOf(m)
+	h.show = showLead
+	if id != "lead" {
+		h.drill = []drillStop{{id: id}}
+	}
+}
+
 // drillKey takes the keys that pick and open agents, and the composer's enter while drilled in.
 // ok is false for the keys it leaves to leadKey.
 func drillKey(m *Model, h *homeState, k tea.KeyMsg) (tea.Cmd, bool) {
@@ -190,14 +200,25 @@ func (m *Model) drillDecorate(st kit.Style, h *homeState, l *kit.Lead) {
 	if len(h.targets) > 0 && h.draft == "" {
 		l.Composer.Below = append(l.Composer.Below, st.Muted("tab picks an agent · enter opens it"))
 	}
+	if len(h.drill) == 1 && h.drill[0].id == m.leadThread() {
+		h.drill = nil // opened on the lead's thread by its id: that's the lead chat itself
+	}
+	for i := range h.drill {
+		if d := &h.drill[i]; d.title == "" {
+			if t, ok := m.threadByID(d.id); ok {
+				d.title = cmpOr(t.Title, cmpOr(t.Name, t.ID))
+			}
+		}
+	}
 	n := len(h.drill)
 	if n == 0 {
 		return
 	}
 	top := h.drill[n-1]
+	top.title = cmpOr(top.title, top.id) // until the threads arrive
 	crumbs := []string{"lead"}
 	for _, d := range h.drill {
-		crumbs = append(crumbs, d.title)
+		crumbs = append(crumbs, cmpOr(d.title, d.id))
 	}
 	l.Title = strings.Join(crumbs, " › ")
 	l.Presence = "esc goes back"

@@ -84,6 +84,14 @@ func runTUI(args []string) {
 		}
 		return
 	}
+	runNextTUI(url, o)
+}
+
+// runNextTUI opens the terminal UI on the authority at url (o.Guide filled in here).
+func runNextTUI(url string, o tuinext.Options) {
+	if o.Guide == nil {
+		o.Guide, _ = fs.ReadFile(webFS, "web/next/guide.json")
+	}
 	if err := tuinext.Run(url, o); err != nil {
 		fmt.Fprintf(os.Stderr, "rux: %v\n", err)
 		os.Exit(1)

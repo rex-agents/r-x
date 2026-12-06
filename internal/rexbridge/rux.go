@@ -155,7 +155,7 @@ end
 
 local function pick_mode()
   local id, why = rex.ui.pick{ title = "Open it how?", items = {
-    { id = "rux",    title = "rux view",       subtitle = "its conversation as rux shows it, live; read and send", icon = "bubble.left.and.bubble.right" },
+    { id = "rux",    title = "rux view",       subtitle = "its conversation in rux's terminal UI, live; read and send", icon = "bubble.left.and.bubble.right" },
     { id = "native", title = "Native harness", subtitle = "Claude Code or Codex on its session, interactive; rux holds its messages meanwhile", icon = "terminal" },
   } }
   if id == nil then

@@ -36,6 +36,9 @@ type Options struct {
 	Paint     bool   // fill the theme's background instead of keeping the terminal's
 	Route     string // open the workspace at this route ("/t/97/files"; routes.go)
 	Void      bool   // open on the void (bare rux): the lead's home, not a workspace
+	// Agent opens on the lead chat drilled into this thread (rux agent REF, and the Rex panes
+	// that run it); "lead" is the lead's own conversation.
+	Agent string
 }
 
 // Run opens the TUI on the authority at url.
@@ -147,6 +150,9 @@ func New(api API, o Options) *Model {
 	g.ExpandLegacy(&m.doc) // the built-in defaults name blocks that are presets now
 	if o.Void {
 		startHome(m)
+	}
+	if o.Agent != "" {
+		startAgent(m, o.Agent)
 	}
 	// Agents' replies draw /next specs inline, as widgets in the conversation.
 	transcript.InlineSpec = func(spec string, w int) (string, bool) {
