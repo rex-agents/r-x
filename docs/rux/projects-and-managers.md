@@ -300,7 +300,9 @@ the same MCP tools as a manager, across every project: `list_threads` shows ever
 project (managers included), `send_message` reaches any of them, and `start_thread` takes a
 `project`. It's told to hand work inside one project to that project's manager, and to start workers
 itself for quick or cross-project jobs. Like a manager's, the lead's workers are threads of their own in
-their projects, not its agents. The monitor is on its own button (`m`).
+their projects, not its agents. The monitor is on its own button (`m`). When you ask it to do something in
+your workspace, it uses your open screen with `screen_look` and `screen_act`
+([agents on your screen](screen-driving.md)).
 
 ## Where a task's agents work
 

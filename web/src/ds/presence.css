@@ -106,6 +106,11 @@ button.agent-note { cursor: pointer; }
 .bubble { max-width: 90%; padding: 8px 12px; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-line; }
 .bubble.agent { border-radius: 6px 16px 16px 16px; background: var(--surface-2, var(--surface)); border: 1px solid var(--border); color: var(--text); }
 .bubble.you { align-self: flex-end; border-radius: 16px 16px 6px 16px; background: var(--lead-you-soft); border: 1px solid var(--lead-you-line); color: var(--text); }
+/* A bubble holding rendered Markdown (the lead chat): its blocks space it, not pre-line. */
+.bubble .md { white-space: normal; }
+.bubble .md > :first-child { margin-top: 0; }
+.bubble .md > :last-child { margin-bottom: 0; }
+.bubble.you .md a { color: inherit; }
 .bubble-agent { display: flex; flex-direction: column; gap: 6px; }
 
 @media (prefers-reduced-motion: reduce) {

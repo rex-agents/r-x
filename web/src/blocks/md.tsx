@@ -14,6 +14,7 @@ import { Button } from "../ds/components";
 import { GlyphTile } from "../ds/atoms";
 import { monogram } from "../ds/signalsModel";
 import { tokenize } from "./docModel";
+export { plainText } from "./mdText";
 
 /**
  * An image that opens full size in an accessible lightbox (Esc or a click outside closes it), with

@@ -65,16 +65,16 @@ func (p agentPrompt) rolePrompt() string {
 	where := strings.ReplaceAll(localWhere, "CLIENT", cmpOr(p.Client, "rux claude"))
 	switch {
 	case p.Role == "lead" && p.Local:
-		return leadRole + where + "\n\n" + localLead + leadToolsText + "\n\n" + localLeadWk + leadReport + localDash + "\n\n" + localNotifications
+		return leadRole + where + "\n\n" + localLead + leadToolsText + "\n\n" + localLeadWk + leadReport + localDash + "\n\n" + localNotifications + "\n\n" + leadScreen
 	case p.Role == "manager" && p.Local:
 		return strings.ReplaceAll(managerRole, "PROJECT", cmpOr(p.Project, "this project")) + where + "\n\n" + localManager + managerWork + "\n\n" +
-			localManagerWk + managerReview + "\n\n" + managerNotes + localManagerDs
+			localManagerWk + managerReview + "\n\n" + managerNotes + localManagerDs + "\n\n" + screenBrief
 	case p.Role == "lead":
-		return leadSystemPrompt + "\n\n" + shareSystemPrompt
+		return leadSystemPrompt + "\n\n" + leadScreen + "\n\n" + shareSystemPrompt
 	case p.Role == "manager":
-		return strings.ReplaceAll(managerSystemPrompt, "PROJECT", cmpOr(p.Project, "this project")) + "\n\n" + shareSystemPrompt
+		return strings.ReplaceAll(managerSystemPrompt, "PROJECT", cmpOr(p.Project, "this project")) + "\n\n" + shareSystemPrompt + "\n\n" + screenBrief
 	}
-	return shareSystemPrompt + "\n\n" + spawnSystemPrompt + " " + agentLinks
+	return shareSystemPrompt + "\n\n" + spawnSystemPrompt + " " + agentLinks + "\n\n" + screenBrief
 }
 
 // String is the whole system prompt: who runs the agent, its role, and the project's notes.
@@ -109,3 +109,11 @@ const leadRoster = `When the user asks about their threads, sub-agents or what's
 
 // reviewsUI tells the lead and managers they can show any thread's review queue (review_ui.go).
 const reviewsUI = `Workers let people try their running app with rux review; reviewers' notes wait in that thread's review queue until the user sends them to the worker. rux posts the queue in the worker's thread by itself when a review starts and when notes start waiting. To show a thread's queue here (its notes and screenshots, sending notes on, reviewer links, stopping the review), rux ui a Reviews element: {"type": "Reviews", "props": {"thread": "ID"}}. Do it when the user asks about reviews or feedback, or when you report that notes are waiting.`
+
+// leadScreen tells the lead when and how to use the person's open rux screens (drive.go,
+// docs/rux/screen-driving.md): they watch its cursor, so it acts like a careful person would.
+const leadScreen = `You can use the person's open rux screens (the web app on any of their devices, the terminal UI) when they ask you to do something in their workspace or on screen ("archive the old ones in my inbox", "show me", "open the review workspace"), or to operate a workspace you generated for them. screen_look shows a screen: its workspace and route, its controls as refs (e12 button "Archive") and its text. screen_act acts on it with your own cursor, which they watch: click, double_click, right_click, hover, type (submit presses Enter), press a key, scroll, select an option, navigate to a workspace or route, and release when you're done. screens lists the open ones; you get the one you used last, else the one they're at. Look before you act, and act like a careful person: one step, then read the screen it returns before the next. Never confirm anything destructive or anything that speaks for them (archive, delete, remove, sending a message on their behalf) unless they asked for exactly that: stop and ask. Prefer your API tools for data work (reading and starting threads); the screen is for doing things where they can watch. To do several things at once, start_thread helpers whose prompt says which screen (its client id from screens) and what to do there with screen_look and screen_act; each shows as its own cursor. If no screen is open, ask them to open rux.`
+
+// screenBrief is the screen tools in a line, for managers, workers and task agents (a lead may
+// hand them a screen).
+const screenBrief = `If you're asked to do something on the person's open rux screen (the web app or the terminal UI), use screen_look and screen_act: look first, then one step at a time, reading the screen each step returns; never confirm destructive actions or send messages on their behalf unless told to; screen_act release when you're done.`

@@ -44,7 +44,17 @@ func TestAgentPrompt(t *testing.T) {
 	if l := (agentPrompt{Role: "lead", Local: true}).String(); strings.Contains(l, "rux ui") || !strings.Contains(l, "open rux on their phone") {
 		t.Error("the local lead's notifications line")
 	}
-	if w := (agentPrompt{}).String(); w != shareSystemPrompt+"\n\n"+spawnSystemPrompt+" "+agentLinks {
+	if w := (agentPrompt{}).String(); w != shareSystemPrompt+"\n\n"+spawnSystemPrompt+" "+agentLinks+"\n\n"+screenBrief {
 		t.Errorf("worker prompt changed")
+	}
+	for _, p := range []agentPrompt{{Role: "lead"}, {Role: "lead", Local: true}} {
+		if s := p.String(); !strings.Contains(s, leadScreen) || !strings.Contains(s, "screen_look") || !strings.Contains(s, "Never confirm") {
+			t.Errorf("lead (local %v) isn't told about the screen", p.Local)
+		}
+	}
+	for _, p := range []agentPrompt{{}, {Role: "manager"}, {Role: "manager", Local: true}} {
+		if s := p.String(); !strings.Contains(s, screenBrief) || strings.Contains(s, leadScreen) {
+			t.Errorf("%q (local %v) prompt: the screen brief", p.Role, p.Local)
+		}
 	}
 }

@@ -29,6 +29,7 @@ console errors are also printed (`--strict` makes them fail the run).
 | Your own document | `--doc my-doc.json --workspace Team --app "/next/?thread=t-tuinext"` (the file may carry `"files"`) |
 | TV | `--artboard TV --device tv --app "/next/?starter=homescreen&workspace=Living%20Room"` |
 | Notification setup in chat | with `--serve`, `curl -XPOST $MOCK/api/lead -d '{"text":"turn on notifications"}'` (or `/api/threads/<id>/messages`): any message about notifications gets the `Notifications` block; then `--origin … --lead --click .lead-convo` |
+| Agents driving the screen | `--app "/next/?starter=homescreen&workspace=Messages" --post /api/__mock/drive/demo --wait 8000 --size 1440x900`: two agents' cursors mid-action (docs/rux/drive-web.md); `curl -XPOST $MOCK/__mock/drive/act -d '{"action":"look"}'` runs one command |
 | Terminal artboards | `--artboard TUIChat --artboard-only`, then pair a frame with `term-shot.mjs` (below) |
 
 App URL knobs (from `src/main.tsx`): `?starter=<id>`, `&workspace=<name>` (applied once the

@@ -62,7 +62,7 @@ type server struct {
 	files                      fileQuota
 
 	name         string                                                                          // tests only: the authority's name in place of its host's (authName)
-	actsMu       sync.Mutex // the audit of the pack leader's actions on threads here (authority_quorum.go)
+	actsMu       sync.Mutex                                                                      // the audit of the pack leader's actions on threads here (authority_quorum.go)
 	mon          monitorHist                                                                     // the monitor's samples, spend and usage (monitor.go)
 	themeMu      sync.Mutex                                                                      // serializes theme changes (theme.go)
 	prefsMu      sync.Mutex                                                                      // serializes display-preference changes (prefs.go)
@@ -102,6 +102,7 @@ type server struct {
 	local    localSessions // rux claude and rux codex sessions on this machine (localsession.go)
 	reviews  *reviewHub    // the review host (review.go); nil when off
 	roster   rosterHub     // task rosters: coalesced agent changes and the task pages watching (task.go)
+	drive    driveHub      // agents using the person's open rux screens (drive.go)
 }
 
 type threadMeta struct {
@@ -2280,6 +2281,7 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	s.routesNextIDE(app)       // files, terminal, access registry (next_ide.go)
 	s.routesNextWorkspace(app) // the workspace setup and its history (next_workspace.go)
 	s.routesNextDesign(app)    // the design conversation with the composer (next_design.go)
+	s.routesDrive(app)         // agents using the person's open screens (drive.go)
 	app.HandleFunc("POST /api/capabilities", s.handleCapabilitiesRefresh)
 	app.HandleFunc("GET /api/update", s.handleUpdate)
 	app.HandleFunc("POST /api/update", s.handleUpdate)

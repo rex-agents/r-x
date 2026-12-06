@@ -17,6 +17,7 @@ import { useAgentRun } from "../app/agentRun";
 import { sendToLead } from "../blocks/history";
 import { ThreadDecision, type DecisionThread } from "../blocks/signals";
 import { ThreadUICard } from "../blocks/threadui";
+import { Markdown, plainText } from "../blocks/md";
 import { useShowing } from "../app/pwa";
 import { Conversation } from "../blocks/conversation";
 import { AgentPathView } from "../blocks/nav";
@@ -184,7 +185,7 @@ function LeadToast({ lead, hidden }: { lead: LeadThread | undefined; hidden: boo
   const show = !!text && !hidden && run === "idle" && !notice;
   return (
     <div className="lead-toast" data-show={show || undefined} aria-live="polite">
-      {show && <AgentNote onPress={() => { setText(null); openLead("key"); }}>{text!.length > 160 ? text!.slice(0, 157) + "…" : text}</AgentNote>}
+      {show && <AgentNote onPress={() => { setText(null); openLead("key"); }}>{clip(plainText(text!), 160)}</AgentNote>}
     </div>
   );
 }
@@ -281,10 +282,10 @@ function LeadPopup({ via, lead, threads, presence, needsLabel, onPalette, onHome
         {/* With a decision waiting, it is the popup's subject; the conversation is a press away. */}
         {!top && (!decision || full) && <div ref={scroller} className="lead-pop-talk" aria-label="Conversation with your agent" role="log">
           {talk.length ? talk.map((i) => i.kind === "user"
-            ? <Bubble key={i.key} from="you">{i.text}</Bubble>
+            ? <Bubble key={i.key} from="you"><Markdown text={i.text.trim()} /></Bubble>
             : i.kind === "ui" && lead
               ? <div key={i.key} className="lead-pop-ui"><ThreadUICard threadId={lead.id} item={i} /></div>
-              : <Bubble key={i.key} from="agent" when={ago(i.ts)}>{i.kind === "assistant" ? i.text : ""}</Bubble>)
+              : <Bubble key={i.key} from="agent" when={ago(i.ts)}>{i.kind === "assistant" ? <Markdown text={i.text.trim()} /> : ""}</Bubble>)
             : <p className="lead-pop-empty">{lead ? presence.caption : "Your agent works across every project. Today's starts with your first message."}</p>}
           {lead && presence.state === "thinking" && <span className="lead-pop-step"><LeadDot state="thinking" size={6} />{presence.caption}…</span>}
         </div>}
@@ -328,3 +329,7 @@ function DrilledAgent({ stack, onCrumb }: { stack: DrillEntry[]; onCrumb: (depth
   );
 }
 
+/** text cut to n characters with an ellipsis. */
+function clip(text: string, n: number): string {
+  return text.length > n ? text.slice(0, n - 1) + "…" : text;
+}

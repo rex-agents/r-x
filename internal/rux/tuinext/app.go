@@ -1010,11 +1010,16 @@ func (m *Model) render() []string {
 	return m.drawWorkspace(bw, bh) // routes.go
 }
 
-// View draws the frame.
+// View draws the frame, with the agents' cursors over it (drive.go).
 func (m *Model) View() string {
 	if m.w == 0 {
 		return ""
 	}
+	return driveView(m, m.frame())
+}
+
+// frame is the screen with its zones still marked: drive.go reads where things are from it.
+func (m *Model) frame() string {
 	if out, ok := homeView(m); ok {
 		return systemView(m, out) // system.go: the palette, the keys, toasts
 	}
@@ -1036,7 +1041,7 @@ func (m *Model) View() string {
 	if m.ctx.Paint {
 		out = m.ctx.PaintLines(out, m.w)
 	}
-	return zone.Scan(systemView(m, strings.Join(out, "\n")))
+	return systemView(m, strings.Join(out, "\n"))
 }
 
 func (m *Model) topBar() string {
