@@ -388,7 +388,7 @@ func (s *server) serveMCP(w http.ResponseWriter, r *http.Request, mgr *thread) {
 			"protocolVersion": cmpOr(p.ProtocolVersion, "2025-06-18"),
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]any{"name": "rux", "version": "0.1"},
-			"instructions":    "Tools for managing the worker threads in this rux project.",
+			"instructions":    s.mcpInstructions(mgr),
 		})
 	case "ping":
 		reply(map[string]any{})

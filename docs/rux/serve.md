@@ -209,7 +209,7 @@ from loopback without browser headers, and 403 for anything through `tailscale s
 from the tailnet, or from another authority (the pack proxy only forwards reads of `/api/threads/…`). Requiring a local caller for the MCP calls too, not just for minting, means a token that
 leaks can't be used from elsewhere. Tokens are 256-bit random, kept only in memory (an authority restart ends
 every session), lapse after 12 hours unused, and aren't thread tokens, so the guest listener's `/mcp`
-refuses them. `rux claude` mints over the unix socket (mode 0600) and hands Claude Code the token in a
+refuses them. (To use the MCP server from somewhere else, such as Claude in the cloud, see [remote MCP](remote-mcp.md): its own Funnel listener and tokens.) `rux claude` mints over the unix socket (mode 0600) and hands Claude Code the token in a
 temporary 0600 file, `rux codex` in an environment variable, never on a command line.
 
 ### Placement

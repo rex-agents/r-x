@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-//go:embed skills/rux skills/bake-off skills/research skills/review-loop skills/split
+//go:embed skills/rux skills/rux-mcp skills/bake-off skills/research skills/review-loop skills/split
 var skillFS embed.FS
 
 // rux skill install [--agent claude|codex]... [--dir DIR] [--force]
