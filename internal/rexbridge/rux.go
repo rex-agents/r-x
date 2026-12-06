@@ -20,9 +20,17 @@ var RuxSpecs = map[string]Spec{
 	"thread start": {Args: "prompt+", Title: "Rux: Start a Thread"},
 	"thread archive": {Args: "threads+", Pick: "threads", Picker: "thread", Mode: "text", Title: "Rux: Archive a Thread",
 		Confirm: "Archive this thread? Its guest and files are removed."},
-	"thread open":   {Skip: true}, // rux_open opens threads
-	"thread usage":  {Args: "thread", Pick: "thread", Picker: "thread", Mode: "text", Title: "Rux: A Thread's Usage and Spend"},
-	"thread budget": {Args: "thread,options*", Pick: "thread", Picker: "thread", Mode: "text", Title: "Rux: Show or Set a Thread's Budget (--usd N, --tokens N, --task)"},
+	"thread open": {Skip: true}, // rux_open opens threads
+
+	"schedule ls":     {Mode: "text", Title: "Rux: List Schedules"},
+	"schedule add":    {Mode: "text", Title: "Rux: Add a Schedule (--cron, then --action NAME or --prompt TEXT)"},
+	"schedule edit":   {Args: "schedule", Mode: "text", Title: "Rux: Change a Schedule"},
+	"schedule pause":  {Args: "schedule", Mode: "text", Title: "Rux: Pause a Schedule"},
+	"schedule resume": {Args: "schedule", Mode: "text", Title: "Rux: Resume a Schedule"},
+	"schedule run":    {Args: "schedule", Mode: "text", Title: "Rux: Run a Schedule Now"},
+	"schedule rm":     {Args: "schedule", Mode: "text", Title: "Rux: Remove a Schedule", Confirm: "Remove this schedule?"},
+	"thread usage":    {Args: "thread", Pick: "thread", Picker: "thread", Mode: "text", Title: "Rux: A Thread's Usage and Spend"},
+	"thread budget":   {Args: "thread,options*", Pick: "thread", Picker: "thread", Mode: "text", Title: "Rux: Show or Set a Thread's Budget (--usd N, --tokens N, --task)"},
 
 	// --foreground would hold the action until it's killed; rux serve is the foreground authority.
 	"authority start":  {Mode: "text", Hide: []string{"foreground"}, Title: "Rux: Start the Authority"},

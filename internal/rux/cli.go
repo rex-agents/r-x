@@ -438,6 +438,7 @@ takes it back when you exit. --pane opens either in a new Rex pane. See docs/rux
 
 			// Threads & projects
 			threadCommand(),
+			scheduleCommand(),
 			{name: "project", aliases: []string{"projects"}, group: groupThreads,
 				summary: "the authority's projects, and the guest types their threads may run on",
 				long:    projectLong,

@@ -88,7 +88,9 @@ type server struct {
 	vaults       map[string]VaultSource                       // by name: "local", and "leader" once a quorum adds it
 	vaultDefault string                                       // the vault source threads use unless they say otherwise
 	proxy        *modelProxy
-	node         *quorum.Node // this authority's place in a pack; nil without quorum wiring
+	node         *quorum.Node   // this authority's place in a pack; nil without quorum wiring
+	sched        *scheduleStore // crons kept here (schedules.go); s.schedules() reads them
+	schedOnce    sync.Once
 	inner        http.Handler // the web app's routes, without user checks and federation
 
 	mu       sync.Mutex
@@ -399,6 +401,8 @@ func runServe(args []string) {
 	go s.skillSyncLoop()
 	go s.recapLoop(context.Background())
 	go s.pastLeadLoop()
+	s.schedules() // read them now, so a broken file shows in the log at start
+	go s.scheduleLoop()
 	go fetchContainerStats() // warm the cache so the first monitor view is instant
 	go func() {
 		log.Printf("runner listener on %s (container guests use %s; Tart guests their default gateway, else %s)", *runnerListen, s.advertise, s.advertiseFor("macos"))
@@ -2253,6 +2257,8 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("POST /api/skills/rescan", s.handleSkillsRescan)
 	app.HandleFunc("PUT /api/skills/default", s.handleSkillsDefault)
 	app.HandleFunc("GET /api/tools", s.handleToolsList)
+	app.HandleFunc("GET /api/schedules", s.handleSchedules)
+	app.HandleFunc("POST /api/schedules", s.handleSchedules)
 	app.HandleFunc("POST /api/threads/{id}/settings", s.handleSettings)
 	app.HandleFunc("GET /api/threads/{id}/assets/{file}", s.handleAssetGet)
 	app.HandleFunc("GET /api/overview", s.handleOverview)
