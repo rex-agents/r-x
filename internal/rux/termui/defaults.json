@@ -1,0 +1,1299 @@
+{
+  "summary": "The classic TUI's screens as workspaces: today's threads, the lead, projects, the agent tree, the monitor and settings.",
+  "workspaces": [
+    {
+      "layout": "today",
+      "name": "Today",
+      "panels": {
+        "today": {
+          "icon": "home",
+          "spec": {
+            "elements": {
+              "chat": {
+                "props": {},
+                "type": "Chat"
+              },
+              "details": {
+                "props": {},
+                "type": "ThreadInfo"
+              },
+              "info": {
+                "children": [
+                  "details"
+                ],
+                "props": {
+                  "role": "inspector",
+                  "title": "Thread",
+                  "width": 260
+                },
+                "type": "SplitPane"
+              },
+              "list": {
+                "props": {
+                  "filter": "active"
+                },
+                "type": "ThreadList"
+              },
+              "main": {
+                "children": [
+                  "chat"
+                ],
+                "props": {
+                  "role": "content"
+                },
+                "type": "SplitPane"
+              },
+              "side": {
+                "children": [
+                  "list"
+                ],
+                "props": {
+                  "role": "sidebar",
+                  "title": "Threads",
+                  "width": 280
+                },
+                "type": "SplitPane"
+              },
+              "split": {
+                "children": [
+                  "side",
+                  "main",
+                  "info"
+                ],
+                "props": {
+                  "label": "Today"
+                },
+                "type": "SplitView"
+              }
+            },
+            "root": "split"
+          },
+          "title": "Today"
+        }
+      }
+    },
+    {
+      "layout": {
+        "children": [
+          "lead",
+          "fleet"
+        ],
+        "sizes": [
+          70,
+          30
+        ],
+        "split": "row"
+      },
+      "name": "Lead",
+      "panels": {
+        "fleet": {
+          "icon": "activity",
+          "spec": {
+            "elements": {
+              "f": {
+                "children": [
+                  "f__h",
+                  "f__g",
+                  "f__l"
+                ],
+                "props": {
+                  "gap": 3,
+                  "padding": 3,
+                  "scroll": true
+                },
+                "type": "Stack"
+              },
+              "f__g": {
+                "children": [
+                  "f__m1",
+                  "f__m2",
+                  "f__m3",
+                  "f__m4"
+                ],
+                "props": {
+                  "gap": 3,
+                  "minWidth": 110
+                },
+                "type": "Grid"
+              },
+              "f__h": {
+                "props": {
+                  "level": 3,
+                  "text": ""
+                },
+                "type": "Heading",
+                "visible": false
+              },
+              "f__l": {
+                "children": [
+                  "f__r"
+                ],
+                "props": {
+                  "header": "Live threads"
+                },
+                "repeat": {
+                  "key": "id",
+                  "statePath": "/data/f_live"
+                },
+                "type": "ListSection",
+                "visible": {
+                  "$state": "/data/f_liveCount",
+                  "neq": 0
+                }
+              },
+              "f__m1": {
+                "props": {
+                  "label": "Working",
+                  "value": {
+                    "$state": "/data/f_working"
+                  }
+                },
+                "type": "Metric"
+              },
+              "f__m2": {
+                "props": {
+                  "label": "Waiting for you",
+                  "value": {
+                    "$state": "/data/f_waiting"
+                  }
+                },
+                "type": "Metric"
+              },
+              "f__m3": {
+                "props": {
+                  "label": "Asleep",
+                  "value": {
+                    "$state": "/data/f_asleep"
+                  }
+                },
+                "type": "Metric"
+              },
+              "f__m4": {
+                "props": {
+                  "label": "Failed",
+                  "tone": {
+                    "$cond": {
+                      "$state": "/data/f_failed",
+                      "neq": 0
+                    },
+                    "$else": "default",
+                    "$then": "danger"
+                  },
+                  "value": {
+                    "$state": "/data/f_failed"
+                  }
+                },
+                "type": "Metric"
+              },
+              "f__r": {
+                "on": {
+                  "press": {
+                    "action": "selectThread",
+                    "params": {
+                      "threadId": {
+                        "$item": "id"
+                      }
+                    }
+                  }
+                },
+                "props": {
+                  "icon": "bolt",
+                  "iconTone": {
+                    "$computed": "tone",
+                    "args": {
+                      "connected": {
+                        "$item": "connected"
+                      },
+                      "value": {
+                        "$item": "status"
+                      }
+                    }
+                  },
+                  "subtitle": {
+                    "$item": "project"
+                  },
+                  "title": {
+                    "$item": "title"
+                  },
+                  "value": {
+                    "$computed": "statusLabel",
+                    "args": {
+                      "connected": {
+                        "$item": "connected"
+                      },
+                      "value": {
+                        "$item": "status"
+                      }
+                    }
+                  }
+                },
+                "type": "ListRow"
+              }
+            },
+            "root": "f"
+          },
+          "title": "Fleet"
+        },
+        "lead": {
+          "icon": "crown",
+          "spec": {
+            "elements": {
+              "l": {
+                "props": {
+                  "agent": "lead",
+                  "widgets": true
+                },
+                "type": "AgentSession"
+              }
+            },
+            "root": "l"
+          },
+          "title": "Lead"
+        }
+      },
+      "sources": {
+        "f_asleep": {
+          "count": true,
+          "from": "f_threads",
+          "where": {
+            "status": [
+              "asleep",
+              "sleeping"
+            ]
+          }
+        },
+        "f_failed": {
+          "count": true,
+          "from": "f_threads",
+          "where": {
+            "status": [
+              "failed",
+              "lost"
+            ]
+          }
+        },
+        "f_live": {
+          "from": "f_threads",
+          "sort": "updated:desc",
+          "where": {
+            "connected": true,
+            "status": [
+              "running",
+              "working",
+              "idle"
+            ]
+          }
+        },
+        "f_liveCount": {
+          "count": true,
+          "from": "f_live"
+        },
+        "f_threads": {
+          "get": "threads",
+          "where": {
+            "archived": {
+              "ne": true
+            },
+            "status": {
+              "ne": "destroyed"
+            }
+          }
+        },
+        "f_waiting": {
+          "count": true,
+          "from": "f_threads",
+          "where": {
+            "connected": true,
+            "status": "idle"
+          }
+        },
+        "f_working": {
+          "count": true,
+          "from": "f_threads",
+          "where": {
+            "status": [
+              "running",
+              "working"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "layout": {
+        "children": [
+          "projects",
+          "threads",
+          "chat"
+        ],
+        "sizes": [
+          25,
+          30,
+          45
+        ],
+        "split": "row"
+      },
+      "name": "Projects",
+      "panels": {
+        "chat": {
+          "icon": "chat",
+          "spec": {
+            "elements": {
+              "c": {
+                "props": {},
+                "type": "Chat"
+              }
+            },
+            "root": "c"
+          },
+          "title": "Chat"
+        },
+        "projects": {
+          "icon": "folder",
+          "spec": {
+            "elements": {
+              "p": {
+                "children": [
+                  "p__list",
+                  "p__empty"
+                ],
+                "props": {
+                  "gap": 3,
+                  "padding": 3,
+                  "scroll": true
+                },
+                "type": "Stack"
+              },
+              "p__empty": {
+                "props": {
+                  "text": "No projects yet.",
+                  "tone": "muted"
+                },
+                "type": "Text",
+                "visible": {
+                  "$state": "/data/p_n",
+                  "eq": 0
+                }
+              },
+              "p__list": {
+                "children": [
+                  "p__row"
+                ],
+                "props": {},
+                "repeat": {
+                  "key": "id",
+                  "statePath": "/data/p_projects"
+                },
+                "type": "ListSection"
+              },
+              "p__row": {
+                "props": {
+                  "icon": "folder",
+                  "subtitle": {
+                    "$computed": "ago",
+                    "args": {
+                      "value": {
+                        "$item": "activity"
+                      }
+                    }
+                  },
+                  "title": {
+                    "$item": "name"
+                  },
+                  "value": {
+                    "$template": "${threads} threads"
+                  }
+                },
+                "type": "ListRow"
+              }
+            },
+            "root": "p"
+          },
+          "title": "Projects"
+        },
+        "threads": {
+          "icon": "threads",
+          "spec": {
+            "elements": {
+              "t": {
+                "props": {
+                  "filter": "active",
+                  "project": {
+                    "$state": "/selection/project"
+                  }
+                },
+                "type": "ThreadList"
+              }
+            },
+            "root": "t"
+          },
+          "title": "Threads"
+        }
+      },
+      "sources": {
+        "p_n": {
+          "count": true,
+          "from": "p_projects"
+        },
+        "p_projects": {
+          "get": "projects"
+        }
+      }
+    },
+    {
+      "layout": {
+        "children": [
+          "tree",
+          "chat"
+        ],
+        "sizes": [
+          35,
+          65
+        ],
+        "split": "row"
+      },
+      "name": "Tree",
+      "panels": {
+        "chat": {
+          "icon": "chat",
+          "spec": {
+            "elements": {
+              "c": {
+                "props": {},
+                "type": "Chat"
+              }
+            },
+            "root": "c"
+          },
+          "title": "Chat"
+        },
+        "tree": {
+          "icon": "tree",
+          "spec": {
+            "elements": {
+              "t": {
+                "props": {
+                  "group": "project",
+                  "groupLabels": {
+                    "$state": "/data/t_projects"
+                  },
+                  "label": "Agent tree",
+                  "look": "outline",
+                  "nodes": {
+                    "$state": "/data/t_threads"
+                  },
+                  "time": "updated"
+                },
+                "type": "Graph"
+              }
+            },
+            "root": "t"
+          },
+          "title": "Agents"
+        }
+      },
+      "sources": {
+        "t_projects": {
+          "get": "projects"
+        },
+        "t_threads": {
+          "get": "threads",
+          "where": {
+            "archived": {
+              "ne": true
+            },
+            "status": {
+              "ne": "destroyed"
+            }
+          }
+        }
+      }
+    },
+    {
+      "layout": {
+        "children": [
+          "host",
+          {
+            "tabs": [
+              "pulse",
+              "activity",
+              "load",
+              "spend"
+            ]
+          }
+        ],
+        "sizes": [
+          40,
+          60
+        ],
+        "split": "row"
+      },
+      "name": "Monitor",
+      "panels": {
+        "activity": {
+          "icon": "activity",
+          "spec": {
+            "elements": {
+              "a": {
+                "children": [
+                  "a__c"
+                ],
+                "props": {
+                  "gap": 2,
+                  "padding": 3,
+                  "scroll": true
+                },
+                "type": "Stack"
+              },
+              "a__c": {
+                "props": {
+                  "kind": "bar",
+                  "rows": {
+                    "$state": "/data/a_turns"
+                  },
+                  "title": "Turns per day",
+                  "x": "label",
+                  "y": [
+                    {
+                      "field": "turns",
+                      "name": "Agent turns"
+                    }
+                  ]
+                },
+                "type": "Chart"
+              },
+              "b": {
+                "children": [
+                  "b__c"
+                ],
+                "props": {
+                  "gap": 2,
+                  "padding": 3,
+                  "scroll": true
+                },
+                "type": "Stack"
+              },
+              "b__c": {
+                "props": {
+                  "kind": "rank",
+                  "rows": {
+                    "$state": "/data/b_turns"
+                  },
+                  "subtitle": "all time",
+                  "title": "Turns by project",
+                  "x": "project",
+                  "y": "turns"
+                },
+                "type": "Chart"
+              },
+              "s": {
+                "children": [
+                  "a",
+                  "b"
+                ],
+                "props": {
+                  "gap": 2
+                },
+                "type": "Stack"
+              }
+            },
+            "root": "s"
+          },
+          "title": "Activity"
+        },
+        "host": {
+          "icon": "server",
+          "spec": {
+            "elements": {
+              "h": {
+                "children": [
+                  "h__hd",
+                  "h__load",
+                  "h__mets",
+                  "h__gl"
+                ],
+                "props": {
+                  "gap": 3,
+                  "padding": 3,
+                  "scroll": true
+                },
+                "type": "Stack"
+              },
+              "h__gl": {
+                "children": [
+                  "h__gr"
+                ],
+                "props": {
+                  "header": "Guests"
+                },
+                "repeat": {
+                  "key": "name",
+                  "statePath": "/data/h_guests"
+                },
+                "type": "ListSection",
+                "visible": true
+              },
+              "h__gr": {
+                "props": {
+                  "icon": "server",
+                  "iconTone": {
+                    "$computed": "tone",
+                    "args": {
+                      "value": {
+                        "$item": "phase"
+                      }
+                    }
+                  },
+                  "subtitle": {
+                    "$template": "${project} · ${phase}"
+                  },
+                  "title": {
+                    "$item": "name"
+                  },
+                  "value": {
+                    "$computed": "percent",
+                    "args": {
+                      "value": {
+                        "$item": "cpu"
+                      }
+                    }
+                  }
+                },
+                "type": "ListRow"
+              },
+              "h__hb": {
+                "props": {
+                  "text": {
+                    "$template": "${/data/h_host/cpus} CPUs"
+                  }
+                },
+                "type": "Badge"
+              },
+              "h__hd": {
+                "children": [
+                  "h__hn",
+                  "h__hb"
+                ],
+                "props": {
+                  "justify": "between"
+                },
+                "type": "Row"
+              },
+              "h__hn": {
+                "props": {
+                  "level": 3,
+                  "text": {
+                    "$template": "${/data/h_host/name}"
+                  }
+                },
+                "type": "Heading"
+              },
+              "h__load": {
+                "props": {
+                  "label": "Load",
+                  "max": {
+                    "$state": "/data/h_host/cpus"
+                  },
+                  "style": "linear",
+                  "value": {
+                    "$state": "/data/h_host/load/0"
+                  }
+                },
+                "type": "Gauge"
+              },
+              "h__m1": {
+                "props": {
+                  "label": "Guests running",
+                  "value": {
+                    "$state": "/data/h_running"
+                  }
+                },
+                "type": "Metric"
+              },
+              "h__m2": {
+                "props": {
+                  "label": "Guests total",
+                  "value": {
+                    "$state": "/data/h_total"
+                  }
+                },
+                "type": "Metric"
+              },
+              "h__mets": {
+                "children": [
+                  "h__m1",
+                  "h__m2"
+                ],
+                "props": {
+                  "gap": 3
+                },
+                "type": "Row"
+              }
+            },
+            "root": "h"
+          },
+          "title": "Host"
+        },
+        "load": {
+          "icon": "server",
+          "spec": {
+            "elements": {
+              "l": {
+                "children": [
+                  "l__list",
+                  "l__empty"
+                ],
+                "props": {
+                  "gap": 4,
+                  "padding": 3,
+                  "scroll": true
+                },
+                "type": "Stack"
+              },
+              "l__c1": {
+                "props": {
+                  "kind": "area",
+                  "labels": {
+                    "$item": "labels"
+                  },
+                  "max": 100,
+                  "series": [
+                    {
+                      "data": {
+                        "$item": "load"
+                      },
+                      "name": "CPU load"
+                    },
+                    {
+                      "data": {
+                        "$item": "mem"
+                      },
+                      "name": "Memory"
+                    }
+                  ],
+                  "subtitle": "last 6 hours",
+                  "title": {
+                    "$template": "${host}: load and memory"
+                  },
+                  "unit": "%"
+                },
+                "type": "Chart"
+              },
+              "l__c2": {
+                "props": {
+                  "height": 110,
+                  "kind": "area",
+                  "labels": {
+                    "$item": "labels"
+                  },
+                  "series": [
+                    {
+                      "data": {
+                        "$item": "guests"
+                      },
+                      "name": "Guests"
+                    }
+                  ],
+                  "subtitle": "last 6 hours",
+                  "title": "Guests running"
+                },
+                "type": "Chart"
+              },
+              "l__empty": {
+                "props": {
+                  "text": "No host history yet. Samples arrive every 30 seconds.",
+                  "tone": "muted"
+                },
+                "type": "Text",
+                "visible": {
+                  "$state": "/data/l_n",
+                  "eq": 0
+                }
+              },
+              "l__h": {
+                "children": [
+                  "l__c1",
+                  "l__c2"
+                ],
+                "props": {
+                  "gap": 3
+                },
+                "type": "Stack"
+              },
+              "l__list": {
+                "children": [
+                  "l__h"
+                ],
+                "props": {
+                  "gap": 4
+                },
+                "repeat": {
+                  "key": "host",
+                  "statePath": "/data/l_hosts"
+                },
+                "type": "Stack"
+              }
+            },
+            "root": "l"
+          },
+          "title": "Load"
+        },
+        "pulse": {
+          "icon": "activity",
+          "spec": {
+            "elements": {
+              "p": {
+                "children": [
+                  "p__g",
+                  "p__foot"
+                ],
+                "props": {
+                  "gap": 3,
+                  "padding": 3,
+                  "scroll": true
+                },
+                "type": "Stack"
+              },
+              "p__foot": {
+                "props": {
+                  "size": "sm",
+                  "text": "Live since you opened this workspace.",
+                  "tone": "muted"
+                },
+                "type": "Text"
+              },
+              "p__g": {
+                "children": [
+                  "p__t1",
+                  "p__t2",
+                  "p__t3",
+                  "p__t4"
+                ],
+                "props": {
+                  "gap": 3,
+                  "minWidth": 160
+                },
+                "type": "Grid"
+              },
+              "p__t1": {
+                "props": {
+                  "label": "Agents working",
+                  "trend": {
+                    "$computed": "pluck",
+                    "args": {
+                      "field": "value",
+                      "value": {
+                        "$state": "/data/p_working"
+                      }
+                    }
+                  },
+                  "value": {
+                    "$computed": "last",
+                    "args": {
+                      "field": "value",
+                      "value": {
+                        "$state": "/data/p_working"
+                      }
+                    }
+                  }
+                },
+                "type": "Metric"
+              },
+              "p__t2": {
+                "props": {
+                  "label": "Waiting for you",
+                  "trend": {
+                    "$computed": "pluck",
+                    "args": {
+                      "field": "value",
+                      "value": {
+                        "$state": "/data/p_waiting"
+                      }
+                    }
+                  },
+                  "value": {
+                    "$computed": "last",
+                    "args": {
+                      "field": "value",
+                      "value": {
+                        "$state": "/data/p_waiting"
+                      }
+                    }
+                  }
+                },
+                "type": "Metric"
+              },
+              "p__t3": {
+                "props": {
+                  "label": "Host load",
+                  "trend": {
+                    "$computed": "pluck",
+                    "args": {
+                      "field": "value/load/0",
+                      "value": {
+                        "$state": "/data/p_host"
+                      }
+                    }
+                  },
+                  "value": {
+                    "$computed": "number",
+                    "args": {
+                      "digits": 1,
+                      "value": {
+                        "$computed": "last",
+                        "args": {
+                          "field": "value/load/0",
+                          "value": {
+                            "$state": "/data/p_host"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "type": "Metric"
+              },
+              "p__t4": {
+                "props": {
+                  "label": "Guests running",
+                  "trend": {
+                    "$computed": "pluck",
+                    "args": {
+                      "field": "value",
+                      "value": {
+                        "$state": "/data/p_running"
+                      }
+                    }
+                  },
+                  "value": {
+                    "$computed": "last",
+                    "args": {
+                      "field": "value",
+                      "value": {
+                        "$state": "/data/p_running"
+                      }
+                    }
+                  }
+                },
+                "type": "Metric"
+              }
+            },
+            "root": "p"
+          },
+          "title": "Pulse"
+        },
+        "spend": {
+          "icon": "dollar",
+          "spec": {
+            "elements": {
+              "s": {
+                "children": [
+                  "u",
+                  "x"
+                ],
+                "props": {
+                  "gap": 2
+                },
+                "type": "Stack"
+              },
+              "u": {
+                "children": [
+                  "u__mets",
+                  "u__bars",
+                  "u__note"
+                ],
+                "props": {
+                  "gap": 3,
+                  "padding": 3,
+                  "scroll": true
+                },
+                "type": "Stack"
+              },
+              "u__bar": {
+                "props": {
+                  "label": {
+                    "$item": "title"
+                  },
+                  "style": "linear",
+                  "total": {
+                    "$state": "/data/u_top/0/cost"
+                  },
+                  "value": {
+                    "$item": "cost"
+                  }
+                },
+                "type": "Progress"
+              },
+              "u__bars": {
+                "children": [
+                  "u__bar"
+                ],
+                "props": {
+                  "gap": 2
+                },
+                "repeat": {
+                  "key": "id",
+                  "statePath": "/data/u_top"
+                },
+                "type": "Stack"
+              },
+              "u__m1": {
+                "props": {
+                  "label": "All threads",
+                  "value": {
+                    "$computed": "money",
+                    "args": {
+                      "value": {
+                        "$computed": "sum",
+                        "args": {
+                          "field": "cost",
+                          "value": {
+                            "$state": "/data/u_spent"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "type": "Metric"
+              },
+              "u__m2": {
+                "props": {
+                  "label": "Today",
+                  "value": {
+                    "$computed": "money",
+                    "args": {
+                      "value": {
+                        "$state": "/data/u_today/today_cost"
+                      }
+                    }
+                  }
+                },
+                "type": "Metric"
+              },
+              "u__mets": {
+                "children": [
+                  "u__m1",
+                  "u__m2"
+                ],
+                "props": {
+                  "gap": 5
+                },
+                "type": "Row"
+              },
+              "u__note": {
+                "props": {
+                  "size": "sm",
+                  "text": "API-equivalent spend reported by each thread's agent.",
+                  "tone": "muted"
+                },
+                "type": "Text"
+              },
+              "x": {
+                "children": [
+                  "x__g",
+                  "x__empty"
+                ],
+                "props": {
+                  "gap": 3,
+                  "padding": 3,
+                  "scroll": true
+                },
+                "type": "Stack"
+              },
+              "x__empty": {
+                "props": {
+                  "text": "The token rux uses can't read usage, or an API key has no subscription limits.",
+                  "title": "Subscription limits aren't available",
+                  "tone": "info"
+                },
+                "type": "Callout",
+                "visible": {
+                  "$state": "/data/x_n",
+                  "eq": 0
+                }
+              },
+              "x__g": {
+                "children": [
+                  "x__ring"
+                ],
+                "props": {
+                  "gap": 3,
+                  "minWidth": 140
+                },
+                "repeat": {
+                  "key": "name",
+                  "statePath": "/data/x_windows"
+                },
+                "type": "Grid"
+              },
+              "x__ring": {
+                "props": {
+                  "label": {
+                    "$item": "name"
+                  },
+                  "max": 100,
+                  "style": "circular",
+                  "unit": "%",
+                  "value": {
+                    "$item": "pct"
+                  }
+                },
+                "type": "Gauge"
+              }
+            },
+            "root": "s"
+          },
+          "title": "Spend"
+        }
+      },
+      "sources": {
+        "a_turns": {
+          "get": "activityDays"
+        },
+        "b_turns": {
+          "get": "projectActivity"
+        },
+        "h_guests": {
+          "get": "guests"
+        },
+        "h_host": {
+          "get": "host"
+        },
+        "h_running": {
+          "count": true,
+          "from": "h_guests",
+          "where": {
+            "phase": "running"
+          }
+        },
+        "h_total": {
+          "count": true,
+          "from": "h_guests"
+        },
+        "l_hosts": {
+          "get": "hostHistory",
+          "where": {}
+        },
+        "l_n": {
+          "count": true,
+          "from": "l_hosts"
+        },
+        "p_guests": {
+          "get": "guests"
+        },
+        "p_host": {
+          "get": "host",
+          "history": 60
+        },
+        "p_running": {
+          "count": true,
+          "from": "p_guests",
+          "history": 60,
+          "where": {
+            "phase": "running"
+          }
+        },
+        "p_threads": {
+          "get": "threads",
+          "where": {
+            "archived": {
+              "ne": true
+            },
+            "status": {
+              "ne": "destroyed"
+            }
+          }
+        },
+        "p_waiting": {
+          "count": true,
+          "from": "p_threads",
+          "history": 60,
+          "where": {
+            "connected": true,
+            "status": "idle"
+          }
+        },
+        "p_working": {
+          "count": true,
+          "from": "p_threads",
+          "history": 60,
+          "where": {
+            "status": [
+              "running",
+              "working"
+            ]
+          }
+        },
+        "u_spent": {
+          "from": "u_threads",
+          "where": {
+            "cost": {
+              "gt": 0
+            }
+          }
+        },
+        "u_threads": {
+          "get": "threads"
+        },
+        "u_today": {
+          "get": "today"
+        },
+        "u_top": {
+          "from": "u_spent",
+          "limit": 6,
+          "sort": "cost:desc"
+        },
+        "x_n": {
+          "count": true,
+          "from": "x_windows"
+        },
+        "x_windows": {
+          "get": "usageWindows"
+        }
+      }
+    },
+    {
+      "layout": {
+        "children": [
+          "theme",
+          "history"
+        ],
+        "sizes": [
+          50,
+          50
+        ],
+        "split": "row"
+      },
+      "name": "Settings",
+      "panels": {
+        "history": {
+          "icon": "history",
+          "spec": {
+            "elements": {
+              "h": {
+                "props": {},
+                "type": "WorkspaceHistory"
+              }
+            },
+            "root": "h"
+          },
+          "title": "Versions"
+        },
+        "theme": {
+          "icon": "palette",
+          "spec": {
+            "elements": {
+              "t": {
+                "props": {},
+                "type": "ThemeStudio"
+              }
+            },
+            "root": "t"
+          },
+          "title": "Theme"
+        }
+      }
+    }
+  ]
+}

@@ -1,10 +1,7 @@
 package authtui
 
 import (
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/rex-agents/r-x/internal/rux/authapi"
-	"github.com/rex-agents/r-x/internal/rux/transcript"
 )
 
 // The theme (GET /api/theme): the TUI takes the palette from it at start, and again whenever the
@@ -28,18 +25,4 @@ func (c *Client) SetTheme(u authapi.ThemeUpdate) (authapi.ThemeInfo, error) {
 type themeMsg struct {
 	t   authapi.ThemeInfo
 	err error
-}
-
-func (m *Model) fetchTheme() tea.Cmd {
-	return func() tea.Msg {
-		t, err := m.c.Theme()
-		return themeMsg{t, err}
-	}
-}
-
-// applyTheme recolors the TUI.
-func (m *Model) applyTheme(t authapi.ThemeInfo) {
-	m.theme = t
-	transcript.ApplyTheme(t)
-	m.repaint()
 }

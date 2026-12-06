@@ -1,0 +1,40 @@
+╭─ • Pages ────────────────────────────────╮╭─ ▤ Page ─────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ ▸ docs                                   ││ docs/workspaces.md                                                                                               │
+│ ▸ notes                                  ││ Workspaces DSL                                                                                                   │
+│ ▸ release-notes                          ││ ──────────────                                                                                                   │
+│   README.md                              ││                                                                                                                  │
+│                                          ││ A workspace is a surface: a backdrop, a scene of freely placed blocks, optional panels and the shared overlay,   │
+│                                          ││ plus a token theme. The same agents show up in every one: your lead, the project agents, and the threads doing   │
+│                                          ││ the work.                                                                                                        │
+│                                          ││                                                                                                                  │
+│                                          ││ Surfaces                                                                                                         │
+│                                          ││                                                                                                                  │
+│                                          ││ Workspace    Layers                      On a phone                                                              │
+│                                          ││ ───────────────────────────────────────────────────────────────────────                                          │
+│                                          ││ Void         backdrop + scene + overlay  Input first, suggestions below                                          │
+│                                          ││ Messages     scene: list beside chat     Stack: list, then thread                                                │
+│                                          ││ Code         panels                      Editor only, panels as sheets                                           │
+│                                          ││ Living Room  backdrop + scene            Not offered on phones                                                   │
+│                                          ││                                                                                                                  │
+│                                          ││ Example                                                                                                          │
+│                                          ││                                                                                                                  │
+│                                          ││   1 {                                                                                                            │
+│                                          ││   2   "name": "Messages",                                                                                        │
+│                                          ││   3   "theme": "daylight",                                                                                       │
+│                                          ││   4   "backdrop": null,                                                                                          │
+│                                          ││   5   "scene": [                                                                                                 │
+│                                          ││   6     { "block": "ThreadList", "anchor": "start", "width": "narrow" },                                         │
+│                                          ││   7     { "block": "Chat", "anchor": "center", "follows": "/selection/thread" }                                  │
+│                                          ││   8   ],                                                                                                         │
+│                                          ││   9   "panels": null,                                                                                            │
+│                                          ││  10   "overlay": "standard",                                                                                     │
+│                                          ││  11   "adapt": {                                                                                                 │
+│                                          ││  12     "phone": { "scene": "stack" },                                                                           │
+│                                          ││  13     "tv":    { "focus": "lift", "minTarget": 66 }                                                            │
+│                                          ││  14   }                                                                                                          │
+│                                          ││  15 }                                                                                                            │
+│                                          ││                                                                                                                  │
+│                                          ││ Breakpoints                                                                                                      │
+│                                          ││                                                                                                                  │
+│                                          ││ • maintained by ◆ r-x · last edit by splitview                                                               85% │
+╰──────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

@@ -434,38 +434,21 @@ func TestReviewScreenshotsAndRounds(t *testing.T) {
 		t.Fatalf("note after its screenshot: %+v (%v)", n, ev)
 	}
 
-	// Until it's sent, a friend watching the thread can't get to it: it isn't in the events or
-	// the shared files, and its own route is the owner's.
-	rig.s.allowUser = "me@github"
-	if err := rig.s.saveMembers([]member{{Login: "pat@github"}}); err != nil {
-		t.Fatal(err)
-	}
-	rig.s.setShared(rig.th, "pat@github", true)
+	// Until it's sent, the screenshot isn't in the events or the shared files: its own route is the owner's.
 	routes, _ := rig.s.routes()
 	app := rig.s.userOnly(routes)
-	get := func(login, path string) (int, string) {
+	get := func(path string) (int, string) {
 		r := httptest.NewRequest("GET", path, nil)
-		r.RemoteAddr = "100.64.0.9:5555" // via tailscale serve
 		r.Host = "mac.tail1.ts.net"
-		r.Header.Set("Tailscale-User-Login", login)
 		w := httptest.NewRecorder()
 		app.ServeHTTP(w, r)
 		return w.Code, w.Body.String()
 	}
 	shot := q.Notes[0].Shot
-	if code, body := get("me@github", shot); code != 200 || body != string(png) {
+	if code, body := get(shot); code != 200 || body != string(png) {
 		t.Fatalf("the owner's screenshot: %d %q", code, body)
 	}
-	if code, _ := get("pat@github", "/api/threads/t1"); code != 200 {
-		t.Fatalf("the friend can't see the shared thread: %d", code)
-	}
-	if code, body := get("pat@github", shot); code != 403 || strings.Contains(body, string(png)) {
-		t.Fatalf("a friend got the screenshot: %d", code)
-	}
-	if code, body := get("pat@github", "/api/threads/t1/reviews"); code != 403 {
-		t.Fatalf("a friend got the queue: %d %s", code, body)
-	}
-	if code, _ := get("me@github", "/api/threads/t1/review-notes/n-nope/shot"); code != 404 {
+	if code, _ := get("/api/threads/t1/review-notes/n-nope/shot"); code != 404 {
 		t.Errorf("a missing note's screenshot: %d", code)
 	}
 	if files, _ := os.ReadDir(rig.th.assetsDir()); len(files) != 0 {
@@ -473,7 +456,7 @@ func TestReviewScreenshotsAndRounds(t *testing.T) {
 	}
 
 	// The developer sends it: the screenshot goes with the message, as its first image, and is
-	// then in the conversation for the friend too.
+	// then in the conversation's shared files.
 	fr := dialRunner(t, rig.runner, true)
 	drainPrompt(t, fr)
 	rcall(t, c, "POST", rig.app.URL+"/api/threads/t1/review-notes/send", nil, `{"notes":["`+q.Notes[0].ID+`"]}`, nil)
@@ -483,11 +466,8 @@ func TestReviewScreenshotsAndRounds(t *testing.T) {
 			!strings.Contains(msg.Text, "Screenshot: image 1 of this message") {
 			t.Fatalf("message %q with %d files", msg.Text, len(msg.Files))
 		}
-		if code, body := get("pat@github", msg.Files[0].URL); code != 200 || body != string(png) {
-			t.Errorf("the sent screenshot, for a friend: %d", code)
-		}
-		if code, _ := get("pat@github", shot); code != 403 {
-			t.Errorf("the queue's copy, for a friend, once sent: %d", code)
+		if code, body := get(msg.Files[0].URL); code != 200 || body != string(png) {
+			t.Errorf("the sent screenshot: %d", code)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the agent got no message")

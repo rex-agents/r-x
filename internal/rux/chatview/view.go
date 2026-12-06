@@ -1,7 +1,7 @@
 // Package chatview is the conversation view rux draws for an authority thread: `rux agent`
-// full screen, and the authority TUI's conversation, docked beside the list or full screen.
-// It is the look the in-process harness had: the transcript, the prompt in a rounded box, the welcome with the authority's mascot, the
-// command palette (ctrl+o) and the shortcuts (?).
+// full screen, and the terminal UI's chats.
+// It is the look the in-process harness had: the transcript, the prompt in a rounded box, the
+// welcome with a logo, the command palette (ctrl+o) and the shortcuts (?).
 //
 // The view holds no connection: its host feeds it a Conv (decoded from the thread's events
 // with Decode) and does what the Actions it returns ask (send, interrupt, open a link, quit). Click zones are marked with bubblezone; the host scans its whole frame.
@@ -27,7 +27,7 @@ import (
 // Welcome is what an empty conversation shows: the logo beside a greeting.
 type Welcome struct {
 	Title string               // "Welcome to Rexy"
-	Logo  func(float64) string // the authority's mascot at a shimmer phase; nil: none
+	Logo  func(float64) string // a logo at a shimmer phase; nil: none
 	Lines []string             // what talking here does
 	Rows  [][2]string          // facts: project, directory, ...
 }

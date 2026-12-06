@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lead agent bar and palette</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="font-family: 'Geist', 'Inter', system-ui, sans-serif; color: #EDEDEF; position: relative; z-index: 50">
+
+<sc-if value="{{isEdge}}" hint-placeholder-val="{{ true }}">
+<div aria-hidden="true" style="position: fixed; right: 0; bottom: 0; width: {{leak.size}}; height: {{leak.size}}; pointer-events: none; z-index: 880; opacity: {{leak.opacity}}; background: {{leak.bg}}; transition: opacity 200ms ease, width 200ms ease, height 200ms ease"></div>
+<button onFocus="{{peekIn}}" onClick="{{peekIn}}" aria-label="Your agent. Press Enter to open." style="position: fixed; right: 0; bottom: 0; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); border: 0; white-space: nowrap">Your agent</button>
+<sc-if value="{{isPhone}}" hint-placeholder-val="{{ false }}">
+<button onClick="{{openPalette}}" aria-label="Your agent. Swipe up from this corner, or tap." style="position: fixed; right: 0; bottom: 0; z-index: 890; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; cursor: pointer"></button>
+</sc-if>
+<button onClick="{{openPeekFromToast}}" tabindex="-1" style="position: fixed; right: 16px; bottom: 16px; z-index: 895; width: 340px; max-width: calc(100vw - 32px); display: flex; flex-direction: column; gap: 4px; padding: 12px 16px 14px; border-radius: 18px; border: 1px solid #2A2A30; background: rgba(14,14,17,0.94); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 20px 50px rgba(0,0,0,0.4); color: #EDEDEF; font: inherit; text-align: left; cursor: pointer; transform: {{toastT}}; opacity: {{toastO}}; pointer-events: {{toastP}}; transition: transform 420ms cubic-bezier(.2,.8,.2,1), opacity 300ms ease">
+<span style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #8B8B93"><span style="width: 7px; height: 7px; border-radius: 4px; background: #3EE0A0; box-shadow: 0 0 8px rgba(62,224,160,0.6)"></span><span style="color: #EDEDEF; font-weight: 600">Your agent</span>· Just now</span>
+<span style="font-size: 15px; font-weight: 600; line-height: 1.35">{{toastText}}</span>
+</button>
+<sc-if value="{{peek}}" hint-placeholder-val="{{ false }}">
+<div onMouseLeave="{{peekOut}}" style="position: fixed; right: 0; bottom: 0; z-index: 900; padding: 16px">
+<div role="dialog" aria-label="Your agent" style="width: 360px; border-radius: 20px; background: rgba(14,14,17,0.94); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); border: 1px solid #2A2A30; box-shadow: 0 24px 60px rgba(0,0,0,0.45), 0 0 0 4px rgba(62,224,160,0.05); overflow: hidden">
+<div style="display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px">
+<span style="width: 10px; height: 10px; border-radius: 5px; background: #3EE0A0; box-shadow: 0 0 10px rgba(62,224,160,0.6)"></span>
+<span style="font-size: 14px; font-weight: 600">Your agent</span>
+<span style="font-size: 13px; color: #8B8B93">· in {{here}}</span>
+<button onClick="{{openPalette}}" style="margin-left: auto; height: 24px; padding: 0 7px; border-radius: 6px; border: 1px solid #2A2A30; background: transparent; color: #8B8B93; font-family: 'Geist Mono', monospace; font-size: 11px; cursor: pointer">⌘K</button>
+</div>
+<div style="margin: 0 16px; padding: 12px 14px; border-radius: 14px; background: #16161A; border: 1px solid rgba(245,185,74,0.35); display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #8B8B93"><span style="width: 8px; height: 8px; border-radius: 4px; background: #F5B94A"></span><span style="color: #EDEDEF; font-weight: 600">Decision</span>· rox-macos manager · 3d</div>
+<div style="font-size: 14px; font-weight: 600; line-height: 1.4">Trust the new signing certificate for auto-update?</div>
+<div style="display: flex; gap: 6px; flex-wrap: wrap">
+<button onClick="{{peekOut}}" style="display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 6px; border-radius: 16px; border: 0; background: #EDEDEF; color: #0B0B10; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer"><span style="width: 20px; height: 20px; border-radius: 10px; background: #0B0B10; color: #EDEDEF; font-family: 'Geist Mono', monospace; font-size: 11px; display: flex; align-items: center; justify-content: center">1</span>Trust</button>
+<button style="display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 6px; border-radius: 16px; border: 1px solid #2C2C33; background: transparent; color: #EDEDEF; font: inherit; font-size: 13px; cursor: pointer"><span style="width: 20px; height: 20px; border-radius: 10px; background: #22222A; font-family: 'Geist Mono', monospace; font-size: 11px; display: flex; align-items: center; justify-content: center">2</span>Diff</button>
+<button style="display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 6px; border-radius: 16px; border: 1px solid #2C2C33; background: transparent; color: #A1A1A9; font: inherit; font-size: 13px; cursor: pointer"><span style="width: 20px; height: 20px; border-radius: 10px; background: #22222A; font-family: 'Geist Mono', monospace; font-size: 11px; display: flex; align-items: center; justify-content: center">0</span>Not now</button>
+</div>
+<span style="font-family: 'Geist Mono', monospace; font-size: 11px; color: #8B8B93">~/Developer/rox-macos · build 412 · nothing merges</span>
+</div>
+<div style="display: flex; align-items: center; gap: 8px; margin: 12px 16px 0; height: 40px; padding: 0 5px 0 12px; border-radius: 20px; background: #16161A; border: 1px solid #2C2C33">
+<label for="lead-peek" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap">Ask your agent</label>
+<input id="lead-peek" value="{{query}}" onChange="{{onQuery}}" onKeyDown="{{onPeekKey}}" autocomplete="off" placeholder="Ask your agent…" style="flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: #EDEDEF; font: inherit; font-size: 14px">
+<button aria-label="Send" onClick="{{openPalette}}" style="width: 30px; height: 30px; border-radius: 15px; border: 0; background: #22222A; color: #8B8B93; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"></path></svg></button>
+</div>
+<div style="display: flex; gap: 8px; padding: 12px 16px 16px">
+<a href="Main.dc.html" style="flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 38px; border-radius: 19px; background: #EDEDEF; color: #0B0B10; text-decoration: none; font-size: 13px; font-weight: 600">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="3.5"></circle></svg>Back to the void
+</a>
+<button onClick="{{openPalette}}" style="display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border-radius: 19px; border: 1px solid rgba(245,185,74,0.35); background: rgba(245,185,74,0.08); color: #F5C873; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap"><span style="width: 8px; height: 8px; border-radius: 4px; background: #F5B94A"></span>1 waiting · 1 failed</button>
+</div>
+<div style="display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid #1F1F24; font-family: 'Geist Mono', monospace; font-size: 11px; color: #8B8B93"><span style="width: 6px; height: 6px; border-radius: 3px; background: #3EE0A0"></span>jarvis<span style="margin-left: auto; display: inline-flex; gap: 10px">v79 · composer <span style="color: #EDEDEF">↶ undo</span></span></div>
+</div>
+</div>
+</sc-if>
+</sc-if>
+
+<sc-if value="{{isTV}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; gap: 10px; height: 76px; padding: 0 8px; box-sizing: border-box; border-radius: 38px; background: rgba(8,8,10,0.75); border: 1px solid rgba(255,255,255,0.12)">
+<a href="Main.dc.html" aria-label="Back to the void" style="width: 60px; height: 60px; border-radius: 30px; display: flex; align-items: center; justify-content: center">
+<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#3EE0A0" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="3.5" fill="#3EE0A0"></circle></svg>
+</a>
+<button onClick="{{openPalette}}" style="display: flex; align-items: center; gap: 14px; height: 60px; padding: 0 26px 0 20px; border-radius: 30px; border: 0; background: rgba(255,255,255,0.08); color: #EDEDEF; font: inherit; font-size: 22px; font-weight: 600; cursor: pointer">
+<span style="width: 14px; height: 14px; border-radius: 7px; background: #3EE0A0; box-shadow: 0 0 14px rgba(62,224,160,0.7)"></span>Your agent
+<span style="font-weight: 400; color: #A1A1A9">· 1 waiting · 1 failed</span>
+</button>
+</div>
+</sc-if>
+
+<sc-if value="{{open}}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 1000; display: flex; justify-content: center; align-items: {{panelAlign}}; padding: {{panelPad}}; box-sizing: border-box">
+<button aria-label="Close" onClick="{{closePalette}}" style="position: absolute; inset: 0; border: 0; padding: 0; background: rgba(4,4,6,0.6); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); cursor: default"></button>
+<div role="dialog" aria-label="Your agent" style="position: relative; width: 680px; max-width: 100%; zoom: {{zoom}}; border-radius: {{panelRadius}}; background: #0E0E11; border: 1px solid #2A2A30; box-shadow: 0 30px 80px rgba(0,0,0,0.6), 0 0 0 4px rgba(62,224,160,0.05); overflow: hidden">
+<div style="display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid #1F1F24">
+<span style="width: 12px; height: 12px; flex-shrink: 0; border-radius: 6px; background: #3EE0A0; box-shadow: 0 0 12px rgba(62,224,160,0.65)"></span>
+<label for="lead-q" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap">Ask your agent</label>
+<input id="lead-q" value="{{query}}" onChange="{{onQuery}}" onKeyDown="{{onKey}}" autocomplete="off" placeholder="Ask your agent, or jump anywhere…" style="flex: 1; min-width: 0; height: 36px; border: 0; outline: none; background: transparent; color: #EDEDEF; font: inherit; font-size: 17px">
+<button onClick="{{closePalette}}" style="height: 28px; padding: 0 8px; border-radius: 7px; border: 1px solid #2A2A30; background: transparent; color: #8B8B93; font-family: 'Geist Mono', monospace; font-size: 11px; cursor: pointer">esc</button>
+</div>
+<div style="max-height: 520px; overflow-y: auto; padding: 8px">
+<sc-if value="{{hasQuery}}" hint-placeholder-val="{{ false }}">
+<button onClick="{{closePalette}}" style="width: 100%; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 12px; border: 0; border-radius: 12px; background: #1A1A1F; color: #EDEDEF; font: inherit; font-size: 15px; text-align: left; cursor: pointer">
+<span style="width: 28px; height: 28px; box-sizing: border-box; border-radius: 14px; border: 1.5px solid rgba(62,224,160,0.6); display: flex; align-items: center; justify-content: center"><span style="width: 8px; height: 8px; border-radius: 4px; background: #3EE0A0"></span></span>
+<span style="flex: 1; min-width: 0">Ask your agent: “{{query}}”</span>
+<span style="font-family: 'Geist Mono', monospace; font-size: 12px; color: #8B8B93">↵</span>
+</button>
+</sc-if>
+<sc-if value="{{hasSources}}" hint-placeholder-val="{{ false }}">
+<span style="display: block; padding: 12px 12px 6px; font-size: 12px; letter-spacing: 0.05em; text-transform: uppercase; color: #8B8B93">From your sources</span>
+<sc-for list="{{sources}}" as="r" hint-placeholder-count="3">
+<button onClick="{{closePalette}}" style="width: 100%; display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 6px 12px; border: 0; border-radius: 12px; background: transparent; color: #EDEDEF; font: inherit; font-size: 15px; text-align: left; cursor: pointer">
+<span style="width: 28px; height: 28px; box-sizing: border-box; border-radius: 8px; border: 1px solid #33333A; color: #A1A1A9; display: flex; align-items: center; justify-content: center">
+<sc-if value="{{r.isFile}}" hint-placeholder-val="{{ true }}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"></path><path d="M14 3v6h6"></path></svg></sc-if><sc-if value="{{r.isFolder}}" hint-placeholder-val="{{ false }}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"></path></svg></sc-if><sc-if value="{{r.isPlug}}" hint-placeholder-val="{{ false }}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7V3M15 7V3"></path><path d="M7 7h10v4a5 5 0 0 1-10 0Z"></path><path d="M12 16v5"></path></svg></sc-if>
+</span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.name}}</span><span style="font-family: 'Geist Mono', monospace; font-size: 11px; color: #8B8B93">{{r.where}}</span></span>
+<span style="font-size: 12px; color: #8B8B93; white-space: nowrap">{{r.verb}}</span>
+</button>
+</sc-for>
+</sc-if>
+<sc-if value="{{showChat}}" hint-placeholder-val="{{ true }}">
+<div style="padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 12px; letter-spacing: 0.05em; text-transform: uppercase; color: #8B8B93">Your agent</span>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #8B8B93"><span style="width: 7px; height: 7px; border-radius: 4px; background: #3EE0A0"></span><span style="color: #EDEDEF; font-weight: 600">Your agent</span>· 10:45 PM</div>
+<div style="padding: 10px 14px; border-radius: 6px 16px 16px 16px; background: #16161A; border: 1px solid #26262B; font-size: 14px; line-height: 1.5; color: #D6D6DB">One decision is waiting: the signing certificate in rox-macos. The docs build failed; the log is in its thread. Everything else is working.</div>
+</div>
+</div>
+</sc-if>
+<span style="display: block; padding: 10px 12px 6px; font-size: 12px; letter-spacing: 0.05em; text-transform: uppercase; color: #8B8B93">Go to</span>
+<sc-for list="{{places}}" as="p" hint-placeholder-count="6">
+<a href="{{p.href}}" style="display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 6px 12px; border-radius: 12px; background: {{p.bg}}; color: #EDEDEF; text-decoration: none; font-size: 15px">
+<sc-if value="{{p.isVoid}}" hint-placeholder-val="{{ false }}"><span style="width: 28px; height: 28px; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3EE0A0" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="3.5" fill="#3EE0A0"></circle></svg></span></sc-if>
+<sc-if value="{{p.isWs}}" hint-placeholder-val="{{ true }}"><span style="width: 28px; height: 28px; box-sizing: border-box; border-radius: 8px; border: 1px solid #33333A; background: #16161A; font-family: 'Geist Mono', monospace; font-size: 10px; display: flex; align-items: center; justify-content: center">{{p.glyph}}</span></sc-if>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<span style="font-weight: 500">{{p.name}}</span>
+<span style="font-size: 12px; color: #8B8B93">{{p.sub}}</span>
+</span>
+<sc-if value="{{p.isHere}}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; color: #8B8B93">you’re here</span></sc-if>
+<sc-if value="{{p.hasKey}}" hint-placeholder-val="{{ false }}"><span style="font-family: 'Geist Mono', monospace; font-size: 11px; padding: 2px 7px; border-radius: 6px; border: 1px solid #2A2A30; color: #8B8B93">{{p.key}}</span></sc-if>
+</a>
+</sc-for>
+<sc-if value="{{showNeeds}}" hint-placeholder-val="{{ true }}">
+<span style="display: block; padding: 12px 12px 6px; font-size: 12px; letter-spacing: 0.05em; text-transform: uppercase; color: #8B8B93">Needs you · decisions and failures</span>
+<a href="Messages.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 6px 12px; border-radius: 12px; color: #EDEDEF; text-decoration: none; font-size: 15px">
+<span style="width: 28px; display: flex; justify-content: center"><span style="width: 10px; height: 10px; border-radius: 5px; background: #F5B94A"></span></span>
+<span style="flex: 1; display: flex; flex-direction: column"><span style="font-weight: 500">Decision: trust the signing certificate?</span><span style="font-size: 12px; color: #8B8B93">~/Developer/rox-macos · approve a signing change</span></span>
+</a>
+<a href="Messages.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 6px 12px; border-radius: 12px; color: #EDEDEF; text-decoration: none; font-size: 15px">
+<span style="width: 28px; display: flex; justify-content: center"><span style="width: 16px; height: 16px; border-radius: 8px; background: rgba(255,122,122,0.16); color: #FF7A7A; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center">✕</span></span>
+<span style="flex: 1; display: flex; flex-direction: column"><span style="font-weight: 500">Rebuild the docs site</span><span style="font-size: 12px; color: #8B8B93">chrisdmacrae.com · failed at deploy · guest vm-7</span></span>
+</a>
+</sc-if>
+</div>
+<div style="display: flex; gap: 16px; padding: 10px 16px; border-top: 1px solid #1F1F24; font-family: 'Geist Mono', monospace; font-size: 11px; color: #8B8B93">
+<span>↵ ask or open</span><span>⌘K anywhere</span><span>⌘⇧H the void</span><span style="margin-left: auto; display: inline-flex; align-items: center; gap: 6px"><span style="width: 6px; height: 6px; border-radius: 3px; background: #3EE0A0"></span>jarvis</span>
+</div>
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"mode":{"editor":"enum","options":["corner","phone","tv"],"default":"corner"},"here":{"editor":"text","default":"Messages"},"hereGlyph":{"editor":"text","default":"MS"},"startOpen":{"editor":"boolean","default":false},"startPeek":{"editor":"boolean","default":false},"toast":{"editor":"text","default":""},"needs":{"editor":"int","default":2},"$preview":{"width":440,"height":520}}'>
+class Component extends DCLogic {
+  componentDidMount() {
+    const mode = this.props.mode ?? 'corner';
+    if (mode === 'corner' || mode === 'bar') {
+      this._onMove = (e) => {
+        const dx = window.innerWidth - e.clientX;
+        const dy = window.innerHeight - e.clientY;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        const pr = Math.round(Math.max(0, Math.min(1, 1 - d / 240)) * 10) / 10;
+        const cur = this.state || {};
+        if (pr !== (cur.prox ?? 0)) this.setState({ prox: pr });
+        const inCorner = dx <= 3 && dy <= 3;
+        if (inCorner && !this._dwell && !cur.peek) {
+          this._dwell = setTimeout(() => { this._dwell = null; this.setState({ peek: true, toast: false }); }, 150);
+        }
+        if (!inCorner && this._dwell) { clearTimeout(this._dwell); this._dwell = null; }
+      };
+      window.addEventListener('mousemove', this._onMove);
+    }
+    if (this.props.toast) {
+      this._t1 = setTimeout(() => this.setState({ toast: true }), 1400);
+      this._t2 = setTimeout(() => this.setState({ toast: false }), 7400);
+    }
+  }
+  componentWillUnmount() {
+    if (this._onMove) window.removeEventListener('mousemove', this._onMove);
+    clearTimeout(this._dwell); clearTimeout(this._t1); clearTimeout(this._t2);
+  }
+  renderVals() {
+    const mode = this.props.mode ?? 'corner';
+    const here = this.props.here ?? 'Messages';
+    const hereGlyph = this.props.hereGlyph ?? 'MS';
+    const st = this.state || {};
+    const open = st.open ?? (this.props.startOpen ?? false);
+    const peek = st.peek ?? (this.props.startPeek ?? false);
+    const prox = st.prox ?? 0;
+    const needs = (this.props.needs ?? 2) > 0;
+    const p = peek ? 1 : prox;
+    const mint = (a) => 'rgba(62,224,160,' + a.toFixed(3) + ')';
+    const amber = (a) => 'rgba(245,185,74,' + a.toFixed(3) + ')';
+    const leakBg = 'radial-gradient(circle at 100% 100%, ' + (needs ? amber(0.55) + ' 0, ' + amber(0.18) + ' 26px, ' : '') + mint(0.38) + ' ' + (needs ? '30px' : '0') + ', ' + mint(0.12) + ' 45%, transparent 72%)';
+    const leak = { size: Math.round(200 + 160 * p) + 'px', opacity: (0.45 + 0.55 * p).toFixed(2), bg: leakBg };
+    const toastOn = !!st.toast && !peek && !open;
+    const query = st.query ?? '';
+    const q = query.trim().toLowerCase();
+    const ALL = [
+      { name: 'The void', sub: 'Home · just you and your agent', href: 'Main.dc.html', isVoid: true, key: '⌘⇧H' },
+      { name: 'Messages', glyph: 'MS', sub: 'Threads and projects, Messages style', href: 'Messages.dc.html' },
+      { name: 'Team', glyph: 'TM', sub: 'Projects as channels', href: 'Team.dc.html' },
+      { name: 'Code', glyph: 'CD', sub: 'r-x in an editor', href: 'Code.dc.html' },
+      { name: 'Wiki', glyph: 'WK', sub: 'Docs your project agents keep', href: 'Wiki.dc.html' },
+      { name: 'Notebook', glyph: 'NB', sub: 'Notes with links and agents', href: 'Notebook.dc.html' },
+      { name: 'Living Room', glyph: 'LR', sub: 'TV · tvOS style', href: 'TV.dc.html' },
+      { name: 'Den', glyph: 'DN', sub: 'TV · Fire TV style', href: 'FireTV.dc.html' }
+    ];
+    const SRC = [
+      { kind: 'file', name: 'workspaces.md', where: '~/Developer/r-x/docs', verb: 'open in editor' },
+      { kind: 'plug', name: 'PR #97 · SplitView component', where: 'github · rex-agents/r-x', verb: 'open' },
+      { kind: 'plug', name: 'RX-112 · tvOS focus states', where: 'linear', verb: 'open' },
+      { kind: 'file', name: 'Workspaces as a DSL.md', where: '~/Notes/r-x', verb: 'open in editor' },
+      { kind: 'folder', name: 'ui-next', where: '~/Developer', verb: 'reveal' },
+      { kind: 'file', name: 'SplitView.tsx', where: '~/Developer/r-x/packages/hig', verb: 'open in editor' }
+    ];
+    const srcHits = q ? SRC.filter((r) => (r.name + ' ' + r.where).toLowerCase().includes(q)).slice(0, 4) : [];
+    const sources = srcHits.map((r) => ({ ...r, isFile: r.kind === 'file', isFolder: r.kind === 'folder', isPlug: r.kind === 'plug' }));
+    const list = q ? ALL.filter((p) => (p.name + ' ' + p.sub).toLowerCase().includes(q)) : ALL;
+    const places = list.map((p, i) => ({
+      ...p,
+      glyph: p.glyph || '',
+      isVoid: !!p.isVoid,
+      isWs: !p.isVoid,
+      isHere: p.name === here,
+      hasKey: !!p.key,
+      key: p.key || '',
+      bg: i === 0 && !q ? '#1A1A1F' : 'transparent'
+    }));
+    const tv = mode === 'tv';
+    const phone = mode === 'phone';
+    return {
+      isEdge: mode === 'corner' || mode === 'bar' || mode === 'phone',
+      peek,
+      leak,
+      toastText: this.props.toast ?? '',
+      toastT: toastOn ? 'translateX(0)' : 'translateX(calc(100% + 40px))',
+      toastO: toastOn ? 1 : 0,
+      toastP: toastOn ? 'auto' : 'none',
+      openPeekFromToast: () => this.setState({ peek: true, toast: false }),
+      peekIn: () => { if (!peek) this.setState({ peek: true }); },
+      peekOut: () => { if (peek && !open) this.setState({ peek: false }); },
+      onPeekKey: (e) => { if (e.key === 'Enter') this.setState({ open: true, peek: false }); if (e.key === 'Escape') this.setState({ peek: false }); },
+      isPhone: phone,
+      isTV: tv,
+      here,
+      hereGlyph,
+      open,
+      query,
+      hasQuery: q.length > 0,
+      showChat: q.length === 0,
+      showNeeds: q.length === 0,
+      places,
+      sources,
+      hasSources: sources.length > 0,
+      zoom: tv ? 1.5 : 1,
+      panelAlign: phone ? 'flex-end' : 'flex-start',
+      panelPad: phone ? '0' : (tv ? '120px 24px 24px' : '10vh 16px 16px'),
+      panelRadius: phone ? '22px 22px 0 0' : '20px',
+      openPalette: () => this.setState({ open: true, peek: false }),
+      closePalette: () => this.setState({ open: false, query: '' }),
+      onQuery: (e) => this.setState({ query: e.target.value }),
+      onKey: (e) => { if (e.key === 'Escape') this.setState({ open: false, query: '' }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

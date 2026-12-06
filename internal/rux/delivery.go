@@ -95,7 +95,14 @@ func (s *server) handleRestartGuest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch m.Status {
-	case "provisioning", "starting", "destroying", "destroyed", "sleeping", "waking", "lost":
+	case "starting":
+		// A runner that never connected (the guest couldn't download it, say) leaves the thread
+		// starting for good; once the connect wait is over, restarting is the way out.
+		if !s.stuckStarting(t) {
+			httpErr(w, 409, "the thread is starting; if its runner hasn't connected in "+time.Duration(connectWait.Load()).String()+", restart it then")
+			return
+		}
+	case "provisioning", "destroying", "destroyed", "sleeping", "waking", "lost":
 		httpErr(w, 409, "the thread is "+m.Status)
 		return
 	}
@@ -108,6 +115,22 @@ func (s *server) handleRestartGuest(w http.ResponseWriter, r *http.Request) {
 }
 
 // restartGuest stops t's guest (dropping its runner's connection) and wakes it.
+// stuckStarting reports whether a starting thread's runner has had its connect wait and still
+// isn't connected: since it went to starting, or since this authority started when that was
+// before (the time isn't stored).
+func (s *server) stuckStarting(t *thread) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.meta.Connected || t.meta.Status != "starting" {
+		return false
+	}
+	since := t.startingAt
+	if since.IsZero() {
+		since = s.started
+	}
+	return time.Since(since) >= time.Duration(connectWait.Load())
+}
+
 func (s *server) restartGuest(t *thread, guest string) {
 	t.mu.Lock()
 	if t.cancel != nil {

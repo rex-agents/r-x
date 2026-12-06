@@ -1,7 +1,6 @@
 package rux
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -89,20 +88,13 @@ func (s *server) setTheme(w http.ResponseWriter, t authapi.Theme) {
 	writeJSONResp(w, 200, info)
 }
 
-// personaChanged tells open screens the name or mascot changed.
-func (s *server) personaChanged() {
-	s.hub.publish(authapi.PackEvent{Type: authapi.EventPersona, Data: s.persona()})
-}
-
 // guestSettings are the authority settings an agent in a thread may read and change, through
-// /settings/... on the runner listener with its thread's token: the theme, the name, the mascot
-// and the display preferences. `rux theme` and `rux authority rename|mascot|tree` use it inside
-// a guest.
+// /settings/... on the runner listener with its thread's token: the theme, the display
+// preferences, and the authority's name (read only: it's the host's). `rux theme` and
+// `rux authority tree|view` use it inside a guest.
 var guestSettings = map[string]bool{
 	"GET /api/theme": true, "PUT /api/theme": true, "DELETE /api/theme": true,
-	"GET /api/persona": true, "PUT /api/persona/name": true,
-	"POST /api/persona/mascot": true, "PUT /api/persona/mascot": true, "DELETE /api/persona/mascot": true,
-	"GET /api/prefs": true, "PUT /api/prefs": true,
+	"GET /api/prefs": true, "PUT /api/prefs": true, "GET /api/persona": true,
 }
 
 func (s *server) handleGuestSettings(w http.ResponseWriter, r *http.Request) {
@@ -133,21 +125,6 @@ func (s *server) handleGuestSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	case "/api/persona":
 		s.handlePersona(w, r)
-	case "/api/persona/name":
-		s.handlePersonaName(w, r)
-	default: // /api/persona/mascot
-		switch r.Method {
-		case "POST":
-			// A model call: metered to the thread, and limited (guestMascotAllowed).
-			if !s.guestMascotAllowed(w, th) {
-				return
-			}
-			s.handleMascotGenerate(w, r.WithContext(context.WithValue(r.Context(), meteredThreadKey{}, th)))
-		case "PUT":
-			s.handleMascotSave(w, r)
-		default:
-			s.handleMascotReset(w, r)
-		}
 	}
 }
 

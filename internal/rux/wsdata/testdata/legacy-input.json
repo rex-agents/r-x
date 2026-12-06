@@ -1,0 +1,10 @@
+{"name": "W", "layout": "p", "panels": {
+  "p": {"title": "P", "spec": {"root": "s", "elements": {
+    "s": {"type": "Stack", "children": ["f", "map", "t", "mine"]},
+    "f": {"type": "Fleet", "props": {"title": "Fleet"}, "visible": {"$state": "/x"}},
+    "map": {"type": "AgentMap", "props": {"showFinished": true}},
+    "t": {"type": "Table", "props": {"source": "threads", "filter": "working", "sort": "cost:desc"}},
+    "mine": {"type": "Table", "props": {"rows": [{"a": 1}], "columns": [{"key": "a", "label": "A"}]}}
+  }}},
+  "q": {"title": "Q", "spec": {"root": "k", "elements": {"k": {"type": "Kanban", "props": {"group": "project"}}, "9x": {"type": "ActivityChart", "props": {"range": "24h"}}}}}
+}}

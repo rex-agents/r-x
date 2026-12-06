@@ -171,21 +171,6 @@ func (p *localPack) Subscribe(ctx context.Context) (<-chan authapi.PackEvent, er
 	return out, nil
 }
 
-// authName is this authority's name in the pack: ~/.rux/authority.json "name", else the host name.
-func (s *server) authName() string {
-	if n := s.personaName(); n != "" {
-		return n
-	}
-	h, _ := os.Hostname()
-	if i := strings.IndexByte(h, '.'); i > 0 {
-		h = h[:i]
-	}
-	if h == "" {
-		h = "local"
-	}
-	return h
-}
-
 // localHost reads this machine's OS, CPUs, memory and load, and counts guest slots.
 func (s *server) localHost() authapi.HostInfo {
 	h := authapi.HostInfo{OS: runtime.GOOS, CPUs: runtime.NumCPU()}
@@ -356,10 +341,11 @@ func (s *server) threadSummaries() []authapi.ThreadSummary {
 	metas := make([]threadMeta, len(ts))
 	costs := make([]threadCost, len(ts))
 	ags := make([]authapi.AgentSummary, len(ts))
+	lasts := make([]string, len(ts))
 	now := time.Now()
 	for i, t := range ts {
 		t.mu.Lock()
-		metas[i], costs[i], ags[i] = t.meta, t.costsLocked(now), s.agentSummaryLocked(t)
+		metas[i], costs[i], ags[i], lasts[i] = t.meta, t.costsLocked(now), s.agentSummaryLocked(t), t.lastSnip
 		t.mu.Unlock()
 	}
 	children := map[string][]authapi.SubAgentSummary{}
@@ -384,6 +370,7 @@ func (s *server) threadSummaries() []authapi.ThreadSummary {
 	for n, i := range order {
 		out[n] = s.summarize(metas[i], costs[i], children[metas[i].ID])
 		out[n].Step, out[n].Tokens, out[n].Agents = ags[i].Step, ags[i].Tokens, sortAgents(agents[metas[i].ID])
+		out[n].NeedsInput, out[n].Last = ags[i].NeedsInput, lasts[i]
 		out[n].Worker = workers[metas[i].ID] || s.isWorker(&metas[i]) // its starter may be on another authority
 		s.labelRounds(ts[i], out[n].Agents)
 		s.addSpend(ts[i], &out[n], ags[i])
@@ -420,10 +407,16 @@ func (s *server) summarize(m threadMeta, cost threadCost, subs []authapi.SubAgen
 	}
 }
 
+// lastSnippet is an agent's latest message as ThreadSummary.Last shows it: one line, without
+// markdown furniture or code blocks, secrets masked (as a push notification's body), clipped.
+func lastSnippet(text string) string {
+	return clipText(pushBody(text), authapi.LastSnippetMax)
+}
+
 // summaryOf summarizes one thread.
 func (s *server) summaryOf(t *thread) authapi.ThreadSummary {
 	t.mu.Lock()
-	m, cost, self, health := t.meta, t.costsLocked(time.Now()), s.agentSummaryLocked(t), t.healthLocked()
+	m, cost, self, health, last := t.meta, t.costsLocked(time.Now()), s.agentSummaryLocked(t), t.healthLocked(), t.lastSnip
 	t.mu.Unlock()
 	var subs []authapi.SubAgentSummary
 	var agents []authapi.AgentSummary
@@ -445,6 +438,7 @@ func (s *server) summaryOf(t *thread) authapi.ThreadSummary {
 	sum := s.summarize(m, cost, subs)
 	sum.Worker = s.isWorker(&m)
 	sum.Step, sum.Tokens, sum.Agents, sum.Health = self.Step, self.Tokens, sortAgents(agents), health
+	sum.NeedsInput, sum.Last = self.NeedsInput, last
 	s.addSpend(t, &sum, self)
 	return sum
 }
@@ -570,6 +564,9 @@ type threadView struct {
 	// started (a task's agents, a manager's workers), against its limit (metering.go).
 	Usage *authapi.Usage     `json:"usage,omitempty"`
 	Spend *authapi.TaskSpend `json:"spend,omitempty"`
+	// NeedsInput and Last are authapi.ThreadSummary's: the daily brief's "Needs you" and snippet.
+	NeedsInput bool   `json:"needs_input,omitempty"`
+	Last       string `json:"last,omitempty"`
 }
 
 func (s *server) viewOf(t *thread) threadView {
@@ -584,6 +581,7 @@ func (s *server) viewOf(t *thread) threadView {
 	}
 	return threadView{threadMeta: m, Authority: sum.Authority, Placement: sum.Placement, SubAgents: sum.SubAgents, Cost: sum.Cost, Provider: sum.Provider, Account: sum.Account,
 		Agents: sum.Agents, Step: sum.Step, Tokens: sum.Tokens, Health: sum.Health, Usage: sum.Usage, Spend: sum.Spend,
+		NeedsInput: sum.NeedsInput, Last: sum.Last,
 		StartedThreads: sum.StartedThreads, StartedBy: sum.StartedBy, StartedByAuthority: sum.StartedByAuthority}
 }
 

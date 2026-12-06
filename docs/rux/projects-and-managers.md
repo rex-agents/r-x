@@ -37,7 +37,8 @@ started for them) and report into its results, are agents.
 
 ### Adding a project
 
-There are two ways, both in the [authority TUI](authority-tui.md#new-project) (`p` on the nav view):
+There are two ways, both through the API (`rux thread start` in a checkout makes its project too: the
+checkout's own directory, or the GitHub repo of its origin remote):
 
 - **From GitHub**: pick one of your repositories, or type owner/name or a URL. `POST /api/projects {"repo": "acme/web"}`
   makes the project (or returns the existing one). Every thread clones the repo in its own guest, set up
@@ -238,7 +239,7 @@ own rix is the vault, a name rix doesn't have is refused; with the pack's vault 
 and the workers it or the lead starts get the project's accounts at that moment; a worker's own sub-agents use its
 accounts. The lead uses the defaults. There's no per-thread choice: the create API ignores `accounts`. See the
 [model proxy](credentials.md#named-accounts) for how a request finds the credential, and the
-[monitor](authority-tui.md#monitor) for spend by account.
+[monitor](authority.md#the-monitor) for spend by account.
 
 ### Skills
 
@@ -299,7 +300,9 @@ the same MCP tools as a manager, across every project: `list_threads` shows ever
 project (managers included), `send_message` reaches any of them, and `start_thread` takes a
 `project`. It's told to hand work inside one project to that project's manager, and to start workers
 itself for quick or cross-project jobs. Like a manager's, the lead's workers are threads of their own in
-their projects, not its agents. The monitor is on its own button (`m`).
+their projects, not its agents. The monitor is on its own button (`m`). When you ask it to do something in
+your workspace, it uses your open screen with `screen_look` and `screen_act`
+([agents on your screen](screen-driving.md)).
 
 ## Where a task's agents work
 

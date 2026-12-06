@@ -1,0 +1,40 @@
+╭─ Workspaces DSL ───────────────────────────────────────────────────────────────────────────────────────╮╭─ Outline ──────────────────────────────────────────╮
+│ docs/workspaces.md                                                                                     ││ ON THIS PAGE                                       │
+│ Workspaces DSL                                                                                         ││ › Surfaces                                         │
+│ ──────────────                                                                                         ││   Example                                          │
+│                                                                                                        ││   Breakpoints                                      │
+│ A workspace is a surface: a backdrop, a scene of blocks and a token theme. Your @lead is the same in   ││                                                    │
+│ every one.                                                                                             ││                                                    │
+│                                                                                                        ││                                                    │
+│ Surfaces                                                                                               ││                                                    │
+│                                                                                                        ││                                                    │
+│ Workspace  Layers            On a phone                                                                ││                                                    │
+│ ────────────────────────────────────────                                                               │╰────────────────────────────────────────────────────╯
+│ Void       backdrop + scene  Input first                                                               │╭─ Page ─────────────────────────────────────────────╮
+│ Messages   list beside chat  Stack                                                                     ││ project  ◆ r-x                                     │
+│                                                                                                        ││ tags     #design #workspaces                       │
+│ Example                                                                                                ││ agents   ◉ lead: read + write · splitview: read o… │
+│                                                                                                        ││ file     docs/workspaces.md                        │
+│   1 { "name": "Messages", "theme": "daylight" }                                                        ││ ? Decision · r-x · from the splitview thread       │
+│                                                                                                        ││                                                    │
+│ Breakpoints                                                                                            ││ PR #97 changed the tv row height.                  │
+│                                                                                                        ││ docs/workspaces.md · Breakpoints                   │
+│ Layouts are fluid. Phones stack the panes. On tv, rows keep the desktop height.                        ││ − On tv, rows keep the desktop height.             │
+│                                                                                                        ││ + On tv, rows grow to 66pt.                        │
+│ [x] Phone                                                                                              ││                                                    │
+│ [ ] TV                                                                                                 ││    1  Write to file (suggested)                    │
+│                                                                                                        ││    0  Dismiss                                      │
+│ ▌ ◆ r-x · project agent note                                                                           ││                                                    │
+│ ▌ The SplitView PR already uses 66pt rows on TV.                                                       ││ opening a PR is safe · nothing merges              │
+│                                                                                                        ││                                                    │
+│                                                                                                        ││                                                    │
+│                                                                                                        ││                                                    │
+│                                                                                                        ││                                                    │
+│                                                                                                        ││                                                    │
+│                                                                                                        ││                                                    │
+│                                                                                                        ││                                                    │
+│                                                                                                        ││                                                    │
+│                                                                                                        ││                                                    │
+│                                                                                                        ││                                                    │
+│ • maintained by ◆ r-x · last edit by splitview                                                         ││                                                    │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────╯╰────────────────────────────────────────────────────╯

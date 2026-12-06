@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lead agent presence kit</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#8EA2FF}a:hover{color:#B8C4FF}
+@keyframes ping{0%{box-shadow:0 0 0 0 rgba(62,224,160,.55),0 0 12px rgba(62,224,160,.55)}100%{box-shadow:0 0 0 9px rgba(62,224,160,0),0 0 12px rgba(62,224,160,.55)}}
+@keyframes pingAmber{0%{box-shadow:0 0 0 0 rgba(245,185,74,.6)}100%{box-shadow:0 0 0 9px rgba(245,185,74,0)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes glow{0%,100%{opacity:.8}50%{opacity:1}}
+.ping{animation:ping 1.8s ease-out infinite}
+.pingAmber{animation:pingAmber 1.4s ease-out infinite}
+.glow{animation:glow 3.6s ease-in-out infinite}
+.spin{animation:spin 1.6s linear infinite}
+.slowspin{animation:spin 6s linear infinite}
+.arc{-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1.5px));mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1.5px))}
+@media (prefers-reduced-motion: reduce){.ping,.pingAmber,.glow,.spin,.slowspin{animation:none!important}}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1240px; box-sizing: border-box; background: #08080A; font-family: 'Geist', 'Inter', system-ui, sans-serif; display: flex; flex-direction: column">
+<header style="padding: 52px 64px 36px; color: #EDEDEF; display: flex; justify-content: space-between; align-items: flex-end; gap: 48px; border-bottom: 1px solid #1E1E23">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<p style="margin: 0; font-family: 'Geist Mono', monospace; font-size: 13px; color: #3EE0A0">presence kit</p>
+<h1 style="margin: 0; font-size: 44px; font-weight: 600; letter-spacing: -0.02em">One lead agent, one signature</h1>
+<p style="margin: 0; font-size: 16px; color: #A1A1A9; max-width: 640px; line-height: 1.5">The mint dot is the lead agent, wherever it shows up. Nothing here is stored by the app: agents read your folders and connected services, and every surface shows the source. Sans-serif for the surfaces agents speak from, mono for labels, paths and sources.</p>
+</div>
+<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; font-size: 14px; color: #C9C9CF">
+<li style="display: flex; align-items: center; gap: 10px"><span style="width: 10px; height: 10px; border-radius: 5px; background: #3EE0A0; box-shadow: 0 0 10px rgba(62,224,160,0.6)"></span>Lead agent: filled mint</li>
+<li style="display: flex; align-items: center; gap: 10px"><span style="width: 10px; height: 10px; box-sizing: border-box; border-radius: 5px; border: 1.5px solid #3EE0A0"></span>Managers: outlined mint tiles</li>
+<li style="display: flex; align-items: center; gap: 10px"><span style="width: 10px; height: 10px; border-radius: 5px; background: #8EA2FF"></span>You: periwinkle</li>
+<li style="display: flex; align-items: center; gap: 10px"><span style="width: 10px; height: 10px; border-radius: 5px; background: #F5B94A"></span>Needs you: amber, the only other color</li>
+</ul>
+</header>
+<div style="flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr))">
+<sc-for list="{{themes}}" as="th" hint-placeholder-count="2">
+<section style="background: {{th.bg}}; color: {{th.fg}}; padding: 36px 56px 40px; display: flex; flex-direction: column; gap: 32px">
+<p style="margin: 0; font-family: 'Geist Mono', monospace; font-size: 12px; color: {{th.muted}}">{{th.name}}</p>
+
+<div>
+<h2 style="margin: 0 0 14px; font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: {{th.muted}}">States</h2>
+<div style="display: flex; gap: 30px; flex-wrap: wrap">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 10px; font-size: 13px">
+<span style="height: 24px; display: flex; align-items: center"><span class="glow" style="width: 12px; height: 12px; border-radius: 6px; background: {{th.agent}}; box-shadow: {{th.agentGlow}}"></span></span>Ready</div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 10px; font-size: 13px">
+<span style="height: 24px; display: flex; align-items: center"><span class="ping" style="width: 12px; height: 12px; border-radius: 6px; background: {{th.agent}}"></span></span>Listening</div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 10px; font-size: 13px">
+<span style="position: relative; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center">
+<span class="arc spin" style="position: absolute; inset: 0; border-radius: 12px; background: conic-gradient(from 0deg, transparent 0deg, transparent 200deg, {{th.agent}} 360deg)"></span>
+<span style="width: 10px; height: 10px; border-radius: 5px; background: {{th.agent}}; box-shadow: {{th.agentGlow}}"></span>
+</span>Thinking</div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 10px; font-size: 13px">
+<span style="position: relative; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center">
+<span class="slowspin" style="position: absolute; inset: 0; box-sizing: border-box; border-radius: 12px; border: 1.5px dashed {{th.agentRing}}"></span>
+<span style="width: 10px; height: 10px; border-radius: 5px; background: {{th.agent}}; box-shadow: {{th.agentGlow}}"></span>
+</span>Working</div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 10px; font-size: 13px">
+<span style="height: 24px; display: flex; align-items: center"><span class="pingAmber" style="width: 12px; height: 12px; border-radius: 6px; background: {{th.amber}}"></span></span>Needs you</div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 10px; font-size: 13px">
+<span style="height: 24px; display: flex; align-items: center"><span style="width: 12px; height: 12px; box-sizing: border-box; border-radius: 6px; border: 1.5px solid {{th.agentRing}}"></span></span>Asleep</div>
+</div>
+</div>
+
+<div>
+<h2 style="margin: 0 0 14px; font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: {{th.muted}}">Cursors</h2>
+<div style="display: flex; gap: 12px; flex-wrap: wrap">
+<div style="position: relative; width: 130px; height: 52px">
+<svg width="20" height="22" viewBox="0 0 20 22" aria-hidden="true" style="position: absolute; left: 0; top: 0; filter: {{th.cursorShadow}}"><path d="M2.5 1.5 L2.5 17.5 L7 13.3 L10.2 20 L12.9 18.8 L9.8 12.2 L16 12.2 Z" fill="{{th.agent}}" stroke="{{th.agentInk}}" stroke-width="1.3" stroke-linejoin="round"></path></svg>
+<span style="position: absolute; left: 15px; top: 19px; white-space: nowrap; font-family: 'Geist Mono', monospace; font-size: 12px; font-weight: 500; padding: 3px 10px; border-radius: 999px; background: {{th.agent}}; color: {{th.agentInk}}; box-shadow: {{th.agentGlow}}">your agent</span>
+</div>
+<div style="position: relative; width: 200px; height: 52px">
+<svg width="20" height="22" viewBox="0 0 20 22" aria-hidden="true" style="position: absolute; left: 0; top: 0; filter: {{th.cursorShadow}}"><path d="M2.5 1.5 L2.5 17.5 L7 13.3 L10.2 20 L12.9 18.8 L9.8 12.2 L16 12.2 Z" fill="{{th.agent}}" stroke="{{th.agentInk}}" stroke-width="1.3" stroke-linejoin="round"></path></svg>
+<span style="position: absolute; left: 15px; top: 19px; white-space: nowrap; font-family: 'Geist Mono', monospace; font-size: 12px; font-weight: 500; padding: 3px 10px; border-radius: 999px; background: {{th.agent}}; color: {{th.agentInk}}; box-shadow: {{th.agentGlow}}">your agent · writing</span>
+</div>
+<div style="position: relative; width: 140px; height: 52px">
+<svg width="20" height="22" viewBox="0 0 20 22" aria-hidden="true" style="position: absolute; left: 0; top: 0; filter: {{th.cursorShadow}}"><path d="M2.5 1.5 L2.5 17.5 L7 13.3 L10.2 20 L12.9 18.8 L9.8 12.2 L16 12.2 Z" fill="{{th.surface}}" stroke="{{th.agentText}}" stroke-width="1.5" stroke-linejoin="round"></path></svg>
+<span style="position: absolute; left: 15px; top: 19px; white-space: nowrap; font-family: 'Geist Mono', monospace; font-size: 12px; font-weight: 500; padding: 2px 9px; border-radius: 999px; background: {{th.surface}}; border: 1.5px solid {{th.agentText}}; color: {{th.agentText}}">researcher</span>
+</div>
+<div style="position: relative; width: 80px; height: 52px">
+<svg width="20" height="22" viewBox="0 0 20 22" aria-hidden="true" style="position: absolute; left: 0; top: 0; filter: {{th.cursorShadow}}"><path d="M2.5 1.5 L2.5 17.5 L7 13.3 L10.2 20 L12.9 18.8 L9.8 12.2 L16 12.2 Z" fill="{{th.you}}" stroke="{{th.youEdge}}" stroke-width="1.3" stroke-linejoin="round"></path></svg>
+<span style="position: absolute; left: 15px; top: 19px; white-space: nowrap; font-family: 'Geist Mono', monospace; font-size: 12px; font-weight: 500; padding: 3px 10px; border-radius: 999px; background: {{th.you}}; color: {{th.youInk}}">you</span>
+</div>
+</div>
+</div>
+
+<div>
+<h2 style="margin: 0 0 14px; font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: {{th.muted}}">Multiplayer</h2>
+<div style="display: flex; align-items: center; gap: 28px; flex-wrap: wrap">
+<div style="display: flex; align-items: center">
+<span style="position: relative; z-index: 3; width: 36px; height: 36px; box-sizing: border-box; border-radius: 18px; border: 1.5px solid {{th.agentRing}}; background: {{th.surface}}; display: flex; align-items: center; justify-content: center"><span class="glow" style="width: 12px; height: 12px; border-radius: 6px; background: {{th.agent}}; box-shadow: {{th.agentGlow}}"></span></span>
+<span style="position: relative; z-index: 2; margin-left: -8px; width: 30px; height: 30px; box-sizing: border-box; border-radius: 15px; border: 1.5px solid {{th.agentRing}}; background: {{th.surface}}; box-shadow: 0 0 0 2px {{th.bg}}; display: flex; align-items: center; justify-content: center"><span style="width: 8px; height: 8px; box-sizing: border-box; border-radius: 4px; border: 1.5px solid {{th.agentText}}"></span></span>
+<span style="position: relative; z-index: 1; margin-left: -8px; width: 30px; height: 30px; box-sizing: border-box; border-radius: 15px; border: 1.5px solid {{th.agentRing}}; background: {{th.surface}}; box-shadow: 0 0 0 2px {{th.bg}}; display: flex; align-items: center; justify-content: center"><span style="width: 8px; height: 8px; box-sizing: border-box; border-radius: 4px; border: 1.5px solid {{th.agentText}}"></span></span>
+<span style="margin-left: 10px; width: 36px; height: 36px; box-sizing: border-box; border-radius: 18px; border: 1.5px solid {{th.you}}; background: {{th.youSoft}}; color: {{th.fg}}; font-size: 14px; font-weight: 500; display: flex; align-items: center; justify-content: center">C</span>
+</div>
+<span style="display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px 0 10px; border-radius: 999px; border: 1px solid {{th.border}}; background: {{th.surface}}; font-size: 13px">
+<span style="width: 8px; height: 8px; border-radius: 4px; background: {{th.agent}}; box-shadow: {{th.agentGlow}}"></span>Your agent <span style="color: {{th.muted}}">+ 2 helpers</span>
+</span>
+<span style="display: inline-flex; align-items: center; height: 26px; padding: 0 9px; border-radius: 999px; background: {{th.agentSoft}}; color: {{th.agentText}}; font-family: 'Geist Mono', monospace; font-size: 12px; font-weight: 500">@your agent</span>
+</div>
+</div>
+
+<div>
+<h2 style="margin: 0 0 14px; font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: {{th.muted}}">Sources</h2>
+<div style="display: flex; gap: 8px; flex-wrap: wrap"><span style="display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 6px; border: 1px solid {{th.border}}; background: {{th.surface}}; color: {{th.fg}}; font-family: 'Geist Mono', monospace; font-size: 12px; white-space: nowrap"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"></path></svg>~/Developer/r-x<span style="width: 6px; height: 6px; border-radius: 3px; background: {{th.agent}}"></span></span> <span style="display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 6px; border: 1px solid {{th.border}}; background: {{th.surface}}; color: {{th.fg}}; font-family: 'Geist Mono', monospace; font-size: 12px; white-space: nowrap"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"></path><path d="M14 3v6h6"></path></svg>docs/workspaces.md</span> <span style="display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 6px; border: 1px solid {{th.border}}; background: {{th.surface}}; color: {{th.fg}}; font-family: 'Geist Mono', monospace; font-size: 12px; white-space: nowrap"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7V3M15 7V3"></path><path d="M7 7h10v4a5 5 0 0 1-10 0Z"></path><path d="M12 16v5"></path></svg>github<span style="width: 6px; height: 6px; border-radius: 3px; background: {{th.agent}}"></span></span> <span style="display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 6px; border: 1px solid {{th.border}}; background: {{th.surface}}; color: {{th.fg}}; font-family: 'Geist Mono', monospace; font-size: 12px; white-space: nowrap"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7V3M15 7V3"></path><path d="M7 7h10v4a5 5 0 0 1-10 0Z"></path><path d="M12 16v5"></path></svg>linear<span style="width: 6px; height: 6px; border-radius: 3px; background: {{th.amber}}"></span></span> <span style="display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 6px; border: 1px solid {{th.border}}; background: {{th.surface}}; color: {{th.muted}}; font-family: 'Geist Mono', monospace; font-size: 12px; white-space: nowrap"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7V3M15 7V3"></path><path d="M7 7h10v4a5 5 0 0 1-10 0Z"></path><path d="M12 16v5"></path></svg>truenas<span style="width: 6px; height: 6px; border-radius: 3px; background: {{th.muted}}"></span></span></div>
+<p style="margin: 10px 0 0; font-size: 13px; line-height: 1.5; color: {{th.muted}}">Every row, card and answer says where it came from: a folder, a file, or a connected service. The dot is its health: mint when watched or connected, amber when it needs you to sign in, grey when unreachable.</p>
+</div>
+
+<div>
+<h2 style="margin: 0 0 14px; font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: {{th.muted}}">Status pill</h2>
+<div style="display: flex; gap: 14px; flex-wrap: wrap">
+<div style="display: inline-flex; align-items: center; gap: 12px; padding: 8px 20px 8px 14px; border-radius: 999px; background: {{th.pill}}; border: 1px solid {{th.border}}; box-shadow: {{th.shadow}}">
+<span class="ping" style="width: 12px; height: 12px; border-radius: 6px; background: {{th.agent}}"></span>
+<span style="display: flex; flex-direction: column; line-height: 1.3"><span style="font-size: 14px; font-weight: 600">Your agent</span><span style="font-size: 12px; color: {{th.muted}}">Listening, taking notes</span></span>
+</div>
+<div style="display: inline-flex; align-items: center; gap: 12px; padding: 8px 20px 8px 12px; border-radius: 999px; background: {{th.pill}}; border: 1px solid {{th.border}}; box-shadow: {{th.shadow}}">
+<span style="position: relative; width: 18px; height: 18px; display: flex; align-items: center; justify-content: center"><span class="arc spin" style="position: absolute; inset: 0; border-radius: 9px; background: conic-gradient(from 0deg, transparent 0deg, transparent 200deg, {{th.agent}} 360deg)"></span><span style="width: 8px; height: 8px; border-radius: 4px; background: {{th.agent}}"></span></span>
+<span style="display: flex; flex-direction: column; line-height: 1.3"><span style="font-size: 14px; font-weight: 600">Your agent</span><span style="font-size: 12px; color: {{th.muted}}">Drafting release notes</span></span>
+</div>
+</div>
+</div>
+
+<div>
+<h2 style="margin: 0 0 14px; font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: {{th.muted}}">Chat</h2>
+<div style="display: flex; flex-direction: column; gap: 14px; max-width: 540px">
+<div style="align-self: flex-end; max-width: 80%; padding: 10px 16px; border-radius: 18px 18px 6px 18px; background: {{th.youSoft}}; border: 1px solid {{th.youLine}}; font-size: 15px; line-height: 1.45">Draft this week’s release notes</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px; font-size: 13px"><span style="width: 8px; height: 8px; border-radius: 4px; background: {{th.agent}}; box-shadow: {{th.agentGlow}}"></span><span style="font-weight: 600">Your agent</span><span style="color: {{th.muted}}">· Just now</span></div>
+<div style="max-width: 90%; padding: 12px 16px; border-radius: 6px 18px 18px 18px; background: {{th.surface}}; border: 1px solid {{th.border}}; font-size: 15px; line-height: 1.5">On it. I’m pulling merged PRs from r-x and grouping them by area.</div>
+</div>
+<div style="display: flex; align-items: center; gap: 10px; font-size: 14px; color: {{th.muted}}">
+<span style="position: relative; width: 16px; height: 16px; display: flex; align-items: center; justify-content: center"><span class="arc spin" style="position: absolute; inset: 0; border-radius: 8px; background: conic-gradient(from 0deg, transparent 0deg, transparent 200deg, {{th.agent}} 360deg)"></span><span style="width: 6px; height: 6px; border-radius: 3px; background: {{th.agent}}"></span></span>
+Reading pull requests…
+</div>
+</div>
+</div>
+
+<div>
+<h2 style="margin: 0 0 14px; font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: {{th.muted}}">Notification</h2>
+<div style="max-width: 460px; padding: 16px 20px 18px; border-radius: 20px; background: {{th.pill}}; border: 1px solid {{th.border}}; box-shadow: {{th.shadow}}; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: center; gap: 8px; font-size: 13px"><span style="width: 8px; height: 8px; border-radius: 4px; background: {{th.agent}}; box-shadow: {{th.agentGlow}}"></span><span style="font-weight: 600">Your agent</span><span style="color: {{th.muted}}">· Just now</span></div>
+<div style="font-size: 20px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.3">Changelog draft is ready for review.</div>
+</div>
+</div>
+</section>
+</sc-for>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1240}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      themes: [
+        { name: 'dark', bg: '#08080A', fg: '#EDEDEF', muted: '#8B8B93', surface: '#141418', pill: 'rgba(20,20,24,0.92)', border: '#26262B', agent: '#3EE0A0', agentInk: '#052B1C', agentText: '#3EE0A0', agentRing: 'rgba(62,224,160,0.6)', agentSoft: 'rgba(62,224,160,0.14)', agentGlow: '0 0 12px rgba(62,224,160,0.6)', you: '#8EA2FF', youInk: '#0B0B10', youEdge: '#0B0B10', youSoft: 'rgba(142,162,255,0.14)', youLine: 'rgba(142,162,255,0.28)', amber: '#F5B94A', shadow: '0 16px 40px rgba(0,0,0,0.5)', cursorShadow: 'drop-shadow(0 2px 6px rgba(0,0,0,0.55))' },
+        { name: 'light', bg: '#F7F7F6', fg: '#111113', muted: '#63636B', surface: '#FFFFFF', pill: '#FFFFFF', border: '#E3E3E7', agent: '#1FC488', agentInk: '#03261A', agentText: '#0B7A50', agentRing: 'rgba(16,150,100,0.6)', agentSoft: 'rgba(31,196,136,0.14)', agentGlow: '0 0 10px rgba(31,196,136,0.45)', you: '#3B4FD8', youInk: '#FFFFFF', youEdge: '#FFFFFF', youSoft: 'rgba(59,79,216,0.08)', youLine: 'rgba(59,79,216,0.22)', amber: '#E59B12', shadow: '0 16px 40px rgba(17,17,19,0.10)', cursorShadow: 'drop-shadow(0 2px 5px rgba(17,17,19,0.18))' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

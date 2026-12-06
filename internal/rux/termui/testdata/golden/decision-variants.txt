@@ -1,0 +1,84 @@
+── card · 60 ──
+? Decision · rox-macos manager · 3d
+
+Trust the new signing certificate for auto-update?
+
+   1  Trust it and ship build 412
+   2  Show me the certificate diff
+   0  Not now
+
+opening a PR is safe · nothing merges
+── inline · 60 ──
+? Decision · rox-macos manager · 3d
+Trust the signing certificate?
+ 1  trust   2  diff   0  Not now
+── row · 60 ──
+? Trust the new signing ce…   1  Trust it and ship build 412
+── permission · 60 ──
+╭─ permission ─────────────────────────────────────────────╮
+│ ◆ hl home-lab wants to call a tool                       │
+│                                                          │
+│ proxmox.node.reboot                                      │
+│   node:  pve-2                                           │
+│   delay: 300s                                            │
+│                                                          │
+│ This restarts a machine on your network.                 │
+│                                                          │
+│  1  allow once   2  always allow   0  deny               │
+╰──────────────────────────────────────────────────────────╯
+── tv · 60 ──
+? Decision · rox-macos manager · 3d
+
+Trust the new signing certificate for auto-update?
+
+   1  Trust it and ship build 412
+   2  Show me the certificate diff
+   0  Not now
+
+opening a PR is safe · nothing merges
+── answered row · 60 ──
+? Trust the signing certificate? · Answered: trust.
+── card · 40 ──
+? Decision · rox-macos manager · 3d
+
+Trust the new signing certificate for
+auto-update?
+
+   1  Trust it and ship build 412
+   2  Show me the certificate diff
+   0  Not now
+
+opening a PR is safe · nothing merges
+── inline · 40 ──
+? Decision · rox-macos manager · 3d
+Trust the signing certificate?
+ 1  trust   2  diff   0  Not now
+── row · 40 ──
+? Trust the new signing certif…   1   0
+── permission · 40 ──
+╭─ permission ─────────────────────────╮
+│ ◆ hl home-lab wants to call a tool   │
+│                                      │
+│ proxmox.node.reboot                  │
+│   node:  pve-2                       │
+│   delay: 300s                        │
+│                                      │
+│ This restarts a machine on your      │
+│ network.                             │
+│                                      │
+│  1  allow once   2  always allow     │
+│  0  deny                             │
+╰──────────────────────────────────────╯
+── tv · 40 ──
+? Decision · rox-macos manager · 3d
+
+Trust the new signing certificate for
+auto-update?
+
+   1  Trust it and ship build 412
+   2  Show me the certificate diff
+   0  Not now
+
+opening a PR is safe · nothing merges
+── answered row · 40 ──
+? Trust the signing certificate? · Answ…

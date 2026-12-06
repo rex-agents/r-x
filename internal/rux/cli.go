@@ -384,16 +384,23 @@ func init() {
 	}
 
 	rootCmd = &command{
-		summary: "the authority TUI: the pack's hosts, projects, threads and sub-agents (starts the local authority)",
-		usage:   "rux [--simple]",
-		long:    "--simple shows only the nav (list/tree), the monitor and settings, with no chat.",
+		summary: "the terminal UI: the lead's home and your workspaces (starts the local authority)",
+		usage:   "rux",
+		long:    "Opens on the void, the lead's home; your workspaces are a switch away (rux ws NAME opens one on its own). The same workspaces as the web app, drawn in the terminal. docs/rux/tui-next.md.",
 		subs: []*command{
 			// Talk to agents
-			{name: "--simple", group: groupTalk, synopsis: "rux --simple",
-				summary: "the authority TUI with only the nav, monitor and settings: no chat",
-				usage:   "rux --simple",
-				long:    "The nav (list/tree), the monitor dashboard and settings, without the chat pane.",
-				run:     func([]string) { simpleTUIFn() }},
+			{name: "ws", group: groupTalk, synopsis: "rux ws [NAME | new NAME [DESCRIPTION]]",
+				summary: "named workspaces as terminal apps: list them, open one on its own, make one",
+				usage:   "rux ws\nrux ws NAME [/ROUTE] [--paint]\nrux ws new NAME [DESCRIPTION]",
+				long:    "rux ws lists the workspaces. rux ws NAME opens that workspace full-screen on its own, as an app: no workspace switcher, and the design chat (ctrl+e) changes only it. /ROUTE opens one of its routes (rux ws Messages /t/97/files). rux ws new NAME makes a workspace called NAME: with a DESCRIPTION the composer designs it (rux ws waits and prints its answer); without, a starter to design with ctrl+e. The same as rux tui -w NAME, --list and --new. docs/rux/tui-next.md.",
+				run:     func(a []string) { runWS(a) }, args: true},
+			{name: "tui", hidden: true, group: groupOther, synopsis: "rux tui",
+				summary: "the terminal UI, as bare rux (Rex actions need a command), with its options",
+				usage:   "rux tui [WORKSPACE | -w WORKSPACE] [--file PATH] [--paint]\nrux tui --list\nrux tui --new NAME [DESCRIPTION]",
+				long:    "Renders the same workspaces as the web app with terminal components. WORKSPACE opens only that workspace, as an app of its own; --file runs a workspace document from a file (reloaded when it changes); --list lists the workspaces. ctrl+e opens the design chat: ask the composer to change the workspace; ctrl+z / ctrl+y undo and redo. docs/rux/tui-next.md.",
+				run:     func(a []string) { tuiFn(a) }, args: true},
+			{name: "tui-next", hidden: true, replacement: "rux tui", group: groupOther, help: helpNone,
+				summary: "the terminal UI's old name", run: func(a []string) { tuiFn(a) }, args: true},
 			{name: "agent", group: groupTalk, synopsis: "rux agent [PROJECT|THREAD|THREAD/SUB]", args: true,
 				summary: "chat with the lead, a project's manager, or a thread or sub-agent",
 				usage:   "rux agent [PROJECT|THREAD|THREAD/SUB] [--native [--force]] [--pane]\nrux agent --list [--json]",
@@ -471,7 +478,7 @@ rux project skills [PROJECT] --json           as JSON (GET /api/skills?project=I
 				}},
 
 			// Authority & pack
-			{name: "authority", group: groupPack, synopsis: "rux authority start|stop|status|logs|rename|mascot|tree|caps|push",
+			{name: "authority", group: groupPack, synopsis: "rux authority start|stop|status|logs|tree|caps|push",
 				summary: "the daemon on this machine: web app, threads in rox guests, model proxy",
 				long: `With no command: status. rux serve is a hidden alias of rux authority start --foreground.
 ` + authorityFiles,
@@ -484,17 +491,14 @@ rux project skills [PROJECT] --json           as JSON (GET /api/skills?project=I
 							defineServeFlags(fs, &server{})
 						}},
 					{name: "stop", summary: "stop it", usage: "rux authority stop"},
-					{name: "status", summary: "whether it's running, and where", usage: "rux authority status"},
+					{name: "status", summary: "whether it's running, where, and its name (the host's)", usage: "rux authority status"},
 					{name: "logs", summary: "its log", usage: "rux authority logs [-f|--follow]"},
-					{name: "rename", args: true, summary: "name your authority", usage: "rux authority rename NAME"},
-					{name: "mascot", args: true, summary: "draw a custom mascot from a description (--reset: back to the T-rex)",
-						usage: "rux authority mascot \"WHAT YOUR AGENT LOOKS LIKE\"\nrux authority mascot --reset"},
 					{name: "tree", args: true, summary: "how the WORK tree is drawn (web app and TUI): every branch open, or only the selected one",
 						usage: "rux authority tree                the current setting\nrux authority tree all|focused    set it; open screens redraw now",
-						long:  "Stored on the authority (GET/PUT /api/prefs, ~/.rux/prefs.json). z toggles it in the TUI and the web app."},
+						long:  "Stored on the authority (GET/PUT /api/prefs, ~/.rux/prefs.json). It was the classic TUI's and the old web app's; no screen reads it now."},
 					{name: "view", args: true, summary: "what the list shows (web app and TUI): today and earlier days, or everything for all time",
 						usage: "rux authority view                the current setting\nrux authority view daily|all      set it; open screens redraw now",
-						long:  "Stored on the authority (GET/PUT /api/prefs, ~/.rux/prefs.json). The filter button at the top right of the list (y in the TUI) picks it too."},
+						long:  "Stored on the authority (GET/PUT /api/prefs, ~/.rux/prefs.json). It was the classic TUI's and the old web app's; no screen reads it now."},
 					{name: "skills", args: true, summary: "the default list of skills that projects without their own choice give their guests",
 						usage: "rux authority skills                     the default, and every skill there is\nrux authority skills --all|--choose      all on, or only the chosen\nrux authority skills on|off NAME...      switch skills on or off in the list (choosing)\nrux authority skills --json              as JSON (GET /api/skills)",
 						long:  skillsLong},
@@ -502,7 +506,7 @@ rux project skills [PROJECT] --json           as JSON (GET /api/skills?project=I
 						usage: "rux authority caps [--refresh] [--json]",
 						long:  "--refresh checks again (POST /api/capabilities); --json prints the result as JSON."},
 					{name: "push", aliases: []string{"notifications"}, summary: "the devices that get Web Push notifications: list, test, revoke",
-						long: "Devices turn notifications on in the web app (settings → Notifications). See docs/rux/notifications.md.",
+						long: "A device turns notifications on in the rux app: ask your lead to turn on notifications there, and it shows the setup (this device, every device, a test). See docs/rux/notifications.md.",
 						run:  authorityPush,
 						subs: []*command{
 							{name: "devices", aliases: []string{"ls", "list"}, summary: "the registered devices, their choices and last delivery", usage: "rux authority push devices [--json]"},
@@ -533,7 +537,7 @@ join and status also work without it.`,
 						usage: "rux quorum policy [show]\nrux quorum policy allow MEMBER SECRET...   let MEMBER read SECRET... (run on the vault host)\nrux quorum policy deny MEMBER SECRET..."},
 				}},
 			{name: "theme", group: groupPack, synopsis: "rux theme [presets|use PRESET|set TOKEN=#hex...|reset]",
-				summary: "show or change how every rux screen looks (web app and TUIs); works from a thread too",
+				summary: "show or change how every rux screen looks (the web app and the terminal UI); works from a thread too",
 				usage:   "rux theme [--json]                 the current theme, token by token (--json: GET /api/theme)",
 				long: `The theme colors the web app and the terminal UIs, on every screen at once. It works on the
 authority's host and from inside a thread, so an agent can change it. Tokens:
@@ -573,6 +577,11 @@ The first run installs Chromium, which takes about a minute.`,
 				long: `--ask          it's a question: the user's answer arrives as your next message, so end your turn
 -t, --title T  a title for it`,
 				run: runUI},
+			{name: "workspace", group: groupTools, synopsis: "rux workspace [set FILE|- [--dry-run] | design PROMPT | history | undo | redo | restore N]", args: true,
+				summary: "read or change the user's rux app workspace (the lead changes it)",
+				usage:   "rux workspace                       the current setup (theme and workspaces) as JSON\nrux workspace --catalog             the blocks, theme dials, layout format and UX rules\nrux workspace set FILE|- [-m TEXT] [--dry-run]  change it: {theme?, workspaces?, summary?}; what you leave out stays (--dry-run only checks it)\nrux workspace design PROMPT [-w WORKSPACE] [--no-wait]  ask the app's composer to make the change, as the person would\nrux workspace history               every version (who, when, what)\nrux workspace undo|redo|restore N   move through the history",
+				long:    `-m, --label T  what you changed, in a few words; the user sees it in the app's timeline and can undo it`,
+				run:     runWorkspace},
 			{name: "review", group: groupTools, synopsis: "rux review --port N | -- CMD", args: true, help: helpFirst,
 				summary: "let people use your dev server and leave notes; the developer sends you the ones that matter",
 				usage:   "rux review [--port N | --url URL] [--path /P] [--title T] [-- CMD...]\nrux review --sim [DEVICE] [--title T]\nrux review again [ID]\nrux review ls\nrux review stop [ID]",
@@ -644,17 +653,6 @@ The first run installs Chromium, which takes about a minute.`,
 			internal("codex-bridge", "Codex's bridge to a thread", func(a []string) { runCodexBridge(a) }),
 			internal("headless", "an agent without a UI, in stream-json", func(a []string) { runHeadless(a) }),
 			internal("__attach", "a thread's native harness on its handed-off session (rux agent --native)", func(a []string) { runAttach(a) }),
-			{name: "tui", hidden: true, group: groupOther, summary: "the authority TUI, as bare rux (Rex actions need a command)",
-				usage: "rux tui [--simple]", flags: func(fs *flag.FlagSet) {
-					fs.Bool("simple", false, "the nav, monitor and settings, with no chat (rux --simple)")
-				},
-				run: func(args []string) {
-					if slices.Contains(args, "--simple") || slices.Contains(args, "-simple") {
-						simpleTUIFn()
-					} else {
-						tuiFn()
-					}
-				}},
 			internal("__ios-sim", "the ios-sim action's run, on the Mac (docs/rux/actions.md)", func(a []string) { runIOSSim(a) }),
 			internal("statusline", "Claude Code's status line", func(a []string) { runStatusLine(a) }),
 		},
@@ -673,8 +671,9 @@ The first run installs Chromium, which takes about a minute.`,
 
 const authorityFiles = `Files, in the data directory (default ~/.rux, or $RUX_HOME):
   authority.pid, authority.url, authority.sock (the HTTP API on a unix socket),
-  authority.log (its output in the background), authority.json (its name and vault),
-  skills.json (the default skills list; rux authority skills).`
+  authority.log (its output in the background), authority.json (its vault and other settings),
+  skills.json (the default skills list; rux authority skills).
+The authority is named after this machine: renaming the machine renames it.`
 
 const projectLong = `PROJECT is a project id or name (rux project ls); the default is this checkout's, from its
 origin remote. TYPE is one of: macos, linux (Tart VMs; macos covers macos:xcode), macos:xcode (a

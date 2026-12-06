@@ -5,7 +5,7 @@ sidebar:
 
 # Pull request cards
 
-A GitHub pull request link in a conversation (`https://github.com/OWNER/REPO/pull/N`, or any page of it such as `/files`) is drawn as a card, in the web app and in the TUI (the authority TUI and `rux agent`):
+A GitHub pull request link in a conversation (`https://github.com/OWNER/REPO/pull/N`, or any page of it such as `/files`) is drawn as a card, in the web app and in the terminal (the terminal UI and `rux agent`):
 
 - the repo and `#number`, and the state: **open** (green), **draft** (grey), **merged** (violet) or **closed** (red);
 - the title, the author, `base ← head`, `+additions −deletions` and the files changed;
@@ -27,11 +27,9 @@ The authority asks GitHub's GraphQL API, one request per PR (state, branches, si
 - **Rate limit**: when GitHub says fewer than 100 GraphQL points are left (or a secondary limit's `Retry-After`), the authority stops asking until the reset: cards keep what they showed, and new ones are plain with "GitHub's rate limit is used up until HH:MM".
 - **Without access**: with no credential (`rix auth github`), `rux serve --github=false`, a PR the credential can't see (private, deleted, SSO), or GitHub unreachable, the card is plain: `repo #number`, why, and the link. A card that had data keeps it when a later fetch fails.
 
-A [friend](sharing.md) watching a shared thread gets cards only for PRs that thread links, or of the thread's own repo; anything else is plain, so a friend can't read the owner's other private repos through the authority.
-
 ## API
 
-`GET /api/github/pr?repo=OWNER/REPO&number=N` (or `url=https://github.com/OWNER/REPO/pull/N`; `refresh=1`; for a friend, `thread=ID`) returns a `PullRequest` (`internal/rux/authapi/pr.go`):
+`GET /api/github/pr?repo=OWNER/REPO&number=N` (or `url=https://github.com/OWNER/REPO/pull/N`; `refresh=1`) returns a `PullRequest` (`internal/rux/authapi/pr.go`):
 
 ```json
 {"repo": "rex-agents/r-x", "number": 38, "url": "https://github.com/rex-agents/r-x/pull/38",

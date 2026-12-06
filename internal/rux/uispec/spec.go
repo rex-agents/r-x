@@ -341,6 +341,9 @@ var prRepo = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$`)
 // checkProps checks the props of the components whose props must make sense together: a
 // PullRequest needs url, or repo and number. Expressions ($state…) pass: they're read later.
 func checkProps(typ string, el json.RawMessage) error {
+	if typ == "Reviews" {
+		return checkReviews(el)
+	}
 	if typ != "PullRequest" {
 		return nil
 	}

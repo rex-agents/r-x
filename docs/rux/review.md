@@ -114,22 +114,37 @@ The overlay lives in a closed shadow root. It's styled with a constructed styles
 
 ## For you: the queue
 
-The **Review** section in thread details shows how many notes are waiting. The transcript shows each review
-and note as it arrives. A new note also sends a **needs input** [notification](notifications.md), which opens
-the queue directly (`#/t/ID/review`).
+The queue is a **Reviews** card in the thread's conversation, in the web app and in the lead's chat. rux posts it
+there itself:
+- when a review starts, so its link, **Share…** and **Stop** are at hand at once;
+- when a note arrives and no other note of that review was waiting, so the queue shows up where the conversation
+  is now. Later notes join that card, which stays live, instead of adding a card per note.
 
-In the queue:
-- **Pick** notes and press **send N to the agent**. They go as one numbered message, with what you wrote in the
+The authority posts it rather than the agent because the agent isn't running when notes arrive: it ends its turn
+after `rux review` and must not poll. The agent can show it again with `rux ui` (`{"type": "Reviews"}`, its own
+thread only), and the lead and managers can show any thread's (`{"type": "Reviews", "props": {"thread": "ID"}}`),
+for example when you ask the lead what's waiting. `"review": "rv-…"` narrows a card to one review.
+
+A new note also sends a **needs input** [notification](notifications.md). It should open the thread's
+conversation, where the latest Reviews card is; the classic app's `#/t/ID/review` route goes away with it.
+
+In the card:
+- **Pick** notes and press **Send N to the agent**. They go as one numbered message, with what you wrote in the
   box first. Page data (address, element, HTML) is quoted between markers, and each comment is labelled as a
   request from a reviewer, so the agent weighs it instead of obeying it.
-- **Dismiss** or **done** the others. **Reopen** brings one back.
-- **Share…** makes a reviewer link for someone outside your tailnet (below).
-- **Stop** ends the review.
+- **Dismiss** or **Done** the others. **Show handled** lists them; **Reopen** brings one back.
+- **Share…** makes a reviewer link for someone outside your tailnet (below); **×** on a link turns it off.
+- **Stop** ends the review, after a second press.
 
-Nothing a reviewer does reaches the agent without you.
+Nothing a reviewer does reaches the agent without you. Every action is your own call to the app's API, never an
+answer to the agent, and the card only shows to the authority's owner: friends watching the thread see that
+there's a queue, not its notes.
 
-Each note card shows its screenshot (tap it for full size) and, from React apps, its components and source.
-Notes are grouped by round, newest first.
+Each note shows its screenshot (tap it for full size) and, from React apps, its components and source.
+Notes are grouped by round, newest first. The card refreshes every few seconds while it's on screen.
+
+In the terminal (`rux`, `rux tui-next`) the card is a short summary that says to open the conversation in the web
+app: the screenshots and the picking are the web app's.
 
 ## Screenshots
 
@@ -145,9 +160,8 @@ the message as an image, up to 10 per message, and the text names it ("Screensho
 message").
 
 **Who can see it.** Only you, until you send the note. Screenshots are made with the reviewer's cookies, so
-they can show what's behind their login. They're kept apart from the thread's shared files, and
-[friends watching the thread](sharing.md) can't open them. Sending a note puts a copy of its screenshot in
-the conversation, where friends can see it.
+they can show what's behind their login. They're kept apart from the thread's shared files. Sending a note puts a copy of its screenshot in
+the conversation.
 
 **Where it renders.** On the authority, with headless Chromium or Chrome (`--review-browser`, default: the
 first one found). The authority hosts every review and already reaches each app through its tunnel, so one
@@ -327,6 +341,7 @@ with the thread. The thread's transcript records these events:
 - `rux_review_shot`: a note's screenshot is ready (without its address), or why there isn't one;
 - `rux_review_status`;
 - `rux_review_link`: made or turned off.
+- `rux_ui` with a `Reviews` element: the queue's card (above), when a review starts and when its first note waits.
 
 Link events never include tokens.
 

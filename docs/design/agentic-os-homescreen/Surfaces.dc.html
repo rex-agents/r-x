@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Surfaces, not panels</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#8EA2FF}a:hover{color:#B8C4FF}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1180px; box-sizing: border-box; padding: 56px 64px; background: #08080A; color: #EDEDEF; font-family: 'Geist', system-ui, sans-serif; display: flex; flex-direction: column; gap: 36px">
+<header style="display: flex; flex-direction: column; gap: 10px">
+<p style="margin: 0; font-family: 'Geist Mono', monospace; font-size: 13px; color: #3EE0A0">workspace document · v2 idea</p>
+<h1 style="margin: 0; font-size: 44px; font-weight: 600; letter-spacing: -0.02em">Surfaces, not panels</h1>
+<p style="margin: 0; max-width: 940px; font-size: 17px; line-height: 1.5; color: #A1A1A9">A workspace is a set of routes, and each route is a stack of layers rather than a grid of tiles. Panels are one optional layer. Dialogs and popovers belong to the workspace that designs them; only the lead is global. Everything placed is still a catalog block.</p>
+</header>
+
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; flex: 1">
+<section aria-label="The four layers" style="position: relative; min-height: 690px">
+<sc-for list="{{layers}}" as="l" hint-placeholder-count="4">
+<div style="position: absolute; left: {{l.x}}px; top: {{l.y}}px; width: 470px; height: 124px; box-sizing: border-box; border-radius: 18px; background: {{l.bg}}; border: 1px solid {{l.line}}; box-shadow: 0 24px 50px rgba(0,0,0,0.45); padding: 14px 18px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: baseline; gap: 10px">
+<span style="font-family: 'Geist Mono', monospace; font-size: 12px; color: {{l.tag}}">{{l.n}}</span>
+<span style="font-size: 20px; font-weight: 600">{{l.name}}</span>
+<span style="margin-left: auto; font-size: 12px; color: #8B8B93">{{l.opt}}</span>
+</div>
+<p style="margin: 0; font-size: 14px; line-height: 1.5; color: #B5B5BC">{{l.what}}</p>
+<p style="margin: 0; font-family: 'Geist Mono', monospace; font-size: 12px; color: #8B8B93">{{l.eg}}</p>
+</div>
+</sc-for>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 18px">
+<div style="border-radius: 16px; background: #0D0D10; border: 1px solid #222228; padding: 16px 0; font-family: 'Geist Mono', monospace; font-size: 13px; line-height: 21px">
+<sc-for list="{{spec}}" as="s" hint-placeholder-count="20">
+<div style="display: flex; min-height: 21px"><span style="flex-shrink: 0; width: 38px; padding-right: 14px; text-align: right; color: #45454C">{{s.n}}</span><span style="white-space: pre; color: {{s.c}}">{{s.t}}</span></div>
+</sc-for>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<sc-for list="{{rules}}" as="r" hint-placeholder-count="6">
+<div style="padding: 12px 14px; border-radius: 12px; background: #0F0F12; border: 1px solid #222228; display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 14px; font-weight: 600">{{r.title}}</span>
+<span style="font-size: 13px; line-height: 1.45; color: #A1A1A9">{{r.body}}</span>
+</div>
+</sc-for>
+</div>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1180}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const layers = [
+      { n: '1', name: 'Backdrop', opt: 'optional', what: 'Full-bleed art behind everything: the void’s orbits, a grid, a shader. Never interactive.', eg: 'void · orbits · cinema glow', bg: 'radial-gradient(circle at 80% 30%, rgba(62,224,160,0.14), #0E0E11 60%)', line: '#26262B', tag: '#3EE0A0' },
+      { n: '2', name: 'Scene', opt: 'per route', what: 'Blocks placed by anchor and intent. Each route can swap the scene and keep the rest.', eg: 'anchor · inset · width · flow', bg: '#121216', line: '#2C2C33', tag: '#8EA2FF' },
+      { n: '3', name: 'Panels', opt: 'optional', what: 'Dockable tiles for dense work, like an IDE. A layer, not the frame.', eg: 'split · tabs · float · pop out', bg: '#16161B', line: '#2C2C33', tag: '#C9A3FF' },
+      { n: '4', name: 'Workspace overlays', opt: 'owned locally', what: 'Dialogs, sheets, popovers, drawers and toasts this workspace or route designs itself. A route can open as one.', eg: 'dialog · sheet · popover · drawer · toast', bg: 'rgba(24,24,30,0.96)', line: '#33333A', tag: '#7FC8F8' },
+      { n: '5', name: 'System', opt: 'global', what: 'Only the lead: the hot corner, ⌘K, and decisions arriving from other workspaces.', eg: 'hot corner · ⌘K · cross-workspace decisions', bg: 'rgba(28,28,34,0.98)', line: 'rgba(245,185,74,0.35)', tag: '#F5B94A' }
+    ].map((l, i) => ({ ...l, x: 16 + i * 34, y: 10 + i * 134 }));
+    const src = [
+      '{',
+      '  "name": "Messages",',
+      '  "theme": "daylight",',
+      '  "routes": {',
+      '    "/":          { "scene": ["ThreadList", "Empty"] },',
+      '    "/t/:thread": { "scene": ["ThreadList", "Chat"],',
+      '                    "overlays": { "rename": "Dialog",',
+      '                                  "branch": "Popover" } },',
+      '    "/t/:thread/files": { "panels": ["Files", "Editor"] },',
+      '    "/new":       { "over": "/", "present": "sheet" }',
+      '  },',
+      '  "overlays": {',
+      '    "filters": { "kind": "Drawer", "anchor": "end" }',
+      '  },',
+      '  "adapt": {',
+      '    "phone":    { "routes": "stack" },',
+      '    "terminal": { "overlays": "boxes" }',
+      '  }',
+      '}'
+    ];
+    const color = (t) => {
+      if (/"(routes|overlays|adapt)"/.test(t)) return '#C9A3FF';
+      if (/"\/[^"]*"/.test(t)) return '#F2C97D';
+      if (/"(scene|panels|present|over|kind|anchor|name|theme)"/.test(t)) return '#8EA2FF';
+      return '#D6D6DB';
+    };
+    const spec = src.map((t, i) => ({ n: i + 1, t, c: color(t) }));
+    const rules = [
+      { title: 'Routes are addresses', body: '/t/97/files opens the same view on web, TV and terminal: rux ws Messages /t/97/files.' },
+      { title: 'Children inherit', body: 'A route keeps its parent’s backdrop, theme and overlays, and swaps only what it names.' },
+      { title: 'Present as page, sheet or dialog', body: 'Any route can open over its parent, so a modal can still be linked to and shared.' },
+      { title: 'Overlays are local', body: 'Dialogs, popovers and drawers belong to a workspace or a route. Only the lead is global.' },
+      { title: 'Anchors, not coordinates', body: 'top, bottom, start, end, center and safe insets. Sizes by intent: fit, wide, full.' },
+      { title: 'Each device adapts', body: 'Phones stack routes and turn overlays into sheets. The terminal draws overlays as centered boxes.' }
+    ];
+    return { layers, spec, rules };
+  }
+}
+</script>
+</body>
+</html>

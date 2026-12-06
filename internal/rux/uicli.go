@@ -49,7 +49,9 @@ SPEC
 ` + uispec.CatalogText() + `
 
 Use real data, keep it compact (the user is often on a phone), and prefer a Table, Chart or Diff over
-pasting the same thing as text. Put large data (diffs, logs) in files: rux diff does this for diffs.`
+pasting the same thing as text. Put large data (diffs, logs) in files: rux diff does this for diffs.
+Settings components are live: the app fills them in on the user's device, so send them with no data,
+e.g. {"root":"n","elements":{"n":{"type":"Notifications"}}} to set up push notifications.`
 
 func uiEndpoint() (string, string, error) {
 	u, tok := os.Getenv("RUX_UI_URL"), os.Getenv("RUX_CRED_TOKEN")

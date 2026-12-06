@@ -1,0 +1,40 @@
+╭─ Team ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│   1 MS Messages   2 TM Team   3 CD Co… │  ● lead  ◆ rx › ● tui-next › ◦ impl-claude                                                                          │
+│                                        │ ● SplitView component                                                                                           2m  │
+│  Team                                  │   r-x · feat/splitview · $0.31 · Testing 66pt rows.                                                                 │
+│  / Search                              │ ◆ rox-macos manager                                                                                            30m  │
+│                                        │   rox-macos                                                                                                         │
+│  ◉ Lead  ◆ rx r-x  ◆ rm rox-macos  ◆ … │ ● tui-next                                                                                                     50m  │
+│                                        │   r-x · task · 2 sub-agents · racing                                                                                │
+│   ◉ Lead                  all context  │   ◦ impl-claude                                                                                                51m  │
+│                                        │     sub-agent · guest vm-4                                                                                          │
+│  PROJECTS                              │   ◦ impl-codex                                                                                                 52m  │
+│   ◆ rx r-x                             │     sub-agent · guest vm-5                                                                                          │
+│   ◆ rm rox-macos                       │ ✕ Rebuild the docs site                                                                                         1h  │
+│   ◆ cc chrisdmacrae.com                │   chrisdmacrae.com · guest vm-7                                                                                     │
+│                                        │                                                                                                                     │
+│  THREADS                               │                                                                                                                     │
+│  ● SplitView component  r-x            │                                                                                                                     │
+│  ◆ rox-macos manager  rox-macos        │                                                                                                                     │
+│  ● tui-next  r-x                       │                                                                                                                     │
+│  ✕ Rebuild the docs site  chrisdmacra… │                                                                                                                     │
+│                                        │                                                                                                                     │
+│                                        │                                                                                                                     │
+│                                        │                                                                                                                     │
+│                                        │                                                                                                                     │
+│                                        │                                                                                                                     │
+│                                        │                                                                                                                     │
+│                                        │                                                                                                                     │
+│                                        │                                                                                                                     │
+│                                        │                                                                                                                     │
+│                                        │                                                                                                                     │
+│                                        │                                                                                                                     │
+│                                        │                                                                                                                     │
+│                                        │                                                                                                                     │
+│                                        │                                                                                                                     │
+│                                        │                                                                                                                     │
+│                                        │                                                                                                                     │
+│                                        │                                                                                                                     │
+│                                        │                                                                                                                     │
+│                                        │                                                                                                                     │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

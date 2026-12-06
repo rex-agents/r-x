@@ -1,0 +1,40 @@
+  rux  next                                                     ·    ·   · ·  ·     · · ·    ·                                                         ◉ jarvis
+                                                        ·   · ·                                  · ·  ·   ·
+                                               ·  ··                                                          · · ·
+                                       ··  ·                                                                           · ·
+                                    ·                                                                                      ·  ·
+                              · ·         ╭──────────────────────────────────────────────────────────────────────────╮           ·
+                          ·  ·            │ ›    Ask your lead, or jump anywhere…                                    │             ··
+                       ·                  │                                                                          │                 ·
+                     ··                   │ NEEDS YOU                                                                │                   ··
+                   ·                      │  ? Decision: Trust the new signing certificate?  jarvis                  │                      ·
+               ● splitview com…           │  ✕ Rebuild docs site                          docs · failed              │                        ·
+                ··                        │                                                                          │ ·                       ··
+                                        · │ GO TO                                                                    │  ··                       ·
+              ·                       ·   │  ◎ The void                                   home · just you and your … │                            ·
+             ·                    ╭───────│  TD Today                                      Today · alt+1             │───────╮                    ··
+             ·                    │ ›   As│  LD Lead                                       Fleet · Lead · alt+2      │ctrl+k │                     ·
+             ·                    ╰───────│  PR Projects                                   Chat · Projects · Thread… │───────╯                     ·
+             ·                       ·    │  TR Tree                                       Chat · Agents · alt+4     │     ·                       ·
+             ·                       ·    │  MN Monitor                                    Activity · Host · Load ·… │    ··                       ·
+              ·                       ·   │  ST Settings                                   Versions · Theme · alt+6  │                            ·
+              ··                        · │                                                                          │  ··                       ·
+                 ·                       ·│ 9 of 9 · ⏎ open  ⌃⏎ ask lead  ↑↓ move  esc                               │ ·                       ··
+                  ·                       ╰──────────────────────────────────────────────────────────────────────────╯
+                   ··                         · ·              6  Update the docs for the last PR                · ·                        ··
+                       ·                          ·             7  Turn today’s notes into tasks             ·  ·                        · ·
+                        ··                            · ·       8  Add a folder as a new project       · ·                            ·
+                            ·                            ·   ·         9  Connect an MC…         ·   ·                             · ·
+                               · ·                               ·  · ·   ·    ··  ·    ·  · ·                                  ·
+                                   ·                                                                                        ··
+                                      ·  · ·                                                                         ·   ·
+                                              ·   ·                                                          ·   · ·
+                                                     · ·   ·   ·                                     · · ·
+                                                                 ·  ·    ·   ··   ·    ·  · ·   ·
+
+
+
+
+  ? 1 decision · lead · ctrl+k
+  ✕ Rebuild docs site failed
+ ⏎ ask   ↑↓ pick   1–9 run a suggestion   @ open a workspace   ctrl+k palette   alt+1–9 workspaces   ctrl+e design   q quit

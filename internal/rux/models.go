@@ -220,6 +220,10 @@ func (s *server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.mu.Lock()
+	pid := t.meta.Project
+	t.mu.Unlock()
+	ps := s.projectSettingsOf(pid) // before the thread's lock (projectSettings)
+	t.mu.Lock()
 	defer t.mu.Unlock()
 	var model, effort string
 	var err error
@@ -251,17 +255,33 @@ func (s *server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	t.appendLocked("rux", 0, ruxEv("rux_settings", "model", model, "effort", effort))
 	if t.send != nil {
 		select {
-		case t.send <- s.settingsMsg(&t.meta):
+		case t.send <- s.settingsMsg(&t.meta, ps):
 		default:
 		}
 	}
 	writeJSONResp(w, 200, map[string]bool{"ok": true})
 }
 
-// settingsMsg is what the runner needs to start claude the way the thread and
-// its project say. Safe to call with the thread's lock held.
-func (s *server) settingsMsg(m *threadMeta) wireMsg {
-	info := map[string]string{"model": s.threadModel(m), "effort": m.Effort, "notes": s.projectNotes(m.Project), "project": s.projectName(m.Project), "authority": s.personaName()}
+// projectSettings is the project's part of settingsMsg. It takes s.mu, so get it before taking a
+// thread's lock: s.mu comes first everywhere (summaryOf holds it while locking each thread), and
+// taking it under a thread's lock deadlocked the whole server when a runner reconnected while
+// the thread list was being read.
+type projectSettings struct{ name, notes string }
+
+func (s *server) projectSettingsOf(id string) projectSettings {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p := s.projects[id]; p != nil {
+		return projectSettings{p.Name, p.Notes}
+	}
+	return projectSettings{}
+}
+
+// settingsMsg is what the runner needs to start claude the way the thread and its project say.
+// Safe to call with the thread's lock held: it takes no lock of the server's (ps comes from
+// projectSettingsOf, called before the thread's lock).
+func (s *server) settingsMsg(m *threadMeta, ps projectSettings) wireMsg {
+	info := map[string]string{"model": s.threadModel(m), "effort": m.Effort, "notes": ps.notes, "project": ps.name, "authority": s.authName()}
 	if m.Engine == "harness" {
 		// The guest has no harness.json: the authority says what API the provider speaks.
 		if name, _, err := splitModel(m.Model); err == nil {

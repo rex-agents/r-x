@@ -211,7 +211,7 @@ func TestPushSubscriptionAPI(t *testing.T) {
 		t.Fatalf("test: %d %+v", c, res)
 	}
 	got := ps.wait(t)
-	if got.device != "phone" || got.note.Kind != authapi.PushTest || got.note.URL != "#/settings" {
+	if got.device != "phone" || got.note.Kind != authapi.PushTest || got.note.URL != pushLeadURL {
 		t.Fatalf("test push = %+v", got)
 	}
 
@@ -280,20 +280,20 @@ func TestPushTriggers(t *testing.T) {
 		url      string
 		bodyPart string
 	}{
-		{"a question card", worker, ev("rux_ui", "ui", "u1", "title", "Which database?", "ask", true), "", authapi.PushInput, false, "#/t/W", "Which database?"},
+		{"a question card", worker, ev("rux_ui", "ui", "u1", "title", "Which database?", "ask", true), "", authapi.PushInput, false, "/next/?thread=W", "Which database?"},
 		{"a card that isn't a question", worker, ev("rux_ui", "ui", "u1", "title", "chart", "ask", false), "", "", false, "", ""},
-		{"an action to approve", mine, ev("rux_ui", "ui", "u2", "title", "action", "ask", true), "", authapi.PushInput, true, "#/t/T", "approval"},
-		{"the lead finishes", lead, result("Pushed the branch."), "", authapi.PushFinished, true, "#/lead", "Pushed the branch."},
-		{"the lead asks at the end of its turn", lead, result("Shall I merge it?"), "", authapi.PushInput, true, "#/lead", "merge"},
-		{"a manager finishes", mgr, result("All three workers are done."), "", authapi.PushFinished, true, "#/p/p1", "workers"},
-		{"a thread the user started", mine, result("Fixed."), "", authapi.PushFinished, true, "#/t/T", "Fixed"},
-		{"a worker finishes: noted, not direct", worker, result("Done, should I go on?"), "", authapi.PushFinished, false, "#/t/W", "Done"},
+		{"an action to approve", mine, ev("rux_ui", "ui", "u2", "title", "action", "ask", true), "", authapi.PushInput, true, "/next/?thread=T", "approval"},
+		{"the lead finishes", lead, result("Pushed the branch."), "", authapi.PushFinished, true, "/next/?lead=1", "Pushed the branch."},
+		{"the lead asks at the end of its turn", lead, result("Shall I merge it?"), "", authapi.PushInput, true, "/next/?lead=1", "merge"},
+		{"a manager finishes", mgr, result("All three workers are done."), "", authapi.PushFinished, true, "/next/?thread=M", "workers"},
+		{"a thread the user started", mine, result("Fixed."), "", authapi.PushFinished, true, "/next/?thread=T", "Fixed"},
+		{"a worker finishes: noted, not direct", worker, result("Done, should I go on?"), "", authapi.PushFinished, false, "/next/?thread=W", "Done"},
 		{"a worker's error result goes to its manager", worker, json.RawMessage(`{"type":"result","subtype":"error_max_turns","is_error":true}`), "", "", false, "", ""},
-		{"a direct agent's error result", mine, json.RawMessage(`{"type":"result","subtype":"error_during_execution","is_error":true}`), "", authapi.PushError, true, "#/t/T", "error_during_execution"},
-		{"a worker's guest fails", worker, ev("rux_status", "status", "failed"), "rox up failed: exit status 2", authapi.PushError, false, "#/t/W", "rox up failed"},
-		{"a lost guest", mine, ev("rux_status", "status", "lost"), "", authapi.PushError, true, "#/t/T", "gone"},
+		{"a direct agent's error result", mine, json.RawMessage(`{"type":"result","subtype":"error_during_execution","is_error":true}`), "", authapi.PushError, true, "/next/?thread=T", "error_during_execution"},
+		{"a worker's guest fails", worker, ev("rux_status", "status", "failed"), "rox up failed: exit status 2", authapi.PushError, false, "/next/?thread=W", "rox up failed"},
+		{"a lost guest", mine, ev("rux_status", "status", "lost"), "", authapi.PushError, true, "/next/?thread=T", "gone"},
 		{"running isn't news", mine, ev("rux_status", "status", "running"), "", "", false, "", ""},
-		{"the agent crashes", mgr, ev("rux_exit", "code", 1, "error", "signal: killed"), "", authapi.PushError, true, "#/p/p1", "code 1"},
+		{"the agent crashes", mgr, ev("rux_exit", "code", 1, "error", "signal: killed"), "", authapi.PushError, true, "/next/?thread=M", "code 1"},
 		{"a clean exit", mgr, ev("rux_exit", "code", 0), "", "", false, "", ""},
 		{"an earlier day's lead is quiet", past, result("ok"), "", "", false, "", ""},
 		{"assistant text", lead, json.RawMessage(`{"type":"assistant","message":{"content":[{"type":"text","text":"hi?"}]}}`), "", "", false, "", ""},
@@ -334,10 +334,10 @@ func TestPushWanted(t *testing.T) {
 	all := &pushDevice{Prefs: authapi.DefaultPushPrefs()}
 	p1 := &pushDevice{Prefs: authapi.PushPrefs{Input: true, Finished: true, Errors: true, Projects: []string{"p1"}}}
 	quiet := &pushDevice{Prefs: authapi.PushPrefs{Input: true}}
-	fin := authapi.PushNote{Kind: authapi.PushFinished, URL: "#/t/T", Project: "p2", Direct: true}
-	wfin := authapi.PushNote{Kind: authapi.PushFinished, URL: "#/t/W", Project: "p1"}
-	in := authapi.PushNote{Kind: authapi.PushInput, URL: "#/t/W", Project: "p1"}
-	leadFin := authapi.PushNote{Kind: authapi.PushFinished, URL: "#/lead", Direct: true}
+	fin := authapi.PushNote{Kind: authapi.PushFinished, URL: "/next/?thread=T", Project: "p2", Direct: true}
+	wfin := authapi.PushNote{Kind: authapi.PushFinished, URL: "/next/?thread=W", Project: "p1"}
+	in := authapi.PushNote{Kind: authapi.PushInput, URL: "/next/?thread=W", Project: "p1"}
+	leadFin := authapi.PushNote{Kind: authapi.PushFinished, URL: pushLeadURL, Direct: true}
 	for _, c := range []struct {
 		name   string
 		d      *pushDevice
@@ -354,6 +354,7 @@ func TestPushWanted(t *testing.T) {
 		{"input is on", quiet, in, false, false, true},
 		{"another project", p1, fin, false, false, false},
 		{"the lead is in every project", p1, leadFin, false, false, true},
+		{"the lead by an older member's route", p1, authapi.PushNote{Kind: authapi.PushFinished, URL: "#/lead", Direct: true}, false, false, true},
 		{"the user is looking at it", all, fin, false, true, false},
 		{"the user is looking at it: input waits too", all, in, false, true, false},
 	} {
@@ -364,16 +365,17 @@ func TestPushWanted(t *testing.T) {
 }
 
 func TestPushSeen(t *testing.T) {
-	task := authapi.PushNote{Kind: authapi.PushFinished, URL: "#/t/T", Project: "p1", Thread: "T"}
-	worker := authapi.PushNote{Kind: authapi.PushInput, URL: "#/t/W", Project: "p1", Thread: "W"}
-	manager := authapi.PushNote{Kind: authapi.PushFinished, URL: "#/p/p1", Project: "p1", Thread: "M"}
-	decision := authapi.PushNote{Kind: authapi.PushInput, URL: "#/t/T/results", Project: "p1", Thread: "T"}
-	lead := authapi.PushNote{Kind: authapi.PushInput, URL: "#/lead", Thread: "L"}
-	scratch := authapi.PushNote{Kind: authapi.PushFinished, URL: "#/t/S", Thread: "S"}
+	task := authapi.PushNote{Kind: authapi.PushFinished, URL: "/next/?thread=T", Project: "p1", Thread: "T"}
+	worker := authapi.PushNote{Kind: authapi.PushInput, URL: "/next/?thread=W", Project: "p1", Thread: "W"}
+	manager := authapi.PushNote{Kind: authapi.PushFinished, URL: "/next/?thread=M", Project: "p1", Thread: "M"}
+	decision := authapi.PushNote{Kind: authapi.PushInput, URL: "#/t/T/results", Project: "p1", Thread: "T"} // an older member's
+	lead := authapi.PushNote{Kind: authapi.PushInput, URL: "/next/?lead=1", Thread: "L"}
+	oldLead := authapi.PushNote{Kind: authapi.PushInput, URL: "#/lead", Thread: "L"}
+	scratch := authapi.PushNote{Kind: authapi.PushFinished, URL: "/next/?thread=S", Thread: "S"}
 	onP1 := pushView{route: "#/p/p1", project: "p1"}
-	onOther := pushView{route: "#/t/X", project: "p1"}
-	onP2 := pushView{route: "#/t/Y", project: "p2"}
-	onLead := pushView{route: "#/t/L", lead: true}
+	onOther := pushView{route: "/next/?thread=X", project: "p1"}
+	onP2 := pushView{route: "/next/?thread=Y", project: "p2"}
+	onLead := pushView{route: "/next/?thread=L", lead: true}
 	for _, c := range []struct {
 		name string
 		v    pushView
@@ -388,12 +390,14 @@ func TestPushSeen(t *testing.T) {
 		{"another project, its manager", onP2, manager, false},
 		{"a project, the lead", onP1, lead, false},
 		{"the lead, the lead", onLead, lead, true},
-		{"the lead by its old route", pushView{route: "#/lead"}, lead, true},
+		{"the lead's chat", pushView{route: "/next/?lead=1", lead: true}, lead, true},
+		{"the lead, an older member's lead note", onLead, oldLead, true},
+		{"the lead by its classic route", pushView{route: "#/lead", lead: true}, lead, true},
 		{"the lead, a project", onLead, task, false},
-		{"a scratch thread on screen", pushView{route: "#/t/S"}, scratch, true},
-		{"another scratch thread", pushView{route: "#/t/S2"}, scratch, false},
-		{"an older page on that very route", pushView{route: "#/t/T"}, task, true},
-		{"an older page on another route", pushView{route: "#/t/X"}, task, false},
+		{"a scratch thread on screen", pushView{route: "/next/?thread=S"}, scratch, true},
+		{"another scratch thread", pushView{route: "/next/?thread=S2"}, scratch, false},
+		{"a page on that very route", pushView{route: "/next/?thread=T"}, task, true},
+		{"a page on another route", pushView{route: "/next/?thread=X"}, task, false},
 	} {
 		if got := pushSeen(c.v, c.n); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
@@ -448,11 +452,11 @@ func TestPushHeldWhileLooking(t *testing.T) {
 		return got
 	}
 	both := []string{"laptop", "phone"}
-	task := authapi.PushNote{Kind: authapi.PushInput, URL: "#/t/T", Project: "p1", Thread: "T", Tag: "rux-T"}
-	worker := authapi.PushNote{Kind: authapi.PushError, URL: "#/t/W", Project: "p1", Thread: "W", Tag: "rux-W"}
-	manager := authapi.PushNote{Kind: authapi.PushFinished, URL: "#/p/p1", Project: "p1", Thread: "M", Tag: "rux-M", Direct: true}
-	other := authapi.PushNote{Kind: authapi.PushInput, URL: "#/t/Q", Project: "p2", Thread: "Q", Tag: "rux-Q"}
-	lead := authapi.PushNote{Kind: authapi.PushInput, URL: "#/lead", Thread: "L", Tag: "rux-L"}
+	task := authapi.PushNote{Kind: authapi.PushInput, URL: "/next/?thread=T", Project: "p1", Thread: "T", Tag: "rux-T"}
+	worker := authapi.PushNote{Kind: authapi.PushError, URL: "/next/?thread=W", Project: "p1", Thread: "W", Tag: "rux-W"}
+	manager := authapi.PushNote{Kind: authapi.PushFinished, URL: "/next/?thread=M", Project: "p1", Thread: "M", Tag: "rux-M", Direct: true}
+	other := authapi.PushNote{Kind: authapi.PushInput, URL: "/next/?thread=Q", Project: "p2", Thread: "Q", Tag: "rux-Q"}
+	lead := authapi.PushNote{Kind: authapi.PushInput, URL: "/next/?lead=1", Thread: "L", Tag: "rux-L"}
 	check := func(what string, n authapi.PushNote, want []string) {
 		t.Helper()
 		if got := deliver(n); !slices.Equal(got, want) {
@@ -465,7 +469,7 @@ func TestPushHeldWhileLooking(t *testing.T) {
 
 	// The laptop shows another thread of p1 (a page that says which project): nothing about p1
 	// reaches either device, while another project's note still does.
-	onU := map[string]any{"view": "tab1", "endpoint": laptop["endpoint"], "route": "#/t/U", "thread": "U", "project": "p1", "visible": true}
+	onU := map[string]any{"view": "tab1", "endpoint": laptop["endpoint"], "route": "/next/?thread=U", "thread": "U", "project": "p1", "visible": true}
 	view(onU)
 	check("same project, another thread: the task", task, nil)
 	check("same project, another thread: a worker", worker, nil)
@@ -475,22 +479,33 @@ func TestPushHeldWhileLooking(t *testing.T) {
 	view(hidden(onU))
 	check("the laptop's tab went to the background", task, both)
 
-	// A page with no push subscription (a desktop browser) counts too, by its tab.
+	// A page with no push subscription (a desktop browser) counts too, by its tab; a classic
+	// app's page, by its route.
 	onP1 := map[string]any{"view": "tab2", "route": "#/p/p1/settings", "visible": true}
 	view(onP1)
 	check("the project page on an unsubscribed browser", task, nil)
 	view(hidden(onP1))
 
-	// An older page sends only a route (and its endpoint): the thread's project comes from the
-	// authority's own record.
+	// A page that sends only a route (and its endpoint): the thread's project comes from the
+	// authority's own record, for /next's address and the classic app's route alike.
+	bare := map[string]any{"view": "tab4", "route": "/next/?thread=U", "visible": true}
+	view(bare)
+	check("a bare /next report on another thread of p1", task, nil)
+	view(hidden(bare))
 	old := map[string]any{"endpoint": phone["endpoint"], "route": "#/t/U", "thread": "U", "visible": true}
 	view(old)
 	check("an older page on another thread of p1", task, nil)
 	view(hidden(old))
 	check("the older page went to the background", task, both)
 
-	// The lead, by its thread route: the lead's notes wait, a project's don't.
-	onLead := map[string]any{"view": "tab3", "route": "#/t/L", "thread": "L", "visible": true}
+	// The lead's chat (or the lead's thread shown as a conversation): the lead's notes wait, a
+	// project's don't.
+	chat := map[string]any{"view": "tab5", "route": "/next/?lead=1", "lead": true, "visible": true}
+	view(chat)
+	check("the lead's chat: the lead", lead, nil)
+	check("the lead's chat: a project", task, both)
+	view(hidden(chat))
+	onLead := map[string]any{"view": "tab3", "route": "/next/?thread=L", "thread": "L", "visible": true}
 	view(onLead)
 	check("looking at the lead: the lead", lead, nil)
 	check("looking at the lead: a project", task, both)
@@ -560,7 +575,7 @@ func TestPushFromThreadEvents(t *testing.T) {
 	emit(json.RawMessage(`{"type":"assistant","message":{"content":[{"type":"text","text":"Pushed fix/login; tests pass."}]}}`))
 	emit(json.RawMessage(`{"type":"result","subtype":"success","is_error":false}`))
 	got := ps.wait(t)
-	if got.note.Title != "fix the login bug finished" || got.note.Body != "Pushed fix/login; tests pass." || got.note.URL != "#/t/T" ||
+	if got.note.Title != "fix the login bug finished" || got.note.Body != "Pushed fix/login; tests pass." || got.note.URL != "/next/?thread=T" ||
 		got.note.ProjectName != "r-x" || got.note.Tag != "rux-T" || got.urgency != "normal" {
 		t.Fatalf("push = %+v", got)
 	}
@@ -572,11 +587,11 @@ func TestPushFromThreadEvents(t *testing.T) {
 	}
 
 	// The phone shows the conversation: nothing.
-	pcall(t, "POST", srv.URL+"/api/push/viewing", map[string]any{"endpoint": phone["endpoint"], "route": "#/t/T", "thread": "T", "visible": true}, nil)
+	pcall(t, "POST", srv.URL+"/api/push/viewing", map[string]any{"endpoint": phone["endpoint"], "route": "/next/?thread=T", "thread": "T", "visible": true}, nil)
 	emit(json.RawMessage(`{"type":"result","subtype":"success","is_error":false,"result":"again"}`))
 	ps.none(t, 400*time.Millisecond)
 	// It went to the background: notify again.
-	pcall(t, "POST", srv.URL+"/api/push/viewing", map[string]any{"endpoint": phone["endpoint"], "route": "#/t/T", "visible": false}, nil)
+	pcall(t, "POST", srv.URL+"/api/push/viewing", map[string]any{"endpoint": phone["endpoint"], "route": "/next/?thread=T", "visible": false}, nil)
 	emit(json.RawMessage(`{"type":"result","subtype":"success","is_error":false,"result":"and again"}`))
 	if got = ps.wait(t); got.note.Body != "and again" {
 		t.Fatalf("push = %+v", got)
@@ -630,7 +645,7 @@ func TestPushPackRouting(t *testing.T) {
 	th.appendLocked("runner", 0, json.RawMessage(`{"type":"result","subtype":"success","is_error":false,"result":"The site is up."}`))
 	th.mu.Unlock()
 	got := ps.wait(t)
-	if got.note.Authority != "b" || got.note.Title != "web manager finished" || got.note.URL != "#/p/pb" || got.note.Body != "The site is up." {
+	if got.note.Authority != "b" || got.note.Title != "web manager finished" || got.note.URL != "/next/?thread=B1" || got.note.Body != "The site is up." {
 		t.Fatalf("push = %+v", got)
 	}
 	ps.none(t, 300*time.Millisecond) // once, from a only: b has no devices
@@ -648,7 +663,7 @@ func TestPushPackRouting(t *testing.T) {
 	}
 	finish()
 	ps.none(t, 400*time.Millisecond) // a worker's turn is its manager's business
-	pcall(t, "POST", a.app.URL+"/api/push/viewing", map[string]any{"route": "#/t/W1", "thread": "W1", "visible": true}, nil)
+	pcall(t, "POST", a.app.URL+"/api/push/viewing", map[string]any{"route": "/next/?thread=W1", "thread": "W1", "visible": true}, nil)
 	finish()
 	if got = ps.wait(t); got.note.Thread != "W1" || got.note.Direct {
 		t.Fatalf("push = %+v", got)
@@ -696,7 +711,7 @@ func TestPushContactSetting(t *testing.T) {
 		t.Fatalf("set: %d %+v", c, info)
 	}
 	cfg := loadAuthorityConfig(s.dataDir)
-	if cfg.PushContact != "mailto:ops@example.com" || cfg.Name != "jarvis" || cfg.Vault != "local" {
+	if cfg.PushContact != "mailto:ops@example.com" || cfg.Vault != "local" {
 		t.Fatalf("authority.json = %+v", cfg)
 	}
 	pcall(t, "POST", srv.URL+"/api/push/test", nil, nil)

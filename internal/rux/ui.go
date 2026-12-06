@@ -14,7 +14,7 @@ import (
 
 // Agents show UI in their thread with `rux ui`: a json-render style spec
 // (https://json-render.dev) whose element types come from the catalog in uispec,
-// rendered by each platform its own way (web/ui.js, transcript/ui.go). A spec sent with
+// rendered by each platform its own way (the web app's web/src/blocks/threadui.tsx, transcript/ui.go). A spec sent with
 // --ask is a question: the user's answer goes back to the agent as a message.
 
 // normalizeSpec checks a spec against the catalog and returns its flat form (uispec.Normalize).
@@ -50,6 +50,9 @@ func (s *server) handleUIPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	spec, err := normalizeSpec(req.Spec)
+	if err == nil {
+		err = checkReviewsUI(t, spec) // review_ui.go
+	}
 	if err != nil {
 		http.Error(w, err.Error(), 400)
 		return

@@ -1,6 +1,6 @@
 // rux runs Claude Code agents in sandboxed Rox guests, driven from a mobile web app.
 //
-//	rux                - the authority TUI: the pack's hosts, projects, threads and sub-agents (starts the local authority)
+//	rux                - the terminal UI: the lead's home and the workspaces (starts the local authority)
 //	rux agent [REF]    - chat with the lead, a project's manager, or a thread or sub-agent
 //	rux claude / codex - Claude Code or Codex on this machine as the lead or a project's manager
 //	rux thread         - list, open, start and archive the authority's threads
@@ -27,7 +27,7 @@ func Main(version string, args []string) int {
 	os.Args = append([]string{"rux"}, args...)
 	switch {
 	case len(args) == 0:
-		tuiFn()
+		tuiFn(nil)
 		return 0
 	case isHelpFlag(args[0]):
 		return rootCmd.helpPath(args[1:])
@@ -54,8 +54,7 @@ func isTTY(w io.Writer) bool {
 
 // The entry points Main dispatches to, as variables so tests can observe the routing.
 var (
-	tuiFn       = runAuthorityTUI
-	simpleTUIFn = runSimpleTUI
+	tuiFn       = runTUI
 	agentChatFn = runAgentChatCmd
 	agentCmdFn  = runAgentCmd
 )

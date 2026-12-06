@@ -251,12 +251,12 @@ func (h *reviewHub) NoteImage(f review.Feedback, png []byte, err error) {
 		h.saveLocked()
 	}
 	h.mu.Unlock()
-	// No URL here: friends watching the thread get its events, and screenshots are the owner's.
+	// No URL here: whoever reads the thread's events gets this, and screenshots are the owner's.
 	t.event(ruxEv("rux_review_shot", "review", f.Review, "note", f.ID, "error", note))
 }
 
 // shotPath is where a note's screenshot is kept. It's not with the thread's shared files
-// (assetsDir), which friends watching the thread and managers can open: a screenshot is made
+// (assetsDir), which managers can open: a screenshot is made
 // with the reviewer's cookies, so it's the owner's alone until they send it (reviewShots).
 func shotPath(t *thread, note string) string {
 	return filepath.Join(t.dir, "review-shots", note+".png")
@@ -275,7 +275,7 @@ func storeShot(t *thread, note string, png []byte) (string, error) {
 }
 
 // handleReviewShot is GET /api/threads/{id}/review-notes/{nid}/shot: a note's screenshot, for
-// the owner. Friends can't reach it (guestApp doesn't have it).
+// the owner.
 func (s *server) handleReviewShot(w http.ResponseWriter, r *http.Request) {
 	t := s.reviewThread(w, r)
 	if t == nil {
@@ -802,7 +802,7 @@ func (h *reviewHub) AddNote(id string, f review.Feedback) (review.Feedback, erro
 		f.ShotNote = shotRendering // sim notes' screenshots need no browser (review.ImageShots)
 	}
 	r.Notes = append(r.Notes, f)
-	thread, title := r.Thread, r.Title
+	thread, title, first := r.Thread, r.Title, firstWaitingLocked(r, f.ID)
 	err := h.saveLocked()
 	h.mu.Unlock()
 	if err != nil {
@@ -812,6 +812,9 @@ func (h *reviewHub) AddNote(id string, f review.Feedback) (review.Feedback, erro
 		t.event(ruxEv("rux_review_note", "review", id, "review_title", title, "note", f.ID, "kind", f.Kind,
 			"reviewer", f.Reviewer.Name, "verified", f.Reviewer.Verified(), "url", f.URL,
 			"text", clipText(cmpOr(f.Reviewer.Name, "A reviewer")+": "+cmpOr(f.Comment, "(a drawing)"), 300)))
+		if first {
+			postQueueUI(t, id) // the queue was empty: show it where the conversation is now
+		}
 	}
 	return f, nil
 }
@@ -1027,6 +1030,9 @@ func (h *reviewHub) startReviewAt(t *thread, placement, guest string, port int, 
 	}
 	t.event(ruxEv("rux_review", "review", v.ID, "state", state, "title", v.Title, "port", port, "url", v.URL, "round", v.Round,
 		"kind", v.Kind, "device_name", v.DevName))
+	if isNew {
+		postQueueUI(t, v.ID) // review_ui.go
+	}
 	return v, nil
 }
 

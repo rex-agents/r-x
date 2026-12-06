@@ -1,0 +1,40 @@
+╭─ ▤ Notes ────────────────────────────────╮╭─ • Note ─────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ ▸ cmd                                    ││ Workspaces as a DSL.md · 22 lines · md                                                                           │
+│ ▸ docs                                   ││   1 ---                                                                                                          │
+│ ▸ internal                               ││   2 project: r-x                                                                                                 │
+│ ▸ notes                                  ││   3 tags: [design, workspaces]                                                                                   │
+│ ▸ packages                               ││   4 agents: [lead: read + write, splitview: read only]                                                           │
+│ ▸ release-notes                          ││   5 ---                                                                                                          │
+│   README.md                              ││   6 # Workspaces as a DSL                                                                                        │
+│   go.mod                                 ││   7                                                                                                              │
+│                                          ││   8 Every workspace is three things: a routing paradigm, a set of [[HIG components]], and a token theme. The age │
+│                                          ││   9                                                                                                              │
+│                                          ││  10 ## Open questions                                                                                            │
+│                                          ││  11                                                                                                              │
+│                                          ││  12 - [x] Pick a status color for “needs you”                                                                    │
+│                                          ││  13 - [ ] Decide how threads hand work back to a project                                                         │
+│                                          ││  14 - [ ] Tablet layout for [[Team]]                                                                             │
+│                                          ││  15                                                                                                              │
+│                                          ││  16 > [!agent] r-x · project agent note                                                                          │
+│                                          ││  17 > The SplitView PR already uses 44pt rows on desktop and 66pt on TV. I linked it from [[Breakpoints]] so thi │
+│                                          ││  18 > `github · PR #97`                                                                                          │
+│                                          ││  19                                                                                                              │
+│                                          ││  20 ## Theming                                                                                                   │
+│                                          ││  21                                                                                                              │
+│                                          ││  22 A theme is only tokens. Swap them and the routing paradigm                                                   │
+│                                          ││                                                                                                                  │
+│                                          ││                                                                                                                  │
+│                                          ││                                                                                                                  │
+│                                          ││                                                                                                                  │
+│                                          ││                                                                                                                  │
+│                                          ││                                                                                                                  │
+│                                          ││                                                                                                                  │
+│                                          ││                                                                                                                  │
+│                                          ││                                                                                                                  │
+│                                          ││                                                                                                                  │
+│                                          ││                                                                                                                  │
+│                                          ││                                                                                                                  │
+│                                          ││                                                                                                                  │
+│                                          ││                                                                                                                  │
+│                                          ││                                                                                                                  │
+╰──────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

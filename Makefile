@@ -5,9 +5,9 @@ LDFLAGS := -X main.version=$(VERSION)
 # Everything install puts in BIN, for uninstall.
 INSTALLED := rox rix rox-rex rux rux-linux-arm64 rux-linux-amd64
 
-.PHONY: install uninstall build test vet rox-simd rox-simd-test
+.PHONY: install uninstall build test vet web dev dev-tui dev-install rox-simd rox-simd-test
 
-install:
+install: web
 	mkdir -p $(BIN)
 	go build -ldflags "$(LDFLAGS)" -o $(BIN)/rox ./cmd/rox
 	go build -ldflags "$(LDFLAGS)" -o $(BIN)/rix ./cmd/rix
@@ -28,10 +28,38 @@ uninstall:
 	fi
 	@echo "A running authority keeps the old build until you run rux authority stop, then start it with its usual flags"
 
-test:
+# The web app (web/), built into internal/rux/web/next, which the Go binary embeds and the Go tests
+# read (guide.json). The build isn't committed: install, test and vet build it first, and so do CI
+# and goreleaser. npm ci runs only when package-lock.json is newer than node_modules.
+web: web/node_modules
+	cd web && npm run build
+
+web/node_modules: web/package-lock.json
+	cd web && npm ci
+	@touch web/node_modules
+
+# A development authority from this checkout, beside the installed release: its own home
+# (~/.rux-dev) and ports (:7800 for the web app), live-reloading (/next/ from Vite's dev server,
+# the Go side rebuilt and restarted by gow on every .go change). Override with
+# make dev DEV_HOME=~/.rux-dev2 DEV_PORT=7900 VITE_PORT=5174; extra authority flags in ARGS. See scripts/dev.sh.
+dev:
+	RUX_HOME="$(DEV_HOME)" DEV_PORT="$(DEV_PORT)" VITE_PORT="$(VITE_PORT)" ./scripts/dev.sh $(ARGS)
+
+# rux (the terminal UI) from this checkout against make dev's authority (run make dev first, in
+# another terminal); ARGS go to rux tui, e.g. make dev-tui ARGS=Code. DEV_HOME as for make dev.
+dev-tui:
+	RUX_HOME="$(DEV_HOME)" ./scripts/dev-tui.sh $(ARGS)
+
+# What make dev needs: gow (the Go file watcher) and the web app's packages.
+dev-install:
+	go install github.com/mitranim/gow@latest
+	cd web && npm install
+	@echo "Installed gow (in GOBIN, else GOPATH/bin); make dev finds it there even if that isn't on PATH"
+
+test: web
 	go test ./...
 
-vet:
+vet: web
 	go vet ./...
 
 # rox-simd, the iOS Simulator helper for macOS Xcode guests (tools/rox-simd). Needs Xcode; the Xcode
