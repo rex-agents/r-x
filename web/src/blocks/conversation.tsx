@@ -8,6 +8,7 @@
 // step, and the sources a turn used. The header and composer come in the artboards' variants
 // (conversationParts.tsx).
 
+import type { OutgoingFile } from "./composerFiles";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ago, interruptThread, money, sendMessage, useConversation, useProjects, useThreads,
@@ -241,7 +242,7 @@ export function Conversation({
   const status = thread ? threadStatus(thread) : "idle";
   const hv: HeaderVariant | "none" = header === "auto" ? DENSITY_DEFAULTS[density].header : header;
   const cv: ComposerVariant | "none" = composer === "auto" ? DENSITY_DEFAULTS[density].composer : composer;
-  const send = async (text: string) => { await sendMessage(id, beforeSend ? beforeSend(text) : text); pinned.current = true; };
+  const send = async (text: string, files: OutgoingFile[] = []) => { await sendMessage(id, beforeSend ? beforeSend(text) : text, files); pinned.current = true; };
   const stop = working ? () => { interruptThread(id); } : undefined;
   const step = workingText(thread?.step);
   const showDecision = decision !== "none" && !!thread?.decision;
@@ -365,7 +366,7 @@ export function Conversation({
 
   const hp = hv === "none" || S.header !== undefined ? null : headerProps(thread, id, hv, pList, threads.data as LiveThread[] | undefined);
   const foot = S.composer !== undefined ? S.composer
-    : cv !== "none" ? <Composer key={id} variant={cv as ComposerVariant} placeholder={ph} label={`Message ${thread?.title ?? name}`} onSend={send} attach={cv === "pill" || cv === "boxed"} mention={cv === "boxed"} />
+    : cv !== "none" ? <Composer key={id} variant={cv as ComposerVariant} placeholder={ph} label={`Message ${thread?.title ?? name}`} onSend={send} attach={cv === "pill" || cv === "boxed"} files mention={cv === "boxed"} />
     : null;
   return (
     <div className="conv" data-density={density}>

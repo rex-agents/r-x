@@ -146,11 +146,49 @@ a.conv-att:hover, button.conv-att:hover { border-color: var(--border-strong); }
 .conv-cmp-line { display: flex; align-items: flex-end; gap: 10px; }
 .conv-cmp-box { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 8px; box-sizing: border-box; border: 1px solid var(--border); background: var(--bg); transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
 .conv-cmp-box:focus-within { border-color: var(--focus-border, var(--accent)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus, var(--accent)) 14%, transparent); }
+/* the field: a Markdown editor (ds/mdEditor.ts) in .conv-cmp-field; .conv-cmp-input is its editable */
+.conv-cmp-field { flex: 1; min-width: 0; align-self: center; }
 .conv-cmp-input {
-  flex: 1; min-width: 0; resize: none; border: 0; outline: none; background: transparent; color: var(--text); font: inherit; font-size: 16px; line-height: 1.4;
-  padding: 0; margin: 0; max-height: 168px; overflow-y: auto; align-self: center;
+  border: 0; outline: none; background: transparent; color: var(--text); font: inherit; font-size: 16px; line-height: 1.4; caret-color: var(--accent);
+  padding: 0; margin: 0; max-height: 168px; overflow-y: auto; overscroll-behavior: contain;
+  white-space: pre-wrap; white-space: break-spaces; overflow-wrap: anywhere; word-break: normal; cursor: text;
 }
-.conv-cmp-input::placeholder { color: var(--placeholder, var(--muted)); }
+.conv-cmp-input:is(:focus, :focus-visible) { outline: none; box-shadow: none; } /* the box shows focus */
+.conv-cmp-input[contenteditable="false"] { cursor: default; opacity: .6; }
+.conv-cmp-input .md-ph { position: relative; }
+.conv-cmp-input .md-ph::before { content: attr(data-placeholder); position: absolute; inset: 0 0 auto 0; color: var(--placeholder, var(--muted)); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the Markdown it shows, compact so a message still reads as a message */
+.conv-cmp-input > * { margin: 0; }
+.conv-cmp-input > * + * { margin-top: .45em; }
+.conv-cmp-input :is(h1, h2, h3, h4, h5, h6) { margin: 0; font-size: 1em; font-weight: 700; line-height: inherit; }
+.conv-cmp-input h1 { font-size: 1.3em; } .conv-cmp-input h2 { font-size: 1.15em; } .conv-cmp-input h3 { font-size: 1.05em; }
+.conv-cmp-input :is(ul, ol) { margin: 0; padding-left: 1.5em; }
+.conv-cmp-input li { position: relative; }
+.conv-cmp-input li > p { margin: 0; }
+.conv-cmp-input li > * + * { margin-top: .2em; }
+.conv-cmp-input blockquote { margin: 0; border-left: 3px solid var(--border); padding-left: 10px; color: var(--muted); }
+.conv-cmp-input code { font-family: var(--font-mono); font-size: .9em; padding: 1px 4px; border-radius: 4px; background: var(--surface-2); }
+.conv-cmp-input pre { margin: 0; font-family: var(--font-mono); font-size: .9em; padding: 8px 10px; border-radius: 8px; background: var(--surface-2); white-space: pre-wrap; }
+.conv-cmp-input pre code { padding: 0; background: none; font-size: inherit; }
+.conv-cmp-input a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.conv-cmp-input strong { font-weight: 700; }
+.conv-cmp-input hr { border: 0; border-top: 1px solid var(--border); margin: .6em 0; }
+.conv-cmp-input img { max-width: 100%; max-height: 120px; }
+/* the attached files, a strip above the field until they're sent */
+.conv-cmp-files { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.conv-cmp[data-variant="boxed"] .conv-cmp-files { padding: 10px 12px 0; }
+.conv-cmp[data-variant="pill"] .conv-cmp-files { padding-left: 50px; }
+.conv-cmp-file { display: flex; align-items: center; gap: 8px; max-width: 240px; height: 40px; padding: 0 4px 0 8px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font-size: 12px; }
+.conv-cmp-file[data-kind="image"] { padding-left: 4px; }
+.conv-cmp-file[data-kind="reading"] { padding-right: 10px; color: var(--muted); }
+.conv-cmp-file img { width: 30px; height: 30px; border-radius: 6px; object-fit: cover; flex: none; }
+.conv-cmp-file svg { flex: none; color: var(--muted); }
+.conv-cmp-file-t { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.conv-cmp-file-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conv-cmp-file-s { color: var(--muted); font-size: 11px; }
+.conv-cmp-file-x { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border: 0; padding: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.conv-cmp-file-x:hover { color: var(--text); background: var(--hover); }
+.conv-cmp-file-x:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .conv-cmp-chip { align-self: center; flex: none; padding: 2px 8px; border-radius: var(--radius-pill); background: var(--accent-softer); color: var(--accent); font-family: var(--font-mono); font-size: 12px; }
 .conv-cmp-btn, .conv-cmp-send { flex: none; display: grid; place-items: center; border: 0; padding: 0; cursor: pointer; font: inherit; }
 .conv-cmp-btn { width: 36px; height: 36px; border-radius: 8px; background: transparent; color: var(--muted); font-family: var(--font-mono); font-size: 15px; }

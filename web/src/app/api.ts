@@ -252,8 +252,9 @@ export function useConversation(id: string | null | undefined) {
   return { ...folded, state, error };
 }
 
-export async function sendMessage(id: string, text: string) {
-  await postJSON(`/api/threads/${encodeURIComponent(id)}/messages`, { text });
+/** Sends the user's message (Markdown) to a thread, with any files ({ name, mime, data: base64 }). */
+export async function sendMessage(id: string, text: string, files: { name: string; mime: string; data: string }[] = []) {
+  await postJSON(`/api/threads/${encodeURIComponent(id)}/messages`, files.length ? { text, files } : { text });
   refreshThreads();
 }
 

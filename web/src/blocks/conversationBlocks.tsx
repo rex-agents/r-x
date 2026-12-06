@@ -3,6 +3,7 @@
 // shows given values, or a live thread's ("selected", an id, "lead"). The parts they draw are in
 // conversationParts.tsx; the rules in conversationModel.ts.
 
+import type { OutgoingFile } from "./composerFiles";
 import { useMemo, useState } from "react";
 import { useStateBinding } from "@json-render/react";
 import { money, sendMessage, useConversation, useProjects, useThreads } from "../app/api";
@@ -85,11 +86,13 @@ export function ComposerBlock(c: BlockCtx) {
   const [, setLast] = useStateBinding<string | null>("/composer/last");
   const variant = (s(p.variant) ?? "pill") as ComposerVariant;
   const name = target === "lead" ? "your agent" : thread ? agentName(thread) : "the agent";
-  const send = async (text: string) => {
-    if (target === "lead" && !thread) await sendToLead(text);
-    else if (target !== "none") {
+  const send = async (text: string, files: OutgoingFile[] = []) => {
+    if (target === "lead" && !thread) {
+      if (files.length) throw new Error("Attachments go once your agent has started: send a message first.");
+      await sendToLead(text);
+    } else if (target !== "none") {
       if (!thread) throw new Error(target === "selected" ? "Pick a thread first." : "That agent isn't running.");
-      await sendMessage(thread.id, text);
+      await sendMessage(thread.id, text, files);
     }
     setLast(text);
     c.emit("send");
@@ -98,7 +101,7 @@ export function ComposerBlock(c: BlockCtx) {
   return (
     <div className="conv-foot" data-variant={variant} style={{ padding: 0 }}>
       <Composer variant={variant} placeholder={s(p.placeholder) ?? `Message ${name}…`} onSend={send}
-        attach={u(p.attach as boolean | undefined)} mention={u(p.mention as boolean | undefined)} chip={s(p.chip)} slots={slots} />
+        attach={u(p.attach as boolean | undefined)} files={target !== "none"} mention={u(p.mention as boolean | undefined)} chip={s(p.chip)} slots={slots} />
     </div>
   );
 }
@@ -263,7 +266,7 @@ export function ThreadInspectorBlock(c: BlockCtx) {
       </div>
       {S.composer !== undefined ? S.composer : sections.has("reply") && (
         <div className="conv-foot" data-variant="inline">
-          <Composer key={t.id} variant="inline" placeholder={`Reply to ${name}`} label={`Reply to ${t.title}`} onSend={(text) => sendMessage(t.id, text)} />
+          <Composer key={t.id} variant="inline" placeholder={`Reply to ${name}`} label={`Reply to ${t.title}`} onSend={(text, files) => sendMessage(t.id, text, files)} files />
         </div>
       )}
       {S.footer}

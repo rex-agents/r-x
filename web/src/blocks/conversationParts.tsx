@@ -3,14 +3,16 @@
 // ConversationHeader in its variants and the Checklist. No data hooks here: the live blocks in
 // conversation.tsx and inspector.tsx feed them. Styled from tokens in conversation.css.
 
-import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Chip, GlyphTile } from "../ds/atoms";
 import { Icon } from "../ds/icons";
+import { mdEditor, type MdEditor } from "../ds/mdEditor";
 import { StatusShape, type SignalStatus } from "../ds/signals";
 import { STATUS_LOOK } from "../ds/signalsModel";
 import type { Template } from "../render/slots";
 import { anyItemEvent, itemProps, useItemEvents, type BlockEvents } from "../render/itemEvents";
 import type { AttachmentKind, CheckItem, ComposerVariant, HeaderVariant, Source, ToolLine } from "./conversationModel";
+import { admit, fmtBytes, outgoing, readFile, type ComposerFile, type OutgoingFile } from "./composerFiles";
 import "./conversation.css";
 
 // ---------- avatar ----------
@@ -145,16 +147,19 @@ export type ComposerProps = {
   placeholder?: string;
   /** The accessible name of the field ("Message SplitView"). */
   label?: string;
-  /** Sends the text; resolves when sent (the field clears), rejects with the reason. */
-  onSend: (text: string) => Promise<void> | void;
-  /** Shows the attach (+) button; it opens onAttach. */
+  /** Sends the text (Markdown) and any attached files; resolves when sent (the field clears),
+   *  rejects with the reason. */
+  onSend: (text: string, files: OutgoingFile[]) => Promise<void> | void;
+  /** Shows the attach (+) button: it picks files when `files` is on, else it calls onAttach. */
   attach?: boolean;
   onAttach?: () => void;
+  /** Messages here can carry files: the attach button, a paste and a drop attach them. */
+  files?: boolean;
   /** Shows the @ button (boxed), which starts a mention. */
   mention?: boolean;
   /** A chip before the text: who it goes to ("@Code"). */
   chip?: string;
-  /** Prefilled text. */
+  /** Prefilled text (Markdown). */
   initial?: string;
   disabled?: boolean;
   autoFocus?: boolean;
@@ -165,79 +170,132 @@ export type ComposerProps = {
   slots?: { leading?: ReactNode; chip?: ReactNode; actions?: ReactNode; send?: ReactNode; footer?: ReactNode };
 };
 
+/** Enter sends where there's a keyboard; on a touch screen it's a new line (send with the button). */
+const enterSends = () => typeof matchMedia === "undefined" || matchMedia("(pointer: fine)").matches;
+
 /** Where you type to an agent, in one of the artboards' shapes: pill (Messages: a round attach
  *  button, a 42px pill, a round accent send), boxed (Team: a field over a toolbar with attach, @
  *  and a square send), inline (an inspector's reply), panel (the lead panel: radius 24, the send
- *  lights up when there's text), compact (the lead popup) and hero (the void's big prompt). Enter
- *  sends, shift+enter is a new line. */
-export function Composer({ variant = "pill", placeholder = "Message…", label, onSend, attach, onAttach, mention, chip, initial = "", disabled, autoFocus, value, slots = {} }: ComposerProps) {
-  const [text, setText] = useState(initial);
+ *  lights up when there's text), compact (the lead popup) and hero (the void's big prompt).
+ *  The field is a Markdown editor (ds/mdEditor.ts): formatting shows as it's typed and the text
+ *  is sent as Markdown. Enter sends, shift+enter is a new line; with `files`, files attach from
+ *  the + button, a paste or a drop, and show in a strip above the field until sent. */
+export function Composer({ variant = "pill", placeholder = "Message…", label, onSend, attach, onAttach, files: takesFiles, mention, chip, initial = "", disabled, autoFocus, value, slots = {} }: ComposerProps) {
+  const [hasText, setHasText] = useState(!!initial.trim());
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string>();
-  const ta = useRef<HTMLTextAreaElement>(null);
+  const [files, setFiles] = useState<ComposerFile[]>([]);
+  const [reading, setReading] = useState(0);
+  const host = useRef<HTMLDivElement>(null);
+  const ed = useRef<MdEditor | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
   const id = useId();
-  useEffect(() => { if (value !== undefined) setText(value); }, [value]);
-  useEffect(() => {
-    const el = ta.current;
-    if (!el) return;
-    // Grow with the text (up to 7 lines); measure again when the field's width changes (a pane
-    // that opens from collapsed measures 0 wide at first).
-    const fit = () => {
-      el.style.height = "";
-      if (el.value) el.style.height = `${Math.min(el.scrollHeight, 168)}px`;
-    };
-    fit();
-    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(fit) : undefined;
-    ro?.observe(el);
-    return () => ro?.disconnect();
-  }, [text]);
-  const ready = !!text.trim() && !busy && !disabled;
+  // the editor reads these on each update, so it always sees the latest render's
+  const live = useRef({ placeholder, label, disabled, busy, takesFiles, err, files, send: () => {}, add: (_: File[]) => {} });
+
+  const add = async (fs: File[]) => {
+    if (!fs.length) return;
+    const { take, why } = admit(live.current.files, fs);
+    setErr(why);
+    if (!take.length) return;
+    setReading((n) => n + take.length);
+    try {
+      const read = await Promise.all(take.map(readFile));
+      setFiles((have) => { const { take: fit, why } = admit(have, read); if (why) setErr(why); return [...have, ...fit]; });
+    } catch (e) { setErr((e as Error).message); }
+    finally { setReading((n) => n - take.length); }
+  };
+  const drop = (f: ComposerFile) => { if (f.preview) URL.revokeObjectURL(f.preview); setFiles((have) => have.filter((x) => x.id !== f.id)); };
+
+  const ready = (hasText || files.length > 0) && !busy && !reading && !disabled;
   const send = async () => {
-    const t = text.trim();
-    if (!t || busy || disabled) return;
-    setBusy(true); setErr(undefined);
-    try { await onSend(t); setText(""); }
-    catch (e) { setErr((e as Error).message || "Couldn't send"); }
-    finally { setBusy(false); ta.current?.focus(); }
+    const e = ed.current;
+    const t = e?.text().trim() ?? "";
+    const sending = live.current.files;
+    if ((!t && !sending.length) || live.current.busy || live.current.disabled || reading) return;
+    setBusy(true); live.current.busy = true; setErr(undefined);
+    try {
+      await onSend(t, outgoing(sending));
+      if (e && e.text().trim() === t) e.set("");
+      sending.forEach((f) => f.preview && URL.revokeObjectURL(f.preview));
+      setFiles((have) => have.filter((f) => !sending.includes(f)));
+    }
+    catch (x) { setErr((x as Error).message || "Couldn't send"); }
+    finally { setBusy(false); live.current.busy = false; e?.focus(); }
   };
-  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
-  };
+  Object.assign(live.current, { placeholder, label, disabled, takesFiles, err, files, send, add });
+
+  useEffect(() => {
+    const L = live.current;
+    const e = mdEditor(host.current!, {
+      cls: "conv-cmp-input",
+      label: () => L.label ?? L.placeholder,
+      placeholder: () => L.placeholder,
+      editable: () => !L.disabled,
+      newlineSends: enterSends,
+      onChange: () => setHasText(!!e.text().trim()),
+      onSubmit: () => L.send(),
+      onFiles: (fs) => { if (!L.takesFiles) return false; L.add(fs); return true; },
+      attrs: () => ({ id, ...(L.err ? { "aria-invalid": "true", "aria-describedby": id + "-err" } : {}) }),
+    }, initial);
+    ed.current = e;
+    if (autoFocus) e.focus();
+    return () => { e.destroy(); ed.current = null; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { ed.current?.refresh(); }, [placeholder, label, disabled, err]);
+  useEffect(() => { if (value !== undefined) { ed.current?.set(value); ed.current?.focus(); } }, [value]);
+  useEffect(() => () => live.current.files.forEach((f) => f.preview && URL.revokeObjectURL(f.preview)), []);
+
+  const pick = takesFiles ? () => picker.current?.click() : onAttach;
   const attachBtn = slots.leading !== undefined ? slots.leading : attach && (
-    <button type="button" className="conv-cmp-btn" data-role="attach" aria-label="Attach" onClick={onAttach}
-      aria-disabled={!onAttach || undefined} title={onAttach ? "Attach" : "Attachments aren't available here yet"}>
+    <button type="button" className="conv-cmp-btn" data-role="attach" aria-label="Attach files" onClick={pick} disabled={disabled}
+      aria-disabled={!pick || undefined} title={pick ? "Attach files" : "Attachments aren't available here yet"}>
       <Icon name="plus" width={18} height={18} />
     </button>
   );
   const mentionBtn = slots.actions !== undefined ? slots.actions : mention && (
     <button type="button" className="conv-cmp-btn" data-role="mention" aria-label="Mention an agent"
-      onClick={() => { setText((t) => (t && !t.endsWith(" ") ? t + " @" : t + "@")); ta.current?.focus(); }}>@</button>
+      onClick={() => { const e = ed.current; if (!e) return; const t = e.text(); e.focus(); e.insert(t && !/\s$/.test(t) ? " @" : "@"); }}>@</button>
   );
   const sendBtn = (
     <button type="submit" className="conv-cmp-send" data-ready={ready || undefined} aria-label="Send" disabled={!ready}>
       {slots.send !== undefined ? slots.send : <Icon name="arrowUp" width={16} height={16} />}
     </button>
   );
+  const strip = (files.length > 0 || reading > 0) && (
+    <ul className="conv-cmp-files" aria-label="Attachments">
+      {files.map((f) => (
+        <li key={f.id} className="conv-cmp-file" data-kind={f.preview ? "image" : "file"}>
+          {f.preview ? <img src={f.preview} alt="" /> : <Icon name="file" width={16} height={16} aria-hidden="true" />}
+          <span className="conv-cmp-file-t"><span className="conv-cmp-file-n">{f.name}</span><span className="conv-cmp-file-s">{fmtBytes(f.size)}</span></span>
+          <button type="button" className="conv-cmp-file-x" aria-label={`Remove ${f.name}`} onClick={() => drop(f)} disabled={busy}>
+            <Icon name="close" width={12} height={12} />
+          </button>
+        </li>
+      ))}
+      {reading > 0 && <li className="conv-cmp-file" data-kind="reading" aria-busy="true">Reading {reading} file{reading > 1 ? "s" : ""}…</li>}
+    </ul>
+  );
   const field = (
     <>
-      <label htmlFor={id} className="sr-only">{label ?? placeholder}</label>
       {slots.chip !== undefined ? <span className="conv-cmp-chip">{slots.chip}</span> : chip && <span className="conv-cmp-chip">@{chip}</span>}
-      <textarea id={id} ref={ta} className="conv-cmp-input" rows={1} value={text} placeholder={placeholder} disabled={disabled}
-        autoFocus={autoFocus} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} aria-invalid={!!err || undefined}
-        aria-describedby={err ? id + "-err" : undefined} />
+      <div ref={host} className="conv-cmp-field" />
     </>
   );
   return (
-    <form className="conv-cmp" data-variant={variant} aria-busy={busy || undefined} onSubmit={(e) => { e.preventDefault(); send(); }}>
+    <form className="conv-cmp" data-variant={variant} aria-busy={busy || undefined} onSubmit={(e) => { e.preventDefault(); void send(); }}>
+      {takesFiles && <input ref={picker} type="file" multiple hidden tabIndex={-1} aria-hidden="true"
+        onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = ""; }} />}
       {variant === "boxed" ? (
         <div className="conv-cmp-box">
+          {strip}
           <div className="conv-cmp-row">{field}</div>
           <div className="conv-cmp-bar"><span className="conv-cmp-tools">{attachBtn}{mentionBtn}</span>{sendBtn}</div>
         </div>
       ) : variant === "pill" ? (
-        <div className="conv-cmp-line">{attachBtn}<div className="conv-cmp-box">{field}{sendBtn}</div></div>
+        <>{strip}<div className="conv-cmp-line">{attachBtn}<div className="conv-cmp-box">{field}{sendBtn}</div></div></>
       ) : (
-        <div className="conv-cmp-box">{attachBtn}{field}{mentionBtn}{sendBtn}</div>
+        <>{strip}<div className="conv-cmp-box">{attachBtn}{field}{mentionBtn}{sendBtn}</div></>
       )}
       {err && <span className="conv-cmp-err" id={id + "-err"} role="alert">{err}</span>}
       {slots.footer}

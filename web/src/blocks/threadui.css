@@ -238,7 +238,7 @@ a.tui-li:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .chat-imgs { display: flex; flex-wrap: wrap; gap: 6px; }
 .chat-imgs .zoom-img img { max-height: 180px; max-width: min(260px, 100%); }
 .chat-files { display: flex; flex-wrap: wrap; gap: 6px; }
-.file-chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 6px 10px 6px 6px; border-radius: var(--radius); border: var(--bw) solid var(--border); background: var(--surface); color: inherit; text-decoration: none; min-height: 40px; }
+.file-chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 6px 10px 6px 6px; border-radius: var(--radius); border: var(--bw) solid var(--border); background: var(--surface); color: var(--text); text-decoration: none; min-height: 40px; }
 a.file-chip:hover { border-color: var(--accent); }
 a.file-chip:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .file-chip .fx { flex: none; display: grid; place-items: center; width: 32px; height: 28px; border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--text); font: 700 10px var(--font-mono); text-transform: uppercase; }

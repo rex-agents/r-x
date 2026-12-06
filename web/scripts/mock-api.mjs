@@ -729,7 +729,11 @@ function route(o) {
     if ((g = /^\/api\/threads\/([^/]+)\/messages$/.exec(p)) && m === "POST") {
       const t = byId(g[1]); if (!t) return err(res, 404, "no such thread");
       const b = await bodyOf(req);
-      emit(t.id, { type: "rux_user", text: String(b.text ?? ""), mid: crypto.randomBytes(4).toString("hex") }, "rux");
+      // attachments come back as the real server sends them: images to show, other files as links
+      const att = Array.isArray(b.files) ? b.files : [];
+      const images = att.filter((f) => /^image\//.test(f.mime)).map((f) => `data:${f.mime};base64,${f.data}`);
+      const files = att.filter((f) => !/^image\//.test(f.mime)).map((f) => ({ name: f.name, url: null, mime: f.mime, size: Math.floor(String(f.data).length * 3 / 4) }));
+      emit(t.id, { type: "rux_user", text: String(b.text ?? ""), images, files, mid: crypto.randomBytes(4).toString("hex") }, "rux");
       if (asksAboutNotifications(b.text)) replyWithNotifications(t.id);
       else replyLater(t.id, `Got it: “${String(b.text ?? "").slice(0, 80)}”. (mock reply)`);
       return json(res, 200, { ok: true });
