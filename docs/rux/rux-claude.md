@@ -36,7 +36,8 @@ their conversation. It gets:
 - the project's notes, for a manager;
 - the rux MCP tools (server name `rux`): `start_thread`, `list_threads`, `read_thread`, `send_message`,
   `interrupt_thread`, `remove_thread`, `thread_stats`, `get_project`, `update_notes` and `view_file`, scoped
-  like the thread's: the lead reaches every thread, a manager its project's workers.
+  like the thread's: the lead reaches every thread, a manager its project's workers; and `screen_look`,
+  `screen_act` and `screens`, for your open rux screens ([agents on your screen](screen-driving.md)).
 
 Workers a local session starts are ordinary threads in guests; they push branches, and only you merge. The
 agent itself runs on your machine with the CLI's normal permissions.

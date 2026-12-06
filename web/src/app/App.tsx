@@ -31,6 +31,8 @@ import { getDevice, previewDevice, useDevice } from "./device";
 import { PanelContext } from "../shell/panelContext";
 import { dismissRun, newConversation, runAgent, useAgentRun } from "./agentRun";
 import { startLiveSampler } from "./api";
+import { startDrive } from "./drive";
+import { AgentCursors } from "../shell/AgentCursors";
 import { runSources } from "../data/runtime";
 import { makeFunctions } from "../data/eval";
 import { authorName, commit, getApp, redo, setApp, startWorkspaceSync, uiState, undo, useApp } from "./store";
@@ -193,6 +195,7 @@ export function App() {
   useEffect(startLiveSampler, []);
   useEffect(startWorkspaceSync, []);
   useEffect(startRouter, []);
+  useEffect(startDrive, []); // agents can use this screen (app/drive.ts)
   const docRev = useApp((s) => s.docRev);
   const onboarded = useApp((s) => s.onboarded && s.workspaces.length > 0);
   const workspaces = useApp((s) => s.workspaces);
@@ -293,6 +296,7 @@ export function App() {
       {onboarded && <LeadCorner onPalette={() => setCmd(true)} onHome={() => showHome(true)} />}
       <RunToast />
       <ChangeNotice />
+      <AgentCursors />
     </JSONUIProvider>
   );
 }

@@ -237,6 +237,7 @@ with `rux workspace`.
 | `ctrl+h` | Back to the void (from a workspace, or the lead chat) |
 | `ctrl+z` / `ctrl+y` (or `u` / `U`) | Undo / redo the workspace (a version on the server; the browser follows) |
 | `ctrl+r` | Refresh now |
+| `ctrl+x` | While agents are using your screen: take it back |
 | `q`, `ctrl+c` | Quit (`q` only when you aren't typing; in a Terminal, `ctrl+]` first) |
 
 ## The design chat
@@ -284,6 +285,31 @@ The web app's composer (the command bar's Ask, AskUI, the setup screen) uses thi
   `prompt` (prefilled first message), `model` and `project`; `widgets` (`true`, or a short list of
   blocks) tells the agent, with the first message, that it may answer with json-render widgets.
   On the web, `new` shows a composer whose first message starts the thread.
+
+## Agents using your screen
+
+The lead, and the helpers it hands work to, can use the terminal UI for you: they see what's on
+screen and click, type, press keys, scroll, pick options and open workspaces, one step at a time,
+through the same path as your own keys (the authority's broker is described with the
+`screen_look` and `screen_act` tools). While the terminal UI runs, it is an open screen of the
+"terminal" kind: it follows `GET /api/next/drive/stream`, posts what it shows to
+`/api/next/drive/state` (on connect, when the workspace or route changes, and every 30 seconds)
+and answers each command with the screen after it (`/api/next/drive/result`).
+
+What an agent reads: each focusable block (a Button is a button, a TextField a textbox with its
+value, a Toggle a switch, a Picker or SegmentedControl a combobox with its options, Tabs a tablist,
+a chat a textbox), each row of a list block (ThreadList, Table, List, TreeList…) as a row, option
+or treeitem named by its text, each tab of a tab group, in reading order, plus the screen's text.
+How it acts: a click does what a mouse click does there (a row picks it, a tab shows it, a button
+presses, a field or chat takes focus); a double click is the doubleClick gesture; a right click the
+contextMenu gesture (m); hover moves focus; typing sends each character as a key and enter to
+submit; key names are the web's ("ArrowDown", "shift+Tab", "mod+k", mod being ctrl); select moves
+to the option, or picks a list's row by name; navigate opens a workspace by name and a route of it.
+
+Each agent shows as a cursor: its name tag (`▶ impl-claude`, with ✎ while it types) by the element
+it works on, in the lead's mint or a colour from the agent's id, for 3 seconds after each action.
+The status line says `● 2 agents driving · ctrl+x stops`; ctrl+x takes the screen back (agents
+can't use it for a minute).
 
 ## One API, two clients
 

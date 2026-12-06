@@ -41,6 +41,8 @@ const USAGE = `node scripts/shot.mjs [options]
   --lead                 open the lead's hot corner in the app (sends ⌘. / Ctrl+.)
   --key COMBO            send a key to the app, e.g. mod+k, Escape (repeatable)
   --click SELECTOR       click an element in the app (repeatable; after keys)
+  --post PATH            POST to the mock after keys and clicks (repeatable), e.g. /api/__mock/drive/demo
+                         (two agents drive the screen; pair with --wait to catch them mid-action)
   --wait MS              settle time before the screenshot (default 6000)
   --name NAME            file name prefix (default: the artboard's name, else "app")
   --out DIR              where the PNGs go (default ./shots)
@@ -52,7 +54,7 @@ const USAGE = `node scripts/shot.mjs [options]
 // ---------- args ----------
 
 function parseArgs(argv) {
-  const o = { keys: [], clicks: [], wait: 6000, out: "shots", doc: "starter:homescreen" };
+  const o = { keys: [], clicks: [], posts: [], wait: 6000, out: "shots", doc: "starter:homescreen" };
   for (let i = 0; i < argv.length; i++) {
     let a = argv[i], v;
     if (a.includes("=") && a.startsWith("--")) { [a, v] = [a.slice(0, a.indexOf("=")), a.slice(a.indexOf("=") + 1)]; }
@@ -69,6 +71,7 @@ function parseArgs(argv) {
       case "--lead": o.keys.push("mod+."); break;
       case "--key": o.keys.push(val()); break;
       case "--click": o.clicks.push(val()); break;
+      case "--post": o.posts.push(val()); break;
       case "--wait": o.wait = Number(val()); break;
       case "--name": o.name = val(); break;
       case "--out": o.out = val(); break;
@@ -126,6 +129,9 @@ f.addEventListener("load", () => setTimeout(async () => {
       } else if (a.click) {
         const el = w.document.querySelector(a.click);
         if (el) el.click(); else console.error("shot: nothing matches " + a.click);
+      } else if (a.post) {
+        const r = await fetch(a.post, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+        if (!r.ok) console.error("shot: POST " + a.post + ": " + r.status + " " + (await r.text()));
       }
     } catch (e) { console.error("shot: " + e.message); }
     await new Promise((r) => setTimeout(r, 400));
@@ -266,7 +272,7 @@ Reuse them: node scripts/shot.mjs --origin ${s.origin} …   (Ctrl+C to stop)`);
       if (o.device && !u.searchParams.has("device")) u.searchParams.set("device", o.device);
       if (o.workspace && !u.searchParams.has("workspace")) u.searchParams.set("workspace", o.workspace);
       const src = u.pathname + u.search + u.hash;
-      const acts = [...o.keys.map((key) => ({ key })), ...o.clicks.map((click) => ({ click }))];
+      const acts = [...o.keys.map((key) => ({ key })), ...o.clicks.map((click) => ({ click })), ...o.posts.map((post) => ({ post }))];
       const png = path.join(out, `${name}-app.png`);
       const r = await chrome(frame(src, acts, Math.max(o.wait, 2500 + acts.length * 400 + 1500)), size, png, { wait: o.wait, realTime: true });
       fs.writeFileSync(path.join(out, `${name}-app.console.txt`), r.console.join("\n") + (r.console.length ? "\n" : ""));

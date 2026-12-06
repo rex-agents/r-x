@@ -87,6 +87,10 @@ The terminal UI's and the web app's agent sessions (the AgentSession and LeadCha
 conversations, from the same events. `rux agent REF --native` opens the agent in its own harness, and
 `--pane` in a Rex pane ([rux in Rex](rex.md)).
 
+Any agent can also use your open rux screens (the web app or the terminal UI) when you ask it to do
+something there: it clicks and types with its own cursor while you watch, and the lead can hand parts of the
+job to helpers, each a cursor of its own. See [agents on your screen](screen-driving.md).
+
 ## Tasks and their agents
 
 A **task** is a thread that runs other agents: each **agent** is a thread of its own, with the task as its

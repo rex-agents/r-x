@@ -41,10 +41,12 @@ export function AgentByline({ name = "Your agent", when, state = "ready" }: { na
   return <span className="agent-byline"><LeadDot state={state} size={8} /><b>{name}</b>{when && <span>· {when}</span>}</span>;
 }
 
-/** A cursor that shows where an agent (or you) is working in a document. */
-export function AgentCursor({ kind = "lead", label }: { kind?: "lead" | "helper" | "you"; label: string }) {
+/** A cursor that shows where an agent (or you) is working in a document. `color` (a fill and the
+ *  ink its tag's text reads in) paints it in an agent's own colour, as when several drive at once. */
+export function AgentCursor({ kind = "lead", label, color }: { kind?: "lead" | "helper" | "you"; label: string; color?: { fill: string; ink: string } }) {
+  const style = color ? { ["--lead" as string]: color.fill, ["--lead-ink" as string]: color.ink, ["--lead-glow" as string]: `0 0 12px color-mix(in srgb, ${color.fill} 55%, transparent)` } : undefined;
   return (
-    <span className="agent-cursor" data-kind={kind} aria-hidden="true">
+    <span className="agent-cursor" data-kind={kind} aria-hidden="true" style={style}>
       <svg width="20" height="22" viewBox="0 0 20 22"><path d="M2.5 1.5 L2.5 17.5 L7 13.3 L10.2 20 L12.9 18.8 L9.8 12.2 L16 12.2 Z" strokeLinejoin="round" /></svg>
       <span>{label}</span>
     </span>

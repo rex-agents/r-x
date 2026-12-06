@@ -147,6 +147,10 @@ function seedConversations() {
   tools(L, l0 + 20_000, ["list_threads", { description: "List every thread on jarvis" }], ["read_thread", { description: "Read rox-macos manager's last turn" }]);
   say(L, "Three things moved overnight. **SplitView** is close: impl is done and it's testing TV sizes. **tui-next** is racing two renderers (impl-claude and impl-codex) with a critic to pick. **rox-macos** build 412 is signed with a new certificate and wants your OK before auto-update trusts it.", l0 + 60_000);
   turn(L, l0 + 61_000, 0.41, 58_000);
+  // Markdown both ways: the chats render it (lists, code, a table, a link) in every chat surface.
+  user(L, "Can you check **two** things:\n\n1. Is `make web` part of `make install` now?\n2. Which branch has the [PWA work](https://github.com/rex-agents/r-x/pull/104)?", T0 - 40 * MIN);
+  say(L, "Both checked:\n\n- **`make web`** runs first in `make install`, `make test` and `make vet`.\n- The PWA work is on `ui-next-homescreen`, merged into *ui-next-all*.\n\n```sh\nmake install   # builds web/ first\n```\n\n| Target | Builds the web app |\n| --- | --- |\n| install | yes |\n| test | yes |", T0 - 39 * MIN);
+  turn(L, T0 - 39 * MIN + 1_000, 0.02, 7_000);
   // The lead answers "who's running?" with an Agents roster: pressing a row drills into that
   // agent's conversation right in the lead chat (blocks/agents.tsx).
   user(L, "Who's working right now? I want to check on tui-next.", T0 - 20 * MIN);
@@ -197,9 +201,9 @@ function seedConversations() {
 
   // The failed docs build.
   const D = "t-docs", d0 = T0 - 90 * MIN;
-  user(D, "Rebuild the docs site with the new sidebar and deploy it.", d0);
+  user(D, "Rebuild the docs site with the new sidebar and deploy it.\n\n- keep the **search** box\n- use `astro build`", d0);
   tools(D, d0 + 60_000, ["Bash", { command: "npm run build" }], ["Bash", { command: "npm run deploy" }]);
-  say(D, "The build passed, but the deploy step failed: the Pages token expired.", T0 - 67 * MIN);
+  say(D, "The build passed, but the **deploy** step failed: the Pages token expired.\n\n1. `astro build` ✓\n2. `wrangler pages deploy` ✗\n\n```\nError: Authentication error [code: 10000]\n```", T0 - 67 * MIN);
   push(D, { type: "rux_error", text: "deploy failed: 401 Unauthorized from pages.dev (token expired). The log is above." }, T0 - 66 * MIN, "rux");
 
   // The rest: a line or two each.
@@ -546,6 +550,91 @@ function replyWithNotifications(id) {
   }, 400);
 }
 
+// ---------- drive: agents using the person's screens (internal/rux/drive.go, docs/rux/drive.md) ----------
+// The broker's wire format, in memory: screens connect a stream, post their state and each
+// command's result; commands run one at a time per screen, in arrival order (FIFO across agents).
+// Test hooks: POST /__mock/drive/act {screen?, agent, action, args} runs one command and answers
+// its result; POST /__mock/drive/demo {screen?} scripts two agents (the lead and impl-claude) on
+// the Messages workspace. Both are also under /api/__mock/… so they work through vite's proxy.
+
+const drive = { clients: new Map(), seq: 0 };
+const DRIVE_STOPPED = "the person took the screen back";
+const NO_SCREEN = "No rux screen is open. Ask the person to open rux (the web app or the terminal) — agents can only use a screen they have open.";
+
+function driveClient(id) { return drive.clients.get(id); }
+function driveWrite(c, event, data) { if (c.res) c.res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); }
+function driveList() {
+  return [...drive.clients.values()].map((c) => ({ client: c.id, device: c.device, workspace: c.state.workspace ?? "", route: c.state.route ?? "", visible: !!c.state.visible, title: c.state.title ?? "", lastSeen: new Date(c.lastSeen).toISOString(), driving: [...c.driving.values()] }));
+}
+/** Which screen: a client id or device named, else the visible one seen last (web before terminal). */
+function pickScreen(want) {
+  const all = [...drive.clients.values()].filter((c) => c.res);
+  if (want) return all.find((c) => c.id === want) ?? all.filter((c) => c.device === want).sort((a, b) => b.lastSeen - a.lastSeen)[0];
+  return all.sort((a, b) => (!!b.state.visible - !!a.state.visible) || (b.lastSeen - a.lastSeen) || ((a.device === "terminal") - (b.device === "terminal")))[0];
+}
+function drivePump(c) {
+  if (c.busy || !c.queue.length) return;
+  const job = c.queue.shift();
+  c.busy = job;
+  c.driving.set(job.cmd.agent.id, job.cmd.agent.name);
+  driveWrite(c, "drive", job.cmd);
+  job.timer = setTimeout(() => { driveWrite(c, "cancel", { id: job.cmd.id }); driveDone(c, { id: job.cmd.id, ok: false, error: `the screen didn't answer in ${job.cmd.timeoutMs / 1000}s` }); }, job.cmd.timeoutMs);
+}
+function driveDone(c, r) {
+  const job = c.busy;
+  if (!job || job.cmd.id !== r.id) return;
+  clearTimeout(job.timer);
+  c.busy = null;
+  if (job.cmd.action === "release") c.driving.delete(job.cmd.agent.id);
+  job.resolve(r);
+  drivePump(c);
+}
+/** Send a command to a screen; resolves with the result. */
+function driveSend({ screen, agent, action, args = {}, timeoutMs }) {
+  const c = pickScreen(screen);
+  if (!c) return Promise.resolve({ ok: false, error: NO_SCREEN });
+  if (Date.now() < c.stoppedUntil) return Promise.resolve({ ok: false, error: DRIVE_STOPPED });
+  const cmd = { id: `d-${++drive.seq}`, agent, action, args, timeoutMs: timeoutMs ?? (action === "look" ? 10_000 : 30_000) };
+  return new Promise((resolve) => { c.queue.push({ cmd, resolve }); drivePump(c); });
+}
+
+const LEAD_AGENT = { id: "lead-today", name: "Lead", kind: "lead" };
+const IMPL_AGENT = { id: "t-tuinext/t-impl-claude", name: "impl-claude", kind: "helper" };
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const findEl = (screen, role, name) => screen?.elements?.find((e) => (!role || role.test(e.role)) && name.test(e.name));
+
+/**
+ * Two agents on the Messages workspace, alternating as the broker's FIFO would interleave them:
+ * the lead opens the SplitView thread and drafts a reply in its composer (without sending it),
+ * while impl-claude looks over the search field and the waiting decision. Ends with both releasing.
+ */
+async function driveDemo(screen, log = () => undefined) {
+  const as = (agent) => async (action, args) => {
+    const r = await driveSend({ screen, agent, action, args });
+    log(`${agent.name} ${action} ${JSON.stringify(args ?? {})} → ${r.ok ? "ok" : r.error}`);
+    return r.screen;
+  };
+  const lead = as(LEAD_AGENT), impl = as(IMPL_AGENT);
+  let s = await lead("navigate", { workspace: "Messages" });
+  let me = await impl("look");
+  const search = findEl(me, /searchbox|textbox/, /search/i);
+  if (search) await impl("hover", { ref: search.ref });
+  // Open the thread, unless it's already open (a link straight to #/messages/t/t-splitview).
+  const row = findEl(s, /option|row|button|link/, /SplitView component/);
+  if (row && !findEl(s, /textbox/, /^Message SplitView/)) s = await lead("click", { ref: row.ref });
+  // Wait for the conversation (a phone pushes it in over the list).
+  for (let i = 0; i < 3 && !findEl(s, /textbox/, /^Message/); i++) { await pause(500); s = await lead("look"); }
+  me = await impl("look");
+  const choice = findEl(me, /button/, /Wait for #96/) ?? findEl(me, /button/, /^r-x/);
+  if (choice) await impl("hover", { ref: choice.ref });
+  // Draft a reply in the composer (not sent: sending is the person's call).
+  const box = findEl(s, /textbox/, /^Message/);
+  if (box) await lead("type", { ref: box.ref, text: "Looks good. Open the stacked PR once #96 merges, and send me the preview link." });
+  await pause(4000);
+  await impl("release");
+  await lead("release");
+}
+
 function route(o) {
   return async (req, res) => {
     const u = new URL(req.url, "http://x");
@@ -554,10 +643,60 @@ function route(o) {
     const log = () => { if (!o.quiet) console.log(`${m} ${u.pathname}${u.search}`); };
     log();
 
+    // Test hooks for drive (see driveDemo), straight or through vite's /api proxy.
+    if ((g = /^(?:\/api)?\/__mock\/drive\/(act|demo)$/.exec(p)) && m === "POST") {
+      const b = await bodyOf(req).catch(() => ({}));
+      if (g[1] === "act") return json(res, 200, await driveSend({ ...b, agent: b.agent ?? LEAD_AGENT }));
+      if (!pickScreen(b.screen)) return err(res, 409, NO_SCREEN);
+      driveDemo(b.screen, o.quiet ? undefined : (l) => console.log("drive demo: " + l)).catch((e) => console.error("drive demo: " + e.message));
+      return json(res, 202, { started: true });
+    }
     if (!p.startsWith("/api/")) {
       if (p === "/" || p === "/healthz") return json(res, 200, { ok: true, mock: true, port: o.port });
       return err(res, 404, "the mock serves /api only; open the app through vite (RUX_API=… npm run dev)");
     }
+
+
+    // drive (agents using the person's screens)
+    if (p === "/api/next/drive/stream" && m === "GET") {
+      const id = u.searchParams.get("client") || "c-" + crypto.randomBytes(3).toString("hex");
+      const c = driveClient(id) ?? { id, state: {}, queue: [], busy: null, driving: new Map(), stoppedUntil: 0 };
+      c.device = u.searchParams.get("device") || "desktop"; c.lastSeen = Date.now(); c.res = res;
+      drive.clients.set(id, c);
+      res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
+      driveWrite(c, "hello", { client: id });
+      const keep = setInterval(() => res.write(": ping\n\n"), 15000);
+      req.on("close", () => {
+        clearInterval(keep);
+        if (c.res !== res) return;
+        c.res = null;
+        for (const job of [c.busy, ...c.queue].filter(Boolean)) { clearTimeout(job.timer); job.resolve({ id: job.cmd.id, ok: false, error: "the screen was closed" }); }
+        c.busy = null; c.queue = [];
+        drive.clients.delete(id);
+      });
+      return;
+    }
+    if (p === "/api/next/drive/state" && m === "POST") {
+      const b = await bodyOf(req), c = driveClient(b.client);
+      if (c) { c.state = { workspace: b.workspace, route: b.route, visible: b.visible, title: b.title }; c.lastSeen = Date.now(); }
+      res.writeHead(204); return res.end();
+    }
+    if (p === "/api/next/drive/result" && m === "POST") {
+      const b = await bodyOf(req);
+      for (const c of drive.clients.values()) driveDone(c, b);
+      res.writeHead(204); return res.end();
+    }
+    if (p === "/api/next/drive/stop" && m === "POST") {
+      const b = await bodyOf(req), c = driveClient(b.client);
+      if (c) {
+        c.stoppedUntil = Date.now() + 60_000;
+        for (const job of c.queue.splice(0)) job.resolve({ id: job.cmd.id, ok: false, error: DRIVE_STOPPED });
+        if (c.busy) { clearTimeout(c.busy.timer); c.busy.resolve({ id: c.busy.cmd.id, ok: false, error: DRIVE_STOPPED }); c.busy = null; }
+        c.driving.clear();
+      }
+      res.writeHead(204); return res.end();
+    }
+    if (p === "/api/next/drive" && m === "GET") return json(res, 200, driveList());
 
     // threads
     if (p === "/api/threads" && m === "GET") return json(res, 200, u.searchParams.get("authority") ? summaryView() : listView());

@@ -1,0 +1,79 @@
+/* Agents' cursors over the screen (AgentCursors.tsx). Above dialogs, popovers and toasts; never
+   takes the pointer except the Stop pill. Each cursor's colour: --cursor-fill / --cursor-ink (a
+   helper's own), else the lead's mint. Motion stops under reduce motion. */
+.agent-cursors { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; }
+.agent-cursor-pos {
+  --cursor-fill: var(--lead); --cursor-ink: var(--lead-ink);
+  position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; /* a point: everything hangs off the tip */
+  animation: agent-cursor-fade-in .3s ease-out both; /* opacity only: the inline transform is the position */
+  transition: opacity .5s ease;
+  font-family: var(--font-sans, system-ui, sans-serif);
+}
+/* The arrow's tip is the point: the AgentCursor's path starts 2.5 px in. */
+.agent-cursor-pos > .agent-cursor { left: -2.5px; top: -1.5px; transform-origin: 2.5px 1.5px; transition: transform .09s ease-out; }
+.agent-cursor-pos .agent-cursor svg { filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .35)) drop-shadow(0 0 1px rgba(0, 0, 0, .3)); }
+.agent-cursor-pos .agent-cursor > span { letter-spacing: -.01em; transition: transform .2s ease; }
+.agent-cursor-pos[data-pressed] > .agent-cursor { transform: scale(.86); }
+.agent-cursor-pos[data-leaving] { opacity: 0; }
+.agent-cursor-pos[data-flip] .agent-cursor > span { left: auto; right: 2px; }
+
+/* Near the bottom edge: the tag sits above the arrow, the bubble above the tag. */
+.agent-cursor-pos[data-above] .agent-cursor > span { top: auto; bottom: 6px; }
+.agent-cursor-pos[data-above] .agent-cursor-bubble { top: auto; bottom: 40px; border-radius: 14px 14px 14px 4px; }
+.agent-cursor-pos[data-above][data-flip] .agent-cursor-bubble { border-radius: 14px 14px 4px 14px; }
+
+/* The click: a soft ring spreads from the tip and fades. */
+.agent-cursor-ripple {
+  position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--cursor-fill) 38%, transparent) 0 35%, transparent 70%);
+  border: 2px solid color-mix(in srgb, var(--cursor-fill) 75%, transparent);
+  animation: agent-cursor-ripple .6s cubic-bezier(.2, .7, .3, 1) forwards;
+}
+.agent-cursor-ripple[data-kind="right"] { border-style: dashed; }
+
+/* Typing: what it types, in a bubble under the name tag, with a blinking caret. */
+.agent-cursor-bubble {
+  position: absolute; left: 15px; top: 47px; display: inline-flex; align-items: center; max-width: 280px; white-space: pre; overflow: hidden;
+  padding: 6px 11px 6px 10px; border-radius: 4px 14px 14px 14px; font-size: 13px; line-height: 1.35; color: var(--text);
+  background: color-mix(in srgb, var(--surface, #fff) 94%, transparent); border: 1.5px solid var(--cursor-fill);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .18); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  animation: agent-cursor-in .2s ease-out both;
+}
+.agent-cursor-bubble > span:empty::before { content: "\2026"; color: var(--muted); }
+.agent-cursor-bubble i { display: inline-block; width: 2px; height: 1.1em; margin-left: 1px; border-radius: 1px; background: var(--cursor-fill); animation: agent-cursor-caret 1s steps(1) infinite; }
+.agent-cursor-pos[data-flip] .agent-cursor-bubble { left: auto; right: 2px; border-radius: 14px 4px 14px 14px; }
+
+/* While agents drive: "● 2 agents are using your screen · Stop". */
+.drive-pill {
+  position: absolute; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; border-radius: 999px; pointer-events: auto;
+  font-family: var(--font-sans, system-ui, sans-serif); font-size: 13px; font-weight: 500; color: var(--text); white-space: nowrap;
+  transition: top .3s ease, bottom .3s ease;
+  background: color-mix(in srgb, var(--surface, #fff) 90%, transparent); border: 1px solid var(--border);
+  box-shadow: var(--shadow-2, 0 16px 40px rgba(0, 0, 0, .3)); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  animation: drive-pill-in .3s cubic-bezier(.2, .9, .3, 1.1) both;
+}
+.drive-pill-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--lead); box-shadow: var(--lead-glow); --ping-color: var(--lead); --ping-size: 7px; animation: motion-ping 1.8s ease-out infinite; }
+.drive-pill-sep { color: var(--muted); }
+.drive-pill button {
+  height: 28px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2, var(--surface)); color: var(--text);
+  font: inherit; font-weight: 600; cursor: pointer;
+}
+.drive-pill button:hover { background: color-mix(in srgb, var(--danger, #e5484d) 14%, var(--surface)); border-color: color-mix(in srgb, var(--danger, #e5484d) 50%, transparent); }
+.drive-pill button:focus-visible { outline: 2px solid var(--accent, var(--lead)); outline-offset: 2px; }
+/* An agent working near the bottom (a composer): the pill gets out of its way, to the top. */
+.drive-pill[data-top] { bottom: auto; top: calc(14px + env(safe-area-inset-top, 0px)); }
+/* Phones: above the tab bar. */
+:root[data-device="phone"] .drive-pill:not([data-top]) { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); font-size: 12px; }
+
+@keyframes agent-cursor-in { from { opacity: 0; transform: scale(.6); } }
+@keyframes agent-cursor-fade-in { from { opacity: 0; } }
+@keyframes agent-cursor-ripple { from { transform: scale(.2); opacity: 1; } to { transform: scale(1.25); opacity: 0; } }
+@keyframes agent-cursor-caret { 50% { opacity: 0; } }
+@keyframes drive-pill-in { from { opacity: 0; transform: translate(-50%, 12px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-cursor-pos, .agent-cursor-ripple, .agent-cursor-bubble, .agent-cursor-bubble i, .drive-pill, .drive-pill-dot { animation: none !important; }
+  .agent-cursor-pos, .agent-cursor-pos > .agent-cursor { transition: none; }
+}
+:root[data-motion="none"] .agent-cursors * { animation: none !important; transition: none !important; }

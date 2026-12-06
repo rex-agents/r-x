@@ -33,6 +33,7 @@ import { needsOf, type LeadThread } from "./leadModel";
 import { moveActive, paletteRows, paletteSections, type PaletteRow } from "./paletteModel";
 import { useSystemTheme } from "./systemTheme";
 import "./palette.css";
+import { plainText } from "../blocks/md";
 
 type Command = { id: string; label: string; hint?: string; icon: string; run: () => void };
 export const VOID_SHORTCUT = "mod+shift+h";
@@ -202,7 +203,7 @@ export function CommandBar({ open, onOpenChange, onOpenBlock, onResetLayout, onS
                   <section className="pal-agent" aria-label="Your agent's last message">
                     <span className="pal-eyebrow">Your agent</span>
                     <div className="pal-agent-by"><LeadDot size={7} /><b>Your agent</b><span>· {new Date(lastWord.ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span></div>
-                    <p className="pal-agent-text">{lastWord.text.length > 280 ? lastWord.text.slice(0, 277) + "…" : lastWord.text}</p>
+                    <p className="pal-agent-text">{(() => { const t = plainText(lastWord.text); return t.length > 280 ? t.slice(0, 277) + "…" : t; })()}</p>
                   </section>
                 )}
                 {sections.map((s) => (

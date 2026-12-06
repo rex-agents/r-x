@@ -285,6 +285,7 @@ func obj(props map[string]any, required ...string) map[string]any {
 
 var str = func(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
 
+// managerTools are every agent's rux tools; drive.go adds the screen tools.
 var managerTools = []mcpTool{
 	{"list_threads", "List the threads in this project (for the lead: in every project): id, title, status, branch, model, who started it, when it last changed, and the start of its latest message. A task's agents are marked as agents.",
 		obj(map[string]any{"include_removed": map[string]any{"type": "boolean", "description": "also list archived threads and threads whose guests were removed"}})},
@@ -443,6 +444,9 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 }
 
 func (s *server) callManagerToolCtx(ctx context.Context, mgr *thread, name string, raw json.RawMessage) ([]any, error) {
+	if driveTools[name] { // the person's screens (drive.go)
+		return s.callDriveTool(ctx, mgr, name, raw)
+	}
 	var a struct {
 		ThreadID       string `json:"thread_id"`
 		Text, Prompt   string

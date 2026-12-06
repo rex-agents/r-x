@@ -31,6 +31,7 @@ phone (PWA) ──HTTPS (tailscale serve)──▶ rux serve        (Mac: web ap
 | Page | What it covers |
 | --- | --- |
 | [The terminal UI](tui-next.md) | Bare `rux`: the web app's workspaces drawn in the terminal, the void and the lead chat, the design chat, the design conversation API. |
+| [Agents using your screen (web)](drive-web.md) | The lead and its helpers acting on an open web screen: their cursors, the Stop pill, what they see, how clicks and typing reach the app. |
 | [Daily view](daily-view.md) | Days: the daily lead session, recaps, and `/api/days`. |
 | [Commands, help and `rux thread`](threads-cli.md) | `rux help`, per-command help, deprecated commands, and listing, opening, starting and archiving threads. |
 | [Lead and sub-agents](lead-and-sub-agents.md) | `rux agent`: who it talks to, the window and its keys. |
@@ -43,6 +44,7 @@ phone (PWA) ──HTTPS (tailscale serve)──▶ rux serve        (Mac: web ap
 | [Credentials](credentials.md) | What rux gets from rix, and GitHub access in guests. |
 | [Screenshots and files](screenshots-and-files.md) | `rux screenshot` and `rux share` in threads. |
 | [Rich UI, diffs and dashboards](rich-ui.md) | `rux ui` and `rux diff` in threads. |
+| [Agents on your screen](screen-driving.md) | Agents use your open rux screens with their own cursors: `screen_look`, `screen_act`, `screens`, and the drive API. |
 | [Reviews](review.md) | `rux review`: people use the agent's dev server and leave notes; you send the ones that matter. |
 | [iOS simulators](sim.md) | `rux sim`: an agent reads the simulator's screen as text, taps and types; `rux review --sim` for people (untested with the real helper). |
 | [Serve and threads](serve.md) | `rux serve`: how threads work, running it, host setup, flags. |
