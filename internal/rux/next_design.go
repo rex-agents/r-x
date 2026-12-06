@@ -218,7 +218,20 @@ func (s *server) startDesign(req designReq, by string) (string, error) {
 	id := c.ID
 	st.saveLocked(c)
 	st.mu.Unlock()
-	go s.runDesign(id, req, history, by)
+	// A workspace asked for by a name it doesn't have yet is being built: screens go to it and
+	// show its skeleton until the composer's answer lands (next_building.go).
+	ws := s.workspaceStore()
+	building := ""
+	if name := strings.TrimSpace(req.Workspace); name != "" && len(name) <= 40 && !ws.hasWorkspace(name) {
+		building = name
+		ws.markBuilding(name, "composer", "")
+	}
+	go func() {
+		s.runDesign(id, req, history, by)
+		if building != "" {
+			ws.doneBuilding(building) // made (the commit already ended it) or not
+		}
+	}()
 	return id, nil
 }
 

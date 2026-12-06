@@ -8,6 +8,8 @@
 // with source "workspaces", ⌃⌥← / ⌃⌥→ for the previous / next workspace, ⌘⇧H for the void, and a
 // second skip link that opens the palette.
 
+import { BuildingWorkspace } from "../shell/BuildingWorkspace";
+import { startBuildFollower, useViewingBuild } from "../shell/building";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DockviewApi } from "dockview-react";
 import { JSONUIProvider, Renderer } from "@json-render/react";
@@ -196,6 +198,8 @@ export function App() {
   useEffect(startWorkspaceSync, []);
   useEffect(startRouter, []);
   useEffect(startDrive, []); // agents can use this screen (app/drive.ts)
+  useEffect(startBuildFollower, []); // a workspace an agent builds opens when it arrives (shell/building.ts)
+  const building = useViewingBuild();
   const docRev = useApp((s) => s.docRev);
   const onboarded = useApp((s) => s.onboarded && s.workspaces.length > 0);
   const workspaces = useApp((s) => s.workspaces);
@@ -275,6 +279,9 @@ export function App() {
         // The void: home, and the first run (or starting over), where what you type designs a workspace.
         <Home onNewWorkspace={() => setCmd(true)}
           design={!onboarded || setup} onDesigned={() => { setSetup(false); showHome(false); }} />
+      ) : building ? (
+        // A workspace an agent is building: its skeleton, until it arrives.
+        <div className="app" data-chrome="none"><BuildingWorkspace build={building} device={device} /></div>
       ) : tvPanel ? (
         <TvFullScreen panelId={tvPanel} />
       ) : (

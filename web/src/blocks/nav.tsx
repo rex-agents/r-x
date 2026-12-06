@@ -37,6 +37,7 @@ import { CountBadge, GlyphTile, KeyHints, Region, SectionHeader, type KeyHint } 
 import { Icon } from "../ds/icons";
 import { LeadDot, PresenceStack } from "../ds/presence";
 import { StatusShape } from "../ds/signals";
+import { SkeletonChips, SkeletonLine, SkeletonRows, SkeletonTiles } from "../ds/skeleton";
 import { monogram, STATUS_LOOK, threadLevel, threadStatus, type SignalStatus } from "../ds/signalsModel";
 import { openLead } from "../shell/LeadCorner";
 import {
@@ -72,12 +73,16 @@ export type WorkspaceHeaderProps = {
   search?: { placeholder: string; shortcut?: string; onSubmit?: (text: string) => void };
   presence?: { helpers: string[]; you?: string; state?: "ready" | "working" | "needs" };
   actions?: HeaderAction[];
+  /** Parts whose data is on its way: they draw as skeletons. */
+  loading?: { title?: boolean; subtitle?: boolean; presence?: boolean };
 };
 
-export function WorkspaceHeader({ variant = "bar", title, glyph, subtitle, switcher, search, presence, actions }: WorkspaceHeaderProps) {
+export function WorkspaceHeader({ variant = "bar", title, glyph, subtitle, switcher, search, presence, actions, loading }: WorkspaceHeaderProps) {
   const [text, setText] = useState("");
   const hasTitle = useHasSlot("title"), hasSearch = useHasSlot("search");
-  const lead = variant === "wordmark"
+  const lead = loading?.title && !title
+    ? <span className="nav-header-title"><SkeletonTiles count={1} size={22} /><SkeletonLine width={110} label="Loading projects" /></span>
+    : variant === "wordmark"
     ? <span className="nav-wordmark">{title}</span>
     : switcher
       ? (
@@ -93,7 +98,7 @@ export function WorkspaceHeader({ variant = "bar", title, glyph, subtitle, switc
       <div className="nav-header-lead">
         <Slot name="leading">
           {hasTitle ? <Slot name="title" /> : lead}
-          {subtitle && <span className="nav-header-sub">{subtitle}</span>}
+          {subtitle ? <span className="nav-header-sub">{subtitle}</span> : loading?.subtitle && <span className="nav-header-sub"><SkeletonLine width={90} height={10} /></span>}
         </Slot>
       </div>
       {hasSearch ? <div className="nav-ask-slot"><Slot name="search" /></div> : search && (
@@ -105,7 +110,7 @@ export function WorkspaceHeader({ variant = "bar", title, glyph, subtitle, switc
       )}
       <div className="nav-header-trail">
         <Slot name="trailing">
-          {presence && <PresenceStack state={presence.state === "needs" ? "needs" : presence.state === "working" ? "working" : "ready"} helpers={presence.helpers} you={presence.you} />}
+          {presence && loading?.presence ? <SkeletonTiles count={3} size={22} round direction="row" label="Loading who's working" /> : presence && <PresenceStack state={presence.state === "needs" ? "needs" : presence.state === "working" ? "working" : "ready"} helpers={presence.helpers} you={presence.you} />}
           <Slot name="actions">{actions?.map((a, i) => <Button key={i} size="sm" variant={a.variant ?? "default"} icon={a.icon} onPress={a.onPress}>{a.label}</Button>)}</Slot>
         </Slot>
       </div>
@@ -115,8 +120,10 @@ export function WorkspaceHeader({ variant = "bar", title, glyph, subtitle, switc
 
 // ---------- Rail ----------
 
-export function Rail({ items, variant = "tiles", onAdd, lead, label = "Workspaces", events }: {
+export function Rail({ items, variant = "tiles", onAdd, lead, label = "Workspaces", events, loading }: {
   items: NavItem[]; variant?: "tiles" | "icons"; onAdd?: () => void; lead?: boolean; label?: string; events?: BlockEvents;
+  /** The tiles' source is loading: skeleton tiles stand in for them. */
+  loading?: boolean;
 }) {
   const tile = useTemplate("item");
   const fire = useItemEvents(events);
@@ -124,6 +131,7 @@ export function Rail({ items, variant = "tiles", onAdd, lead, label = "Workspace
   return (
     <Region region="rail" as="nav" className="nav-rail" data-variant={variant} aria-label={label}>
       <ul className="nav-rail-items">
+        {loading && !items.length && <li><SkeletonTiles count={4} size={variant === "icons" ? 32 : 42} label={`Loading ${label.toLowerCase()}`} /></li>}
         {items.map((it, i) => {
           const row = navRowItem(it);
           return (
@@ -203,9 +211,11 @@ export function Sidebar({ title, subtitle, variant = "large", actions, search, r
 
 // ---------- SidebarSection ----------
 
-export function SidebarSection({ title, count, items, badge = "dot", selected, onSelect, children, label, events }: {
+export function SidebarSection({ title, count, items, badge = "dot", selected, onSelect, children, label, events, loading, loadingRows = 3 }: {
   title?: string; count?: number; items: NavItem[]; badge?: "dot" | "count";
   selected?: string | null; onSelect?: (id: string) => void; children?: ReactNode; label?: string; events?: BlockEvents;
+  /** The rows' source is loading: skeleton rows (loadingRows of them) stand in for them. */
+  loading?: boolean; loadingRows?: number;
 }) {
   const tpl = useTemplate("item");
   const fire = useItemEvents(events);
@@ -215,7 +225,8 @@ export function SidebarSection({ title, count, items, badge = "dot", selected, o
   return (
     <section className="nav-section" aria-label={title ?? label}>
       {hasHeader ? <Slot name="header" /> : (title || hasTitle) && <div className="nav-section-head">{hasTitle ? <Slot name="title" /> : <SectionHeader text={title!} count={count} />}</div>}
-      {items.length === 0 && hasEmpty && <Slot name="empty" />}
+      {items.length === 0 && loading && <SkeletonRows count={loadingRows} height={30} label={`Loading ${(title ?? label ?? "items").toLowerCase()}`} />}
+      {items.length === 0 && !loading && hasEmpty && <Slot name="empty" />}
       {items.length > 0 && (
         <ListBox aria-label={title ?? label ?? "Items"} className="nav-rows" selectionMode="single"
           selectedKeys={keys}
@@ -253,9 +264,10 @@ export function pinItem(it: PinnedItem) {
   return { id: it.id, kind: it.kind, name: it.name, glyph: it.glyph, badge: it.badge ?? 0, status: it.status, active: !!it.active };
 }
 
-export function PinnedStrip({ items, size = 58, label = "Pinned", events }: { items: PinnedItem[]; size?: number; label?: string; events?: BlockEvents }) {
+export function PinnedStrip({ items, size = 58, label = "Pinned", events, loading }: { items: PinnedItem[]; size?: number; label?: string; events?: BlockEvents; loading?: boolean }) {
   const tpl = useTemplate("item");
   const fire = useItemEvents(events);
+  if (loading) return <SkeletonTiles count={4} size={size} direction="row" names label={`Loading ${label.toLowerCase()}`} />;
   return (
     <ul className="nav-pins" aria-label={label} style={{ "--pin": `${size}px` } as CSSProperties}>
       {items.map((it, i) => {
@@ -352,12 +364,12 @@ function StatusItemView({ it }: { it: StatusItem }) {
   return <span className="nav-status-item">{it.label}</span>;
 }
 
-export function StatusBar({ left, right, label = "Status" }: { left: StatusItem[]; right: StatusItem[]; label?: string }) {
+export function StatusBar({ left, right, label = "Status", loading }: { left: StatusItem[]; right: StatusItem[]; label?: string; loading?: boolean }) {
   const tpl = useTemplate("item");
   const view = (it: StatusItem, i: number, at: number) => (tpl ? tpl(it, at, i) : <StatusItemView key={i} it={it} />);
   return (
     <Region region="chrome" as="footer" className="nav-status" aria-label={label}>
-      <div className="nav-status-group"><Slot name="leading">{left.map((it, i) => view(it, i, i))}</Slot></div>
+      <div className="nav-status-group"><Slot name="leading">{loading && !left.length ? <SkeletonChips count={3} label="Loading status" /> : left.map((it, i) => view(it, i, i))}</Slot></div>
       <div className="nav-status-group" data-end><Slot name="trailing">{right.map((it, i) => view(it, i, left.length + i))}</Slot></div>
     </Region>
   );
@@ -365,11 +377,12 @@ export function StatusBar({ left, right, label = "Status" }: { left: StatusItem[
 
 // ---------- AgentPath ----------
 
-export function AgentPathView({ path, onPress, align = "start", events }: { path: Crumb[]; onPress?: (c: Crumb) => void; align?: "start" | "center"; events?: BlockEvents }) {
+export function AgentPathView({ path, onPress, align = "start", events, loading }: { path: Crumb[]; onPress?: (c: Crumb) => void; align?: "start" | "center"; events?: BlockEvents; loading?: boolean }) {
   const tpl = useTemplate("crumb");
   const sep = useSlot("separator");
   const fire = useItemEvents(events);
   const bound = anyItemEvent(events);
+  if (loading && !path.length) return <nav className="nav-path" data-align={align} aria-label="Agent path"><SkeletonChips count={3} width={70} label="Loading the agent path" /></nav>;
   return (
     <nav className="nav-path" data-align={align} aria-label="Agent path">
       <ol>
@@ -400,8 +413,10 @@ export function AgentPathView({ path, onPress, align = "start", events }: { path
 
 // ---------- OptionList ----------
 
-export function OptionList({ items, title, query = "", selected = [], multi, create, hints, onSelect, onCreate, label, empty = "Nothing matches", events }: {
+export function OptionList({ items, title, query = "", selected = [], multi, create, hints, onSelect, onCreate, label, empty = "Nothing matches", events, loading }: {
   items: OptionItem[]; title?: string; query?: string; selected?: string[]; multi?: boolean;
+  /** The options' source is loading: skeleton rows stand in for the list. */
+  loading?: boolean;
   create?: string; hints?: KeyHint[]; onSelect: (id: string) => void; onCreate?: () => void; label?: string; empty?: string;
   /** The element's events: the item events; select fires with the pick (after onSelect). */
   events?: BlockEvents;
@@ -421,6 +436,7 @@ export function OptionList({ items, title, query = "", selected = [], multi, cre
           {hasAccessory ? <Slot name="accessory" /> : hints && <KeyHints hints={hints} />}
         </div>
       )}
+      {loading && !items.length ? <SkeletonRows count={4} height={34} label={`Loading ${(title ?? label ?? "options").toLowerCase()}`} /> :
       <ListBox aria-label={title ?? label ?? "Options"} className="nav-option-list" selectionMode={multi ? "multiple" : "single"}
         selectedKeys={selected} autoFocus="first"
         onAction={(k) => {
@@ -459,7 +475,7 @@ export function OptionList({ items, title, query = "", selected = [], multi, cre
             </ListBoxItem>,
           ] : []),
         ]}
-      </ListBox>
+      </ListBox>}
     </div>
   );
 }

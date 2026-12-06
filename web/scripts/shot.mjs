@@ -42,6 +42,7 @@ const USAGE = `node scripts/shot.mjs [options]
   --key COMBO            send a key to the app, e.g. mod+k, Escape (repeatable)
   --click SELECTOR       click an element in the app (repeatable; after keys)
   --post PATH            POST to the mock after keys and clicks (repeatable), e.g. /api/__mock/drive/demo
+  --slow MS              the mock answers the threads and projects lists after MS (loading skeletons)
                          (two agents drive the screen; pair with --wait to catch them mid-action)
   --wait MS              settle time before the screenshot (default 6000)
   --name NAME            file name prefix (default: the artboard's name, else "app")
@@ -72,6 +73,7 @@ function parseArgs(argv) {
       case "--key": o.keys.push(val()); break;
       case "--click": o.clicks.push(val()); break;
       case "--post": o.posts.push(val()); break;
+      case "--slow": o.slow = Number(val()); break;
       case "--wait": o.wait = Number(val()); break;
       case "--name": o.name = val(); break;
       case "--out": o.out = val(); break;
@@ -167,9 +169,9 @@ function shotPlugin() {
   };
 }
 
-async function startServers(doc, filesPath) {
+async function startServers(doc, filesPath, slow) {
   const files = filesPath ? JSON.parse(fs.readFileSync(path.resolve(filesPath), "utf8")) : undefined;
-  const mock = await startMockApi({ port: await freePort(), doc, files, quiet: true });
+  const mock = await startMockApi({ port: await freePort(), doc, files, quiet: true, slow });
   const apiURL = `http://127.0.0.1:${mock.port}`;
   const { createServer } = await import(path.join(WEB, "node_modules/vite/dist/node/index.js"));
   const vite = await createServer({
@@ -235,7 +237,7 @@ figure{margin:0}figcaption{height:${head}px;line-height:${head}px}.img{overflow:
 async function main() {
   const o = parseArgs(process.argv.slice(2));
   if (o.serve) {
-    const s = await startServers(o.doc, o.files);
+    const s = await startServers(o.doc, o.files, o.slow);
     console.log(`shot: servers up (mock doc: ${o.doc})
   app        ${s.origin}/next/
   artboards  ${s.origin}/__shot/artboards/Main.dc.html
@@ -256,7 +258,7 @@ Reuse them: node scripts/shot.mjs --origin ${s.origin} …   (Ctrl+C to stop)`);
   const out = path.resolve(o.out);
   fs.mkdirSync(out, { recursive: true });
 
-  const servers = o.origin ? { origin: o.origin, close: async () => undefined } : await startServers(o.doc, o.files);
+  const servers = o.origin ? { origin: o.origin, close: async () => undefined } : await startServers(o.doc, o.files, o.slow);
   const frame = (src, acts = [], hold = 0) => `${servers.origin}/__shot/frame.html?${new URLSearchParams({ src, w: String(size.w), h: String(size.h), acts: JSON.stringify(acts), after: "2500", hold: String(hold) })}`;
   let failed = false;
   try {

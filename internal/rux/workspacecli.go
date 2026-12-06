@@ -65,7 +65,7 @@ func workspaceDie(err any) {
 
 func runWorkspace(args []string) {
 	usage := usageLine("workspace")
-	label, dry, wsName, wait := "", false, "", true
+	label, dry, wsName, wait, done := "", false, "", true, false
 	var rest []string
 	for i := 0; i < len(args); i++ {
 		switch a := args[i]; a {
@@ -78,6 +78,8 @@ func runWorkspace(args []string) {
 			dry = true
 		case "--no-wait":
 			wait = false
+		case "--done":
+			done = true
 		case "-w", "--workspace":
 			i++
 			if i >= len(args) {
@@ -208,6 +210,20 @@ func runWorkspace(args []string) {
 			os.Exit(1)
 		default:
 			workspaceDie(strings.TrimSpace(string(resp)))
+		}
+	case "building":
+		if len(rest) < 2 {
+			usageExit(usage)
+		}
+		name := strings.Join(rest[1:], " ")
+		b, code, err := workspaceCall("POST", nil, map[string]any{"building": buildingReq{Name: name, Done: done}})
+		if err != nil || code != 200 {
+			workspaceDie(cmpOr(strings.TrimSpace(string(b)), fmt.Sprint(err)))
+		}
+		if done {
+			fmt.Printf("their screens stop waiting for %s\n", name)
+		} else {
+			fmt.Printf("their screens open %s with a loading skeleton; rux workspace set with a workspace named %q ends it (or rux workspace building %q --done)\n", name, name, name)
 		}
 	case "design":
 		if len(rest) < 2 {

@@ -1,6 +1,7 @@
 // The workspace's timeline (every version: who changed what, when, with undo, redo, a scrubber
 // and restore) and the conversation with your lead agent, which can change the workspace too.
 
+import { noteAskedLead } from "../shell/building";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { authorName, moveTo, redo, undo, useApp, type Author, type VersionEntry } from "../app/store";
 import { postJSON, refreshThreads, useThreads, type Thread } from "../app/api";
@@ -161,6 +162,7 @@ export function leadOf(threads?: Thread[] | null): Thread | undefined {
 
 /** Message the lead, starting today's lead with it if there isn't one yet. */
 export async function sendToLead(text: string) {
+  noteAskedLead(); // this screen follows a workspace the lead builds for it (shell/building.ts)
   await postJSON("/api/lead", { text });
   refreshThreads();
 }

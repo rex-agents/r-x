@@ -112,7 +112,13 @@ const newId = () => Math.random().toString(36).slice(2, 10);
 // ---------- The server copy and its history ----------
 
 type Doc = { summary?: string; theme?: ThemeSpec; workspaces: WorkspaceDef[]; layouts?: Record<string, SerializedDockview | undefined>; splits?: AppState["splits"] };
-type ServerState = { rev: number; unchanged?: boolean; cursor: number; canUndo: boolean; canRedo: boolean; entry?: VersionEntry; doc?: Doc };
+/** A workspace an agent is building (internal/rux/next_building.go; shell/building.ts). */
+export type ServerBuild = { name: string; by: "lead" | "composer" | "you"; who?: string; since: string };
+type ServerState = { rev: number; unchanged?: boolean; cursor: number; canUndo: boolean; canRedo: boolean; entry?: VersionEntry; doc?: Doc; building?: ServerBuild[] };
+
+let onBuilds: ((b: ServerBuild[]) => void) | null = null;
+/** Hear the server's list of builds on every poll (shell/building.ts registers; a callback, not an import, to keep the store free of the shell). */
+export function onServerBuilds(f: (b: ServerBuild[]) => void) { onBuilds = f; }
 
 const docOf = (s: AppState): Doc => ({ summary: s.summary, theme: s.theme, workspaces: s.workspaces, layouts: s.layouts, splits: s.splits });
 
@@ -121,6 +127,7 @@ let commitTimer: number | undefined;
 let inflight = 0;
 
 function syncFrom(r: ServerState) {
+  onBuilds?.(r.building ?? []);
   setApp((s) => ({ sync: { rev: r.rev, cursor: r.cursor, canUndo: r.canUndo, canRedo: r.canRedo, entry: r.entry ?? s.sync.entry, online: true } }));
 }
 

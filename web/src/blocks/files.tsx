@@ -32,6 +32,7 @@ import { pathsToItems, treeItem, treeRows, type TreeItem, type TreeRow } from ".
 import { useNavQuery, useProjectNames, useSelectedThread } from "./threadList";
 import { Slot, templateOf, useHasSlot, useSlot, useTemplate } from "../render/slots";
 import { itemProps, useItemEvents, type BlockEvents } from "../render/itemEvents";
+import { SkeletonRows } from "../ds/skeleton";
 import "./ide.css";
 import "./nav.css";
 import "./files.css";
@@ -194,7 +195,7 @@ export function TreeList({ source = "files", items, thread, variant, group = "no
   else if (live && !id) body = <Empty>Select a thread to browse its workspace.</Empty>;
   // The error slot sees the message as $item.message.
   else if (live && error) body = errorSlot !== undefined ? templateOf(errorSlot)({ message: error }, 0) : <div className="ide-error" role="alert">{error}</div>;
-  else if (live && !list) body = loadingSlot !== undefined ? loadingSlot : <Row justify="center" style={{ padding: 24 }}><Spinner label="Listing files" /></Row>;
+  else if (live && !list) body = loadingSlot !== undefined ? loadingSlot : <SkeletonRows count={7} tree label="Listing files" />;
   else body = <TreeView items={tree} variant={v} selected={sel} onOpen={open} label={title ?? root ?? "Files"} initiallyOpen={group === "project" ? ["§group"] : []} openByDefault={!!items}
     empty={<Empty>{source === "docs" ? "No pages yet." : "The workspace is empty."}</Empty>} events={events} />;
   return (

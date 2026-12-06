@@ -9,6 +9,7 @@
 // Under reduce motion the leak and popup change without animating. The geometry, dwell and what
 // the presence shows are pure functions in leadModel.ts.
 
+import { noteAskedLead } from "./building";
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { sendMessage, useConversation, useOverview, useThreads, ago } from "../app/api";
 import { useDevice } from "../app/device";
@@ -240,7 +241,7 @@ function LeadPopup({ via, lead, threads, presence, needsLabel, onPalette, onHome
     const t = draft.trim();
     if (!t || busy) return;
     setBusy(true); setErr(undefined);
-    try { if (lead) await sendMessage(lead.id, t); else await sendToLead(t); setDraft(""); }
+    try { if (lead) { noteAskedLead(); await sendMessage(lead.id, t); } else await sendToLead(t); setDraft(""); }
     catch (e) { setErr((e as Error).message); }
     finally { setBusy(false); }
   };

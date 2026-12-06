@@ -3,7 +3,7 @@
 // with deterministic fixture data shaped like the homescreen artboards
 // (docs/design/agentic-os-homescreen). No dependencies; nothing touches a real authority.
 //
-//   node scripts/mock-api.mjs [--port 7790] [--doc FILE|empty|starter:<id>] [--files FILE] [--quiet]
+//   node scripts/mock-api.mjs [--port 7790] [--doc FILE|empty|starter:<id>] [--files FILE] [--slow MS] [--quiet]
 //   RUX_API=http://127.0.0.1:7790 npm run dev     # then open http://localhost:5173/next/
 //
 // --doc picks the workspace document the server starts with: empty (the default: no workspaces,
@@ -13,6 +13,8 @@
 // added to (or replacing) the files of that thread's project; a --doc file may carry the same map
 // as its top-level "files". scripts/fixtures/homescreen-files.json (the pages, note, release notes
 // and editor file the homescreen examples open) is always seeded first.
+// --slow MS delays the threads and projects lists, so the blocks' loading skeletons show.
+// POST /api/__mock/building {name, done?} (or ?name=NAME[&done]) stands in for the lead's rux workspace building NAME.
 // State (workspace versions, messages, decisions) lives in memory and resets on restart.
 // Times are relative to when the server started, so "2m ago" stays "2m ago" in every run.
 
@@ -40,6 +42,7 @@ function parseArgs(argv) {
     else if (a.startsWith("--files=")) o.files = JSON.parse(fs.readFileSync(path.resolve(a.slice(8)), "utf8"));
     else if (a === "--host") o.host = v();
     else if (a === "--quiet") o.quiet = true;
+    else if (a === "--slow") o.slow = Number(v());
     else if (a === "-h" || a === "--help") { console.log("node scripts/mock-api.mjs [--port 7790] [--doc FILE|empty|starter:<id>] [--files FILE] [--quiet]"); process.exit(0); }
     else { console.error(`mock-api: unknown argument ${a}`); process.exit(2); }
   }
@@ -319,7 +322,17 @@ function seedFiles(map) {
 
 // ---------- the workspace document (next_workspace.go, in memory) ----------
 
-const ws = { rev: 0, cursor: 0, next: 1, entries: [], docs: new Map(), viewing: null };
+const ws = { rev: 0, cursor: 0, next: 1, entries: [], docs: new Map(), viewing: null, building: new Map() };
+let slowMs = 0;
+
+/** Workspaces being built (next_building.go): ended by a commit that has one by that name. */
+function setBuilding(b, by) {
+  const name = String(b.name ?? "").trim();
+  if (!name) throw new Error("say which workspace");
+  if (b.done) ws.building.delete(name.toLowerCase());
+  else ws.building.set(name.toLowerCase(), { name, by, since: ws.building.get(name.toLowerCase())?.since ?? new Date().toISOString() });
+  return [...ws.building.values()];
+}
 
 function statsOf(doc) {
   const w = doc?.workspaces ?? [];
@@ -339,10 +352,12 @@ function wsCommit(doc, by, who, label, coalesce) {
   }
   const e = { v: ws.next++, parent: ws.cursor, at: isoNow(), by, ...(who ? { who } : {}), label: String(label).slice(0, 120), stats: statsOf(doc) };
   ws.docs.set(e.v, doc); ws.entries.push(e); ws.cursor = e.v; ws.rev++;
+  for (const w of doc?.workspaces ?? []) ws.building.delete(String(w.name ?? "").toLowerCase());
   return e;
 }
 function wsState(since = 0) {
   const out = { rev: ws.rev, cursor: ws.cursor, canUndo: canUndo(), canRedo: redoTarget() !== 0 };
+  if (ws.building.size) out.building = [...ws.building.values()];
   if (since > 0 && since === ws.rev) return { ...out, unchanged: true };
   const e = entryOf(ws.cursor);
   if (e) out.entry = e;
@@ -699,6 +714,7 @@ function route(o) {
     if (p === "/api/next/drive" && m === "GET") return json(res, 200, driveList());
 
     // threads
+    if (slowMs && m === "GET" && (p === "/api/threads" || p === "/api/projects")) await new Promise((r) => setTimeout(r, slowMs));
     if (p === "/api/threads" && m === "GET") return json(res, 200, u.searchParams.get("authority") ? summaryView() : listView());
     if (p === "/api/threads" && m === "POST") {
       const b = await bodyOf(req);
@@ -937,6 +953,8 @@ function route(o) {
     }
     if (p === "/api/next/workspace/history") return json(res, 200, { rev: ws.rev, cursor: ws.cursor, lineage: lineage(), entries: ws.entries });
     if ((g = /^\/api\/next\/workspace\/v\/(\d+)$/.exec(p))) { const d = ws.docs.get(Number(g[1])); return d ? json(res, 200, d) : err(res, 404, "no such version"); }
+    if (p === "/api/next/workspace/building" && m === "POST") { try { return json(res, 200, { building: setBuilding(await bodyOf(req), "composer") }); } catch (e) { return err(res, 400, e.message); } }
+    if (p === "/api/__mock/building" && m === "POST") { try { const b = await bodyOf(req).catch(() => ({})); return json(res, 200, { building: setBuilding({ name: u.searchParams.get("name") ?? undefined, done: u.searchParams.has("done") || undefined, ...(b ?? {}) }, "lead") }); } catch (e) { return err(res, 400, e.message); } }
     if (p === "/api/next/workspace/viewing" && m === "POST") { ws.viewing = await bodyOf(req); res.writeHead(204); return res.end(); }
 
     if (!o.quiet) console.warn(`mock-api: no fixture for ${m} ${p}`);
@@ -946,6 +964,7 @@ function route(o) {
 
 export async function startMockApi(opts = {}) {
   const o = { port: 7790, doc: "empty", quiet: true, host: "127.0.0.1", ...opts };
+  slowMs = Number(o.slow) || 0;
   // The homescreen examples' pages, note, release notes and editor file (scripts/fixtures), then --files.
   seedFiles(JSON.parse(fs.readFileSync(path.join(HERE, "fixtures", "homescreen-files.json"), "utf8")));
   await loadInitialDoc(o.doc);

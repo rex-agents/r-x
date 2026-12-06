@@ -1,0 +1,16 @@
+/* A workspace being built (BuildingWorkspace.tsx): a library workspace's shape in skeletons. */
+.building { display: grid; grid-template-rows: auto 1fr auto; height: 100%; min-height: 0; background: var(--bg); color: var(--text); }
+.building-head { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.building-name { font-weight: 600; font-size: 15px; }
+.building-status { display: inline-flex; align-items: center; gap: 8px; margin-inline-start: auto; color: var(--muted); font-size: 13px; }
+.building-clock { font-family: var(--font-mono, ui-monospace, monospace); font-variant-numeric: tabular-nums; }
+.building-orb { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: building-pulse 1.4s ease-in-out infinite; }
+@keyframes building-pulse { 50% { opacity: 0.35; transform: scale(0.8); } }
+.building-body { display: flex; min-height: 0; overflow: hidden; }
+.building-side { display: flex; flex-direction: column; gap: 14px; width: 260px; padding: 16px 12px; border-inline-end: 1px solid var(--border); background: var(--surface); }
+.building-main { flex: 1; display: flex; flex-direction: column; gap: 16px; padding: 24px; min-width: 0; }
+.building-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.building-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.building-foot { display: flex; align-items: center; height: 28px; padding: 0 12px; border-top: 1px solid var(--border); background: var(--surface); }
+.building[data-device="phone"] .building-main { padding: 16px; }
+@media (prefers-reduced-motion: reduce) { .building-orb { animation: none; } }
