@@ -69,6 +69,9 @@ type wsStore struct {
 	viewing   string
 	viewingOn string
 	viewingAt time.Time
+
+	// building: new workspaces an agent is making, by lowercase name (next_building.go).
+	building map[string]wsBuilding
 }
 
 var nextWS = map[string]*wsStore{}
@@ -189,6 +192,7 @@ func (st *wsStore) commit(doc json.RawMessage, by, who, label string, coalesce b
 		}
 		cur.At, cur.Stats, cur.Who = now, stats, who
 		st.Rev++
+		st.builtLocked(stats.Names)
 		return *cur, st.saveIndexLocked()
 	}
 	if st.Next <= 0 {
@@ -206,6 +210,7 @@ func (st *wsStore) commit(doc json.RawMessage, by, who, label string, coalesce b
 	st.Cursor = e.V
 	st.Rev++
 	st.pruneLocked()
+	st.builtLocked(stats.Names)
 	return e, st.saveIndexLocked()
 }
 
@@ -266,12 +271,14 @@ type wsState struct {
 	CanRedo   bool            `json:"canRedo"`
 	Entry     *wsEntry        `json:"entry,omitempty"`
 	Doc       json.RawMessage `json:"doc,omitempty"`
+	// Building: new workspaces agents are making now (next_building.go); sent even when unchanged.
+	Building []wsBuilding `json:"building,omitempty"`
 }
 
 func (st *wsStore) state(sinceRev int) (wsState, error) {
 	st.mu.Lock()
 	st.loadLocked()
-	out := wsState{Rev: st.Rev, Cursor: st.Cursor, CanUndo: st.canUndoLocked(), CanRedo: st.redoTargetLocked() != 0}
+	out := wsState{Rev: st.Rev, Cursor: st.Cursor, CanUndo: st.canUndoLocked(), CanRedo: st.redoTargetLocked() != 0, Building: st.buildingLocked(time.Now())}
 	if sinceRev > 0 && sinceRev == st.Rev {
 		st.mu.Unlock()
 		out.Unchanged = true
@@ -664,6 +671,7 @@ func (s *server) routesNextWorkspace(app *http.ServeMux) {
 	app.HandleFunc("GET /api/next/workspace/history", s.handleWorkspaceHistory)
 	app.HandleFunc("GET /api/next/workspace/v/{v}", s.handleWorkspaceVersion)
 	app.HandleFunc("POST /api/next/workspace/viewing", s.handleWorkspaceViewing)
+	app.HandleFunc("POST /api/next/workspace/building", s.handleWorkspaceBuilding)
 }
 
 // handleWorkspaceViewing records which workspace the person is looking at, and on what device.
@@ -840,15 +848,25 @@ func (s *server) handleWorkspaceGuest(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var req struct {
-			Op     string          `json:"op"`
-			V      int             `json:"v"`
-			Label  string          `json:"label"`
-			Setup  json.RawMessage `json:"setup"`
-			DryRun bool            `json:"dryRun"`
-			Design *designReq      `json:"design"`
+			Op       string          `json:"op"`
+			V        int             `json:"v"`
+			Label    string          `json:"label"`
+			Setup    json.RawMessage `json:"setup"`
+			DryRun   bool            `json:"dryRun"`
+			Design   *designReq      `json:"design"`
+			Building *buildingReq    `json:"building"`
 		}
 		if err := json.Unmarshal(body, &req); err != nil {
 			http.Error(w, "expected JSON", 400)
+			return
+		}
+		if req.Building != nil {
+			list, err := st.setBuilding(*req.Building, "lead", s.authName())
+			if err != nil {
+				http.Error(w, err.Error(), errorCode(err))
+				return
+			}
+			writeJSONResp(w, 200, map[string]any{"building": list})
 			return
 		}
 		if req.Design != nil {

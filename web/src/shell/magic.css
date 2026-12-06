@@ -204,7 +204,7 @@
 
 /* ---------- Skeletons ---------- */
 .skeleton { display: flex; flex-direction: column; gap: 10px; padding: 6px 4px; }
-.skeleton span { height: 38px; border-radius: var(--radius); background: linear-gradient(90deg, var(--surface-2) 0%, color-mix(in oklab, var(--surface-2), var(--text) 6%) 50%, var(--surface-2) 100%) 0 0 / 200% 100%; animation: shimmer 1.4s linear infinite; }
+.skeleton span { height: var(--skel-h, 38px); border-radius: var(--radius); background: linear-gradient(90deg, color-mix(in oklab, currentColor 8%, transparent) 0%, color-mix(in oklab, currentColor 15%, transparent) 50%, color-mix(in oklab, currentColor 8%, transparent) 100%) 0 0 / 200% 100%; animation: shimmer 1.4s linear infinite; }
 .skeleton span:nth-child(2n) { width: 82%; } .skeleton span:nth-child(3n) { width: 64%; }
 
 /* ---------- Top bar ---------- */

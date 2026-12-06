@@ -272,6 +272,37 @@ The web app's composer (the command bar's Ask, AskUI, the setup screen) uses thi
 `client: {kind: "web", device}`: follow-ups stay in the same conversation, and **New conversation**
 (in the result toast and the command bar) starts a fresh one.
 
+## Workspaces being built, and loading skeletons
+
+When you ask an agent for a new workspace, the web app goes to it straight away and shows a loading
+skeleton of a whole workspace (a header, a sidebar of rows, content and a status bar) with who's
+building it and for how long. When the workspace arrives, the skeleton gives way to it. **Back**
+returns to the workspace you were on. A build that ends without a workspace returns you there too.
+
+- **The lead** runs `rux workspace building "NAME"` before it builds (its prompt says to). The
+  authority lists the build in every `GET /api/next/workspace` answer as `building: [{name, by,
+  who, since}]`, including the unchanged ones. A commit that has a workspace by that name ends it,
+  and so does `rux workspace building "NAME" --done`, or 15 minutes passing. The list is in memory
+  only.
+- **The composer**, asked for a workspace by a name that doesn't exist yet (`rux ws new NAME`,
+  `rux workspace design … -w NAME`), lists the build itself until it answers.
+- **The web app's composer** (the command bar's Ask, the Rail's + tile) treats a request for a new
+  workspace ("make me a new workspace", "add a workspace called Review") as a build. That screen
+  goes to it, and it posts `POST /api/next/workspace/building {name, done?}` so other screens list
+  it too. The new workspace opens when the composer answers, whatever name it got.
+- **Which screens go to a build:** the screen you're using (it has focus, or you messaged the lead
+  from it in the last ten minutes). A TV never jumps. Every screen shows builds as working tiles
+  in a Rail of workspaces, which open the skeleton (`web/src/shell/building.ts`).
+
+Every navigation block also shows a loading skeleton until its data first arrives: the Rail's
+tiles, a SidebarSection's rows, the PinnedStrip's avatars, the WorkspaceHeader's project switcher,
+branch and presence, the StatusBar's live items, the AgentPath, an OptionList's rows, and the
+ThreadList, TreeList and FileExplorer (`web/src/ds/skeleton.tsx`). The skeletons are drawn from
+the region's own text colour, so they suit a dark sidebar as well as a light page, and they hold
+still when motion is reduced. With the mock authority, `node scripts/shot.mjs --slow 60000 …`
+holds the threads back so you can see them, and `POST /api/__mock/building?name=NAME` stands in
+for the lead.
+
 ## Designs for the terminal, theme presets and agent sessions
 
 - A workspace's `adapt` takes a `terminal` design next to `phone`, `tablet`, `desktop` and `tv`:

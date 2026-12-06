@@ -46,7 +46,7 @@
 @keyframes hig-dissolve { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .ds-popover, .ds-modal, .hig-modal, .hig-alert, .hig-popover, .hig-action-sheet, .panel-body[data-reveal] { animation: hig-dissolve 150ms ease-out !important; }
-  .chat-steps[data-live] .chat-steps-head .names, .chat-empty-mark, .live-chip[data-on] .live-orb, .skeleton span, .map-card[data-working]::before { animation: none !important; }
+  .chat-steps[data-live] .chat-steps-head .names, .chat-empty-mark, .live-chip[data-on] .live-orb, .skeleton span, .skel, .map-card[data-working]::before { animation: none !important; }
   .hig-swipe-row, .hig-sheet-body, .hig-tabbar-item, .hig-row { transition-property: opacity, background-color, color !important; }
   .hig-pages { scroll-behavior: auto; }
 }

@@ -18,6 +18,8 @@ import {
 import { ThreadList, useNavQuery, useProjectNames, useSelectedThread } from "../blocks/threadList";
 import { FileExplorer, TreeList } from "../blocks/files";
 import { useProjectRollup } from "../app/rollup";
+import { useApp } from "../app/store";
+import { useBuildItems } from "../shell/building";
 import { monogram, threadLevel, type SignalStatus } from "../ds/signalsModel";
 import type { ListThread, TreeItem } from "../blocks/navModel";
 import type { BlockEvents } from "./itemEvents";
@@ -27,6 +29,17 @@ type ItemDef = { id?: string | null; label: string; glyph?: string | null; icon?
 type RailDef = { source?: "workspaces" | "projects" | null; items?: ItemDef[] | null; variant?: "tiles" | "icons" | null; canAdd?: boolean | null; lead?: boolean | null; label?: string | null };
 
 const n = <T,>(v: T | null | undefined): T | undefined => (v === null ? undefined : v);
+
+/** Whether the threads (and so projects' rollups, the lead, presence) are still loading for the first time. */
+function useThreadsLoading() {
+  const t = useThreads();
+  return t.loading && !t.data;
+}
+
+/** Whether the workspaces are still on their way: no copy in this browser and no answer from the server yet. */
+function useWorkspacesLoading() {
+  return useApp((s) => !s.workspaces.length && !s.sync.online);
+}
 
 function useRun() {
   const { execute } = useActions();
@@ -49,11 +62,14 @@ function itemsOf(defs: ItemDef[] | null | undefined, run: (b?: Binding | null) =
 function RailBlock({ def, emit, events }: { def: RailDef; emit?: (e: string) => void; events?: BlockEvents }) {
   const run = useRun();
   const ws = useWorkspaceItems();
+  const builds = useBuildItems(); // workspaces an agent is making: tiles that open their skeleton
   const [sel, select] = useSelectedProject();
   const projects = useProjectItems(sel, select);
-  const items = def.items ? itemsOf(def.items, run) : def.source === "projects" ? projects : ws;
+  const threadsLoading = useThreadsLoading(), wsLoading = useWorkspacesLoading();
+  const items = def.items ? itemsOf(def.items, run) : def.source === "projects" ? projects : [...ws, ...builds];
+  const loading = !def.items && (def.source === "projects" ? threadsLoading : wsLoading);
   const onAdd = def.canAdd ? () => { if (emit) emit("add"); else run({ action: "askAgent", params: { prompt: "Make me a new workspace." } }); } : undefined;
-  return <Rail items={items} variant={n(def.variant)} onAdd={onAdd} lead={!!def.lead} label={n(def.label) ?? (def.source === "projects" ? "Projects" : "Workspaces")} events={events} />;
+  return <Rail items={items} variant={n(def.variant)} onAdd={onAdd} lead={!!def.lead} label={n(def.label) ?? (def.source === "projects" ? "Projects" : "Workspaces")} events={events} loading={loading} />;
 }
 
 function SidebarBlock({ props, children }: { props: Record<string, unknown>; children?: ReactNode }) {
@@ -77,17 +93,19 @@ function SidebarSectionBlock({ props, children, events }: { props: Record<string
   const [q] = useNavQuery();
   const projects = useProjectItems(sel, select);
   const lead = useLeadThread();
+  const threadsLoading = useThreadsLoading();
+  const loading = !props.items && !!props.source && threadsLoading;
   let items: NavItem[];
   let selected: string | null | undefined;
   if (props.items) items = itemsOf(props.items as ItemDef[], run);
   else if (props.source === "lead") {
-    items = [{ id: lead?.id ?? "lead", label: "Lead", icon: "lead", detail: "all context", onPress: () => lead && setThread(lead.id) }];
+    items = loading ? [] : [{ id: lead?.id ?? "lead", label: "Lead", icon: "lead", detail: "all context", onPress: () => lead && setThread(lead.id) }];
     selected = lead && thread === lead.id ? lead.id : null;
   } else if (props.source === "projects") { items = projects; selected = sel; }
   else items = [];
   if (q.trim()) items = items.filter((i) => i.label.toLowerCase().includes(q.trim().toLowerCase()));
   return (
-    <SidebarSection title={n(props.title as string)} items={items} badge={n(props.badge as "dot")} selected={selected} events={events}>
+    <SidebarSection title={n(props.title as string)} items={items} badge={n(props.badge as "dot")} selected={selected} events={events} loading={loading} loadingRows={props.source === "lead" ? 1 : 3}>
       {children}
     </SidebarSection>
   );
@@ -108,7 +126,8 @@ function PinnedStripBlock({ props, events }: { props: Record<string, unknown>; e
       { id: "lead", kind: "lead", name: "Lead", badge: leadWaiting, active: !!lead && thread === lead.id, onPress: () => lead && setThread(lead.id) },
       ...rollups.map((r): PinnedItem => ({ id: r.id, kind: "project", name: r.name, glyph: monogram(r.name), badge: r.waiting, active: sel === r.id, onPress: () => select(r.id) })),
     ];
-  return <PinnedStrip items={items.slice(0, 8)} size={n(props.size as number)} events={events} />;
+  const loading = useThreadsLoading() && !props.items;
+  return <PinnedStrip items={items.slice(0, 8)} size={n(props.size as number)} events={events} loading={loading} />;
 }
 
 function TabStripBlock({ props, children, emit, bindings, events }: { props: Record<string, unknown>; children?: ReactNode; emit: (e: string) => void; bindings?: Record<string, string>; events?: BlockEvents }) {
@@ -126,15 +145,17 @@ function TabStripBlock({ props, children, emit, bindings, events }: { props: Rec
 
 function StatusBarBlock({ props }: { props: Record<string, unknown> }) {
   const live = useLiveStatus();
+  const loading = useThreadsLoading();
   const left = props.left as StatusItem[] | undefined;
-  return <StatusBar left={!left ? live : props.live ? [...live, ...left] : left} right={(props.right as StatusItem[] | undefined) ?? []} />;
+  return <StatusBar left={!left ? live : props.live ? [...live, ...left] : left} right={(props.right as StatusItem[] | undefined) ?? []} loading={loading && (!left || !!props.live)} />;
 }
 
 function AgentPathBlock({ props, events }: { props: Record<string, unknown>; events?: BlockEvents }) {
   const derived = useAgentPath(n(props.thread as string));
   const [, setThread] = useSelectedThread();
   const path = (props.path as { level: "lead"; label: string; status?: SignalStatus; glyph?: string }[] | undefined) ?? derived;
-  return <AgentPathView path={path} align={n(props.align as "start")} onPress={props.path ? undefined : (c) => c.id && setThread(c.id)} events={events} />;
+  const loading = useThreadsLoading() && !props.path;
+  return <AgentPathView path={path} align={n(props.align as "start")} onPress={props.path ? undefined : (c) => c.id && setThread(c.id)} events={events} loading={loading} />;
 }
 
 function WorkspaceHeaderBlock({ props }: { props: Record<string, unknown> }) {
@@ -153,8 +174,10 @@ function WorkspaceHeaderBlock({ props }: { props: Record<string, unknown> }) {
   const helpers = (ts ?? []).filter((x) => (x.status === "running" || x.status === "working") && (!projectId || x.project === projectId) && threadLevel(x) !== "lead").slice(0, 3).map((x) => x.title || x.id);
   const actions = (props.actions as { label: string; icon?: string; variant?: "default"; action?: Binding }[] | undefined)?.map((a) => ({ label: a.label, icon: a.icon, variant: a.variant, onPress: a.action ? () => run(a.action) : undefined }));
   const search = props.search as { placeholder: string; shortcut?: string } | undefined;
+  const loadingThreads = useThreadsLoading();
+  const loading = loadingThreads ? { title: !!switcher, subtitle: props.branch === "selected" && !!thread, presence: !!props.presence } : undefined;
   return (
-    <WorkspaceHeader variant={n(props.variant as "bar")} title={title} glyph={n(props.glyph as string) ?? (switcher && title ? monogram(title) : undefined)}
+    <WorkspaceHeader loading={loading} variant={n(props.variant as "bar")} title={title} glyph={n(props.glyph as string) ?? (switcher && title ? monogram(title) : undefined)}
       subtitle={props.branch === "selected" ? t?.branch : n(props.subtitle as string)} switcher={switcher}
       search={search ? { ...search, onSubmit: (text) => run({ action: "askAgent", params: { prompt: text } }) } : undefined}
       presence={props.presence ? { helpers, you: n(props.you as string) ?? "Y" } : undefined} actions={actions} />
@@ -163,6 +186,8 @@ function WorkspaceHeaderBlock({ props }: { props: Record<string, unknown> }) {
 
 function OptionListBlock({ props, emit, bindings, events }: { props: Record<string, unknown>; emit: (e: string) => void; bindings?: Record<string, string>; events?: BlockEvents }) {
   const ws = useWorkspaceOptions(), projects = useProjectOptions(), threads = useThreadOptions();
+  const threadsLoading = useThreadsLoading(), wsLoading = useWorkspacesLoading();
+  const loading = !props.items && (props.source === "workspaces" ? wsLoading : props.source === "threads" || props.source === "projects" ? threadsLoading : false);
   const [, setThread] = useSelectedThread();
   const [bound, setBound] = useBoundProp<string | string[]>(props.value as string | string[] | undefined, bindings?.value);
   const [local, setLocal] = useState<string | string[]>();
@@ -179,7 +204,7 @@ function OptionListBlock({ props, emit, bindings, events }: { props: Record<stri
   };
   return (
     <OptionList items={items} title={n(props.title as string)} query={n(props.query as string) ?? ""} selected={Array.isArray(value) ? value : value ? [value] : []}
-      multi={!!props.multi} create={n(props.create as string)} onCreate={() => emit("create")} onSelect={pick}
+      multi={!!props.multi} create={n(props.create as string)} onCreate={() => emit("create")} onSelect={pick} loading={loading}
       hints={props.hints ? [{ keys: ["↑", "↓"], label: "move" }, { keys: ["↵"], label: "pick" }, { keys: ["esc"], label: "close" }] : undefined} events={events} />
   );
 }

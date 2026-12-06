@@ -10,6 +10,7 @@ import type { ScopeChoice } from "../shell/compose";
 import { getDesign, startDesign, type DesignTurn } from "./api";
 import { getDevice } from "./device";
 import { getApp, syncNow } from "./store";
+import { beginLocalBuild, newWorkspaceName, wantsNewWorkspace } from "../shell/building";
 
 export type AgentRun = {
   status: "idle" | "composing" | "repairing" | "done" | "error";
@@ -54,11 +55,16 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * otherwise the change applies to the workspace on screen unless the person asked for more
  * (in words, or with `scope`). Resolves to whether a new version was made.
  */
-export async function runAgent(prompt: string, opts: { fresh?: boolean; scope?: ScopeChoice } = {}): Promise<boolean> {
+export async function runAgent(prompt: string, opts: { fresh?: boolean; scope?: ScopeChoice; newWorkspace?: boolean | string } = {}): Promise<boolean> {
   const agent = getApp().agent;
   if (!agent) { set({ status: "error", error: "No agent is connected. Connect one in setup first.", prompt }); return false; }
   if (agentBusy()) return false;
   set({ status: "composing", prompt, choice: opts.scope, error: undefined, problems: [], summary: undefined, startedAt: Date.now() });
+  // A new workspace: the screen goes to it now and shows its skeleton until the answer lands
+  // (shell/building.ts). Not on the first run, where the setup screen shows the progress.
+  const named = typeof opts.newWorkspace === "string" ? opts.newWorkspace : undefined;
+  const building = !opts.fresh && getApp().workspaces.length > 0 && (opts.newWorkspace || wantsNewWorkspace(prompt))
+    ? beginLocalBuild(named ?? newWorkspaceName(prompt) ?? "New workspace") : undefined;
   try {
     await syncNow(); // the server applies onto its copy: send any local change first
     const app = getApp();
@@ -92,6 +98,8 @@ export async function runAgent(prompt: string, opts: { fresh?: boolean; scope?: 
   } catch (e) {
     set({ status: "error", error: (e as Error).message });
     return false;
+  } finally {
+    building?.(); // the workspace is in (and opens), or it failed (and the screen goes back)
   }
 }
 
